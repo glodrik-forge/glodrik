@@ -1,93 +1,76 @@
-# Worker
+# sindri-worker
 
+Takes a job spec and runs it. It works out which hosts the job may reach, starts a connection broker and the execution environment (EE) as two rootless containers, runs the playbook and collects the job events. The EE never receives an SSH key or password. See the architecture (docs: design/architecture.md) and Credentials and gateways (docs: design/credentials-and-jump-hosts.md).
 
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://github.com/glodrik-forge/glodrik
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-* [Set up project integrations](https://github.com/glodrik-forge/glodrik)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+**Status:** roadmap step 2. There's no queue and no API client yet: the worker runs one spec file from the command line.
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```
+python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
+SINDRI_DEV_CA=/path/to/user_ca .venv/bin/python -m sindri_worker run spec.json --events events.jsonl
+.venv/bin/python -m sindri_worker render spec.json /tmp/eedir   # EE directory only, no secrets
+.venv/bin/pytest
+```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+`run` exits with the playbook's return code.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+| Setting | Meaning |
+|---|---|
+| `SINDRI_DEV_CA` | CA private key that signs the job's gateway certificate. Later the API signs. |
+| `SINDRI_BROKER_IMAGE` | Default `localhost/sindri-broker:latest` |
+| `SINDRI_JOB_ROOT` | Default `$XDG_RUNTIME_DIR/sindri/jobs`, a tmpfs |
+| `SINDRI_EE_UID` | The EE's UID, default 1000. The broker runs as 65532; both map to the worker's own user. |
+| `SINDRI_PODMAN` | Default `podman` |
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+The acceptance tests against real VMs are in `sindri-deploy`.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+## How a job runs
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+1. **EE directory:** project, inventory, SSH config and settings. It contains no secrets.
+2. **Scope:** `ansible-playbook --list-hosts` runs in the job's EE without network, plus the `delegate_hosts` declared in the spec. Only these hosts get a connection.
+3. **Become passwords** of hosts in scope go into the EE's inventory. That's accepted, as in AAP; passwordless sudo is recommended.
+4. **Broker directory:** SSH config, keys and passwords of the hosts in scope, and a new key for the gateways. The worker gets that key's certificate signed. Its key ID lists exactly the addresses of the hosts in scope.
+5. **Broker:** container `sindri-job-<id>-broker`, rootless, as UID 65532. It opens the masters; the worker waits for `status.json` to report ready.
+6. **EE:** container `sindri-job-<id>-ee`, as UID 1000, in the broker's network namespace, with the shared directory mounted read-only. An OpenSSH master only serves its own kernel UID, so each container gets its own user namespace (`--userns=keep-id`) mapping its user to the worker's user. A podman pod can't do that, because its containers share one user namespace. Broker and EE share an SELinux level, but no PID namespace or file systems. `ansible-runner` runs in the EE. `ssh` only reuses the broker's masters; for other hosts, `sindri-no-master` reports why they can't be reached.
+7. **Cleanup:** both containers and both directories are removed.
 
-## License
-For open source projects, say how it is licensed.
+## Job spec v1
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+The JSON contract between the API and the worker.
+
+```json
+{
+  "version": 1,
+  "job_id": "job-123",
+  "ee_image": "quay.io/ansible/awx-ee:latest",
+  "project_dir": "/path/to/project",
+  "playbook": "site.yml",
+  "limit": "webservers",
+  "delegate_hosts": ["mgmt01"],
+  "extra_vars": {},
+  "known_hosts": "[192.168.130.10]:2222 ssh-ed25519 AAAA...\n10.1.2.3 ssh-ed25519 AAAA...\n",
+  "credentials": {
+    "deploy": {"kind": "ssh", "username": "deploy", "ssh_private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\n..."},
+    "ops":    {"kind": "ssh", "username": "ops", "password": "...", "become_password": "..."}
+  },
+  "gateways": {
+    "dmz": {"address": "192.168.130.10", "port": 2222, "gateway": null}
+  },
+  "inventory": {
+    "hosts":  {"app01": {"address": "10.1.2.3", "credential": "ops", "gateway": "dmz", "vars": {}}},
+    "groups": {"web": {"hosts": ["app01"], "children": [], "vars": {}, "priority": 10,
+                       "credential": "deploy", "gateway": "dmz"}}
+  }
+}
+```
+
+- **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups.
+- **`delegate_hosts`:** hosts the play delegates to that its plays don't match. Without them, delegated tasks fail with "not in this job's scope".
+- **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`.
+- **`known_hosts` is required.** It must include the gateways' host keys, as `[addr]:port`. Host keys are always checked, by the broker.
+- **Gateways can chain** through their own `gateway`.
+
+## EE requirements
+
+`ansible-runner` and `ssh`, which every AAP EE has. `sshpass` and `setsid` are no longer needed in the EE. The EE's user is UID 1000 in AAP EEs; set `SINDRI_EE_UID` if an EE differs.

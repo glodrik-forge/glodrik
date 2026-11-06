@@ -1,0 +1,225 @@
+"""Unit tests for spec validation, credential resolution and rendering. No VMs or EEs needed."""
+
+from __future__ import annotations
+
+import copy
+import json
+import stat
+
+import pytest
+
+from sindri_worker import jobdir
+from sindri_worker.spec import SpecError, parse, resolve
+
+KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
+
+BASE = {
+    "version": 1,
+    "job_id": "job-1",
+    "ee_image": "ee:latest",
+    "project_dir": "/nonexistent",
+    "playbook": "site.yml",
+    "known_hosts": "10.0.0.1 ssh-ed25519 AAAA",
+    "credentials": {
+        "group-cred": {"kind": "ssh", "username": "g", "ssh_private_key": KEY},
+        "prio-cred": {"kind": "ssh", "username": "p", "ssh_private_key": KEY},
+        "child-cred": {"kind": "ssh", "username": "c", "ssh_private_key": KEY},
+        "host-cred": {"kind": "ssh", "username": "h", "password": "pw", "become_password": "bpw"},
+    },
+    "gateways": {
+        "outer": {"address": "10.0.0.1", "port": 2222},
+        "inner": {"address": "10.1.0.1", "port": 2222, "gateway": "outer"},
+    },
+    "delegate_hosts": ["b"],
+    "inventory": {
+        "hosts": {
+            "a": {"address": "10.2.0.1"},
+            "b": {"address": "10.2.0.2", "credential": "host-cred", "gateway": "outer"},
+        },
+        "groups": {
+            "parent": {"children": ["child"], "credential": "group-cred", "gateway": "inner"},
+            "child": {"hosts": ["a", "b"], "credential": "child-cred"},
+            "aaa_prio": {"hosts": ["a"], "credential": "prio-cred", "priority": 10},
+        },
+    },
+}
+
+
+def spec(mutate=None):
+    data = copy.deepcopy(BASE)
+    if mutate:
+        mutate(data)
+    return parse(data)
+
+
+def test_deeper_group_wins_over_parent():
+    cred, jump = resolve(spec(lambda d: d["inventory"]["groups"].pop("aaa_prio")), "a")
+    assert cred.name == "child-cred"
+    assert jump.name == "inner"  # only set on the parent, so inherited
+
+
+def test_group_priority_wins_at_same_depth():
+    # Remove child's credential so only depth-1 groups set one for host a.
+    def mutate(d):
+        d["inventory"]["groups"]["zzz"] = {"hosts": ["a"], "credential": "group-cred"}
+        d["inventory"]["groups"]["child"].pop("credential")
+    cred, _ = resolve(spec(mutate), "a")
+    # parent and zzz have the default priority 1, aaa_prio has 10 and wins despite sorting first by name.
+    assert cred.name == "prio-cred"
+
+
+def test_host_settings_win():
+    cred, jump = resolve(spec(), "b")
+    assert cred.name == "host-cred"
+    assert jump.name == "outer"
+
+
+@pytest.mark.parametrize("var", ["ansible_host", "ansible_user", "ansible_ssh_common_args",
+                                 "ansible_password", "ansible_connection", "ansible_group_priority"])
+def test_reserved_vars_rejected(var):
+    with pytest.raises(SpecError, match=var):
+        spec(lambda d: d["inventory"]["hosts"]["a"].update(vars={var: "x"}))
+
+
+@pytest.mark.parametrize("bad", ["a b", "*", "a\nHost *", "-oProxyCommand=x", "!x"])
+def test_bad_host_names_rejected(bad):
+    with pytest.raises(SpecError):
+        spec(lambda d: d["inventory"]["hosts"].update({bad: {"address": "10.0.0.9"}}))
+
+
+@pytest.mark.parametrize("bad", ["10.0.0.1\n  ProxyCommand x", "a b", "$(x)", ""])
+def test_bad_addresses_rejected(bad):
+    with pytest.raises(SpecError):
+        spec(lambda d: d["inventory"]["hosts"]["a"].update(address=bad))
+
+
+def test_gateway_cycle_rejected():
+    with pytest.raises(SpecError, match="loops"):
+        spec(lambda d: d["gateways"]["outer"].update(gateway="inner"))
+
+
+def test_group_cycle_rejected():
+    with pytest.raises(SpecError, match="cycle"):
+        spec(lambda d: d["inventory"]["groups"]["child"].update(children=["parent"]))
+
+
+def test_playbook_outside_project_rejected():
+    with pytest.raises(SpecError):
+        spec(lambda d: d.update(playbook="../etc/x.yml"))
+
+
+def test_unknown_references_rejected():
+    with pytest.raises(SpecError, match="unknown credential"):
+        spec(lambda d: d["inventory"]["hosts"]["a"].update(credential="nope"))
+    with pytest.raises(SpecError, match="unknown gateway"):
+        spec(lambda d: d["inventory"]["groups"]["child"].update(gateway="nope"))
+    with pytest.raises(SpecError, match="delegate_hosts"):
+        spec(lambda d: d.update(delegate_hosts=["nope"]))
+
+
+SCOPE = {"a", "b"}
+
+
+def test_broker_ssh_config():
+    cfg = jobdir.broker_ssh_config(spec(), SCOPE)
+    blocks = {b.splitlines()[0]: b for b in cfg.split("\n\n")}
+    a = blocks["Host a"]
+    # child (depth 2) beats aaa_prio (depth 1, priority 10): depth sorts first, as in Ansible.
+    assert "HostName 10.2.0.1" in a and "User c" in a
+    assert "IdentityFile /broker/ssh/keys/child-cred" in a
+    assert "PasswordAuthentication no" in a
+    assert "-W '[%h]:%p' sindri-gw-inner" in a
+    b = blocks["Host b"]
+    assert "User h" in b and "IdentityFile" not in b
+    assert "PreferredAuthentications password,keyboard-interactive" in b
+    inner = blocks["Host sindri-gw-inner"]
+    assert "CertificateFile /broker/ssh/gateway-cert.pub" in inner and "sindri-gw-outer" in inner
+    assert "PasswordAuthentication no" in inner
+    assert "ProxyCommand" not in blocks["Host sindri-gw-outer"]
+    assert cfg.index("Host *") > cfg.index("Host sindri-gw-outer")
+    assert "StrictHostKeyChecking yes" in cfg
+
+
+def test_broker_config_only_covers_scope():
+    cfg = jobdir.broker_ssh_config(spec(), {"b"})
+    assert "Host a" not in cfg
+    assert "sindri-gw-inner" not in cfg  # only a uses the inner gateway
+
+
+def test_gateway_destinations():
+    # a: via inner (which is reached via outer); b: via outer directly.
+    assert jobdir.gateway_destinations(spec(), SCOPE) == ["10.1.0.1:2222", "10.2.0.1:22", "10.2.0.2:22"]
+    assert jobdir.gateway_destinations(spec(), {"b"}) == ["10.2.0.2:22"]
+
+
+def test_ee_inventory_has_no_ssh_secrets():
+    s = spec()
+    inv = jobdir.inventory(s, scope=SCOPE)["all"]
+    assert inv["vars"] == {"ansible_ssh_common_args": "-F /runner/ssh/config"}
+    assert inv["hosts"]["a"] == {}
+    assert inv["hosts"]["b"] == {"ansible_become_password": "bpw"}  # accepted, as in AAP
+    assert "pw" not in json.dumps(inv).replace("bpw", "")
+    assert inv["children"]["aaa_prio"]["vars"] == {"ansible_group_priority": 10}
+    assert inv["children"]["parent"]["children"] == {"child": None}
+
+
+def test_become_password_only_for_hosts_in_scope():
+    inv = jobdir.inventory(spec(), scope={"a"})["all"]
+    assert inv["hosts"]["b"] == {}
+    assert jobdir.inventory(spec())["all"]["hosts"]["b"] == {}
+
+
+def project(tmp_path):
+    d = tmp_path / "project"
+    d.mkdir()
+    (d / "site.yml").write_text("- hosts: all\n")
+    return d
+
+
+def test_render_ee_has_no_secrets(tmp_path):
+    s = spec(lambda d: d.update(project_dir=str(project(tmp_path))))
+    out = tmp_path / "ee"
+    jobdir.render_ee(s, out)
+    everything = "".join(p.read_text() for p in out.rglob("*") if p.is_file())
+    assert "PRIVATE KEY" not in everything and '"pw"' not in everything and "bpw" not in everything
+    env = json.loads((out / "env/envvars").read_text())
+    assert "ControlPersist" not in env["ANSIBLE_SSH_ARGS"]
+    assert env["ANSIBLE_HOST_KEY_CHECKING"] == "True"
+    assert stat.S_IMODE(out.stat().st_mode) == 0o700
+
+
+def test_render_broker(tmp_path):
+    s = spec()
+    out = tmp_path / "broker"
+    pub = jobdir.render_broker(s, out, {"b"})
+    assert pub == out / "ssh/gateway.pub"
+    assert (out / "pw/host-cred").read_text() == "pw"
+    assert not list((out / "ssh/keys").iterdir())  # b only needs a password
+    for p in ["ssh/config", "ssh/known_hosts", "broker.json", "pw/host-cred"]:
+        assert stat.S_IMODE((out / p).stat().st_mode) == 0o600, p
+    cfg = json.loads((out / "broker.json").read_text())
+    assert cfg["hosts"] == {"b": {"password_file": "/broker/pw/host-cred"}}
+
+
+def test_parse_list_hosts():
+    from sindri_worker.scope import parse_list_hosts
+    out = """
+playbook: site.yml
+
+  play #1 (targets): First\tTAGS: []
+    pattern: ['targets']
+    hosts (2):
+      target9
+      target8
+
+  play #2 (all): Second\tTAGS: []
+    pattern: ['all']
+    hosts (1):
+      delegate
+"""
+    assert parse_list_hosts(out) == {"target9", "target8", "delegate"}
+
+
+def test_key_id():
+    from sindri_worker.issuer import key_id
+    assert key_id("j1", ["10.0.0.1:22", "10.0.0.2:22"]) == "sindri-job=j1;open=10.0.0.1:22,10.0.0.2:22"
