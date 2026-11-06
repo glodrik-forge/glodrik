@@ -1,0 +1,80 @@
+"""FastAPI application.
+
+Authentication for now: one admin token for users of the API, and one worker
+token for the worker's internal endpoints. Both are bearer tokens. Real users
+come later.
+"""
+
+from __future__ import annotations
+
+import hmac
+from collections.abc import Iterator
+from typing import Annotated
+
+import valkey
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from .settings import Settings
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
+
+    app = FastAPI(title="Sindri", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.sessions = sessionmaker(engine, expire_on_commit=False)
+    app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
+
+    from . import routes
+    app.include_router(routes.router)
+    return app
+
+
+# --- dependencies ------------------------------------------------------------
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    with request.app.state.sessions() as session:
+        yield session
+
+
+def _bearer(authorization: str | None) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token",
+                            headers={"WWW-Authenticate": "Bearer"})
+    return authorization.removeprefix("Bearer ")
+
+
+def require_admin(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
+    if not hmac.compare_digest(_bearer(authorization), request.app.state.settings.admin_token):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
+
+
+def require_worker(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
+    if not hmac.compare_digest(_bearer(authorization), request.app.state.settings.worker_token):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
+
+
+SessionDep = Annotated[Session, Depends(get_session)]
+Admin = Depends(require_admin)
+Worker = Depends(require_worker)
+
+
+def health(request: Request) -> dict:
+    out = {}
+    try:
+        with request.app.state.engine.connect() as c:
+            c.execute(text("select 1"))
+        out["database"] = "ok"
+    except Exception as e:  # noqa: BLE001 - reported, not raised
+        out["database"] = f"error: {type(e).__name__}"
+    try:
+        request.app.state.valkey.ping()
+        out["valkey"] = "ok"
+    except Exception as e:  # noqa: BLE001
+        out["valkey"] = f"error: {type(e).__name__}"
+    return out
