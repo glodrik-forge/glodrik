@@ -14,7 +14,6 @@ Broker directory, mounted at /broker in the broker only:
 
     broker.json           hosts in scope, password file per host
     ssh/config            one Host entry per host in scope and per gateway
-    ssh/known_hosts
     ssh/keys/<cred>       private keys, mode 0600
     ssh/gateway, ssh/gateway-cert.pub   the job's gateway key and certificate
     pw/<cred>             SSH passwords, mode 0600
@@ -87,9 +86,6 @@ EE_ENVVARS = {
     # reset_connection stops a master; the broker reopens it and these
     # retries (0s, 1s, 3s backoff) wait for it.
     "ANSIBLE_SSH_RETRIES": "3",
-    # ansible-runner turns host key checking off by default. Host keys are
-    # checked by the broker, but keep Ansible from adding StrictHostKeyChecking=no.
-    "ANSIBLE_HOST_KEY_CHECKING": "True",
 }
 
 
@@ -219,11 +215,14 @@ def broker_ssh_config(spec: JobSpec, scope: set[str]) -> str:
         lines.append("")
 
     # Defaults come last: for each option, ssh uses the first value it finds.
+    # Host keys aren't checked, as in AAP: hosts get reinstalled and CI hosts
+    # come and go. An empty known_hosts means a changed key never makes ssh
+    # turn off password logins.
     lines += [
         "Host *",
-        f"  UserKnownHostsFile {BROKER_ROOT}/ssh/known_hosts",
+        "  UserKnownHostsFile /dev/null",
         "  GlobalKnownHostsFile /dev/null",
-        "  StrictHostKeyChecking yes",
+        "  StrictHostKeyChecking no",
         "  IdentitiesOnly yes",
         "  IdentityAgent none",
         "  ForwardAgent no",
@@ -260,7 +259,6 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str]) -> Path:
         hosts[name] = entry
 
     _write(brokerdir / "ssh" / "config", broker_ssh_config(spec, scope))
-    _write(brokerdir / "ssh" / "known_hosts", spec.known_hosts.rstrip("\n") + "\n")
     _write(brokerdir / "broker.json", json.dumps({
         "ssh_config": f"{BROKER_ROOT}/ssh/config",
         "hosts": hosts,

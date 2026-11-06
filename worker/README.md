@@ -49,7 +49,6 @@ The JSON contract between the API and the worker.
   "limit": "webservers",
   "delegate_hosts": ["mgmt01"],
   "extra_vars": {},
-  "known_hosts": "[192.168.130.10]:2222 ssh-ed25519 AAAA...\n10.1.2.3 ssh-ed25519 AAAA...\n",
   "credentials": {
     "deploy": {"kind": "ssh", "username": "deploy", "ssh_private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\n..."},
     "ops":    {"kind": "ssh", "username": "ops", "password": "...", "become_password": "..."}
@@ -68,7 +67,7 @@ The JSON contract between the API and the worker.
 - **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups.
 - **`delegate_hosts`:** hosts the play delegates to that its plays don't match. Without them, delegated tasks fail with "not in this job's scope".
 - **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`.
-- **`known_hosts` is required.** It must include the gateways' host keys, as `[addr]:port`. Host keys are always checked, by the broker.
+- **Host keys aren't checked,** as in AAP. The spec carries none.
 - **Gateways can chain** through their own `gateway`.
 
 ## EE requirements

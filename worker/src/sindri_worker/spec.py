@@ -93,7 +93,6 @@ class JobSpec:
     project_dir: str
     playbook: str
     limit: str | None
-    known_hosts: str
     credentials: dict[str, Credential]
     gateways: dict[str, Gateway]
     hosts: dict[str, Host]
@@ -252,7 +251,6 @@ def parse(data: dict) -> JobSpec:
         project_dir=project_dir,
         playbook=playbook,
         limit=_str(data, "limit", "spec", required=False),
-        known_hosts=_str(data, "known_hosts", "spec"),
         credentials=credentials,
         gateways=gateways,
         hosts=hosts,

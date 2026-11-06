@@ -19,7 +19,6 @@ BASE = {
     "ee_image": "ee:latest",
     "project_dir": "/nonexistent",
     "playbook": "site.yml",
-    "known_hosts": "10.0.0.1 ssh-ed25519 AAAA",
     "credentials": {
         "group-cred": {"kind": "ssh", "username": "g", "ssh_private_key": KEY},
         "prio-cred": {"kind": "ssh", "username": "p", "ssh_private_key": KEY},
@@ -137,7 +136,7 @@ def test_broker_ssh_config():
     assert "PasswordAuthentication no" in inner
     assert "ProxyCommand" not in blocks["Host sindri-gw-outer"]
     assert cfg.index("Host *") > cfg.index("Host sindri-gw-outer")
-    assert "StrictHostKeyChecking yes" in cfg
+    assert "StrictHostKeyChecking no" in cfg and "UserKnownHostsFile /dev/null" in cfg
 
 
 def test_broker_config_only_covers_scope():
@@ -184,7 +183,6 @@ def test_render_ee_has_no_secrets(tmp_path):
     assert "PRIVATE KEY" not in everything and '"pw"' not in everything and "bpw" not in everything
     env = json.loads((out / "env/envvars").read_text())
     assert "ControlPersist" not in env["ANSIBLE_SSH_ARGS"]
-    assert env["ANSIBLE_HOST_KEY_CHECKING"] == "True"
     assert stat.S_IMODE(out.stat().st_mode) == 0o700
 
 
@@ -195,7 +193,7 @@ def test_render_broker(tmp_path):
     assert pub == out / "ssh/gateway.pub"
     assert (out / "pw/host-cred").read_text() == "pw"
     assert not list((out / "ssh/keys").iterdir())  # b only needs a password
-    for p in ["ssh/config", "ssh/known_hosts", "broker.json", "pw/host-cred"]:
+    for p in ["ssh/config", "broker.json", "pw/host-cred"]:
         assert stat.S_IMODE((out / p).stat().st_mode) == 0o600, p
     cfg = json.loads((out / "broker.json").read_text())
     assert cfg["hosts"] == {"b": {"password_file": "/broker/pw/host-cred"}}
