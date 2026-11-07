@@ -1,0 +1,157 @@
+/* The sign-in page: a dark forge panel on the left, the form on the right. */
+
+.sindri-login {
+  --forge-ember: #e2702b;
+  --forge-ember-light: #ffb071;
+  --forge-ink: #17141a;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  min-height: 100vh;
+  background: #f3f3f3;
+}
+
+/* --- left: brand and illustration --- */
+
+.sindri-login-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  padding: 4rem 4.5rem 3rem;
+  color: #f5f2ef;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 68%, rgba(226, 112, 43, 0.18), transparent 70%),
+    linear-gradient(160deg, #221d22 0%, var(--forge-ink) 55%, #120f12 100%);
+}
+
+.sindri-knot {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  fill: none;
+  stroke: #6b3f27;
+  stroke-width: 7;
+  stroke-linejoin: miter;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.sindri-knot-top { top: -50px; right: -60px; }
+.sindri-knot-bottom { bottom: 40px; left: -110px; transform: scaleX(-1); }
+
+.sindri-logo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+.sindri-logo-divider {
+  align-self: stretch;
+  width: 2px;
+  margin: 0.25rem 0;
+  background: rgba(245, 242, 239, 0.75);
+}
+.sindri-logo-text { display: flex; flex-direction: column; line-height: 1; }
+.sindri-logo-name {
+  font-family: var(--pf-t--global--font--family--heading);
+  font-size: 3.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sindri-logo-tagline {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+.sindri-login-claim { position: relative; margin-top: 2.5rem; }
+.sindri-login-claim h1 {
+  font-family: var(--pf-t--global--font--family--heading);
+  font-size: clamp(2.4rem, 4.2vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  color: #fff;
+}
+.sindri-login-claim p {
+  margin-top: 1rem;
+  font-size: clamp(1.05rem, 1.5vw, 1.45rem);
+  color: rgba(245, 242, 239, 0.88);
+}
+
+.forge-art { position: relative; width: 100%; max-width: 760px; margin-top: auto; }
+.forge-box { fill: rgba(23, 20, 26, 0.85); stroke: var(--forge-ember); stroke-width: 2.5; }
+.forge-icon { fill: none; stroke: var(--forge-ember-light); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.forge-teeth { stroke-width: 4.5; stroke-linecap: butt; }
+.forge-line { fill: none; stroke: var(--forge-ember); stroke-width: 2.5; stroke-linecap: round; }
+.forge-dot { fill: var(--forge-ink); }
+.forge-sparks { stroke: #ffc27a; stroke-width: 2.4; stroke-linecap: round; fill: #ffc27a; }
+.forge-crack { fill: none; stroke: #ff9a3d; stroke-width: 2.5; stroke-linejoin: round; opacity: 0.85; }
+.forge-ground { fill: none; stroke: #6b3f27; stroke-width: 2; }
+
+.sindri-login-hero-foot { position: relative; font-size: 1.05rem; color: rgba(245, 242, 239, 0.92); }
+
+/* --- right: the form --- */
+
+.sindri-login-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 3rem 4.5rem 2rem;
+  background: linear-gradient(180deg, #f6f6f6, #ececec);
+}
+.sindri-login-form {
+  width: 100%;
+  max-width: 32rem;
+  margin: auto auto auto 0;
+  padding-left: 1.5rem;
+}
+.sindri-login-form h2 {
+  font-family: var(--pf-t--global--font--family--heading);
+  font-size: clamp(2rem, 2.8vw, 2.75rem);
+  font-weight: 700;
+  color: #151515;
+}
+.sindri-login-subtitle {
+  margin: 0.25rem 0 2.5rem;
+  font-size: 1.35rem;
+  color: #4d4d4d;
+}
+.sindri-login-form .pf-v6-c-form__label-text { font-weight: 600; font-size: 1rem; }
+.sindri-login-form .pf-v6-c-form-control { background-color: #fff; }
+.sindri-login-form .pf-v6-c-button.pf-m-primary { margin-top: 1rem; border-radius: 6px; font-size: 1.05rem; font-weight: 600; }
+.sindri-login-form .pf-v6-c-form-control,
+.sindri-login-form .pf-v6-c-button.pf-m-control { border-radius: 6px; }
+.sindri-login-divider { margin: 2rem 0 1.25rem; }
+.sindri-login-help { text-align: center; color: #3d3d3d; }
+
+.sindri-login-compact-brand { display: none; }
+
+.sindri-login-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.9rem;
+  color: #4d4d4d;
+}
+.sindri-login-links { display: flex; gap: 2.25rem; }
+.sindri-login-links a { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+/* Narrow screens: the form alone, with a small brand above it. */
+@media (max-width: 960px) {
+  .sindri-login { grid-template-columns: 1fr; }
+  .sindri-login-hero { display: none; }
+  .sindri-login-panel { padding: 2rem 1rem; }
+  .sindri-login-form { margin: auto; padding-left: 0; }
+  .sindri-login-compact-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 2rem;
+    font-family: var(--pf-t--global--font--family--heading);
+    font-size: 1.75rem;
+    font-weight: 700;
+  }
+}
