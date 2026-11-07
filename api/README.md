@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 3d. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events are stored and streamed live, and the API signs each job's gateway certificate. Output masking follows.
+**Status:** roadmap step 3 done. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
