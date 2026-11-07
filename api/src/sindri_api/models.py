@@ -173,6 +173,7 @@ class Job(Base):
     scope: Mapped[list] = mapped_column(Json, default=list)
     error: Mapped[str | None] = mapped_column(Text)  # why the job couldn't run, if it couldn't
     event_count: Mapped[int | None] = mapped_column(Integer)  # events the worker sent, set at finish
+    certificate_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # once per job
     worker: Mapped[str | None] = mapped_column(String(127))
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

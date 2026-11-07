@@ -19,6 +19,27 @@ class SpecError(ValueError):
     pass
 
 
+def allowed_destinations(session, job: m.Job) -> set[str]:
+    """Every address:port a certificate for this job may open.
+
+    That's each host in the job's inventory, and each gateway that is itself
+    reached through another gateway (an outer gateway forwards to the inner
+    one). The gateway the broker connects to directly is never a destination.
+    The worker asks only for its scope, a subset of this.
+    """
+    t = job.template
+    if t is None:
+        raise SpecError("the job's template no longer exists")
+    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == t.inventory_id)).all()
+    groups = session.scalars(select(m.Group).where(m.Group.inventory_id == t.inventory_id)).all()
+    allowed = {f"{h.address}:{h.port}" for h in hosts}
+    for gw in [h.gateway for h in hosts] + [g.gateway for g in groups]:
+        while gw is not None and gw.via is not None:
+            allowed.add(f"{gw.address}:{gw.port}")
+            gw = gw.via
+    return allowed
+
+
 def build(session, job: m.Job, secret_key: bytes) -> dict:
     t = job.template
     if t is None:

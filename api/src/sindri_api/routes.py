@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from . import crypto, jobspec, queue
+from . import certs, crypto, jobspec, queue
 from . import models as m
 from . import schemas as s
 from .app import Admin, SessionDep, Worker, health
@@ -520,6 +520,42 @@ def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
     job.status, job.worker, job.started_at = "running", body.worker, datetime.now(UTC)
     commit(session)
     return job
+
+
+@internal.post("/jobs/{id}/certificate", response_model=s.CertificateOut)
+def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, request: Request):
+    """Sign the job's gateway key. Once per job, while it runs, and only for
+    destinations in the job's inventory."""
+    settings = request.app.state.settings
+    if settings.ca_key is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "no CA configured (SINDRI_CA_KEY)")
+    job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
+    if job.status != "running":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"job is {job.status}")
+    if job.certificate_issued_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "a certificate was already issued for this job")
+    if not body.destinations:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "destinations: empty")
+    try:
+        allowed = jobspec.allowed_destinations(session, job)
+    except jobspec.SpecError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
+    outside = sorted(set(body.destinations) - allowed)
+    if outside:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"destinations not in the job's inventory: {outside}")
+    destinations = sorted(set(body.destinations))
+    validity = timedelta(hours=settings.cert_validity_hours)
+    try:
+        cert = certs.sign(certs.load_ca(settings.ca_key), body.public_key, str(job.id), destinations, validity)
+    except certs.CertError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    job.certificate_issued_at = datetime.now(UTC)
+    commit(session)
+    return s.CertificateOut(certificate=cert, key_id=certs.key_id(str(job.id), destinations),
+                            valid_before=job.certificate_issued_at + validity)
 
 
 @internal.post("/jobs/{id}/finish", response_model=s.JobOut)

@@ -93,3 +93,70 @@ def test_live_stream_resumes(job, client, admin, worker, valkey_client, settings
         body = "".join(r.iter_text())
     ids = [l.split(": ")[1] for l in body.splitlines() if l.startswith("id:")]
     assert ids == ["3"]
+
+
+# --- gateway certificates --------------------------------------------------------
+
+
+@pytest.fixture
+def running(job, client, worker):
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    return job
+
+
+@pytest.fixture
+def keypair(tmp_path):
+    import subprocess
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(tmp_path / "k")], check=True)
+    return tmp_path / "k"
+
+
+def cert_request(client, worker, job, keypair, destinations):
+    return client.post(f"/api/internal/jobs/{job['id']}/certificate", headers=worker,
+                       json={"public_key": (keypair.parent / "k.pub").read_text(),
+                             "destinations": destinations})
+
+
+def test_certificate(running, client, worker, keypair, settings):
+    import subprocess
+    # target9 and the inner gateway "dmz" (reached through "outer") are allowed.
+    r = cert_request(client, worker, running, keypair, ["10.2.0.21:22", "10.1.0.1:2222"])
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["key_id"] == f"sindri-job={running['id']};open=10.1.0.1:2222,10.2.0.21:22"
+    cert = keypair.parent / "k-cert.pub"
+    cert.write_text(out["certificate"])
+    info = subprocess.run(["ssh-keygen", "-L", "-f", str(cert)], capture_output=True, text=True, check=True).stdout
+    assert "user certificate" in info and out["key_id"] in info
+    assert "Principals: \n                sindri" in info
+    assert "permit-port-forwarding" in info and "permit-pty" not in info
+    ca_fp = subprocess.run(["ssh-keygen", "-l", "-f", f"{settings.ca_key}.pub"], capture_output=True,
+                           text=True).stdout.split()[1]
+    assert ca_fp in info  # signed by the configured CA
+
+
+def test_certificate_only_for_inventory_destinations(running, client, worker, keypair):
+    r = cert_request(client, worker, running, keypair, ["10.2.0.21:22", "192.0.2.99:22"])
+    assert r.status_code == 422 and "192.0.2.99:22" in r.text
+    # The outer gateway is connected to directly, never a forwarding destination.
+    r = cert_request(client, worker, running, keypair, ["10.0.0.1:2222"])
+    assert r.status_code == 422
+
+
+def test_certificate_once_and_only_while_running(job, client, worker, keypair):
+    assert cert_request(client, worker, job, keypair, ["10.2.0.21:22"]).status_code == 409  # pending
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    assert cert_request(client, worker, job, keypair, ["10.2.0.21:22"]).status_code == 200
+    assert cert_request(client, worker, job, keypair, ["10.2.0.21:22"]).status_code == 409  # second
+
+
+def test_certificate_needs_worker_token(running, client, admin, keypair):
+    r = client.post(f"/api/internal/jobs/{running['id']}/certificate", headers=admin,
+                    json={"public_key": (keypair.parent / "k.pub").read_text(), "destinations": ["10.2.0.21:22"]})
+    assert r.status_code == 403
+
+
+def test_certificate_rejects_bad_key(running, client, worker):
+    r = client.post(f"/api/internal/jobs/{running['id']}/certificate", headers=worker,
+                    json={"public_key": "not a key", "destinations": ["10.2.0.21:22"]})
+    assert r.status_code == 422

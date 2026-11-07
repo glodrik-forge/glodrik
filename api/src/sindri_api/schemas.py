@@ -307,6 +307,7 @@ class JobOut(Out):
     error: str | None
     worker: str | None
     event_count: int | None
+    certificate_issued_at: datetime | None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
@@ -320,6 +321,17 @@ class JobEventOut(Out):
     stdout: str
     data: dict[str, Any]
     created_at: datetime
+
+
+class CertificateIn(In):
+    public_key: str = Field(min_length=1, max_length=4096)
+    destinations: list[str] = Field(max_length=10000)
+
+
+class CertificateOut(BaseModel):
+    certificate: str
+    key_id: str
+    valid_before: datetime
 
 
 class StartIn(In):
