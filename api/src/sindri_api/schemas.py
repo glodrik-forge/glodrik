@@ -345,6 +345,7 @@ class JobOut(Out):
     id: uuid.UUID
     template_id: uuid.UUID | None
     template_name: str
+    inventory_id: uuid.UUID | None
     status: str
     limit: str | None
     extra_vars: dict[str, Any]
@@ -358,6 +359,8 @@ class JobOut(Out):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    summarized_at: datetime | None
+    output_deleted_at: datetime | None  # events deleted after the retention period; summaries remain
 
 
 class JobEventOut(Out):
@@ -366,8 +369,49 @@ class JobEventOut(Out):
     host: str | None
     task: str | None
     stdout: str
+    status: str | None  # ok, changed, failed, ignored, unreachable, skipped; None for other events
+    action: str | None
+    duration: float | None
     data: dict[str, Any]
     created_at: datetime
+
+
+EventStatus = Annotated[str, Field(pattern="^(ok|changed|failed|ignored|unreachable|skipped)$")]
+
+
+class Counts(Out):
+    """As in Ansible's PLAY RECAP: ok includes changed."""
+    ok: int
+    changed: int
+    failed: int
+    ignored: int
+    unreachable: int
+    skipped: int
+
+
+class JobHostOut(Counts):
+    host: str
+    rescued: int
+    started_at: datetime | None
+    finished_at: datetime | None
+    duration: float | None
+
+
+class JobTaskOut(Counts):
+    play: str | None
+    task: str | None
+    task_path: str | None
+    action: str | None
+    hosts: int
+    duration_total: float
+    duration_max: float
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class HostJobOut(JobHostOut):
+    """One job in a host's history."""
+    job: JobOut
 
 
 class CertificateIn(In):

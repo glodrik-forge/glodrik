@@ -15,8 +15,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (JSON, BigInteger, Column, DateTime, ForeignKey, Integer, LargeBinary, String,
-                        Table, Text, UniqueConstraint, func)
+from sqlalchemy import (JSON, BigInteger, Column, DateTime, Float, ForeignKey, Index, Integer, LargeBinary,
+                        String, Table, Text, UniqueConstraint, func)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -177,6 +177,9 @@ class Job(Base):
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="SET NULL")
     template: Mapped[Template | None] = relationship()
     template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away
+    # The template's inventory at launch, so a host's job history stays right
+    # when the template changes later.
+    inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="SET NULL")
     # pending, running, successful, failed, error, canceled
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     limit: Mapped[str | None] = mapped_column(Text)
@@ -191,12 +194,18 @@ class Job(Base):
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    summarized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # see summaries.py
+    output_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # retention
 
 
 class JobEvent(Base):
-    """One ansible-runner event, as the worker sent it (masked, see step 3e)."""
+    """One ansible-runner event, as the worker sent it (masked, see step 3e).
+
+    status, task_uuid, action, started, ended and duration are taken from the
+    event when it's stored, for filtering and statistics (summaries.derive).
+    """
     __tablename__ = "job_events"
-    __table_args__ = (UniqueConstraint("job_id", "counter"),)
+    __table_args__ = (UniqueConstraint("job_id", "counter"), Index("ix_job_events_job_id_host", "job_id", "host"))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     job_id: Mapped[uuid.UUID] = _fk("jobs.id", nullable=False, ondelete="CASCADE")
     counter: Mapped[int] = mapped_column(Integer)
@@ -205,4 +214,58 @@ class JobEvent(Base):
     task: Mapped[str | None] = mapped_column(Text)
     stdout: Mapped[str] = mapped_column(Text, default="")
     data: Mapped[dict] = mapped_column(Json, default=dict)
+    # ok, changed, failed, ignored, unreachable, skipped; None for other events
+    status: Mapped[str | None] = mapped_column(String(20))
+    task_uuid: Mapped[str | None] = mapped_column(String(64))
+    action: Mapped[str | None] = mapped_column(String(255))  # resolved module, e.g. ansible.builtin.command
+    started: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration: Mapped[float | None] = mapped_column(Float)  # seconds
     created_at: Mapped[datetime] = _created()
+
+
+# --- summaries (summaries.py): written once per finished job, kept after its events are deleted ---
+
+
+class _Counts:
+    """Results as in Ansible's PLAY RECAP: ok includes changed."""
+    ok: Mapped[int] = mapped_column(Integer, default=0)
+    changed: Mapped[int] = mapped_column(Integer, default=0)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
+    ignored: Mapped[int] = mapped_column(Integer, default=0)
+    unreachable: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class JobHostSummary(_Counts, Base):
+    __tablename__ = "job_host_summaries"
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
+    host: Mapped[str] = mapped_column(String(253), primary_key=True, index=True)
+    rescued: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration: Mapped[float | None] = mapped_column(Float)  # first task start to last task end, seconds
+
+
+class JobTaskStat(_Counts, Base):
+    """One row per task of a job, over all its hosts. Tasks are matched by file, line and name."""
+    __tablename__ = "job_task_stats"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job_id: Mapped[uuid.UUID] = _fk("jobs.id", nullable=False, ondelete="CASCADE")
+    play: Mapped[str | None] = mapped_column(Text)
+    task: Mapped[str | None] = mapped_column(Text)
+    task_path: Mapped[str | None] = mapped_column(Text)  # relative to the project, e.g. site.yml:12
+    action: Mapped[str | None] = mapped_column(String(255))
+    hosts: Mapped[int] = mapped_column(Integer, default=0)
+    duration_total: Mapped[float] = mapped_column(Float, default=0.0)  # over all hosts
+    duration_max: Mapped[float] = mapped_column(Float, default=0.0)  # slowest host
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class JobModuleStat(_Counts, Base):
+    __tablename__ = "job_module_stats"
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
+    action: Mapped[str] = mapped_column(String(255), primary_key=True, index=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)  # task results, one per host and task
+    duration_total: Mapped[float] = mapped_column(Float, default=0.0)

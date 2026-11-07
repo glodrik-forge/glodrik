@@ -22,6 +22,12 @@ class Settings:
     ca_key: Path | None  # SSH user CA that signs gateway certificates
     valkey_prefix: str = "sindri"
     cert_validity_hours: float = 8.0
+    # Raw job events are deleted this many days after a job finished; their
+    # summaries stay. 0 keeps them forever.
+    event_retention_days: int = 90
+    # Seconds between summarizing finished jobs (summaries.Maintenance); 0 turns
+    # the background work off, for tests that run it themselves.
+    maintenance_interval: float = 5.0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -52,4 +58,6 @@ class Settings:
             ca_key=Path(ca) if ca else None,
             valkey_prefix=os.environ.get("SINDRI_VALKEY_PREFIX", "sindri"),
             cert_validity_hours=float(os.environ.get("SINDRI_CERT_VALIDITY_HOURS", "8")),
+            event_retention_days=int(os.environ.get("SINDRI_EVENT_RETENTION_DAYS", "90")),
+            maintenance_interval=float(os.environ.get("SINDRI_MAINTENANCE_INTERVAL", "5")),
         )

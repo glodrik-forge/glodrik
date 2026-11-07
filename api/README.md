@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 4 done (folders). Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
+**Status:** roadmap step 5a: job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
@@ -30,6 +30,8 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | `SINDRI_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
 | `SINDRI_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
 | `SINDRI_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `sindri`. Tests use their own. |
+| `SINDRI_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
+| `SINDRI_MAINTENANCE_INTERVAL` | Seconds between summarizing finished jobs, default 5. 0 turns it off (the API tests do that and run it themselves). |
 
 ## Data model
 
@@ -41,7 +43,9 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | Projects | A local directory for now; git comes later |
 | Folders | A tree of template folders. Names are free text without `/`, unique among siblings (also at the top level). Only empty folders can be deleted, and a folder can't move into its own subtree. |
 | Templates | Folder (none: top level), project, playbook, inventory, EE image, limit, `delegate_hosts`, extra variables. Names are unique per folder. Responses include `folder_path` and `last_job`. |
-| Jobs | Launched from a template, with optional limit and extra variables. Kept with the template's name if the template is deleted. |
+| Jobs | Launched from a template, with optional limit and extra variables. Kept with the template's name if the template is deleted. Records the template's inventory at launch, so a host's history stays right when the template changes. |
+| Job events | ansible-runner events as the worker sent them (masked). When stored, each result's status (`ok`, `changed`, `failed`, `ignored`, `unreachable`, `skipped`), module, task UUID, start, end and duration go into columns. |
+| Job summaries | Per host (as in the PLAY RECAP, plus start, end, duration), per task (hosts, results, total and longest duration, file and line) and per module (count, results, total duration). Written once a job is finished and its events are stored; kept after the events are deleted. |
 
 Validation matches the worker's job spec rules: host and group names, addresses, and no connection variables such as `ansible_host` or `ansible_password` in variables. Deleting something still referenced answers 409.
 
@@ -50,6 +54,15 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Queue:** `<prefix>:jobs` is a Valkey stream that workers read as the consumer group `workers`. A worker acknowledges an entry once the job is done.
 - **Events:** workers write each ansible-runner event to `<prefix>:events` while the job runs. A background thread in every API instance reads it as the consumer group `store` and inserts the events into `job_events`. Inserts are idempotent (job and counter are unique), so each event is stored once, also with several instances. Entries another instance read but never acknowledged are taken over after a minute.
 - **Live output** reads from PostgreSQL, so it works with any number of API instances. A finished job's stream ends once all the events the worker reported are stored, or after 30 seconds.
+
+## Summaries, retention and statistics
+
+`summaries.py` does the work:
+
+- **Summarizing:** a background thread in every API instance summarizes finished jobs once all events the worker reported are stored, or two minutes after the job finished if some never arrive. Rows are locked with `SKIP LOCKED`, so several instances never summarize the same job. For a running job, the host and task endpoints compute the same summaries from the stored events.
+- **Counts follow Ansible's recap:** `ok` includes `changed`, and the recap's numbers win where both exist (the recap is the only source for `rescued`). Delegated results count for the host the task runs for, not the delegate.
+- **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events.
+- **Statistics views:** the schema `stats` has read-only views for Grafana: `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them and nothing else; a login role for Grafana is made a member of it. The migration creates the role, which needs `CREATEROLE`.
 
 ## Gateway certificates
 
@@ -75,8 +88,10 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `/api/inventories/{id}/hosts`, `/api/inventories/{id}/groups` | admin | Same, within an inventory |
 | `POST /api/templates/{id}/launch` | admin | Create a pending job and put it on the queue |
 | `GET /api/jobs`, `GET /api/jobs/{id}` | admin | Jobs, newest first |
-| `GET /api/jobs/{id}/events?after=N` | admin | Stored events after counter N |
-| `GET /api/jobs/{id}/events/stream` | admin | Server-sent events: each stored event (`job_event`, id = counter), then `end` with status and rc. Resumes after `Last-Event-ID`. |
+| `GET /api/jobs/{id}/events?after=N` | admin | Stored events after counter N. Filters: `host`, `status` (repeatable), `task` (part of the name). Filtered output keeps the headers of matching tasks, the play headers and the recap. |
+| `GET /api/jobs/{id}/events/stream` | admin | Server-sent events: each stored event (`job_event`, id = counter), then `end` with status and rc. Resumes after `Last-Event-ID`. Same filters. |
+| `GET /api/jobs/{id}/hosts`, `GET /api/jobs/{id}/tasks` | admin | Results per host and per task; live while the job runs |
+| `GET /api/inventories/{id}/hosts/{id}/jobs` | admin | The host's jobs, newest first, with its results in each |
 | `POST /api/internal/jobs/{id}/start` | worker | Take the job; 409 unless it's pending |
 | `GET /api/internal/jobs/{id}/spec` | worker | The job spec v1 with decrypted credentials |
 | `POST /api/internal/jobs/{id}/certificate` | worker | Sign the job's gateway key (see below) |

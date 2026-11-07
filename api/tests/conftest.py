@@ -54,6 +54,8 @@ def settings(database_url, monkeypatch_session) -> Settings:
     monkeypatch_session.setenv("SINDRI_DATABASE_URL", database_url)
     # Own queue and event stream, apart from a dev instance on the same Valkey.
     monkeypatch_session.setenv("SINDRI_VALKEY_PREFIX", f"sindri-test-{uuid.uuid4().hex[:8]}")
+    # Tests summarize and expire jobs themselves, without a background thread racing them.
+    monkeypatch_session.setenv("SINDRI_MAINTENANCE_INTERVAL", "0")
     return Settings.from_env()
 
 

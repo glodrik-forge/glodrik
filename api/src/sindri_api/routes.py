@@ -8,13 +8,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, TypeVar
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import certs, crypto, jobspec, queue
+from . import certs, crypto, jobspec, queue, summaries
 from . import models as m
 from . import schemas as s
 from .app import Admin, SessionDep, Worker, health
@@ -64,6 +64,11 @@ def delete(session, obj) -> Response:
     session.delete(obj)
     commit(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def contains(text: str) -> str:
+    """A LIKE pattern matching text anywhere, with LIKE's wildcards taken literally (escape "\\")."""
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 def apply(obj, patch: s.Patch, skip: tuple[str, ...] = ()) -> None:
@@ -266,6 +271,23 @@ def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: Se
     apply(host, body)
     commit(session)
     return host
+
+
+@admin.get("/inventories/{inv_id}/hosts/{id}/jobs", response_model=list[s.HostJobOut])
+def host_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep,
+              limit: Annotated[int, Query(ge=1, le=1000)] = 100):
+    """Jobs this host took part in, newest first, with its results in each.
+
+    Jobs appear once they're summarized, a few seconds after they finish.
+    Delegated results count for the host a task runs for, as in the recap.
+    """
+    host = _in_inventory(session, m.Host, inv_id, id)
+    rows = session.execute(
+        select(m.JobHostSummary, m.Job).join(m.Job, m.Job.id == m.JobHostSummary.job_id)
+        .where(m.Job.inventory_id == inv_id, m.JobHostSummary.host == host.name)
+        .order_by(m.Job.created_at.desc()).limit(limit)).all()
+    return [s.HostJobOut(**s.JobHostOut.model_validate(summary).model_dump(), job=s.JobOut.model_validate(job))
+            for summary, job in rows]
 
 
 @admin.delete("/inventories/{inv_id}/hosts/{id}", status_code=204)
@@ -530,7 +552,7 @@ def list_templates(session: SessionDep,
             ids = _subtree(_folders(session), fid) if recursive else {fid}
             stmt = stmt.where(m.Template.folder_id.in_(ids))
     if q:
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        like = contains(q)
         stmt = stmt.where(m.Template.name.ilike(like, escape="\\") | m.Template.playbook.ilike(like, escape="\\"))
     templates = session.scalars(stmt).all()
     out = _templates_out(session, list(templates))
@@ -570,7 +592,7 @@ def delete_template(id: uuid.UUID, session: SessionDep):
 def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request):
     """Creates a pending job and puts it on the queue."""
     t = get_or_404(session, m.Template, id)
-    job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name,
+    job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
                 limit=body.limit if body.limit is not None else t.limit,
                 extra_vars={**t.extra_vars, **body.extra_vars})
     session.add(job)
@@ -592,22 +614,91 @@ def get_job(id: uuid.UUID, session: SessionDep):
 FINISHED = ("successful", "failed", "error", "canceled")
 
 
+# Headers that stay in filtered output, so it still reads like Ansible's.
+FRAME_EVENTS = ("playbook_on_start", "playbook_on_play_start", "playbook_on_stats")
+
+
+class EventFilter:
+    """Filters for job output: ?host=web1&status=failed&status=unreachable&task=deploy.
+
+    Matching results are kept, and so are the task headers of the tasks they
+    belong to and the play headers and recap, so the output keeps its shape.
+    """
+
+    def __init__(self, host: Annotated[str | None, Query(max_length=253)] = None,
+                 status: Annotated[list[s.EventStatus] | None, Query()] = None,
+                 task: Annotated[str | None, Query(max_length=200)] = None) -> None:
+        self.host, self.status, self.task = host, status, task
+
+    def __bool__(self) -> bool:
+        return bool(self.host or self.status or self.task)
+
+    def where(self, job_id: uuid.UUID):
+        e = m.JobEvent
+        if not self:
+            return e.job_id == job_id
+        match = [e.job_id == job_id]
+        if self.host:
+            match.append(e.host == self.host)
+        if self.status:
+            match.append(e.status.in_(self.status))
+        if self.task:
+            match.append(e.task.ilike(contains(self.task), escape="\\"))
+        matching_tasks = select(e.task_uuid).where(*match, e.task_uuid.is_not(None))
+        return and_(e.job_id == job_id, or_(
+            and_(*match),
+            and_(e.event == "playbook_on_task_start", e.task_uuid.in_(matching_tasks)),
+            e.event.in_(FRAME_EVENTS),
+        ))
+
+
+EventFilterDep = Annotated[EventFilter, Depends()]
+
+
 @admin.get("/jobs/{id}/events", response_model=list[s.JobEventOut])
-def list_events(id: uuid.UUID, session: SessionDep,
+def list_events(id: uuid.UUID, session: SessionDep, filters: EventFilterDep,
                 after: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=1000)] = 500):
     get_or_404(session, m.Job, id)
-    return session.scalars(select(m.JobEvent).where(m.JobEvent.job_id == id, m.JobEvent.counter > after)
+    return session.scalars(select(m.JobEvent).where(filters.where(id), m.JobEvent.counter > after)
                            .order_by(m.JobEvent.counter).limit(limit)).all()
 
 
+def _summary(session, job: m.Job):
+    """Stored summaries of a summarized job, computed from its events otherwise."""
+    if job.summarized_at is not None:
+        return None
+    return summaries.compute(session, job.id)
+
+
+@admin.get("/jobs/{id}/hosts", response_model=list[s.JobHostOut])
+def job_hosts(id: uuid.UUID, session: SessionDep):
+    """Results per host, as in the recap. Live while the job runs."""
+    job = get_or_404(session, m.Job, id)
+    if (live := _summary(session, job)) is not None:
+        return [s.JobHostOut(host=host, **vars(h), duration=h.duration) for host, h in sorted(live.hosts.items())]
+    return session.scalars(select(m.JobHostSummary).where(m.JobHostSummary.job_id == id)
+                           .order_by(m.JobHostSummary.host)).all()
+
+
+@admin.get("/jobs/{id}/tasks", response_model=list[s.JobTaskOut])
+def job_tasks(id: uuid.UUID, session: SessionDep):
+    """Results and durations per task, in the order the tasks started. Live while the job runs."""
+    job = get_or_404(session, m.Job, id)
+    if (live := _summary(session, job)) is not None:
+        return [s.JobTaskOut(**{**vars(t), "hosts": len(t.hosts)}) for t in live.tasks]
+    return session.scalars(select(m.JobTaskStat).where(m.JobTaskStat.job_id == id)
+                           .order_by(m.JobTaskStat.started_at.nulls_last(), m.JobTaskStat.id)).all()
+
+
 @admin.get("/jobs/{id}/events/stream")
-def stream_events(id: uuid.UUID, request: Request, session: SessionDep,
+def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters: EventFilterDep,
                   last_event_id: Annotated[int | None, Header()] = None,
                   after: Annotated[int, Query(ge=0)] = 0):
     """Server-sent events: stored events as they arrive, then "end" with the job's status.
 
     Reads from PostgreSQL, so it works with any number of API instances.
-    Resumes after Last-Event-ID (the event counter) on reconnect.
+    Resumes after Last-Event-ID (the event counter) on reconnect. Takes the
+    same filters as the event list.
     """
     get_or_404(session, m.Job, id)
     sessions = request.app.state.sessions
@@ -617,7 +708,7 @@ def stream_events(id: uuid.UUID, request: Request, session: SessionDep,
         last, idle, deadline = start, 0.0, None
         while True:
             with sessions() as db:
-                events = db.scalars(select(m.JobEvent).where(m.JobEvent.job_id == id, m.JobEvent.counter > last)
+                events = db.scalars(select(m.JobEvent).where(filters.where(id), m.JobEvent.counter > last)
                                     .order_by(m.JobEvent.counter).limit(500)).all()
                 job = db.get(m.Job, id)
                 stored = db.scalar(select(func.count()).select_from(m.JobEvent).where(m.JobEvent.job_id == id))

@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from . import models as m
 from .queue import EVENT_GROUP, Keys, ensure_groups
+from .summaries import derive
 
 log = logging.getLogger("sindri.events")
 
@@ -40,6 +41,7 @@ def rows_from_entries(entries) -> list[dict]:
                 "task": data.get("task"),
                 "stdout": ev.get("stdout") or "",
                 "data": ev,
+                **derive(ev),
             })
         except (KeyError, ValueError, TypeError) as e:
             log.warning("dropping malformed event entry: %s", e)

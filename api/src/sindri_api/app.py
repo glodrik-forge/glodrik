@@ -26,15 +26,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from .events import EventStore
     from .queue import Keys, ensure_groups
+    from .summaries import Maintenance
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         ensure_groups(app.state.valkey, app.state.keys)
         store = EventStore(app.state.valkey, app.state.keys, app.state.sessions)
         store.start()
+        threads = [store]
+        if settings.maintenance_interval > 0:
+            threads.append(Maintenance(app.state.sessions, settings.event_retention_days,
+                                       settings.maintenance_interval))
+            threads[-1].start()
         yield
-        store.stop()
-        store.join(5)
+        for thread in threads:
+            thread.stop()
+        for thread in threads:
+            thread.join(5)
 
     app = FastAPI(title="Sindri", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.settings = settings
