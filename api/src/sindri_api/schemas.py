@@ -181,11 +181,16 @@ class OrganizationPatch(Patch):
     description: str | None = None
 
 
+# What the signed-in user may do with an object: view, use, run, edit, admin (access.py).
+Access = list[str]
+
+
 class OrganizationOut(Out):
     id: uuid.UUID
     name: str
     description: str
     created_at: datetime
+    access: Access = []
 
 
 class TeamIn(In):
@@ -206,6 +211,7 @@ class TeamOut(Out):
     name: str
     description: str
     created_at: datetime
+    access: Access = []
 
 
 class OwnerIn(BaseModel):
@@ -222,6 +228,71 @@ class OwnerPatch(BaseModel):
 class OwnerOut(Out):
     organization_id: uuid.UUID
     team_id: uuid.UUID | None  # None: owned by the organization
+    access: Access = []
+
+
+# --- groups and grants ------------------------------------------------------------
+
+ROLE_PATTERN = "^(viewer|use|operator|editor|admin)$"
+SCOPE_PATTERN = "^(organization|team|folder|template|credential|gateway|inventory|project)$"
+
+
+class UserGroupIn(In):
+    organization_id: uuid.UUID
+    name: DisplayName
+    description: str = ""
+
+
+class UserGroupPatch(Patch):
+    name: DisplayName | None = None
+    description: str | None = None
+
+
+class UserGroupOut(Out):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    name: str
+    description: str
+    created_at: datetime
+    access: Access = []
+
+
+class MemberIn(In):
+    username: Annotated[str, BeforeValidator(_lower), Field(max_length=63)]
+
+
+class MemberOut(BaseModel):
+    user_id: uuid.UUID
+    username: str
+    name: str
+    source: str  # "local"; later "ldap" or "oidc"
+
+
+class GrantIn(In):
+    """A role for a user (user_id or username) or a group on a scope."""
+    role: str = Field(pattern=ROLE_PATTERN)
+    scope_type: str = Field(pattern=SCOPE_PATTERN)
+    scope_id: uuid.UUID
+    user_id: uuid.UUID | None = None
+    username: Annotated[str | None, BeforeValidator(_lower), Field(max_length=63)] = None
+    group_id: uuid.UUID | None = None
+
+
+class GrantPatch(Patch):
+    role: str | None = Field(default=None, pattern=ROLE_PATTERN)
+
+
+class GrantOut(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    role: str
+    scope_type: str
+    scope_id: uuid.UUID
+    user_id: uuid.UUID | None
+    username: str | None
+    group_id: uuid.UUID | None
+    group_name: str | None
+    inherited: bool = False  # from a scope above the one asked for
 
 
 # --- credentials ---------------------------------------------------------------
@@ -402,7 +473,8 @@ class FolderOut(BaseModel):
     name: str
     parent_id: uuid.UUID | None
     path: list[str]  # names from the top level down, this folder included
-    template_count: int  # directly in this folder
+    template_count: int  # directly in this folder (counting only those the user can see)
+    access: Access = []
 
 
 # --- templates -------------------------------------------------------------------
@@ -450,6 +522,7 @@ class TemplateOut(Out):
     folder_id: uuid.UUID | None
     folder_path: list[str] = []  # names of the folder and its parents, from the top level
     last_job: LastJob | None = None
+    access: Access = []
     project_id: uuid.UUID
     playbook: str
     inventory_id: uuid.UUID

@@ -157,27 +157,37 @@ def test_session_check_for_grafana(client, make_user, admin_user):
     client.cookies.clear()
 
 
-# --- what non-admins may do --------------------------------------------------------
+# --- what users without grants may do ------------------------------------------------
 
 PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/session"),
           ("GET", "/api/session/check"), ("GET", "/api/me"), ("PUT", "/api/me/password")}
 
 
-def test_non_admins_get_nothing_else(client, make_user):
+def test_users_without_grants_get_nothing(client, make_user, admin, default_team):
+    """Every endpoint: lists are empty, everything else fails (404 for things, 403 for system admin
+    things, 422 for bodies that don't even validate) - with real ids, so 404 means "not for you"."""
     user = make_user()
     headers = sign_in(client, user["username"], PASSWORD)
+    real = {"id": default_team["id"], "inv": default_team["id"]}
     checked = 0
     for template, methods in client.get("/api/openapi.json").json()["paths"].items():
         if template.startswith("/api/internal"):
             continue
-        path = re.sub(r"\{\w+\}", lambda _: str(uuid.uuid4()), template)
         for method in methods:
             if (method.upper(), template) in PUBLIC:
                 continue
-            r = client.request(method.upper(), path, headers=headers, json={})
-            assert r.status_code == 403, (method, template, r.status_code)
-            checked += 1
-    assert checked > 40
+            for ids in (real, None):
+                path = re.sub(r"\{(\w+)\}", lambda x: str(uuid.uuid4()) if ids is None else ids.get(x[1], str(uuid.uuid4())),
+                              template)
+                r = client.request(method.upper(), path, headers=headers, json={})
+                if r.status_code == 200 and method == "get":
+                    assert r.json() == [], (method, path, r.text)  # a list, and empty
+                else:
+                    assert r.status_code in (403, 404, 422), (method, path, r.status_code, r.text)
+                checked += 1
+    assert checked > 80
+    me = client.get("/api/me", headers=headers)
+    assert me.status_code == 200 and not me.json()["is_admin"]
 
 
 def test_change_own_password(client, make_user):

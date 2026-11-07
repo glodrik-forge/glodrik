@@ -21,8 +21,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (JSON, BigInteger, Column, DateTime, Float, ForeignKey, Index, Integer, LargeBinary,
-                        String, Table, Text, UniqueConstraint, func)
+from sqlalchemy import (JSON, BigInteger, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer,
+                        LargeBinary, String, Table, Text, UniqueConstraint, func)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -87,6 +87,69 @@ class Team(Base):
     name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = _created()
+
+
+user_group_members = Table(
+    "user_group_members", Base.metadata,
+    Column("user_group_id", ForeignKey("user_groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
+    # "local" (added in Sindri); later "ldap" or "oidc", so directory updates only touch their own.
+    Column("source", String(20), nullable=False, default="local"),
+)
+
+
+class UserGroup(Base):
+    """A set of users in an organization; groups get roles through grants. Not an inventory group."""
+    __tablename__ = "user_groups"
+    __table_args__ = (UniqueConstraint("organization_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)
+    name: Mapped[str] = mapped_column(String(127))
+    description: Mapped[str] = mapped_column(Text, default="")
+    members: Mapped[list[User]] = relationship(secondary=user_group_members, order_by="User.username")
+    created_at: Mapped[datetime] = _created()
+
+
+# What a grant can apply to, besides the organization itself: grants.<scope>_id.
+GRANT_SCOPES = ("team", "folder", "template", "credential", "gateway", "inventory", "project")
+
+
+class Grant(Base):
+    """A role for a user or a group on the organization or one thing in it (access.py).
+
+    Exactly one of user_id and group_id; at most one scope column, none meaning
+    the whole organization. Deleting the user, group or scope deletes the grant.
+    """
+    __tablename__ = "grants"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(user_id, group_id) = 1", name="grants_one_principal"),
+        CheckConstraint(f"num_nonnulls({', '.join(f'{x}_id' for x in GRANT_SCOPES)}) <= 1",
+                        name="grants_one_scope"),
+        UniqueConstraint("user_id", "group_id", "organization_id", *(f"{x}_id" for x in GRANT_SCOPES),
+                         postgresql_nulls_not_distinct=True, name="grants_principal_scope_key"),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False, ondelete="CASCADE")
+    user_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="CASCADE")
+    user: Mapped[User | None] = relationship()
+    group_id: Mapped[uuid.UUID | None] = _fk("user_groups.id", ondelete="CASCADE")
+    group: Mapped[UserGroup | None] = relationship()
+    role: Mapped[str] = mapped_column(String(20))
+    team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="CASCADE")
+    folder_id: Mapped[uuid.UUID | None] = _fk("folders.id", ondelete="CASCADE")
+    template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="CASCADE")
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id", ondelete="CASCADE")
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id", ondelete="CASCADE")
+    inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="CASCADE")
+    project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="CASCADE")
+    created_at: Mapped[datetime] = _created()
+
+    @property
+    def scope(self) -> tuple[str, uuid.UUID]:
+        for kind in GRANT_SCOPES:
+            if (value := getattr(self, f"{kind}_id")) is not None:
+                return kind, value
+        return "organization", self.organization_id
 
 
 class Owned:

@@ -1,5 +1,5 @@
-"""API routes. Signing in, /api/me and /api/health work for everyone; everything else needs an admin's
-session for now, and /api/internal needs the worker token."""
+"""API routes. /api/health and signing in need nothing; everything else a session, and each route checks
+the user's capabilities (access.py); /api/internal needs the worker token."""
 
 from __future__ import annotations
 
@@ -16,12 +16,14 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
 from . import auth, certs, crypto, jobspec, queue, summaries
+from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, need
+from .access import ALL as ALL_CAPS
 from . import models as m
 from . import schemas as s
-from .app import Admin, AdminUser, CurrentSession, SessionDep, Worker, health
+from .app import AccessDep, AdminUser, CurrentSession, SessionDep, SignedIn, Worker, health
 
 router = APIRouter(prefix="/api")
-admin = APIRouter(dependencies=[Admin])
+admin = APIRouter(dependencies=[SignedIn])  # any signed-in user; each route checks capabilities
 internal = APIRouter(prefix="/internal", dependencies=[Worker])
 
 T = TypeVar("T", bound=m.Base)
@@ -178,12 +180,12 @@ def _not_yourself(current: m.User, user: m.User, what: str) -> None:
 
 
 @admin.get("/users", response_model=list[s.UserOut])
-def list_users(session: SessionDep):
+def list_users(session: SessionDep, _: AdminUser):
     return session.scalars(select(m.User).order_by(m.User.username)).all()
 
 
 @admin.post("/users", response_model=s.UserOut, status_code=201)
-def create_user(body: s.UserIn, session: SessionDep):
+def create_user(body: s.UserIn, session: SessionDep, _: AdminUser):
     user = m.User(id=uuid.uuid4(), **body.model_dump(exclude={"password"}), password_hash="")
     _set_password(session, user, body.password)
     session.add(user)
@@ -192,7 +194,7 @@ def create_user(body: s.UserIn, session: SessionDep):
 
 
 @admin.get("/users/{id}", response_model=s.UserOut)
-def get_user(id: uuid.UUID, session: SessionDep):
+def get_user(id: uuid.UUID, session: SessionDep, _: AdminUser):
     return get_or_404(session, m.User, id)
 
 
@@ -224,74 +226,333 @@ def delete_user(id: uuid.UUID, session: SessionDep, current: AdminUser):
 # --- organizations, teams and owners ------------------------------------------------
 
 
+def with_access(obj, caps):
+    """Sets what the user may do with obj, for its response (schemas.Access)."""
+    obj.access = sorted(caps)
+    return obj
+
+
+def _need_org(acc, org_id: uuid.UUID, cap: str) -> None:
+    """Members see their organizations even without a grant on the organization itself."""
+    if not acc.sees_org(org_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "organization not found")
+    if cap != VIEW and cap not in acc.org(org_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs {cap} on the organization")
+
+
+def _need_team(acc, team_id: uuid.UUID, cap: str) -> None:
+    """Teams show for whoever can see anything in them; cap is checked on the team itself."""
+    if not acc.sees_team(team_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "team not found")
+    if cap != VIEW and cap not in acc.team(team_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs {cap} on the team")
+
+
 @admin.get("/organizations", response_model=list[s.OrganizationOut])
-def list_organizations(session: SessionDep):
-    return session.scalars(select(m.Organization).order_by(m.Organization.name)).all()
+def list_organizations(session: SessionDep, acc: AccessDep):
+    """The organizations the user is a member of; all for system admins."""
+    orgs = session.scalars(select(m.Organization).order_by(m.Organization.name))
+    return [with_access(o, acc.org(o.id)) for o in orgs if acc.sees_org(o.id)]
 
 
 @admin.post("/organizations", response_model=s.OrganizationOut, status_code=201)
-def create_organization(body: s.OrganizationIn, session: SessionDep):
+def create_organization(body: s.OrganizationIn, session: SessionDep, _: AdminUser):
     org = m.Organization(id=uuid.uuid4(), **body.model_dump())
     session.add(org)
     commit(session)
-    return org
+    return with_access(org, ALL_CAPS)
 
 
 @admin.get("/organizations/{id}", response_model=s.OrganizationOut)
-def get_organization(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Organization, id)
+def get_organization(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    org = get_or_404(session, m.Organization, id)
+    _need_org(acc, id, VIEW)
+    return with_access(org, acc.org(id))
 
 
 @admin.patch("/organizations/{id}", response_model=s.OrganizationOut)
-def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: SessionDep):
+def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: SessionDep, acc: AccessDep):
     org = get_or_404(session, m.Organization, id)
+    _need_org(acc, id, ADMIN)
     _no_nulls(body, "name", "description")
     apply(org, body)
     commit(session)
-    return org
+    return with_access(org, acc.org(id))
 
 
 @admin.delete("/organizations/{id}", status_code=204)
-def delete_organization(id: uuid.UUID, session: SessionDep):
+def delete_organization(id: uuid.UUID, session: SessionDep, _: AdminUser):
     """Only empty organizations (no teams, no objects of their own); their jobs go with them."""
     return delete(session, get_or_404(session, m.Organization, id), "organization is not empty")
 
 
 @admin.get("/teams", response_model=list[s.TeamOut])
-def list_teams(session: SessionDep, organization: uuid.UUID | None = None):
+def list_teams(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None):
+    """The teams the user can see, or see anything in."""
     stmt = select(m.Team).order_by(m.Team.name)
     if organization is not None:
         stmt = stmt.where(m.Team.organization_id == organization)
-    return session.scalars(stmt).all()
+    return [with_access(t, acc.team(t.id)) for t in session.scalars(stmt) if acc.sees_team(t.id)]
 
 
 @admin.post("/teams", response_model=s.TeamOut, status_code=201)
-def create_team(body: s.TeamIn, session: SessionDep):
+def create_team(body: s.TeamIn, session: SessionDep, acc: AccessDep):
+    """Needs admin on the organization."""
     ref(session, m.Organization, body.organization_id, "organization_id")
+    _need_org(acc, body.organization_id, ADMIN)
     team = m.Team(id=uuid.uuid4(), **body.model_dump())
     session.add(team)
     commit(session)
-    return team
+    acc._team_orgs = None
+    return with_access(team, acc.team(team.id))
 
 
 @admin.get("/teams/{id}", response_model=s.TeamOut)
-def get_team(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Team, id)
+def get_team(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    team = get_or_404(session, m.Team, id)
+    _need_team(acc, id, VIEW)
+    return with_access(team, acc.team(id))
 
 
 @admin.patch("/teams/{id}", response_model=s.TeamOut)
-def update_team(id: uuid.UUID, body: s.TeamPatch, session: SessionDep):
+def update_team(id: uuid.UUID, body: s.TeamPatch, session: SessionDep, acc: AccessDep):
     team = get_or_404(session, m.Team, id)
+    _need_team(acc, id, ADMIN)
     _no_nulls(body, "name", "description")
     apply(team, body)
     commit(session)
-    return team
+    return with_access(team, acc.team(id))
 
 
 @admin.delete("/teams/{id}", status_code=204)
-def delete_team(id: uuid.UUID, session: SessionDep):
-    """Only empty teams (no folders, templates or other objects); their jobs stay with the organization."""
-    return delete(session, get_or_404(session, m.Team, id), "team is not empty")
+def delete_team(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Only empty teams (no folders, templates or other objects); their jobs stay with the organization.
+    Needs admin on the organization."""
+    team = get_or_404(session, m.Team, id)
+    _need_team(acc, id, VIEW)
+    _need_org(acc, team.organization_id, ADMIN)
+    return delete(session, team, "team is not empty")
+
+
+# --- groups and grants (access.py) -------------------------------------------------------
+
+
+@admin.get("/groups", response_model=list[s.UserGroupOut])
+def list_user_groups(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None):
+    """Groups of the user's organizations (for granting); organization: only that one's."""
+    stmt = select(m.UserGroup).order_by(m.UserGroup.name)
+    if organization is not None:
+        stmt = stmt.where(m.UserGroup.organization_id == organization)
+    return [with_access(g, acc.org(g.organization_id) & {VIEW, ADMIN} | {VIEW})
+            for g in session.scalars(stmt) if acc.sees_org(g.organization_id)]
+
+
+def _user_group(session, acc, id: uuid.UUID, cap: str) -> m.UserGroup:
+    g = session.get(m.UserGroup, id)
+    if g is None or not acc.sees_org(g.organization_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "group not found")
+    _need_org(acc, g.organization_id, cap)
+    return with_access(g, acc.org(g.organization_id) & {VIEW, ADMIN} | {VIEW})
+
+
+@admin.post("/groups", response_model=s.UserGroupOut, status_code=201)
+def create_user_group(body: s.UserGroupIn, session: SessionDep, acc: AccessDep):
+    """Needs admin on the organization, as all changes to groups and their members."""
+    ref(session, m.Organization, body.organization_id, "organization_id")
+    _need_org(acc, body.organization_id, ADMIN)
+    g = m.UserGroup(id=uuid.uuid4(), **body.model_dump())
+    session.add(g)
+    commit(session)
+    return with_access(g, {VIEW, ADMIN})
+
+
+@admin.get("/groups/{id}", response_model=s.UserGroupOut)
+def get_user_group(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _user_group(session, acc, id, VIEW)
+
+
+@admin.patch("/groups/{id}", response_model=s.UserGroupOut)
+def update_user_group(id: uuid.UUID, body: s.UserGroupPatch, session: SessionDep, acc: AccessDep):
+    g = _user_group(session, acc, id, ADMIN)
+    _no_nulls(body, "name", "description")
+    apply(g, body)
+    commit(session)
+    return g
+
+
+@admin.delete("/groups/{id}", status_code=204)
+def delete_user_group(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Its grants go with it."""
+    return delete(session, _user_group(session, acc, id, ADMIN))
+
+
+def _members(session, group_id: uuid.UUID) -> list[s.MemberOut]:
+    rows = session.execute(select(m.User, m.user_group_members.c.source)
+                           .join(m.user_group_members, m.user_group_members.c.user_id == m.User.id)
+                           .where(m.user_group_members.c.user_group_id == group_id).order_by(m.User.username))
+    return [s.MemberOut(user_id=u.id, username=u.username, name=u.name, source=source) for u, source in rows]
+
+
+@admin.get("/groups/{id}/members", response_model=list[s.MemberOut])
+def list_members(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    _user_group(session, acc, id, VIEW)
+    return _members(session, id)
+
+
+@admin.post("/groups/{id}/members", response_model=list[s.MemberOut], status_code=201)
+def add_member(id: uuid.UUID, body: s.MemberIn, session: SessionDep, acc: AccessDep):
+    """Adds a user by username; a member already is one. Makes them a member of the organization."""
+    _user_group(session, acc, id, ADMIN)
+    user = session.scalar(select(m.User).where(m.User.username == body.username))
+    if user is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "username: no such user")
+    exists = session.execute(select(m.user_group_members).where(
+        m.user_group_members.c.user_group_id == id, m.user_group_members.c.user_id == user.id)).first()
+    if not exists:
+        session.execute(m.user_group_members.insert().values(user_group_id=id, user_id=user.id, source="local"))
+        commit(session)
+    return _members(session, id)
+
+
+@admin.delete("/groups/{id}/members/{user_id}", status_code=204)
+def remove_member(id: uuid.UUID, user_id: uuid.UUID, session: SessionDep, acc: AccessDep) -> Response:
+    _user_group(session, acc, id, ADMIN)
+    session.execute(m.user_group_members.delete().where(m.user_group_members.c.user_group_id == id,
+                                                        m.user_group_members.c.user_id == user_id))
+    commit(session)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+SCOPE_MODELS = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
+                **OWNED_KINDS}
+
+
+def _scope(session, acc, kind: str, id: uuid.UUID, cap: str):
+    """The scope object and its organization; 404 unless the user can see it, 403 without cap."""
+    obj = session.get(SCOPE_MODELS[kind], id)
+    if obj is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{kind} not found")
+    if kind == "organization":
+        _need_org(acc, id, cap)
+        return obj, id
+    if kind == "team":
+        _need_team(acc, id, cap)
+        if VIEW not in acc.team(id):  # seeing only something in the team isn't seeing the team
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed: needs view on the team")
+        return obj, obj.organization_id
+    need(acc.scope(kind, obj), cap, kind)
+    if kind in ("folder", "template"):
+        return obj, acc.team_org(obj.team_id)
+    return obj, obj.organization_id
+
+
+def _ancestors(session, kind: str, obj) -> list[tuple[str, uuid.UUID]]:
+    """The scopes a grant on obj inherits from, nearest first."""
+    out: list[tuple[str, uuid.UUID]] = []
+    if kind == "template":
+        folder_id, team_id = obj.folder_id, obj.team_id
+    elif kind == "folder":
+        folder_id, team_id = obj.parent_id, obj.team_id
+    elif kind in OWNED_KINDS:
+        folder_id, team_id = None, obj.team_id
+    elif kind == "team":
+        return [("organization", obj.organization_id)]
+    else:
+        return []
+    while folder_id is not None:
+        out.append(("folder", folder_id))
+        folder_id = session.get(m.Folder, folder_id).parent_id
+    if team_id is not None:
+        out.append(("team", team_id))
+        out.append(("organization", session.get(m.Team, team_id).organization_id))
+    else:
+        out.append(("organization", obj.organization_id))
+    return out
+
+
+def _grant_out(g: m.Grant, inherited: bool = False) -> s.GrantOut:
+    kind, id = g.scope
+    return s.GrantOut(id=g.id, organization_id=g.organization_id, role=g.role, scope_type=kind, scope_id=id,
+                      user_id=g.user_id, username=g.user.username if g.user else None, group_id=g.group_id,
+                      group_name=g.group.name if g.group else None, inherited=inherited)
+
+
+def _grants_on(session, kind: str, id: uuid.UUID):
+    stmt = select(m.Grant)
+    if kind == "organization":
+        stmt = stmt.where(m.Grant.organization_id == id,
+                          *[getattr(m.Grant, f"{x}_id").is_(None) for x in m.GRANT_SCOPES])
+    else:
+        stmt = stmt.where(getattr(m.Grant, f"{kind}_id") == id)
+    return session.scalars(stmt.order_by(m.Grant.created_at)).all()
+
+
+@admin.get("/grants", response_model=list[s.GrantOut])
+def list_grants(session: SessionDep, acc: AccessDep,
+                scope_type: Annotated[str, Query(pattern=s.SCOPE_PATTERN)],
+                scope_id: uuid.UUID, inherited: bool = False):
+    """Who has which role on a scope; inherited: also those from the scopes above it (organization, team,
+    folders), marked as inherited. Visible to whoever can see the scope."""
+    obj, _ = _scope(session, acc, scope_type, scope_id, VIEW)
+    out = [_grant_out(g) for g in _grants_on(session, scope_type, scope_id)]
+    if inherited:
+        for kind, id in _ancestors(session, scope_type, obj):
+            out += [_grant_out(g, inherited=True) for g in _grants_on(session, kind, id)]
+    return out
+
+
+@admin.post("/grants", response_model=s.GrantOut, status_code=201)
+def create_grant(body: s.GrantIn, session: SessionDep, acc: AccessDep):
+    """Needs admin on the scope. The group must be in the scope's organization; a user can be anyone,
+    and becomes a member of the organization."""
+    _, org_id = _scope(session, acc, body.scope_type, body.scope_id, ADMIN)
+    principals = [x for x in (body.user_id, body.username, body.group_id) if x is not None]
+    if len(principals) != 1:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "one of user_id, username or group_id")
+    grant = m.Grant(id=uuid.uuid4(), organization_id=org_id, role=body.role)
+    if body.group_id is not None:
+        group = session.get(m.UserGroup, body.group_id)
+        if group is None or group.organization_id != org_id:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                "group_id: no such group in the organization")
+        grant.group_id = group.id
+    else:
+        user = (session.get(m.User, body.user_id) if body.user_id is not None
+                else session.scalar(select(m.User).where(m.User.username == body.username)))
+        if user is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "user: no such user")
+        grant.user_id = user.id
+    if body.scope_type != "organization":
+        setattr(grant, f"{body.scope_type}_id", body.scope_id)
+    session.add(grant)
+    commit(session, unique="this user or group already has a role here; change that one")
+    session.refresh(grant)
+    return _grant_out(grant)
+
+
+def _grant(session, acc, id: uuid.UUID) -> m.Grant:
+    """A grant the user may change: admin on its scope."""
+    g = session.get(m.Grant, id)
+    if g is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "grant not found")
+    kind, scope_id = g.scope
+    _scope(session, acc, kind, scope_id, ADMIN)
+    return g
+
+
+@admin.patch("/grants/{id}", response_model=s.GrantOut)
+def update_grant(id: uuid.UUID, body: s.GrantPatch, session: SessionDep, acc: AccessDep):
+    g = _grant(session, acc, id)
+    _no_nulls(body, "role")
+    if body.role is not None:
+        g.role = body.role
+    commit(session)
+    return _grant_out(g)
+
+
+@admin.delete("/grants/{id}", status_code=204)
+def delete_grant(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _grant(session, acc, id))
 
 
 def _no_nulls(body, *fields: str) -> None:
@@ -300,28 +561,33 @@ def _no_nulls(body, *fields: str) -> None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: can't be null")
 
 
-def _owner(session, body: s.OwnerIn) -> dict:
-    """organization_id and team_id for a new object, from its team or its organization."""
+def _owner(session, acc, body: s.OwnerIn) -> dict:
+    """organization_id and team_id for a new object, from its team or its organization. Needs edit there."""
     if body.team_id is not None:
         team = ref(session, m.Team, body.team_id, "team_id")
         if body.organization_id is not None and body.organization_id != team.organization_id:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 "organization_id: the team is in another organization")
+        _need_team(acc, team.id, EDIT)
         return {"organization_id": team.organization_id, "team_id": team.id}
     if body.organization_id is not None:
         ref(session, m.Organization, body.organization_id, "organization_id")
+        _need_org(acc, body.organization_id, EDIT)
         return {"organization_id": body.organization_id, "team_id": None}
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "team_id or organization_id is required")
 
 
-def _move_owner(session, obj, body: s.OwnerPatch) -> None:
-    """Another team of the same organization, or the organization itself (team_id null)."""
-    if "team_id" not in body.model_fields_set:
+def _move_owner(session, acc, obj, body: s.OwnerPatch) -> None:
+    """Another team of the same organization, or the organization itself (team_id null). Needs edit there."""
+    if "team_id" not in body.model_fields_set or body.team_id == obj.team_id:
         return
     if body.team_id is not None:
         team = ref(session, m.Team, body.team_id, "team_id")
         if team.organization_id != obj.organization_id:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "team_id: in another organization")
+        _need_team(acc, team.id, EDIT)
+    else:
+        _need_org(acc, obj.organization_id, EDIT)
     obj.team_id = body.team_id
 
 
@@ -333,12 +599,49 @@ def ref_in(session, model: type[T], id: uuid.UUID | None, field: str, organizati
     return obj
 
 
+def use_ref(session, acc, kind: str, id: uuid.UUID | None, field: str, organization_id: uuid.UUID,
+            current: uuid.UUID | None = None):
+    """A reference to an owned object: in the organization, and with use on it. Keeping a reference
+    that's already there (current) needs no use, so editing other fields stays possible."""
+    obj = ref_in(session, OWNED_KINDS[kind], id, field, organization_id)
+    if obj is not None and id != current:
+        caps = acc.owned(kind, obj)
+        if VIEW not in caps:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not found")
+        if USE not in caps:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs use on {field}")
+    return obj
+
+
 def _owned_filter(stmt, model, organization: uuid.UUID | None, team: uuid.UUID | None):
     if organization is not None:
         stmt = stmt.where(model.organization_id == organization)
     if team is not None:
         stmt = stmt.where(model.team_id == team)
     return stmt
+
+
+def _list_owned(session, acc, kind: str, organization, team):
+    """organization, team: only those owned by the organization (including its teams) or the team."""
+    model = OWNED_KINDS[kind]
+    stmt = _owned_filter(select(model), model, organization, team).order_by(model.name)
+    out = []
+    for obj in session.scalars(stmt):
+        caps = acc.owned(kind, obj)
+        if VIEW in caps:
+            out.append(with_access(obj, caps))
+    return out
+
+
+def _owned(session, acc, kind: str, id: uuid.UUID, cap: str):
+    obj = get_or_404(session, OWNED_KINDS[kind], id)
+    caps = acc.owned(kind, obj)
+    need(caps, cap, kind)
+    return with_access(obj, caps)
+
+
+def _done(acc, kind: str, obj):
+    return with_access(obj, acc.owned(kind, obj))
 
 
 # --- credentials -----------------------------------------------------------------
@@ -357,32 +660,33 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict[str, str]) -> N
 
 
 @admin.get("/credentials", response_model=list[s.CredentialOut])
-def list_credentials(session: SessionDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
-    """organization, team: only those owned by the organization (including its teams) or the team."""
-    stmt = _owned_filter(select(m.Credential), m.Credential, organization, team)
-    return session.scalars(stmt.order_by(m.Credential.name)).all()
+def list_credentials(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
+                     team: uuid.UUID | None = None):
+    return _list_owned(session, acc, "credential", organization, team)
 
 
 @admin.post("/credentials", response_model=s.CredentialOut, status_code=201)
-def create_credential(body: s.CredentialIn, session: SessionDep, request: Request):
+def create_credential(body: s.CredentialIn, session: SessionDep, request: Request, acc: AccessDep):
     cred = m.Credential(id=uuid.uuid4(), name=body.name, kind=body.kind, username=body.username,
-                        **_owner(session, body))
+                        **_owner(session, acc, body))
     _store_secrets(cred, request.app.state.settings.secret_key,
                    body.model_dump(include=set(crypto.SECRET_FIELDS)))
     session.add(cred)
     commit(session)
-    return cred
+    return _done(acc, "credential", cred)
 
 
 @admin.get("/credentials/{id}", response_model=s.CredentialOut)
-def get_credential(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Credential, id)
+def get_credential(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _owned(session, acc, "credential", id, VIEW)
 
 
 @admin.patch("/credentials/{id}", response_model=s.CredentialOut)
-def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDep, request: Request):
-    cred = get_or_404(session, m.Credential, id)
-    _move_owner(session, cred, body)
+def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDep, request: Request,
+                      acc: AccessDep):
+    """Needs edit ("manage"); use only lets the credential be attached."""
+    cred = _owned(session, acc, "credential", id, EDIT)
+    _move_owner(session, acc, cred, body)
     apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id"))
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
     if changed:
@@ -392,12 +696,12 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
             secrets[field] = getattr(body, field)  # None clears it
         _store_secrets(cred, key, secrets)
     commit(session)
-    return cred
+    return _done(acc, "credential", cred)
 
 
 @admin.delete("/credentials/{id}", status_code=204)
-def delete_credential(id: uuid.UUID, session: SessionDep):
-    return delete(session, get_or_404(session, m.Credential, id))
+def delete_credential(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _owned(session, acc, "credential", id, EDIT))
 
 
 # --- gateways --------------------------------------------------------------------
@@ -413,106 +717,108 @@ def _check_gateway_chain(session, gw: m.Gateway) -> None:
 
 
 @admin.get("/gateways", response_model=list[s.GatewayOut])
-def list_gateways(session: SessionDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
-    """organization, team: only those owned by the organization (including its teams) or the team."""
-    stmt = _owned_filter(select(m.Gateway), m.Gateway, organization, team)
-    return session.scalars(stmt.order_by(m.Gateway.name)).all()
+def list_gateways(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
+                  team: uuid.UUID | None = None):
+    return _list_owned(session, acc, "gateway", organization, team)
 
 
 @admin.post("/gateways", response_model=s.GatewayOut, status_code=201)
-def create_gateway(body: s.GatewayIn, session: SessionDep):
-    owner = _owner(session, body)
-    ref_in(session, m.Gateway, body.via_id, "via_id", owner["organization_id"])
+def create_gateway(body: s.GatewayIn, session: SessionDep, acc: AccessDep):
+    owner = _owner(session, acc, body)
+    use_ref(session, acc, "gateway", body.via_id, "via_id", owner["organization_id"])
     gw = m.Gateway(id=uuid.uuid4(), **{**body.model_dump(), **owner})
     session.add(gw)
     commit(session)
-    return gw
+    return _done(acc, "gateway", gw)
 
 
 @admin.get("/gateways/{id}", response_model=s.GatewayOut)
-def get_gateway(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Gateway, id)
+def get_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _owned(session, acc, "gateway", id, VIEW)
 
 
 @admin.patch("/gateways/{id}", response_model=s.GatewayOut)
-def update_gateway(id: uuid.UUID, body: s.GatewayPatch, session: SessionDep):
-    gw = get_or_404(session, m.Gateway, id)
+def update_gateway(id: uuid.UUID, body: s.GatewayPatch, session: SessionDep, acc: AccessDep):
+    gw = _owned(session, acc, "gateway", id, EDIT)
     if "via_id" in body.model_fields_set:
-        ref_in(session, m.Gateway, body.via_id, "via_id", gw.organization_id)
-    _move_owner(session, gw, body)
+        use_ref(session, acc, "gateway", body.via_id, "via_id", gw.organization_id, current=gw.via_id)
+    _move_owner(session, acc, gw, body)
     apply(gw, body, skip=("team_id",))
     _check_gateway_chain(session, gw)
     commit(session)
-    return gw
+    return _done(acc, "gateway", gw)
 
 
 @admin.delete("/gateways/{id}", status_code=204)
-def delete_gateway(id: uuid.UUID, session: SessionDep):
-    return delete(session, get_or_404(session, m.Gateway, id))
+def delete_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _owned(session, acc, "gateway", id, EDIT))
 
 
 # --- inventories, hosts, groups ------------------------------------------------------
 
 
 @admin.get("/inventories", response_model=list[s.InventoryOut])
-def list_inventories(session: SessionDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
-    """organization, team: only those owned by the organization (including its teams) or the team."""
-    stmt = _owned_filter(select(m.Inventory), m.Inventory, organization, team)
-    return session.scalars(stmt.order_by(m.Inventory.name)).all()
+def list_inventories(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
+                     team: uuid.UUID | None = None):
+    return _list_owned(session, acc, "inventory", organization, team)
 
 
 @admin.post("/inventories", response_model=s.InventoryOut, status_code=201)
-def create_inventory(body: s.InventoryIn, session: SessionDep):
-    inv = m.Inventory(**{**body.model_dump(), **_owner(session, body)})
+def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
+    inv = m.Inventory(**{**body.model_dump(), **_owner(session, acc, body)})
     session.add(inv)
     commit(session)
-    return inv
+    return _done(acc, "inventory", inv)
 
 
 @admin.get("/inventories/{id}", response_model=s.InventoryOut)
-def get_inventory(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Inventory, id)
+def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _owned(session, acc, "inventory", id, VIEW)
 
 
 @admin.patch("/inventories/{id}", response_model=s.InventoryOut)
-def update_inventory(id: uuid.UUID, body: s.InventoryPatch, session: SessionDep):
-    inv = get_or_404(session, m.Inventory, id)
-    _move_owner(session, inv, body)
+def update_inventory(id: uuid.UUID, body: s.InventoryPatch, session: SessionDep, acc: AccessDep):
+    inv = _owned(session, acc, "inventory", id, EDIT)
+    _move_owner(session, acc, inv, body)
     apply(inv, body, skip=("team_id",))
     commit(session)
-    return inv
+    return _done(acc, "inventory", inv)
 
 
 @admin.delete("/inventories/{id}", status_code=204)
-def delete_inventory(id: uuid.UUID, session: SessionDep):
-    return delete(session, get_or_404(session, m.Inventory, id))
+def delete_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _owned(session, acc, "inventory", id, EDIT))
 
 
-def _in_inventory(session, model: type[T], inv_id: uuid.UUID, id: uuid.UUID) -> T:
-    obj = get_or_404(session, model, id)
-    if obj.inventory_id != inv_id:
+def _in_inventory(session, acc, model: type[T], inv_id: uuid.UUID, id: uuid.UUID, cap: str) -> T:
+    """A host or group of the inventory; it counts as the inventory."""
+    _owned(session, acc, "inventory", inv_id, cap)
+    obj = session.get(model, id)
+    if obj is None or obj.inventory_id != inv_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"{model.__tablename__[:-1]} not found")
     return obj
 
 
-def _check_refs(session, inv: m.Inventory, body) -> None:
-    """A host's or group's credential and gateway must be in the inventory's organization."""
+def _check_refs(session, acc, inv: m.Inventory, body, current=None) -> None:
+    """A host's or group's credential and gateway: in the inventory's organization, with use on them."""
     if "credential_id" in body.model_fields_set or isinstance(body, s.In):
-        ref_in(session, m.Credential, body.credential_id, "credential_id", inv.organization_id)
+        use_ref(session, acc, "credential", body.credential_id, "credential_id", inv.organization_id,
+                current=current.credential_id if current else None)
     if "gateway_id" in body.model_fields_set or isinstance(body, s.In):
-        ref_in(session, m.Gateway, body.gateway_id, "gateway_id", inv.organization_id)
+        use_ref(session, acc, "gateway", body.gateway_id, "gateway_id", inv.organization_id,
+                current=current.gateway_id if current else None)
 
 
 @admin.get("/inventories/{inv_id}/hosts", response_model=list[s.HostOut])
-def list_hosts(inv_id: uuid.UUID, session: SessionDep):
-    get_or_404(session, m.Inventory, inv_id)
+def list_hosts(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    _owned(session, acc, "inventory", inv_id, VIEW)
     return session.scalars(select(m.Host).where(m.Host.inventory_id == inv_id).order_by(m.Host.name)).all()
 
 
 @admin.post("/inventories/{inv_id}/hosts", response_model=s.HostOut, status_code=201)
-def create_host(inv_id: uuid.UUID, body: s.HostIn, session: SessionDep):
-    inv = get_or_404(session, m.Inventory, inv_id)
-    _check_refs(session, inv, body)
+def create_host(inv_id: uuid.UUID, body: s.HostIn, session: SessionDep, acc: AccessDep):
+    inv = _owned(session, acc, "inventory", inv_id, EDIT)
+    _check_refs(session, acc, inv, body)
     host = m.Host(inventory_id=inv_id, **body.model_dump())
     session.add(host)
     commit(session)
@@ -520,39 +826,39 @@ def create_host(inv_id: uuid.UUID, body: s.HostIn, session: SessionDep):
 
 
 @admin.get("/inventories/{inv_id}/hosts/{id}", response_model=s.HostOut)
-def get_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep):
-    return _in_inventory(session, m.Host, inv_id, id)
+def get_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
 
 
 @admin.patch("/inventories/{inv_id}/hosts/{id}", response_model=s.HostOut)
-def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: SessionDep):
-    host = _in_inventory(session, m.Host, inv_id, id)
-    _check_refs(session, host.inventory, body)
+def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: SessionDep, acc: AccessDep):
+    host = _in_inventory(session, acc, m.Host, inv_id, id, EDIT)
+    _check_refs(session, acc, host.inventory, body, current=host)
     apply(host, body)
     commit(session)
     return host
 
 
 @admin.get("/inventories/{inv_id}/hosts/{id}/jobs", response_model=list[s.HostJobOut])
-def host_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep,
+def host_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
               limit: Annotated[int, Query(ge=1, le=1000)] = 100):
-    """Jobs this host took part in, newest first, with its results in each.
+    """Jobs this host took part in that the user can see, newest first, with its results in each.
 
     Jobs appear once they're summarized, a few seconds after they finish.
     Delegated results count for the host a task runs for, as in the recap.
     """
-    host = _in_inventory(session, m.Host, inv_id, id)
+    host = _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
     rows = session.execute(
         select(m.JobHostSummary, m.Job).join(m.Job, m.Job.id == m.JobHostSummary.job_id)
-        .where(m.Job.inventory_id == inv_id, m.JobHostSummary.host == host.name)
+        .where(m.Job.inventory_id == inv_id, m.JobHostSummary.host == host.name, acc.job_condition())
         .order_by(m.Job.created_at.desc()).limit(limit)).all()
     return [s.HostJobOut(**s.JobHostOut.model_validate(summary).model_dump(), job=s.JobOut.model_validate(job))
             for summary, job in rows]
 
 
 @admin.delete("/inventories/{inv_id}/hosts/{id}", status_code=204)
-def delete_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep):
-    return delete(session, _in_inventory(session, m.Host, inv_id, id))
+def delete_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _in_inventory(session, acc, m.Host, inv_id, id, EDIT))
 
 
 def _group_out(g: m.Group) -> s.GroupOut:
@@ -590,16 +896,16 @@ def _check_group_cycles(group: m.Group) -> None:
 
 
 @admin.get("/inventories/{inv_id}/groups", response_model=list[s.GroupOut])
-def list_groups(inv_id: uuid.UUID, session: SessionDep):
-    get_or_404(session, m.Inventory, inv_id)
+def list_groups(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    _owned(session, acc, "inventory", inv_id, VIEW)
     groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inv_id).order_by(m.Group.name))
     return [_group_out(g) for g in groups]
 
 
 @admin.post("/inventories/{inv_id}/groups", response_model=s.GroupOut, status_code=201)
-def create_group(inv_id: uuid.UUID, body: s.GroupIn, session: SessionDep):
-    inv = get_or_404(session, m.Inventory, inv_id)
-    _check_refs(session, inv, body)
+def create_group(inv_id: uuid.UUID, body: s.GroupIn, session: SessionDep, acc: AccessDep):
+    inv = _owned(session, acc, "inventory", inv_id, EDIT)
+    _check_refs(session, acc, inv, body)
     group = m.Group(id=uuid.uuid4(), inventory_id=inv_id,
                     **body.model_dump(exclude={"hosts", "children"}))
     session.add(group)
@@ -609,14 +915,14 @@ def create_group(inv_id: uuid.UUID, body: s.GroupIn, session: SessionDep):
 
 
 @admin.get("/inventories/{inv_id}/groups/{id}", response_model=s.GroupOut)
-def get_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep):
-    return _group_out(_in_inventory(session, m.Group, inv_id, id))
+def get_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _group_out(_in_inventory(session, acc, m.Group, inv_id, id, VIEW))
 
 
 @admin.patch("/inventories/{inv_id}/groups/{id}", response_model=s.GroupOut)
-def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: SessionDep):
-    group = _in_inventory(session, m.Group, inv_id, id)
-    _check_refs(session, group.inventory, body)
+def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: SessionDep, acc: AccessDep):
+    group = _in_inventory(session, acc, m.Group, inv_id, id, EDIT)
+    _check_refs(session, acc, group.inventory, body, current=group)
     apply(group, body, skip=("hosts", "children"))
     _set_members(session, group, body)
     commit(session)
@@ -624,45 +930,44 @@ def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: 
 
 
 @admin.delete("/inventories/{inv_id}/groups/{id}", status_code=204)
-def delete_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep):
-    return delete(session, _in_inventory(session, m.Group, inv_id, id))
+def delete_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _in_inventory(session, acc, m.Group, inv_id, id, EDIT))
 
 
 # --- projects --------------------------------------------------------------------
 
 
 @admin.get("/projects", response_model=list[s.ProjectOut])
-def list_projects(session: SessionDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
-    """organization, team: only those owned by the organization (including its teams) or the team."""
-    stmt = _owned_filter(select(m.Project), m.Project, organization, team)
-    return session.scalars(stmt.order_by(m.Project.name)).all()
+def list_projects(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
+                  team: uuid.UUID | None = None):
+    return _list_owned(session, acc, "project", organization, team)
 
 
 @admin.post("/projects", response_model=s.ProjectOut, status_code=201)
-def create_project(body: s.ProjectIn, session: SessionDep):
-    project = m.Project(**{**body.model_dump(), **_owner(session, body)})
+def create_project(body: s.ProjectIn, session: SessionDep, acc: AccessDep):
+    project = m.Project(**{**body.model_dump(), **_owner(session, acc, body)})
     session.add(project)
     commit(session)
-    return project
+    return _done(acc, "project", project)
 
 
 @admin.get("/projects/{id}", response_model=s.ProjectOut)
-def get_project(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Project, id)
+def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _owned(session, acc, "project", id, VIEW)
 
 
 @admin.patch("/projects/{id}", response_model=s.ProjectOut)
-def update_project(id: uuid.UUID, body: s.ProjectPatch, session: SessionDep):
-    project = get_or_404(session, m.Project, id)
-    _move_owner(session, project, body)
+def update_project(id: uuid.UUID, body: s.ProjectPatch, session: SessionDep, acc: AccessDep):
+    project = _owned(session, acc, "project", id, EDIT)
+    _move_owner(session, acc, project, body)
     apply(project, body, skip=("team_id",))
     commit(session)
-    return project
+    return _done(acc, "project", project)
 
 
 @admin.delete("/projects/{id}", status_code=204)
-def delete_project(id: uuid.UUID, session: SessionDep):
-    return delete(session, get_or_404(session, m.Project, id))
+def delete_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _owned(session, acc, "project", id, EDIT))
 
 
 # --- folders ---------------------------------------------------------------------
@@ -694,15 +999,26 @@ def _subtree(folders: dict[uuid.UUID, m.Folder], id: uuid.UUID) -> set[uuid.UUID
     return out
 
 
-def _folder_out(session, f: m.Folder) -> s.FolderOut:
+def _folder_out(session, acc, f: m.Folder) -> s.FolderOut:
+    acc.forget_folders()
     count = session.scalar(select(func.count()).select_from(m.Template).where(m.Template.folder_id == f.id))
     return s.FolderOut(id=f.id, team_id=f.team_id, name=f.name, parent_id=f.parent_id,
-                       path=_path(_folders(session), f.id), template_count=count)
+                       path=_path(_folders(session), f.id), template_count=count, access=sorted(acc.folder(f.id)))
+
+
+def _need_place(acc, team_id: uuid.UUID, folder_id: uuid.UUID | None, cap: str) -> None:
+    """A team's top level or a folder, as a place to put things."""
+    if folder_id:
+        need(acc.folder(folder_id), cap, "folder")
+    else:
+        _need_team(acc, team_id, cap)
 
 
 @admin.get("/folders", response_model=list[s.FolderOut])
-def list_folders(session: SessionDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
-    """Folders, flat, sorted by path; clients build the trees (one per team) from parent_id.
+def list_folders(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
+                 team: uuid.UUID | None = None):
+    """The folders the user can see, flat, sorted by path; clients build the trees (one per team) from
+    parent_id. A folder whose parent the user can't see has a parent_id that isn't in the list.
     organization, team: only those of the organization's teams or of the team."""
     folders = _folders(session)
     teams = None
@@ -712,8 +1028,9 @@ def list_folders(session: SessionDep, organization: uuid.UUID | None = None, tea
         teams = {team} & teams if teams is not None else {team}
     counts = dict(session.execute(select(m.Template.folder_id, func.count()).group_by(m.Template.folder_id)).all())
     out = [s.FolderOut(id=f.id, team_id=f.team_id, name=f.name, parent_id=f.parent_id, path=_path(folders, f.id),
-                       template_count=counts.get(f.id, 0))
-           for f in folders.values() if teams is None or f.team_id in teams]
+                       template_count=counts.get(f.id, 0), access=sorted(caps))
+           for f in folders.values()
+           if (teams is None or f.team_id in teams) and VIEW in (caps := acc.folder(f.id))]
     return sorted(out, key=lambda f: [n.casefold() for n in f.path])
 
 
@@ -729,26 +1046,31 @@ def _place(session, team_id: uuid.UUID | None, parent: m.Folder | None, field: s
 
 
 @admin.post("/folders", response_model=s.FolderOut, status_code=201)
-def create_folder(body: s.FolderIn, session: SessionDep):
+def create_folder(body: s.FolderIn, session: SessionDep, acc: AccessDep):
+    """Needs edit on the parent folder, or on the team for its top level."""
     parent = ref(session, m.Folder, body.parent_id, "parent_id")
-    f = m.Folder(id=uuid.uuid4(), name=body.name, parent_id=body.parent_id,
-                 team_id=_place(session, body.team_id, parent, "parent_id"))
+    team_id = _place(session, body.team_id, parent, "parent_id")
+    _need_place(acc, team_id, body.parent_id, EDIT)
+    f = m.Folder(id=uuid.uuid4(), name=body.name, parent_id=body.parent_id, team_id=team_id)
     session.add(f)
     commit(session)
-    return _folder_out(session, f)
+    return _folder_out(session, acc, f)
 
 
 @admin.get("/folders/{id}", response_model=s.FolderOut)
-def get_folder(id: uuid.UUID, session: SessionDep):
-    return _folder_out(session, get_or_404(session, m.Folder, id))
+def get_folder(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    f = get_or_404(session, m.Folder, id)
+    need(acc.folder(id), VIEW, "folder")
+    return _folder_out(session, acc, f)
 
 
 @admin.patch("/folders/{id}", response_model=s.FolderOut)
-def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep):
+def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep, acc: AccessDep):
     """Rename or move a folder. parent_id null moves it to its team's top level, team_id alone to
     another team's top level. Moving to another team takes its subfolders and templates along; the
     team must be in the same organization."""
     f = get_or_404(session, m.Folder, id)
+    need(acc.folder(id), EDIT, "folder")
     fields = body.model_fields_set
     _no_nulls(body, "name", "team_id")
     if "parent_id" in fields or "team_id" in fields:
@@ -762,6 +1084,8 @@ def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep):
             parent = session.get(m.Folder, f.parent_id) if f.parent_id else None  # team unchanged: stays put
         team_id = _place(session, body.team_id if "team_id" in fields else (None if parent else f.team_id),
                          parent, "parent_id")
+        if (team_id, parent.id if parent else None) != (f.team_id, f.parent_id):
+            _need_place(acc, team_id, parent.id if parent else None, EDIT)  # edit where it goes
         if team_id != f.team_id:
             old, new = session.get(m.Team, f.team_id), session.get(m.Team, team_id)
             if old.organization_id != new.organization_id:
@@ -774,13 +1098,14 @@ def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep):
         f.name = body.name
     commit(session)
     session.refresh(f)
-    return _folder_out(session, f)
+    return _folder_out(session, acc, f)
 
 
 @admin.delete("/folders/{id}", status_code=204)
-def delete_folder(id: uuid.UUID, session: SessionDep):
+def delete_folder(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     """Only empty folders can be deleted, so no template disappears by accident."""
     f = get_or_404(session, m.Folder, id)
+    need(acc.folder(id), EDIT, "folder")
     if session.scalar(select(func.count()).select_from(m.Folder).where(m.Folder.parent_id == id)) or \
             session.scalar(select(func.count()).select_from(m.Template).where(m.Template.folder_id == id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "folder is not empty")
@@ -790,7 +1115,7 @@ def delete_folder(id: uuid.UUID, session: SessionDep):
 # --- templates and jobs ------------------------------------------------------------
 
 
-def _templates_out(session, templates: list[m.Template]) -> list[s.TemplateOut]:
+def _templates_out(session, acc, templates: list[m.Template]) -> list[s.TemplateOut]:
     """Templates with their folder path and their latest job."""
     folders = _folders(session)
     ids = [t.id for t in templates]
@@ -805,21 +1130,23 @@ def _templates_out(session, templates: list[m.Template]) -> list[s.TemplateOut]:
         o = s.TemplateOut.model_validate(t)
         o.folder_path = _path(folders, t.folder_id)
         o.last_job = s.LastJob.model_validate(last[t.id]) if t.id in last else None
+        o.access = sorted(acc.template(t))
         out.append(o)
     return out
 
 
-def _check_template(session, t: m.Template) -> None:
-    # Without autoflush, a conflicting change reaches the database only in
-    # commit(), which turns it into a 409.
+def _check_template(session, acc, t: m.Template, old: dict | None = None) -> None:
+    """References in the template's organization, with use on new ones (old: the values before a change).
+    Without autoflush, a conflicting change reaches the database only in commit(), which turns it into a 409."""
+    old = old or {}
     with session.no_autoflush:
+        org = session.get(m.Team, t.team_id).organization_id
+        use_ref(session, acc, "project", t.project_id, "project_id", org, current=old.get("project_id"))
+        use_ref(session, acc, "inventory", t.inventory_id, "inventory_id", org, current=old.get("inventory_id"))
         _check_template_refs(session, t)
 
 
 def _check_template_refs(session, t: m.Template) -> None:
-    org = session.get(m.Team, t.team_id).organization_id
-    ref_in(session, m.Project, t.project_id, "project_id", org)
-    ref_in(session, m.Inventory, t.inventory_id, "inventory_id", org)
     names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == t.inventory_id)))
     missing = set(t.delegate_hosts) - names
     if missing:
@@ -828,7 +1155,7 @@ def _check_template_refs(session, t: m.Template) -> None:
 
 
 @admin.get("/templates", response_model=list[s.TemplateOut])
-def list_templates(session: SessionDep,
+def list_templates(session: SessionDep, acc: AccessDep,
                    folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
                    recursive: bool = False,
                    q: Annotated[str | None, Query(max_length=200)] = None,
@@ -855,60 +1182,75 @@ def list_templates(session: SessionDep,
             except ValueError:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, 'folder: "top" or a folder id') from None
             get_or_404(session, m.Folder, fid)
+            need(acc.folder(fid), VIEW, "folder")
             ids = _subtree(_folders(session), fid) if recursive else {fid}
             stmt = stmt.where(m.Template.folder_id.in_(ids))
     if q:
         like = contains(q)
         stmt = stmt.where(m.Template.name.ilike(like, escape="\\") | m.Template.playbook.ilike(like, escape="\\"))
-    templates = session.scalars(stmt).all()
-    out = _templates_out(session, list(templates))
+    templates = [t for t in session.scalars(stmt) if VIEW in acc.template(t)]
+    out = _templates_out(session, acc, templates)
     return sorted(out, key=lambda t: ([n.casefold() for n in t.folder_path], t.name.casefold()))
 
 
 @admin.post("/templates", response_model=s.TemplateOut, status_code=201)
-def create_template(body: s.TemplateIn, session: SessionDep):
+def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
+    """Needs edit on the folder (or the team at its top level) and use on the project and inventory."""
     folder = ref(session, m.Folder, body.folder_id, "folder_id")
     t = m.Template(**{**body.model_dump(), "team_id": _place(session, body.team_id, folder, "folder_id")})
-    _check_template(session, t)
+    _need_place(acc, t.team_id, t.folder_id, EDIT)
+    _check_template(session, acc, t)
     session.add(t)
     commit(session)
-    return _templates_out(session, [t])[0]
+    return _templates_out(session, acc, [t])[0]
+
+
+def _template(session, acc, id: uuid.UUID, cap: str) -> m.Template:
+    t = get_or_404(session, m.Template, id)
+    need(acc.template(t), cap, "template")
+    return t
 
 
 @admin.get("/templates/{id}", response_model=s.TemplateOut)
-def get_template(id: uuid.UUID, session: SessionDep):
-    return _templates_out(session, [get_or_404(session, m.Template, id)])[0]
+def get_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _templates_out(session, acc, [_template(session, acc, id, VIEW)])[0]
 
 
 @admin.patch("/templates/{id}", response_model=s.TemplateOut)
-def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep):
+def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, acc: AccessDep):
     """folder_id moves the template into that folder (and its team); folder_id null to its team's top
     level; team_id alone (or with folder_id null) to another team's top level."""
-    t = get_or_404(session, m.Template, id)
+    t = _template(session, acc, id, EDIT)
+    old = {"project_id": t.project_id, "inventory_id": t.inventory_id}
     fields = body.model_fields_set
     _no_nulls(body, "team_id")
     if "folder_id" in fields or "team_id" in fields:
         folder = ref(session, m.Folder, body.folder_id, "folder_id") if "folder_id" in fields else None
         if "folder_id" not in fields and body.team_id == t.team_id and t.folder_id:
             folder = session.get(m.Folder, t.folder_id)  # team unchanged: stays in its folder
-        t.team_id = _place(session, body.team_id if "team_id" in fields else (None if folder else t.team_id),
-                           folder, "folder_id")
-        t.folder_id = folder.id if folder else None
+        team_id = _place(session, body.team_id if "team_id" in fields else (None if folder else t.team_id),
+                         folder, "folder_id")
+        if (team_id, folder.id if folder else None) != (t.team_id, t.folder_id):
+            _need_place(acc, team_id, folder.id if folder else None, EDIT)  # edit where it goes
+        t.team_id, t.folder_id = team_id, folder.id if folder else None
     apply(t, body, skip=("folder_id", "team_id"))
-    _check_template(session, t)
+    _check_template(session, acc, t, old)
     commit(session)
-    return _templates_out(session, [t])[0]
+    return _templates_out(session, acc, [t])[0]
 
 
 @admin.delete("/templates/{id}", status_code=204)
-def delete_template(id: uuid.UUID, session: SessionDep):
-    return delete(session, get_or_404(session, m.Template, id))
+def delete_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _template(session, acc, id, EDIT))
 
 
 @admin.post("/templates/{id}/launch", response_model=s.JobOut, status_code=201)
-def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request, current: AdminUser):
-    """Creates a pending job and puts it on the queue."""
-    t = get_or_404(session, m.Template, id)
+def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request, found: CurrentSession,
+           acc: AccessDep):
+    """Creates a pending job and puts it on the queue. Needs run on the template, nothing on the
+    inventory, project and credentials behind it."""
+    t = _template(session, acc, id, RUN)
+    current = found.user
     job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
                 organization_id=t.team.organization_id, team_id=t.team_id,
                 launched_by_id=current.id, launched_by=current.username,
@@ -921,15 +1263,23 @@ def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Reques
 
 
 @admin.get("/jobs", response_model=list[s.JobOut])
-def list_jobs(session: SessionDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
-    """The newest 200; organization, team: only those of the organization or the team."""
-    stmt = _owned_filter(select(m.Job), m.Job, organization, team)
+def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
+              team: uuid.UUID | None = None):
+    """The newest 200 the user can see; organization, team: only those of the organization or the team."""
+    stmt = _owned_filter(select(m.Job), m.Job, organization, team).where(acc.job_condition())
     return session.scalars(stmt.order_by(m.Job.created_at.desc()).limit(200)).all()
 
 
+def _job(session, acc, id: uuid.UUID) -> m.Job:
+    """A job the user can see: its output, results and statistics come with it."""
+    job = get_or_404(session, m.Job, id)
+    need(acc.job(job), VIEW, "job")
+    return job
+
+
 @admin.get("/jobs/{id}", response_model=s.JobOut)
-def get_job(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Job, id)
+def get_job(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _job(session, acc, id)
 
 
 FINISHED = ("successful", "failed", "error", "canceled")
@@ -977,9 +1327,9 @@ EventFilterDep = Annotated[EventFilter, Depends()]
 
 
 @admin.get("/jobs/{id}/events", response_model=list[s.JobEventOut])
-def list_events(id: uuid.UUID, session: SessionDep, filters: EventFilterDep,
+def list_events(id: uuid.UUID, session: SessionDep, filters: EventFilterDep, acc: AccessDep,
                 after: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=1000)] = 500):
-    get_or_404(session, m.Job, id)
+    _job(session, acc, id)
     return session.scalars(select(m.JobEvent).where(filters.where(id), m.JobEvent.counter > after)
                            .order_by(m.JobEvent.counter).limit(limit)).all()
 
@@ -992,9 +1342,9 @@ def _summary(session, job: m.Job):
 
 
 @admin.get("/jobs/{id}/hosts", response_model=list[s.JobHostOut])
-def job_hosts(id: uuid.UUID, session: SessionDep):
+def job_hosts(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     """Results per host, as in the recap. Live while the job runs."""
-    job = get_or_404(session, m.Job, id)
+    job = _job(session, acc, id)
     if (live := _summary(session, job)) is not None:
         return [s.JobHostOut(host=host, **vars(h), duration=h.duration) for host, h in sorted(live.hosts.items())]
     return session.scalars(select(m.JobHostSummary).where(m.JobHostSummary.job_id == id)
@@ -1002,9 +1352,9 @@ def job_hosts(id: uuid.UUID, session: SessionDep):
 
 
 @admin.get("/jobs/{id}/tasks", response_model=list[s.JobTaskOut])
-def job_tasks(id: uuid.UUID, session: SessionDep):
+def job_tasks(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     """Results and durations per task, in the order the tasks started. Live while the job runs."""
-    job = get_or_404(session, m.Job, id)
+    job = _job(session, acc, id)
     if (live := _summary(session, job)) is not None:
         return [s.JobTaskOut(**{**vars(t), "hosts": len(t.hosts)}) for t in live.tasks]
     return session.scalars(select(m.JobTaskStat).where(m.JobTaskStat.job_id == id)
@@ -1012,7 +1362,7 @@ def job_tasks(id: uuid.UUID, session: SessionDep):
 
 
 @admin.get("/jobs/{id}/events/stream")
-def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters: EventFilterDep,
+def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters: EventFilterDep, acc: AccessDep,
                   last_event_id: Annotated[int | None, Header()] = None,
                   after: Annotated[int, Query(ge=0)] = 0):
     """Server-sent events: stored events as they arrive, then "end" with the job's status.
@@ -1021,7 +1371,7 @@ def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters:
     Resumes after Last-Event-ID (the event counter) on reconnect. Takes the
     same filters as the event list.
     """
-    get_or_404(session, m.Job, id)
+    _job(session, acc, id)
     sessions = request.app.state.sessions
     start = last_event_id if last_event_id is not None else after
 

@@ -1,8 +1,8 @@
 """FastAPI application.
 
 Authentication: users send their session's token (auth.py) as a bearer token,
-the worker sends the worker token. Until permissions exist, only admins can
-use the API beyond their own account.
+the worker sends the worker token. What a user may do comes from their grants
+(access.py); system admins may do everything.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from .access import Access
 from .auth import find_session
 from .models import User, UserSession
 from .settings import Settings
@@ -106,10 +107,16 @@ def require_worker(request: Request, authorization: Annotated[str | None, Header
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token", headers={"WWW-Authenticate": "Bearer"})
 
 
+def get_access(found: Annotated[UserSession, Depends(current_session)],
+               session: Annotated[Session, Depends(get_session)]) -> Access:
+    return Access(session, found.user)
+
+
 SessionDep = Annotated[Session, Depends(get_session)]
 CurrentSession = Annotated[UserSession, Depends(current_session)]
-AdminUser = Annotated[User, Depends(require_admin)]
-Admin = Depends(require_admin)
+AdminUser = Annotated[User, Depends(require_admin)]  # system admins
+AccessDep = Annotated[Access, Depends(get_access)]
+SignedIn = Depends(current_session)
 Worker = Depends(require_worker)
 
 

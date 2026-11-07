@@ -1,0 +1,209 @@
+"""Who may do what (docs: design/folders-and-permissions.md, "Roles and grants").
+
+Grants give a user or a group a role on an organization or one thing in it:
+a team, a folder, a template, or a credential, gateway, inventory or project.
+A role is a set of capabilities:
+
+    view   see it (and jobs and output of templates)
+    use    attach it: an inventory, project, credential or gateway to a template, host or group
+    run    launch templates
+    edit   create, change, move and delete
+    admin  manage grants on it; on an organization also teams and groups
+
+Grants only add; there's nothing that takes a capability away. They're
+inherited downwards: organization → team → folder → subfolders → templates,
+and organization → team → the team's objects. Objects owned by the
+organization itself can be seen and used by every member of the
+organization; changing them needs edit on the organization. Inventory hosts
+and groups count as their inventory.
+
+Launching only needs run on the template, not use on the credentials and
+inventory behind it: that's what templates are for.
+
+System admins (users.is_admin) can do everything everywhere. A user is a
+member of an organization while they're in one of its groups or have a grant
+of their own in it.
+
+Endpoints answer 404 for things the user can't see at all, so existence
+doesn't leak, and 403 when they can see it but lack the capability.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+
+from fastapi import HTTPException, status
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from . import models as m
+
+VIEW, USE, RUN, EDIT, ADMIN = "view", "use", "run", "edit", "admin"
+ROLES: dict[str, frozenset[str]] = {
+    "viewer": frozenset({VIEW}),
+    "use": frozenset({VIEW, USE}),
+    "operator": frozenset({VIEW, RUN}),
+    "editor": frozenset({VIEW, USE, RUN, EDIT}),
+    "admin": frozenset({VIEW, USE, RUN, EDIT, ADMIN}),
+}
+ALL = ROLES["admin"]
+NONE: frozenset[str] = frozenset()
+MEMBER = frozenset({VIEW, USE})  # on objects owned by the organization
+
+OWNED_KINDS = {"credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project}
+
+
+class Access:
+    """The capabilities of one user, from their grants and their groups' grants (loaded once per request)."""
+
+    def __init__(self, session: Session, user: m.User) -> None:
+        self.session, self.user = session, user
+        self.system = user.is_admin
+        group_ids = set(session.scalars(select(m.user_group_members.c.user_group_id)
+                                        .where(m.user_group_members.c.user_id == user.id)))
+        self.group_orgs = set(session.scalars(select(m.UserGroup.organization_id)
+                                              .where(m.UserGroup.id.in_(group_ids)))) if group_ids else set()
+        conditions = [m.Grant.user_id == user.id]
+        if group_ids:
+            conditions.append(m.Grant.group_id.in_(group_ids))
+        self.grants = list(session.scalars(select(m.Grant).where(or_(*conditions))))
+        self.by_scope: dict[tuple[str, uuid.UUID], frozenset[str]] = defaultdict(frozenset)
+        for g in self.grants:
+            key = g.scope
+            self.by_scope[key] = self.by_scope[key] | ROLES[g.role]
+        self.member_orgs = self.group_orgs | {g.organization_id for g in self.grants}
+        self._folders: dict[uuid.UUID, m.Folder] | None = None
+        self._team_orgs: dict[uuid.UUID, uuid.UUID] | None = None
+
+    # --- lookups ---------------------------------------------------------------------
+
+    @property
+    def folders(self) -> dict[uuid.UUID, m.Folder]:
+        if self._folders is None:
+            self._folders = {f.id: f for f in self.session.scalars(select(m.Folder))}
+        return self._folders
+
+    def team_org(self, team_id: uuid.UUID) -> uuid.UUID | None:
+        if self._team_orgs is None:
+            self._team_orgs = dict(self.session.execute(select(m.Team.id, m.Team.organization_id)).all())
+        return self._team_orgs.get(team_id)
+
+    def forget_folders(self) -> None:
+        """After folders changed in this request."""
+        self._folders = None
+
+    # --- capabilities ------------------------------------------------------------------
+
+    def org(self, org_id: uuid.UUID) -> frozenset[str]:
+        return ALL if self.system else self.by_scope.get(("organization", org_id), NONE)
+
+    def team(self, team_id: uuid.UUID) -> frozenset[str]:
+        org = self.team_org(team_id)
+        return self.org(org) | self.by_scope.get(("team", team_id), NONE) if org else NONE
+
+    def folder(self, folder_id: uuid.UUID) -> frozenset[str]:
+        f = self.folders.get(folder_id)
+        if f is None:
+            return NONE
+        caps = self.team(f.team_id)
+        seen = set()
+        while f is not None and f.id not in seen:
+            seen.add(f.id)
+            caps = caps | self.by_scope.get(("folder", f.id), NONE)
+            f = self.folders.get(f.parent_id) if f.parent_id else None
+        return caps
+
+    def place(self, team_id: uuid.UUID, folder_id: uuid.UUID | None) -> frozenset[str]:
+        """A team's top level, or a folder."""
+        return self.folder(folder_id) if folder_id else self.team(team_id)
+
+    def template(self, t: m.Template) -> frozenset[str]:
+        return self.place(t.team_id, t.folder_id) | self.by_scope.get(("template", t.id), NONE)
+
+    def owned(self, kind: str, obj) -> frozenset[str]:
+        """A credential, gateway, inventory or project."""
+        caps = self.org(obj.organization_id) | self.by_scope.get((kind, obj.id), NONE)
+        if obj.team_id is not None:
+            caps |= self.by_scope.get(("team", obj.team_id), NONE)
+        elif obj.organization_id in self.member_orgs:
+            caps |= MEMBER
+        return caps
+
+    def job(self, job: m.Job) -> frozenset[str]:
+        """A job counts for the team it was launched in (or its organization) and for its template where
+        that is now, so it stays visible after the template is deleted or moved."""
+        caps = self.team(job.team_id) if job.team_id else self.org(job.organization_id)
+        if job.template_id is not None and (t := self.session.get(m.Template, job.template_id)) is not None:
+            caps |= self.template(t)
+        return caps
+
+    def scope(self, kind: str, obj) -> frozenset[str]:
+        """Capabilities on a grant scope: an organization, team, folder, template or owned object."""
+        if kind == "organization":
+            return self.org(obj.id)
+        if kind == "team":
+            return self.team(obj.id)
+        if kind == "folder":
+            return self.folder(obj.id)
+        if kind == "template":
+            return self.template(obj)
+        return self.owned(kind, obj)
+
+    # --- what to show ------------------------------------------------------------------
+
+    def sees_org(self, org_id: uuid.UUID) -> bool:
+        return self.system or org_id in self.member_orgs
+
+    def sees_team(self, team_id: uuid.UUID) -> bool:
+        """A team shows up for whoever can see it or anything in it (to navigate there)."""
+        if VIEW in self.team(team_id):
+            return True
+        for (kind, id), caps in self.by_scope.items():
+            if VIEW not in caps:
+                continue
+            if kind == "folder" and (f := self.folders.get(id)) and f.team_id == team_id:
+                return True
+            if kind == "template" and (t := self.session.get(m.Template, id)) and t.team_id == team_id:
+                return True
+            if kind in OWNED_KINDS and (o := self.session.get(OWNED_KINDS[kind], id)) and o.team_id == team_id:
+                return True
+        return False
+
+    def job_condition(self):
+        """SQL condition for the jobs this user can see (job() for many jobs at once)."""
+        if self.system:
+            return True
+        orgs = [o for (k, o), c in self.by_scope.items() if k == "organization" and VIEW in c]
+        teams = [t for (k, t), c in self.by_scope.items() if k == "team" and VIEW in c]
+        folders = set()
+        for (k, f), c in self.by_scope.items():
+            if k == "folder" and VIEW in c:
+                folders |= subtree(self.folders, f)
+        templates = [t for (k, t), c in self.by_scope.items() if k == "template" and VIEW in c]
+        conditions = [m.Job.organization_id.in_(orgs), m.Job.team_id.in_(teams), m.Job.template_id.in_(templates),
+                      m.Job.template_id.in_(select(m.Template.id).where(m.Template.team_id.in_(teams)))]
+        if folders:
+            conditions.append(m.Job.template_id.in_(select(m.Template.id).where(m.Template.folder_id.in_(folders))))
+        return or_(*conditions)
+
+
+def subtree(folders: dict[uuid.UUID, m.Folder], id: uuid.UUID) -> set[uuid.UUID]:
+    children: dict[uuid.UUID | None, list[uuid.UUID]] = defaultdict(list)
+    for f in folders.values():
+        children[f.parent_id].append(f.id)
+    out, todo = set(), [id]
+    while todo:
+        cur = todo.pop()
+        if cur not in out:
+            out.add(cur)
+            todo.extend(children[cur])
+    return out
+
+
+def need(caps: frozenset[str], cap: str, what: str) -> None:
+    """404 if the thing can't be seen at all, 403 if it can but cap is missing."""
+    if VIEW not in caps:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{what} not found")
+    if cap not in caps:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs {cap} on the {what}")
