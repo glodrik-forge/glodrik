@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 5a: job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
+**Status:** roadmap step 5d: job summaries, statistics views, output filters, host history, retention, and the session cookie for Grafana. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
@@ -64,6 +64,10 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events.
 - **Statistics views:** the schema `stats` has read-only views for Grafana: `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them and nothing else; a login role for Grafana is made a member of it. The migration creates the role, which needs `CREATEROLE`.
 
+## Session cookie
+
+`sessions.py`. Grafana panels in Sindri's pages can't send the bearer token, so signing in also sets a cookie, and nginx checks it before forwarding to Grafana. The cookie is `<expiry>.<user>.<HMAC>`, signed with a key derived from `SINDRI_SECRET_KEY`, and only accepted by `/api/session/check`: the API's own endpoints still need the bearer token, so the cookie can't be used against the API from other sites. It's stateless, so signing out deletes it in the browser, but a copied cookie stays valid until it expires or the secret key changes. Real users will need server-side sessions. The admin token's Grafana user is `sindri-admin` (Viewer), not Grafana's own `admin`.
+
 ## Gateway certificates
 
 The API holds Sindri's SSH user CA (`SINDRI_CA_KEY`) and signs each job's gateway key, using `cryptography` rather than `ssh-keygen`. It signs:
@@ -82,6 +86,9 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 |---|---|---|
 | `GET /api/health` | none | Database and Valkey reachability |
 | `GET /api/me` | admin | Who the token belongs to |
+| `POST /api/session` | admin | Sets the session cookie (`sindri_session`, HttpOnly, SameSite=Strict, Secure behind HTTPS, 12 hours) that opens Grafana |
+| `DELETE /api/session` | none | Deletes the cookie |
+| `GET /api/session/check` | cookie | For nginx's `auth_request`: 204 with `X-Sindri-User`, or 401 |
 | `/api/folders` | admin | List (flat, with `path` and `template_count`; clients build the tree from `parent_id`), create, get, PATCH (rename; `parent_id` moves, `null` to the top level), delete (409 unless empty) |
 | `GET /api/templates?folder=<id>\|top&recursive=true&q=text` | admin | Templates in a folder (and its subfolders), or whose name or playbook contains `q` |
 | `/api/credentials`, `/api/gateways`, `/api/inventories`, `/api/projects`, `/api/templates` | admin | List, create, get, PATCH, delete |

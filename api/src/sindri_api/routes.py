@@ -14,7 +14,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import certs, crypto, jobspec, queue, summaries
+from . import certs, crypto, jobspec, queue, sessions, summaries
 from . import models as m
 from . import schemas as s
 from .app import Admin, SessionDep, Worker, health
@@ -91,6 +91,37 @@ def get_health(request: Request, response: Response) -> dict:
 @admin.get("/me")
 def me() -> dict:
     return {"role": "admin"}
+
+
+# --- session cookie (sessions.py) ------------------------------------------------
+
+
+@admin.post("/session", status_code=204)
+def create_session(request: Request) -> Response:
+    """Sets the session cookie for the token's user. The UI calls this after signing in."""
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(sessions.COOKIE, sessions.issue(request.app.state.settings.secret_key, sessions.ADMIN_USER),
+                        max_age=sessions.SESSION_HOURS * 3600, path="/", httponly=True, samesite="strict",
+                        secure=https)
+    return response
+
+
+@router.delete("/session", status_code=204)
+def delete_session() -> Response:
+    """Signing out. No token needed: it only removes the cookie."""
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(sessions.COOKIE, path="/", httponly=True, samesite="strict")
+    return response
+
+
+@router.get("/session/check", status_code=204)
+def check_session(request: Request) -> Response:
+    """For nginx's auth_request in front of Grafana: 204 with X-Sindri-User, or 401."""
+    user = sessions.verify(request.app.state.settings.secret_key, request.cookies.get(sessions.COOKIE))
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "no valid session")
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"X-Sindri-User": user})
 
 
 # --- credentials -----------------------------------------------------------------
