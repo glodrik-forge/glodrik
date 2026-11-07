@@ -1,0 +1,311 @@
+import { useContext, useState } from "react";
+import { useNavigate } from "react-router";
+import {
+  Alert, Button, Content, EmptyState, EmptyStateBody, Flex, Form, FormGroup, Label, Modal, ModalBody, ModalFooter,
+  ModalHeader, PageSection, Tab, Tabs, TabTitleText, TextArea, TextInput, Title, Toolbar, ToolbarContent, ToolbarItem,
+} from "@patternfly/react-core";
+import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@patternfly/react-table";
+import { api, can, type Member, type Organization, type Team, type UserGroup } from "../api";
+import { AccessModal, AccessPanel } from "../components/Access";
+import { useLoad } from "../components/useLoad";
+import { MeContext } from "../me";
+import { useOrg } from "../org";
+
+function useSubmit(onClose: () => void, onDone: () => void) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { error, busy, submit };
+}
+
+/** Name and description: organizations, teams and groups all have them. */
+function NamedModal({ title, initial, onSave, onClose, onDone }: {
+  title: string; initial?: { name: string; description: string };
+  onSave: (v: { name: string; description: string }) => Promise<unknown>; onClose: () => void; onDone: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const { error, busy, submit } = useSubmit(onClose, onDone);
+  return (
+    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="named-title">
+      <ModalHeader title={title} labelId="named-title" />
+      <ModalBody>
+        <Form id="named-form" onSubmit={(e) => { e.preventDefault(); void submit(() => onSave({ name: name.trim(), description })); }}>
+          {error && <Alert variant="danger" isInline isPlain title={error} />}
+          <FormGroup label="Name" isRequired fieldId="named-name">
+            <TextInput id="named-name" value={name} onChange={(_e, v) => setName(v)} isRequired autoFocus maxLength={127} />
+          </FormGroup>
+          <FormGroup label="Description" fieldId="named-description">
+            <TextArea id="named-description" value={description} onChange={(_e, v) => setDescription(v)} rows={2} />
+          </FormGroup>
+        </Form>
+      </ModalBody>
+      <ModalFooter>
+        <Button type="submit" form="named-form" isLoading={busy} isDisabled={busy || !name.trim()}>{initial ? "Save" : "Create"}</Button>
+        <Button variant="link" onClick={onClose}>Cancel</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+function ConfirmDelete({ what, note, path, onClose, onDone }: {
+  what: string; note: string; path: string; onClose: () => void; onDone: () => void;
+}) {
+  const { error, busy, submit } = useSubmit(onClose, onDone);
+  return (
+    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="confirm-title">
+      <ModalHeader title={`Delete ${what}?`} labelId="confirm-title" titleIconVariant="warning" />
+      <ModalBody>
+        {error && <Alert variant="danger" isInline isPlain title={error} />}
+        {note}
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="danger" isLoading={busy} isDisabled={busy} onClick={() => submit(() => api.delete(path))}>Delete</Button>
+        <Button variant="link" onClick={onClose}>Cancel</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin: boolean; onClose: () => void }) {
+  const members = useLoad((s) => api.get<Member[]>(`/groups/${group.id}/members`, s), [group.id]);
+  const [username, setUsername] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  async function act(action: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await action();
+      members.reload();
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  }
+  return (
+    <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="members-title">
+      <ModalHeader title={`Members of ${group.name}`} labelId="members-title"
+        description="Members get the roles the group has. Changes apply at once." />
+      <ModalBody>
+        {(members.error || error) && <Alert variant="danger" isInline isPlain title={members.error ?? error} />}
+        <Table aria-label="Members" variant="compact">
+          <Thead><Tr><Th>Username</Th><Th>Name</Th><Th>Source</Th>{canAdmin && <Th screenReaderText="Remove" />}</Tr></Thead>
+          <Tbody>
+            {(members.data ?? []).map((m) => (
+              <Tr key={m.user_id}>
+                <Td dataLabel="Username">{m.username}</Td>
+                <Td dataLabel="Name">{m.name}</Td>
+                <Td dataLabel="Source">{m.source}</Td>
+                {canAdmin && (
+                  <Td isActionCell>
+                    <Button variant="link" isDanger isInline aria-label={`Remove ${m.username}`}
+                      onClick={() => void act(() => api.delete(`/groups/${group.id}/members/${m.user_id}`))}>Remove</Button>
+                  </Td>
+                )}
+              </Tr>
+            ))}
+            {members.data && !members.data.length && <Tr><Td colSpan={4} className="sindri-muted">No members yet.</Td></Tr>}
+          </Tbody>
+        </Table>
+        {canAdmin && (
+          <form className="sindri-access-add" aria-label="Add a member" onSubmit={async (e) => {
+            e.preventDefault();
+            if (await act(() => api.post(`/groups/${group.id}/members`, { username: username.trim() }))) setUsername("");
+          }}>
+            <Flex gap={{ default: "gapSm" }}>
+              <TextInput aria-label="Username to add" placeholder="Username" value={username} style={{ width: "16rem" }}
+                onChange={(_e, v) => setUsername(v)} autoCapitalize="none" spellCheck={false} />
+              <Button type="submit" isDisabled={!username.trim()}>Add member</Button>
+            </Flex>
+          </form>
+        )}
+      </ModalBody>
+    </Modal>
+  );
+}
+
+type Dialog =
+  | { kind: "editOrg" } | { kind: "deleteOrg" }
+  | { kind: "newTeam" } | { kind: "editTeam" | "deleteTeam" | "teamAccess"; team: Team }
+  | { kind: "newGroup" } | { kind: "editGroup" | "deleteGroup" | "members"; group: UserGroup };
+
+/**
+ * The current organization: its teams, groups and the roles on the whole organization. Organization
+ * admins manage teams and groups; team admins edit their team and its roles.
+ */
+export function OrganizationPage() {
+  const { current: org, reload: reloadOrgs } = useOrg();
+  const me = useContext(MeContext);
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<string | number>("teams");
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const teams = useLoad((s) => (org ? api.get<Team[]>(`/teams?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  const groups = useLoad((s) => (org ? api.get<UserGroup[]>(`/groups?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  if (!org) {
+    return (
+      <PageSection isFilled>
+        <EmptyState titleText="No organization" headingLevel="h1">
+          <EmptyStateBody>You aren't a member of any organization yet.</EmptyStateBody>
+        </EmptyState>
+      </PageSection>
+    );
+  }
+  const orgAdmin = can(org, "admin");
+  const close = () => setDialog(null);
+  const names = { [org.id]: org.name, ...Object.fromEntries((teams.data ?? []).map((t) => [t.id, t.name])) };
+
+  const teamActions = (t: Team): IAction[] => [
+    { title: "Access", onClick: () => setDialog({ kind: "teamAccess", team: t }) },
+    ...(can(t, "admin") ? [{ title: "Edit", onClick: () => setDialog({ kind: "editTeam", team: t }) }] : []),
+    ...(orgAdmin ? [{ isSeparator: true }, { title: "Delete", isDanger: true, onClick: () => setDialog({ kind: "deleteTeam", team: t }) }] : []),
+  ];
+  const groupActions = (g: UserGroup): IAction[] => [
+    { title: "Members", onClick: () => setDialog({ kind: "members", group: g }) },
+    ...(orgAdmin ? [
+      { title: "Edit", onClick: () => setDialog({ kind: "editGroup", group: g }) },
+      { isSeparator: true },
+      { title: "Delete", isDanger: true, onClick: () => setDialog({ kind: "deleteGroup", group: g }) },
+    ] : []),
+  ];
+
+  return (
+    <>
+      <PageSection>
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }}>
+          <Title headingLevel="h1">{org.name}</Title>
+          <Flex gap={{ default: "gapSm" }}>
+            {orgAdmin && <Button variant="secondary" onClick={() => setDialog({ kind: "editOrg" })}>Edit</Button>}
+            {me?.is_admin && <Button variant="link" isDanger onClick={() => setDialog({ kind: "deleteOrg" })}>Delete</Button>}
+          </Flex>
+        </Flex>
+        <Content component="p" className="sindri-muted">
+          {org.description || "Organizations are isolated from each other: nothing is shared or referenced across them."}
+        </Content>
+      </PageSection>
+      <PageSection isFilled>
+        <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k)} aria-label="Organization">
+          <Tab eventKey="teams" title={<TabTitleText>Teams</TabTitleText>}>
+            {teams.error && <Alert variant="danger" isInline title={teams.error} />}
+            {orgAdmin && (
+              <Toolbar><ToolbarContent><ToolbarItem>
+                <Button onClick={() => setDialog({ kind: "newTeam" })}>New team</Button>
+              </ToolbarItem></ToolbarContent></Toolbar>
+            )}
+            <Table aria-label="Teams" variant="compact">
+              <Thead><Tr><Th>Team</Th><Th>Description</Th><Th>Your role</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Tbody>
+                {(teams.data ?? []).map((t) => (
+                  <Tr key={t.id}>
+                    <Td dataLabel="Team">
+                      <Button variant="link" isInline onClick={() => navigate(`/templates?team=${t.id}`)}>{t.name}</Button>
+                    </Td>
+                    <Td dataLabel="Description">{t.description}</Td>
+                    <Td dataLabel="Your role">{roleLabel(t.access)}</Td>
+                    <Td isActionCell><ActionsColumn items={teamActions(t)} /></Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </Tab>
+          <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>}>
+            {groups.error && <Alert variant="danger" isInline title={groups.error} />}
+            <Content component="p" className="sindri-muted">
+              Groups are sets of users. Give a group a role on the organization, a team, a folder or a single
+              object through its Access; members get that role.
+            </Content>
+            {orgAdmin && (
+              <Toolbar><ToolbarContent><ToolbarItem>
+                <Button onClick={() => setDialog({ kind: "newGroup" })}>New group</Button>
+              </ToolbarItem></ToolbarContent></Toolbar>
+            )}
+            <Table aria-label="Groups" variant="compact">
+              <Thead><Tr><Th>Group</Th><Th>Description</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Tbody>
+                {(groups.data ?? []).map((g) => (
+                  <Tr key={g.id}>
+                    <Td dataLabel="Group">{g.name}</Td>
+                    <Td dataLabel="Description">{g.description}</Td>
+                    <Td isActionCell><ActionsColumn items={groupActions(g)} /></Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </Tab>
+          <Tab eventKey="access" title={<TabTitleText>Access</TabTitleText>}>
+            <Content component="p" className="sindri-muted">
+              Roles on the organization apply to all its teams and everything in them.
+            </Content>
+            <AccessPanel scope={{ type: "organization", id: org.id, name: org.name, organizationId: org.id, canAdmin: orgAdmin }}
+              scopeNames={names} />
+          </Tab>
+        </Tabs>
+      </PageSection>
+
+      {dialog?.kind === "editOrg" && (
+        <NamedModal title={`Edit ${org.name}`} initial={org} onClose={close} onDone={reloadOrgs}
+          onSave={(v) => api.patch<Organization>(`/organizations/${org.id}`, v)} />
+      )}
+      {dialog?.kind === "deleteOrg" && (
+        <ConfirmDelete what={`organization ${org.name}`} path={`/organizations/${org.id}`} onClose={close} onDone={reloadOrgs}
+          note="Only empty organizations can be deleted: without teams, groups and objects of their own. Their jobs are deleted too." />
+      )}
+      {dialog?.kind === "newTeam" && (
+        <NamedModal title="New team" onClose={close} onDone={teams.reload}
+          onSave={(v) => api.post("/teams", { ...v, organization_id: org.id })} />
+      )}
+      {dialog?.kind === "editTeam" && (
+        <NamedModal title={`Edit ${dialog.team.name}`} initial={dialog.team} onClose={close} onDone={teams.reload}
+          onSave={(v) => api.patch(`/teams/${dialog.team.id}`, v)} />
+      )}
+      {dialog?.kind === "deleteTeam" && (
+        <ConfirmDelete what={`team ${dialog.team.name}`} path={`/teams/${dialog.team.id}`} onClose={close} onDone={teams.reload}
+          note="Only empty teams can be deleted: without folders, templates and objects. Their jobs stay with the organization." />
+      )}
+      {dialog?.kind === "teamAccess" && (
+        <AccessModal onClose={close} scopeNames={names}
+          scope={{ type: "team", id: dialog.team.id, name: dialog.team.name, organizationId: org.id, canAdmin: can(dialog.team, "admin") }} />
+      )}
+      {dialog?.kind === "newGroup" && (
+        <NamedModal title="New group" onClose={close} onDone={groups.reload}
+          onSave={(v) => api.post("/groups", { ...v, organization_id: org.id })} />
+      )}
+      {dialog?.kind === "editGroup" && (
+        <NamedModal title={`Edit ${dialog.group.name}`} initial={dialog.group} onClose={close} onDone={groups.reload}
+          onSave={(v) => api.patch(`/groups/${dialog.group.id}`, v)} />
+      )}
+      {dialog?.kind === "deleteGroup" && (
+        <ConfirmDelete what={`group ${dialog.group.name}`} path={`/groups/${dialog.group.id}`} onClose={close} onDone={groups.reload}
+          note="Its members lose the roles the group has." />
+      )}
+      {dialog?.kind === "members" && <MembersModal group={dialog.group} canAdmin={orgAdmin} onClose={close} />}
+    </>
+  );
+}
+
+/** The highest role the capabilities amount to, for display. */
+export function roleLabel(access: string[]): React.ReactNode {
+  const has = (c: string) => access.includes(c);
+  const role = has("admin") ? "Admin" : has("edit") ? "Editor" : has("run") ? "Operator" : has("use") ? "Use"
+    : has("view") ? "Viewer" : null;
+  return role ? <Label isCompact>{role}</Label> : <span className="sindri-muted">only inside</span>;
+}
+
+/** System admins: a new organization. */
+export function NewOrganizationModal({ onClose, onDone }: { onClose: () => void; onDone: (o: Organization) => void }) {
+  return (
+    <NamedModal title="New organization" onClose={onClose} onDone={() => undefined}
+      onSave={async (v) => onDone(await api.post<Organization>("/organizations", v))} />
+  );
+}

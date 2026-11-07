@@ -136,6 +136,38 @@ export interface Team {
   access: Capability[];
 }
 
+export interface UserGroup {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+  access: Capability[];
+}
+
+export interface Member {
+  user_id: string;
+  username: string;
+  name: string;
+  source: string;
+}
+
+export const ROLES = ["viewer", "use", "operator", "editor", "admin"] as const;
+export type Role = (typeof ROLES)[number];
+export type ScopeType = "organization" | "team" | "folder" | "template" | "credential" | "gateway" | "inventory" | "project";
+
+export interface Grant {
+  id: string;
+  organization_id: string;
+  role: Role;
+  scope_type: ScopeType;
+  scope_id: string;
+  user_id: string | null;
+  username: string | null;
+  group_id: string | null;
+  group_name: string | null;
+  inherited: boolean;
+}
+
 /** Credentials, gateways, inventories and projects: a team's, or the organization's if team_id is null. */
 export interface Owned {
   organization_id: string;

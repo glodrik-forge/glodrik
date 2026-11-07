@@ -7,6 +7,8 @@ import {
 } from "@patternfly/react-core";
 import { api, getToken, onTokenChange, signOut, type User } from "./api";
 import { MeContext } from "./me";
+import { OrgProvider, useOrg } from "./org";
+import { NewOrganizationModal, OrganizationPage } from "./pages/Organization";
 import { ChangePasswordModal, UsersPage } from "./pages/Users";
 import { DASHBOARDS, dashboardUrl } from "./grafana";
 import { Login } from "./pages/Login";
@@ -66,11 +68,42 @@ function UserMenu({ me }: { me: User }) {
   );
 }
 
+/** Organizations are isolated, so the UI shows one at a time; system admins can create more here. */
+function OrgSwitcher({ me }: { me: User }) {
+  const { orgs, current, select, reload } = useOrg();
+  const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
+  if (!current && !me.is_admin) return null;
+  return (
+    <>
+      <Dropdown isOpen={open} onOpenChange={setOpen}
+        toggle={(ref) => (
+          <MenuToggle ref={ref} variant="plainText" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Organization">
+            {current?.name ?? "No organization"}
+          </MenuToggle>
+        )}>
+        <DropdownList>
+          {orgs.map((o) => (
+            <DropdownItem key={o.id} isSelected={o.id === current?.id}
+              onClick={() => { select(o.id); setOpen(false); navigate("/templates"); }}>{o.name}</DropdownItem>
+          ))}
+          {me.is_admin && (
+            <DropdownItem key="new" onClick={() => { setOpen(false); setCreating(true); }}>New organization…</DropdownItem>
+          )}
+        </DropdownList>
+      </Dropdown>
+      {creating && (
+        <NewOrganizationModal onClose={() => setCreating(false)}
+          onDone={(o) => { reload(); select(o.id); setCreating(false); navigate("/organization"); }} />
+      )}
+    </>
+  );
+}
+
 export function App() {
   const token = useToken();
   const { me, error } = useMe(token);
-  const location = useLocation();
-  const navigate = useNavigate();
   if (!token) return <Login />;
   if (!me) {
     return (
@@ -81,6 +114,19 @@ export function App() {
       </Bullseye>
     );
   }
+  return (
+    <MeContext.Provider value={me}>
+      <OrgProvider key={me.id}>
+        <Shell me={me} />
+      </OrgProvider>
+    </MeContext.Provider>
+  );
+}
+
+function Shell({ me }: { me: User }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { current } = useOrg();
 
   const masthead = (
     <Masthead>
@@ -96,6 +142,9 @@ export function App() {
         <Toolbar isFullHeight>
           <ToolbarContent>
             <ToolbarItem align={{ default: "alignEnd" }}>
+              <OrgSwitcher me={me} />
+            </ToolbarItem>
+            <ToolbarItem>
               <UserMenu me={me} />
             </ToolbarItem>
           </ToolbarContent>
@@ -115,6 +164,12 @@ export function App() {
                 {n.label}
               </NavItem>
             ))}
+            {current && (
+              <NavItem key="/organization" isActive={location.pathname.startsWith("/organization")}
+                to="/organization" onClick={(e) => { e.preventDefault(); navigate("/organization"); }}>
+                Organization
+              </NavItem>
+            )}
             {me.is_admin && (
               // System admins only: users are global, and Grafana shows every organization until step 4
               // of permissions gives each organization its own statistics.
@@ -133,7 +188,6 @@ export function App() {
   );
 
   return (
-    <MeContext.Provider value={me}>
     <Page masthead={masthead} sidebar={sidebar} isManagedSidebar>
       <Routes>
         <Route path="/" element={<Navigate to="/templates" replace />} />
@@ -143,10 +197,10 @@ export function App() {
         <Route path="/inventories" element={<InventoriesPage />} />
         <Route path="/inventories/:id" element={<InventoryPage />} />
         <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
+        <Route path="/organization" element={<OrganizationPage />} />
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}
         <Route path="*" element={<Navigate to="/templates" replace />} />
       </Routes>
     </Page>
-    </MeContext.Provider>
   );
 }

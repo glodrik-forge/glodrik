@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { api, type Organization, type Owned, type Team } from "./api";
 import { useLoad } from "./components/useLoad";
+import { useOrg } from "./org";
 
 export interface Owners {
   organizations: Organization[];
@@ -39,9 +40,11 @@ export function makeOwners(organizations: Organization[], teams: Team[], error: 
   };
 }
 
+/** The current organization (see org.tsx) and its teams the user can see. */
 export function useOwners(): Owners {
-  const orgs = useLoad((s) => api.get<Organization[]>("/organizations", s), []);
-  const teams = useLoad((s) => api.get<Team[]>("/teams", s), []);
-  return useMemo(() => makeOwners(orgs.data ?? [], teams.data ?? [], orgs.error ?? teams.error),
-    [orgs.data, teams.data, orgs.error, teams.error]);
+  const { current } = useOrg();
+  const teams = useLoad((s) => (current ? api.get<Team[]>(`/teams?organization=${current.id}`, s) : Promise.resolve([])),
+    [current?.id]);
+  return useMemo(() => makeOwners(current ? [current] : [], teams.data ?? [], teams.error),
+    [current, teams.data, teams.error]);
 }

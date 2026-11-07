@@ -18,7 +18,7 @@ npm run build        # typecheck and build into dist/
 
 The sign-in page is split: a dark panel with the logo and an illustration (inline SVG in `src/components/Logo.tsx` and `ForgeArt.tsx`, styles in `src/pages/login.css`), and the form; on narrow screens only the form. Sign in with a username and password (in development `admin` and `SINDRI_ADMIN_PASSWORD` from the env file). The session token is kept in the tab's sessionStorage, so it's gone when the tab closes; a 401 from the API (an expired or ended session) signs out. The API also sets the token as an HttpOnly cookie, which only opens Grafana. Signing out ends the session for both. The account menu in the masthead changes your password and signs out.
 
-What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users and Grafana (statistics links and embedded panels) are for system admins until Grafana is per organization. Teams, groups and grants are managed through the API for now.
+What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users and Grafana (statistics links and embedded panels) are for system admins until Grafana is per organization. The organization switcher in the masthead picks the organization the pages show (remembered in the browser); system admins create organizations there.
 
 The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`. They run this repo's container image against a test API.
 
@@ -34,6 +34,8 @@ The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`
 | `/jobs/<id>?host=web1&status=failed&task=deploy&tab=hosts` | Job details, a chart of its results, and three tabs. **Output:** live, filtered by host, results (several at once) and task name; filtered output keeps task and play headers and the recap. **Hosts:** results and duration per host, as in the recap. **Tasks:** each task's module, file and line, results, slowest host and total time. Filters and tab are in the URL, so links can open a job filtered; selecting a slice of the chart or "Show output" on a host or task sets them. |
 | `/users` | Users with role, status and last sign-in; creating, editing, setting passwords, disabling and deleting them. Admins can't disable, delete or demote themselves. |
 | `/inventories` | Inventories with their owner (a team, or the organization) |
+| `/organization` | The current organization: teams (organization admins create and delete them, team admins edit theirs), groups and their members (organization admins), and the roles on the whole organization |
+| Access (teams, folders, templates, inventories) | Who has which role, including roles inherited from above with where they come from; admins of the scope add roles for a group or a user, change and remove them. Credentials, projects and gateways have no pages yet. |
 | `/inventories/<id>` | Its hosts, searchable |
 | `/inventories/<id>/hosts/<id>` | A host, its variables, two embedded Grafana panels (results over time, duration per run) and every job it took part in with its results there. Each job opens with only this host's output. Jobs appear a few seconds after they finish, once they're summarized. |
 

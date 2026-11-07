@@ -6,10 +6,12 @@ import { api, FINISHED, type Job } from "../api";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
+import { useOrg } from "../org";
 import { useOwners } from "../owners";
 
 export function JobsPage() {
-  const jobs = useLoad((s) => api.get<Job[]>("/jobs", s), []);
+  const { current: org } = useOrg();
+  const jobs = useLoad((s) => (org ? api.get<Job[]>(`/jobs?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const owners = useOwners();
   const busy = (jobs.data ?? []).some((j) => !FINISHED.includes(j.status));
   // Refresh while jobs are pending or running.

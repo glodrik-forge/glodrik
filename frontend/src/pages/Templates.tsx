@@ -14,7 +14,9 @@ import { api, can, type Folder, type Job, type Template } from "../api";
 import { StatusLabel } from "../components/StatusLabel";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
+import { useOrg } from "../org";
 import { useOwners } from "../owners";
+import { AccessModal } from "../components/Access";
 import { buildTree, locationLabel, type FolderNode } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 import { TemplateModal } from "./TemplateModal";
@@ -27,7 +29,9 @@ type Dialog =
   | { kind: "newFolder" }
   | { kind: "renameFolder" | "moveFolder" | "deleteFolder"; folder: Folder }
   | { kind: "newTemplate" }
-  | { kind: "editTemplate" | "moveTemplate" | "deleteTemplate"; template: Template };
+  | { kind: "editTemplate" | "moveTemplate" | "deleteTemplate" | "templateAccess"; template: Template }
+  | { kind: "folderAccess"; folder: Folder }
+  | { kind: "teamAccess"; teamId: string };
 
 function treeItems(nodes: FolderNode[], expanded: Set<string>): TreeViewDataItem[] {
   return nodes.map((n) => ({
@@ -66,9 +70,12 @@ export function TemplatesPage() {
 
   const owners = useOwners();
   const me = useContext(MeContext);
-  const folders = useLoad((signal) => api.get<Folder[]>("/folders", signal), []);
+  const { current: org } = useOrg();
+  const inOrg = org ? `organization=${org.id}` : "";
+  const folders = useLoad((signal) => (org ? api.get<Folder[]>(`/folders?${inOrg}`, signal) : Promise.resolve([])), [inOrg]);
   // Templates at the teams' top levels, for the teams' counts.
-  const topLevel = useLoad((signal) => api.get<Template[]>("/templates?folder=top", signal), []);
+  const topLevel = useLoad((signal) => (org ? api.get<Template[]>(`/templates?folder=top&${inOrg}`, signal)
+    : Promise.resolve([])), [inOrg]);
   const allFolders = folders.data ?? [];
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
   const folder = folderParam ? byId.get(folderParam) ?? null : null;
@@ -76,11 +83,11 @@ export function TemplatesPage() {
   const current = folderParam ?? (teamId ? TEAM + teamId : TOP);
 
   const templates = useLoad(
-    (signal) => query ? api.get<Template[]>(`/templates?q=${encodeURIComponent(query)}`, signal)
+    (signal) => query ? api.get<Template[]>(`/templates?q=${encodeURIComponent(query)}&${inOrg}`, signal)
       : folderParam ? api.get<Template[]>(`/templates?folder=${encodeURIComponent(folderParam)}`, signal)
         : teamId ? api.get<Template[]>(`/templates?folder=top&team=${encodeURIComponent(teamId)}`, signal)
           : Promise.resolve([]),
-    [folderParam, teamId, query],
+    [folderParam, teamId, query, inOrg],
   );
 
   // A folder whose parent the user can't see counts as at its team's top level.
@@ -143,13 +150,17 @@ export function TemplatesPage() {
   for (let f = folder; f; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) ancestors.unshift(f);
 
   // Actions follow the user's access; what they can't do isn't offered.
-  const folderActions = (f: Folder) => (can(f, "edit") ? [
-    { title: "Rename", onClick: () => setDialog({ kind: "renameFolder", folder: f }) },
-    { title: "Move", onClick: () => setDialog({ kind: "moveFolder", folder: f }) },
-    { isSeparator: true },
-    { title: "Delete", onClick: () => setDialog({ kind: "deleteFolder", folder: f }) },
-  ] : []);
+  const folderActions = (f: Folder) => [
+    { title: "Access", onClick: () => setDialog({ kind: "folderAccess", folder: f }) },
+    ...(can(f, "edit") ? [
+      { title: "Rename", onClick: () => setDialog({ kind: "renameFolder", folder: f }) },
+      { title: "Move", onClick: () => setDialog({ kind: "moveFolder", folder: f }) },
+      { isSeparator: true },
+      { title: "Delete", onClick: () => setDialog({ kind: "deleteFolder", folder: f }) },
+    ] : []),
+  ];
   const templateActions = (t: Template) => [
+    { title: "Access", onClick: () => setDialog({ kind: "templateAccess", template: t }) },
     ...(can(t, "edit") ? [
       { title: "Edit", onClick: () => setDialog({ kind: "editTemplate", template: t }) },
       { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
@@ -162,6 +173,12 @@ export function TemplatesPage() {
       { title: "Delete", onClick: () => setDialog({ kind: "deleteTemplate", template: t }) },
     ] : []),
   ];
+  // Names for "inherited from" in Access: the organization, its teams and the folders.
+  const scopeNames: Record<string, string> = {
+    ...(org ? { [org.id]: org.name } : {}),
+    ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])),
+    ...Object.fromEntries(allFolders.map((f) => [f.id, f.path.join(" / ")])),
+  };
   // Creating here needs edit on the open folder, or on the team at its top level.
   const canCreate = folder ? can(folder, "edit") : can(owners.team(teamId), "edit");
 
@@ -225,12 +242,20 @@ export function TemplatesPage() {
                       onClick={(e) => { e.preventDefault(); open(f.id); }}>{f.name}</BreadcrumbItem>
                   ))}
                 </Breadcrumb>
-                {folder && can(folder, "edit") && (
+                {folder && (
                   <Flex gap={{ default: "gapSm" }}>
-                    <Button variant="link" isInline onClick={() => setDialog({ kind: "renameFolder", folder })}>Rename</Button>
-                    <Button variant="link" isInline onClick={() => setDialog({ kind: "moveFolder", folder })}>Move</Button>
-                    <Button variant="link" isInline isDanger onClick={() => setDialog({ kind: "deleteFolder", folder })}>Delete</Button>
+                    <Button variant="link" isInline onClick={() => setDialog({ kind: "folderAccess", folder })}>Access</Button>
+                    {can(folder, "edit") && (
+                      <>
+                        <Button variant="link" isInline onClick={() => setDialog({ kind: "renameFolder", folder })}>Rename</Button>
+                        <Button variant="link" isInline onClick={() => setDialog({ kind: "moveFolder", folder })}>Move</Button>
+                        <Button variant="link" isInline isDanger onClick={() => setDialog({ kind: "deleteFolder", folder })}>Delete</Button>
+                      </>
+                    )}
                   </Flex>
+                )}
+                {!folder && teamId && can(owners.team(teamId), "view") && (
+                  <Button variant="link" isInline onClick={() => setDialog({ kind: "teamAccess", teamId })}>Access</Button>
                 )}
               </Flex>
             )}
@@ -256,7 +281,7 @@ export function TemplatesPage() {
               ) : (
                 me?.is_admin ? (
                   <EmptyState titleText="No teams yet" headingLevel="h2" icon={UsersIcon}>
-                    <EmptyStateBody>Templates belong to teams. Teams are created through the API for now.</EmptyStateBody>
+                    <EmptyStateBody>Templates belong to teams. Create one on the Organization page.</EmptyStateBody>
                   </EmptyState>
                 ) : (
                   <EmptyState titleText="No access yet" headingLevel="h2" icon={UsersIcon}>
@@ -302,7 +327,7 @@ export function TemplatesPage() {
                         })()}
                       </Td>
                       <Td />
-                      <Td isActionCell>{can(f, "edit") && <ActionsColumn items={folderActions(f)} />}</Td>
+                      <Td isActionCell><ActionsColumn items={folderActions(f)} /></Td>
                     </Tr>
                   ))}
                   {rows.map((t) => (
@@ -326,7 +351,7 @@ export function TemplatesPage() {
                             aria-label={`Launch ${t.name}`}>Launch</Button>
                         )}
                       </Td>
-                      <Td isActionCell>{templateActions(t).length > 0 && <ActionsColumn items={templateActions(t)} />}</Td>
+                      <Td isActionCell><ActionsColumn items={templateActions(t)} /></Td>
                     </Tr>
                   ))}
                 </Tbody>
@@ -356,6 +381,21 @@ export function TemplatesPage() {
       {dialog?.kind === "deleteTemplate" && (
         <DeleteModal kind="template" name={dialog.template.name} path={`/templates/${dialog.template.id}`}
           onClose={() => setDialog(null)} onDone={reload} />
+      )}
+      {dialog?.kind === "teamAccess" && org && (
+        <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
+          scope={{ type: "team", id: dialog.teamId, name: owners.teamLabel(dialog.teamId), organizationId: org.id,
+            canAdmin: can(owners.team(dialog.teamId), "admin") }} />
+      )}
+      {dialog?.kind === "folderAccess" && org && (
+        <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
+          scope={{ type: "folder", id: dialog.folder.id, name: locationLabel(owners.teamLabel(dialog.folder.team_id), dialog.folder.path),
+            organizationId: org.id, canAdmin: can(dialog.folder, "admin") }} />
+      )}
+      {dialog?.kind === "templateAccess" && org && (
+        <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
+          scope={{ type: "template", id: dialog.template.id, name: dialog.template.name, organizationId: org.id,
+            canAdmin: can(dialog.template, "admin") }} />
       )}
       {dialog?.kind === "newTemplate" && (
         <TemplateModal folders={allFolders} owners={owners} location={teamId ? { team_id: teamId, folder_id: folder?.id ?? null } : null}

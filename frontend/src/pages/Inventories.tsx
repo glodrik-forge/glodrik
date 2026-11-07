@@ -1,16 +1,20 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
-  Alert, Breadcrumb, BreadcrumbItem, EmptyState, EmptyStateBody, PageSection, SearchInput, Title, Toolbar,
+  Alert, Breadcrumb, BreadcrumbItem, Button, EmptyState, Flex, EmptyStateBody, PageSection, SearchInput, Title, Toolbar,
   ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, type Host, type Inventory } from "../api";
+import { api, can, type Host, type Inventory } from "../api";
 import { useLoad } from "../components/useLoad";
+import { AccessModal } from "../components/Access";
+import { useOrg } from "../org";
 import { useOwners } from "../owners";
 
 export function InventoriesPage() {
-  const inventories = useLoad((s) => api.get<Inventory[]>("/inventories", s), []);
+  const { current: org } = useOrg();
+  const inventories = useLoad((s) => (org ? api.get<Inventory[]>(`/inventories?organization=${org.id}`, s)
+    : Promise.resolve([])), [org?.id]);
   const owners = useOwners();
   return (
     <>
@@ -45,6 +49,8 @@ export function InventoriesPage() {
 export function InventoryPage() {
   const { id = "" } = useParams();
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${id}`, s), [id]);
+  const owners = useOwners();
+  const [access, setAccess] = useState(false);
   const hosts = useLoad((s) => api.get<Host[]>(`/inventories/${id}/hosts`, s), [id]);
   const [search, setSearch] = useState("");
   const shown = useMemo(() => {
@@ -60,8 +66,19 @@ export function InventoryPage() {
           <BreadcrumbItem><Link to="/inventories">Inventories</Link></BreadcrumbItem>
           <BreadcrumbItem isActive>{inventory.data?.name ?? "…"}</BreadcrumbItem>
         </Breadcrumb>
-        <Title headingLevel="h1">{inventory.data?.name ?? "Inventory"}</Title>
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }}>
+          <Title headingLevel="h1">{inventory.data?.name ?? "Inventory"}</Title>
+          {inventory.data && <Button variant="secondary" onClick={() => setAccess(true)}>Access</Button>}
+        </Flex>
+        {inventory.data && <p className="sindri-muted">Owner: {owners.ownerLabel(inventory.data)}</p>}
         {inventory.data?.description && <p>{inventory.data.description}</p>}
+        {access && inventory.data && (
+          <AccessModal onClose={() => setAccess(false)}
+            scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
+              ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
+            scope={{ type: "inventory", id: id, name: inventory.data.name, organizationId: inventory.data.organization_id,
+              canAdmin: can(inventory.data, "admin") }} />
+        )}
       </PageSection>
       <PageSection isFilled>
         {(inventory.error || hosts.error) && <Alert variant="danger" isInline title={inventory.error ?? hosts.error} />}
