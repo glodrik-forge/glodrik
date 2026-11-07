@@ -9,6 +9,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { LogViewer } from "@patternfly/react-log-viewer";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import {
+  can,
   api, FINISHED, filterQuery, getToken, RESULTS, type Job, type JobEvent, type JobHost, type JobTask,
   type OutputFilter, type ResultStatus, type Template,
 } from "../api";
@@ -248,7 +249,7 @@ export function JobPage() {
           </Flex>
           <Flex gap={{ default: "gapSm" }}>
             {summarized && <StatsLink href={dashboardUrl(DASHBOARDS.job, { job: id })} />}
-            {j?.template_id && (
+            {j?.template_id && can(template.data, "run") && (
               <Button variant="secondary" icon={<RedoIcon />} onClick={relaunch}>Launch again</Button>
             )}
           </Flex>

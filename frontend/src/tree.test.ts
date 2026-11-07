@@ -3,7 +3,7 @@ import type { Folder } from "./api";
 import { buildTree, locationLabel, pathLabel, subtreeIds } from "./tree";
 
 const f = (id: string, name: string, parent: string | null, count = 0): Folder => ({
-  id, team_id: "t", name, parent_id: parent, path: [], template_count: count,
+  id, team_id: "t", name, parent_id: parent, path: [], template_count: count, access: [],
 });
 
 const folders = [f("b", "beta", null, 1), f("a", "Alpha", null), f("a2", "item 10", "a", 2), f("a1", "item 9", "a", 3),

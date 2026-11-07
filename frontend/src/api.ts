@@ -117,10 +117,15 @@ export const api = {
 
 // --- resources -----------------------------------------------------------------
 
+/** What the signed-in user may do with an object (the API's access.py). */
+export type Capability = "view" | "use" | "run" | "edit" | "admin";
+export const can = (o: { access?: Capability[] } | null | undefined, c: Capability) => !!o?.access?.includes(c);
+
 export interface Organization {
   id: string;
   name: string;
   description: string;
+  access: Capability[];
 }
 
 export interface Team {
@@ -128,12 +133,14 @@ export interface Team {
   organization_id: string;
   name: string;
   description: string;
+  access: Capability[];
 }
 
 /** Credentials, gateways, inventories and projects: a team's, or the organization's if team_id is null. */
 export interface Owned {
   organization_id: string;
   team_id: string | null;
+  access?: Capability[];
 }
 
 export interface Folder {
@@ -143,6 +150,7 @@ export interface Folder {
   parent_id: string | null;
   path: string[];
   template_count: number;
+  access: Capability[];
 }
 
 export type JobStatus = "pending" | "running" | "successful" | "failed" | "error" | "canceled";
@@ -162,9 +170,10 @@ export interface Template {
   delegate_hosts: string[];
   extra_vars: Record<string, unknown>;
   last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
+  access: Capability[];
 }
 
-export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job">;
+export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access">;
 
 export interface Named extends Owned {
   id: string;

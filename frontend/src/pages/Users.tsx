@@ -76,7 +76,8 @@ export function UsersPage() {
       <PageSection>
         <Title headingLevel="h1">Users</Title>
         <Content component="p" className="sindri-muted">
-          Until permissions exist, only admins can use Sindri. Other users can sign in and change their password.
+          System admins can do everything in every organization and manage users. Everyone else gets access
+          through grants on organizations, teams, folders and objects.
         </Content>
       </PageSection>
       <PageSection isFilled>
@@ -101,7 +102,7 @@ export function UsersPage() {
                 </Td>
                 <Td dataLabel="Name">{u.name}</Td>
                 <Td dataLabel="Email">{u.email}</Td>
-                <Td dataLabel="Role">{u.is_admin ? <Label isCompact color="blue">Admin</Label> : "User"}</Td>
+                <Td dataLabel="Role">{u.is_admin ? <Label isCompact color="blue">System admin</Label> : "User"}</Td>
                 <Td dataLabel="Last sign-in">{u.last_login_at ? formatTime(u.last_login_at) : "never"}</Td>
                 <Td isActionCell><ActionsColumn items={actions(u)} /></Td>
               </Tr>
@@ -160,8 +161,8 @@ function UserModal({ user, self, onClose, onDone }: { user?: User; self?: boolea
             </FormGroup>
           )}
           <FormGroup fieldId="user-admin">
-            <Checkbox id="user-admin" label="Admin" isChecked={isAdmin} onChange={(_e, v) => setIsAdmin(v)}
-              isDisabled={self} description={self ? "You can't remove admin from yourself." : "Can use all of Sindri and manage users."} />
+            <Checkbox id="user-admin" label="System admin" isChecked={isAdmin} onChange={(_e, v) => setIsAdmin(v)}
+              isDisabled={self} description={self ? "You can't remove this from yourself." : "Can do everything in every organization and manage users."} />
           </FormGroup>
         </Form>
       </ModalBody>

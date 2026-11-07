@@ -18,7 +18,7 @@ npm run build        # typecheck and build into dist/
 
 The sign-in page is split: a dark panel with the logo and an illustration (inline SVG in `src/components/Logo.tsx` and `ForgeArt.tsx`, styles in `src/pages/login.css`), and the form; on narrow screens only the form. Sign in with a username and password (in development `admin` and `SINDRI_ADMIN_PASSWORD` from the env file). The session token is kept in the tab's sessionStorage, so it's gone when the tab closes; a 401 from the API (an expired or ended session) signs out. The API also sets the token as an HttpOnly cookie, which only opens Grafana. Signing out ends the session for both. The account menu in the masthead changes your password and signs out.
 
-Until permissions exist, only admins can use Sindri. Other users see "No access yet" and can only change their password and sign out.
+What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users and Grafana (statistics links and embedded panels) are for system admins until Grafana is per organization. Teams, groups and grants are managed through the API for now.
 
 The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`. They run this repo's container image against a test API.
 

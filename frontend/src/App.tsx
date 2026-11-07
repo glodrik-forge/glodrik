@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
-  Alert, Bullseye, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, EmptyStateFooter,
-  Masthead, MastheadBrand, MastheadContent, MastheadMain, MenuToggle, Nav, NavItem, NavList, Page, PageSection,
+  Alert, Bullseye, Button, Dropdown, DropdownItem, DropdownList,
+  Masthead, MastheadBrand, MastheadContent, MastheadMain, MenuToggle, Nav, NavItem, NavList, Page,
   PageSidebar, PageSidebarBody, Spinner, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { api, getToken, onTokenChange, signOut, type User } from "./api";
@@ -104,25 +104,6 @@ export function App() {
     </Masthead>
   );
 
-  if (!me.is_admin) {
-    // No permissions yet: only admins can use Sindri (see the API's auth.py).
-    return (
-      <MeContext.Provider value={me}>
-        <Page masthead={masthead}>
-          <PageSection isFilled>
-            <EmptyState titleText="No access yet" headingLevel="h1">
-              <EmptyStateBody>
-                You're signed in as {me.username}, but only admins can use Sindri until permissions exist.
-                Ask an admin for access.
-              </EmptyStateBody>
-              <EmptyStateFooter><Button variant="link" onClick={() => void signOut()}>Sign out</Button></EmptyStateFooter>
-            </EmptyState>
-          </PageSection>
-        </Page>
-      </MeContext.Provider>
-    );
-  }
-
   const sidebar = (
     <PageSidebar>
       <PageSidebarBody>
@@ -134,11 +115,17 @@ export function App() {
                 {n.label}
               </NavItem>
             ))}
-            <NavItem key="/users" isActive={location.pathname.startsWith("/users")}
-              to="/users" onClick={(e) => { e.preventDefault(); navigate("/users"); }}>
-              Users
-            </NavItem>
-            <NavItem to={dashboardUrl(DASHBOARDS.overview)} target="_blank" rel="noopener">Statistics ↗</NavItem>
+            {me.is_admin && (
+              // System admins only: users are global, and Grafana shows every organization until step 4
+              // of permissions gives each organization its own statistics.
+              <>
+                <NavItem key="/users" isActive={location.pathname.startsWith("/users")}
+                  to="/users" onClick={(e) => { e.preventDefault(); navigate("/users"); }}>
+                  Users
+                </NavItem>
+                <NavItem to={dashboardUrl(DASHBOARDS.overview)} target="_blank" rel="noopener">Statistics ↗</NavItem>
+              </>
+            )}
           </NavList>
         </Nav>
       </PageSidebarBody>
@@ -156,7 +143,7 @@ export function App() {
         <Route path="/inventories" element={<InventoriesPage />} />
         <Route path="/inventories/:id" element={<InventoryPage />} />
         <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
-        <Route path="/users" element={<UsersPage />} />
+        {me.is_admin && <Route path="/users" element={<UsersPage />} />}
         <Route path="*" element={<Navigate to="/templates" replace />} />
       </Routes>
     </Page>

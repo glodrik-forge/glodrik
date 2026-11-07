@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
   Alert, Breadcrumb, BreadcrumbItem, Button, Card, CardBody, EmptyState, EmptyStateBody, Flex, FlexItem, PageSection,
@@ -10,9 +10,10 @@ import FolderOpenIcon from "@patternfly/react-icons/dist/esm/icons/folder-open-i
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import { api, type Folder, type Job, type Template } from "../api";
+import { api, can, type Folder, type Job, type Template } from "../api";
 import { StatusLabel } from "../components/StatusLabel";
 import { useLoad } from "../components/useLoad";
+import { MeContext } from "../me";
 import { useOwners } from "../owners";
 import { buildTree, locationLabel, type FolderNode } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
@@ -64,6 +65,7 @@ export function TemplatesPage() {
   const [launchError, setLaunchError] = useState<string | null>(null);
 
   const owners = useOwners();
+  const me = useContext(MeContext);
   const folders = useLoad((signal) => api.get<Folder[]>("/folders", signal), []);
   // Templates at the teams' top levels, for the teams' counts.
   const topLevel = useLoad((signal) => api.get<Template[]>("/templates?folder=top", signal), []);
@@ -81,9 +83,11 @@ export function TemplatesPage() {
     [folderParam, teamId, query],
   );
 
+  // A folder whose parent the user can't see counts as at its team's top level.
+  const shownParent = (f: Folder) => (f.parent_id && byId.has(f.parent_id) ? f.parent_id : null);
   const subfolders = useMemo(
     () => (teamId ? allFolders : [])
-      .filter((f) => f.team_id === teamId && f.parent_id === (folder?.id ?? null))
+      .filter((f) => f.team_id === teamId && shownParent(f) === (folder?.id ?? null))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })),
     [allFolders, folder, teamId],
   );
@@ -138,19 +142,28 @@ export function TemplatesPage() {
   const ancestors: Folder[] = [];
   for (let f = folder; f; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) ancestors.unshift(f);
 
-  const folderActions = (f: Folder) => [
+  // Actions follow the user's access; what they can't do isn't offered.
+  const folderActions = (f: Folder) => (can(f, "edit") ? [
     { title: "Rename", onClick: () => setDialog({ kind: "renameFolder", folder: f }) },
     { title: "Move", onClick: () => setDialog({ kind: "moveFolder", folder: f }) },
     { isSeparator: true },
     { title: "Delete", onClick: () => setDialog({ kind: "deleteFolder", folder: f }) },
-  ];
+  ] : []);
   const templateActions = (t: Template) => [
-    { title: "Edit", onClick: () => setDialog({ kind: "editTemplate", template: t }) },
-    { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
-    { title: "Statistics ↗", onClick: () => window.open(dashboardUrl(DASHBOARDS.templates, { template: t.id }), "_blank", "noopener") },
-    { isSeparator: true },
-    { title: "Delete", onClick: () => setDialog({ kind: "deleteTemplate", template: t }) },
+    ...(can(t, "edit") ? [
+      { title: "Edit", onClick: () => setDialog({ kind: "editTemplate", template: t }) },
+      { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
+    ] : []),
+    ...(me?.is_admin ? [  // Grafana: system admins until it's per organization
+      { title: "Statistics ↗", onClick: () => window.open(dashboardUrl(DASHBOARDS.templates, { template: t.id }), "_blank", "noopener") },
+    ] : []),
+    ...(can(t, "edit") ? [
+      { isSeparator: true },
+      { title: "Delete", onClick: () => setDialog({ kind: "deleteTemplate", template: t }) },
+    ] : []),
   ];
+  // Creating here needs edit on the open folder, or on the team at its top level.
+  const canCreate = folder ? can(folder, "edit") : can(owners.team(teamId), "edit");
 
   const rows = templates.data ?? [];
   const shownFolders = query ? [] : subfolders;
@@ -184,7 +197,7 @@ export function TemplatesPage() {
                     onSearch={(_e, v) => setParams(v ? { q: v } : here())}
                     onClear={() => { setSearch(""); setParams(here()); }} />
                 </ToolbarItem>
-                {teamId && !query && (
+                {teamId && !query && canCreate && (
                   <ToolbarGroup>
                     <ToolbarItem>
                       <Button variant="primary" onClick={() => setDialog({ kind: "newTemplate" })}>New template</Button>
@@ -212,7 +225,7 @@ export function TemplatesPage() {
                       onClick={(e) => { e.preventDefault(); open(f.id); }}>{f.name}</BreadcrumbItem>
                   ))}
                 </Breadcrumb>
-                {folder && (
+                {folder && can(folder, "edit") && (
                   <Flex gap={{ default: "gapSm" }}>
                     <Button variant="link" isInline onClick={() => setDialog({ kind: "renameFolder", folder })}>Rename</Button>
                     <Button variant="link" isInline onClick={() => setDialog({ kind: "moveFolder", folder })}>Move</Button>
@@ -241,16 +254,24 @@ export function TemplatesPage() {
                   </Tbody>
                 </Table>
               ) : (
-                <EmptyState titleText="No teams yet" headingLevel="h2" icon={UsersIcon}>
-                  <EmptyStateBody>Templates belong to teams. Teams are created through the API for now.</EmptyStateBody>
-                </EmptyState>
+                me?.is_admin ? (
+                  <EmptyState titleText="No teams yet" headingLevel="h2" icon={UsersIcon}>
+                    <EmptyStateBody>Templates belong to teams. Teams are created through the API for now.</EmptyStateBody>
+                  </EmptyState>
+                ) : (
+                  <EmptyState titleText="No access yet" headingLevel="h2" icon={UsersIcon}>
+                    <EmptyStateBody>
+                      You don't have access to any team yet. Ask an admin of your organization or team.
+                    </EmptyStateBody>
+                  </EmptyState>
+                )
               )
             ) : empty ? (
               <EmptyState titleText={query ? "No templates found" : folder ? "This folder is empty" : "This team has no templates yet"} headingLevel="h2"
                 icon={query ? SearchIcon : FolderOpenIcon}>
                 <EmptyStateBody>
                   {query ? "No template's name or playbook contains this text."
-                    : "Create a template or a folder here, or move templates here."}
+                    : canCreate ? "Create a template or a folder here, or move templates here." : "Nothing here you can see."}
                 </EmptyStateBody>
               </EmptyState>
             ) : (
@@ -281,7 +302,7 @@ export function TemplatesPage() {
                         })()}
                       </Td>
                       <Td />
-                      <Td isActionCell><ActionsColumn items={folderActions(f)} /></Td>
+                      <Td isActionCell>{can(f, "edit") && <ActionsColumn items={folderActions(f)} />}</Td>
                     </Tr>
                   ))}
                   {rows.map((t) => (
@@ -300,10 +321,12 @@ export function TemplatesPage() {
                           onClick={() => navigate(`/jobs/${t.last_job!.id}`)} /> : "never run"}
                       </Td>
                       <Td isActionCell>
-                        <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => launch(t)}
-                          aria-label={`Launch ${t.name}`}>Launch</Button>
+                        {can(t, "run") && (
+                          <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => launch(t)}
+                            aria-label={`Launch ${t.name}`}>Launch</Button>
+                        )}
                       </Td>
-                      <Td isActionCell><ActionsColumn items={templateActions(t)} /></Td>
+                      <Td isActionCell>{templateActions(t).length > 0 && <ActionsColumn items={templateActions(t)} />}</Td>
                     </Tr>
                   ))}
                 </Tbody>

@@ -3,7 +3,7 @@ import {
   Alert, Button, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, Grid, GridItem, HelperText,
   HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader, TextArea, TextInput,
 } from "@patternfly/react-core";
-import { api, type Folder, type Named, type Template, type TemplateInput } from "../api";
+import { api, can, type Folder, type Named, type Template, type TemplateInput } from "../api";
 import { useLoad } from "../components/useLoad";
 import type { Owners } from "../owners";
 import { LocationSelect, type Location } from "./FolderModals";
@@ -102,7 +102,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
               <FormGroup label="Project" isRequired fieldId="t-project">
                 <FormSelect id="t-project" value={form.project_id} onChange={set("project_id")} isRequired>
                   <FormSelectOption value="" label="Select a project" isPlaceholder />
-                  {(projects.data ?? []).map((p) => <FormSelectOption key={p.id} value={p.id} label={`${p.name} (${owners.ownerLabel(p)})`} />)}
+                  {(projects.data ?? []).filter((p) => can(p, "use") || p.id === template?.project_id).map((p) => <FormSelectOption key={p.id} value={p.id} label={`${p.name} (${owners.ownerLabel(p)})`} />)}
                 </FormSelect>
               </FormGroup>
             </GridItem>
@@ -117,7 +117,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
               <FormGroup label="Inventory" isRequired fieldId="t-inventory">
                 <FormSelect id="t-inventory" value={form.inventory_id} onChange={set("inventory_id")} isRequired>
                   <FormSelectOption value="" label="Select an inventory" isPlaceholder />
-                  {(inventories.data ?? []).map((i) => <FormSelectOption key={i.id} value={i.id} label={`${i.name} (${owners.ownerLabel(i)})`} />)}
+                  {(inventories.data ?? []).filter((i) => can(i, "use") || i.id === template?.inventory_id).map((i) => <FormSelectOption key={i.id} value={i.id} label={`${i.name} (${owners.ownerLabel(i)})`} />)}
                 </FormSelect>
               </FormGroup>
             </GridItem>
