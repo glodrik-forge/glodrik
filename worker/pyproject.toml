@@ -3,7 +3,7 @@ name = "sindri-worker"
 version = "0.1.0"
 description = "Sindri worker: renders job specs and runs them in execution environments"
 requires-python = ">=3.15"
-dependencies = []
+dependencies = ["valkey>=6.2"]
 
 [project.optional-dependencies]
 test = ["pytest"]

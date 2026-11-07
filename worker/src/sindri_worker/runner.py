@@ -26,13 +26,14 @@ import random
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import scope as scope_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
-from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, render_broker,
-                     render_ee, write_scoped_inventory)
+from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
+                     render_broker, render_ee, write_scoped_inventory)
 from .spec import JobSpec
 
 EE_UID = int(os.environ.get("SINDRI_EE_UID", "1000"))
@@ -90,12 +91,35 @@ def image_digest(image: str) -> str | None:
     return (r.stdout.strip() or None) if r.returncode == 0 else None
 
 
-def collect_events(eedir: Path, ident: str) -> list[dict]:
-    events_dir = eedir / "artifacts" / ident / "job_events"
-    if not events_dir.is_dir():
-        return []
-    events = [json.loads(p.read_text()) for p in events_dir.glob("*.json")]
-    return sorted(events, key=lambda e: e.get("counter", 0))
+class EventFollower:
+    """Picks up ansible-runner's event files as they appear.
+
+    Files are named <counter>-<uuid>.json; "-partial" files are still being
+    written. A file that doesn't parse yet is retried on the next poll.
+    """
+
+    def __init__(self, events_dir: Path, on_event: Callable[[dict], None] | None) -> None:
+        self.dir, self.on_event = events_dir, on_event
+        self.seen: set[str] = set()
+        self.events: list[dict] = []
+
+    def poll(self) -> None:
+        if not self.dir.is_dir():
+            return
+        def counter(p: Path) -> int:
+            head = p.name.split("-", 1)[0]
+            return int(head) if head.isdigit() else 0
+        for path in sorted(self.dir.glob("*.json"), key=counter):
+            if path.name in self.seen or path.name.endswith("-partial.json"):
+                continue
+            try:
+                ev = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+            self.seen.add(path.name)
+            self.events.append(ev)
+            if self.on_event:
+                self.on_event(ev)
 
 
 def wait_for_broker(broker: str, shared: Path) -> dict:
@@ -118,7 +142,9 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
 
 
 def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
-        issuer: CertificateIssuer | None = None) -> JobResult:
+        issuer: CertificateIssuer | None = None,
+        on_event: Callable[[dict], None] | None = None) -> JobResult:
+    """Run the job. on_event gets each ansible-runner event while the job runs."""
     root = job_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     jobdir = root / spec.job_id
@@ -136,9 +162,11 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         # 2. Broker directory with the credentials of hosts in scope, and the
         #    gateway certificate allowing exactly their addresses.
         gw_pub = render_broker(spec, brokerdir, in_scope)
-        new_key_pair(gw_pub.with_suffix(""))
-        cert = (issuer or issuer_from_env()).sign(gw_pub, spec.job_id, gateway_destinations(spec, in_scope))
-        cert.chmod(0o600)
+        if gateways_in_use(spec, in_scope):
+            new_key_pair(gw_pub.with_suffix(""))
+            cert = (issuer or issuer_from_env()).sign(gw_pub, spec.job_id,
+                                                      gateway_destinations(spec, in_scope))
+            cert.chmod(0o600)
         shared.mkdir(mode=0o700)
 
         # 3. Broker, then the EE in the broker's network namespace.
@@ -149,7 +177,8 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                         broker_image()], check=True, capture_output=True)
         broker_status = wait_for_broker(broker, shared)
 
-        proc = subprocess.run(
+        follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event)
+        proc = subprocess.Popen(
             [podman(), "run", "--rm", "--name", ee, "--pull=never",
              "--network", f"container:{broker}", "--userns", EE_USERNS,
              "--security-opt", label,
@@ -158,13 +187,17 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
              spec.ee_image, "ansible-runner", "run", EE_ROOT,
              "--ident", spec.job_id, "--playbook", spec.playbook,
              *(["--limit", spec.limit] if spec.limit else [])],
-            stdout=stream, stderr=subprocess.STDOUT)
+            stdout=stream if stream is not None else subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        while proc.poll() is None:
+            follower.poll()
+            time.sleep(0.25)
+        follower.poll()
 
         artifacts = eedir / "artifacts" / spec.job_id
         status_file, rc_file = artifacts / "status", artifacts / "rc"
         status = status_file.read_text().strip() if status_file.exists() else "error"
         rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
-        return JobResult(rc=rc, status=status, events=collect_events(eedir, spec.job_id),
+        return JobResult(rc=rc, status=status, events=follower.events,
                          ee_digest=image_digest(spec.ee_image), scope=sorted(in_scope),
                          broker_status=broker_status)
     finally:

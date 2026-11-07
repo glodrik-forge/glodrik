@@ -2,6 +2,7 @@
 
     python -m sindri_worker run SPEC.json [--events FILE] [--keep-jobdir]
     python -m sindri_worker render SPEC.json DIR
+    python -m sindri_worker serve
 
 `run` is the worker without a queue: it works out the job's scope, starts
 the job's broker and EE in one pod, writes the job events as JSON lines and
@@ -31,10 +32,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--events", type=Path, help="write job events here as JSON lines")
     r.add_argument("--keep-jobdir", action="store_true",
                    help="keep the job directory for debugging (it contains secrets)")
+    sub.add_parser("serve", help="take jobs from the queue (needs the API and Valkey)")
     d = sub.add_parser("render", help="only render the EE directory (no secrets, no scope)")
     d.add_argument("spec", type=Path)
     d.add_argument("dir", type=Path)
     args = p.parse_args(argv)
+
+    if args.cmd == "serve":
+        from .serve import main as serve
+        serve()
+        return 0
 
     try:
         spec = parse(json.loads(args.spec.read_text()))

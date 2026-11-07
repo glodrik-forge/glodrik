@@ -2,7 +2,7 @@
 
 Takes a job spec and runs it. It works out which hosts the job may reach, starts a connection broker and the execution environment (EE) as two rootless containers, runs the playbook and collects the job events. The EE never receives an SSH key or password. See the architecture (docs: design/architecture.md) and Credentials and gateways (docs: design/credentials-and-jump-hosts.md).
 
-**Status:** roadmap step 2. There's no queue and no API client yet: the worker runs one spec file from the command line.
+**Status:** roadmap step 3c. `serve` takes jobs from the Valkey queue, fetches their spec from the API and streams their events back. `run` still runs one spec file, for tests and debugging.
 
 ## Usage
 
@@ -24,6 +24,30 @@ SINDRI_DEV_CA=/path/to/user_ca .venv/bin/python -m sindri_worker run spec.json -
 | `SINDRI_PODMAN` | Default `podman` |
 
 The acceptance tests against real VMs are in `sindri-deploy`.
+
+## Serving
+
+```
+set -a; . ~/.local/state/sindri-dev/env; set +a     # from sindri-deploy/dev/dev.py
+SINDRI_DEV_CA=~/.local/state/sindri-lab/ca/user_ca .venv/bin/python -m sindri_worker serve
+```
+
+For each job, the worker:
+1. Tells the API it started it. The API refuses if the job isn't pending any more.
+2. Fetches the spec and runs the job.
+3. Writes each ansible-runner event to the Valkey event stream as soon as ansible-runner writes it.
+4. Reports status, rc, EE digest, scope and the number of events sent.
+5. Acknowledges the queue entry.
+
+After a crash, it first looks at the entries it had read but not acknowledged; the API refuses to start those jobs again. On SIGTERM it finishes the current job, then exits.
+
+| Setting | Meaning |
+|---|---|
+| `SINDRI_API_URL`, `SINDRI_WORKER_TOKEN` | The API and the worker's token |
+| `SINDRI_VALKEY_URL`, `SINDRI_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's |
+| `SINDRI_WORKER_NAME` | Default `<hostname>-<pid>` |
+
+Plays with `hosts: localhost` run in the EE and need no connection, so `localhost` isn't part of the scope. A job that uses no gateway needs no certificate.
 
 ## How a job runs
 

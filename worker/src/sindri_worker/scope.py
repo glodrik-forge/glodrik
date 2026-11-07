@@ -38,6 +38,9 @@ def compute(spec: JobSpec, list_hosts_cmd: list[str]) -> set[str]:
     if r.returncode != 0:
         raise RuntimeError(f"could not list the play's hosts:\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
     matched = parse_list_hosts(r.stdout)
+    # Ansible's implicit localhost runs in the EE itself and needs no connection.
+    if "localhost" not in spec.hosts:
+        matched.discard("localhost")
     unknown = matched - spec.hosts.keys()
     if unknown:
         raise RuntimeError(f"--list-hosts returned hosts not in the inventory: {sorted(unknown)}")
