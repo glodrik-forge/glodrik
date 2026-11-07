@@ -2,7 +2,7 @@
 
 The Sindri UI: React, TypeScript and PatternFly 6, built with Vite. In the container, nginx serves it and forwards `/api` to the API.
 
-**Status:** roadmap step 5, item "insights and dashboards" done. Template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; links to Grafana's dashboards and Grafana panels embedded on host pages. Credentials, projects and editing inventories go through the API for now.
+**Status:** roadmap step 5: items "insights and dashboards" and the users part of "simple permissions" done. Signing in with users, managing users; template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; links to Grafana's dashboards and Grafana panels embedded on host pages. Credentials, projects and editing inventories go through the API for now.
 
 ## Development
 
@@ -16,7 +16,9 @@ npm test             # unit tests (vitest)
 npm run build        # typecheck and build into dist/
 ```
 
-Sign in with the API's admin token (`SINDRI_ADMIN_TOKEN`); there are no user accounts yet. The token is kept in the tab's sessionStorage, so it's gone when the tab closes. A 401 from the API signs out. Signing in also gets a session cookie from the API (`POST /api/session`), which only opens Grafana; signing out deletes it.
+Sign in with a username and password (in development `admin` and `SINDRI_ADMIN_PASSWORD` from the env file). The session token is kept in the tab's sessionStorage, so it's gone when the tab closes; a 401 from the API (an expired or ended session) signs out. The API also sets the token as an HttpOnly cookie, which only opens Grafana. Signing out ends the session for both. The account menu in the masthead changes your password and signs out.
+
+Until permissions exist, only admins can use Sindri. Other users see "No access yet" and can only change their password and sign out.
 
 The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`. They run this repo's container image against a test API.
 
@@ -26,9 +28,10 @@ The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`
 |---|---|
 | `/templates?folder=<id>` | Folder tree, the open folder's subfolders and templates with their latest job, and actions to create, rename, move and delete folders and templates. Launching opens the job. |
 | `/templates?q=text` | Search across all folders by template name or playbook, with each template's folder |
-| `/jobs` | Jobs, newest first; refreshes while any is pending or running |
+| `/jobs` | Jobs, newest first, with who launched them; refreshes while any is pending or running |
 | Statistics ↗ | Grafana's overview in a new tab. Job and host pages and the templates' menu link to their own dashboard. |
 | `/jobs/<id>?host=web1&status=failed&task=deploy&tab=hosts` | Job details, a chart of its results, and three tabs. **Output:** live, filtered by host, results (several at once) and task name; filtered output keeps task and play headers and the recap. **Hosts:** results and duration per host, as in the recap. **Tasks:** each task's module, file and line, results, slowest host and total time. Filters and tab are in the URL, so links can open a job filtered; selecting a slice of the chart or "Show output" on a host or task sets them. |
+| `/users` | Users with role, status and last sign-in; creating, editing, setting passwords, disabling and deleting them. Admins can't disable, delete or demote themselves. |
 | `/inventories` | Inventories |
 | `/inventories/<id>` | Its hosts, searchable |
 | `/inventories/<id>/hosts/<id>` | A host, its variables, two embedded Grafana panels (results over time, duration per run) and every job it took part in with its results there. Each job opens with only this host's output. Jobs appear a few seconds after they finish, once they're summarized. |
@@ -44,6 +47,6 @@ podman run -d --name sindri-frontend --network sindri -p 8080:8080 localhost/sin
 
 - Built with `quay.io/hummingbird/nodejs:26-builder`, served by `quay.io/hummingbird/nginx:1.30`. Both run as 65532; nginx listens on 8080 and writes nothing outside `/tmp`.
 - nginx forwards `/api/` and `/grafana/` to the upstreams in `/etc/nginx/sindri/api-upstream.conf`, by default `sindri-api:8000` and `sindri-grafana:3000` on the same podman network. Mount another file there to point elsewhere.
-- **Grafana only with a session:** for `/grafana/`, nginx asks the API whether the session cookie is valid (`auth_request` to `/api/session/check`) and sends the user name the API returns to Grafana in `X-WEBAUTH-USER`, replacing any such header from the browser. Without a session, pages are redirected to Sindri's sign-in and other requests get a 401. Grafana Live's WebSocket is forwarded too.
+- **Grafana only with a session:** for `/grafana/`, nginx asks the API whether the session cookie is valid (`auth_request` to `/api/session/check`) and sends the user name the API returns to Grafana in `X-WEBAUTH-USER`, replacing any such header from the browser. Without a session, pages are redirected to Sindri's sign-in and other requests get a 401; users who aren't admins get a 403. Grafana Live's WebSocket is forwarded too.
 - Every other path serves `index.html`, so links to pages work. Built assets are cached for a year (their names contain hashes); `index.html` isn't cached.
 - Security headers: a Content-Security-Policy that only allows the UI's own scripts and styles (plus inline styles, which PatternFly uses), `X-Frame-Options: DENY`, `nosniff` and no referrer. Grafana's responses get `frame-ancestors 'self'` instead, so only Sindri's pages can embed its panels.

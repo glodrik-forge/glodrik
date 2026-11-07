@@ -1,6 +1,6 @@
-// Client for the Sindri API. Until there are real users, the UI signs in
-// with the admin token; it's kept in sessionStorage, so it's gone when the
-// tab closes.
+// Client for the Sindri API. Signing in returns a session token, sent as a
+// bearer token; it's kept in sessionStorage, so it's gone when the tab closes.
+// The API also sets it as an HttpOnly cookie, which only opens Grafana.
 
 const TOKEN_KEY = "sindri.token";
 
@@ -28,16 +28,45 @@ export function onTokenChange(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-/**
- * Sets the session cookie that lets Grafana, behind Sindri's nginx, recognise
- * the user. Called after signing in and when the app starts with a token.
- */
-export async function startSession(token: string): Promise<void> {
-  await fetch("/api/session", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+export interface User {
+  id: string;
+  username: string;
+  name: string;
+  email: string;
+  is_admin: boolean;
+  disabled: boolean;
+  created_at: string;
+  last_login_at: string | null;
 }
 
+/** Signs in; resolves to an error message, or null once signed in. */
+export async function signIn(username: string, password: string): Promise<string | null> {
+  let r: Response;
+  try {
+    r = await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+  } catch {
+    return "The API can't be reached.";
+  }
+  if (r.status === 201) {
+    setToken(((await r.json()) as { token: string }).token);
+    return null;
+  }
+  if (r.status === 401) return "Wrong username or password.";
+  if (r.status === 429) {
+    const minutes = Math.ceil(Number(r.headers.get("Retry-After") ?? 60) / 60);
+    return `Too many failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+  }
+  return `The API answered ${r.status}.`;
+}
+
+/** Ends the session (also for Grafana) and forgets the token. */
 export async function signOut(): Promise<void> {
-  await fetch("/api/session", { method: "DELETE" }).catch(() => undefined);
+  await fetch("/api/session", { method: "DELETE", headers: { Authorization: `Bearer ${getToken() ?? ""}` } })
+    .catch(() => undefined);
   setToken(null);
 }
 
@@ -82,6 +111,7 @@ export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal),
   post: <T>(path: string, body: unknown) => request<T>("POST", path, body),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   delete: (path: string) => request<void>("DELETE", path),
 };
 
@@ -125,6 +155,7 @@ export interface Job {
   template_id: string | null;
   template_name: string;
   inventory_id: string | null;
+  launched_by: string | null;
   status: JobStatus;
   limit: string | null;
   extra_vars: Record<string, unknown>;

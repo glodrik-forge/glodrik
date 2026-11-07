@@ -272,6 +272,10 @@ export function JobPage() {
                       <DescriptionListDescription>{formatTime(j.created_at)}</DescriptionListDescription>
                     </DescriptionListGroup>
                     <DescriptionListGroup>
+                      <DescriptionListTerm>Launched by</DescriptionListTerm>
+                      <DescriptionListDescription>{j.launched_by ?? "unknown"}</DescriptionListDescription>
+                    </DescriptionListGroup>
+                    <DescriptionListGroup>
                       <DescriptionListTerm>Duration</DescriptionListTerm>
                       <DescriptionListDescription>{formatDuration(j.started_at, j.finished_at, now) || "not started"}</DescriptionListDescription>
                     </DescriptionListGroup>

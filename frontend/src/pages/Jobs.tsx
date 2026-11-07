@@ -35,6 +35,7 @@ export function JobsPage() {
                 <Th>Template</Th>
                 <Th>Status</Th>
                 <Th>Created</Th>
+                <Th>Launched by</Th>
                 <Th>Duration</Th>
                 <Th>Hosts</Th>
               </Tr>
@@ -45,6 +46,7 @@ export function JobsPage() {
                   <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link></Td>
                   <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
                   <Td dataLabel="Created">{formatTime(j.created_at)}</Td>
+                  <Td dataLabel="Launched by">{j.launched_by ?? ""}</Td>
                   <Td dataLabel="Duration">{formatDuration(j.started_at, j.finished_at)}</Td>
                   <Td dataLabel="Hosts">{j.scope.length || ""}</Td>
                 </Tr>

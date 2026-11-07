@@ -1,6 +1,6 @@
 // Links to Sindri's Grafana dashboards and panels (sindri-grafana), served
 // under /grafana/ by the same origin: nginx in the container, Vite in development.
-// Grafana logs users in through Sindri's session cookie (see api.ts, startSession).
+// Grafana logs admins in through Sindri's session cookie, which the API sets when signing in (see api.ts).
 
 export const GRAFANA = "/grafana";
 
