@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, func, select, text
 
+from . import auth
 from . import models as m
 
 log = logging.getLogger("sindri.summaries")
@@ -294,6 +295,8 @@ class Maintenance(threading.Thread):
                 if now - last_retention > 3600:
                     while delete_expired_output(self.sessions, self.retention_days) and not self.stopping.is_set():
                         pass
+                    with self.sessions() as db:
+                        auth.delete_expired_sessions(db)
                     last_retention = now
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("maintenance failed, retrying")

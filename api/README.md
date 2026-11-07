@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 5, item "insights and dashboards" done: job summaries, statistics views, output filters, host history, retention, and the session cookie for Grafana. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
+**Status:** roadmap step 5: items "insights and dashboards" and the users part of "simple permissions" done. Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
@@ -14,6 +14,7 @@ set -a; . ~/.local/state/sindri-dev/env; set +a
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 .venv/bin/alembic upgrade head
+.venv/bin/python -m sindri_api ensure-admin admin   # password from SINDRI_ADMIN_PASSWORD
 .venv/bin/python -m sindri_api            # http://127.0.0.1:8000/api/docs
 .venv/bin/pytest                         # uses its own throwaway database
 ```
@@ -24,8 +25,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 |---|---|
 | `SINDRI_DATABASE_URL` | `postgresql+psycopg://...` |
 | `SINDRI_VALKEY_URL` | `redis://:<password>@host:port/0` |
-| `SINDRI_ADMIN_TOKEN` | Bearer token for API users, at least 32 characters. Real users come later. |
-| `SINDRI_WORKER_TOKEN` | Bearer token for the worker's internal endpoints. Must differ from the admin token. |
+| `SINDRI_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
 | `SINDRI_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |
 | `SINDRI_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
 | `SINDRI_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
@@ -37,13 +37,14 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 
 | Resource | Notes |
 |---|---|
+| Users | Username (lowercase letters, digits, `.`, `_`, `-`), name, email, admin or not, disabled or not. Passwords are stored as Argon2id hashes and never returned. See "Users and sessions". |
 | Credentials | Username plus SSH key, password and become password, encrypted with AES-256-GCM (the row's id is bound as associated data). The API never returns secret values, only `has_ssh_private_key`, `has_password` and `has_become_password`. In a PATCH, `null` clears a secret. |
 | Gateways | Address and port, optionally reached through another gateway (`via_id`) |
 | Inventories | Hosts (address, port, variables, credential, gateway) and groups (hosts and child groups by name, variables, priority, credential, gateway) |
 | Projects | A local directory for now; git comes later |
 | Folders | A tree of template folders. Names are free text without `/`, unique among siblings (also at the top level). Only empty folders can be deleted, and a folder can't move into its own subtree. |
 | Templates | Folder (none: top level), project, playbook, inventory, EE image, limit, `delegate_hosts`, extra variables. Names are unique per folder. Responses include `folder_path` and `last_job`. |
-| Jobs | Launched from a template, with optional limit and extra variables. Kept with the template's name if the template is deleted. Records the template's inventory at launch, so a host's history stays right when the template changes. |
+| Jobs | Launched from a template, with optional limit and extra variables. Records who launched it (`launched_by`, kept if the user is deleted). Kept with the template's name if the template is deleted. Records the template's inventory at launch, so a host's history stays right when the template changes. |
 | Job events | ansible-runner events as the worker sent them (masked). When stored, each result's status (`ok`, `changed`, `failed`, `ignored`, `unreachable`, `skipped`), module, task UUID, start, end and duration go into columns. |
 | Job summaries | Per host (as in the PLAY RECAP, plus start, end, duration), per task (hosts, results, total and longest duration, file and line) and per module (count, results, total duration). Written once a job is finished and its events are stored; kept after the events are deleted. |
 
@@ -64,9 +65,18 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events.
 - **Statistics views:** the schema `stats` has read-only views for Grafana: `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them and nothing else; a login role for Grafana is made a member of it. The migration creates the role, which needs `CREATEROLE`.
 
-## Session cookie
+## Users and sessions
 
-`sessions.py`. Grafana panels in Sindri's pages can't send the bearer token, so signing in also sets a cookie, and nginx checks it before forwarding to Grafana. The cookie is `<expiry>.<user>.<HMAC>`, signed with a key derived from `SINDRI_SECRET_KEY`, and only accepted by `/api/session/check`: the API's own endpoints still need the bearer token, so the cookie can't be used against the API from other sites. It's stateless, so signing out deletes it in the browser, but a copied cookie stays valid until it expires or the secret key changes. Real users will need server-side sessions. The admin token's Grafana user is `sindri-admin` (Viewer), not Grafana's own `admin`.
+`auth.py`. Users are internal, with a username and password; there's no SSO yet.
+
+- **Access:** until permissions exist, only admins can use the API. Other users can sign in, read their account (`GET /api/me`) and change their password (`PUT /api/me/password`, which needs the current one); everything else answers 403. Admins manage users under `/api/users`. They can't remove admin from, disable or delete themselves, so there's always one admin left.
+- **First admin:** `python -m sindri_api ensure-admin <username>` creates that user as an admin, or makes an existing one an enabled admin with a new password (and ends their sessions). The password comes from `SINDRI_ADMIN_PASSWORD` or the terminal. Also the way back in when no admin can sign in. An admin that's already set up with that password stays untouched, so it can run on every start.
+- **Passwords:** at least 12 characters, not the username. Argon2id (RFC 9106 low-memory profile); old hashes are upgraded when the user signs in.
+- **Signing in:** `POST /api/session` with username and password returns a session token, to send as `Authorization: Bearer`. Usernames are case-insensitive. Wrong password, unknown user and disabled user all get the same 401, and unknown users take as long, so neither the answer nor its timing tells whether a username exists.
+- **Throttling:** after 10 failed sign-ins for a username within 15 minutes, signing in as that user answers 429 (with `Retry-After`) until the 15 minutes are over, even with the right password. This also lets anyone lock out a known username for that long.
+- **Sessions** are rows in PostgreSQL with the token's SHA-256 hash, so a database copy can't be used to sign in. They end after 12 hours, when signing out (`DELETE /api/session`), and all of a user's sessions end when the user is disabled or deleted or their password is set by an admin. Changing your own password ends your other sessions. Expired rows are deleted hourly.
+- **Cookie for Grafana:** signing in also sets the token as an HttpOnly, SameSite=Strict cookie (Secure behind HTTPS, from `X-Forwarded-Proto`). Grafana panels in Sindri's pages can't send the bearer token, so nginx checks the cookie with `GET /api/session/check` before forwarding to Grafana: 204 with `X-Sindri-User` for admins, 403 for other users (Grafana shows all statistics), 401 without a valid session. No other endpoint accepts the cookie, so it can't be used against the API from other sites.
+- **Worker:** the worker's endpoints under `/api/internal` take only `SINDRI_WORKER_TOKEN`; users' endpoints refuse it.
 
 ## Gateway certificates
 

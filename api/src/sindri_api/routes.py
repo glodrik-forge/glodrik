@@ -1,4 +1,5 @@
-"""API routes. Everything except /api/health needs the admin token; /api/internal needs the worker token."""
+"""API routes. Signing in, /api/me and /api/health work for everyone; everything else needs an admin's
+session for now, and /api/internal needs the worker token."""
 
 from __future__ import annotations
 
@@ -14,10 +15,10 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import certs, crypto, jobspec, queue, sessions, summaries
+from . import auth, certs, crypto, jobspec, queue, summaries
 from . import models as m
 from . import schemas as s
-from .app import Admin, SessionDep, Worker, health
+from .app import Admin, AdminUser, CurrentSession, SessionDep, Worker, health
 
 router = APIRouter(prefix="/api")
 admin = APIRouter(dependencies=[Admin])
@@ -45,14 +46,14 @@ def ref(session, model: type[T], id: uuid.UUID | None, field: str) -> T | None:
     return obj
 
 
-def commit(session, conflict: str = "conflicts with existing data") -> None:
+def commit(session, conflict: str = "conflicts with existing data", unique: str = "name already exists") -> None:
     try:
         session.commit()
     except IntegrityError as e:
         session.rollback()
         msg = str(e.orig).lower()
         if "unique" in msg or "duplicate" in msg:
-            detail = "name already exists"
+            detail = unique
         elif "foreign key" in msg:
             detail = "still in use"
         else:
@@ -88,40 +89,132 @@ def get_health(request: Request, response: Response) -> dict:
     return result
 
 
-@admin.get("/me")
-def me() -> dict:
-    return {"role": "admin"}
+# --- sessions and users (auth.py) --------------------------------------------------
 
 
-# --- session cookie (sessions.py) ------------------------------------------------
-
-
-@admin.post("/session", status_code=204)
-def create_session(request: Request) -> Response:
-    """Sets the session cookie for the token's user. The UI calls this after signing in."""
-    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+def _cookie_args(request: Request) -> dict:
     https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
-    response.set_cookie(sessions.COOKIE, sessions.issue(request.app.state.settings.secret_key, sessions.ADMIN_USER),
-                        max_age=sessions.SESSION_HOURS * 3600, path="/", httponly=True, samesite="strict",
-                        secure=https)
-    return response
+    return {"path": "/", "httponly": True, "samesite": "strict", "secure": https}
+
+
+def _token(authorization: str | None) -> str | None:
+    return authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else None
+
+
+@router.post("/session", response_model=s.LoginOut, status_code=201)
+def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Response):
+    """Signs in: returns a session token for the Authorization header and sets it as cookie for Grafana."""
+    throttle = auth.Throttle(request.app.state.valkey, request.app.state.keys)
+    if wait := throttle.blocked_for(body.username):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many failed sign-ins, try again later",
+                            headers={"Retry-After": str(wait)})
+    user = session.scalar(select(m.User).where(m.User.username == body.username))
+    if not auth.check_password(user, body.password) or user.disabled:
+        throttle.failed(body.username)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "wrong username or password")
+    throttle.succeeded(body.username)
+    token = auth.create_session(session, user)
+    session.commit()
+    response.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_HOURS * 3600, **_cookie_args(request))
+    return {"token": token, "user": user}
 
 
 @router.delete("/session", status_code=204)
-def delete_session() -> Response:
-    """Signing out. No token needed: it only removes the cookie."""
+def sign_out(request: Request, session: SessionDep,
+             authorization: Annotated[str | None, Header()] = None) -> Response:
+    """Ends the session of the bearer token and of the cookie, and removes the cookie. Needs neither."""
+    for token in {_token(authorization), request.cookies.get(auth.COOKIE)}:
+        auth.end_session(session, token)
+    session.commit()
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    response.delete_cookie(sessions.COOKIE, path="/", httponly=True, samesite="strict")
+    response.delete_cookie(auth.COOKIE, **_cookie_args(request))
     return response
 
 
 @router.get("/session/check", status_code=204)
-def check_session(request: Request) -> Response:
-    """For nginx's auth_request in front of Grafana: 204 with X-Sindri-User, or 401."""
-    user = sessions.verify(request.app.state.settings.secret_key, request.cookies.get(sessions.COOKIE))
-    if user is None:
+def check_session(request: Request, session: SessionDep) -> Response:
+    """For nginx's auth_request in front of Grafana: 204 with X-Sindri-User for admins, 403 for
+    other users (Grafana shows all statistics, and they have no access yet), 401 without a session."""
+    found = auth.find_session(session, request.cookies.get(auth.COOKIE))
+    if found is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "no valid session")
-    return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"X-Sindri-User": user})
+    if not found.user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"X-Sindri-User": found.user.username})
+
+
+@router.get("/me", response_model=s.UserOut)
+def me(found: CurrentSession):
+    """The signed-in user. Works for every user, admin or not."""
+    return found.user
+
+
+@router.put("/me/password", status_code=204)
+def change_own_password(body: s.PasswordChange, found: CurrentSession, session: SessionDep) -> Response:
+    """Ends the user's other sessions; this one stays."""
+    user = found.user
+    if not auth.check_password(user, body.current_password):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "current_password: wrong password")
+    _set_password(session, user, body.new_password, keep=found.id)
+    commit(session)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _set_password(session, user: m.User, password: str, keep: uuid.UUID | None = None) -> None:
+    if password.lower() == user.username:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "password: must not be the username")
+    user.password_hash = auth.hash_password(password)
+    auth.end_user_sessions(session, user.id, keep=keep)
+
+
+def _not_yourself(current: m.User, user: m.User, what: str) -> None:
+    """Admins can't lock themselves out; another admin has to do it."""
+    if user.id == current.id:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"you can't {what} yourself")
+
+
+@admin.get("/users", response_model=list[s.UserOut])
+def list_users(session: SessionDep):
+    return session.scalars(select(m.User).order_by(m.User.username)).all()
+
+
+@admin.post("/users", response_model=s.UserOut, status_code=201)
+def create_user(body: s.UserIn, session: SessionDep):
+    user = m.User(id=uuid.uuid4(), **body.model_dump(exclude={"password"}), password_hash="")
+    _set_password(session, user, body.password)
+    session.add(user)
+    commit(session, unique="username already exists")
+    return user
+
+
+@admin.get("/users/{id}", response_model=s.UserOut)
+def get_user(id: uuid.UUID, session: SessionDep):
+    return get_or_404(session, m.User, id)
+
+
+@admin.patch("/users/{id}", response_model=s.UserOut)
+def update_user(id: uuid.UUID, body: s.UserPatch, session: SessionDep, current: AdminUser):
+    user = get_or_404(session, m.User, id)
+    fields = body.model_fields_set
+    if None in (getattr(body, f) for f in fields):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "fields can't be null")
+    if body.is_admin is False:
+        _not_yourself(current, user, "remove admin from")
+    if body.disabled:
+        _not_yourself(current, user, "disable")
+        auth.end_user_sessions(session, user.id)
+    if body.password is not None:
+        _set_password(session, user, body.password)
+    apply(user, body, skip=("password",))
+    commit(session)
+    return user
+
+
+@admin.delete("/users/{id}", status_code=204)
+def delete_user(id: uuid.UUID, session: SessionDep, current: AdminUser):
+    user = get_or_404(session, m.User, id)
+    _not_yourself(current, user, "delete")
+    return delete(session, user)  # sessions go with it (CASCADE); jobs keep the username
 
 
 # --- credentials -----------------------------------------------------------------
@@ -620,10 +713,11 @@ def delete_template(id: uuid.UUID, session: SessionDep):
 
 
 @admin.post("/templates/{id}/launch", response_model=s.JobOut, status_code=201)
-def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request):
+def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request, current: AdminUser):
     """Creates a pending job and puts it on the queue."""
     t = get_or_404(session, m.Template, id)
     job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
+                launched_by_id=current.id, launched_by=current.username,
                 limit=body.limit if body.limit is not None else t.limit,
                 extra_vars={**t.extra_vars, **body.extra_vars})
     session.add(job)

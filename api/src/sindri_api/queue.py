@@ -34,6 +34,9 @@ class Keys:
     def events(self) -> str:
         return f"{self.prefix}:events"
 
+    def login_failures(self, username: str) -> str:
+        return f"{self.prefix}:login-failures:{username}"
+
 
 def ensure_groups(v: valkey.Valkey, keys: Keys) -> None:
     for stream, group in ((keys.jobs, JOB_GROUP), (keys.events, EVENT_GROUP)):

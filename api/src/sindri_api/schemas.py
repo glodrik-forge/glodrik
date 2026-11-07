@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
@@ -105,6 +105,67 @@ class Patch(BaseModel):
 
 class In(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+# --- users ---------------------------------------------------------------------
+
+# Lowercase, so "René" and "rene" can't be two users; sign-in lowercases too.
+# No "@": Grafana's own admin is called grafana@admin, so no Sindri user can
+# become it through Grafana's auth proxy (see sindri-grafana).
+USERNAME_RE = r"^[a-z0-9][a-z0-9._-]{0,62}$"
+MIN_PASSWORD = 12
+
+
+def _lower(v: Any) -> Any:
+    return v.strip().lower() if isinstance(v, str) else v
+
+
+Username = Annotated[str, BeforeValidator(_lower), Field(pattern=USERNAME_RE)]
+Password = Annotated[str, Field(min_length=MIN_PASSWORD, max_length=1024)]
+Email = Annotated[str, Field(pattern=r"^$|^[^@\s]+@[^@\s]+$", max_length=254)]
+PersonName = Annotated[str, Field(max_length=127)]
+
+
+class UserIn(In):
+    username: Username
+    name: PersonName = ""
+    email: Email = ""
+    is_admin: bool = False
+    password: Password
+
+
+class UserPatch(Patch):
+    name: PersonName | None = None
+    email: Email | None = None
+    is_admin: bool | None = None
+    disabled: bool | None = None
+    password: Password | None = None  # sets a new password and ends the user's sessions
+
+
+class UserOut(Out):
+    id: uuid.UUID
+    username: str
+    name: str
+    email: str
+    is_admin: bool
+    disabled: bool
+    created_at: datetime
+    last_login_at: datetime | None
+
+
+class LoginIn(In):
+    username: Annotated[str, BeforeValidator(_lower), Field(max_length=63)]
+    password: Annotated[str, Field(max_length=1024)]
+
+
+class LoginOut(BaseModel):
+    token: str
+    user: UserOut
+
+
+class PasswordChange(In):
+    current_password: Annotated[str, Field(max_length=1024)]
+    new_password: Password
 
 
 # --- credentials ---------------------------------------------------------------
@@ -346,6 +407,7 @@ class JobOut(Out):
     template_id: uuid.UUID | None
     template_name: str
     inventory_id: uuid.UUID | None
+    launched_by: str | None
     status: str
     limit: str | None
     extra_vars: dict[str, Any]

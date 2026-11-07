@@ -16,7 +16,6 @@ class SettingsError(RuntimeError):
 class Settings:
     database_url: str
     valkey_url: str
-    admin_token: str
     worker_token: str
     secret_key: bytes  # 32 bytes, AES-256-GCM for stored credentials
     ca_key: Path | None  # SSH user CA that signs gateway certificates
@@ -37,12 +36,9 @@ class Settings:
                 raise SettingsError(f"{name} is not set")
             return value
 
-        admin, worker = need("SINDRI_ADMIN_TOKEN"), need("SINDRI_WORKER_TOKEN")
-        for name, token in (("SINDRI_ADMIN_TOKEN", admin), ("SINDRI_WORKER_TOKEN", worker)):
-            if len(token) < 32:
-                raise SettingsError(f"{name} must be at least 32 characters")
-        if admin == worker:
-            raise SettingsError("SINDRI_ADMIN_TOKEN and SINDRI_WORKER_TOKEN must differ")
+        worker = need("SINDRI_WORKER_TOKEN")
+        if len(worker) < 32:
+            raise SettingsError("SINDRI_WORKER_TOKEN must be at least 32 characters")
 
         key = base64.b64decode(need("SINDRI_SECRET_KEY"))
         if len(key) != 32:
@@ -52,7 +48,6 @@ class Settings:
         return cls(
             database_url=need("SINDRI_DATABASE_URL"),
             valkey_url=need("SINDRI_VALKEY_URL"),
-            admin_token=admin,
             worker_token=worker,
             secret_key=key,
             ca_key=Path(ca) if ca else None,

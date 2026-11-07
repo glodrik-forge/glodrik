@@ -81,9 +81,36 @@ def client(settings) -> TestClient:
         yield c
 
 
+ADMIN_PASSWORD = "admin-password-for-tests"
+
+
 @pytest.fixture(scope="session")
-def admin(settings) -> dict:
-    return {"Authorization": f"Bearer {settings.admin_token}"}
+def admin_user(client, database_url) -> dict:
+    """An admin, created in the database as `python -m sindri_api ensure-admin` does."""
+    from sqlalchemy.orm import Session
+    from sindri_api import auth, models as m
+    engine = create_engine(database_url)
+    with Session(engine) as db:
+        user = m.User(id=uuid.uuid4(), username="admin", name="Admin", email="",
+                      password_hash=auth.hash_password(ADMIN_PASSWORD), is_admin=True)
+        db.add(user)
+        db.commit()
+        out = {"id": str(user.id), "username": user.username}
+    engine.dispose()
+    return out
+
+
+def sign_in(client, username: str, password: str) -> dict:
+    """Authorization header for a new session; leaves no cookie behind."""
+    r = client.post("/api/session", json={"username": username, "password": password})
+    assert r.status_code == 201, r.text
+    client.cookies.clear()
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+@pytest.fixture(scope="session")
+def admin(client, admin_user) -> dict:
+    return sign_in(client, "admin", ADMIN_PASSWORD)
 
 
 @pytest.fixture(scope="session")

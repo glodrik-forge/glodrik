@@ -6,7 +6,8 @@ project and a template that ties them together, and jobs.
 
 Templates live in a folder tree; a template without a folder is at the top
 level. Credentials and gateways are global for now; permissions on folders
-come later. Deleting something still referenced fails (RESTRICT) instead of
+come later. Users are internal (username and password); only admins can do
+anything until permissions exist. Deleting something still referenced fails (RESTRICT) instead of
 silently changing what a job would connect with.
 """
 
@@ -37,6 +38,31 @@ def _created() -> Mapped[datetime]:
 
 def _fk(target: str, nullable: bool = True, ondelete: str = "RESTRICT"):
     return mapped_column(ForeignKey(target, ondelete=ondelete), nullable=nullable, index=True)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[uuid.UUID] = _id()
+    username: Mapped[str] = mapped_column(String(63), unique=True)  # lowercase, see schemas.USERNAME_RE
+    name: Mapped[str] = mapped_column(String(127), default="")
+    email: Mapped[str] = mapped_column(String(254), default="")
+    # Argon2id (auth.py). Never returned by the API.
+    password_hash: Mapped[str] = mapped_column(Text)
+    is_admin: Mapped[bool] = mapped_column(default=False)
+    disabled: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = _created()
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class UserSession(Base):
+    """A signed-in browser or script. The token itself is only stored as its SHA-256 hash."""
+    __tablename__ = "user_sessions"
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", nullable=False, ondelete="CASCADE")
+    user: Mapped[User] = relationship()
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = _created()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class Credential(Base):
@@ -180,6 +206,8 @@ class Job(Base):
     # The template's inventory at launch, so a host's job history stays right
     # when the template changes later.
     inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="SET NULL")
+    launched_by_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
+    launched_by: Mapped[str | None] = mapped_column(String(63))  # username, kept if the user goes away
     # pending, running, successful, failed, error, canceled
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     limit: Mapped[str | None] = mapped_column(Text)

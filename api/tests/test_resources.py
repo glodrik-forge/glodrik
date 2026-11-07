@@ -145,7 +145,7 @@ def test_playbook_outside_project_rejected(api, setup):
     api.patch(f"/templates/{setup['template']['id']}", {"playbook": "../x.yml"}, expect=422)
 
 
-def test_needs_admin_token(client, worker):
+def test_needs_a_session(client, worker):
     assert client.get("/api/credentials").status_code == 401
     assert client.get("/api/credentials", headers=worker).status_code == 403
 
@@ -155,7 +155,7 @@ def test_needs_admin_token(client, worker):
 
 def test_launch_and_spec(api, setup, client, worker, admin):
     job = api.post(f"/templates/{setup['template']['id']}/launch", {"extra_vars": {"b": 2}})
-    assert job["status"] == "pending" and job["limit"] == "targets"
+    assert job["status"] == "pending" and job["limit"] == "targets" and job["launched_by"] == "admin"
     assert job["extra_vars"] == {"a": 1, "b": 2}
 
     # Only the worker gets the spec.

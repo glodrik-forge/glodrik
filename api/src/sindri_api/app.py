@@ -1,8 +1,8 @@
 """FastAPI application.
 
-Authentication for now: one admin token for users of the API, and one worker
-token for the worker's internal endpoints. Both are bearer tokens. Real users
-come later.
+Authentication: users send their session's token (auth.py) as a bearer token,
+the worker sends the worker token. Until permissions exist, only admins can
+use the API beyond their own account.
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from .auth import find_session
+from .models import User, UserSession
 from .settings import Settings
 
 
@@ -71,28 +73,42 @@ def _bearer(authorization: str | None) -> str:
     return authorization.removeprefix("Bearer ")
 
 
-def _role(request: Request, authorization: str | None) -> str:
-    """401 for a missing or unknown token; the role of a known one."""
-    token, settings = _bearer(authorization), request.app.state.settings
-    # Compare against both, so timing doesn't tell which one nearly matched.
-    roles = [r for r, t in (("admin", settings.admin_token), ("worker", settings.worker_token))
-             if hmac.compare_digest(token, t)]
-    if not roles:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token", headers={"WWW-Authenticate": "Bearer"})
-    return roles[0]
+def _is_worker(request: Request, token: str) -> bool:
+    return hmac.compare_digest(token, request.app.state.settings.worker_token)
 
 
-def require_admin(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
-    if _role(request, authorization) != "admin":
+def current_session(request: Request, session: Annotated[Session, Depends(get_session)],
+                    authorization: Annotated[str | None, Header()] = None) -> UserSession:
+    """The signed-in user's session: 401 without a valid one, 403 for the worker token."""
+    token = _bearer(authorization)
+    found = find_session(session, token)
+    if found is None:
+        if _is_worker(request, token):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or expired session",
+                            headers={"WWW-Authenticate": "Bearer"})
+    return found
+
+
+def require_admin(found: Annotated[UserSession, Depends(current_session)]) -> User:
+    if not found.user.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
+    return found.user
 
 
 def require_worker(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
-    if _role(request, authorization) != "worker":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
+    if not _is_worker(request, _bearer(authorization)):
+        # A user's token isn't the worker's: 403 for a valid session, 401 otherwise.
+        with request.app.state.sessions() as session:
+            known = find_session(session, authorization.removeprefix("Bearer ")) is not None
+        if known:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token", headers={"WWW-Authenticate": "Bearer"})
 
 
 SessionDep = Annotated[Session, Depends(get_session)]
+CurrentSession = Annotated[UserSession, Depends(current_session)]
+AdminUser = Annotated[User, Depends(require_admin)]
 Admin = Depends(require_admin)
 Worker = Depends(require_worker)
 
