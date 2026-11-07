@@ -13,7 +13,8 @@ For each job:
 
 Settings: SINDRI_API_URL, SINDRI_WORKER_TOKEN, SINDRI_VALKEY_URL,
 SINDRI_VALKEY_PREFIX (default "sindri"), SINDRI_WORKER_NAME (default
-<hostname>-<pid>), plus the runner's settings (SINDRI_DEV_CA, ...).
+<hostname>-<pid>), plus the runner's container settings. Gateway
+certificates come from the API; SINDRI_DEV_CA is only for `run`.
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ import socket
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+
+from pathlib import Path
 
 import valkey
 
@@ -75,6 +78,21 @@ class Api:
     def finish(self, job_id: str, **fields) -> None:
         self._call("POST", f"/jobs/{job_id}/finish", fields)
 
+    def certificate(self, job_id: str, public_key: str, destinations: list[str]) -> str:
+        return self._call("POST", f"/jobs/{job_id}/certificate",
+                          {"public_key": public_key, "destinations": destinations})["certificate"]
+
+
+@dataclass
+class ApiIssuer:
+    """Has the API sign the job's gateway key; the CA never leaves the API."""
+    api: Api
+
+    def sign(self, public_key: Path, job_id: str, destinations: list[str]) -> Path:
+        cert = public_key.with_name(public_key.name.removesuffix(".pub") + "-cert.pub")
+        cert.write_text(self.api.certificate(job_id, public_key.read_text(), destinations))
+        return cert
+
 
 class Worker:
     def __init__(self, api: Api, v: valkey.Valkey, prefix: str, name: str) -> None:
@@ -104,7 +122,7 @@ class Worker:
 
         try:
             spec = parse(self.api.spec(job_id))
-            result = runner.run(spec, on_event=on_event)
+            result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api))
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
                             scope=result.scope, event_count=sent)

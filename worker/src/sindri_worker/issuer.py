@@ -5,8 +5,9 @@ trust signs it, with the job's allowed destinations in the key ID:
 
     sindri-job=<job id>;open=<addr>:<port>,...
 
-Later the API holds the CA and signs on request. Until then DevCAIssuer signs
-with a local CA key (SINDRI_DEV_CA), as the lab does.
+In `serve` mode the API signs (serve.ApiIssuer); the CA never leaves it.
+DevCAIssuer signs with a local CA key (SINDRI_DEV_CA), for `run` and the
+acceptance tests against the lab.
 """
 
 from __future__ import annotations

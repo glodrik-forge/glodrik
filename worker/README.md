@@ -2,7 +2,7 @@
 
 Takes a job spec and runs it. It works out which hosts the job may reach, starts a connection broker and the execution environment (EE) as two rootless containers, runs the playbook and collects the job events. The EE never receives an SSH key or password. See the architecture (docs: design/architecture.md) and Credentials and gateways (docs: design/credentials-and-jump-hosts.md).
 
-**Status:** roadmap step 3c. `serve` takes jobs from the Valkey queue, fetches their spec from the API and streams their events back. `run` still runs one spec file, for tests and debugging.
+**Status:** roadmap step 3d. `serve` takes jobs from the Valkey queue, fetches their spec from the API and streams their events back. `run` still runs one spec file, for tests and debugging.
 
 ## Usage
 
@@ -46,6 +46,8 @@ After a crash, it first looks at the entries it had read but not acknowledged; t
 | `SINDRI_API_URL`, `SINDRI_WORKER_TOKEN` | The API and the worker's token |
 | `SINDRI_VALKEY_URL`, `SINDRI_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's |
 | `SINDRI_WORKER_NAME` | Default `<hostname>-<pid>` |
+
+Gateway certificates come from the API (`POST /api/internal/jobs/{id}/certificate`), so the worker never holds the CA. `SINDRI_DEV_CA` is only for `run`.
 
 Plays with `hosts: localhost` run in the EE and need no connection, so `localhost` isn't part of the scope. A job that uses no gateway needs no certificate.
 
