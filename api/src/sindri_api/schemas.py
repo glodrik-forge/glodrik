@@ -191,6 +191,7 @@ class OrganizationOut(Out):
     description: str
     created_at: datetime
     access: Access = []
+    grafana_org_id: int | None = None  # its Grafana organization, once synced (grafana.py)
 
 
 class TeamIn(In):

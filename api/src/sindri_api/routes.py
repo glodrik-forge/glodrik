@@ -15,8 +15,8 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import auth, certs, crypto, jobspec, queue, summaries
-from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, need
+from . import auth, certs, crypto, grafana, jobspec, queue, summaries
+from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
 from . import schemas as s
@@ -139,12 +139,13 @@ def sign_out(request: Request, session: SessionDep,
 
 @router.get("/session/check", status_code=204)
 def check_session(request: Request, session: SessionDep) -> Response:
-    """For nginx's auth_request in front of Grafana: 204 with X-Sindri-User for admins, 403 for
-    other users (Grafana shows all statistics, and they have no access yet), 401 without a session."""
+    """For nginx's auth_request in front of Grafana: 204 with X-Sindri-User for system admins and
+    members of an organization, 403 for other users, 401 without a session. Grafana only lets users
+    into the Grafana organizations of their Sindri organizations (grafana.py)."""
     found = auth.find_session(session, request.cookies.get(auth.COOKIE))
     if found is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "no valid session")
-    if not found.user.is_admin:
+    if not (found.user.is_admin or Access(session, found.user).member_orgs):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
     return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"X-Sindri-User": found.user.username})
 
@@ -248,11 +249,28 @@ def _need_team(acc, team_id: uuid.UUID, cap: str) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs {cap} on the team")
 
 
+def _org_out(session, acc, orgs: list[m.Organization]) -> list[m.Organization]:
+    gids = grafana.visible(session, [o.id for o in orgs])
+    for o in orgs:
+        with_access(o, acc.org(o.id))
+        o.grafana_org_id = gids.get(o.id)
+    return orgs
+
+
 @admin.get("/organizations", response_model=list[s.OrganizationOut])
 def list_organizations(session: SessionDep, acc: AccessDep):
     """The organizations the user is a member of; all for system admins."""
     orgs = session.scalars(select(m.Organization).order_by(m.Organization.name))
-    return [with_access(o, acc.org(o.id)) for o in orgs if acc.sees_org(o.id)]
+    return _org_out(session, acc, [o for o in orgs if acc.sees_org(o.id)])
+
+
+@admin.post("/grafana/sync")
+def sync_grafana(request: Request, _: AdminUser) -> dict:
+    """Runs the Grafana sync now (grafana.py) and returns what it did. It also runs by itself."""
+    thread = request.app.state.grafana
+    if thread is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Grafana isn't configured (SINDRI_GRAFANA_URL)")
+    return thread.sync.run()
 
 
 @admin.post("/organizations", response_model=s.OrganizationOut, status_code=201)
@@ -267,7 +285,7 @@ def create_organization(body: s.OrganizationIn, session: SessionDep, _: AdminUse
 def get_organization(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     org = get_or_404(session, m.Organization, id)
     _need_org(acc, id, VIEW)
-    return with_access(org, acc.org(id))
+    return _org_out(session, acc, [org])[0]
 
 
 @admin.patch("/organizations/{id}", response_model=s.OrganizationOut)

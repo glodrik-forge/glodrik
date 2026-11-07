@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 5: item "insights and dashboards" done; permissions built up to step 2 (organizations, teams, ownership, groups and grants). Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
+**Status:** roadmap step 5: item "insights and dashboards" done; permissions built up to step 4 (organizations, teams, ownership, groups and grants, Grafana per organization). Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
@@ -32,6 +32,12 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | `SINDRI_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `sindri`. Tests use their own. |
 | `SINDRI_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
 | `SINDRI_MAINTENANCE_INTERVAL` | Seconds between summarizing finished jobs, default 5. 0 turns it off (the API tests do that and run it themselves). |
+| `SINDRI_GRAFANA_URL` | Grafana's own address, e.g. `http://sindri-grafana:3000/grafana`. Turns on the Grafana sync (see "Statistics per organization"). |
+| `SINDRI_GRAFANA_ADMIN_USER` | Default `grafana@admin` |
+| `SINDRI_GRAFANA_ADMIN_PASSWORD` | Its password |
+| `SINDRI_GRAFANA_DB_HOST` | PostgreSQL as Grafana reaches it, `host:port` |
+| `SINDRI_GRAFANA_DB_NAME`, `SINDRI_GRAFANA_DB_SSLMODE` | Default: the API's database, `disable` |
+| `SINDRI_GRAFANA_SYNC_INTERVAL` | Seconds between syncs, default 60; it also runs right after changes that matter |
 
 ## Data model
 
@@ -92,6 +98,14 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Checks:** every route checks the capability it needs: view to read, use to reference (a host's credential and gateway, a gateway's `via_id`, a template's project and inventory; keeping an existing reference needs none), run to launch (nothing on what's behind the template), edit to create (on the owner, folder or team), change, move (also where it goes) and delete, admin for grants. Teams are created by organization admins; groups and members are managed by them too. Organizations and users by system admins.
 - **Answers:** 404 for anything the user can't see, so existence doesn't leak; 403 when they can see it but lack the capability. Lists contain only what the user can see. Every object carries `access`, the user's capabilities on it, for the UI.
 - **Tests:** `tests/test_access.py` builds an organization with teams, groups and users in every role; `test_users.py` runs every endpoint as a user without grants, which must only get empty lists or errors.
+
+## Statistics per organization
+
+`grafana.py`; the model is in the docs (design/folders-and-permissions.md, "Statistics"). Grafana's users can send any SQL to their data source, so the boundary is in PostgreSQL:
+
+- **Roles:** each organization gets a login role `sindri_stats_o_<id>` (listed in `grafana_orgs`), member of `sindri_stats` only. The `stats` views only return rows of the organizations mapped to the querying role (`current_user`), or every row for members of `sindri_stats_all` (migration 0009). The stats roles can't read the mapping or any table. Creating roles needs `CREATEROLE` for the API's database user.
+- **Sync:** with `SINDRI_GRAFANA_URL`, a thread in every API instance (one at a time, by advisory lock) keeps Grafana in line: a Grafana organization per Sindri organization (`grafana_org_id` in the organization's response), its data source `sindri` with the organization's role and a fresh password, copies of the dashboards the image provisions into the main organization (re-copied when they change), and Grafana users: members of an organization (group or own grant) as Viewers in its Grafana organization, system admins in all of them and in the main one ("All organizations"). Users who belong nowhere are deleted from Grafana; deleted organizations lose their Grafana organization and role. It runs after changes under `/api/organizations`, `/api/groups`, `/api/grants` and `/api/users`, every `SINDRI_GRAFANA_SYNC_INTERVAL`, and on `POST /api/grafana/sync` (system admins).
+- **Session check:** `/api/session/check` lets system admins and members of any organization through to Grafana; Grafana only has them in their organizations.
 
 ## Gateway certificates
 

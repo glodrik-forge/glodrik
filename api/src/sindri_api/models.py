@@ -152,6 +152,20 @@ class Grant(Base):
         return "organization", self.organization_id
 
 
+class GrafanaOrg(Base):
+    """A Sindri organization's statistics: its PostgreSQL login role and Grafana organization (grafana.py).
+
+    No foreign key: the row outlives a deleted organization until the sync has
+    removed the role and the Grafana organization.
+    """
+    __tablename__ = "grafana_orgs"
+    organization_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    role_name: Mapped[str] = mapped_column(String(63), unique=True)
+    grafana_org_id: Mapped[int | None] = mapped_column(Integer)
+    dashboards_hash: Mapped[str | None] = mapped_column(String(64))
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Owned:
     """Owned by a team, or by the organization if team_id is null. Names are unique per owner."""
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)

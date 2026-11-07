@@ -41,6 +41,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             threads.append(Maintenance(app.state.sessions, settings.event_retention_days,
                                        settings.maintenance_interval))
             threads[-1].start()
+        if app.state.grafana is not None:
+            threads.append(app.state.grafana)
+            app.state.grafana.start()
         yield
         for thread in threads:
             thread.stop()
@@ -53,6 +56,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
     app.state.keys = Keys(settings.valkey_prefix)
+    from .grafana import Sync, SyncThread
+    app.state.grafana = (SyncThread(Sync(settings, app.state.sessions), settings.grafana_sync_interval)
+                         if settings.grafana_url else None)
+
+    @app.middleware("http")
+    async def wake_grafana_sync(request: Request, call_next):
+        """Changes to organizations, groups, grants and users change who belongs where in Grafana."""
+        response = await call_next(request)
+        if (app.state.grafana is not None and request.method != "GET" and response.status_code < 400
+                and request.url.path.startswith(("/api/organizations", "/api/groups", "/api/grants", "/api/users"))):
+            app.state.grafana.wake()
+        return response
 
     from . import routes
     app.include_router(routes.router)
