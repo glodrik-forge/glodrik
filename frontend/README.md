@@ -2,7 +2,7 @@
 
 The Sindri UI: React, TypeScript and PatternFly 6, built with Vite. In the container, nginx serves it and forwards `/api` to the API.
 
-**Status:** roadmap step 5d. Template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; links to Grafana's dashboards and Grafana panels embedded on host pages. Credentials, projects and editing inventories go through the API for now.
+**Status:** roadmap step 5, item "insights and dashboards" done. Template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; links to Grafana's dashboards and Grafana panels embedded on host pages. Credentials, projects and editing inventories go through the API for now.
 
 ## Development
 
