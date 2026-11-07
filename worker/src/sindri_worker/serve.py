@@ -5,7 +5,7 @@
 For each job:
 1. POST /api/internal/jobs/{id}/start; the API refuses unless the job is pending.
 2. GET  /api/internal/jobs/{id}/spec; the job spec v1 with credentials.
-3. Run it (runner.run). Each ansible-runner event goes to the Valkey event
+3. Run it (runner.run). Each ansible-runner event, masked (mask.py), goes to the Valkey event
    stream as soon as it exists; the API stores them.
 4. POST /api/internal/jobs/{id}/finish with status, rc, scope and how many
    events were sent.
@@ -33,6 +33,7 @@ from pathlib import Path
 import valkey
 
 from . import runner
+from .mask import Masker
 from .spec import parse
 
 log = logging.getLogger("sindri.worker")
@@ -113,6 +114,7 @@ class Worker:
             return
         log.info("job %s: started", job_id)
         sent = 0
+        masker = Masker([])
 
         def on_event(ev: dict) -> None:
             nonlocal sent
@@ -122,15 +124,17 @@ class Worker:
 
         try:
             spec = parse(self.api.spec(job_id))
+            masker = Masker(spec.secrets())
             result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api))
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
                             scope=result.scope, event_count=sent)
             log.info("job %s: %s (rc %s, %d events)", job_id, status, result.rc, sent)
         except Exception as e:  # noqa: BLE001 - reported to the API
-            log.exception("job %s: error", job_id)
+            error = masker.text(f"{type(e).__name__}: {e}")
+            log.error("job %s: %s", job_id, error)
             try:
-                self.api.finish(job_id, status="error", error=f"{type(e).__name__}: {e}"[:10000],
+                self.api.finish(job_id, status="error", error=error[:10000],
                                 event_count=sent)
             except ApiError:
                 log.exception("job %s: could not report the error", job_id)

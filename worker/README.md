@@ -2,7 +2,7 @@
 
 Takes a job spec and runs it. It works out which hosts the job may reach, starts a connection broker and the execution environment (EE) as two rootless containers, runs the playbook and collects the job events. The EE never receives an SSH key or password. See the architecture (docs: design/architecture.md) and Credentials and gateways (docs: design/credentials-and-jump-hosts.md).
 
-**Status:** roadmap step 3d. `serve` takes jobs from the Valkey queue, fetches their spec from the API and streams their events back. `run` still runs one spec file, for tests and debugging.
+**Status:** roadmap step 3e. `serve` takes jobs from the Valkey queue, fetches their spec from the API and streams their events back. `run` still runs one spec file, for tests and debugging.
 
 ## Usage
 
@@ -35,7 +35,7 @@ SINDRI_DEV_CA=~/.local/state/sindri-lab/ca/user_ca .venv/bin/python -m sindri_wo
 For each job, the worker:
 1. Tells the API it started it. The API refuses if the job isn't pending any more.
 2. Fetches the spec and runs the job.
-3. Writes each ansible-runner event to the Valkey event stream as soon as ansible-runner writes it.
+3. Masks each ansible-runner event and writes it to the Valkey event stream as soon as ansible-runner writes it.
 4. Reports status, rc, EE digest, scope and the number of events sent.
 5. Acknowledges the queue entry.
 
@@ -59,7 +59,8 @@ Plays with `hosts: localhost` run in the EE and need no connection, so `localhos
 4. **Broker directory:** SSH config, keys and passwords of the hosts in scope, and a new key for the gateways. The worker gets that key's certificate signed. Its key ID lists exactly the addresses of the hosts in scope.
 5. **Broker:** container `sindri-job-<id>-broker`, rootless, as UID 65532. It opens the masters; the worker waits for `status.json` to report ready.
 6. **EE:** container `sindri-job-<id>-ee`, as UID 1000, in the broker's network namespace, with the shared directory mounted read-only. An OpenSSH master only serves its own kernel UID, so each container gets its own user namespace (`--userns=keep-id`) mapping its user to the worker's user. A podman pod can't do that, because its containers share one user namespace. Broker and EE share an SELinux level, but no PID namespace or file systems. `ansible-runner` runs in the EE. `ssh` only reuses the broker's masters; for other hosts, `sindri-no-master` reports why they can't be reached.
-7. **Cleanup:** both containers and both directories are removed.
+7. **Masking:** before an event leaves the worker, every secret of the job's credentials is replaced by `********` in its output and event data. That includes JSON- and repr-escaped, base64 and URL-encoded forms, and each line of a private key. Event name, counter, uuids and timestamps stay as they are. Error messages and the stdout of `run` are masked too. See `mask.py`.
+8. **Cleanup:** both containers and both directories are removed.
 
 ## Job spec v1
 

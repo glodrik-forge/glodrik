@@ -25,6 +25,7 @@ import os
 import random
 import shutil
 import subprocess
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -32,6 +33,7 @@ from pathlib import Path
 
 from . import scope as scope_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
+from .mask import Masker
 from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
                      render_broker, render_ee, write_scoped_inventory)
 from .spec import JobSpec
@@ -98,8 +100,10 @@ class EventFollower:
     written. A file that doesn't parse yet is retried on the next poll.
     """
 
-    def __init__(self, events_dir: Path, on_event: Callable[[dict], None] | None) -> None:
+    def __init__(self, events_dir: Path, on_event: Callable[[dict], None] | None,
+                 masker: Masker | None = None) -> None:
         self.dir, self.on_event = events_dir, on_event
+        self.masker = masker or Masker([])
         self.seen: set[str] = set()
         self.events: list[dict] = []
 
@@ -117,9 +121,16 @@ class EventFollower:
             except (OSError, ValueError):
                 continue
             self.seen.add(path.name)
+            ev = self.masker.event(ev)
             self.events.append(ev)
             if self.on_event:
                 self.on_event(ev)
+
+
+def _copy_masked(src, dst, masker: Masker) -> None:
+    for line in src:
+        dst.write(masker.text(line))
+        dst.flush()
 
 
 def wait_for_broker(broker: str, shared: Path) -> dict:
@@ -144,7 +155,9 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
 def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         issuer: CertificateIssuer | None = None,
         on_event: Callable[[dict], None] | None = None) -> JobResult:
-    """Run the job. on_event gets each ansible-runner event while the job runs."""
+    """Run the job. on_event gets each ansible-runner event while the job runs.
+
+    Events, stream output and error messages are masked (mask.py)."""
     root = job_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     jobdir = root / spec.job_id
@@ -177,7 +190,8 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                         broker_image()], check=True, capture_output=True)
         broker_status = wait_for_broker(broker, shared)
 
-        follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event)
+        masker = Masker(spec.secrets())
+        follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
         proc = subprocess.Popen(
             [podman(), "run", "--rm", "--name", ee, "--pull=never",
              "--network", f"container:{broker}", "--userns", EE_USERNS,
@@ -187,11 +201,19 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
              spec.ee_image, "ansible-runner", "run", EE_ROOT,
              "--ident", spec.job_id, "--playbook", spec.playbook,
              *(["--limit", spec.limit] if spec.limit else [])],
-            stdout=stream if stream is not None else subprocess.DEVNULL, stderr=subprocess.STDOUT)
+            stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
+            stderr=subprocess.STDOUT, text=stream is not None)
+        copier = None
+        if stream is not None:
+            copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker),
+                                      daemon=True)
+            copier.start()
         while proc.poll() is None:
             follower.poll()
             time.sleep(0.25)
         follower.poll()
+        if copier is not None:
+            copier.join(timeout=5)
 
         artifacts = eedir / "artifacts" / spec.job_id
         status_file, rc_file = artifacts / "status", artifacts / "rc"
