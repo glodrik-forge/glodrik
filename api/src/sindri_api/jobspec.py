@@ -40,7 +40,26 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     return allowed
 
 
+def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
+    """A project sync: the git URL, branch and source control credential. Nothing else."""
+    project = session.get(m.Project, job.project_id) if job.project_id else None
+    if project is None or project.kind != "git":
+        raise SpecError("the project no longer exists or isn't a git project")
+    cred = None
+    if project.credential is not None:
+        c = project.credential
+        cred = {"kind": c.kind, "username": c.username or None, **crypto.decrypt(secret_key, c.id, c.secret)}
+    return {
+        "version": SPEC_VERSION,
+        "kind": "project_sync",
+        "job_id": str(job.id),
+        "project": {"id": str(project.id), "url": project.url, "branch": project.branch, "credential": cred},
+    }
+
+
 def build(session, job: m.Job, secret_key: bytes) -> dict:
+    if job.kind == "project_sync":
+        return build_sync(session, job, secret_key)
     t = job.template
     if t is None:
         raise SpecError("the job's template no longer exists")
@@ -83,6 +102,14 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         for g in groups
     }
 
+    # The commit recorded at launch, from the project the job was launched with.
+    if job.project_revision is not None:
+        project = {"project_id": str(job.project_id), "project_revision": job.project_revision}
+    elif t.project.kind == "local":
+        project = {"project_dir": t.project.path}
+    else:
+        raise SpecError("the job has no commit of its git project")
+
     spec_creds = {}
     for name, c in creds.items():
         secrets = crypto.decrypt(secret_key, c.id, c.secret)
@@ -92,7 +119,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         "version": SPEC_VERSION,
         "job_id": str(job.id),
         "ee_image": t.ee_image,
-        "project_dir": t.project.path,
+        **project,
         "playbook": t.playbook,
         "limit": job.limit,
         "delegate_hosts": list(t.delegate_hosts),

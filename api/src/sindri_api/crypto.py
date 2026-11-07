@@ -14,7 +14,7 @@ import uuid
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 VERSION = b"\x01"
-SECRET_FIELDS = ("ssh_private_key", "password", "become_password")
+SECRET_FIELDS = ("ssh_private_key", "password", "become_password", "ssh_key_passphrase")
 
 
 def _aad(credential_id: uuid.UUID) -> bytes:

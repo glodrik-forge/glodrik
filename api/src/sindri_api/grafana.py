@@ -112,16 +112,26 @@ class Sync:
 
     # --- the whole sync --------------------------------------------------------------------
 
-    def run(self) -> dict:
-        """Brings Grafana and the login roles in line with Sindri's organizations and members."""
-        with self.sessions() as db:
-            if not db.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK}).scalar():
+    def run(self, wait: bool = False) -> dict:
+        """Brings Grafana and the login roles in line with Sindri's organizations and members.
+
+        wait: if another sync is running, wait for it and sync again afterwards, instead of skipping.
+        The lock is held on a connection of its own: the sync commits several times, and its
+        session may get another pooled connection after each commit, where an unlock would miss.
+        """
+        engine = self.sessions.kw["bind"]
+        with engine.connect() as lock:
+            if wait:
+                lock.execute(text("SELECT pg_advisory_lock(:k)"), {"k": LOCK})
+            elif not lock.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK}).scalar():
                 return {"skipped": "another instance is syncing"}
+            lock.commit()
             try:
-                return self._run(db)
+                with self.sessions() as db:
+                    return self._run(db)
             finally:
-                db.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK})
-                db.commit()
+                lock.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK})
+                lock.commit()
 
     def _run(self, db: Session) -> dict:
         main = self.client.call("GET", f"/api/orgs/{MAIN_ORG}")

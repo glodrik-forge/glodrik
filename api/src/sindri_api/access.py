@@ -34,7 +34,7 @@ import uuid
 from collections import defaultdict
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from . import models as m
@@ -132,10 +132,14 @@ class Access:
 
     def job(self, job: m.Job) -> frozenset[str]:
         """A job counts for the team it was launched in (or its organization) and for its template where
-        that is now, so it stays visible after the template is deleted or moved."""
+        that is now, so it stays visible after the template is deleted or moved. A project sync counts
+        for the project."""
         caps = self.team(job.team_id) if job.team_id else self.org(job.organization_id)
         if job.template_id is not None and (t := self.session.get(m.Template, job.template_id)) is not None:
             caps |= self.template(t)
+        if (job.kind == "project_sync" and job.project_id is not None
+                and (p := self.session.get(m.Project, job.project_id)) is not None):
+            caps |= self.owned("project", p)
         return caps
 
     def scope(self, kind: str, obj) -> frozenset[str]:
@@ -183,6 +187,12 @@ class Access:
         templates = [t for (k, t), c in self.by_scope.items() if k == "template" and VIEW in c]
         conditions = [m.Job.organization_id.in_(orgs), m.Job.team_id.in_(teams), m.Job.template_id.in_(templates),
                       m.Job.template_id.in_(select(m.Template.id).where(m.Template.team_id.in_(teams)))]
+        # Syncs of projects the user can see: granted directly, or owned by an organization they're in.
+        projects = [p for (k, p), c in self.by_scope.items() if k == "project" and VIEW in c]
+        conditions.append(and_(m.Job.kind == "project_sync", m.Job.project_id.in_(
+            select(m.Project.id).where(or_(m.Project.id.in_(projects),
+                                           and_(m.Project.team_id.is_(None),
+                                                m.Project.organization_id.in_(self.member_orgs)))))))
         if folders:
             conditions.append(m.Job.template_id.in_(select(m.Template.id).where(m.Template.folder_id.in_(folders))))
         return or_(*conditions)

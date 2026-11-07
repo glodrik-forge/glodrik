@@ -299,21 +299,29 @@ class GrantOut(BaseModel):
 # --- credentials ---------------------------------------------------------------
 
 
+# ssh: machine credentials for hosts and groups. scm: source control, for git projects; the
+# username is optional there (an SSH URL usually names the user), and there's no become password.
+CREDENTIAL_KINDS = "^(ssh|scm)$"
+OptionalName = Annotated[str, AfterValidator(lambda v: v if v == "" else _match(NAME_RE, "name")(v))]
+
+
 class CredentialIn(OwnerIn, In):
     name: Name
-    kind: str = Field(default="ssh", pattern="^ssh$")
-    username: Name
+    kind: str = Field(default="ssh", pattern=CREDENTIAL_KINDS)
+    username: OptionalName = ""
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
+    ssh_key_passphrase: Secret | None = None
 
 
 class CredentialPatch(OwnerPatch, Patch):
     name: Name | None = None
-    username: Name | None = None
+    username: OptionalName | None = None
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
+    ssh_key_passphrase: Secret | None = None
 
 
 class CredentialOut(OwnerOut):
@@ -324,6 +332,7 @@ class CredentialOut(OwnerOut):
     has_ssh_private_key: bool
     has_password: bool
     has_become_password: bool
+    has_ssh_key_passphrase: bool
     created_at: datetime
     updated_at: datetime
 
@@ -434,22 +443,44 @@ class GroupOut(Out):
 # --- projects ----------------------------------------------------
 
 
+# Same rules as sindri-worker's spec.py: https, http, ssh or scp-like user@host:path, never an option.
+GIT_URL_RE = re.compile(r"^(https?://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$")
+GIT_REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
+GitUrl = Annotated[str, Field(max_length=2048), AfterValidator(_match(GIT_URL_RE, "git URL"))]
+GitRef = Annotated[str, AfterValidator(_match(GIT_REF_RE, "branch, tag or commit"))]
+
+
 class ProjectIn(OwnerIn, In):
+    """git: url, optional branch and credential (kind scm). local: path on the worker."""
     name: Name
-    kind: str = Field(default="local", pattern="^local$")
-    path: str = Field(min_length=1)
+    kind: str | None = Field(default=None, pattern="^(git|local)$")  # default: local with a path, else git
+    path: str | None = Field(default=None, min_length=1)
+    url: GitUrl | None = None
+    branch: GitRef | None = None
+    credential_id: uuid.UUID | None = None
 
 
 class ProjectPatch(OwnerPatch, Patch):
     name: Name | None = None
-    path: str | None = None
+    path: str | None = Field(default=None, min_length=1)
+    url: GitUrl | None = None
+    branch: GitRef | None = None
+    credential_id: uuid.UUID | None = None
 
 
 class ProjectOut(OwnerOut):
     id: uuid.UUID
     name: str
     kind: str
-    path: str
+    path: str | None
+    url: str | None
+    branch: str | None
+    credential_id: uuid.UUID | None
+    revision: str | None
+    playbooks: list[str]
+    synced_at: datetime | None
+    sync_job_id: uuid.UUID | None
+    sync_status: str | None
 
 
 # --- folders -------------------------------------------------------------------
@@ -541,8 +572,16 @@ class LaunchIn(In):
     extra_vars: Vars = {}
 
 
+class RelaunchIn(In):
+    """same: the job's own commit; latest: the project's latest synced commit."""
+    revision: str = Field(default="same", pattern="^(same|latest)$")
+
+
 class JobOut(Out):
     id: uuid.UUID
+    kind: str
+    project_id: uuid.UUID | None
+    project_revision: str | None
     organization_id: uuid.UUID
     team_id: uuid.UUID | None
     template_id: uuid.UUID | None
@@ -639,3 +678,6 @@ class FinishIn(In):
     scope: list[str] = []
     error: str | None = Field(default=None, max_length=10000)
     event_count: int = Field(default=0, ge=0)
+    # project syncs
+    project_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
+    playbooks: list[Playbook] = Field(default=[], max_length=1000)

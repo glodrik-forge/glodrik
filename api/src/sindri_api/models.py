@@ -181,15 +181,17 @@ class Credential(Owned, Base):
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(63))
+    # "ssh" (machine: hosts and groups) or "scm" (source control: git projects)
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
-    username: Mapped[str] = mapped_column(String(63))
-    # AES-256-GCM over a JSON object with ssh_private_key, password and
-    # become_password. See crypto.py. Never returned by the API.
+    username: Mapped[str] = mapped_column(String(63))  # may be empty for scm
+    # AES-256-GCM over a JSON object with ssh_private_key, password,
+    # become_password and ssh_key_passphrase. See crypto.py. Never returned by the API.
     secret: Mapped[bytes] = mapped_column(LargeBinary)
     # Which secrets are set, so the API can show it without decrypting.
     has_ssh_private_key: Mapped[bool] = mapped_column(default=False)
     has_password: Mapped[bool] = mapped_column(default=False)
     has_become_password: Mapped[bool] = mapped_column(default=False)
+    has_ssh_key_passphrase: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
@@ -276,9 +278,21 @@ class Project(Owned, Base):
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(63))
-    # "local" for now: a directory on the worker. Git comes later.
+    # "git" (docs: design/projects.md) or "local", a directory on the worker for the lab and tests.
     kind: Mapped[str] = mapped_column(String(20), default="local")
-    path: Mapped[str] = mapped_column(Text)
+    path: Mapped[str | None] = mapped_column(Text)  # local
+    url: Mapped[str | None] = mapped_column(Text)  # git
+    branch: Mapped[str | None] = mapped_column(String(255))  # branch, tag or commit; None: the remote's default
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # kind scm
+    credential: Mapped[Credential | None] = relationship()
+    # The last successful sync: its commit and the playbooks found in it.
+    revision: Mapped[str | None] = mapped_column(String(64))
+    playbooks: Mapped[list] = mapped_column(Json, default=list)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The latest sync job, whatever its result.
+    sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_projects_sync_job_id"))
+    sync_status: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = _created()
 
 
@@ -316,12 +330,18 @@ class Template(Base):
 
 
 class Job(Base):
+    """A playbook run of a template, or a project sync (kind "project_sync", template_id null)."""
     __tablename__ = "jobs"
     id: Mapped[uuid.UUID] = _id()
+    kind: Mapped[str] = mapped_column(String(20), default="playbook", server_default="playbook")
+    # The template's project at launch (or the synced project) and the commit the job ran;
+    # a sync sets the commit it fetched. None for local projects.
+    project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="SET NULL")
+    project_revision: Mapped[str | None] = mapped_column(String(64))
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="SET NULL")
     template: Mapped[Template | None] = relationship()
-    template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away
-    # The template's team at launch; jobs stay visible there. Deleting the
+    template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away; a sync's project
+    # The template's team at launch (a sync: the project's owner); jobs stay visible there. Deleting the
     # organization (only possible once it's empty) deletes its jobs.
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False, ondelete="CASCADE")
     team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="SET NULL")

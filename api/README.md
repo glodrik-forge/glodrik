@@ -49,7 +49,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | Credentials | Username plus SSH key, password and become password, encrypted with AES-256-GCM (the row's id is bound as associated data). The API never returns secret values, only `has_ssh_private_key`, `has_password` and `has_become_password`. In a PATCH, `null` clears a secret. |
 | Gateways | Address and port, optionally reached through another gateway (`via_id`) |
 | Inventories | Hosts (address, port, variables, credential, gateway) and groups (hosts and child groups by name, variables, priority, credential, gateway) |
-| Projects | A local directory for now; git comes later |
+| Projects | `git` (URL, optional branch, tag or commit, optional source control credential) or `local` (a directory on the worker, for the lab and tests). A git project keeps its last synced commit and the playbooks found in it. See docs: design/projects.md. |
 | Folders | A tree of template folders. Names are free text without `/`, unique among siblings (also at the top level). Only empty folders can be deleted, and a folder can't move into its own subtree. |
 | Templates | Folder (none: top level), project, playbook, inventory, EE image, limit, `delegate_hosts`, extra variables. Names are unique per folder. Responses include `folder_path` and `last_job`. |
 | Jobs | Launched from a template, with optional limit and extra variables. Records who launched it (`launched_by`, kept if the user is deleted). Kept with the template's name if the template is deleted. Records the template's inventory at launch, so a host's history stays right when the template changes. |
@@ -132,7 +132,9 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `GET /api/templates?folder=<id>\|top&recursive=true&q=text` | admin | Templates in a folder (and its subfolders), or whose name or playbook contains `q` |
 | `/api/credentials`, `/api/gateways`, `/api/inventories`, `/api/projects`, `/api/templates` | admin | List, create, get, PATCH, delete |
 | `/api/inventories/{id}/hosts`, `/api/inventories/{id}/groups` | admin | Same, within an inventory |
-| `POST /api/templates/{id}/launch` | admin | Create a pending job and put it on the queue |
+| `POST /api/templates/{id}/launch` | admin | Create a pending job and put it on the queue. A git project's job runs the last synced commit (409 if never synced). |
+| `POST /api/projects/{id}/sync` | admin | Start a sync job (kind `project_sync`) of a git project; needs use, one at a time |
+| `POST /api/jobs/{id}/relaunch` | admin | `{"revision": "same"\|"latest"}`: the job's template again with its limit and extra variables, and its own commit or the project's latest. A sync job syncs again. |
 | `GET /api/jobs`, `GET /api/jobs/{id}` | admin | Jobs, newest first |
 | `GET /api/jobs/{id}/events?after=N` | admin | Stored events after counter N. Filters: `host`, `status` (repeatable), `task` (part of the name). Filtered output keeps the headers of matching tasks, the play headers and the recap. |
 | `GET /api/jobs/{id}/events/stream` | admin | Server-sent events: each stored event (`job_event`, id = counter), then `end` with status and rc. Resumes after `Last-Event-ID`. Same filters. |
@@ -141,6 +143,6 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `POST /api/internal/jobs/{id}/start` | worker | Take the job; 409 unless it's pending |
 | `GET /api/internal/jobs/{id}/spec` | worker | The job spec v1 with decrypted credentials |
 | `POST /api/internal/jobs/{id}/certificate` | worker | Sign the job's gateway key (see below) |
-| `POST /api/internal/jobs/{id}/finish` | worker | Status, rc, EE digest, scope, error and the number of events sent |
+| `POST /api/internal/jobs/{id}/finish` | worker | Status, rc, EE digest, scope, error and the number of events sent; a sync also its commit and playbooks |
 
 The OpenAPI docs are at `/api/docs`.
