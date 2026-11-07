@@ -10,7 +10,8 @@ removes everything again. Its exit code is the playbook's. `render` only
 writes the EE directory, for debugging.
 
 Settings: SINDRI_DEV_CA (CA key that signs gateway certificates),
-SINDRI_BROKER_IMAGE, SINDRI_JOB_ROOT, SINDRI_PODMAN, SINDRI_EE_UID.
+SINDRI_BROKER_IMAGE, SINDRI_JOB_ROOT, SINDRI_PODMAN, SINDRI_EE_UID, SINDRI_SYNC_EE and
+SINDRI_PROJECT_CACHE (git projects). A spec of kind "project_sync" syncs a project.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import sys
 from pathlib import Path
 
 from . import jobdir, runner
-from .spec import SpecError, parse
+from .spec import SpecError, SyncSpec, parse_any
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,12 +45,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        spec = parse(json.loads(args.spec.read_text()))
+        spec = parse_any(json.loads(args.spec.read_text()))
     except (SpecError, json.JSONDecodeError) as e:
         print(f"sindri_worker: invalid job spec: {e}", file=sys.stderr)
         return 2
 
+    if isinstance(spec, SyncSpec):
+        if args.cmd == "render":
+            print("sindri_worker: render is for playbook jobs", file=sys.stderr)
+            return 2
+        synced = runner.run_sync(spec, keep_jobdir=args.keep_jobdir, stream=sys.stdout)
+        print(f"sindri_worker: sync {spec.job_id} {synced.status} commit={synced.revision} "
+              f"playbooks={synced.playbooks}", file=sys.stderr)
+        return synced.rc
+
     if args.cmd == "render":
+        if spec.project_dir is None:
+            print("sindri_worker: render only works with local projects", file=sys.stderr)
+            return 2
         jobdir.render_ee(spec, args.dir)
         return 0
 

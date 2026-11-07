@@ -13,7 +13,8 @@ For each job:
 
 Settings: SINDRI_API_URL, SINDRI_WORKER_TOKEN, SINDRI_VALKEY_URL,
 SINDRI_VALKEY_PREFIX (default "sindri"), SINDRI_WORKER_NAME (default
-<hostname>-<pid>), plus the runner's container settings. Gateway
+<hostname>-<pid>), plus the runner's container settings and, for git
+projects, SINDRI_SYNC_EE and SINDRI_PROJECT_CACHE (projects.py). Gateway
 certificates come from the API; SINDRI_DEV_CA is only for `run`.
 """
 
@@ -34,7 +35,7 @@ import valkey
 
 from . import runner
 from .mask import Masker
-from .spec import parse
+from .spec import SyncSpec, parse_any
 
 log = logging.getLogger("sindri.worker")
 
@@ -123,8 +124,17 @@ class Worker:
             sent += 1
 
         try:
-            spec = parse(self.api.spec(job_id))
+            spec = parse_any(self.api.spec(job_id))
             masker = Masker(spec.secrets())
+            if isinstance(spec, SyncSpec):
+                synced = runner.run_sync(spec, on_event=on_event)
+                status = STATUS.get(synced.status, "error")
+                self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest,
+                                event_count=sent, project_revision=synced.revision,
+                                playbooks=synced.playbooks)
+                log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
+                         len(synced.playbooks))
+                return
             result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api))
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,

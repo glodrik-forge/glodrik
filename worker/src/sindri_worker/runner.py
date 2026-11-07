@@ -31,12 +31,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import projects
 from . import scope as scope_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .mask import Masker
 from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
                      render_broker, render_ee, write_scoped_inventory)
-from .spec import JobSpec
+from .spec import JobSpec, SyncSpec
 
 EE_UID = int(os.environ.get("SINDRI_EE_UID", "1000"))
 BROKER_UID = 65532
@@ -152,6 +153,21 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
     raise RuntimeError(f"broker not ready after {BROKER_READY_TIMEOUT}s: {status}")
 
 
+def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
+             on_event: Callable[[dict], None] | None = None) -> projects.SyncResult:
+    """A project sync: no broker, the sync EE with network and the project's clone."""
+    root = job_root()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    jobdir = root / spec.job_id
+    jobdir.mkdir(mode=0o700)
+    try:
+        return projects.run_sync(spec, jobdir, EE_UID, stream=stream, on_event=on_event)
+    finally:
+        subprocess.run([podman(), "rm", "-f", "-t", "5", f"sindri-job-{spec.job_id}-sync"], capture_output=True)
+        if not keep_jobdir:
+            shutil.rmtree(jobdir, ignore_errors=True)
+
+
 def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         issuer: CertificateIssuer | None = None,
         on_event: Callable[[dict], None] | None = None) -> JobResult:
@@ -168,7 +184,11 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
     label = _label()
     try:
         # 1. EE directory without secrets, then the scope from the EE itself.
-        render_ee(spec, eedir)
+        fill = None
+        if spec.project_dir is None:
+            def fill(dest: Path) -> None:
+                projects.extract(spec.project_id, spec.project_revision, dest, EE_UID)
+        render_ee(spec, eedir, fill)
         in_scope = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
         write_scoped_inventory(spec, eedir, in_scope)
 

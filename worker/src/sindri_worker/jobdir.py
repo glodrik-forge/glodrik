@@ -2,7 +2,7 @@
 
 EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
 
-    project/              copy of the project
+    project/              copy of the project, or a git project's commit (projects.py)
     inventory/hosts.json  groups, variables, become passwords of hosts in scope
     ssh/config            ssh may only reuse the broker's masters
     bin/sindri-no-master  explains why a host can't be reached
@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 from .spec import RESERVED_GATEWAY_PREFIX, Gateway, JobSpec, gateway_chain, resolve
@@ -121,12 +122,19 @@ def inventory(spec: JobSpec, scope: set[str] | None = None) -> dict:
     }
 
 
-def render_ee(spec: JobSpec, eedir: Path) -> None:
-    """EE directory without any secrets. The inventory is rewritten by write_scoped_inventory."""
+def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] | None = None) -> None:
+    """EE directory without any secrets. The inventory is rewritten by write_scoped_inventory.
+
+    fill_project(dest) provides a git project's commit; a local project is copied."""
     eedir.mkdir(mode=0o700)
     for sub in ("inventory", "ssh", "env", "bin"):
         (eedir / sub).mkdir(mode=0o700)
-    shutil.copytree(spec.project_dir, eedir / "project", symlinks=True)
+    if spec.project_dir is not None:
+        shutil.copytree(spec.project_dir, eedir / "project", symlinks=True)
+    elif fill_project is not None:
+        fill_project(eedir / "project")
+    else:
+        raise ValueError("a git project needs fill_project")
     if not (eedir / "project" / spec.playbook).is_file():
         raise FileNotFoundError(f"playbook {spec.playbook} not found in project")
     _write(eedir / "inventory" / "hosts.json", json.dumps(inventory(spec), indent=2))

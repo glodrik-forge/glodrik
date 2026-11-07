@@ -88,9 +88,11 @@ class Group:
 
 @dataclass
 class JobSpec:
+    """A playbook job. The project is a local directory (project_dir) or a git project's commit
+    (project_id and project_revision, see projects.py)."""
     job_id: str
     ee_image: str
-    project_dir: str
+    project_dir: str | None
     playbook: str
     limit: str | None
     credentials: dict[str, Credential]
@@ -99,9 +101,36 @@ class JobSpec:
     groups: dict[str, Group]
     delegate_hosts: list[str] = field(default_factory=list)
     extra_vars: dict = field(default_factory=dict)
+    project_id: str | None = None
+    project_revision: str | None = None
 
     def secrets(self) -> list[str]:
         return [s for c in self.credentials.values() for s in c.secrets()]
+
+
+@dataclass(frozen=True)
+class ScmCredential:
+    """A source control credential: password or token for HTTPS, or an SSH key."""
+    username: str | None = None
+    password: str | None = None
+    ssh_private_key: str | None = None
+    ssh_key_passphrase: str | None = None
+
+    def secrets(self) -> list[str]:
+        return [s for s in (self.password, self.ssh_private_key, self.ssh_key_passphrase) if s]
+
+
+@dataclass
+class SyncSpec:
+    """A project sync (kind "project_sync")."""
+    job_id: str
+    project_id: str
+    url: str
+    branch: str | None
+    credential: ScmCredential | None
+
+    def secrets(self) -> list[str]:
+        return self.credential.secrets() if self.credential else []
 
 
 # --- parsing -----------------------------------------------------------------
@@ -146,6 +175,51 @@ def _vars(d: dict, where: str) -> dict:
     if reserved:
         raise SpecError(f"{where}: variables managed by Sindri can't be set: {', '.join(reserved)}")
     return v
+
+
+# git URLs: https, http, ssh, or scp-like user@host:path. Never an option ("-...") or another transport.
+URL_RE = re.compile(r"^(https?://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$")
+REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+
+
+def parse_any(data: dict) -> JobSpec | SyncSpec:
+    if isinstance(data, dict) and data.get("kind") == "project_sync":
+        return parse_sync(data)
+    return parse(data)
+
+
+def parse_sync(data: dict) -> SyncSpec:
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+    job_id = _name(data.get("job_id"), "job_id")
+    p = data.get("project")
+    if not isinstance(p, dict):
+        raise SpecError("project is required")
+    project_id = _str(p, "id", "project")
+    if not UUID_RE.match(project_id):
+        raise SpecError(f"project: invalid id {project_id!r}")
+    url = _str(p, "url", "project")
+    if not URL_RE.match(url):
+        raise SpecError(f"project: unsupported git URL {url!r}")
+    branch = _str(p, "branch", "project", required=False)
+    if branch is not None and not REF_RE.match(branch):
+        raise SpecError(f"project: invalid branch {branch!r}")
+    cred = None
+    if (c := p.get("credential")) is not None:
+        where = "project credential"
+        if not isinstance(c, dict) or c.get("kind") != "scm":
+            raise SpecError(f"{where}: must be a source control credential")
+        cred = ScmCredential(
+            username=_str(c, "username", where, required=False),
+            password=_str(c, "password", where, required=False),
+            ssh_private_key=_str(c, "ssh_private_key", where, required=False),
+            ssh_key_passphrase=_str(c, "ssh_key_passphrase", where, required=False),
+        )
+        if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
+            raise SpecError(f"{where}: ssh_private_key is not a private key")
+    return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred)
 
 
 def parse(data: dict) -> JobSpec:
@@ -231,7 +305,14 @@ def parse(data: dict) -> JobSpec:
                 raise SpecError(f"group {g.name}: unknown child group {child!r}")
     _group_depths(groups)  # rejects cycles
 
-    project_dir = _str(data, "project_dir", "spec")
+    project_dir = _str(data, "project_dir", "spec", required=False)
+    project_id = _str(data, "project_id", "spec", required=False)
+    project_revision = _str(data, "project_revision", "spec", required=False)
+    if project_dir is None:
+        if project_id is None or not UUID_RE.match(project_id):
+            raise SpecError("spec: project_dir or a valid project_id is required")
+        if project_revision is None or not REVISION_RE.match(project_revision):
+            raise SpecError(f"spec: invalid project_revision {project_revision!r}")
     playbook = _str(data, "playbook", "spec")
     if playbook.startswith("/") or ".." in playbook.split("/"):
         raise SpecError(f"playbook must be a relative path inside the project: {playbook!r}")
@@ -257,6 +338,8 @@ def parse(data: dict) -> JobSpec:
         groups=groups,
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
+        project_id=project_id if project_dir is None else None,
+        project_revision=project_revision if project_dir is None else None,
     )
 
 

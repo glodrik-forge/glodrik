@@ -46,14 +46,20 @@ After a crash, it first looks at the entries it had read but not acknowledged; t
 | `SINDRI_API_URL`, `SINDRI_WORKER_TOKEN` | The API and the worker's token |
 | `SINDRI_VALKEY_URL`, `SINDRI_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's |
 | `SINDRI_WORKER_NAME` | Default `<hostname>-<pid>` |
+| `SINDRI_SYNC_EE` | EE for project syncs and for extracting commits; needs `git` and `ssh` |
+| `SINDRI_PROJECT_CACHE` | The worker's clones of git projects, default `~/.local/share/sindri/projects` |
 
 Gateway certificates come from the API (`POST /api/internal/jobs/{id}/certificate`), so the worker never holds the CA. `SINDRI_DEV_CA` is only for `run`.
 
 Plays with `hosts: localhost` run in the EE and need no connection, so `localhost` isn't part of the scope. A job that uses no gateway needs no certificate.
 
+## Git projects
+
+`src/sindri_worker/projects.py`, see docs: design/projects.md. A spec of kind `project_sync` runs Sindri's own sync playbook (`ansible.builtin.git`) in `SINDRI_SYNC_EE` with only that project's clone mounted; nothing from the repository runs. The source control credential goes to the sync's tmpfs job directory and reaches git through an askpass script, so it never lands in the clone's configuration; a key's passphrase is removed from the copy there, because the git module doesn't let ssh ask. Every synced commit gets `refs/sindri/<commit>`. The worker then reports the commit and the playbooks it finds (YAML files whose top level is a list of plays, outside `roles/`, `collections/`, `group_vars/`, `host_vars/` and hidden directories). A playbook job of a git project gets exactly its recorded commit: `git archive` runs in the sync EE without network, and the worker unpacks it with tarfile's `data` filter, so links out of the project, absolute paths and device files are refused.
+
 ## How a job runs
 
-1. **EE directory:** project, inventory, SSH config and settings. It contains no secrets.
+1. **EE directory:** project (copied, or a git project's commit), inventory, SSH config and settings. It contains no secrets.
 2. **Scope:** `ansible-playbook --list-hosts` runs in the job's EE without network, plus the `delegate_hosts` declared in the spec. Only these hosts get a connection.
 3. **Become passwords** of hosts in scope go into the EE's inventory. That's accepted, as in AAP; passwordless sudo is recommended.
 4. **Broker directory:** SSH config, keys and passwords of the hosts in scope, and a new key for the gateways. The worker gets that key's certificate signed. Its key ID lists exactly the addresses of the hosts in scope.
