@@ -17,9 +17,12 @@ def uid() -> str:
 
 
 @pytest.fixture
-def api(client, admin):
+def api(client, admin, default_team):
     class Api:
+        team = default_team
+
         def post(self, path, json, expect=201):
+            json = with_owner(path, json, default_team["id"])
             r = client.post(f"/api{path}", json=json, headers=admin)
             assert r.status_code == expect, r.text
             return r.json()
@@ -38,6 +41,19 @@ def api(client, admin):
             r = client.delete(f"/api{path}", headers=admin)
             assert r.status_code == expect, r.text
     return Api()
+
+
+OWNED = ("/credentials", "/gateways", "/inventories", "/projects")
+
+
+def with_owner(path: str, body, team_id: str):
+    """Tests create objects in the "Default" team unless they say otherwise."""
+    if not isinstance(body, dict) or "team_id" in body or "organization_id" in body:
+        return body
+    if path in OWNED or (path == "/folders" and not body.get("parent_id")) or \
+            (path == "/templates" and not body.get("folder_id")):
+        return {**body, "team_id": team_id}
+    return body
 
 
 @pytest.fixture

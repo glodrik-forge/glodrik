@@ -116,3 +116,12 @@ def admin(client, admin_user) -> dict:
 @pytest.fixture(scope="session")
 def worker(settings) -> dict:
     return {"Authorization": f"Bearer {settings.worker_token}"}
+
+
+@pytest.fixture(scope="session")
+def default_team(client, admin) -> dict:
+    """The team "Default" in the organization "Default", which the migration creates."""
+    orgs = client.get("/api/organizations", headers=admin).json()
+    org = next(o for o in orgs if o["name"] == "Default")
+    teams = client.get(f"/api/teams?organization={org['id']}", headers=admin).json()
+    return next(t for t in teams if t["name"] == "Default")

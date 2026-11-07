@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 5: items "insights and dashboards" and the users part of "simple permissions" done. Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
+**Status:** roadmap step 5: item "insights and dashboards" done; permissions built up to step 1 (organizations, teams, ownership). Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
@@ -37,6 +37,8 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 
 | Resource | Notes |
 |---|---|
+| Organizations | Completely isolated from each other. Names are unique. Only empty organizations can be deleted; their jobs go with them. The migration creates "Default". |
+| Teams | In one organization, names unique there; they own folders, templates and other objects. A team can't move to another organization. Only empty teams can be deleted; their jobs stay with the organization. The migration creates "Default". |
 | Users | Username (lowercase letters, digits, `.`, `_`, `-`), name, email, admin or not, disabled or not. Passwords are stored as Argon2id hashes and never returned. See "Users and sessions". |
 | Credentials | Username plus SSH key, password and become password, encrypted with AES-256-GCM (the row's id is bound as associated data). The API never returns secret values, only `has_ssh_private_key`, `has_password` and `has_become_password`. In a PATCH, `null` clears a secret. |
 | Gateways | Address and port, optionally reached through another gateway (`via_id`) |
@@ -47,6 +49,8 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | Jobs | Launched from a template, with optional limit and extra variables. Records who launched it (`launched_by`, kept if the user is deleted). Kept with the template's name if the template is deleted. Records the template's inventory at launch, so a host's history stays right when the template changes. |
 | Job events | ansible-runner events as the worker sent them (masked). When stored, each result's status (`ok`, `changed`, `failed`, `ignored`, `unreachable`, `skipped`), module, task UUID, start, end and duration go into columns. |
 | Job summaries | Per host (as in the PLAY RECAP, plus start, end, duration), per task (hosts, results, total and longest duration, file and line) and per module (count, results, total duration). Written once a job is finished and its events are stored; kept after the events are deleted. |
+
+**Owners:** credentials, gateways, inventories and projects belong to a team (`team_id`), or to the whole organization (`organization_id` alone, `team_id` null). Creating one needs `team_id` or `organization_id`. A `PATCH` with `team_id` moves it to another team of the same organization, or with `null` to the organization. Folders and templates always belong to a team: at a team's top level they need `team_id`, otherwise they take their parent folder's team. Moving a folder to another team takes its subfolders and templates along. Names are unique per owner, so every team can have its own "prod". References never cross organizations: a host's credential and gateway, a gateway's `via_id`, and a template's project and inventory must be in the same organization (another team's objects are fine until grants exist). Lists take `?organization=` and `?team=` filters; templates also `?folder=top&team=` for a team's top level. Jobs record the template's organization and team at launch.
 
 Validation matches the worker's job spec rules: host and group names, addresses, and no connection variables such as `ansible_host` or `ansible_password` in variables. Deleting something still referenced answers 409.
 
@@ -63,7 +67,7 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Summarizing:** a background thread in every API instance summarizes finished jobs once all events the worker reported are stored, or two minutes after the job finished if some never arrive. Rows are locked with `SKIP LOCKED`, so several instances never summarize the same job. For a running job, the host and task endpoints compute the same summaries from the stored events.
 - **Counts follow Ansible's recap:** `ok` includes `changed`, and the recap's numbers win where both exist (the recap is the only source for `rescued`). Delegated results count for the host the task runs for, not the delegate.
 - **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events.
-- **Statistics views:** the schema `stats` has read-only views for Grafana: `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them and nothing else; a login role for Grafana is made a member of it. The migration creates the role, which needs `CREATEROLE`.
+- **Statistics views:** the schema `stats` has read-only views for Grafana: `organizations`, `teams`, `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them and nothing else; a login role for Grafana is made a member of it. The migration creates the role, which needs `CREATEROLE`.
 
 ## Users and sessions
 

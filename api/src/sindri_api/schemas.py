@@ -168,10 +168,66 @@ class PasswordChange(In):
     new_password: Password
 
 
+# --- organizations, teams, owners ------------------------------------------------
+
+
+class OrganizationIn(In):
+    name: DisplayName
+    description: str = ""
+
+
+class OrganizationPatch(Patch):
+    name: DisplayName | None = None
+    description: str | None = None
+
+
+class OrganizationOut(Out):
+    id: uuid.UUID
+    name: str
+    description: str
+    created_at: datetime
+
+
+class TeamIn(In):
+    organization_id: uuid.UUID
+    name: DisplayName
+    description: str = ""
+
+
+class TeamPatch(Patch):
+    """A team can't move to another organization: its objects' references would cross the boundary."""
+    name: DisplayName | None = None
+    description: str | None = None
+
+
+class TeamOut(Out):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    name: str
+    description: str
+    created_at: datetime
+
+
+class OwnerIn(BaseModel):
+    """The owner of a new object: team_id, or organization_id alone for the whole organization."""
+    organization_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+
+
+class OwnerPatch(BaseModel):
+    """Moves the object to another team of its organization; null gives it to the organization."""
+    team_id: uuid.UUID | None = None
+
+
+class OwnerOut(Out):
+    organization_id: uuid.UUID
+    team_id: uuid.UUID | None  # None: owned by the organization
+
+
 # --- credentials ---------------------------------------------------------------
 
 
-class CredentialIn(In):
+class CredentialIn(OwnerIn, In):
     name: Name
     kind: str = Field(default="ssh", pattern="^ssh$")
     username: Name
@@ -180,7 +236,7 @@ class CredentialIn(In):
     become_password: Secret | None = None
 
 
-class CredentialPatch(Patch):
+class CredentialPatch(OwnerPatch, Patch):
     name: Name | None = None
     username: Name | None = None
     ssh_private_key: Secret | None = None
@@ -188,7 +244,7 @@ class CredentialPatch(Patch):
     become_password: Secret | None = None
 
 
-class CredentialOut(Out):
+class CredentialOut(OwnerOut):
     id: uuid.UUID
     name: str
     kind: str
@@ -203,21 +259,21 @@ class CredentialOut(Out):
 # --- gateways ------------------------------------------------------------------
 
 
-class GatewayIn(In):
+class GatewayIn(OwnerIn, In):
     name: Name
     address: Address
     port: Port = 2222
     via_id: uuid.UUID | None = None
 
 
-class GatewayPatch(Patch):
+class GatewayPatch(OwnerPatch, Patch):
     name: Name | None = None
     address: Address | None = None
     port: Port | None = None
     via_id: uuid.UUID | None = None
 
 
-class GatewayOut(Out):
+class GatewayOut(OwnerOut):
     id: uuid.UUID
     name: str
     address: str
@@ -228,17 +284,17 @@ class GatewayOut(Out):
 # --- inventories ---------------------------------------------------------------
 
 
-class InventoryIn(In):
+class InventoryIn(OwnerIn, In):
     name: Name
     description: str = ""
 
 
-class InventoryPatch(Patch):
+class InventoryPatch(OwnerPatch, Patch):
     name: Name | None = None
     description: str | None = None
 
 
-class InventoryOut(Out):
+class InventoryOut(OwnerOut):
     id: uuid.UUID
     name: str
     description: str
@@ -306,18 +362,18 @@ class GroupOut(Out):
 # --- projects ----------------------------------------------------
 
 
-class ProjectIn(In):
+class ProjectIn(OwnerIn, In):
     name: Name
     kind: str = Field(default="local", pattern="^local$")
     path: str = Field(min_length=1)
 
 
-class ProjectPatch(Patch):
+class ProjectPatch(OwnerPatch, Patch):
     name: Name | None = None
     path: str | None = None
 
 
-class ProjectOut(Out):
+class ProjectOut(OwnerOut):
     id: uuid.UUID
     name: str
     kind: str
@@ -329,16 +385,20 @@ class ProjectOut(Out):
 
 class FolderIn(In):
     name: DisplayName
-    parent_id: uuid.UUID | None = None  # None: top level
+    parent_id: uuid.UUID | None = None  # None: the team's top level
+    team_id: uuid.UUID | None = None  # needed at the top level; otherwise the parent's team
 
 
 class FolderPatch(Patch):
+    """Rename or move. A move to another team (of the same organization) takes the subtree along."""
     name: DisplayName | None = None
     parent_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
 
 
 class FolderOut(BaseModel):
     id: uuid.UUID
+    team_id: uuid.UUID
     name: str
     parent_id: uuid.UUID | None
     path: list[str]  # names from the top level down, this folder included
@@ -351,6 +411,7 @@ class FolderOut(BaseModel):
 class TemplateIn(In):
     name: DisplayName
     folder_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None  # needed at a team's top level; otherwise the folder's team
     project_id: uuid.UUID
     playbook: Playbook
     inventory_id: uuid.UUID
@@ -361,8 +422,11 @@ class TemplateIn(In):
 
 
 class TemplatePatch(Patch):
+    """folder_id moves the template into that folder and its team; team_id with folder_id null to
+    another team's top level."""
     name: DisplayName | None = None
     folder_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     playbook: Playbook | None = None
     inventory_id: uuid.UUID | None = None
@@ -381,6 +445,7 @@ class LastJob(Out):
 
 class TemplateOut(Out):
     id: uuid.UUID
+    team_id: uuid.UUID
     name: str
     folder_id: uuid.UUID | None
     folder_path: list[str] = []  # names of the folder and its parents, from the top level
@@ -404,6 +469,8 @@ class LaunchIn(In):
 
 class JobOut(Out):
     id: uuid.UUID
+    organization_id: uuid.UUID
+    team_id: uuid.UUID | None
     template_id: uuid.UUID | None
     template_name: str
     inventory_id: uuid.UUID | None

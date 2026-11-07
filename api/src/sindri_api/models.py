@@ -5,9 +5,14 @@ inventory's hosts and groups, the credentials and gateways they reference, a
 project and a template that ties them together, and jobs.
 
 Templates live in a folder tree; a template without a folder is at the top
-level. Credentials and gateways are global for now; permissions on folders
-come later. Users are internal (username and password); only admins can do
-anything until permissions exist. Deleting something still referenced fails (RESTRICT) instead of
+level.
+
+Ownership (docs: design/folders-and-permissions.md): organizations are
+isolated from each other and contain teams. Credentials, gateways,
+inventories and projects belong to a team, or to the organization when
+team_id is null (shared by all its teams). Folders and templates always
+belong to a team. References never cross organizations. Users are internal
+(username and password); only admins can do anything until grants exist. Deleting something still referenced fails (RESTRICT) instead of
 silently changing what a job would connect with.
 """
 
@@ -65,10 +70,40 @@ class UserSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
-class Credential(Base):
-    __tablename__ = "credentials"
+class Organization(Base):
+    __tablename__ = "organizations"
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63), unique=True)
+    name: Mapped[str] = mapped_column(String(127), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = _created()
+
+
+class Team(Base):
+    __tablename__ = "teams"
+    __table_args__ = (UniqueConstraint("organization_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)
+    organization: Mapped[Organization] = relationship()
+    name: Mapped[str] = mapped_column(String(127))
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = _created()
+
+
+class Owned:
+    """Owned by a team, or by the organization if team_id is null. Names are unique per owner."""
+    organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)
+    team_id: Mapped[uuid.UUID | None] = _fk("teams.id")
+
+    @classmethod
+    def _owner_unique(cls) -> UniqueConstraint:
+        return UniqueConstraint("organization_id", "team_id", "name", postgresql_nulls_not_distinct=True)
+
+
+class Credential(Owned, Base):
+    __tablename__ = "credentials"
+    __table_args__ = (Owned._owner_unique(),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63))
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
     username: Mapped[str] = mapped_column(String(63))
     # AES-256-GCM over a JSON object with ssh_private_key, password and
@@ -83,10 +118,11 @@ class Credential(Base):
                                                  onupdate=func.now())
 
 
-class Gateway(Base):
+class Gateway(Owned, Base):
     __tablename__ = "gateways"
+    __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63), unique=True)
+    name: Mapped[str] = mapped_column(String(63))
     address: Mapped[str] = mapped_column(String(253))
     port: Mapped[int] = mapped_column(Integer, default=2222)
     via_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
@@ -94,10 +130,11 @@ class Gateway(Base):
     created_at: Mapped[datetime] = _created()
 
 
-class Inventory(Base):
+class Inventory(Owned, Base):
     __tablename__ = "inventories"
+    __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63), unique=True)
+    name: Mapped[str] = mapped_column(String(63))
     description: Mapped[str] = mapped_column(Text, default="")
     hosts: Mapped[list[Host]] = relationship(back_populates="inventory", cascade="all, delete-orphan",
                                              passive_deletes=True)
@@ -157,10 +194,11 @@ class Group(Base):
     )
 
 
-class Project(Base):
+class Project(Owned, Base):
     __tablename__ = "projects"
+    __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63), unique=True)
+    name: Mapped[str] = mapped_column(String(63))
     # "local" for now: a directory on the worker. Git comes later.
     kind: Mapped[str] = mapped_column(String(20), default="local")
     path: Mapped[str] = mapped_column(Text)
@@ -168,10 +206,11 @@ class Project(Base):
 
 
 class Folder(Base):
-    """A folder of templates. Names are unique among siblings, also at the top level."""
+    """A folder of templates in a team. Names are unique among siblings, also at the team's top level."""
     __tablename__ = "folders"
-    __table_args__ = (UniqueConstraint("parent_id", "name", postgresql_nulls_not_distinct=True),)
+    __table_args__ = (UniqueConstraint("team_id", "parent_id", "name", postgresql_nulls_not_distinct=True),)
     id: Mapped[uuid.UUID] = _id()
+    team_id: Mapped[uuid.UUID] = _fk("teams.id", nullable=False)
     name: Mapped[str] = mapped_column(String(127))
     parent_id: Mapped[uuid.UUID | None] = _fk("folders.id")
     created_at: Mapped[datetime] = _created()
@@ -179,8 +218,10 @@ class Folder(Base):
 
 class Template(Base):
     __tablename__ = "templates"
-    __table_args__ = (UniqueConstraint("folder_id", "name", postgresql_nulls_not_distinct=True),)
+    __table_args__ = (UniqueConstraint("team_id", "folder_id", "name", postgresql_nulls_not_distinct=True),)
     id: Mapped[uuid.UUID] = _id()
+    team_id: Mapped[uuid.UUID] = _fk("teams.id", nullable=False)
+    team: Mapped[Team] = relationship()
     name: Mapped[str] = mapped_column(String(127))
     folder_id: Mapped[uuid.UUID | None] = _fk("folders.id")
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
@@ -203,6 +244,10 @@ class Job(Base):
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="SET NULL")
     template: Mapped[Template | None] = relationship()
     template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away
+    # The template's team at launch; jobs stay visible there. Deleting the
+    # organization (only possible once it's empty) deletes its jobs.
+    organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False, ondelete="CASCADE")
+    team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="SET NULL")
     # The template's inventory at launch, so a host's job history stays right
     # when the template changes later.
     inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="SET NULL")
