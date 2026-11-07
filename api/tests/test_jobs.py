@@ -1,0 +1,95 @@
+"""Queue, worker endpoints, event storage and live events."""
+
+from __future__ import annotations
+
+import json
+import time
+import uuid
+
+import pytest
+
+from test_resources import api, setup  # noqa: F401 - fixtures
+
+
+def wait_for(cond, timeout=10):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if (v := cond()):
+            return v
+        time.sleep(0.1)
+    raise AssertionError("timed out")
+
+
+@pytest.fixture
+def job(api, setup):
+    return api.post(f"/templates/{setup['template']['id']}/launch", {})
+
+
+def send_events(valkey_client, settings, job_id, events):
+    for ev in events:
+        valkey_client.xadd(f"{settings.valkey_prefix}:events", {"job_id": job_id, "event": json.dumps(ev)})
+
+
+def event(counter, name="runner_on_ok", host="target9", stdout="ok: [target9]"):
+    return {"counter": counter, "event": name, "stdout": stdout,
+            "event_data": {"host": host, "task": "User on target", "res": {"stdout": "deploy"}}}
+
+
+def test_launch_enqueues(job, valkey_client, settings):
+    entries = valkey_client.xrange(f"{settings.valkey_prefix}:jobs")
+    assert job["id"] in {f[b"job_id"].decode() for _, f in entries}
+
+
+def test_start_and_finish(job, client, worker, api):
+    start = client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    assert start.status_code == 200 and start.json()["status"] == "running"
+    # A second worker can't take it.
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w2"}, headers=worker).status_code == 409
+    fin = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                      json={"status": "successful", "rc": 0, "ee_digest": "sha256:x",
+                            "scope": ["target9"], "event_count": 0})
+    assert fin.status_code == 200
+    out = api.get(f"/jobs/{job['id']}")
+    assert (out["status"], out["rc"], out["worker"], out["scope"]) == ("successful", 0, "w1", ["target9"])
+    assert out["started_at"] and out["finished_at"]
+    assert client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                       json={"status": "failed"}).status_code == 409
+
+
+def test_worker_endpoints_need_worker_token(job, client, admin):
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=admin).status_code == 403
+
+
+def test_events_stored_once(job, api, valkey_client, settings):
+    send_events(valkey_client, settings, job["id"], [event(1), event(2), event(1)])  # 1 twice
+    send_events(valkey_client, settings, str(uuid.uuid4()), [event(1)])  # unknown job: dropped
+    stored = wait_for(lambda: (e := api.get(f"/jobs/{job['id']}/events")) and len(e) == 2 and e)
+    assert [e["counter"] for e in stored] == [1, 2]
+    assert stored[0]["host"] == "target9" and stored[0]["task"] == "User on target"
+    assert api.get(f"/jobs/{job['id']}/events?after=1")[0]["counter"] == 2
+
+
+def test_live_stream(job, client, admin, worker, valkey_client, settings):
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    send_events(valkey_client, settings, job["id"], [event(1), event(2, stdout="done")])
+    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                json={"status": "successful", "rc": 0, "event_count": 2})
+    with client.stream("GET", f"/api/jobs/{job['id']}/events/stream", headers=admin) as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        body = "".join(r.iter_text())
+    blocks = [b for b in body.split("\n\n") if b.strip()]
+    kinds = [next(l for l in b.splitlines() if l.startswith("event:")).split(": ")[1] for b in blocks
+             if not b.startswith(":")]
+    assert kinds == ["job_event", "job_event", "end"]
+    assert '"status": "successful"' in blocks[-1]
+
+
+def test_live_stream_resumes(job, client, admin, worker, valkey_client, settings):
+    send_events(valkey_client, settings, job["id"], [event(1), event(2), event(3)])
+    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                json={"status": "failed", "rc": 2, "event_count": 3})
+    with client.stream("GET", f"/api/jobs/{job['id']}/events/stream",
+                       headers={**admin, "Last-Event-ID": "2"}) as r:
+        body = "".join(r.iter_text())
+    ids = [l.split(": ")[1] for l in body.splitlines() if l.startswith("id:")]
+    assert ids == ["3"]

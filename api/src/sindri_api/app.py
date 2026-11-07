@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hmac
 from collections.abc import Iterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 import valkey
@@ -23,11 +24,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
-    app = FastAPI(title="Sindri", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    from .events import EventStore
+    from .queue import Keys, ensure_groups
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        ensure_groups(app.state.valkey, app.state.keys)
+        store = EventStore(app.state.valkey, app.state.keys, app.state.sessions)
+        store.start()
+        yield
+        store.stop()
+        store.join(5)
+
+    app = FastAPI(title="Sindri", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
     app.state.sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
+    app.state.keys = Keys(settings.valkey_prefix)
 
     from . import routes
     app.include_router(routes.router)

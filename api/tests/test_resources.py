@@ -1,0 +1,197 @@
+"""Resources, validation, credential secrecy and the job spec."""
+
+from __future__ import annotations
+
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+
+KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
+WORKER_SRC = Path(__file__).resolve().parents[2] / "sindri-worker" / "src"
+
+
+def uid() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+@pytest.fixture
+def api(client, admin):
+    class Api:
+        def post(self, path, json, expect=201):
+            r = client.post(f"/api{path}", json=json, headers=admin)
+            assert r.status_code == expect, r.text
+            return r.json()
+
+        def patch(self, path, json, expect=200):
+            r = client.patch(f"/api{path}", json=json, headers=admin)
+            assert r.status_code == expect, r.text
+            return r.json()
+
+        def get(self, path, expect=200):
+            r = client.get(f"/api{path}", headers=admin)
+            assert r.status_code == expect, r.text
+            return r.json()
+
+        def delete(self, path, expect=204):
+            r = client.delete(f"/api{path}", headers=admin)
+            assert r.status_code == expect, r.text
+    return Api()
+
+
+@pytest.fixture
+def setup(api, tmp_path):
+    """A small inventory like the lab's: two targets behind a gateway, a delegate with a password."""
+    deploy = api.post("/credentials", {"name": f"deploy-{uid()}", "username": "deploy", "ssh_private_key": KEY})
+    ops = api.post("/credentials", {"name": f"ops-{uid()}", "username": "ops",
+                                    "password": "s3cret-pw", "become_password": "s3cret-pw"})
+    outer = api.post("/gateways", {"name": f"outer-{uid()}", "address": "10.0.0.1"})
+    dmz = api.post("/gateways", {"name": f"dmz-{uid()}", "address": "10.1.0.1", "via_id": outer["id"]})
+    inv = api.post("/inventories", {"name": f"inv-{uid()}"})
+    i = inv["id"]
+    api.post(f"/inventories/{i}/hosts", {"name": "target9", "address": "10.2.0.21", "vars": {"location": "vienna"}})
+    api.post(f"/inventories/{i}/hosts", {"name": "target8", "address": "10.2.0.22"})
+    api.post(f"/inventories/{i}/hosts", {"name": "delegate", "address": "10.2.0.30", "credential_id": ops["id"]})
+    api.post(f"/inventories/{i}/groups", {"name": "targets", "hosts": ["target9", "target8"],
+                                          "credential_id": deploy["id"]})
+    backend = api.post(f"/inventories/{i}/groups", {"name": "backend", "hosts": ["delegate"],
+                                                    "children": ["targets"], "gateway_id": dmz["id"],
+                                                    "priority": 5})
+    (tmp_path / "site.yml").write_text("- hosts: all\n")
+    project = api.post("/projects", {"name": f"proj-{uid()}", "path": str(tmp_path)})
+    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": project["id"],
+                                       "playbook": "site.yml", "inventory_id": i, "ee_image": "ee:latest",
+                                       "limit": "targets", "delegate_hosts": ["delegate"],
+                                       "extra_vars": {"a": 1}})
+    return dict(deploy=deploy, ops=ops, outer=outer, dmz=dmz, inv=inv, backend=backend,
+                project=project, template=template)
+
+
+# --- credentials -----------------------------------------------------------------
+
+
+def test_credential_secrets_never_returned(api, setup, client, admin):
+    cred = setup["ops"]
+    assert cred["has_password"] and cred["has_become_password"] and not cred["has_ssh_private_key"]
+    for r in (client.get("/api/credentials", headers=admin), client.get(f"/api/credentials/{cred['id']}", headers=admin)):
+        assert "s3cret-pw" not in r.text and "PRIVATE KEY" not in r.text
+
+
+def test_credential_stored_encrypted(setup, settings):
+    from sqlalchemy import create_engine, text
+    engine = create_engine(settings.database_url)
+    with engine.connect() as c:
+        blob = c.execute(text("select secret from credentials where id = :id"),
+                         {"id": setup["ops"]["id"]}).scalar_one()
+    engine.dispose()
+    assert b"s3cret-pw" not in blob and blob[:1] == b"\x01"
+
+
+def test_credential_secret_update_and_clear(api, setup):
+    c = setup["ops"]
+    out = api.patch(f"/credentials/{c['id']}", {"ssh_private_key": KEY, "become_password": None})
+    assert out["has_ssh_private_key"] and out["has_password"] and not out["has_become_password"]
+    # Clearing the last way to log in is refused.
+    api.patch(f"/credentials/{c['id']}", {"ssh_private_key": None, "password": None}, expect=422)
+
+
+def test_credential_needs_key_or_password(api):
+    api.post("/credentials", {"name": f"x-{uid()}", "username": "u"}, expect=422)
+    api.post("/credentials", {"name": f"x-{uid()}", "username": "u", "ssh_private_key": "nope"}, expect=422)
+
+
+def test_credential_in_use_cannot_be_deleted(api, setup):
+    api.delete(f"/credentials/{setup['deploy']['id']}", expect=409)
+
+
+# --- validation ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("var", ["ansible_host", "ansible_user", "ansible_password", "ansible_ssh_common_args"])
+def test_reserved_vars_rejected(api, setup, var):
+    i = setup["inv"]["id"]
+    api.post(f"/inventories/{i}/hosts", {"name": f"h{uid()}", "address": "10.9.9.9", "vars": {var: "x"}}, expect=422)
+
+
+@pytest.mark.parametrize("name", ["a b", "*", "sindri-gw-x", "-oProxyCommand=x"])
+def test_bad_host_names_rejected(api, setup, name):
+    api.post(f"/inventories/{setup['inv']['id']}/hosts", {"name": name, "address": "10.9.9.9"}, expect=422)
+
+
+def test_unknown_references_rejected(api, setup):
+    i = setup["inv"]["id"]
+    api.post(f"/inventories/{i}/hosts", {"name": f"h{uid()}", "address": "10.9.9.9",
+                                         "credential_id": str(uuid.uuid4())}, expect=422)
+    api.post(f"/inventories/{i}/groups", {"name": f"g{uid()}", "hosts": ["nope"]}, expect=422)
+    api.patch(f"/templates/{setup['template']['id']}", {"delegate_hosts": ["nope"]}, expect=422)
+
+
+def test_group_cycle_rejected(api, setup):
+    i = setup["inv"]["id"]
+    targets = next(g for g in api.get(f"/inventories/{i}/groups") if g["name"] == "targets")
+    api.patch(f"/inventories/{i}/groups/{targets['id']}", {"children": ["backend"]}, expect=422)
+
+
+def test_gateway_loop_rejected(api, setup):
+    api.patch(f"/gateways/{setup['outer']['id']}", {"via_id": setup["dmz"]["id"]}, expect=422)
+
+
+def test_duplicate_name_conflicts(api, setup):
+    api.post("/inventories", {"name": setup["inv"]["name"]}, expect=409)
+
+
+def test_playbook_outside_project_rejected(api, setup):
+    api.patch(f"/templates/{setup['template']['id']}", {"playbook": "../x.yml"}, expect=422)
+
+
+def test_needs_admin_token(client, worker):
+    assert client.get("/api/credentials").status_code == 401
+    assert client.get("/api/credentials", headers=worker).status_code == 403
+
+
+# --- jobs and the spec ---------------------------------------------------------------
+
+
+def test_launch_and_spec(api, setup, client, worker, admin):
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {"extra_vars": {"b": 2}})
+    assert job["status"] == "pending" and job["limit"] == "targets"
+    assert job["extra_vars"] == {"a": 1, "b": 2}
+
+    # Only the worker gets the spec.
+    assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=admin).status_code == 403
+    r = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker)
+    assert r.status_code == 200, r.text
+    spec = r.json()
+
+    deploy, ops, dmz, outer = setup["deploy"], setup["ops"], setup["dmz"], setup["outer"]
+    assert spec["job_id"] == job["id"] and spec["delegate_hosts"] == ["delegate"]
+    assert spec["credentials"][deploy["name"]]["ssh_private_key"] == KEY
+    assert spec["credentials"][ops["name"]]["password"] == "s3cret-pw"
+    assert spec["gateways"][dmz["name"]]["gateway"] == outer["name"]
+    assert spec["gateways"][outer["name"]]["gateway"] is None
+    assert spec["inventory"]["hosts"]["delegate"]["credential"] == ops["name"]
+    backend = spec["inventory"]["groups"]["backend"]
+    assert backend["children"] == ["targets"] and backend["gateway"] == dmz["name"] and backend["priority"] == 5
+
+
+@pytest.mark.skipif(not WORKER_SRC.exists(), reason="sindri-worker not checked out next to sindri-api")
+def test_spec_accepted_by_worker(api, setup, client, worker):
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    sys.path.insert(0, str(WORKER_SRC))
+    try:
+        from sindri_worker.spec import parse, resolve
+    finally:
+        sys.path.remove(str(WORKER_SRC))
+    parsed = parse(spec)
+    cred, gw = resolve(parsed, "target9")
+    assert cred.name == setup["deploy"]["name"] and gw.name == setup["dmz"]["name"]
+
+
+def test_job_survives_template_deletion(api, setup, client, worker):
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    api.delete(f"/templates/{setup['template']['id']}")
+    out = api.get(f"/jobs/{job['id']}")
+    assert out["template_id"] is None and out["template_name"] == setup["template"]["name"]
+    assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).status_code == 409

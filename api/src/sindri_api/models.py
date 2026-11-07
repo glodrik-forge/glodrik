@@ -1,7 +1,194 @@
-"""Database models. Tables arrive with step 3b."""
+"""Database models.
 
-from sqlalchemy.orm import DeclarativeBase
+The tables mirror what a job spec needs (see sindri-worker's README): an
+inventory's hosts and groups, the credentials and gateways they reference, a
+project and a template that ties them together, and jobs.
+
+Credentials and gateways are global for now. Folders and permissions come
+with step 4. Deleting something still referenced fails (RESTRICT) instead of
+silently changing what a job would connect with.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (JSON, BigInteger, Column, DateTime, ForeignKey, Integer, LargeBinary, String,
+                        Table, Text, UniqueConstraint, func)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+Json = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Base(DeclarativeBase):
     pass
+
+
+def _id() -> Mapped[uuid.UUID]:
+    return mapped_column(primary_key=True, default=uuid.uuid4)
+
+
+def _created() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+def _fk(target: str, nullable: bool = True, ondelete: str = "RESTRICT"):
+    return mapped_column(ForeignKey(target, ondelete=ondelete), nullable=nullable, index=True)
+
+
+class Credential(Base):
+    __tablename__ = "credentials"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63), unique=True)
+    kind: Mapped[str] = mapped_column(String(20), default="ssh")
+    username: Mapped[str] = mapped_column(String(63))
+    # AES-256-GCM over a JSON object with ssh_private_key, password and
+    # become_password. See crypto.py. Never returned by the API.
+    secret: Mapped[bytes] = mapped_column(LargeBinary)
+    # Which secrets are set, so the API can show it without decrypting.
+    has_ssh_private_key: Mapped[bool] = mapped_column(default=False)
+    has_password: Mapped[bool] = mapped_column(default=False)
+    has_become_password: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class Gateway(Base):
+    __tablename__ = "gateways"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63), unique=True)
+    address: Mapped[str] = mapped_column(String(253))
+    port: Mapped[int] = mapped_column(Integer, default=2222)
+    via_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    via: Mapped[Gateway | None] = relationship(remote_side="Gateway.id")
+    created_at: Mapped[datetime] = _created()
+
+
+class Inventory(Base):
+    __tablename__ = "inventories"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    hosts: Mapped[list[Host]] = relationship(back_populates="inventory", cascade="all, delete-orphan",
+                                             passive_deletes=True)
+    groups: Mapped[list[Group]] = relationship(back_populates="inventory", cascade="all, delete-orphan",
+                                               passive_deletes=True)
+    created_at: Mapped[datetime] = _created()
+
+
+group_hosts = Table(
+    "group_hosts", Base.metadata,
+    Column("group_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("host_id", ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True),
+)
+
+group_children = Table(
+    "group_children", Base.metadata,
+    Column("parent_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("child_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class Host(Base):
+    __tablename__ = "hosts"
+    __table_args__ = (UniqueConstraint("inventory_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False, ondelete="CASCADE")
+    inventory: Mapped[Inventory] = relationship(back_populates="hosts")
+    name: Mapped[str] = mapped_column(String(63))
+    address: Mapped[str] = mapped_column(String(253))
+    port: Mapped[int] = mapped_column(Integer, default=22)
+    vars: Mapped[dict] = mapped_column(Json, default=dict)
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    credential: Mapped[Credential | None] = relationship()
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    gateway: Mapped[Gateway | None] = relationship()
+    groups: Mapped[list[Group]] = relationship(secondary=group_hosts, back_populates="hosts")
+
+
+class Group(Base):
+    __tablename__ = "groups"
+    __table_args__ = (UniqueConstraint("inventory_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False, ondelete="CASCADE")
+    inventory: Mapped[Inventory] = relationship(back_populates="groups")
+    name: Mapped[str] = mapped_column(String(63))
+    vars: Mapped[dict] = mapped_column(Json, default=dict)
+    priority: Mapped[int | None] = mapped_column(Integer)
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    credential: Mapped[Credential | None] = relationship()
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    gateway: Mapped[Gateway | None] = relationship()
+    hosts: Mapped[list[Host]] = relationship(secondary=group_hosts, back_populates="groups")
+    children: Mapped[list[Group]] = relationship(
+        secondary=group_children,
+        primaryjoin=lambda: Group.id == group_children.c.parent_id,
+        secondaryjoin=lambda: Group.id == group_children.c.child_id,
+    )
+
+
+class Project(Base):
+    __tablename__ = "projects"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63), unique=True)
+    # "local" for now: a directory on the worker. Git comes later.
+    kind: Mapped[str] = mapped_column(String(20), default="local")
+    path: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+
+
+class Template(Base):
+    __tablename__ = "templates"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(127), unique=True)
+    project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
+    project: Mapped[Project] = relationship()
+    playbook: Mapped[str] = mapped_column(Text)
+    inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False)
+    inventory: Mapped[Inventory] = relationship()
+    ee_image: Mapped[str] = mapped_column(Text)
+    limit: Mapped[str | None] = mapped_column(Text)
+    # Host names in the inventory the playbook delegates to without its plays
+    # matching them. Only these and the matched hosts get connections.
+    delegate_hosts: Mapped[list] = mapped_column(Json, default=list)
+    extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    created_at: Mapped[datetime] = _created()
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    id: Mapped[uuid.UUID] = _id()
+    template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="SET NULL")
+    template: Mapped[Template | None] = relationship()
+    template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away
+    # pending, running, successful, failed, error, canceled
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    limit: Mapped[str | None] = mapped_column(Text)
+    extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    rc: Mapped[int | None] = mapped_column(Integer)
+    ee_digest: Mapped[str | None] = mapped_column(Text)
+    scope: Mapped[list] = mapped_column(Json, default=list)
+    error: Mapped[str | None] = mapped_column(Text)  # why the job couldn't run, if it couldn't
+    event_count: Mapped[int | None] = mapped_column(Integer)  # events the worker sent, set at finish
+    worker: Mapped[str | None] = mapped_column(String(127))
+    created_at: Mapped[datetime] = _created()
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class JobEvent(Base):
+    """One ansible-runner event, as the worker sent it (masked, see step 3e)."""
+    __tablename__ = "job_events"
+    __table_args__ = (UniqueConstraint("job_id", "counter"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job_id: Mapped[uuid.UUID] = _fk("jobs.id", nullable=False, ondelete="CASCADE")
+    counter: Mapped[int] = mapped_column(Integer)
+    event: Mapped[str] = mapped_column(String(63))
+    host: Mapped[str | None] = mapped_column(String(253))
+    task: Mapped[str | None] = mapped_column(Text)
+    stdout: Mapped[str] = mapped_column(Text, default="")
+    data: Mapped[dict] = mapped_column(Json, default=dict)
+    created_at: Mapped[datetime] = _created()

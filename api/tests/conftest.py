@@ -52,7 +52,18 @@ def settings(database_url, monkeypatch_session) -> Settings:
     for k, v in dev_env().items():
         monkeypatch_session.setenv(k, v)
     monkeypatch_session.setenv("SINDRI_DATABASE_URL", database_url)
+    # Own queue and event stream, apart from a dev instance on the same Valkey.
+    monkeypatch_session.setenv("SINDRI_VALKEY_PREFIX", f"sindri-test-{uuid.uuid4().hex[:8]}")
     return Settings.from_env()
+
+
+@pytest.fixture(scope="session")
+def valkey_client(settings):
+    import valkey
+    v = valkey.Valkey.from_url(settings.valkey_url)
+    yield v
+    for key in v.scan_iter(f"{settings.valkey_prefix}:*"):
+        v.delete(key)
 
 
 @pytest.fixture(scope="session")

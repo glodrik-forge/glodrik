@@ -20,6 +20,7 @@ class Settings:
     worker_token: str
     secret_key: bytes  # 32 bytes, AES-256-GCM for stored credentials
     ca_key: Path | None  # SSH user CA that signs gateway certificates
+    valkey_prefix: str = "sindri"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -48,4 +49,5 @@ class Settings:
             worker_token=worker,
             secret_key=key,
             ca_key=Path(ca) if ca else None,
+            valkey_prefix=os.environ.get("SINDRI_VALKEY_PREFIX", "sindri"),
         )

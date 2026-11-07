@@ -1,0 +1,335 @@
+"""Request and response schemas.
+
+The validation rules match sindri-worker's job spec checks, so anything the
+API accepts makes a valid spec. There's no shared package (see the
+architecture); the worker validates the spec again anyway.
+
+References: hosts, groups and templates point at credentials, gateways,
+inventories and projects by id. Within an inventory, groups list their hosts
+and child groups by name, as in an Ansible inventory.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
+GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+ADDRESS_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
+
+# Connection settings Sindri controls; same list as sindri-worker's spec.py.
+RESERVED_VARS = frozenset({
+    "ansible_host", "ansible_ssh_host",
+    "ansible_port", "ansible_ssh_port",
+    "ansible_user", "ansible_ssh_user", "ansible_remote_user",
+    "ansible_password", "ansible_ssh_pass", "ansible_ssh_password",
+    "ansible_private_key_file", "ansible_ssh_private_key_file",
+    "ansible_ssh_common_args", "ansible_ssh_args", "ansible_ssh_extra_args",
+    "ansible_sftp_extra_args", "ansible_scp_extra_args",
+    "ansible_ssh_executable", "ansible_connection",
+    "ansible_become_password", "ansible_become_pass", "ansible_sudo_pass",
+    "ansible_group_priority",
+})
+RESERVED_HOST_PREFIX = "sindri-gw-"
+
+
+def _match(pattern: re.Pattern, what: str):
+    def check(v: str) -> str:
+        if not pattern.match(v):
+            raise ValueError(f"invalid {what}: {v!r}")
+        return v
+    return check
+
+
+def _host_name(v: str) -> str:
+    _match(NAME_RE, "name")(v)
+    if v.startswith(RESERVED_HOST_PREFIX):
+        raise ValueError(f"names starting with {RESERVED_HOST_PREFIX!r} are reserved")
+    return v
+
+
+def _group_name(v: str) -> str:
+    _match(GROUP_RE, "group name")(v)
+    if v in ("all", "ungrouped"):
+        raise ValueError(f"{v!r} is a reserved group name")
+    return v
+
+
+def _vars(v: dict[str, Any]) -> dict[str, Any]:
+    reserved = sorted(RESERVED_VARS & v.keys())
+    if reserved:
+        raise ValueError(f"variables managed by Sindri can't be set: {', '.join(reserved)}")
+    return v
+
+
+def _playbook(v: str) -> str:
+    if not v or v.startswith("/") or ".." in v.split("/"):
+        raise ValueError("playbook must be a relative path inside the project")
+    return v
+
+
+Name = Annotated[str, AfterValidator(_match(NAME_RE, "name"))]
+HostName = Annotated[str, AfterValidator(_host_name)]
+GroupName = Annotated[str, AfterValidator(_group_name)]
+Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
+Port = Annotated[int, Field(ge=1, le=65535)]
+Vars = Annotated[dict[str, Any], AfterValidator(_vars)]
+Playbook = Annotated[str, AfterValidator(_playbook)]
+Secret = Annotated[str, Field(min_length=1, max_length=65536)]
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Patch(BaseModel):
+    """Updates: only the fields sent are changed. null clears an optional field."""
+    model_config = ConfigDict(extra="forbid")
+
+
+class In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# --- credentials ---------------------------------------------------------------
+
+
+class CredentialIn(In):
+    name: Name
+    kind: str = Field(default="ssh", pattern="^ssh$")
+    username: Name
+    ssh_private_key: Secret | None = None
+    password: Secret | None = None
+    become_password: Secret | None = None
+
+
+class CredentialPatch(Patch):
+    name: Name | None = None
+    username: Name | None = None
+    ssh_private_key: Secret | None = None
+    password: Secret | None = None
+    become_password: Secret | None = None
+
+
+class CredentialOut(Out):
+    id: uuid.UUID
+    name: str
+    kind: str
+    username: str
+    has_ssh_private_key: bool
+    has_password: bool
+    has_become_password: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+# --- gateways ------------------------------------------------------------------
+
+
+class GatewayIn(In):
+    name: Name
+    address: Address
+    port: Port = 2222
+    via_id: uuid.UUID | None = None
+
+
+class GatewayPatch(Patch):
+    name: Name | None = None
+    address: Address | None = None
+    port: Port | None = None
+    via_id: uuid.UUID | None = None
+
+
+class GatewayOut(Out):
+    id: uuid.UUID
+    name: str
+    address: str
+    port: int
+    via_id: uuid.UUID | None
+
+
+# --- inventories ---------------------------------------------------------------
+
+
+class InventoryIn(In):
+    name: Name
+    description: str = ""
+
+
+class InventoryPatch(Patch):
+    name: Name | None = None
+    description: str | None = None
+
+
+class InventoryOut(Out):
+    id: uuid.UUID
+    name: str
+    description: str
+
+
+class HostIn(In):
+    name: HostName
+    address: Address
+    port: Port = 22
+    vars: Vars = {}
+    credential_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None
+
+
+class HostPatch(Patch):
+    name: HostName | None = None
+    address: Address | None = None
+    port: Port | None = None
+    vars: Vars | None = None
+    credential_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None
+
+
+class HostOut(Out):
+    id: uuid.UUID
+    name: str
+    address: str
+    port: int
+    vars: dict[str, Any]
+    credential_id: uuid.UUID | None
+    gateway_id: uuid.UUID | None
+
+
+class GroupIn(In):
+    name: GroupName
+    hosts: list[HostName] = []
+    children: list[GroupName] = []
+    vars: Vars = {}
+    priority: int | None = None
+    credential_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None
+
+
+class GroupPatch(Patch):
+    name: GroupName | None = None
+    hosts: list[HostName] | None = None
+    children: list[GroupName] | None = None
+    vars: Vars | None = None
+    priority: int | None = None
+    credential_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None
+
+
+class GroupOut(Out):
+    id: uuid.UUID
+    name: str
+    hosts: list[str]
+    children: list[str]
+    vars: dict[str, Any]
+    priority: int | None
+    credential_id: uuid.UUID | None
+    gateway_id: uuid.UUID | None
+
+
+# --- projects and templates ----------------------------------------------------
+
+
+class ProjectIn(In):
+    name: Name
+    kind: str = Field(default="local", pattern="^local$")
+    path: str = Field(min_length=1)
+
+
+class ProjectPatch(Patch):
+    name: Name | None = None
+    path: str | None = None
+
+
+class ProjectOut(Out):
+    id: uuid.UUID
+    name: str
+    kind: str
+    path: str
+
+
+class TemplateIn(In):
+    name: str = Field(min_length=1, max_length=127)
+    project_id: uuid.UUID
+    playbook: Playbook
+    inventory_id: uuid.UUID
+    ee_image: str = Field(min_length=1)
+    limit: str | None = None
+    delegate_hosts: list[HostName] = []
+    extra_vars: Vars = {}
+
+
+class TemplatePatch(Patch):
+    name: str | None = Field(default=None, min_length=1, max_length=127)
+    project_id: uuid.UUID | None = None
+    playbook: Playbook | None = None
+    inventory_id: uuid.UUID | None = None
+    ee_image: str | None = None
+    limit: str | None = None
+    delegate_hosts: list[HostName] | None = None
+    extra_vars: Vars | None = None
+
+
+class TemplateOut(Out):
+    id: uuid.UUID
+    name: str
+    project_id: uuid.UUID
+    playbook: str
+    inventory_id: uuid.UUID
+    ee_image: str
+    limit: str | None
+    delegate_hosts: list[str]
+    extra_vars: dict[str, Any]
+
+
+# --- jobs ----------------------------------------------------------------------
+
+
+class LaunchIn(In):
+    limit: str | None = None
+    extra_vars: Vars = {}
+
+
+class JobOut(Out):
+    id: uuid.UUID
+    template_id: uuid.UUID | None
+    template_name: str
+    status: str
+    limit: str | None
+    extra_vars: dict[str, Any]
+    rc: int | None
+    ee_digest: str | None
+    scope: list[str]
+    error: str | None
+    worker: str | None
+    event_count: int | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class JobEventOut(Out):
+    counter: int
+    event: str
+    host: str | None
+    task: str | None
+    stdout: str
+    data: dict[str, Any]
+    created_at: datetime
+
+
+class StartIn(In):
+    worker: str = Field(min_length=1, max_length=127)
+
+
+class FinishIn(In):
+    status: str = Field(pattern="^(successful|failed|error|canceled)$")
+    rc: int | None = None
+    ee_digest: str | None = None
+    scope: list[str] = []
+    error: str | None = Field(default=None, max_length=10000)
+    event_count: int = Field(default=0, ge=0)
