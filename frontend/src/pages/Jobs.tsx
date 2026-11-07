@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link } from "react-router";
 import { Alert, EmptyState, EmptyStateBody, PageSection, Title } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, FINISHED, type Job } from "../api";
+import { api, FINISHED, shortCommit, type Job } from "../api";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -36,25 +36,28 @@ export function JobsPage() {
           <Table aria-label="Jobs" variant="compact">
             <Thead>
               <Tr>
-                <Th>Template</Th>
+                <Th>Template or project</Th>
                 <Th>Team</Th>
                 <Th>Status</Th>
                 <Th>Created</Th>
                 <Th>Launched by</Th>
                 <Th>Duration</Th>
                 <Th>Hosts</Th>
+                <Th>Commit</Th>
               </Tr>
             </Thead>
             <Tbody>
               {(jobs.data ?? []).map((j) => (
                 <Tr key={j.id}>
-                  <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link></Td>
+                  <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link>
+                    {j.kind === "project_sync" && <span className="sindri-muted"> (sync)</span>}</Td>
                   <Td dataLabel="Team">{owners.teamLabel(j.team_id)}</Td>
                   <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
                   <Td dataLabel="Created">{formatTime(j.created_at)}</Td>
                   <Td dataLabel="Launched by">{j.launched_by ?? ""}</Td>
                   <Td dataLabel="Duration">{formatDuration(j.started_at, j.finished_at)}</Td>
                   <Td dataLabel="Hosts">{j.scope.length || ""}</Td>
+                  <Td dataLabel="Commit" className="sindri-mono">{shortCommit(j.project_revision)}</Td>
                 </Tr>
               ))}
             </Tbody>

@@ -17,6 +17,8 @@ import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
 import { InventoriesPage, InventoryPage } from "./pages/Inventories";
 import { HostPage } from "./pages/Host";
+import { ProjectPage, ProjectsPage } from "./pages/Projects";
+import { CredentialsPage } from "./pages/Credentials";
 
 function useToken(): string | null {
   const [token, set] = useState(getToken);
@@ -45,6 +47,8 @@ const NAV = [
   { to: "/templates", label: "Templates" },
   { to: "/jobs", label: "Jobs" },
   { to: "/inventories", label: "Inventories" },
+  { to: "/projects", label: "Projects" },
+  { to: "/credentials", label: "Credentials" },
 ];
 
 function UserMenu({ me }: { me: User }) {
@@ -198,6 +202,9 @@ function Shell({ me }: { me: User }) {
         <Route path="/inventories" element={<InventoriesPage />} />
         <Route path="/inventories/:id" element={<InventoryPage />} />
         <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/:id" element={<ProjectPage />} />
+        <Route path="/credentials" element={<CredentialsPage />} />
         <Route path="/organization" element={<OrganizationPage />} />
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}
         <Route path="*" element={<Navigate to="/templates" replace />} />

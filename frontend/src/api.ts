@@ -216,6 +216,11 @@ export interface Named extends Owned {
 
 export interface Job {
   id: string;
+  /** playbook, or project_sync (template_name is then the project's name). */
+  kind: "playbook" | "project_sync";
+  project_id: string | null;
+  /** The commit the job ran, or the one a sync fetched; null for local projects. */
+  project_revision: string | null;
   organization_id: string;
   team_id: string | null;
   template_id: string | null;
@@ -321,3 +326,41 @@ export interface Host {
   credential_id: string | null;
   gateway_id: string | null;
 }
+
+// --- credentials and projects --------------------------------------------------------
+
+/** ssh: machine credentials for hosts and groups; scm: source control, for git projects. */
+export type CredentialKind = "ssh" | "scm";
+export const CREDENTIAL_KINDS: Record<CredentialKind, string> = { ssh: "Machine", scm: "Source control" };
+
+/** Secrets are write-only: the API only says which ones are set. */
+export interface Credential extends Owned {
+  id: string;
+  name: string;
+  kind: CredentialKind;
+  username: string;
+  has_ssh_private_key: boolean;
+  has_password: boolean;
+  has_become_password: boolean;
+  has_ssh_key_passphrase: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Project extends Owned {
+  id: string;
+  name: string;
+  kind: "git" | "local";
+  path: string | null;
+  url: string | null;
+  branch: string | null;
+  credential_id: string | null;
+  /** The last successful sync's commit and the playbooks found in it. */
+  revision: string | null;
+  playbooks: string[];
+  synced_at: string | null;
+  sync_job_id: string | null;
+  sync_status: JobStatus | null;
+}
+
+export const shortCommit = (c: string | null | undefined) => (c ? c.slice(0, 12) : "");

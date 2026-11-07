@@ -2,7 +2,7 @@
 
 The Sindri UI: React, TypeScript and PatternFly 6, built with Vite. In the container, nginx serves it and forwards `/api` to the API.
 
-**Status:** roadmap step 5: items "insights and dashboards" and the users part of "simple permissions" done. Signing in with users, managing users; template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; links to Grafana's dashboards and Grafana panels embedded on host pages. Credentials, projects and editing inventories go through the API for now.
+**Status:** roadmap step 5: items "insights and dashboards" and the users part of "simple permissions" done. Signing in with users, managing users; template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; links to Grafana's dashboards and Grafana panels embedded on host pages. Credentials and git projects with syncs; launching again with a job's own commit or the latest one. Editing inventories goes through the API for now.
 
 ## Development
 
@@ -30,14 +30,16 @@ The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`
 | `/templates` | The teams with their template counts. Templates belong to teams; teams are created through the API for now. |
 | `/templates?team=<id>`, `/templates?folder=<id>` | Teams with their folder trees, the open place's subfolders and templates with their latest job, and actions to create, rename, move and delete folders and templates. Launching opens the job. |
 | `/templates?q=text` | Search across all teams by template name or playbook, with each template's team and folder. Moving goes to any team or folder of the same organization; a template's projects and inventories come from its organization and show their owner. |
-| `/jobs` | Jobs, newest first, with their team and who launched them; refreshes while any is pending or running |
+| `/jobs` | Jobs and project syncs, newest first, with their team, who launched them and their commit; refreshes while any is pending or running. A job of a git project shows its commit; "Launch again" offers the same commit or the latest synced one, with the job's limit and extra variables. |
 | Statistics ↗ | Grafana's overview in a new tab. Job and host pages and the templates' menu link to their own dashboard. |
 | `/jobs/<id>?host=web1&status=failed&task=deploy&tab=hosts` | Job details, a chart of its results, and three tabs. **Output:** live, filtered by host, results (several at once) and task name; filtered output keeps task and play headers and the recap. **Hosts:** results and duration per host, as in the recap. **Tasks:** each task's module, file and line, results, slowest host and total time. Filters and tab are in the URL, so links can open a job filtered; selecting a slice of the chart or "Show output" on a host or task sets them. |
 | `/users` | Users with role, status and last sign-in; creating, editing, setting passwords, disabling and deleting them. Admins can't disable, delete or demote themselves. |
 | `/inventories` | Inventories with their owner (a team, or the organization) |
 | `/organization` | The current organization: teams (organization admins create and delete them, team admins edit theirs), groups and their members (organization admins), and the roles on the whole organization |
-| Access (teams, folders, templates, inventories) | Who has which role, including roles inherited from above with where they come from; admins of the scope add roles for a group or a user, change and remove them. Credentials, projects and gateways have no pages yet. |
+| Access (teams, folders, templates, inventories) | Who has which role, including roles inherited from above with where they come from; admins of the scope add roles for a group or a user, change and remove them. Projects and credentials have it too; gateways have no page yet. |
 | `/inventories/<id>` | Its hosts, searchable |
+| `/projects`, `/projects/<id>` | Projects with their source, last sync and commit; creating and editing git projects (URL, branch, source control credential), syncing (a job, linked from its status), the playbooks of the last sync, Access. Templates of a synced git project choose their playbook from these. |
+| `/credentials` | Machine and source control credentials with their owner and which secrets are stored; secrets are write-only (empty keeps them, "Remove" clears one) |
 | `/inventories/<id>/hosts/<id>` | A host, its variables, two embedded Grafana panels (results over time, duration per run) and every job it took part in with its results there. Each job opens with only this host's output. Jobs appear a few seconds after they finish, once they're summarized. |
 
 The results chart uses PatternFly's charts (Victory 37); it's loaded only on job pages, as a separate chunk. Live output reads the API's server-sent events with `fetch`, because `EventSource` can't send the `Authorization` header (`src/sse.ts`). After a network error it reconnects with `Last-Event-ID`, so no event is lost or repeated.

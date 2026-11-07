@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList, DescriptionListDescription,
-  DescriptionListGroup, DescriptionListTerm, Flex, FlexItem, FormSelect, FormSelectOption, PageSection, SearchInput,
+  DescriptionListGroup, DescriptionListTerm, Dropdown, DropdownItem, DropdownList, Flex, FlexItem, FormSelect,
+  FormSelectOption, MenuToggle, PageSection, SearchInput,
   Switch, Tab, Tabs, TabTitleText, Title, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -11,7 +12,7 @@ import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import {
   can,
   api, FINISHED, filterQuery, getToken, RESULTS, type Job, type JobEvent, type JobHost, type JobTask,
-  type OutputFilter, type ResultStatus, type Template,
+  type OutputFilter, type Project, type ResultStatus, type Template, shortCommit,
 } from "../api";
 import { ResultLabels, RESULT_LOOK, split, sum } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
@@ -206,6 +207,33 @@ function TasksTable({ tasks, onShow }: { tasks: JobTask[]; onShow: (task: string
   );
 }
 
+/** Launch again with the job's own commit, or the project's latest synced commit. */
+function RelaunchMenu({ job, latest, onRelaunch }: {
+  job: Job; latest: string | null | undefined; onRelaunch: (revision: "same" | "latest") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "right" }}
+      toggle={(ref) => (
+        <MenuToggle ref={ref} variant="secondary" icon={<RedoIcon />} isExpanded={open} onClick={() => setOpen((o) => !o)}>
+          Launch again
+        </MenuToggle>
+      )}>
+      <DropdownList>
+        <DropdownItem key="same" onClick={() => onRelaunch("same")}
+          description={`Commit ${shortCommit(job.project_revision)}, as this job`}>
+          Same commit
+        </DropdownItem>
+        <DropdownItem key="latest" onClick={() => onRelaunch("latest")}
+          description={latest ? `Commit ${shortCommit(latest)}${latest === job.project_revision ? ", the same" : ""}`
+            : "The project's last sync"}>
+          Latest synced commit
+        </DropdownItem>
+      </DropdownList>
+    </Dropdown>
+  );
+}
+
 export function JobPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -232,10 +260,20 @@ export function JobPage() {
     return () => clearInterval(t);
   }, [job.data, finished, summarized, refresh]);
 
-  async function relaunch() {
-    if (!job.data?.template_id) return;
-    const next = await api.post<Job>(`/templates/${job.data.template_id}/launch`, {});
-    navigate(`/jobs/${next.id}`);
+  const projectId = job.data?.project_id;
+  const project = useLoad((s) => (projectId ? api.get<Project>(`/projects/${projectId}`, s).catch(() => undefined)
+    : Promise.resolve(undefined)), [projectId]);
+  const [relaunchError, setRelaunchError] = useState<string | null>(null);
+
+  /** Same limit and extra variables; a git job with its own commit (same) or the latest synced one. */
+  async function relaunch(revision: "same" | "latest" = "same") {
+    setRelaunchError(null);
+    try {
+      const next = await api.post<Job>(`/jobs/${id}/relaunch`, { revision });
+      navigate(`/jobs/${next.id}`);
+    } catch (e) {
+      setRelaunchError(e instanceof Error ? e.message : String(e));
+    }
   }
 
   const j = job.data;
@@ -251,14 +289,22 @@ export function JobPage() {
           </Flex>
           <Flex gap={{ default: "gapSm" }}>
             {summarized && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.job, grafanaOrg, { job: id })} />}
-            {j?.template_id && can(template.data, "run") && (
-              <Button variant="secondary" icon={<RedoIcon />} onClick={relaunch}>Launch again</Button>
+            {j?.kind === "project_sync" && can(project.data, "use") && (
+              <Button variant="secondary" icon={<RedoIcon />} onClick={() => void relaunch()}>Sync again</Button>
+            )}
+            {j?.kind !== "project_sync" && j?.template_id && can(template.data, "run") && (
+              j.project_revision ? (
+                <RelaunchMenu job={j} latest={template.data?.project_id === j.project_id ? project.data?.revision : undefined}
+                  onRelaunch={(r) => void relaunch(r)} />
+              ) : (
+                <Button variant="secondary" icon={<RedoIcon />} onClick={() => void relaunch()}>Launch again</Button>
+              )
             )}
           </Flex>
         </Flex>
       </PageSection>
       <PageSection>
-        {job.error && <Alert variant="danger" isInline title={job.error} />}
+        {(job.error || relaunchError) && <Alert variant="danger" isInline title={job.error ?? relaunchError} />}
         {j?.error && (
           <Alert variant="danger" isInline title="The job couldn't run">
             <CodeBlock><CodeBlockCode>{j.error}</CodeBlockCode></CodeBlock>
@@ -282,6 +328,15 @@ export function JobPage() {
                       <DescriptionListTerm>Duration</DescriptionListTerm>
                       <DescriptionListDescription>{formatDuration(j.started_at, j.finished_at, now) || "not started"}</DescriptionListDescription>
                     </DescriptionListGroup>
+                    {j.project_revision && (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>Commit</DescriptionListTerm>
+                        <DescriptionListDescription className="sindri-mono">
+                          <span title={j.project_revision}>{shortCommit(j.project_revision)}</span>
+                          {project.data && <> · <Link to={`/projects/${project.data.id}`}>{project.data.name}</Link></>}
+                        </DescriptionListDescription>
+                      </DescriptionListGroup>
+                    )}
                     <DescriptionListGroup>
                       <DescriptionListTerm>Hosts in scope</DescriptionListTerm>
                       <DescriptionListDescription>{j.scope.length ? j.scope.join(", ") : "–"}</DescriptionListDescription>
@@ -302,6 +357,15 @@ export function JobPage() {
                       <DescriptionListTerm>EE digest</DescriptionListTerm>
                       <DescriptionListDescription className="sindri-mono">{j.ee_digest ?? "–"}</DescriptionListDescription>
                     </DescriptionListGroup>
+                    {j.kind === "project_sync" ? (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>Project</DescriptionListTerm>
+                        <DescriptionListDescription>
+                          {project.data ? <Link to={`/projects/${project.data.id}`}>{project.data.name}</Link>
+                            : j.project_id ? j.template_name : `${j.template_name} (deleted)`}
+                        </DescriptionListDescription>
+                      </DescriptionListGroup>
+                    ) : (
                     <DescriptionListGroup>
                       <DescriptionListTerm>Template</DescriptionListTerm>
                       <DescriptionListDescription>
@@ -312,6 +376,7 @@ export function JobPage() {
                         ) : j.template_id ? j.template_name : `${j.template_name} (deleted)`}
                       </DescriptionListDescription>
                     </DescriptionListGroup>
+                    )}
                   </DescriptionList>
                 </FlexItem>
                 <FlexItem>

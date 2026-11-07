@@ -3,7 +3,7 @@ import {
   Alert, Button, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, Grid, GridItem, HelperText,
   HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader, TextArea, TextInput,
 } from "@patternfly/react-core";
-import { api, can, type Folder, type Named, type Template, type TemplateInput } from "../api";
+import { api, can, type Folder, type Named, type Project, type Template, type TemplateInput } from "../api";
 import { useLoad } from "../components/useLoad";
 import type { Owners } from "../owners";
 import { LocationSelect, type Location } from "./FolderModals";
@@ -23,7 +23,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     template ? { team_id: template.team_id, folder_id: template.folder_id } : location ?? null);
   const organizationId = owners.team(place?.team_id)?.organization_id;
   const projects = useLoad((s) => organizationId
-    ? api.get<Named[]>(`/projects?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
+    ? api.get<Project[]>(`/projects?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const inventories = useLoad((s) => organizationId
     ? api.get<Named[]>(`/inventories?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const [form, setForm] = useState({
@@ -39,6 +39,9 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
+  const project = projects.data?.find((p) => p.id === form.project_id);
+  // A synced git project offers its playbooks; a local one takes a path.
+  const playbooks = project?.kind === "git" && project.revision ? project.playbooks : null;
 
   let extraVars: Record<string, unknown> | null = {};
   try {
@@ -108,9 +111,18 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
             </GridItem>
             <GridItem>
               <FormGroup label="Playbook" isRequired fieldId="t-playbook">
-                <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired
-                  placeholder="site.yml" />
-                <Helper>Path inside the project</Helper>
+                {playbooks ? (
+                  <FormSelect id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired>
+                    <FormSelectOption value="" label="Select a playbook" isPlaceholder />
+                    {[...playbooks, ...(form.playbook && !playbooks.includes(form.playbook) ? [form.playbook] : [])]
+                      .map((pb) => <FormSelectOption key={pb} value={pb} label={pb} />)}
+                  </FormSelect>
+                ) : (
+                  <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired
+                    placeholder="site.yml" />
+                )}
+                <Helper>{project?.kind === "git" && !project.revision ? "Sync the project to choose from its playbooks"
+                  : playbooks ? "From the project's last sync" : "Path inside the project"}</Helper>
               </FormGroup>
             </GridItem>
             <GridItem>

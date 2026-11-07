@@ -1,0 +1,32 @@
+import { FormSelect, FormSelectOption } from "@patternfly/react-core";
+import { can } from "../api";
+import type { Owners } from "../owners";
+
+/** The value of an owner: "team:<id>" or "org:<id>". */
+export type OwnerValue = string;
+
+export const ownerValue = (o: { organization_id: string; team_id: string | null }): OwnerValue =>
+  o.team_id ? `team:${o.team_id}` : `org:${o.organization_id}`;
+
+/** The request fields for an owner value. */
+export function ownerFields(v: OwnerValue): { team_id: string | null; organization_id?: string } {
+  const [kind, id] = v.split(":");
+  return kind === "team" ? { team_id: id } : { team_id: null, organization_id: id };
+}
+
+/** Teams and organizations the user may create in (edit), plus the current owner. */
+export function OwnerSelect({ id, owners, value, onChange }: {
+  id: string; owners: Owners; value: OwnerValue; onChange: (v: OwnerValue) => void;
+}) {
+  const orgs = owners.organizations.filter((o) => can(o, "edit") || `org:${o.id}` === value);
+  const teams = owners.teams.filter((t) => can(t, "edit") || `team:${t.id}` === value);
+  return (
+    <FormSelect id={id} value={value} onChange={(_e, v) => onChange(v)} isRequired>
+      <FormSelectOption value="" label="Select a team" isPlaceholder />
+      {teams.map((t) => <FormSelectOption key={t.id} value={`team:${t.id}`} label={owners.teamLabel(t.id)} />)}
+      {orgs.map((o) => (
+        <FormSelectOption key={o.id} value={`org:${o.id}`} label={`${o.name} (whole organization)`} />
+      ))}
+    </FormSelect>
+  );
+}
