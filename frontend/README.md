@@ -2,7 +2,7 @@
 
 The Sindri UI: React, TypeScript and PatternFly 6, built with Vite. In the container, nginx serves it and forwards `/api` to the API.
 
-**Status:** roadmap step 4. Template folders with search, creating, editing, moving and launching templates, and jobs with live output. Credentials, inventories and projects are managed through the API for now.
+**Status:** roadmap step 5c. Template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history. Credentials, projects and editing inventories go through the API for now.
 
 ## Development
 
@@ -27,9 +27,12 @@ The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`
 | `/templates?folder=<id>` | Folder tree, the open folder's subfolders and templates with their latest job, and actions to create, rename, move and delete folders and templates. Launching opens the job. |
 | `/templates?q=text` | Search across all folders by template name or playbook, with each template's folder |
 | `/jobs` | Jobs, newest first; refreshes while any is pending or running |
-| `/jobs/<id>` | Job details and live output |
+| `/jobs/<id>?host=web1&status=failed&task=deploy&tab=hosts` | Job details, a chart of its results, and three tabs. **Output:** live, filtered by host, results (several at once) and task name; filtered output keeps task and play headers and the recap. **Hosts:** results and duration per host, as in the recap. **Tasks:** each task's module, file and line, results, slowest host and total time. Filters and tab are in the URL, so links can open a job filtered; selecting a slice of the chart or "Show output" on a host or task sets them. |
+| `/inventories` | Inventories |
+| `/inventories/<id>` | Its hosts, searchable |
+| `/inventories/<id>/hosts/<id>` | A host, its variables and every job it took part in with its results there. Each job opens with only this host's output. Jobs appear a few seconds after they finish, once they're summarized. |
 
-Live output reads the API's server-sent events with `fetch`, because `EventSource` can't send the `Authorization` header (`src/sse.ts`). After a network error it reconnects with `Last-Event-ID`, so no event is lost or repeated.
+The results chart uses PatternFly's charts (Victory 37); it's loaded only on job pages, as a separate chunk. Live output reads the API's server-sent events with `fetch`, because `EventSource` can't send the `Authorization` header (`src/sse.ts`). After a network error it reconnects with `Last-Event-ID`, so no event is lost or repeated.
 
 ## Container
 

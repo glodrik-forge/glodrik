@@ -14,3 +14,9 @@
   font-family: var(--pf-t--global--font--family--mono);
   font-size: var(--pf-t--global--font--size--body--sm);
 }
+.sindri-muted {
+  color: var(--pf-t--global--text--color--subtle);
+}
+.sindri-number {
+  font-variant-numeric: tabular-nums;
+}

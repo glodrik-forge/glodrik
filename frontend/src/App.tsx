@@ -9,6 +9,8 @@ import { Login } from "./pages/Login";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
+import { InventoriesPage, InventoryPage } from "./pages/Inventories";
+import { HostPage } from "./pages/Host";
 
 function useToken(): string | null {
   const [token, set] = useState(getToken);
@@ -19,6 +21,7 @@ function useToken(): string | null {
 const NAV = [
   { to: "/templates", label: "Templates" },
   { to: "/jobs", label: "Jobs" },
+  { to: "/inventories", label: "Inventories" },
 ];
 
 export function App() {
@@ -73,6 +76,9 @@ export function App() {
         <Route path="/templates" element={<TemplatesPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:id" element={<JobPage />} />
+        <Route path="/inventories" element={<InventoriesPage />} />
+        <Route path="/inventories/:id" element={<InventoryPage />} />
+        <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
         <Route path="*" element={<Navigate to="/templates" replace />} />
       </Routes>
     </Page>

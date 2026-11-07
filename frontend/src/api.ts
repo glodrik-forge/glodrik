@@ -111,6 +111,7 @@ export interface Job {
   id: string;
   template_id: string | null;
   template_name: string;
+  inventory_id: string | null;
   status: JobStatus;
   limit: string | null;
   extra_vars: Record<string, unknown>;
@@ -124,6 +125,8 @@ export interface Job {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  summarized_at: string | null;
+  output_deleted_at: string | null;
 }
 
 export interface JobEvent {
@@ -132,5 +135,79 @@ export interface JobEvent {
   host: string | null;
   task: string | null;
   stdout: string;
+  status: ResultStatus | null;
   created_at: string;
+}
+
+// --- results and summaries ----------------------------------------------------
+
+/** Task results, as filters and in summaries. */
+export const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
+export type ResultStatus = (typeof RESULTS)[number];
+
+/** As in Ansible's PLAY RECAP: ok includes changed. */
+export interface Counts {
+  ok: number;
+  changed: number;
+  failed: number;
+  ignored: number;
+  unreachable: number;
+  skipped: number;
+}
+
+export interface JobHost extends Counts {
+  host: string;
+  rescued: number;
+  started_at: string | null;
+  finished_at: string | null;
+  duration: number | null;
+}
+
+export interface JobTask extends Counts {
+  play: string | null;
+  task: string | null;
+  task_path: string | null;
+  action: string | null;
+  hosts: number;
+  duration_total: number;
+  duration_max: number;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface HostJob extends JobHost {
+  job: Job;
+}
+
+/** Output filters; the API keeps task headers, play headers and the recap around matches. */
+export interface OutputFilter {
+  host?: string;
+  status?: ResultStatus[];
+  task?: string;
+}
+
+export function filterQuery(f: OutputFilter): string {
+  const q = new URLSearchParams();
+  if (f.host) q.set("host", f.host);
+  for (const s of f.status ?? []) q.append("status", s);
+  if (f.task) q.set("task", f.task);
+  return q.toString();
+}
+
+// --- inventories -------------------------------------------------------------------
+
+export interface Inventory {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface Host {
+  id: string;
+  name: string;
+  address: string;
+  port: number;
+  vars: Record<string, unknown>;
+  credential_id: string | null;
+  gateway_id: string | null;
 }
