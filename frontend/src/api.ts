@@ -1,0 +1,136 @@
+// Client for the Sindri API. Until there are real users, the UI signs in
+// with the admin token; it's kept in sessionStorage, so it's gone when the
+// tab closes.
+
+const TOKEN_KEY = "sindri.token";
+
+export function getToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* private mode: the token lives only as long as the page */
+  }
+  listeners.forEach((l) => l());
+}
+
+const listeners = new Set<() => void>();
+export function onTokenChange(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+// FastAPI answers {"detail": "..."} or, for validation errors, {"detail": [{loc, msg}, ...]}.
+export function errorMessage(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d: { loc?: unknown[]; msg?: string }) => {
+        const field = (d.loc ?? []).filter((p) => p !== "body").join(".");
+        return field ? `${field}: ${d.msg}` : d.msg;
+      })
+      .join("; ");
+  }
+  return `request failed (${status})`;
+}
+
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${getToken() ?? ""}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(`/api${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
+  });
+  if (r.status === 401) setToken(null);
+  if (r.status === 204) return undefined as T;
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new ApiError(r.status, errorMessage(data, r.status));
+  return data as T;
+}
+
+export const api = {
+  get: <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal),
+  post: <T>(path: string, body: unknown) => request<T>("POST", path, body),
+  patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  delete: (path: string) => request<void>("DELETE", path),
+};
+
+// --- resources -----------------------------------------------------------------
+
+export interface Folder {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  path: string[];
+  template_count: number;
+}
+
+export type JobStatus = "pending" | "running" | "successful" | "failed" | "error" | "canceled";
+export const FINISHED: JobStatus[] = ["successful", "failed", "error", "canceled"];
+
+export interface Template {
+  id: string;
+  name: string;
+  folder_id: string | null;
+  folder_path: string[];
+  project_id: string;
+  playbook: string;
+  inventory_id: string;
+  ee_image: string;
+  limit: string | null;
+  delegate_hosts: string[];
+  extra_vars: Record<string, unknown>;
+  last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
+}
+
+export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job">;
+
+export interface Named {
+  id: string;
+  name: string;
+}
+
+export interface Job {
+  id: string;
+  template_id: string | null;
+  template_name: string;
+  status: JobStatus;
+  limit: string | null;
+  extra_vars: Record<string, unknown>;
+  rc: number | null;
+  ee_digest: string | null;
+  scope: string[];
+  error: string | null;
+  worker: string | null;
+  event_count: number | null;
+  certificate_issued_at: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface JobEvent {
+  counter: number;
+  event: string;
+  host: string | null;
+  task: string | null;
+  stdout: string;
+  created_at: string;
+}

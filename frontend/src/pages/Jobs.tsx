@@ -1,0 +1,58 @@
+import { useEffect } from "react";
+import { Link } from "react-router";
+import { Alert, EmptyState, EmptyStateBody, PageSection, Title } from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { api, FINISHED, type Job } from "../api";
+import { StatusLabel } from "../components/StatusLabel";
+import { formatDuration, formatTime } from "../components/format";
+import { useLoad } from "../components/useLoad";
+
+export function JobsPage() {
+  const jobs = useLoad((s) => api.get<Job[]>("/jobs", s), []);
+  const busy = (jobs.data ?? []).some((j) => !FINISHED.includes(j.status));
+  // Refresh while jobs are pending or running.
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(jobs.reload, 3000);
+    return () => clearInterval(t);
+  }, [busy, jobs.reload]);
+
+  return (
+    <>
+      <PageSection>
+        <Title headingLevel="h1">Jobs</Title>
+      </PageSection>
+      <PageSection isFilled>
+        {jobs.error && <Alert variant="danger" isInline title={jobs.error} />}
+        {jobs.data && !jobs.data.length ? (
+          <EmptyState titleText="No jobs yet" headingLevel="h2">
+            <EmptyStateBody>Launch a template to run a job.</EmptyStateBody>
+          </EmptyState>
+        ) : (
+          <Table aria-label="Jobs" variant="compact">
+            <Thead>
+              <Tr>
+                <Th>Template</Th>
+                <Th>Status</Th>
+                <Th>Created</Th>
+                <Th>Duration</Th>
+                <Th>Hosts</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
+              {(jobs.data ?? []).map((j) => (
+                <Tr key={j.id}>
+                  <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link></Td>
+                  <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
+                  <Td dataLabel="Created">{formatTime(j.created_at)}</Td>
+                  <Td dataLabel="Duration">{formatDuration(j.started_at, j.finished_at)}</Td>
+                  <Td dataLabel="Hosts">{j.scope.length || ""}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}
+      </PageSection>
+    </>
+  );
+}

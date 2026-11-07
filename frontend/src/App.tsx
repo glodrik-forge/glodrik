@@ -1,0 +1,80 @@
+import { useEffect, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import {
+  Button, Masthead, MastheadBrand, MastheadContent, MastheadMain, Nav, NavItem, NavList, Page, PageSidebar,
+  PageSidebarBody, Toolbar, ToolbarContent, ToolbarItem,
+} from "@patternfly/react-core";
+import { getToken, onTokenChange, setToken } from "./api";
+import { Login } from "./pages/Login";
+import { TemplatesPage } from "./pages/Templates";
+import { JobsPage } from "./pages/Jobs";
+import { JobPage } from "./pages/Job";
+
+function useToken(): string | null {
+  const [token, set] = useState(getToken);
+  useEffect(() => onTokenChange(() => set(getToken())), []);
+  return token;
+}
+
+const NAV = [
+  { to: "/templates", label: "Templates" },
+  { to: "/jobs", label: "Jobs" },
+];
+
+export function App() {
+  const token = useToken();
+  const location = useLocation();
+  const navigate = useNavigate();
+  if (!token) return <Login />;
+
+  const masthead = (
+    <Masthead>
+      <MastheadMain>
+        <MastheadBrand>
+          <Link to="/" className="sindri-brand">
+            <img src="/sindri.svg" alt="" width={28} height={28} />
+            Sindri
+          </Link>
+        </MastheadBrand>
+      </MastheadMain>
+      <MastheadContent>
+        <Toolbar isFullHeight>
+          <ToolbarContent>
+            <ToolbarItem align={{ default: "alignEnd" }}>
+              <Button variant="plain" onClick={() => setToken(null)}>Sign out</Button>
+            </ToolbarItem>
+          </ToolbarContent>
+        </Toolbar>
+      </MastheadContent>
+    </Masthead>
+  );
+
+  const sidebar = (
+    <PageSidebar>
+      <PageSidebarBody>
+        <Nav aria-label="Main">
+          <NavList>
+            {NAV.map((n) => (
+              <NavItem key={n.to} isActive={location.pathname.startsWith(n.to)}
+                to={n.to} onClick={(e) => { e.preventDefault(); navigate(n.to); }}>
+                {n.label}
+              </NavItem>
+            ))}
+          </NavList>
+        </Nav>
+      </PageSidebarBody>
+    </PageSidebar>
+  );
+
+  return (
+    <Page masthead={masthead} sidebar={sidebar} isManagedSidebar>
+      <Routes>
+        <Route path="/" element={<Navigate to="/templates" replace />} />
+        <Route path="/templates" element={<TemplatesPage />} />
+        <Route path="/jobs" element={<JobsPage />} />
+        <Route path="/jobs/:id" element={<JobPage />} />
+        <Route path="*" element={<Navigate to="/templates" replace />} />
+      </Routes>
+    </Page>
+  );
+}
