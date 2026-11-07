@@ -11,6 +11,7 @@ Needs Node.js 26 (`dnf install nodejs26 nodejs26-npm`) and the API running on th
 ```
 npm install
 npm run dev          # http://127.0.0.1:5173, forwards /api to SINDRI_API_URL (default http://127.0.0.1:8000)
+                     # and /grafana to SINDRI_GRAFANA_URL (default http://127.0.0.1:3000)
 npm test             # unit tests (vitest)
 npm run build        # typecheck and build into dist/
 ```
