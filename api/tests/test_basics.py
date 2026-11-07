@@ -6,7 +6,7 @@ def test_health(client):
 
 def test_me_needs_admin_token(client, admin, worker):
     assert client.get("/api/me").status_code == 401
-    assert client.get("/api/me", headers={"Authorization": "Bearer nope"}).status_code == 403
+    assert client.get("/api/me", headers={"Authorization": "Bearer nope"}).status_code == 401
     assert client.get("/api/me", headers=worker).status_code == 403
     assert client.get("/api/me", headers=admin).json() == {"role": "admin"}
 

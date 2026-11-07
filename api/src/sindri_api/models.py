@@ -4,8 +4,9 @@ The tables mirror what a job spec needs (see sindri-worker's README): an
 inventory's hosts and groups, the credentials and gateways they reference, a
 project and a template that ties them together, and jobs.
 
-Credentials and gateways are global for now. Folders and permissions come
-with step 4. Deleting something still referenced fails (RESTRICT) instead of
+Templates live in a folder tree; a template without a folder is at the top
+level. Credentials and gateways are global for now; permissions on folders
+come later. Deleting something still referenced fails (RESTRICT) instead of
 silently changing what a job would connect with.
 """
 
@@ -140,10 +141,22 @@ class Project(Base):
     created_at: Mapped[datetime] = _created()
 
 
+class Folder(Base):
+    """A folder of templates. Names are unique among siblings, also at the top level."""
+    __tablename__ = "folders"
+    __table_args__ = (UniqueConstraint("parent_id", "name", postgresql_nulls_not_distinct=True),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(127))
+    parent_id: Mapped[uuid.UUID | None] = _fk("folders.id")
+    created_at: Mapped[datetime] = _created()
+
+
 class Template(Base):
     __tablename__ = "templates"
+    __table_args__ = (UniqueConstraint("folder_id", "name", postgresql_nulls_not_distinct=True),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(127), unique=True)
+    name: Mapped[str] = mapped_column(String(127))
+    folder_id: Mapped[uuid.UUID | None] = _fk("folders.id")
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
     project: Mapped[Project] = relationship()
     playbook: Mapped[str] = mapped_column(Text)

@@ -67,6 +67,16 @@ def _vars(v: dict[str, Any]) -> dict[str, Any]:
     return v
 
 
+def _display_name(v: str) -> str:
+    """Folder and template names: free text, but no "/" (paths) and no control characters."""
+    v = v.strip()
+    if not v:
+        raise ValueError("name must not be empty")
+    if "/" in v or any(ord(c) < 32 or ord(c) == 127 for c in v):
+        raise ValueError('name must not contain "/" or control characters')
+    return v
+
+
 def _playbook(v: str) -> str:
     if not v or v.startswith("/") or ".." in v.split("/"):
         raise ValueError("playbook must be a relative path inside the project")
@@ -80,6 +90,7 @@ Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Vars = Annotated[dict[str, Any], AfterValidator(_vars)]
 Playbook = Annotated[str, AfterValidator(_playbook)]
+DisplayName = Annotated[str, Field(min_length=1, max_length=127), AfterValidator(_display_name)]
 Secret = Annotated[str, Field(min_length=1, max_length=65536)]
 
 
@@ -231,7 +242,7 @@ class GroupOut(Out):
     gateway_id: uuid.UUID | None
 
 
-# --- projects and templates ----------------------------------------------------
+# --- projects ----------------------------------------------------
 
 
 class ProjectIn(In):
@@ -252,8 +263,33 @@ class ProjectOut(Out):
     path: str
 
 
+# --- folders -------------------------------------------------------------------
+
+
+class FolderIn(In):
+    name: DisplayName
+    parent_id: uuid.UUID | None = None  # None: top level
+
+
+class FolderPatch(Patch):
+    name: DisplayName | None = None
+    parent_id: uuid.UUID | None = None
+
+
+class FolderOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    parent_id: uuid.UUID | None
+    path: list[str]  # names from the top level down, this folder included
+    template_count: int  # directly in this folder
+
+
+# --- templates -------------------------------------------------------------------
+
+
 class TemplateIn(In):
-    name: str = Field(min_length=1, max_length=127)
+    name: DisplayName
+    folder_id: uuid.UUID | None = None
     project_id: uuid.UUID
     playbook: Playbook
     inventory_id: uuid.UUID
@@ -264,7 +300,8 @@ class TemplateIn(In):
 
 
 class TemplatePatch(Patch):
-    name: str | None = Field(default=None, min_length=1, max_length=127)
+    name: DisplayName | None = None
+    folder_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     playbook: Playbook | None = None
     inventory_id: uuid.UUID | None = None
@@ -274,9 +311,19 @@ class TemplatePatch(Patch):
     extra_vars: Vars | None = None
 
 
+class LastJob(Out):
+    id: uuid.UUID
+    status: str
+    created_at: datetime
+    finished_at: datetime | None
+
+
 class TemplateOut(Out):
     id: uuid.UUID
     name: str
+    folder_id: uuid.UUID | None
+    folder_path: list[str] = []  # names of the folder and its parents, from the top level
+    last_job: LastJob | None = None
     project_id: uuid.UUID
     playbook: str
     inventory_id: uuid.UUID

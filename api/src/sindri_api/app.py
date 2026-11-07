@@ -63,13 +63,24 @@ def _bearer(authorization: str | None) -> str:
     return authorization.removeprefix("Bearer ")
 
 
+def _role(request: Request, authorization: str | None) -> str:
+    """401 for a missing or unknown token; the role of a known one."""
+    token, settings = _bearer(authorization), request.app.state.settings
+    # Compare against both, so timing doesn't tell which one nearly matched.
+    roles = [r for r, t in (("admin", settings.admin_token), ("worker", settings.worker_token))
+             if hmac.compare_digest(token, t)]
+    if not roles:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token", headers={"WWW-Authenticate": "Bearer"})
+    return roles[0]
+
+
 def require_admin(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
-    if not hmac.compare_digest(_bearer(authorization), request.app.state.settings.admin_token):
+    if _role(request, authorization) != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
 
 
 def require_worker(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
-    if not hmac.compare_digest(_bearer(authorization), request.app.state.settings.worker_token):
+    if _role(request, authorization) != "worker":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
 
 

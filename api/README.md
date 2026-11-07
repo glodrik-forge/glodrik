@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 3 done. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
+**Status:** roadmap step 4 done (folders). Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
@@ -39,7 +39,8 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | Gateways | Address and port, optionally reached through another gateway (`via_id`) |
 | Inventories | Hosts (address, port, variables, credential, gateway) and groups (hosts and child groups by name, variables, priority, credential, gateway) |
 | Projects | A local directory for now; git comes later |
-| Templates | Project, playbook, inventory, EE image, limit, `delegate_hosts`, extra variables |
+| Folders | A tree of template folders. Names are free text without `/`, unique among siblings (also at the top level). Only empty folders can be deleted, and a folder can't move into its own subtree. |
+| Templates | Folder (none: top level), project, playbook, inventory, EE image, limit, `delegate_hosts`, extra variables. Names are unique per folder. Responses include `folder_path` and `last_job`. |
 | Jobs | Launched from a template, with optional limit and extra variables. Kept with the template's name if the template is deleted. |
 
 Validation matches the worker's job spec rules: host and group names, addresses, and no connection variables such as `ansible_host` or `ansible_password` in variables. Deleting something still referenced answers 409.
@@ -62,10 +63,14 @@ The worker asks only for its scope, which is a subset.
 
 ## Endpoints
 
+A missing or unknown token answers 401; a known token on the wrong endpoints (the worker token on admin endpoints, or the other way round) answers 403.
+
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `GET /api/health` | none | Database and Valkey reachability |
 | `GET /api/me` | admin | Who the token belongs to |
+| `/api/folders` | admin | List (flat, with `path` and `template_count`; clients build the tree from `parent_id`), create, get, PATCH (rename; `parent_id` moves, `null` to the top level), delete (409 unless empty) |
+| `GET /api/templates?folder=<id>\|top&recursive=true&q=text` | admin | Templates in a folder (and its subfolders), or whose name or playbook contains `q` |
 | `/api/credentials`, `/api/gateways`, `/api/inventories`, `/api/projects`, `/api/templates` | admin | List, create, get, PATCH, delete |
 | `/api/inventories/{id}/hosts`, `/api/inventories/{id}/groups` | admin | Same, within an inventory |
 | `POST /api/templates/{id}/launch` | admin | Create a pending job and put it on the queue |

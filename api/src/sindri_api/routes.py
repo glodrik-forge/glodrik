@@ -11,6 +11,7 @@ from typing import Annotated, TypeVar
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
 from . import certs, crypto, jobspec, queue
@@ -379,10 +380,122 @@ def delete_project(id: uuid.UUID, session: SessionDep):
     return delete(session, get_or_404(session, m.Project, id))
 
 
+# --- folders ---------------------------------------------------------------------
+
+
+def _folders(session) -> dict[uuid.UUID, m.Folder]:
+    # Hundreds of folders at most: loading them all is simpler than recursive queries.
+    return {f.id: f for f in session.scalars(select(m.Folder))}
+
+
+def _path(folders: dict[uuid.UUID, m.Folder], id: uuid.UUID | None) -> list[str]:
+    path = []
+    while id is not None:
+        f = folders[id]
+        path.append(f.name)
+        id = f.parent_id
+    return path[::-1]
+
+
+def _subtree(folders: dict[uuid.UUID, m.Folder], id: uuid.UUID) -> set[uuid.UUID]:
+    children: dict[uuid.UUID | None, list[uuid.UUID]] = {}
+    for f in folders.values():
+        children.setdefault(f.parent_id, []).append(f.id)
+    out, todo = set(), [id]
+    while todo:
+        cur = todo.pop()
+        out.add(cur)
+        todo.extend(children.get(cur, []))
+    return out
+
+
+def _folder_out(session, f: m.Folder) -> s.FolderOut:
+    count = session.scalar(select(func.count()).select_from(m.Template).where(m.Template.folder_id == f.id))
+    return s.FolderOut(id=f.id, name=f.name, parent_id=f.parent_id, path=_path(_folders(session), f.id),
+                       template_count=count)
+
+
+@admin.get("/folders", response_model=list[s.FolderOut])
+def list_folders(session: SessionDep):
+    """All folders, flat, sorted by path; clients build the tree from parent_id."""
+    folders = _folders(session)
+    counts = dict(session.execute(select(m.Template.folder_id, func.count()).group_by(m.Template.folder_id)).all())
+    out = [s.FolderOut(id=f.id, name=f.name, parent_id=f.parent_id, path=_path(folders, f.id),
+                       template_count=counts.get(f.id, 0)) for f in folders.values()]
+    return sorted(out, key=lambda f: [n.casefold() for n in f.path])
+
+
+@admin.post("/folders", response_model=s.FolderOut, status_code=201)
+def create_folder(body: s.FolderIn, session: SessionDep):
+    ref(session, m.Folder, body.parent_id, "parent_id")
+    f = m.Folder(**body.model_dump())
+    session.add(f)
+    commit(session)
+    return _folder_out(session, f)
+
+
+@admin.get("/folders/{id}", response_model=s.FolderOut)
+def get_folder(id: uuid.UUID, session: SessionDep):
+    return _folder_out(session, get_or_404(session, m.Folder, id))
+
+
+@admin.patch("/folders/{id}", response_model=s.FolderOut)
+def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep):
+    """Rename or move a folder. parent_id null moves it to the top level."""
+    f = get_or_404(session, m.Folder, id)
+    if "parent_id" in body.model_fields_set and body.parent_id is not None:
+        ref(session, m.Folder, body.parent_id, "parent_id")
+        if body.parent_id in _subtree(_folders(session), f.id):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                "parent_id: a folder can't move into itself or its subfolders")
+    if "name" in body.model_fields_set and body.name is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "name: can't be empty")
+    apply(f, body)
+    commit(session)
+    return _folder_out(session, f)
+
+
+@admin.delete("/folders/{id}", status_code=204)
+def delete_folder(id: uuid.UUID, session: SessionDep):
+    """Only empty folders can be deleted, so no template disappears by accident."""
+    f = get_or_404(session, m.Folder, id)
+    if session.scalar(select(func.count()).select_from(m.Folder).where(m.Folder.parent_id == id)) or \
+            session.scalar(select(func.count()).select_from(m.Template).where(m.Template.folder_id == id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "folder is not empty")
+    return delete(session, f)
+
+
 # --- templates and jobs ------------------------------------------------------------
 
 
+def _templates_out(session, templates: list[m.Template]) -> list[s.TemplateOut]:
+    """Templates with their folder path and their latest job."""
+    folders = _folders(session)
+    ids = [t.id for t in templates]
+    last = {}
+    if ids:
+        rows = session.scalars(select(m.Job).where(m.Job.template_id.in_(ids))
+                               .order_by(m.Job.template_id, m.Job.created_at.desc())
+                               .ext(distinct_on(m.Job.template_id)))
+        last = {j.template_id: j for j in rows}
+    out = []
+    for t in templates:
+        o = s.TemplateOut.model_validate(t)
+        o.folder_path = _path(folders, t.folder_id)
+        o.last_job = s.LastJob.model_validate(last[t.id]) if t.id in last else None
+        out.append(o)
+    return out
+
+
 def _check_template(session, t: m.Template) -> None:
+    # Without autoflush, a conflicting change reaches the database only in
+    # commit(), which turns it into a 409.
+    with session.no_autoflush:
+        _check_template_refs(session, t)
+
+
+def _check_template_refs(session, t: m.Template) -> None:
+    ref(session, m.Folder, t.folder_id, "folder_id")
     ref(session, m.Project, t.project_id, "project_id")
     ref(session, m.Inventory, t.inventory_id, "inventory_id")
     names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == t.inventory_id)))
@@ -393,8 +506,35 @@ def _check_template(session, t: m.Template) -> None:
 
 
 @admin.get("/templates", response_model=list[s.TemplateOut])
-def list_templates(session: SessionDep):
-    return session.scalars(select(m.Template).order_by(m.Template.name)).all()
+def list_templates(session: SessionDep,
+                   folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
+                   recursive: bool = False,
+                   q: Annotated[str | None, Query(max_length=200)] = None):
+    """Templates, by name. Without filters, all of them.
+
+    folder: only templates in this folder ("top": not in any folder);
+    recursive: also those in its subfolders. q: name or playbook contains q,
+    case-insensitive.
+    """
+    stmt = select(m.Template)
+    if folder is not None:
+        if folder == "top":
+            if not recursive:
+                stmt = stmt.where(m.Template.folder_id.is_(None))
+        else:
+            try:
+                fid = uuid.UUID(folder)
+            except ValueError:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, 'folder: "top" or a folder id') from None
+            get_or_404(session, m.Folder, fid)
+            ids = _subtree(_folders(session), fid) if recursive else {fid}
+            stmt = stmt.where(m.Template.folder_id.in_(ids))
+    if q:
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        stmt = stmt.where(m.Template.name.ilike(like, escape="\\") | m.Template.playbook.ilike(like, escape="\\"))
+    templates = session.scalars(stmt).all()
+    out = _templates_out(session, list(templates))
+    return sorted(out, key=lambda t: ([n.casefold() for n in t.folder_path], t.name.casefold()))
 
 
 @admin.post("/templates", response_model=s.TemplateOut, status_code=201)
@@ -403,21 +543,22 @@ def create_template(body: s.TemplateIn, session: SessionDep):
     _check_template(session, t)
     session.add(t)
     commit(session)
-    return t
+    return _templates_out(session, [t])[0]
 
 
 @admin.get("/templates/{id}", response_model=s.TemplateOut)
 def get_template(id: uuid.UUID, session: SessionDep):
-    return get_or_404(session, m.Template, id)
+    return _templates_out(session, [get_or_404(session, m.Template, id)])[0]
 
 
 @admin.patch("/templates/{id}", response_model=s.TemplateOut)
 def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep):
+    """folder_id null moves the template to the top level."""
     t = get_or_404(session, m.Template, id)
     apply(t, body)
     _check_template(session, t)
     commit(session)
-    return t
+    return _templates_out(session, [t])[0]
 
 
 @admin.delete("/templates/{id}", status_code=204)
