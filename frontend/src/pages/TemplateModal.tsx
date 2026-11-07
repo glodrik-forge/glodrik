@@ -5,7 +5,8 @@ import {
 } from "@patternfly/react-core";
 import { api, type Folder, type Named, type Template, type TemplateInput } from "../api";
 import { useLoad } from "../components/useLoad";
-import { FolderSelect } from "./FolderModals";
+import type { Owners } from "../owners";
+import { LocationSelect, type Location } from "./FolderModals";
 
 const DEFAULT_EE = "quay.io/ansible/awx-ee:latest";
 
@@ -13,15 +14,20 @@ function Helper({ children }: { children: React.ReactNode }) {
   return <FormHelperText><HelperText><HelperTextItem>{children}</HelperTextItem></HelperText></FormHelperText>;
 }
 
-/** Create a template (in folderId) or edit one. */
-export function TemplateModal({ template, folderId, folders, onClose, onDone }: {
-  template?: Template; folderId?: string | null; folders: Folder[]; onClose: () => void; onDone: () => void;
+/** Create a template (at location) or edit one. Projects and inventories come from the team's organization. */
+export function TemplateModal({ template, location, folders, owners, onClose, onDone }: {
+  template?: Template; location?: Location | null; folders: Folder[]; owners: Owners; onClose: () => void;
+  onDone: () => void;
 }) {
-  const projects = useLoad((s) => api.get<Named[]>("/projects", s), []);
-  const inventories = useLoad((s) => api.get<Named[]>("/inventories", s), []);
+  const [place, setPlace] = useState<Location | null>(
+    template ? { team_id: template.team_id, folder_id: template.folder_id } : location ?? null);
+  const organizationId = owners.team(place?.team_id)?.organization_id;
+  const projects = useLoad((s) => organizationId
+    ? api.get<Named[]>(`/projects?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
+  const inventories = useLoad((s) => organizationId
+    ? api.get<Named[]>(`/inventories?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const [form, setForm] = useState({
     name: template?.name ?? "",
-    folder_id: template ? template.folder_id : folderId ?? null,
     project_id: template?.project_id ?? "",
     playbook: template?.playbook ?? "",
     inventory_id: template?.inventory_id ?? "",
@@ -41,14 +47,14 @@ export function TemplateModal({ template, folderId, folders, onClose, onDone }: 
   } catch {
     extraVars = null;
   }
-  const valid = form.name.trim() && form.project_id && form.inventory_id && form.playbook.trim()
+  const valid = place && form.name.trim() && form.project_id && form.inventory_id && form.playbook.trim()
     && form.ee_image.trim() && extraVars !== null;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
     const body: TemplateInput = {
-      name: form.name.trim(), folder_id: form.folder_id, project_id: form.project_id, playbook: form.playbook.trim(),
+      name: form.name.trim(), team_id: place!.team_id, folder_id: place!.folder_id, project_id: form.project_id, playbook: form.playbook.trim(),
       inventory_id: form.inventory_id, ee_image: form.ee_image.trim(), limit: form.limit.trim() || null,
       delegate_hosts: form.delegate_hosts.split(/[\s,]+/).filter(Boolean), extra_vars: extraVars!,
     };
@@ -80,16 +86,23 @@ export function TemplateModal({ template, folderId, folders, onClose, onDone }: 
               </FormGroup>
             </GridItem>
             <GridItem>
-              <FormGroup label="Folder" fieldId="t-folder">
-                <FolderSelect id="t-folder" folders={folders} value={form.folder_id}
-                  onChange={(v) => setForm((f) => ({ ...f, folder_id: v }))} />
+              <FormGroup label="Team and folder" isRequired fieldId="t-folder">
+                <LocationSelect id="t-folder" folders={folders} owners={owners} value={place}
+                  organizationId={template ? owners.team(template.team_id)?.organization_id : undefined}
+                  onChange={(v) => {
+                    // Another organization has other projects and inventories.
+                    if (owners.team(v.team_id)?.organization_id !== organizationId) {
+                      setForm((f) => ({ ...f, project_id: "", inventory_id: "" }));
+                    }
+                    setPlace(v);
+                  }} />
               </FormGroup>
             </GridItem>
             <GridItem>
               <FormGroup label="Project" isRequired fieldId="t-project">
                 <FormSelect id="t-project" value={form.project_id} onChange={set("project_id")} isRequired>
                   <FormSelectOption value="" label="Select a project" isPlaceholder />
-                  {(projects.data ?? []).map((p) => <FormSelectOption key={p.id} value={p.id} label={p.name} />)}
+                  {(projects.data ?? []).map((p) => <FormSelectOption key={p.id} value={p.id} label={`${p.name} (${owners.ownerLabel(p)})`} />)}
                 </FormSelect>
               </FormGroup>
             </GridItem>
@@ -104,7 +117,7 @@ export function TemplateModal({ template, folderId, folders, onClose, onDone }: 
               <FormGroup label="Inventory" isRequired fieldId="t-inventory">
                 <FormSelect id="t-inventory" value={form.inventory_id} onChange={set("inventory_id")} isRequired>
                   <FormSelectOption value="" label="Select an inventory" isPlaceholder />
-                  {(inventories.data ?? []).map((i) => <FormSelectOption key={i.id} value={i.id} label={i.name} />)}
+                  {(inventories.data ?? []).map((i) => <FormSelectOption key={i.id} value={i.id} label={`${i.name} (${owners.ownerLabel(i)})`} />)}
                 </FormSelect>
               </FormGroup>
             </GridItem>

@@ -44,3 +44,6 @@ export function subtreeIds(folders: Folder[], id: string): Set<string> {
 }
 
 export const pathLabel = (path: string[]) => (path.length ? path.join(" / ") : "Top level");
+
+/** A team and a folder path in it: "Linux", "Linux / Patching / Monthly". */
+export const locationLabel = (team: string, path: string[]) => [team, ...path].filter(Boolean).join(" / ");

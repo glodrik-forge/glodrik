@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Folder } from "./api";
-import { buildTree, pathLabel, subtreeIds } from "./tree";
+import { buildTree, locationLabel, pathLabel, subtreeIds } from "./tree";
 
 const f = (id: string, name: string, parent: string | null, count = 0): Folder => ({
-  id, name, parent_id: parent, path: [], template_count: count,
+  id, team_id: "t", name, parent_id: parent, path: [], template_count: count,
 });
 
 const folders = [f("b", "beta", null, 1), f("a", "Alpha", null), f("a2", "item 10", "a", 2), f("a1", "item 9", "a", 3),
@@ -31,4 +31,9 @@ it("subtreeIds", () => {
 it("pathLabel", () => {
   expect(pathLabel([])).toBe("Top level");
   expect(pathLabel(["Linux", "Patching"])).toBe("Linux / Patching");
+});
+
+it("locationLabel", () => {
+  expect(locationLabel("Linux", [])).toBe("Linux");
+  expect(locationLabel("Linux", ["Patching", "Monthly"])).toBe("Linux / Patching / Monthly");
 });

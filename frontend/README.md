@@ -26,13 +26,14 @@ The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`
 
 | Path | Page |
 |---|---|
-| `/templates?folder=<id>` | Folder tree, the open folder's subfolders and templates with their latest job, and actions to create, rename, move and delete folders and templates. Launching opens the job. |
-| `/templates?q=text` | Search across all folders by template name or playbook, with each template's folder |
-| `/jobs` | Jobs, newest first, with who launched them; refreshes while any is pending or running |
+| `/templates` | The teams with their template counts. Templates belong to teams; teams are created through the API for now. |
+| `/templates?team=<id>`, `/templates?folder=<id>` | Teams with their folder trees, the open place's subfolders and templates with their latest job, and actions to create, rename, move and delete folders and templates. Launching opens the job. |
+| `/templates?q=text` | Search across all teams by template name or playbook, with each template's team and folder. Moving goes to any team or folder of the same organization; a template's projects and inventories come from its organization and show their owner. |
+| `/jobs` | Jobs, newest first, with their team and who launched them; refreshes while any is pending or running |
 | Statistics ↗ | Grafana's overview in a new tab. Job and host pages and the templates' menu link to their own dashboard. |
 | `/jobs/<id>?host=web1&status=failed&task=deploy&tab=hosts` | Job details, a chart of its results, and three tabs. **Output:** live, filtered by host, results (several at once) and task name; filtered output keeps task and play headers and the recap. **Hosts:** results and duration per host, as in the recap. **Tasks:** each task's module, file and line, results, slowest host and total time. Filters and tab are in the URL, so links can open a job filtered; selecting a slice of the chart or "Show output" on a host or task sets them. |
 | `/users` | Users with role, status and last sign-in; creating, editing, setting passwords, disabling and deleting them. Admins can't disable, delete or demote themselves. |
-| `/inventories` | Inventories |
+| `/inventories` | Inventories with their owner (a team, or the organization) |
 | `/inventories/<id>` | Its hosts, searchable |
 | `/inventories/<id>/hosts/<id>` | A host, its variables, two embedded Grafana panels (results over time, duration per run) and every job it took part in with its results there. Each job opens with only this host's output. Jobs appear a few seconds after they finish, once they're summarized. |
 

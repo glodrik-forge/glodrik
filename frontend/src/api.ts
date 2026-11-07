@@ -117,8 +117,28 @@ export const api = {
 
 // --- resources -----------------------------------------------------------------
 
+export interface Organization {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface Team {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+}
+
+/** Credentials, gateways, inventories and projects: a team's, or the organization's if team_id is null. */
+export interface Owned {
+  organization_id: string;
+  team_id: string | null;
+}
+
 export interface Folder {
   id: string;
+  team_id: string;
   name: string;
   parent_id: string | null;
   path: string[];
@@ -130,6 +150,7 @@ export const FINISHED: JobStatus[] = ["successful", "failed", "error", "canceled
 
 export interface Template {
   id: string;
+  team_id: string;
   name: string;
   folder_id: string | null;
   folder_path: string[];
@@ -145,13 +166,15 @@ export interface Template {
 
 export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job">;
 
-export interface Named {
+export interface Named extends Owned {
   id: string;
   name: string;
 }
 
 export interface Job {
   id: string;
+  organization_id: string;
+  team_id: string | null;
   template_id: string | null;
   template_name: string;
   inventory_id: string | null;
@@ -240,7 +263,7 @@ export function filterQuery(f: OutputFilter): string {
 
 // --- inventories -------------------------------------------------------------------
 
-export interface Inventory {
+export interface Inventory extends Owned {
   id: string;
   name: string;
   description: string;

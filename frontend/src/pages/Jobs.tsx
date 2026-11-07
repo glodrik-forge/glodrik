@@ -6,9 +6,11 @@ import { api, FINISHED, type Job } from "../api";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
+import { useOwners } from "../owners";
 
 export function JobsPage() {
   const jobs = useLoad((s) => api.get<Job[]>("/jobs", s), []);
+  const owners = useOwners();
   const busy = (jobs.data ?? []).some((j) => !FINISHED.includes(j.status));
   // Refresh while jobs are pending or running.
   useEffect(() => {
@@ -33,6 +35,7 @@ export function JobsPage() {
             <Thead>
               <Tr>
                 <Th>Template</Th>
+                <Th>Team</Th>
                 <Th>Status</Th>
                 <Th>Created</Th>
                 <Th>Launched by</Th>
@@ -44,6 +47,7 @@ export function JobsPage() {
               {(jobs.data ?? []).map((j) => (
                 <Tr key={j.id}>
                   <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link></Td>
+                  <Td dataLabel="Team">{owners.teamLabel(j.team_id)}</Td>
                   <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
                   <Td dataLabel="Created">{formatTime(j.created_at)}</Td>
                   <Td dataLabel="Launched by">{j.launched_by ?? ""}</Td>

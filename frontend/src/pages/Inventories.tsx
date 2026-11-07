@@ -7,9 +7,11 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, type Host, type Inventory } from "../api";
 import { useLoad } from "../components/useLoad";
+import { useOwners } from "../owners";
 
 export function InventoriesPage() {
   const inventories = useLoad((s) => api.get<Inventory[]>("/inventories", s), []);
+  const owners = useOwners();
   return (
     <>
       <PageSection>
@@ -23,11 +25,12 @@ export function InventoriesPage() {
           </EmptyState>
         ) : (
           <Table aria-label="Inventories" variant="compact">
-            <Thead><Tr><Th>Name</Th><Th>Description</Th></Tr></Thead>
+            <Thead><Tr><Th>Name</Th><Th>Owner</Th><Th>Description</Th></Tr></Thead>
             <Tbody>
               {(inventories.data ?? []).map((i) => (
                 <Tr key={i.id}>
                   <Td dataLabel="Name"><Link to={`/inventories/${i.id}`}>{i.name}</Link></Td>
+                  <Td dataLabel="Owner">{owners.ownerLabel(i)}</Td>
                   <Td dataLabel="Description">{i.description}</Td>
                 </Tr>
               ))}
