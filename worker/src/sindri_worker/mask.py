@@ -30,7 +30,7 @@ import re
 from collections.abc import Iterable
 from urllib.parse import quote, quote_plus
 
-MASK = "********"
+MASK = "$masked$"  # unambiguous: Ansible prints rows of asterisks in its banners
 MIN_LINE = 16  # lines of a multi-line secret shorter than this aren't masked on their own
 MASKED_EVENT_FIELDS = ("stdout", "event_data")
 
