@@ -28,6 +28,19 @@ export function onTokenChange(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+/**
+ * Sets the session cookie that lets Grafana, behind Sindri's nginx, recognise
+ * the user. Called after signing in and when the app starts with a token.
+ */
+export async function startSession(token: string): Promise<void> {
+  await fetch("/api/session", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+}
+
+export async function signOut(): Promise<void> {
+  await fetch("/api/session", { method: "DELETE" }).catch(() => undefined);
+  setToken(null);
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);

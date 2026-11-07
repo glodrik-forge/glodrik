@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActionGroup, Alert, Button, Form, FormGroup, LoginPage, TextInput } from "@patternfly/react-core";
-import { setToken } from "../api";
+import { setToken, startSession } from "../api";
 
 /** Until Sindri has users, sign in with the admin token (SINDRI_ADMIN_TOKEN). */
 export function Login() {
@@ -14,7 +14,10 @@ export function Login() {
     setError(null);
     try {
       const r = await fetch("/api/me", { headers: { Authorization: `Bearer ${value.trim()}` } });
-      if (r.ok) setToken(value.trim());
+      if (r.ok) {
+        await startSession(value.trim());
+        setToken(value.trim());
+      }
       else if (r.status === 401) setError("This token isn't valid.");
       else if (r.status === 403) setError("This isn't the admin token.");
       else setError(`The API answered ${r.status}.`);

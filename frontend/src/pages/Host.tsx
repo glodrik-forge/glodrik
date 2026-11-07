@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router";
 import {
-  Alert, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
+  Alert, Flex, Grid, GridItem, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
   DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, EmptyState, EmptyStateBody, PageSection,
   Title,
 } from "@patternfly/react-core";
@@ -10,6 +10,9 @@ import { ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
+import { GrafanaPanel } from "../components/GrafanaPanel";
+import { StatsLink } from "../components/StatsLink";
+import { DASHBOARDS, dashboardUrl, PANELS } from "../grafana";
 
 /** A host and every job it took part in. Each job opens with only this host's output. */
 export function HostPage() {
@@ -29,7 +32,10 @@ export function HostPage() {
           <BreadcrumbItem><Link to={`/inventories/${inv}`}>{inventory.data?.name ?? "…"}</Link></BreadcrumbItem>
           <BreadcrumbItem isActive>{h?.name ?? "…"}</BreadcrumbItem>
         </Breadcrumb>
-        <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
+          <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
+          {h && <StatsLink href={dashboardUrl(DASHBOARDS.hosts, { inventory: inv, host: h.name })} />}
+        </Flex>
       </PageSection>
       <PageSection>
         {error && <Alert variant="danger" isInline title={error} />}
@@ -60,6 +66,14 @@ export function HostPage() {
           </Card>
         )}
       </PageSection>
+      {h && rows.length > 0 && (
+        <PageSection>
+          <Grid hasGutter md={6}>
+            <GridItem><GrafanaPanel panel={PANELS.hostResults} vars={{ inventory: inv, host: h.name }} /></GridItem>
+            <GridItem><GrafanaPanel panel={PANELS.hostDuration} vars={{ inventory: inv, host: h.name }} /></GridItem>
+          </Grid>
+        </PageSection>
+      )}
       <PageSection isFilled>
         <Title headingLevel="h2" size="lg">Jobs</Title>
         {jobs.data && !rows.length ? (

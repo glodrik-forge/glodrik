@@ -18,6 +18,8 @@ import { formatDuration, formatSeconds, formatTime } from "../components/format"
 import { useLoad } from "../components/useLoad";
 import { streamEvents } from "../sse";
 import { pathLabel } from "../tree";
+import { DASHBOARDS, dashboardUrl } from "../grafana";
+import { StatsLink } from "../components/StatsLink";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -244,9 +246,12 @@ export function JobPage() {
             <Title headingLevel="h1">{j ? j.template_name : "Job"}</Title>
             {j && <StatusLabel status={j.status} />}
           </Flex>
-          {j?.template_id && (
-            <Button variant="secondary" icon={<RedoIcon />} onClick={relaunch}>Launch again</Button>
-          )}
+          <Flex gap={{ default: "gapSm" }}>
+            {summarized && <StatsLink href={dashboardUrl(DASHBOARDS.job, { job: id })} />}
+            {j?.template_id && (
+              <Button variant="secondary" icon={<RedoIcon />} onClick={relaunch}>Launch again</Button>
+            )}
+          </Flex>
         </Flex>
       </PageSection>
       <PageSection>

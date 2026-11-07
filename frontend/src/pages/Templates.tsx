@@ -15,6 +15,7 @@ import { useLoad } from "../components/useLoad";
 import { buildTree, pathLabel, type FolderNode } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 import { TemplateModal } from "./TemplateModal";
+import { DASHBOARDS, dashboardUrl } from "../grafana";
 
 const TOP = "top";
 
@@ -118,6 +119,7 @@ export function TemplatesPage() {
   const templateActions = (t: Template) => [
     { title: "Edit", onClick: () => setDialog({ kind: "editTemplate", template: t }) },
     { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
+    { title: "Statistics ↗", onClick: () => window.open(dashboardUrl(DASHBOARDS.templates, { template: t.id }), "_blank", "noopener") },
     { isSeparator: true },
     { title: "Delete", onClick: () => setDialog({ kind: "deleteTemplate", template: t }) },
   ];

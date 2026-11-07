@@ -4,7 +4,8 @@ import {
   Button, Masthead, MastheadBrand, MastheadContent, MastheadMain, Nav, NavItem, NavList, Page, PageSidebar,
   PageSidebarBody, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
-import { getToken, onTokenChange, setToken } from "./api";
+import { getToken, onTokenChange, signOut, startSession } from "./api";
+import { DASHBOARDS, dashboardUrl } from "./grafana";
 import { Login } from "./pages/Login";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
@@ -15,6 +16,8 @@ import { HostPage } from "./pages/Host";
 function useToken(): string | null {
   const [token, set] = useState(getToken);
   useEffect(() => onTokenChange(() => set(getToken())), []);
+  // Renew the session cookie on load; it expires after a while, the token doesn't.
+  useEffect(() => { if (token) void startSession(token); }, [token]);
   return token;
 }
 
@@ -44,7 +47,7 @@ export function App() {
         <Toolbar isFullHeight>
           <ToolbarContent>
             <ToolbarItem align={{ default: "alignEnd" }}>
-              <Button variant="plain" onClick={() => setToken(null)}>Sign out</Button>
+              <Button variant="plain" onClick={() => void signOut()}>Sign out</Button>
             </ToolbarItem>
           </ToolbarContent>
         </Toolbar>
@@ -63,6 +66,7 @@ export function App() {
                 {n.label}
               </NavItem>
             ))}
+            <NavItem to={dashboardUrl(DASHBOARDS.overview)} target="_blank" rel="noopener">Statistics ↗</NavItem>
           </NavList>
         </Nav>
       </PageSidebarBody>
