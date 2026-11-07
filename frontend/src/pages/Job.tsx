@@ -20,6 +20,7 @@ import { useLoad } from "../components/useLoad";
 import { streamEvents } from "../sse";
 import { pathLabel } from "../tree";
 import { DASHBOARDS, dashboardUrl } from "../grafana";
+import { useGrafanaOrg } from "../org";
 import { StatsLink } from "../components/StatsLink";
 
 // The chart library is large; only this page needs it, so it loads separately.
@@ -218,6 +219,7 @@ export function JobPage() {
   const [now, setNow] = useState(Date.now());
   const finished = job.data ? FINISHED.includes(job.data.status) : false;
   const summarized = Boolean(job.data?.summarized_at);
+  const grafanaOrg = useGrafanaOrg(job.data?.organization_id ?? null);
 
   // While the job runs, and until it's summarized: status, duration, host and task results.
   const { reload: reloadJob } = job;
@@ -248,7 +250,7 @@ export function JobPage() {
             {j && <StatusLabel status={j.status} />}
           </Flex>
           <Flex gap={{ default: "gapSm" }}>
-            {summarized && <StatsLink href={dashboardUrl(DASHBOARDS.job, { job: id })} />}
+            {summarized && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.job, grafanaOrg, { job: id })} />}
             {j?.template_id && can(template.data, "run") && (
               <Button variant="secondary" icon={<RedoIcon />} onClick={relaunch}>Launch again</Button>
             )}

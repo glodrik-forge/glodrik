@@ -1,11 +1,9 @@
-import { useContext } from "react";
 import { Button } from "@patternfly/react-core";
 import ChartLineIcon from "@patternfly/react-icons/dist/esm/icons/chart-line-icon";
-import { MeContext } from "../me";
 
-/** Opens a Grafana dashboard in a new tab. Only for system admins until Grafana is per organization. */
-export function StatsLink({ href, children = "Statistics" }: { href: string; children?: React.ReactNode }) {
-  if (!useContext(MeContext)?.is_admin) return null;
+/** Opens a Grafana dashboard in a new tab; nothing while there's no href (organization not synced). */
+export function StatsLink({ href, children = "Statistics" }: { href: string | null; children?: React.ReactNode }) {
+  if (!href) return null;
   return (
     <Button component="a" href={href} target="_blank" rel="noopener" variant="secondary" icon={<ChartLineIcon />}>
       {children}

@@ -1,6 +1,8 @@
 // Links to Sindri's Grafana dashboards and panels (sindri-grafana), served
 // under /grafana/ by the same origin: nginx in the container, Vite in development.
-// Grafana logs admins in through Sindri's session cookie, which the API sets when signing in (see api.ts).
+// Grafana logs users in through Sindri's session cookie, which the API sets when signing in (see api.ts).
+// Each Sindri organization has its own Grafana organization (orgId; the API's grafana.py), whose
+// data source only sees that organization.
 
 export const GRAFANA = "/grafana";
 
@@ -29,14 +31,13 @@ function query(vars: Vars, extra: Record<string, string> = {}): string {
   return q.toString();
 }
 
-/** A whole dashboard, for opening in a new tab. */
-export function dashboardUrl(uid: string, vars: Vars = {}): string {
-  const q = query(vars);
-  return `${GRAFANA}/d/${uid}/${uid}${q ? `?${q}` : ""}`;
+/** A whole dashboard in a Grafana organization, for opening in a new tab. */
+export function dashboardUrl(uid: string, orgId: number, vars: Vars = {}): string {
+  return `${GRAFANA}/d/${uid}/${uid}?${query(vars, { orgId: String(orgId) })}`;
 }
 
 /** One panel without Grafana's chrome or branding, for an iframe. */
-export function panelUrl(panel: { dashboard: string; id: number }, vars: Vars, from = "now-90d"): string {
-  const q = query(vars, { orgId: "1", panelId: String(panel.id), theme: "light", from, to: "now" });
+export function panelUrl(panel: { dashboard: string; id: number }, orgId: number, vars: Vars, from = "now-90d"): string {
+  const q = query(vars, { orgId: String(orgId), panelId: String(panel.id), theme: "light", from, to: "now" });
   return `${GRAFANA}/d-solo/${panel.dashboard}/${panel.dashboard}?${q}&hideLogo`;
 }

@@ -126,6 +126,8 @@ export interface Organization {
   name: string;
   description: string;
   access: Capability[];
+  /** Its Grafana organization, once the API has synced it; statistics need it. */
+  grafana_org_id: number | null;
 }
 
 export interface Team {

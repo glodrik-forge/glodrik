@@ -171,15 +171,16 @@ function Shell({ me }: { me: User }) {
               </NavItem>
             )}
             {me.is_admin && (
-              // System admins only: users are global, and Grafana shows every organization until step 4
-              // of permissions gives each organization its own statistics.
-              <>
-                <NavItem key="/users" isActive={location.pathname.startsWith("/users")}
-                  to="/users" onClick={(e) => { e.preventDefault(); navigate("/users"); }}>
-                  Users
-                </NavItem>
-                <NavItem to={dashboardUrl(DASHBOARDS.overview)} target="_blank" rel="noopener">Statistics ↗</NavItem>
-              </>
+              // Users are global: system admins manage them.
+              <NavItem key="/users" isActive={location.pathname.startsWith("/users")}
+                to="/users" onClick={(e) => { e.preventDefault(); navigate("/users"); }}>
+                Users
+              </NavItem>
+            )}
+            {current?.grafana_org_id && (
+              <NavItem to={dashboardUrl(DASHBOARDS.overview, current.grafana_org_id)} target="_blank" rel="noopener">
+                Statistics ↗
+              </NavItem>
             )}
           </NavList>
         </Nav>

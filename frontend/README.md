@@ -11,14 +11,15 @@ Needs Node.js 26 (`dnf install nodejs26 nodejs26-npm`) and the API running on th
 ```
 npm install
 npm run dev          # http://127.0.0.1:5173, forwards /api to SINDRI_API_URL (default http://127.0.0.1:8000)
-                     # and /grafana to SINDRI_GRAFANA_URL (default http://127.0.0.1:3000)
+                     # and /grafana to SINDRI_GRAFANA_URL's origin (default http://127.0.0.1:3000),
+                     # with the session check nginx does (vite.config.ts)
 npm test             # unit tests (vitest)
 npm run build        # typecheck and build into dist/
 ```
 
 The sign-in page is split: a dark panel with the logo and an illustration (inline SVG in `src/components/Logo.tsx` and `ForgeArt.tsx`, styles in `src/pages/login.css`), and the form; on narrow screens only the form. Sign in with a username and password (in development `admin` and `SINDRI_ADMIN_PASSWORD` from the env file). The session token is kept in the tab's sessionStorage, so it's gone when the tab closes; a 401 from the API (an expired or ended session) signs out. The API also sets the token as an HttpOnly cookie, which only opens Grafana. Signing out ends the session for both. The account menu in the masthead changes your password and signs out.
 
-What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users and Grafana (statistics links and embedded panels) are for system admins until Grafana is per organization. The organization switcher in the masthead picks the organization the pages show (remembered in the browser); system admins create organizations there.
+What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users are managed by system admins. Statistics (the Statistics link, dashboard links and embedded panels) open the Grafana organization of the object's Sindri organization (`orgId`), which only has that organization's data; they show once the API has synced it. The organization switcher in the masthead picks the organization the pages show (remembered in the browser); system admins create organizations there.
 
 The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`. They run this repo's container image against a test API.
 

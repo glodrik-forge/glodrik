@@ -24,6 +24,13 @@ export function useOrg(): OrgState {
   return useContext(OrgContext);
 }
 
+/** The Grafana organization of a Sindri organization (default: the current one), or null if not synced. */
+export function useGrafanaOrg(organizationId?: string | null): number | null {
+  const { orgs, current } = useOrg();
+  const org = organizationId ? orgs.find((o) => o.id === organizationId) : current;
+  return org?.grafana_org_id ?? null;
+}
+
 export function OrgProvider({ children }: { children: React.ReactNode }) {
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [loaded, setLoaded] = useState(false);

@@ -13,6 +13,7 @@ import { useLoad } from "../components/useLoad";
 import { GrafanaPanel } from "../components/GrafanaPanel";
 import { StatsLink } from "../components/StatsLink";
 import { DASHBOARDS, dashboardUrl, PANELS } from "../grafana";
+import { useGrafanaOrg } from "../org";
 
 /** A host and every job it took part in. Each job opens with only this host's output. */
 export function HostPage() {
@@ -21,6 +22,7 @@ export function HostPage() {
   const host = useLoad((s) => api.get<Host>(`/inventories/${inv}/hosts/${id}`, s), [inv, id]);
   const jobs = useLoad((s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs`, s), [inv, id]);
   const h = host.data;
+  const grafanaOrg = useGrafanaOrg(inventory.data?.organization_id ?? null);
   const rows = jobs.data ?? [];
   const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
   const error = inventory.error ?? host.error ?? jobs.error;
@@ -34,7 +36,7 @@ export function HostPage() {
         </Breadcrumb>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
           <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
-          {h && <StatsLink href={dashboardUrl(DASHBOARDS.hosts, { inventory: inv, host: h.name })} />}
+          {h && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.hosts, grafanaOrg, { inventory: inv, host: h.name })} />}
         </Flex>
       </PageSection>
       <PageSection>
@@ -69,8 +71,8 @@ export function HostPage() {
       {h && rows.length > 0 && (
         <PageSection>
           <Grid hasGutter md={6}>
-            <GridItem><GrafanaPanel panel={PANELS.hostResults} vars={{ inventory: inv, host: h.name }} /></GridItem>
-            <GridItem><GrafanaPanel panel={PANELS.hostDuration} vars={{ inventory: inv, host: h.name }} /></GridItem>
+            <GridItem><GrafanaPanel panel={PANELS.hostResults} orgId={grafanaOrg} vars={{ inventory: inv, host: h.name }} /></GridItem>
+            <GridItem><GrafanaPanel panel={PANELS.hostDuration} orgId={grafanaOrg} vars={{ inventory: inv, host: h.name }} /></GridItem>
           </Grid>
         </PageSection>
       )}

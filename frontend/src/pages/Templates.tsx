@@ -165,8 +165,8 @@ export function TemplatesPage() {
       { title: "Edit", onClick: () => setDialog({ kind: "editTemplate", template: t }) },
       { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
     ] : []),
-    ...(me?.is_admin ? [  // Grafana: system admins until it's per organization
-      { title: "Statistics ↗", onClick: () => window.open(dashboardUrl(DASHBOARDS.templates, { template: t.id }), "_blank", "noopener") },
+    ...(org?.grafana_org_id ? [
+      { title: "Statistics ↗", onClick: () => window.open(dashboardUrl(DASHBOARDS.templates, org.grafana_org_id!, { template: t.id }), "_blank", "noopener") },
     ] : []),
     ...(can(t, "edit") ? [
       { isSeparator: true },
