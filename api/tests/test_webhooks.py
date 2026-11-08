@@ -32,14 +32,23 @@ def send(client, project_id, secret, payload, provider="github", event=None, sig
     return client.post(f"/api/webhooks/projects/{project_id}", content=body, headers=headers)
 
 
+def make_secret(api, project_id, name="github") -> str:
+    made = api.post(f"/projects/{project_id}/webhook-secrets", {"name": name}, expect=201)
+    assert made["name"] == name and len(made["secret"]) >= 40 and made["created_by"]
+    return made["secret"]
+
+
 @pytest.fixture
 def hooked(api, git):
     p = git["project"]
-    hook = api.post(f"/projects/{p['id']}/webhook", {}, expect=200)
-    assert hook["path"] == f"/api/webhooks/projects/{p['id']}" and len(hook["secret"]) >= 40
-    assert api.get(f"/projects/{p['id']}")["webhook_enabled"] is True
-    assert "secret" not in json.dumps(api.get(f"/projects/{p['id']}"))  # never again
-    return {"project": p, "secret": hook["secret"]}
+    api.patch(f"/projects/{p['id']}", {"sync_on_push": True})
+    secret = make_secret(api, p["id"])
+    got = api.get(f"/projects/{p['id']}")
+    assert (got["sync_on_push"], got["webhook_secret_count"]) == (True, 1)
+    hooks = api.get(f"/projects/{p['id']}/webhook-secrets")
+    assert hooks["path"] == f"/api/webhooks/projects/{p['id']}" and hooks["secrets"][0]["last_used_at"] is None
+    assert "secret" not in json.dumps(hooks["secrets"]) and secret not in json.dumps(got)  # never again
+    return {"project": p, "secret": secret}
 
 
 @pytest.mark.parametrize("provider", ["github", "gitlab", "gitea", "forgejo"])
@@ -68,21 +77,31 @@ def test_refused_and_ignored(client, api, hooked):
     deleted = send(client, p["id"], secret, push(after="0" * 40))
     assert "ignored" in deleted.json()["result"]
     assert api.get(f"/projects/{p['id']}")["sync_status"] is None  # nothing started
-    # Turned off, or a new secret: the old one stops working.
-    rotated = api.post(f"/projects/{p['id']}/webhook", {}, expect=200)["secret"]
-    assert send(client, p["id"], secret, push()).status_code == 403
-    api.delete(f"/projects/{p['id']}/webhook")
-    assert send(client, p["id"], rotated, push()).status_code == 404
-    assert api.get(f"/projects/{p['id']}")["webhook_enabled"] is False
+    # A second secret: both work (rotation, mirrors); the one used is marked.
+    second = make_secret(api, p["id"], "gitea-mirror")
+    api.post(f"/projects/{p['id']}/webhook-secrets", {"name": "gitea-mirror"}, expect=409)  # names are unique
+    assert send(client, p["id"], second, {}, "gitea", event="ping").json() == {"result": "pong"}
+    used = {w["name"]: w["last_used_at"] for w in api.get(f"/projects/{p['id']}/webhook-secrets")["secrets"]}
+    assert used["github"] and used["gitea-mirror"]
+    # Removed: it stops working, the other one doesn't.
+    first = next(w for w in api.get(f"/projects/{p['id']}/webhook-secrets")["secrets"] if w["name"] == "github")
+    api.delete(f"/projects/{p['id']}/webhook-secrets/{first['id']}")
+    assert send(client, p["id"], secret, {}, event="ping").status_code == 403
+    assert send(client, p["id"], second, {}, event="ping").status_code == 202
+    # Turned off: refused, the secrets kept.
+    api.patch(f"/projects/{p['id']}", {"sync_on_push": False})
+    assert send(client, p["id"], second, push()).status_code == 404
+    assert api.get(f"/projects/{p['id']}")["webhook_secret_count"] == 1
 
 
 def test_default_branch_and_tags(client, api, git):
-    p = api.post("/projects", {"name": f"g-{uid()}", "url": "https://git.example.com/x.git"})
-    secret = api.post(f"/projects/{p['id']}/webhook", {}, expect=200)["secret"]
+    p = api.post("/projects", {"name": f"g-{uid()}", "url": "https://git.example.com/x.git", "sync_on_push": True})
+    secret = make_secret(api, p["id"])
     assert "ignored" in send(client, p["id"], secret, push(ref="refs/heads/dev", default="trunk")).json()["result"]
     assert send(client, p["id"], secret, push(ref="refs/heads/trunk", default="trunk")).json()["result"] == "sync started"
-    tagged = api.post("/projects", {"name": f"t-{uid()}", "url": "https://git.example.com/x.git", "branch": "v1.0"})
-    secret = api.post(f"/projects/{tagged['id']}/webhook", {}, expect=200)["secret"]
+    tagged = api.post("/projects", {"name": f"t-{uid()}", "url": "https://git.example.com/x.git", "branch": "v1.0",
+                                    "sync_on_push": True})
+    secret = make_secret(api, tagged["id"])
     assert send(client, tagged["id"], secret, push(ref="refs/tags/v1.0")).json()["result"] == "sync started"
 
 
@@ -102,12 +121,24 @@ def test_push_during_a_sync_syncs_again(client, api, worker, hooked):
     assert api.get(f"/projects/{p['id']}")["sync_status"] == "successful"  # and no third one
 
 
-def test_webhook_needs_edit(client, api, git):
+def test_secrets_need_admin(client, api, git):
+    """Making and removing secrets needs admin (a secret lets a git server start syncs, as a role would);
+    turning sync on push on needs edit, as other settings."""
     import uuid as _uuid
     from conftest import sign_in
+    p = git["project"]
     n = _uuid.uuid4().hex[:6]
-    api.post("/users", {"username": f"u-{n}", "password": "correct horse battery"})
+    user = api.post("/users", {"username": f"u-{n}", "password": "correct horse battery"})
     other = sign_in(client, f"u-{n}", "correct horse battery")
-    assert client.post(f"/api/projects/{git['project']['id']}/webhook", headers=other).status_code in (403, 404)
+    url = f"/api/projects/{p['id']}/webhook-secrets"
+    assert client.post(url, json={"name": "x"}, headers=other).status_code in (403, 404)
+    api.post("/grants", {"user_id": user["id"], "role": "editor", "scope_type": "project", "scope_id": p["id"]})
+    assert client.post(url, json={"name": "x"}, headers=other).status_code == 403
+    assert client.get(url, headers=other).status_code == 200  # names and dates, no secrets
+    assert client.patch(f"/api/projects/{p['id']}", json={"sync_on_push": True}, headers=other).status_code == 200
     local = api.post("/projects", {"name": f"l-{uid()}", "path": "/tmp"})
-    api.post(f"/projects/{local['id']}/webhook", {}, expect=409)
+    api.post(f"/projects/{local['id']}/webhook-secrets", {"name": "x"}, expect=409)
+    api.post("/projects", {"name": f"l2-{uid()}", "path": "/tmp", "sync_on_push": True}, expect=422)
+    for i in range(10):
+        api.post(f"/projects/{p['id']}/webhook-secrets", {"name": f"s{i}"}, expect=201)
+    api.post(f"/projects/{p['id']}/webhook-secrets", {"name": "s10"}, expect=409)  # at most 10

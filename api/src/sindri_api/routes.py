@@ -1147,9 +1147,9 @@ def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
         if p.url is not None or p.branch is not None or p.credential_id is not None:
             refuse("url, branch and credential_id: only for git projects")
         if (p.update_on_launch or p.allow_branch_override or p.track_submodules or p.lfs
-                or p.proxy_credential_id or p.ca_credential_id):
-            refuse("update_on_launch, allow_branch_override, track_submodules, lfs, proxy_credential_id "
-                   "and ca_credential_id: only for git projects")
+                or p.proxy_credential_id or p.ca_credential_id or p.sync_on_push):
+            refuse("update_on_launch, allow_branch_override, track_submodules, lfs, proxy_credential_id, "
+                   "ca_credential_id and sync_on_push: only for git projects")
 
 
 MAX_CA_CERTIFICATES = 64
@@ -1212,6 +1212,8 @@ def update_project(id: uuid.UUID, body: s.ProjectPatch, session: SessionDep, acc
     _move_owner(session, acc, project, body)
     apply(project, body, skip=("team_id",))
     _check_project(session, acc, project, old)
+    if not project.sync_on_push:
+        project.webhook_pending = False
     commit(session)
     return _done(acc, "project", project)
 
@@ -1251,22 +1253,50 @@ def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: 
                         roles=c.get("roles", []), collections=c.get("collections", []))
 
 
-@admin.post("/projects/{id}/webhook", response_model=s.WebhookOut)
-def enable_webhook(id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep):
-    """Sync on push: a new secret (a previous one stops working). The secret is in this answer only."""
-    project = _owned(session, acc, "project", id, EDIT)
+MAX_WEBHOOK_SECRETS = 10
+
+
+def _webhooks_out(project: m.Project) -> s.WebhooksOut:
+    return s.WebhooksOut(path=f"/api/webhooks/projects/{project.id}", sync_on_push=project.sync_on_push,
+                         secrets=project.webhook_secrets)
+
+
+@admin.get("/projects/{id}/webhook-secrets", response_model=s.WebhooksOut)
+def list_webhook_secrets(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Sync on push: the URL and the secrets' names, who made them, when, and when they were last used."""
+    return _webhooks_out(_owned(session, acc, "project", id, VIEW))
+
+
+@admin.post("/projects/{id}/webhook-secrets", response_model=s.WebhookSecretMade, status_code=201)
+def create_webhook_secret(id: uuid.UUID, body: s.WebhookSecretIn, session: SessionDep, request: Request,
+                          found: CurrentSession, acc: AccessDep):
+    """A new secret for sync on push, in this answer only. Needs admin: a secret lets a git server start
+    syncs, as a role would."""
+    project = _owned(session, acc, "project", id, ADMIN)
     if project.kind != "git":
         raise HTTPException(status.HTTP_409_CONFLICT, "only git projects are synced")
+    session.refresh(project, with_for_update=True)
+    if any(w.name == body.name for w in project.webhook_secrets):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"a webhook secret named {body.name} exists")
+    if len(project.webhook_secrets) >= MAX_WEBHOOK_SECRETS:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"at most {MAX_WEBHOOK_SECRETS} webhook secrets per project")
     secret = webhooks.new_secret()
-    project.webhook_secret = webhooks.encrypt(request.app.state.settings.secret_key, project.id, secret)
+    made = m.WebhookSecret(id=uuid.uuid4(), project_id=project.id, name=body.name, created_by=found.user.username,
+                           secret=webhooks.encrypt(request.app.state.settings.secret_key, project.id, secret))
+    session.add(made)
     commit(session)
-    return s.WebhookOut(path=f"/api/webhooks/projects/{project.id}", secret=secret)
+    session.refresh(made)
+    return s.WebhookSecretMade(id=made.id, name=made.name, created_by=made.created_by, created_at=made.created_at,
+                               last_used_at=None, secret=secret)
 
 
-@admin.delete("/projects/{id}/webhook", status_code=204)
-def disable_webhook(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    project = _owned(session, acc, "project", id, EDIT)
-    project.webhook_secret, project.webhook_pending = None, False
+@admin.delete("/projects/{id}/webhook-secrets/{secret_id}", status_code=204)
+def delete_webhook_secret(id: uuid.UUID, secret_id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    project = _owned(session, acc, "project", id, ADMIN)
+    made = session.get(m.WebhookSecret, secret_id)
+    if made is None or made.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "webhook secret not found")
+    session.delete(made)
     commit(session)
     return Response(status_code=204)
 
@@ -1287,13 +1317,16 @@ async def project_webhook(id: uuid.UUID, request: Request) -> dict:
 
 def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
     with request.app.state.sessions() as session:
-        # Nothing about the request is looked at for projects without a webhook: 404 either way.
+        # Nothing about the request is looked at for projects without sync on push: 404 either way.
         project = session.get(m.Project, id, with_for_update=True)
-        if project is None or project.webhook_secret is None:
-            raise webhooks.WebhookError(404, "no webhook for this project")
+        if project is None or not project.sync_on_push or not project.webhook_secrets:
+            raise webhooks.WebhookError(404, "no sync on push for this project")
         name = webhooks.provider(request.headers)
-        secret = webhooks.decrypt(request.app.state.settings.secret_key, project.id, project.webhook_secret)
-        webhooks.verify(name, request.headers, body, secret)
+        key = request.app.state.settings.secret_key
+        used = project.webhook_secrets[webhooks.verify(
+            name, request.headers, body, [webhooks.decrypt(key, project.id, w.secret) for w in project.webhook_secrets])]
+        used.last_used_at = datetime.now(UTC)
+        session.commit()
         event = webhooks.parse(name, request.headers, body)
         if event.kind == "ping":
             return {"result": "pong"}

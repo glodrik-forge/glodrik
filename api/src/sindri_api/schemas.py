@@ -502,6 +502,7 @@ class ProjectIn(OwnerIn, In):
     update_on_launch: bool = False
     update_cache_seconds: CacheSeconds = 0
     allow_branch_override: bool = False
+    sync_on_push: bool = False
     track_submodules: bool = False
     lfs: bool = False
     sync_timeout_seconds: SyncTimeout = 300
@@ -520,6 +521,7 @@ class ProjectPatch(OwnerPatch, Patch):
     update_on_launch: bool | None = None
     update_cache_seconds: CacheSeconds | None = None
     allow_branch_override: bool | None = None
+    sync_on_push: bool | None = None
     track_submodules: bool | None = None
     lfs: bool | None = None
     sync_timeout_seconds: SyncTimeout | None = None
@@ -564,7 +566,8 @@ class ProjectOut(OwnerOut):
     sync_error: str | None
     synced_branch: str | None  # the branch of the last successful sync: without a branch set, the default
     sync_step: SyncStep | None = None  # only in lists and a project's own view, while its sync runs
-    webhook_enabled: bool
+    sync_on_push: bool
+    webhook_secret_count: int
 
 
 # --- folders -------------------------------------------------------------------
@@ -801,10 +804,28 @@ class CopyTarget(Out):
     source: str
 
 
-class WebhookOut(Out):
-    """Shown once: the URL to call (path; the host is Sindri's) and the secret to enter there."""
+class WebhookSecretIn(In):
+    name: Name
+
+
+class WebhookSecretOut(Out):
+    """A webhook secret without the secret: that's only in WebhookSecretMade."""
+    id: uuid.UUID
+    name: str
+    created_by: str | None
+    created_at: datetime
+    last_used_at: datetime | None
+
+
+class WebhookSecretMade(WebhookSecretOut):
+    secret: str  # shown once
+
+
+class WebhooksOut(Out):
+    """Sync on push of a project: the URL git servers call (path; the host is Sindri's) and its secrets."""
     path: str
-    secret: str
+    sync_on_push: bool
+    secrets: list[WebhookSecretOut]
 
 
 CatalogText = Annotated[str, Field(max_length=300)]

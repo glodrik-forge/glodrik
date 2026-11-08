@@ -3,8 +3,9 @@ POST /api/webhooks/projects/<id> on a push; a push to the project's own branch s
 
 The request is checked before anything in it is used: GitHub signs the body with HMAC-SHA256
 (X-Hub-Signature-256: sha256=<hex>), Gitea and Forgejo too (X-Gitea-Signature, X-Forgejo-Signature: <hex>),
-GitLab sends the secret itself (X-Gitlab-Token). The secret is Sindri's, generated per project and stored
-encrypted; the API shows it once, when it's made.
+GitLab sends the secret itself (X-Gitlab-Token). Secrets are Sindri's, several per project (made on its
+Permissions tab), stored encrypted; the API shows each once, when it's made. A push is accepted when sync on
+push is on and it carries one of them.
 """
 
 from __future__ import annotations
@@ -66,20 +67,29 @@ def provider(headers) -> str:
     raise WebhookError(400, "not a webhook of GitHub, GitLab, Gitea or Forgejo")
 
 
-def verify(name: str, headers, body: bytes, secret: str) -> None:
-    """Raises WebhookError(403) unless the request carries the project's secret or its signature."""
+def _carries(name: str, headers, body: bytes, secret: str) -> bool:
+    """Whether the request carries the secret (GitLab) or its signature, compared in constant time."""
     if name == "gitlab":
-        ok = hmac.compare_digest(headers.get("x-gitlab-token", "").encode(), secret.encode())
+        return hmac.compare_digest(headers.get("x-gitlab-token", "").encode(), secret.encode())
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    if name == "github":
+        sent = headers.get("x-hub-signature-256", "").removeprefix("sha256=")
     else:
-        expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-        if name == "github":
-            sent = headers.get("x-hub-signature-256", "").removeprefix("sha256=")
-        else:
-            sent = headers.get(f"x-{name}-signature") or headers.get("x-gitea-signature") or \
-                headers.get("x-hub-signature-256", "").removeprefix("sha256=")
-        ok = hmac.compare_digest(sent.encode(), expected.encode())
-    if not ok:
-        raise WebhookError(403, "signature or token doesn't match the project's webhook secret")
+        sent = headers.get(f"x-{name}-signature") or headers.get("x-gitea-signature") or \
+            headers.get("x-hub-signature-256", "").removeprefix("sha256=")
+    return hmac.compare_digest(sent.encode(), expected.encode())
+
+
+def verify(name: str, headers, body: bytes, secrets_: list[str]) -> int:
+    """The index of the secret the request carries; WebhookError(403) if none. Every secret is checked, so
+    the time taken doesn't tell which one matched."""
+    found = -1
+    for i, secret in enumerate(secrets_):
+        if _carries(name, headers, body, secret) and found < 0:
+            found = i
+    if found < 0:
+        raise WebhookError(403, "signature or token doesn't match any of the project's webhook secrets")
+    return found
 
 
 def parse(name: str, headers, body: bytes) -> Event:

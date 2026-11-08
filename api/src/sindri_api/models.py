@@ -331,15 +331,33 @@ class Project(Owned, Base):
     catalog: Mapped[dict | None] = mapped_column(Json)
     # Why the last sync failed, in short (from the worker); None after a successful one.
     sync_error: Mapped[str | None] = mapped_column(Text)
-    # Sync on push (webhooks.py): the secret, encrypted; None: off. webhook_pending: a push came while a
-    # sync ran, so another sync follows it.
-    webhook_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # Sync on push (webhooks.py): on, with webhook secrets to check pushes against (made on the Permissions
+    # tab); off refuses pushes but keeps the secrets. webhook_pending: a push came while a sync ran, so
+    # another sync follows it.
+    sync_on_push: Mapped[bool] = mapped_column(default=False)
     webhook_pending: Mapped[bool] = mapped_column(default=False)
+    webhook_secrets: Mapped[list[WebhookSecret]] = relationship(
+        order_by="WebhookSecret.created_at", lazy="selectin", passive_deletes=True)
 
     @property
-    def webhook_enabled(self) -> bool:
-        return self.webhook_secret is not None
+    def webhook_secret_count(self) -> int:
+        return len(self.webhook_secrets)
     created_at: Mapped[datetime] = _created()
+
+
+class WebhookSecret(Base):
+    """A secret a git server signs its push webhooks with (or sends, GitLab), for a project's sync on push.
+    Several per project: to rotate without a gap, and for mirrors. Encrypted (webhooks.encrypt); the API
+    shows it once, when it's made."""
+    __tablename__ = "project_webhook_secrets"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False, ondelete="CASCADE")
+    name: Mapped[str] = mapped_column(String(63))
+    secret: Mapped[bytes] = mapped_column(LargeBinary)
+    created_by: Mapped[str | None] = mapped_column(String(255))  # the username as it was
+    created_at: Mapped[datetime] = _created()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Folder(Base):
