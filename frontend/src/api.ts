@@ -487,3 +487,35 @@ export interface SyncStep {
 }
 
 export const shortCommit = (c: string | null | undefined) => (c ? c.slice(0, 12) : "");
+
+/** The project statistics tab's own figures (GET /projects/{id}/stats); the charts are Grafana's. */
+export interface Compared {
+  current: number | null;
+  previous: number | null;
+}
+
+export interface ProjectStats {
+  start: string;
+  end: string;
+  runs: Compared;
+  successful_percent: Compared;
+  median_duration: Compared;
+  hosts: Compared;
+  days: { day: string; runs: number; median_duration: number | null }[];
+  /** Job starts per weekday (Monday first) and hour, in the time zone asked for. */
+  heatmap: number[][];
+  syncs: {
+    count: number;
+    successful_percent: number | null;
+    median_duration: number | null;
+    recent: { id: string; status: JobStatus; created_at: string }[];
+    last_failure: string | null;
+    last_failure_job_id: string | null;
+  };
+  filters: {
+    templates: { id: string; name: string }[];
+    inventories: { id: string; name: string }[];
+    branches: (string | null)[];
+    ee_images: string[];
+  };
+}

@@ -21,6 +21,7 @@ import {
   type Webhooks,
 } from "../api";
 import { PermissionsView } from "../components/Permissions";
+import { ProjectStatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatAgo, formatDuration, formatTime } from "../components/format";
@@ -30,7 +31,7 @@ import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../project
 import { ProjectModal, useSync } from "./Projects";
 import "./project-detail.css";
 
-type TabKey = "details" | "permissions" | "jobs";
+type TabKey = "details" | "permissions" | "jobs" | "stats";
 const REFRESH_MS = 2000;
 
 /** Copies text, and says so for a moment. */
@@ -501,7 +502,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
 }
 
 /** The project's syncs and the jobs that ran it. */
-function JobRuns({ p }: { p: Project }) {
+function JobRuns({ p, failedOnly = false, onShowAll }: { p: Project; failedOnly?: boolean; onShowAll?: () => void }) {
   const jobs = useLoad((s) => api.get<Job[]>(`/jobs?project=${p.id}`, s), [p.id, p.sync_job_id, p.sync_status]);
   const busy = (jobs.data ?? []).some((j) => !FINISHED.includes(j.status));
   useEffect(() => {
@@ -511,12 +512,18 @@ function JobRuns({ p }: { p: Project }) {
   }, [busy, jobs.reload]);
   if (jobs.error) return <Alert variant="danger" isInline title={jobs.error} />;
   if (jobs.data && !jobs.data.length) return <p className="sindri-muted">No syncs or jobs yet.</p>;
+  const rows = (jobs.data ?? []).filter((j) => !failedOnly || j.status === "failed" || j.status === "error");
   return (
+    <>
+    {failedOnly && (
+      <Alert variant="info" isInline isPlain className="pf-v6-u-mb-sm" title="Showing failed syncs and jobs only."
+        actionLinks={<Button variant="link" isInline onClick={onShowAll}>Show all</Button>} />
+    )}
     <div className="sindri-panel">
       <Table aria-label="Job runs" variant="compact">
         <Thead><Tr><Th>Job</Th><Th>Status</Th><Th>Branch</Th><Th>Commit</Th><Th>Launched by</Th><Th>Created</Th><Th>Duration</Th></Tr></Thead>
         <Tbody>
-          {(jobs.data ?? []).map((j) => (
+          {rows.map((j) => (
             <Tr key={j.id}>
               <Td dataLabel="Job">
                 <Link to={`/jobs/${j.id}`}>{j.kind === "project_sync" ? "Sync" : j.template_name}</Link>
@@ -536,6 +543,7 @@ function JobRuns({ p }: { p: Project }) {
         </Tbody>
       </Table>
     </div>
+    </>
   );
 }
 
@@ -544,7 +552,7 @@ export function ProjectPage() {
   const navigate = useNavigate();
   const owners = useOwners();
   const [params, setParams] = useSearchParams();
-  const tab = (["details", "permissions", "jobs"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
+  const tab = (["details", "permissions", "jobs", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
   const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -631,6 +639,7 @@ export function ProjectPage() {
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
+            <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
       </PageSection>
@@ -652,7 +661,9 @@ export function ProjectPage() {
               {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
             </PermissionsView>
           )}
-          {tab === "jobs" && <JobRuns p={p} />}
+          {tab === "jobs" && <JobRuns p={p} failedOnly={params.get("status") === "failed"}
+            onShowAll={() => setParams({ tab: "jobs" }, { replace: true })} />}
+          {tab === "stats" && <ProjectStatsTab p={p} />}
         </PageSection>
       )}
       {editing && p && (

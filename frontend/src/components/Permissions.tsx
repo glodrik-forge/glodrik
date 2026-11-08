@@ -58,7 +58,7 @@ function Principal({ g }: { g: Grant }) {
 }
 
 /** A single choice filter in the toolbar: "Type: All". */
-function ChoiceFilter({ label, value, options, onChange }: {
+export function ChoiceFilter({ label, value, options, onChange }: {
   label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
