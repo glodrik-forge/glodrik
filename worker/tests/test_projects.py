@@ -192,3 +192,50 @@ def test_fill_lfs(tmp_path):
     (dest / "files" / "app.bin").write_text(pointer(oid, len(content)))
     (objects / oid[:2] / oid[2:4] / oid).write_bytes(b"x" * len(content))
     assert projects.fill_lfs(dest, objects) == 3 and (dest / "files" / "app.bin").read_text().startswith("version")
+
+
+def test_rsync_command(monkeypatch, tmp_path):
+    monkeypatch.setenv("SINDRI_PROJECT_SSH_KEY", "/keys/id")
+    dest = tmp_path / PID
+    cmd = projects.rsync_command(PID, "ssh://sindri@infra01:2222/", dest)
+    assert cmd[:4] == ["rsync", "-a", "--delete", "--timeout=60"]
+    assert cmd[-2:] == [f"sindri@infra01:/{PID}/", f"{dest}/"]
+    assert "-p 2222" in cmd[5] and "-i /keys/id" in cmd[5] and "StrictHostKeyChecking=no" in cmd[5]
+    assert projects.rsync_command(PID, "ssh://infra01/srv/projects", dest)[-2] == f"infra01:/srv/projects/{PID}/"
+    assert projects.rsync_command(PID, "/srv/projects/", dest)[-2:] == [f"/srv/projects/{PID}/", f"{dest}/"]
+    with pytest.raises(projects.ProjectError):
+        projects.rsync_command("../x", "/srv", dest)
+
+
+def test_pull_copies_and_mirrors(monkeypatch, tmp_path):
+    source, cache = tmp_path / "source", tmp_path / "cache"
+    (source / PID / "repo" / ".git").mkdir(parents=True)
+    (source / PID / "repo" / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(cache))
+    (cache / PID / "repo").mkdir(parents=True)
+    (cache / PID / "repo" / "stale").write_text("x")
+    projects.pull(PID, str(source))
+    assert (cache / PID / "repo" / ".git" / "HEAD").read_text() == "ref: refs/heads/main\n"
+    assert not (cache / PID / "repo" / "stale").exists()  # a mirror of the sync worker's clone
+    with pytest.raises(projects.ProjectError, match="couldn't copy"):
+        projects.pull(PID, str(tmp_path / "nowhere"), attempts=1)
+
+
+def test_timeout_and_source_specs():
+    data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
+            "project_revision": "a" * 40, "timeout": 36000, "project_source": "ssh://sindri@infra01:2222/"}
+    spec = parse_any(data)
+    assert spec.timeout == 36000 and spec.project_source == "ssh://sindri@infra01:2222/"
+    assert parse_any(sync(credential=None) | {"timeout": 300}).timeout == 300
+    for bad in ({"timeout": -1}, {"timeout": "5"}, {"timeout": True}, {"project_source": "rsync://x/y"},
+                {"project_source": "relative"}, {"project_source": "/srv/../etc"}, {"project_source": "ssh://h/a b"}):
+        with pytest.raises(SpecError):
+            parse_any({**data, **bad})
+
+
+def test_worker_roles():
+    from sindri_worker.serve import Worker
+    queues = {r: Worker(None, None, "p", "w", r).queues for r in ("all", "syncs", "playbooks")}
+    assert queues == {"all": ["p:jobs", "p:syncs"], "syncs": ["p:syncs"], "playbooks": ["p:jobs"]}
+    with pytest.raises(ValueError):
+        Worker(None, None, "p", "w", "everything")

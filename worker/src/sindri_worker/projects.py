@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import tarfile
 import threading
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from importlib import resources
@@ -41,7 +42,7 @@ from urllib.parse import quote
 import yaml
 
 from .mask import Masker
-from .spec import SpecError, Submodule, SyncSpec, submodule_path
+from .spec import UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
 
 REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 CACHE_MOUNT = "/cache"  # playbooks/sync.yml uses it as is
@@ -60,6 +61,10 @@ PLAY_KEYS = {"hosts", "import_playbook", "ansible.builtin.import_playbook"}
 
 class ProjectError(RuntimeError):
     pass
+
+
+class MissingCommit(ProjectError):
+    """This worker's clone lacks the commit (or there's no clone): copy it from the sync worker."""
 
 
 def podman() -> str:
@@ -176,6 +181,7 @@ class SyncResult:
     playbooks: list[str]
     ee_digest: str | None
     submodules: list[Submodule] = field(default_factory=list)
+    error: str | None = None  # e.g. the timeout
 
 
 def run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
@@ -203,9 +209,13 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     if stream is not None:
         copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
         copier.start()
+    started, timed_out = time.monotonic(), False
     try:
         while proc.poll() is None:
             follower.poll()
+            if spec.timeout and time.monotonic() - started > spec.timeout and not timed_out:
+                timed_out = True
+                subprocess.run([podman(), "stop", "-t", "5", f"sindri-job-{spec.job_id}-sync"], capture_output=True)
             proc_wait(proc)
     finally:
         if proc.poll() is None:
@@ -227,13 +237,16 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
                 revision = value
             submodules = parse_submodule_report(stats.get("sindri_submodules"))
     playbooks: list[str] = []
-    if status == "successful":
+    if timed_out:
+        status, rc = "failed", rc or 1
+    elif status == "successful":
         if revision is None or submodules is None:
             status, rc = "failed", rc or 1
         else:
             playbooks = find_playbooks(cache / "repo")
-    return SyncResult(rc=rc, status=status, events=follower.events, revision=revision,
-                      playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [])
+    return SyncResult(rc=rc, status=status, events=follower.events,
+                      revision=revision if status == "successful" else None, playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
+                      error=f"timed out after {spec.timeout} s" if timed_out else None)
 
 
 def parse_submodule_report(lines) -> list[Submodule] | None:
@@ -299,7 +312,7 @@ def extract(project_id: str, revision: str, dest: Path, ee_uid: int,
             raise ProjectError(f"invalid commit {revision!r}")
         cache = cache_root() / project_id
         if not (cache / "repo").is_dir():
-            raise ProjectError("this worker has no copy of the project: sync the project")
+            raise MissingCommit("this worker has no copy of the project: sync the project")
         dest.mkdir(mode=0o700)
         try:
             _archive(cache, "", revision, dest, ee_uid, "the project")
@@ -343,8 +356,8 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
         err = proc.stderr.read().decode(errors="replace")
         if ("not a valid" in err or "Not a valid" in err or "unknown revision" in err
                 or "not a git repository" in err):
-            raise ProjectError(f"{what}: commit {commit[:12]} is not in this worker's copy of the project: "
-                               "sync the project") from None
+            raise MissingCommit(f"{what}: commit {commit[:12]} is not in this worker's copy of the project: "
+                                "sync the project") from None
         raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:] or e}") from None
     err = proc.stderr.read().decode(errors="replace")
     if proc.wait() != 0:
@@ -389,3 +402,61 @@ def fill_lfs(dest: Path, objects: Path) -> int:
             tmp.chmod(f.stat().st_mode & 0o777)
             tmp.replace(f)
     return missing
+
+
+# --- copying clones between workers (docs: design/projects.md, "Several workers") ----------------
+
+PULL_ATTEMPTS = 3
+
+
+def pull_timeout() -> int:
+    return int(os.environ.get("SINDRI_PROJECT_PULL_TIMEOUT", "600"))
+
+
+def own_source() -> str | None:
+    """Where other workers copy this worker's clones from (SINDRI_PROJECT_SOURCE), if it syncs."""
+    return os.environ.get("SINDRI_PROJECT_SOURCE") or None
+
+
+def rsync_command(project_id: str, source: str, dest: Path) -> list[str]:
+    """rsync of a project's directory from source (a path, or ssh://[user@]host[:port][/path]; with rrsync
+    on the other end, "/" is its directory) into dest, deleting what the source doesn't have."""
+    if not UUID_RE.match(project_id):
+        raise ProjectError(f"invalid project id {project_id!r}")
+    cmd = ["rsync", "-a", "--delete", "--timeout=60"]
+    if source.startswith("ssh://"):
+        rest = source.removeprefix("ssh://")
+        hostpart, _, path = rest.partition("/")
+        host, _, port = hostpart.rpartition(":") if ":" in hostpart else (hostpart, "", "")
+        ssh = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+               "-o", "LogLevel=ERROR"]
+        if port:
+            ssh += ["-p", port]
+        if key := os.environ.get("SINDRI_PROJECT_SSH_KEY"):
+            ssh += ["-o", "IdentitiesOnly=yes", "-i", key]
+        cmd += ["-e", " ".join(ssh), f"{host}:/{path.strip('/') + '/' if path.strip('/') else ''}{project_id}/"]
+    else:
+        cmd.append(f"{source.rstrip('/')}/{project_id}/")
+    return cmd + [f"{dest}/"]
+
+
+def pull(project_id: str, source: str, attempts: int = PULL_ATTEMPTS, timeout: int | None = None) -> None:
+    """Copies the project's clone from the sync worker, under the project's lock. Retries, because a copy
+    taken while the sync worker writes can be incomplete; raises ProjectError if every attempt fails."""
+    timeout = pull_timeout() if timeout is None else timeout
+    dest = cache_root() / project_id
+    error = ""
+    for attempt in range(1, attempts + 1):
+        with locked(project_id):
+            dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                r = subprocess.run(rsync_command(project_id, source, dest), capture_output=True, text=True,
+                                   timeout=timeout)
+                if r.returncode == 0:
+                    return
+                error = (r.stderr or r.stdout).strip()[-500:]
+            except subprocess.TimeoutExpired:
+                error = f"timed out after {timeout} s"
+        if attempt < attempts:
+            time.sleep(5 * attempt)
+    raise ProjectError(f"couldn't copy the project from {source}: {error}")

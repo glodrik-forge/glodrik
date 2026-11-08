@@ -105,6 +105,9 @@ class JobSpec:
     project_revision: str | None = None
     project_submodules: list[Submodule] = field(default_factory=list)
     project_lfs: bool = False
+    # Where to copy the project's clone from if this worker lacks the commit (see projects.pull).
+    project_source: str | None = None
+    timeout: int = 0  # seconds from the start; 0: none
 
     def secrets(self) -> list[str]:
         return [s for c in self.credentials.values() for s in c.secrets()]
@@ -151,6 +154,7 @@ class SyncSpec:
     lfs: bool = False
     proxy: Proxy | None = None
     ca_certificates: str | None = None
+    timeout: int = 0  # seconds; 0: none
 
     def secrets(self) -> list[str]:
         out = self.credential.secrets() if self.credential else []
@@ -262,7 +266,26 @@ def parse_sync(data: dict) -> SyncSpec:
         raise SpecError("project: ca_certificates must be PEM certificates")
     return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred,
                     track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
-                    proxy=proxy, ca_certificates=cas)
+                    proxy=proxy, ca_certificates=cas, timeout=_timeout(data))
+
+
+def _timeout(data: dict) -> int:
+    value = data.get("timeout", 0)
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 604800:
+        raise SpecError(f"spec: invalid timeout {value!r}")
+    return value
+
+
+SOURCE_RE = re.compile(r"^(/[^\s]*|ssh://([A-Za-z0-9._-]+@)?[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?)$")
+
+
+def project_source(value) -> str | None:
+    """A path, or ssh://[user@]host[:port][/path]; no '..'."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 1024 or not SOURCE_RE.match(value) or ".." in value.split("/"):
+        raise SpecError(f"spec: invalid project_source {value!r}")
+    return value
 
 
 def _bool(d: dict, key: str, where: str) -> bool:
@@ -419,6 +442,8 @@ def parse(data: dict) -> JobSpec:
         project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")
         if project_dir is None else [],
         project_lfs=_bool(data, "project_lfs", "spec") if project_dir is None else False,
+        project_source=project_source(data.get("project_source")) if project_dir is None else None,
+        timeout=_timeout(data),
     )
 
 

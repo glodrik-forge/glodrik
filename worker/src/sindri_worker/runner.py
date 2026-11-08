@@ -72,6 +72,7 @@ class JobResult:
     ee_digest: str | None
     scope: list[str]
     broker_status: dict
+    error: str | None = None  # e.g. the timeout
 
 
 def _label() -> str:
@@ -177,6 +178,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
     """Run the job. on_event gets each ansible-runner event while the job runs.
 
     Events, stream output and error messages are masked (mask.py)."""
+    started = time.monotonic()  # the timeout counts from here, as the API's (from the job's start)
     root = job_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     jobdir = root / spec.job_id
@@ -190,8 +192,19 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         fill = None
         if spec.project_dir is None:
             def fill(dest: Path) -> None:
-                missing = projects.extract(spec.project_id, spec.project_revision, dest, EE_UID,
-                                           spec.project_submodules, spec.project_lfs)
+                def extract() -> int:
+                    return projects.extract(spec.project_id, spec.project_revision, dest, EE_UID,
+                                            spec.project_submodules, spec.project_lfs)
+                try:
+                    missing = extract()
+                except projects.MissingCommit:
+                    # Another worker synced it: copy its clone first (the job waits), then try again.
+                    if not spec.project_source or spec.project_source == projects.own_source():
+                        raise
+                    log.info("job %s: copying project %s from %s", spec.job_id, spec.project_id,
+                             spec.project_source)
+                    projects.pull(spec.project_id, spec.project_source)
+                    missing = extract()
                 if missing:
                     log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files",
                                 spec.job_id, missing)
@@ -235,8 +248,12 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
             copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker),
                                       daemon=True)
             copier.start()
+        timed_out = False
         while proc.poll() is None:
             follower.poll()
+            if spec.timeout and time.monotonic() - started > spec.timeout and not timed_out:
+                timed_out = True
+                subprocess.run([podman(), "stop", "-t", "10", ee], capture_output=True)
             time.sleep(0.25)
         follower.poll()
         if copier is not None:
@@ -246,9 +263,12 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         status_file, rc_file = artifacts / "status", artifacts / "rc"
         status = status_file.read_text().strip() if status_file.exists() else "error"
         rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
+        if timed_out:
+            status, rc = "failed", rc or 1
         return JobResult(rc=rc, status=status, events=follower.events,
                          ee_digest=image_digest(spec.ee_image), scope=sorted(in_scope),
-                         broker_status=broker_status)
+                         broker_status=broker_status,
+                         error=f"timed out after {spec.timeout} s" if timed_out else None)
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", ee, broker], capture_output=True)
         if not keep_jobdir:
