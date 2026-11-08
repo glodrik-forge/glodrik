@@ -99,3 +99,4 @@
 .sindri-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) { margin-block-end: 1rem; }
 .sindri-card-head > div { min-width: 0; }
 .sindri-card-head > .pf-v6-c-button { flex: none; align-self: flex-start; }
+.sindri-webhooks .pf-v6-c-table__td { vertical-align: middle; }
