@@ -93,6 +93,9 @@ class Api:
     def finish(self, job_id: str, **fields) -> None:
         self._call("POST", f"/jobs/{job_id}/finish", fields)
 
+    def scope(self, job_id: str, hosts: list[str]) -> None:
+        self._call("PUT", f"/jobs/{job_id}/scope", {"hosts": hosts})
+
     def certificate(self, job_id: str, public_key: str, destinations: list[str]) -> str:
         return self._call("POST", f"/jobs/{job_id}/certificate",
                           {"public_key": public_key, "destinations": destinations})["certificate"]
@@ -199,8 +202,14 @@ class Worker:
                 log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
                          len(synced.playbooks))
                 return
+            def on_scope(hosts: list[str]) -> None:  # for "hosts processed" while the job runs
+                try:
+                    self.api.scope(job_id, hosts)
+                except (ApiError, OSError) as e:
+                    log.warning("job %s: couldn't report its scope: %s", job_id, e)
+
             result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api), on_copy=self.report_copy,
-                                canceled=canceled)
+                                canceled=canceled, on_scope=on_scope)
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
                             scope=result.scope, event_count=sent, error=result.error, warnings=result.warnings)

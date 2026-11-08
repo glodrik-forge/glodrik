@@ -34,7 +34,7 @@ SINDRI_DEV_CA=~/.local/state/sindri-lab/ca/user_ca .venv/bin/python -m sindri_wo
 
 For each job, the worker:
 1. Tells the API it started it. The API refuses if the job isn't pending any more.
-2. Fetches the spec and runs the job.
+2. Fetches the spec and runs the job. Once it knows the hosts in scope, before the playbook starts, it reports them (`PUT /api/internal/jobs/{id}/scope`), so the job runs list shows how many are done; a failed report is only logged.
 3. Masks each ansible-runner event and writes it to the Valkey event stream as soon as ansible-runner writes it.
 4. Reports status, rc, EE digest, scope and the number of events sent.
 5. Acknowledges the queue entry.

@@ -235,9 +235,11 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         issuer: CertificateIssuer | None = None,
         on_event: Callable[[dict], None] | None = None,
         on_copy: Callable[..., None] | None = None,
-        canceled: Callable[[], bool] | None = None) -> JobResult:
+        canceled: Callable[[], bool] | None = None,
+        on_scope: Callable[[list[str]], None] | None = None) -> JobResult:
     """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
     status, started, error) hears about a copy of the project made because the commit was missing;
+    on_scope gets the hosts in scope once they're known, before the playbook starts;
     canceled() says whether the job was canceled meanwhile (the EE is stopped then, status "canceled").
 
     Events, stream output and error messages are masked (mask.py)."""
@@ -286,6 +288,8 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         render_ee(spec, eedir, fill)
         in_scope = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
         write_scoped_inventory(spec, eedir, in_scope)
+        if on_scope:
+            on_scope(sorted(in_scope))
 
         # 2. Broker directory with the credentials of hosts in scope, and the
         #    gateway certificate allowing exactly their addresses.
