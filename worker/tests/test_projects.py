@@ -334,3 +334,120 @@ def test_content_commit_and_paths(tmp_path):
     assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/.sindri/collections:")
     assert env["ANSIBLE_ROLES_PATH"].startswith("/runner/project/.sindri/roles:")
     assert "/usr/share/ansible/collections" in env["ANSIBLE_COLLECTIONS_PATH"]  # the EE's own still count
+
+
+def _git(cwd, *args, **kw) -> str:
+    import subprocess
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@x", "HOME": str(cwd), "PATH": "/usr/bin:/bin"}
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True,
+                          **kw).stdout.strip()
+
+
+def _local_ee(monkeypatch, cache_dir, lfs_out=""):
+    """Runs the sync EE's commands on this machine, with /cache being the project's directory."""
+    def fake(cache, ee_uid, argv):
+        if "lfs" in argv:
+            return ["printf", "%s", lfs_out]
+        return [a.replace(projects.CACHE_MOUNT, str(cache)) if a == projects.CACHE_MOUNT else a for a in argv]
+    monkeypatch.setattr(projects, "ee_command", fake)
+
+
+def test_prune_drops_old_refs_and_gcs(monkeypatch, tmp_path):
+    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    _local_ee(monkeypatch, tmp_path)
+    repo = tmp_path / PID / "repo"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "site.yml").write_text("- hosts: all\n")
+    _git(repo, "add", "site.yml")
+    _git(repo, "commit", "-qm", "one")
+    tip = _git(repo, "rev-parse", "HEAD")
+    tree = _git(repo, "rev-parse", "HEAD^{tree}")
+    # Content commits: referenced by nothing but their refs/sindri ref.
+    content, old, fresh = (_git(repo, "commit-tree", tree, "-p", tip, "-m", m) for m in ("content", "old", "fresh"))
+    for c in (tip, content, old):
+        _git(repo, "update-ref", f"refs/sindri/{c}", c)
+    _git(repo, "pack-refs", "--all")  # packed refs, as git gc leaves them
+    _git(repo, "update-ref", f"refs/sindri/{fresh}", fresh)
+    sub = repo / ".git" / "modules" / "lib"
+    _git(tmp_path, "init", "-q", "--bare", str(sub))
+    empty = _git(sub, "hash-object", "-t", "tree", "-w", "/dev/null")
+    sub_old = _git(sub, "commit-tree", empty, "-m", "sub")
+    _git(sub, "update-ref", f"refs/sindri/{sub_old}", sub_old)
+
+    assert projects.git_dirs(tmp_path / PID) == [repo / ".git", sub]
+    assert projects.sindri_refs(repo / ".git") == {tip, content, old, fresh}
+    # A sync not reported yet: nothing happens.
+    assert projects.prune(PID, lambda: None, ee_uid=1000).refs == 0
+    assert projects.sindri_refs(repo / ".git") == {tip, content, old, fresh}
+    done = projects.prune(PID, lambda: {tip, content, fresh}, ee_uid=1000)
+    assert (done.refs, done.lfs) == (2, 0)  # old and the submodule's
+    assert projects.sindri_refs(repo / ".git") == {tip, content, fresh}
+    assert projects.sindri_refs(sub) == set()
+    import subprocess
+    gone = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", old]).returncode
+    assert gone != 0  # git gc removed it
+    assert _git(repo, "cat-file", "-t", content) == "commit"
+    assert projects.prune(PID, lambda: {tip, content, fresh}, ee_uid=1000).refs == 0  # nothing to do: no gc
+
+
+def test_prune_lfs_objects(monkeypatch, tmp_path):
+    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    repo = tmp_path / PID / "repo"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    tree = _git(repo, "hash-object", "-t", "tree", "-w", "/dev/null")
+    old = _git(repo, "commit-tree", tree, "-m", "old")
+    _git(repo, "update-ref", f"refs/sindri/{old}", old)
+    _git(repo, "pack-refs", "--all")
+    used, unused = "a" * 64, "b" * 64
+    objects = repo / ".git" / "lfs" / "objects"
+    for oid in (used, unused):
+        (objects / oid[:2] / oid[2:4]).mkdir(parents=True, exist_ok=True)
+        (objects / oid[:2] / oid[2:4] / oid).write_bytes(b"x")
+    _local_ee(monkeypatch, tmp_path, lfs_out=f"{used} * big.bin\n")
+    done = projects.prune(PID, set, ee_uid=1000)
+    assert (done.refs, done.lfs, done.lfs_error) == (1, 1, None)
+    assert [p.name for p in objects.glob("??/??/*")] == [used]
+
+
+def test_cleanup_removes_deleted_projects_and_prunes(monkeypatch, tmp_path):
+    from sindri_worker.serve import Cleanup, Worker
+    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    gone = "99999999-2222-3333-4444-555555555555"
+    for pid in (PID, gone):
+        (tmp_path / pid / "repo").mkdir(parents=True)
+        (tmp_path / f"{pid}.lock").touch()
+    (tmp_path / "not-a-project").mkdir()
+
+    class Api:
+        syncing = False
+
+        def retention(self, name, project_id=None):
+            return {"prune": True, "retention_days": 90,
+                    "projects": [{"project_id": PID, "keep": ["c" * 40], "syncing": self.syncing}]}
+
+    class V:
+        added = []
+
+        def xadd(self, stream, fields, **kw):
+            self.added.append((stream, fields))
+
+    pruned = []
+    monkeypatch.setattr(projects, "prune",
+                        lambda pid, ask, uid: pruned.append((pid, ask())) or projects.Pruned(refs=3))
+    monkeypatch.setenv("SINDRI_PROJECT_SOURCE", "ssh://sindri@infra01/")
+    api = Api()
+    Cleanup(Worker(api, V(), "p", "infra01", "all"), 3600).clean()
+    assert sorted(p.name for p in tmp_path.iterdir()) == [PID, f"{PID}.lock", "not-a-project"]
+    assert pruned == [(PID, {"c" * 40})]
+    assert V.added == [("p:synced", {"project_id": PID, "source": "ssh://sindri@infra01/", "revision": ""})]
+    # A sync the API doesn't know the result of yet: the project is left alone.
+    api.syncing, pruned[:] = True, []
+    Cleanup(Worker(api, V(), "p", "infra01", "all"), 3600).clean()
+    assert pruned == [(PID, None)]
+    # A copying worker only removes clones; it mirrors the sync worker's.
+    pruned.clear()
+    Cleanup(Worker(api, V(), "p", "copier", "playbooks"), 3600).clean()
+    assert pruned == []

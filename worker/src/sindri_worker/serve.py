@@ -33,6 +33,7 @@ import logging
 import os
 import signal
 import socket
+import subprocess
 import threading
 import time
 from datetime import UTC, datetime
@@ -103,6 +104,11 @@ class Api:
         """The projects to copy and where from: [{"project_id", "source"}]."""
         return self._call("GET", f"/workers/{name}/projects")
 
+    def retention(self, name: str, project_id: str | None = None) -> dict:
+        """{"prune", "retention_days", "projects": [{"project_id", "keep": [commit], "syncing"}]}: the git
+        projects (or just project_id) and the commits to keep of each."""
+        return self._call("GET", f"/workers/{name}/retention" + (f"?project={project_id}" if project_id else ""))
+
     def copy(self, name: str, project_id: str, status: str, source: str, started_at: datetime,
              error: str | None = None) -> None:
         self._call("PUT", f"/workers/{name}/copies/{project_id}",
@@ -138,7 +144,7 @@ class Worker:
     def __init__(self, api: Api, v: valkey.Valkey, prefix: str, name: str, role: str = "all") -> None:
         if role not in ROLES:
             raise ValueError(f"SINDRI_WORKER_JOBS: one of {list(ROLES)}, not {role!r}")
-        self.api, self.v, self.name, self.role = api, v, name, role
+        self.api, self.v, self.prefix, self.name, self.role = api, v, prefix, name, role
         self.queue = f"{prefix}:worker:{name}"
         self.events = f"{prefix}:events"
         self.stopping = False
@@ -329,6 +335,70 @@ class Copier(threading.Thread):
         self.stopping.set()
 
 
+SYNCED_MAXLEN = 10000  # as the API's queue.announce_sync
+
+
+class Cleanup(threading.Thread):
+    """Cleanup and retention of the project cache (docs: design/projects.md): every interval (and first a
+    few minutes after start) removes clones of projects that no longer exist, and on a worker that syncs,
+    drops the refs of commits the API no longer lists and runs git gc. Copying workers get the result with
+    their next copy; a cleanup that removed something is announced like a sync, so they copy at once."""
+
+    def __init__(self, worker: Worker, interval: float, first: float = 300.0) -> None:
+        super().__init__(name="sindri-cleanup", daemon=True)
+        self.worker, self.interval, self.first = worker, interval, first
+        self.stopping = threading.Event()
+
+    def run(self) -> None:
+        wait = self.first
+        while not self.stopping.wait(wait):
+            wait = self.interval
+            try:
+                self.clean()
+            except Exception:  # noqa: BLE001 - try again next time
+                log.exception("cleanup failed, retrying in %d s", self.interval)
+
+    def clean(self) -> None:
+        w = self.worker
+        cached = projects.cached_projects()  # before asking: a project created meanwhile is in the answer
+        plan = w.api.retention(w.name)
+        keep = {p["project_id"]: set(p["keep"]) for p in plan["projects"]}
+        for project_id in sorted(cached - keep.keys()):
+            projects.remove(project_id)
+            log.info("project %s: removed the clone, the project no longer exists", project_id)
+        if w.role == "playbooks" or not plan.get("prune"):
+            return  # copying workers mirror the sync worker's clones
+        source = projects.own_source()
+        for project_id in sorted(cached & keep.keys()):
+            if self.stopping.is_set():
+                return
+
+            def ask(project_id=project_id) -> set[str] | None:
+                # Under the project's lock: the commits the API knows of now, unless a sync isn't reported yet.
+                answer = w.api.retention(w.name, project_id)
+                found = [p for p in answer["projects"] if p["project_id"] == project_id]
+                if not answer.get("prune") or not found or found[0]["syncing"]:
+                    return None
+                return set(found[0]["keep"])
+
+            try:
+                done = projects.prune(project_id, ask, runner.EE_UID)
+            except (projects.ProjectError, OSError, subprocess.SubprocessError, ApiError) as e:
+                log.warning("project %s: %s", project_id, e)
+                continue
+            if done.lfs_error:
+                log.warning("project %s: LFS objects not checked: %s", project_id, done.lfs_error)
+            if done.refs:
+                log.info("project %s: dropped %d commits older than %d days, %d LFS objects", project_id,
+                         done.refs, plan.get("retention_days", 0), done.lfs)
+                if source:
+                    w.v.xadd(f"{w.prefix}:synced", {"project_id": project_id, "source": source, "revision": ""},
+                             maxlen=SYNCED_MAXLEN, approximate=True)
+
+    def stop(self) -> None:
+        self.stopping.set()
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
     env = os.environ
@@ -353,6 +423,9 @@ def main() -> None:
     heartbeat.start()
     if copier is not None:
         copier.start()
+    cleanup_interval = float(env.get("SINDRI_PROJECT_CLEANUP_INTERVAL", "3600"))
+    if cleanup_interval > 0:
+        Cleanup(worker, cleanup_interval).start()
 
     def stop(_signum, _frame):
         log.info("stopping after the current job")

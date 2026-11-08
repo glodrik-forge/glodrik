@@ -49,6 +49,7 @@ CACHE_MOUNT = "/cache"  # playbooks/sync.yml uses it as is
 SYNC_PLAYBOOK = "sindri-sync.yml"  # in the job's project directory
 SYNC_YML = resources.files(__package__).joinpath("playbooks", "sync.yml")  # the playbook itself
 ASKPASS = resources.files(__package__).joinpath("scripts", "askpass.sh")  # GIT_ASKPASS in the sync EE
+PRUNE = resources.files(__package__).joinpath("scripts", "prune.sh")  # cleanup of a clone, in the sync EE
 
 # Directories that hold no playbooks of their own.
 SKIP_DIRS = {"roles", "collections", "group_vars", "host_vars", "tasks", "handlers", "vars", "defaults",
@@ -382,8 +383,9 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
         err = proc.stderr.read().decode(errors="replace")
         if ("not a valid" in err or "Not a valid" in err or "unknown revision" in err
                 or "not a git repository" in err):
-            raise MissingCommit(f"{what}: commit {commit[:12]} is not in this worker's copy of the project: "
-                                "sync the project") from None
+            raise MissingCommit(f"{what}: commit {commit[:12]} is not in this worker's copy of the project. "
+                                "Sync the project; if the job relaunches an old job, its commit may have been "
+                                "removed after the retention period: launch with the latest commit") from None
         raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:] or e}") from None
     err = proc.stderr.read().decode(errors="replace")
     if proc.wait() != 0:
@@ -428,6 +430,117 @@ def fill_lfs(dest: Path, objects: Path) -> int:
             tmp.chmod(f.stat().st_mode & 0o777)
             tmp.replace(f)
     return missing
+
+
+# --- cleanup and retention (docs: design/projects.md, "Cleanup and retention") ----------------------
+
+LFS_OID_RE = re.compile(r"^([0-9a-f]{64}) ", re.M)
+
+
+@dataclass
+class Pruned:
+    refs: int = 0  # refs/sindri refs dropped
+    lfs: int = 0  # LFS objects removed
+    lfs_error: str | None = None  # LFS objects weren't checked
+
+
+def cached_projects() -> set[str]:
+    """The projects this worker has a clone of."""
+    root = cache_root()
+    if not root.is_dir():
+        return set()
+    return {d.name for d in root.iterdir() if UUID_RE.match(d.name) and d.is_dir() and not d.is_symlink()}
+
+
+def remove(project_id: str) -> None:
+    """Removes the clone of a project that no longer exists (or isn't a git project any more)."""
+    if not UUID_RE.match(project_id):
+        raise ProjectError(f"invalid project id {project_id!r}")
+    root = cache_root()
+    with locked(project_id):
+        shutil.rmtree(root / project_id)
+    (root / f"{project_id}.lock").unlink(missing_ok=True)
+
+
+def git_dirs(cache: Path) -> list[Path]:
+    """The clone's git directory and its submodules' (nested ones too, under modules/)."""
+    top = cache / "repo" / ".git"
+    if not top.is_dir():
+        return []
+    found = []
+    for dirpath, dirnames, _files in os.walk(top):
+        d = Path(dirpath)
+        if (d / "HEAD").is_file() and (d / "objects").is_dir():
+            found.append(d)
+            dirnames[:] = ["modules"] if "modules" in dirnames else []
+    return found
+
+
+def sindri_refs(gitdir: Path) -> set[str]:
+    """The commits kept with refs/sindri/<commit> in a git directory, loose or packed."""
+    refs: set[str] = set()
+    packed = gitdir / "packed-refs"
+    if packed.is_file():
+        for line in packed.read_text(errors="replace").splitlines():
+            _, _, ref = line.partition(" ")
+            if ref.startswith("refs/sindri/") and REVISION_RE.match(c := ref.removeprefix("refs/sindri/")):
+                refs.add(c)
+    loose = gitdir / "refs" / "sindri"
+    if loose.is_dir():
+        refs.update(f.name for f in loose.iterdir() if REVISION_RE.match(f.name) and f.is_file())
+    return refs
+
+
+def ee_command(cache: Path, ee_uid: int, argv: list[str]) -> list[str]:
+    """argv in the sync EE without network, with the project's directory at /cache."""
+    return [podman(), "run", "--rm", "-i", "--network", "none", "--pull=never",
+            "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}",
+            "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=*",
+            "-v", f"{cache}:{CACHE_MOUNT}:z", sync_ee(), *argv]
+
+
+def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, timeout: int = 3600) -> Pruned:
+    """Drops refs/sindri refs of commits not in ask()'s answer, runs git gc where refs went, and removes LFS
+    objects no commit references any more. ask() runs under the project's lock, so no sync of this worker
+    runs between the answer and the cleanup; None: leave the project alone (a sync isn't reported yet)."""
+    if not UUID_RE.match(project_id):
+        raise ProjectError(f"invalid project id {project_id!r}")
+    cache = cache_root() / project_id
+    result = Pruned()
+    with locked(project_id):
+        keep = ask()
+        if keep is None:
+            return result
+        drops = [(gd, c) for gd in git_dirs(cache) for c in sorted(sindri_refs(gd)) if c not in keep]
+        if not drops:
+            return result
+        lines = "".join(f"{gd.relative_to(cache)} {c}\n" for gd, c in drops)
+        r = subprocess.run(ee_command(cache, ee_uid, ["sh", "-c", PRUNE.read_text(), "sindri-prune", CACHE_MOUNT]),
+                           input=lines, capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            raise ProjectError(f"cleanup failed: {(r.stderr or r.stdout).strip()[-500:]}")
+        result.refs = len(drops)
+        objects = cache / "repo" / ".git" / "lfs" / "objects"
+        if objects.is_dir() and any(gd == cache / "repo" / ".git" for gd, _ in drops):
+            # Every LFS pointer in every commit any ref still reaches; objects of none of them go.
+            r = subprocess.run(ee_command(cache, ee_uid, ["git", "-C", f"{CACHE_MOUNT}/repo", "lfs", "ls-files",
+                                                          "--all", "--long"]),
+                               capture_output=True, text=True, timeout=timeout)
+            if r.returncode != 0:
+                result.lfs_error = (r.stderr or r.stdout).strip()[-500:]
+            else:
+                result.lfs = prune_lfs(objects, set(LFS_OID_RE.findall(r.stdout)))
+    return result
+
+
+def prune_lfs(objects: Path, used: set[str]) -> int:
+    """Removes LFS objects (objects/ab/cd/abcd...) not in used; returns how many."""
+    removed = 0
+    for f in objects.glob("??/??/*"):
+        if f.is_file() and re.fullmatch(r"[0-9a-f]{64}", f.name) and f.name not in used:
+            f.unlink()
+            removed += 1
+    return removed
 
 
 # --- copying clones between workers (docs: design/projects.md, "Several workers") ----------------
