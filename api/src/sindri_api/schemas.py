@@ -679,7 +679,9 @@ class RelaunchIn(In):
 
 class JobOut(Out):
     id: uuid.UUID
+    number: int
     kind: str
+    trigger: str  # manual, relaunch, webhook (a push), launch (the sync a launch waits for)
     playbook: str | None = None  # the template's at launch
     ee_image: str | None = None
     project_id: uuid.UUID | None
@@ -715,6 +717,30 @@ class JobOut(Out):
     finished_at: datetime | None
     summarized_at: datetime | None
     output_deleted_at: datetime | None  # events deleted after the retention period; summaries remain
+
+
+class HostOutcomes(BaseModel):
+    """A job's hosts by their worst result: failed, unreachable, changed or ok (anything else, skipped
+    included). total: the hosts in scope (once the worker reported them); processed: those with results."""
+    total: int
+    processed: int
+    ok: int
+    changed: int
+    failed: int
+    unreachable: int
+
+
+class JobRunOut(JobOut):
+    inventory_name: str | None
+    hosts: HostOutcomes | None  # None for a job without results (syncs, jobs that never ran)
+
+
+class JobRunsOut(BaseModel):
+    total: int
+    items: list[JobRunOut]
+    statuses: dict[str, int]  # the matching jobs by status filter value, ignoring the status filter
+    templates: list[Named]  # filter choices: what the jobs in the period ran
+    inventories: list[Named]
 
 
 class JobEventOut(Out):
@@ -781,6 +807,10 @@ class CertificateOut(BaseModel):
 
 class StartIn(In):
     worker: str = Field(min_length=1, max_length=127)
+
+
+class ScopeIn(In):
+    hosts: list[Annotated[str, Field(max_length=253)]] = Field(max_length=100000)
 
 
 # --- workers and topology (docs: design/workers.md) ----------------------------

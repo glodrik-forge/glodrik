@@ -3,6 +3,8 @@ the user's capabilities (access.py); /api/internal needs the worker token."""
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import time
 import uuid
@@ -15,7 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, case, false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session
@@ -1459,7 +1461,7 @@ def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
             project.webhook_pending = True
             session.commit()
             return {"result": "syncs again after the running sync", "job_id": str(project.sync_job_id)}
-        job = _sync_job(session, project, None, launched_by=f"push ({name})")
+        job = _sync_job(session, project, None, launched_by=f"push ({name})", trigger="webhook")
         session.commit()
         job_id = str(job.id)
     _dispatch(request)
@@ -1475,14 +1477,14 @@ def _dispatch(request: Request, session=None, job: m.Job | None = None) -> None:
 
 
 def _sync_job(session, project: m.Project, user: m.User | None, branch: str | None = None,
-              launched_by: str | None = None) -> m.Job:
+              launched_by: str | None = None, trigger: str = "manual") -> m.Job:
     """A pending sync job, not queued yet. Without branch the project's own sync, which updates the
     project when it succeeds; with branch, a template's branch, which leaves the project alone."""
     job = m.Job(id=uuid.uuid4(), kind="project_sync", project_id=project.id,
                 project_branch=project.branch if branch is None else branch, template_name=project.name,
                 organization_id=project.organization_id, team_id=project.team_id,
                 timeout_seconds=project.sync_timeout_seconds, launched_by_id=user.id if user else None,
-                launched_by=user.username if user else launched_by)
+                launched_by=user.username if user else launched_by, trigger=trigger)
     session.add(job)
     session.flush()
     if branch is None:
@@ -1520,7 +1522,7 @@ def _launch_sync(session, project: m.Project, user: m.User,
                                    .order_by(m.Job.finished_at.desc())).first()
             if last is not None:
                 return (last.project_revision, last.project_submodules, last.project_content_revision), None, False
-    return None, _sync_job(session, project, user, branch), True
+    return None, _sync_job(session, project, user, branch, trigger="launch"), True
 
 
 @admin.delete("/projects/{id}", status_code=204)
@@ -1824,7 +1826,7 @@ def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Reques
 
 def _start(session, request: Request, user: m.User, t: m.Template, limit: str | None, extra_vars: dict,
            revision: str | None = None, branch: str | None = None, submodules: list | None = None,
-           content: str | None = None) -> m.Job:
+           content: str | None = None, trigger: str = "manual") -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
@@ -1856,7 +1858,7 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
                 sync_job_id=sync.id if sync else None,
                 status="waiting" if sync else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
-                playbook=t.playbook, ee_image=t.ee_image)
+                playbook=t.playbook, ee_image=t.ee_image, trigger=trigger)
     session.add(job)
     commit(session)
     _dispatch(request, session, job)
@@ -1875,13 +1877,18 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
             raise HTTPException(status.HTTP_409_CONFLICT, "the project no longer exists")
         project = _owned(session, acc, "project", job.project_id, USE)
         if job.project_branch is None or job.project_branch == project.branch:
-            return sync_project(job.project_id, session, request, found, acc)
+            again = sync_project(job.project_id, session, request, found, acc)
+            again.trigger = "relaunch"
+            commit(session)
+            return again
         if not project.allow_branch_override:
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "the project syncs another branch now and allows no other: sync the project")
-        _, sync, _new = _launch_sync(session, project, found.user, job.project_branch)
+        _, sync, new = _launch_sync(session, project, found.user, job.project_branch)
         if sync is None:  # not reached: the cache time doesn't apply here
             raise HTTPException(status.HTTP_409_CONFLICT, "nothing to sync")
+        if new:  # not a sync of that branch that was running already
+            sync.trigger = "relaunch"
         commit(session)
         _dispatch(request, session, sync)
         return sync
@@ -1897,7 +1904,7 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
     return _start(session, request, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
                   revision=revision, branch=job.project_branch if revision else None,
                   submodules=job.project_submodules if revision else None,
-                  content=job.project_content_revision if revision else None)
+                  content=job.project_content_revision if revision else None, trigger="relaunch")
 
 
 @admin.post("/jobs/{id}/cancel", response_model=s.JobOut)
@@ -1925,6 +1932,166 @@ def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | Non
     if project is not None:
         stmt = stmt.where(m.Job.project_id == project)
     return session.scalars(stmt.order_by(m.Job.created_at.desc()).limit(200)).all()
+
+
+# The job runs list's status filter: its values and the job statuses they stand for.
+RUN_STATUSES = {"successful": ("successful",), "failed": ("failed", "error"), "canceled": ("canceled",),
+                "running": ("running",), "queued": ("pending", "waiting")}
+RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch")
+MAX_EXPORT = 10000
+
+
+class RunFilter:
+    """The job runs list's filters, shared with its CSV export: project (its syncs and the jobs that ran it),
+    a period of creation, status (RUN_STATUSES), template ("sync": project syncs), inventory, trigger, q
+    (the template, playbook, who launched it or #number), id (just those jobs)."""
+
+    def __init__(self, project: uuid.UUID | None = None, organization: uuid.UUID | None = None,
+                 start: datetime | None = None, end: datetime | None = None,
+                 status: Annotated[list[str] | None, Query()] = None,
+                 template: Annotated[list[str] | None, Query()] = None,
+                 inventory: Annotated[list[uuid.UUID] | None, Query()] = None,
+                 trigger: Annotated[list[str] | None, Query()] = None,
+                 q: Annotated[str | None, Query(max_length=200)] = None,
+                 id: Annotated[list[uuid.UUID] | None, Query(max_length=1000)] = None,
+                 sort: Annotated[str, Query(pattern="^(newest|oldest|longest|shortest)$")] = "newest") -> None:
+        for value, allowed, name in ((status, RUN_STATUSES, "status"), (trigger, RUN_TRIGGERS, "trigger")):
+            if bad := [v for v in value or [] if v not in allowed]:
+                raise HTTPException(status_code=422, detail=f"{name}: one of {list(allowed)}, not {bad[0]!r}")
+        templates = []
+        for v in template or []:
+            if v != "sync":
+                try:
+                    templates.append(uuid.UUID(v))
+                except ValueError:
+                    raise HTTPException(status_code=422, detail=f"template: an id or sync, not {v!r}") from None
+        self.project, self.organization, self.start, self.end = project, organization, start, end
+        self.status, self.trigger, self.q, self.ids, self.sort = status, trigger, (q or "").strip(), id, sort
+        self.templates, self.syncs = templates, "sync" in (template or [])
+        self.inventory = inventory
+
+    def where(self, acc, with_status: bool = True) -> list:
+        J = m.Job
+        conds = [acc.job_condition()]
+        if self.project is not None:
+            conds.append(J.project_id == self.project)
+        if self.organization is not None:
+            conds.append(J.organization_id == self.organization)
+        if self.start is not None:
+            conds.append(J.created_at >= self.start)
+        if self.end is not None:
+            conds.append(J.created_at < self.end)
+        if with_status and self.status:
+            conds.append(J.status.in_([x for v in self.status for x in RUN_STATUSES[v]]))
+        if self.templates or self.syncs:
+            conds.append(or_(J.template_id.in_(self.templates) if self.templates else false(),
+                             J.kind == "project_sync" if self.syncs else false()))
+        if self.inventory:
+            conds.append(J.inventory_id.in_(self.inventory))
+        if self.trigger:
+            conds.append(J.trigger.in_(self.trigger))
+        if self.ids:
+            conds.append(J.id.in_(self.ids))
+        if self.q:
+            like = contains(self.q)
+            match = [J.template_name.ilike(like, escape="\\"), J.playbook.ilike(like, escape="\\"),
+                     J.launched_by.ilike(like, escape="\\")]
+            if (n := self.q.removeprefix("#")).isdigit() and len(n) < 19:
+                match.append(J.number == int(n))
+            conds.append(or_(*match))
+        return conds
+
+    def order(self) -> list:
+        J = m.Job
+        took = func.coalesce(J.finished_at, func.now()) - J.started_at
+        return {"newest": [J.created_at.desc(), J.number.desc()], "oldest": [J.created_at, J.number],
+                "longest": [took.desc().nulls_last(), J.created_at.desc()],
+                "shortest": [took.asc().nulls_last(), J.created_at.desc()]}[self.sort]
+
+
+RunFilterDep = Annotated[RunFilter, Depends()]
+
+
+def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes]:
+    """Each playbook job's hosts by worst result: stored summaries, or computed from the events of jobs not
+    summarized yet (running ones included)."""
+    def outcome(failed, unreachable, changed) -> str:
+        return "failed" if failed else "unreachable" if unreachable else "changed" if changed else "ok"
+
+    out: dict[uuid.UUID, s.HostOutcomes] = {}
+    counted: dict[uuid.UUID, dict[str, int]] = {}
+    jobs = [j for j in jobs if j.kind == "playbook"]  # a sync's hosts are the worker's own localhost
+    stored = [j.id for j in jobs if j.summarized_at is not None]
+    if stored:
+        H = m.JobHostSummary
+        worst = case((H.failed > 0, "failed"), (H.unreachable > 0, "unreachable"), (H.changed > 0, "changed"),
+                     else_="ok")
+        for job_id, w, n in session.execute(
+                select(H.job_id, worst, func.count()).where(H.job_id.in_(stored)).group_by(H.job_id, worst)):
+            counted.setdefault(job_id, dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0))[w] += n
+    for j in jobs:
+        if j.summarized_at is None and j.kind == "playbook" and j.started_at is not None:
+            per = counted.setdefault(j.id, dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0))
+            for h in summaries.compute(session, j.id).hosts.values():
+                per[outcome(h.failed, h.unreachable, h.changed)] += 1
+    for j in jobs:
+        per = counted.get(j.id)
+        if per is None and not j.scope:
+            continue
+        per = per or dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0)
+        processed = sum(per.values())
+        out[j.id] = s.HostOutcomes(total=max(len(j.scope or []), processed), processed=processed, **per)
+    return out
+
+
+def _runs(session, jobs: list[m.Job]) -> list[s.JobRunOut]:
+    inventories = dict(session.execute(select(m.Inventory.id, m.Inventory.name).where(
+        m.Inventory.id.in_({j.inventory_id for j in jobs if j.inventory_id}))).all()) if jobs else {}
+    hosts = _host_outcomes(session, jobs)
+    return [s.JobRunOut.model_validate({**s.JobOut.model_validate(j).model_dump(),
+                                        "inventory_name": inventories.get(j.inventory_id),
+                                        "hosts": hosts.get(j.id)}) for j in jobs]
+
+
+@admin.get("/job-runs", response_model=s.JobRunsOut)
+def job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep,
+             limit: Annotated[int, Query(ge=1, le=100)] = 20, offset: Annotated[int, Query(ge=0)] = 0):
+    """Job runs the user can see, filtered (RunFilter), a page at a time, with their host outcomes, how many
+    match per status, and the templates and inventories to filter by."""
+    J = m.Job
+    conds = f.where(acc)
+    total = session.scalar(select(func.count()).select_from(J).where(*conds))
+    jobs = session.scalars(select(J).where(*conds).order_by(*f.order()).limit(limit).offset(offset)).all()
+    by_status = dict(session.execute(select(J.status, func.count()).where(*f.where(acc, with_status=False))
+                                     .group_by(J.status)).all())
+    statuses = {k: sum(by_status.get(x, 0) for x in v) for k, v in RUN_STATUSES.items()}
+    # Choices: what ran in the scope and period, whatever the other filters.
+    scope = RunFilter(project=f.project, organization=f.organization, start=f.start, end=f.end).where(acc)
+    names = lambda model, col: [s.Named(id=i, name=n) for i, n in session.execute(  # noqa: E731
+        select(model.id, model.name).where(model.id.in_(select(col).where(*scope).distinct())).order_by(model.name))]
+    return s.JobRunsOut(total=total, items=_runs(session, jobs), statuses=statuses,
+                        templates=names(m.Template, J.template_id), inventories=names(m.Inventory, J.inventory_id))
+
+
+@admin.get("/job-runs/export")
+def export_job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep):
+    """The matching job runs as CSV (at most MAX_EXPORT, in the list's order)."""
+    jobs = session.scalars(select(m.Job).where(*f.where(acc)).order_by(*f.order()).limit(MAX_EXPORT)).all()
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["number", "id", "kind", "template", "playbook", "status", "inventory", "trigger", "launched_by",
+                "branch", "commit", "created_at", "started_at", "finished_at", "duration_seconds",
+                "hosts", "hosts_ok", "hosts_changed", "hosts_failed", "hosts_unreachable"])
+    for r in _runs(session, jobs):
+        took = (r.finished_at - r.started_at).total_seconds() if r.started_at and r.finished_at else None
+        h = r.hosts
+        w.writerow([r.number, r.id, r.kind, r.template_name, r.playbook or "", r.status, r.inventory_name or "",
+                    r.trigger, r.launched_by or "", r.project_branch or "", r.project_revision or "",
+                    r.created_at.isoformat(), r.started_at.isoformat() if r.started_at else "",
+                    r.finished_at.isoformat() if r.finished_at else "", f"{took:.1f}" if took is not None else "",
+                    *([h.total, h.ok, h.changed, h.failed, h.unreachable] if h else [""] * 5)])
+    return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="job-runs.csv"'})
 
 
 def _job(session, acc, id: uuid.UUID) -> m.Job:
@@ -2128,6 +2295,19 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
                             valid_before=job.certificate_issued_at + validity)
 
 
+@internal.put("/jobs/{id}/scope", status_code=204)
+def job_scope(id: uuid.UUID, body: s.ScopeIn, session: SessionDep):
+    """The hosts in a running job's scope, known before its playbook starts: the job list shows how many
+    are done. finish reports them again."""
+    job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
+    if job.status != "running":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"job is {job.status}")
+    job.scope = body.hosts
+    commit(session)
+
+
 @internal.post("/jobs/{id}/finish", response_model=s.JobOut)
 def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Request):
     """See lifecycle.finish: a sync's waiting jobs get its commit and go on the queue, or fail with it."""
@@ -2143,7 +2323,7 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         content=body.project_content_revision, warnings=body.warnings,
         catalog=body.catalog.model_dump() if body.catalog is not None else None, synced_branch=body.synced_branch)
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
-        _sync_job(session, project, None, launched_by="push (during the last sync)")
+        _sync_job(session, project, None, launched_by="push (during the last sync)", trigger="webhook")
     commit(session)
     lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
     if done.released or done.sync_again:

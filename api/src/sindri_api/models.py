@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (JSON, BigInteger, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer,
-                        LargeBinary, String, Table, Text, UniqueConstraint, func)
+                        LargeBinary, String, Table, Text, UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -401,7 +401,13 @@ class Job(Base):
     """A playbook run of a template, or a project sync (kind "project_sync", template_id null)."""
     __tablename__ = "jobs"
     id: Mapped[uuid.UUID] = _id()
+    # Shown as #1847: a sequence over all jobs, in launch order (migration 0023).
+    number: Mapped[int] = mapped_column(BigInteger, server_default=text("nextval('jobs_number_seq')"),
+                                        unique=True)
     kind: Mapped[str] = mapped_column(String(20), default="playbook", server_default="playbook")
+    # What started it: manual (a user's launch or sync), relaunch, webhook (a push), launch (the sync a
+    # launch waits for).
+    trigger: Mapped[str] = mapped_column(String(20), default="manual", server_default="manual")
     # The template's project at launch (or the synced project) and the commit the job ran;
     # a sync sets the commit it fetched. None for local projects.
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="SET NULL")

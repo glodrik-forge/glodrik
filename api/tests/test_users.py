@@ -180,7 +180,12 @@ def test_users_without_grants_get_nothing(client, make_user, admin, default_team
                 path = re.sub(r"\{(\w+)\}", lambda x: str(uuid.uuid4()) if ids is None else ids.get(x[1], str(uuid.uuid4())),
                               template)
                 r = client.request(method.upper(), path, headers=headers, json={})
-                if r.status_code == 200 and method == "get":
+                if r.status_code == 200 and method == "get" and template == "/api/job-runs":
+                    body = r.json()
+                    assert body["total"] == 0 and body["items"] == body["templates"] == body["inventories"] == [], r.text
+                elif r.status_code == 200 and method == "get" and template == "/api/job-runs/export":
+                    assert len(r.text.strip().splitlines()) == 1, r.text  # the header only
+                elif r.status_code == 200 and method == "get":
                     assert r.json() == [], (method, path, r.text)  # a list, and empty
                 else:
                     assert r.status_code in (403, 404, 422), (method, path, r.status_code, r.text)

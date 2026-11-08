@@ -142,7 +142,9 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `POST /api/webhooks/projects/{id}` | none | Push events from GitHub, GitLab, Gitea or Forgejo, checked with the project's secret (`webhooks.py`); a push to the project's branch syncs it, or once more after a running sync. Answers 202 with what it did. |
 | `POST /api/jobs/{id}/cancel` | admin | Cancels a waiting or pending job at once (a sync with the jobs waiting for it); for a running job, records the request and tells its worker (`<prefix>:cancel:<job>`), which stops it and reports `canceled`. The reaper cancels it if the worker doesn't confirm within 60 s. Needs run on the template, use on a sync's project; 409 for finished jobs. |
 | `POST /api/jobs/{id}/relaunch` | admin | `{"revision": "same"\|"latest"}`: the job's template again with its limit and extra variables, and its own commit (never syncs) or what a launch runs now (latest). A sync job syncs the same branch again. |
-| `GET /api/jobs`, `GET /api/jobs/{id}` | admin | Jobs, newest first; `?organization=`, `?team=`, `?project=` (the project's syncs and the jobs that ran it) |
+| `GET /api/jobs`, `GET /api/jobs/{id}` | admin | Jobs (with `number`, shown as #1847, and `trigger`: manual, relaunch, webhook or launch), newest first; `?organization=`, `?team=`, `?project=` (the project's syncs and the jobs that ran it) |
+| `GET /api/job-runs` | admin | The job runs list: `?project=`, `?organization=`, `?start=`, `?end=` (created), `?status=` (successful, failed with error, canceled, running, queued: pending and waiting; repeatable), `?template=` (ids or `sync`), `?inventory=`, `?trigger=` (manual, relaunch, webhook, launch), `?q=` (template, playbook, launched by, `#number`), `?id=`, `?sort=` (newest, oldest, longest, shortest), `?limit=` (≤ 100), `?offset=`. Answers `total`, the page's `items` (jobs with `inventory_name` and `hosts`: hosts by worst result, in scope and processed so far; playbook jobs only), `statuses` (matches per status, ignoring the status filter) and the period's `templates` and `inventories` to filter by. |
+| `GET /api/job-runs/export` | admin | The same filters as CSV, at most 10,000 runs |
 | `GET /api/jobs/{id}/events?after=N` | admin | Stored events after counter N. Filters: `host`, `status` (repeatable), `task` (part of the name). Filtered output keeps the headers of matching tasks, the play headers and the recap. |
 | `GET /api/jobs/{id}/events/stream` | admin | Server-sent events: each stored event (`job_event`, id = counter), then `end` with status and rc. Resumes after `Last-Event-ID`. Same filters. |
 | `GET /api/jobs/{id}/hosts`, `GET /api/jobs/{id}/tasks` | admin | Results per host and per task; live while the job runs |
@@ -156,6 +158,7 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `POST /api/internal/jobs/{id}/start` | worker | Take the job; 409 unless it's pending, assigned to this worker, and the worker is online |
 | `GET /api/internal/jobs/{id}/spec` | worker | The job spec v1 with decrypted credentials |
 | `POST /api/internal/jobs/{id}/certificate` | worker | Sign the job's gateway key (see below) |
+| `PUT /api/internal/jobs/{id}/scope` | worker | `{"hosts": [...]}`: a running job's hosts in scope, before its playbook starts, for "hosts processed" in the job runs list; 409 unless running |
 | `POST /api/internal/jobs/{id}/finish` | worker | Status, rc, EE digest, scope, error and the number of events sent; a sync also its commit, playbooks, submodules and source (where other workers copy the clone from). It releases or fails the jobs waiting for it, and a successful sync is announced on `<prefix>:synced` |
 
 The OpenAPI docs are at `/api/docs`.
