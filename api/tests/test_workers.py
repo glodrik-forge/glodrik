@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from conftest import sign_in
-from test_projects import C1, finish_sync
+from test_projects import C1, C2, finish_sync
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 
 SOURCE = "ssh://sindri@infra01/"
@@ -57,13 +57,13 @@ def git_project(api, setup):
     return {"project": project, "template": template}
 
 
-def sync_from_source(api, client, worker, project_id, revision=C1) -> dict:
+def sync_from_source(api, client, worker, project_id, revision=C1, **extra) -> dict:
     sync = api.post(f"/projects/{project_id}/sync", {})
     assert sync["assigned_worker"] == "w"  # the only worker taking syncs
     assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
     r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
                     json={"status": "successful", "project_revision": revision, "playbooks": ["site.yml"],
-                          "project_source": SOURCE})
+                          "project_source": SOURCE, **extra})
     assert r.status_code == 200, r.text
     return api.get(f"/jobs/{sync['id']}")
 
@@ -190,3 +190,60 @@ def test_missing_on_the_source_keeps_the_worker_online(api, client, worker, copi
     api.patch(f"/workers/{w['id']}", {"enabled": False})
     job = api.post(f"/templates/{git_project['template']['id']}/launch", {})
     assert job["assigned_worker"] is None  # a missing copy can't run the commit
+
+
+def test_retention(api, client, worker, admin, git_project, setup):
+    """Workers keep the project's commits, each branch's latest sync and recent jobs' commits; deleted and
+    local projects aren't listed (docs: design/projects.md, "Cleanup and retention")."""
+    from sindri_api import models as m
+    p, t = git_project["project"], git_project["template"]
+    old, branch_old, recent, content, sub = "a" * 40, "b" * 40, "c" * 40, "d" * 40, "e" * 40
+    first = sync_from_source(api, client, worker, p["id"], revision=old)
+    sync_from_source(api, client, worker, p["id"], revision=C2, project_content_revision=content,
+                     project_submodules=[{"path": "lib", "module": "modules/lib", "commit": sub}])
+    used = api.post(f"/templates/{t['id']}/launch", {})  # pending, with the project's commit
+    sessions, long_ago = client.app.state.sessions, datetime.now(UTC) - timedelta(days=200)
+    with sessions() as s:
+        s.get(m.Job, uuid.UUID(first["id"])).finished_at = long_ago
+        base = dict(kind="project_sync", project_id=uuid.UUID(p["id"]), template_name=p["name"],
+                    organization_id=s.get(m.Job, uuid.UUID(first["id"])).organization_id, status="successful")
+        # A template's branch synced long ago: its latest sync stays; a job of 200 days ago doesn't.
+        s.add(m.Job(id=uuid.uuid4(), project_branch="feature", project_revision=branch_old,
+                    finished_at=long_ago, **base))
+        s.add(m.Job(id=uuid.uuid4(), project_branch="feature", project_revision=recent,
+                    finished_at=datetime.now(UTC) - timedelta(days=1), **base))
+        s.add(m.Job(id=uuid.uuid4(), project_branch="feature", project_revision="f" * 40,
+                    finished_at=long_ago - timedelta(days=1), **base))
+        s.get(m.Job, uuid.UUID(used["id"])).project_revision = "9" * 40  # a relaunch of an old commit
+        s.commit()
+    local = setup["template"]["project_id"]
+
+    def plan() -> dict:
+        r = client.get("/api/internal/workers/w/retention", headers=worker)  # noqa: E501
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    got = plan()
+    assert (got["prune"], got["retention_days"]) == (True, 90)
+    keep = {x["project_id"]: set(x["keep"]) for x in got["projects"]}
+    assert local not in keep
+    assert keep[p["id"]] == {C2, content, sub, recent, "9" * 40}
+    # Asked per project, with whether a sync is under way (its commits aren't known yet).
+    def one() -> dict:
+        r = client.get(f"/api/internal/workers/w/retention?project={p['id']}", headers=worker)
+        assert r.status_code == 200, r.text
+        [only] = r.json()["projects"]
+        return only
+    assert (set(one()["keep"]), one()["syncing"]) == (keep[p["id"]], False)
+    with sessions() as s:
+        s.add(m.Job(id=uuid.uuid4(), status="running", **{k: v for k, v in base.items() if k != "status"}))
+        s.commit()
+    assert one()["syncing"] is True
+    # Deleted projects aren't listed: workers remove their clones.
+    with sessions() as s:
+        s.delete(s.get(m.Job, uuid.UUID(used["id"])))
+        s.commit()
+    api.delete(f"/templates/{t['id']}")
+    api.delete(f"/projects/{p['id']}")
+    assert p["id"] not in {x["project_id"] for x in plan()["projects"]}
+    assert client.get("/api/internal/workers/w/retention", headers=admin).status_code == 403

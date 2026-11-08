@@ -17,7 +17,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, summaries, topology
+from . import auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, retention, summaries, topology
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -1874,6 +1874,19 @@ def worker_projects(name: s.WorkerName, session: SessionDep):
                m.Job.project_source.is_not(None))
         .order_by(m.Job.project_id, m.Job.finished_at.desc()).distinct(m.Job.project_id)).all()
     return [s.CopyTarget(project_id=pid, source=source) for pid, source in rows]
+
+
+@internal.get("/workers/{name}/retention", response_model=s.RetentionOut)
+def worker_retention(name: s.WorkerName, session: SessionDep, request: Request, project: uuid.UUID | None = None):
+    """The git projects (or just project) and, per project, the commits workers keep (retention.py).
+    Workers remove clones of projects not listed; those that sync drop other commits' refs when prune is
+    set, asking per project while they hold its lock."""
+    days = request.app.state.settings.commit_retention_days
+    keep = retention.keep_commits(session, days, project_id=project)
+    busy = retention.syncing(session, keep.keys())
+    return s.RetentionOut(prune=days > 0, retention_days=days,
+                          projects=[s.RetainedProject(project_id=pid, keep=sorted(commits), syncing=pid in busy)
+                                    for pid, commits in keep.items()])
 
 
 @internal.put("/workers/{name}/copies/{project_id}", status_code=204)

@@ -38,6 +38,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | `SINDRI_GRAFANA_DB_HOST` | PostgreSQL as Grafana reaches it, `host:port` |
 | `SINDRI_GRAFANA_DB_NAME`, `SINDRI_GRAFANA_DB_SSLMODE` | Default: the API's database, `disable` |
 | `SINDRI_GRAFANA_SYNC_INTERVAL` | Seconds between syncs, default 60; it also runs right after changes that matter |
+| `SINDRI_COMMIT_RETENTION_DAYS` | Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync and the project's commit; older ones may go (`retention.py`). Default 90, 0 keeps everything. |
 | `SINDRI_WORKER_OFFLINE_SECONDS` | A worker without a heartbeat for this long is offline: no new jobs, its pending jobs are assigned again; default 60 |
 
 ## Data model
@@ -73,7 +74,7 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 
 - **Summarizing:** a background thread in every API instance summarizes finished jobs once all events the worker reported are stored, or two minutes after the job finished if some never arrive. Rows are locked with `SKIP LOCKED`, so several instances never summarize the same job. For a running job, the host and task endpoints compute the same summaries from the stored events.
 - **Counts follow Ansible's recap:** `ok` includes `changed`, and the recap's numbers win where both exist (the recap is the only source for `rescued`). Delegated results count for the host the task runs for, not the delegate.
-- **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events.
+- **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events. Commits in workers' clones have their own retention (`SINDRI_COMMIT_RETENTION_DAYS`, `retention.py`; docs: design/projects.md, "Cleanup and retention").
 - **Statistics views:** the schema `stats` has read-only views for Grafana: `organizations`, `teams`, `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them and nothing else; a login role for Grafana is made a member of it. The migration creates the role, which needs `CREATEROLE`.
 
 ## Users and sessions
@@ -145,6 +146,7 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `GET /api/workers`, `PATCH /api/workers/{id}`, `POST /api/workers/{id}/resync`, `DELETE /api/workers/{id}` | system admin | Workers with their copies; `enabled` (disabled: no new jobs), self-healing (`self_heal`, `self_heal_minutes`); a resync makes a copying worker copy everything again; forgetting a worker that's gone |
 | `POST /api/internal/workers/{name}/heartbeat` | worker | Registers the worker or updates it (role, source, version, running jobs); answers its state, a requested resync (once) and its self-healing setting |
 | `GET /api/internal/workers/{name}/projects` | worker | The git projects to copy, with the source of their latest successful sync |
+| `GET /api/internal/workers/{name}/retention` | worker | Per git project (or `?project=`), the commits workers keep and whether a sync is under way (`retention.py`); clones of projects not listed go |
 | `PUT /api/internal/workers/{name}/copies/{project_id}` | worker | A copy's state (`copying`, `ok` with the time it started, `failed` with the error). Failed takes the worker down; a down worker whose copies are all ok is online again |
 | `POST /api/internal/jobs/{id}/start` | worker | Take the job; 409 unless it's pending, assigned to this worker, and the worker is online |
 | `GET /api/internal/jobs/{id}/spec` | worker | The job spec v1 with decrypted credentials |

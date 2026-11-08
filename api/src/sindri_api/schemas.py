@@ -779,6 +779,21 @@ class CopyTarget(Out):
     source: str
 
 
+class RetainedProject(Out):
+    project_id: uuid.UUID
+    keep: list[str]  # commits: the repository's, content commits and submodules'
+    # A sync of the project is pending or running (or done but not reported): its commits aren't in keep yet.
+    syncing: bool
+
+
+class RetentionOut(Out):
+    """What workers keep (docs: design/projects.md, "Cleanup and retention"). A clone of a project not
+    listed goes; with prune, refs/sindri/<commit> of commits not in keep go too."""
+    prune: bool
+    retention_days: int
+    projects: list[RetainedProject]
+
+
 class CopyIn(In):
     # missing: the source has no clone of the project (it needs a sync); the worker isn't at fault.
     status: str = Field(pattern="^(copying|ok|failed|missing)$")

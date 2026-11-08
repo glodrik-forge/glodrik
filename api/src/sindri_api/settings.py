@@ -38,6 +38,9 @@ class Settings:
     # A worker without a heartbeat for this long is offline: it gets no jobs, and its pending jobs
     # are assigned again (dispatch.py).
     worker_offline_seconds: float = 60.0
+    # Workers keep the commits of jobs that finished within this many days (and always each branch's latest
+    # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
+    commit_retention_days: int = 90
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -67,6 +70,7 @@ class Settings:
             event_retention_days=int(os.environ.get("SINDRI_EVENT_RETENTION_DAYS", "90")),
             maintenance_interval=float(os.environ.get("SINDRI_MAINTENANCE_INTERVAL", "5")),
             worker_offline_seconds=float(os.environ.get("SINDRI_WORKER_OFFLINE_SECONDS", "60")),
+            commit_retention_days=int(os.environ.get("SINDRI_COMMIT_RETENTION_DAYS", "90")),
             **cls._grafana(),
         )
 
