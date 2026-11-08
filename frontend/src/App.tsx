@@ -1,10 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
-  Alert, Bullseye, Button, Dropdown, DropdownItem, DropdownList,
-  Masthead, MastheadBrand, MastheadContent, MastheadMain, MenuToggle, Nav, NavItem, NavList, Page,
-  PageSidebar, PageSidebarBody, Spinner, Toolbar, ToolbarContent, ToolbarItem,
+  Alert, Bullseye, Button, Divider, Dropdown, DropdownGroup, DropdownItem, DropdownList,
+  Masthead, MastheadBrand, MastheadMain, MastheadToggle, MenuToggle, Nav, NavGroup, NavItem, Page,
+  PageSidebar, PageSidebarBody, PageToggleButton, Spinner,
 } from "@patternfly/react-core";
+import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
+import ChartLineIcon from "@patternfly/react-icons/dist/esm/icons/chart-line-icon";
+import FileAltIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
+import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
+import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
+import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
+import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
+import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
+import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
+import { LogoMark } from "./components/Logo";
+import { useTheme, type ThemeChoice } from "./theme";
 import { api, getToken, onTokenChange, signOut, type User } from "./api";
 import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
@@ -44,25 +55,37 @@ function useMe(token: string | null): { me: User | null; error: string | null } 
   return { me, error };
 }
 
-const NAV = [
-  { to: "/templates", label: "Templates" },
-  { to: "/jobs", label: "Jobs" },
-  { to: "/inventories", label: "Inventories" },
-  { to: "/projects", label: "Projects" },
-  { to: "/credentials", label: "Credentials" },
-];
+type NavEntry = { to: string; label: string; icon: React.ReactNode; show?: boolean };
 
 function UserMenu({ me }: { me: User }) {
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
+  const { choice, choose } = useTheme();
+  const name = me.name || me.username;
+  const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   return (
     <>
-      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "right" }}
+      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "start", direction: "up" }}
         toggle={(ref) => (
-          <MenuToggle ref={ref} variant="plain" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Account">
-            {me.name || me.username}
+          <MenuToggle ref={ref} variant="plain" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Account"
+            className="sindri-user" isFullWidth>
+            <span className="sindri-avatar" aria-hidden="true">{initials}</span>
+            <span className="sindri-user-text">
+              <span className="sindri-user-name">{name}</span>
+              <span className="sindri-user-role">{me.is_admin ? "System admin" : me.username}</span>
+            </span>
           </MenuToggle>
         )}>
+        <DropdownGroup label="Theme">
+          <DropdownList>
+            {(["dark", "light", "system"] as ThemeChoice[]).map((c) => (
+              <DropdownItem key={c} isSelected={choice === c} onClick={() => choose(c)}>
+                {c === "dark" ? "Dark" : c === "light" ? "Light" : "Like the system"}
+              </DropdownItem>
+            ))}
+          </DropdownList>
+        </DropdownGroup>
+        <Divider component="li" />
         <DropdownList>
           <DropdownItem onClick={() => { setOpen(false); setChanging(true); }}>Change password</DropdownItem>
           <DropdownItem onClick={() => void signOut()}>Sign out</DropdownItem>
@@ -82,9 +105,10 @@ function OrgSwitcher({ me }: { me: User }) {
   if (!current && !me.is_admin) return null;
   return (
     <>
-      <Dropdown isOpen={open} onOpenChange={setOpen}
+      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ width: "trigger" }}
         toggle={(ref) => (
-          <MenuToggle ref={ref} variant="plainText" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Organization">
+          <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)} aria-label="Organization"
+            icon={<BuildingIcon />} isFullWidth className="sindri-org-toggle">
             {current?.name ?? "No organization"}
           </MenuToggle>
         )}>
@@ -132,76 +156,86 @@ function Shell({ me }: { me: User }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { current } = useOrg();
+  const { theme } = useTheme();
 
+  // Only what exists; the mockups' overview, schedules and execution environments come with those features.
+  const groups: { title: string; entries: NavEntry[] }[] = [
+    { title: "Workspace", entries: [
+      { to: "/projects", label: "Projects", icon: <LayerGroupIcon /> },
+      { to: "/templates", label: "Templates", icon: <FileAltIcon /> },
+      { to: "/jobs", label: "Jobs", icon: <PlayIcon /> },
+    ] },
+    { title: "Infrastructure", entries: [
+      { to: "/inventories", label: "Inventories", icon: <ServerIcon /> },
+      { to: "/credentials", label: "Credentials", icon: <KeyIcon /> },
+    ] },
+    { title: "Administration", entries: [
+      { to: "/organization", label: "Organization", icon: <BuildingIcon />, show: Boolean(current) },
+      // Users are global, the infrastructure only for system admins.
+      { to: "/users", label: "Users", icon: <UsersIcon />, show: me.is_admin },
+      { to: "/topology", label: "Topology", icon: <TopologyIcon />, show: me.is_admin },
+    ] },
+  ];
+
+  const brand = (
+    <Link to="/" className="sindri-brand">
+      <LogoMark size={30} />
+      <span>sindri</span>
+    </Link>
+  );
+
+  // The masthead only holds the menu button and the brand on small screens; on wide ones the sidebar has both.
   const masthead = (
-    <Masthead>
+    <Masthead className="sindri-masthead">
       <MastheadMain>
-        <MastheadBrand>
-          <Link to="/" className="sindri-brand">
-            <img src="/sindri.svg" alt="" width={28} height={28} />
-            Sindri
-          </Link>
-        </MastheadBrand>
+        <MastheadToggle>
+          <PageToggleButton isHamburgerButton aria-label="Navigation" />
+        </MastheadToggle>
+        <MastheadBrand>{brand}</MastheadBrand>
       </MastheadMain>
-      <MastheadContent>
-        <Toolbar isFullHeight>
-          <ToolbarContent>
-            <ToolbarItem align={{ default: "alignEnd" }}>
-              <OrgSwitcher me={me} />
-            </ToolbarItem>
-            <ToolbarItem>
-              <UserMenu me={me} />
-            </ToolbarItem>
-          </ToolbarContent>
-        </Toolbar>
-      </MastheadContent>
     </Masthead>
   );
 
   const sidebar = (
-    <PageSidebar>
-      <PageSidebarBody>
+    <PageSidebar className="sindri-sidebar">
+      <PageSidebarBody className="sindri-sidebar-top">
+        <div className="sindri-sidebar-brand">{brand}</div>
+        <OrgSwitcher me={me} />
+      </PageSidebarBody>
+      <PageSidebarBody isFilled>
         <Nav aria-label="Main">
-          <NavList>
-            {NAV.map((n) => (
-              <NavItem key={n.to} isActive={location.pathname.startsWith(n.to)}
-                to={n.to} onClick={(e) => { e.preventDefault(); navigate(n.to); }}>
-                {n.label}
-              </NavItem>
-            ))}
-            {current && (
-              <NavItem key="/organization" isActive={location.pathname.startsWith("/organization")}
-                to="/organization" onClick={(e) => { e.preventDefault(); navigate("/organization"); }}>
-                Organization
-              </NavItem>
-            )}
-            {me.is_admin && (
-              // Users are global: system admins manage them.
-              <NavItem key="/users" isActive={location.pathname.startsWith("/users")}
-                to="/users" onClick={(e) => { e.preventDefault(); navigate("/users"); }}>
-                Users
-              </NavItem>
-            )}
-            {me.is_admin && (
-              // Infrastructure: system admins only.
-              <NavItem key="/topology" isActive={location.pathname.startsWith("/topology")}
-                to="/topology" onClick={(e) => { e.preventDefault(); navigate("/topology"); }}>
-                Topology
-              </NavItem>
-            )}
-            {current?.grafana_org_id && (
-              <NavItem to={dashboardUrl(DASHBOARDS.overview, current.grafana_org_id)} target="_blank" rel="noopener">
+          {groups.map((g) => {
+            const entries = g.entries.filter((n) => n.show !== false);
+            if (!entries.length) return null;
+            return (
+              <NavGroup key={g.title} title={g.title}>
+                {entries.map((n) => (
+                  <NavItem key={n.to} isActive={location.pathname.startsWith(n.to)} icon={n.icon}
+                    to={n.to} onClick={(e) => { e.preventDefault(); navigate(n.to); }}>
+                    {n.label}
+                  </NavItem>
+                ))}
+              </NavGroup>
+            );
+          })}
+          {current?.grafana_org_id && (
+            <NavGroup title="Insights">
+              <NavItem icon={<ChartLineIcon />} to={dashboardUrl(DASHBOARDS.overview, current.grafana_org_id, {}, theme)}
+                target="_blank" rel="noopener">
                 Statistics ↗
               </NavItem>
-            )}
-          </NavList>
+            </NavGroup>
+          )}
         </Nav>
+      </PageSidebarBody>
+      <PageSidebarBody className="sindri-sidebar-bottom">
+        <UserMenu me={me} />
       </PageSidebarBody>
     </PageSidebar>
   );
 
   return (
-    <Page masthead={masthead} sidebar={sidebar} isManagedSidebar>
+    <Page masthead={masthead} sidebar={sidebar} isManagedSidebar className="sindri-page">
       <Routes>
         <Route path="/" element={<Navigate to="/templates" replace />} />
         <Route path="/templates" element={<TemplatesPage />} />

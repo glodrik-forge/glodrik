@@ -12,7 +12,7 @@ export default function ResultsChart({ hosts, onSelect }: { hosts: JobHost[]; on
   const total = parts.reduce((n, [, v]) => n + v, 0);
   if (!total) return null;
   return (
-    <div style={{ height: 200, width: 360 }}>
+    <div className="sindri-results-chart" style={{ height: 200, width: 360 }}>
       <ChartDonut
         ariaTitle="Task results"
         ariaDesc="Task results over all hosts; select a result to filter the output"

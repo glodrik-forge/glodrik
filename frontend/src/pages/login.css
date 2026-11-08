@@ -7,7 +7,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   min-height: 100vh;
-  background: #f3f3f3;
+  background: var(--pf-t--global--background--color--secondary--default);
 }
 
 /* --- left: brand and illustration --- */
@@ -99,7 +99,7 @@
   flex-direction: column;
   justify-content: center;
   padding: 3rem 4.5rem 2rem;
-  background: linear-gradient(180deg, #f6f6f6, #ececec);
+  background: var(--pf-t--global--background--color--secondary--default);
 }
 .sindri-login-form {
   width: 100%;
@@ -111,20 +111,19 @@
   font-family: var(--pf-t--global--font--family--heading);
   font-size: clamp(2rem, 2.8vw, 2.75rem);
   font-weight: 700;
-  color: #151515;
+  color: var(--pf-t--global--text--color--regular);
 }
 .sindri-login-subtitle {
   margin: 0.25rem 0 2.5rem;
   font-size: 1.35rem;
-  color: #4d4d4d;
+  color: var(--pf-t--global--text--color--subtle);
 }
 .sindri-login-form .pf-v6-c-form__label-text { font-weight: 600; font-size: 1rem; }
-.sindri-login-form .pf-v6-c-form-control { background-color: #fff; }
 .sindri-login-form .pf-v6-c-button.pf-m-primary { margin-top: 1rem; border-radius: 6px; font-size: 1.05rem; font-weight: 600; }
 .sindri-login-form .pf-v6-c-form-control,
 .sindri-login-form .pf-v6-c-button.pf-m-control { border-radius: 6px; }
 .sindri-login-divider { margin: 2rem 0 1.25rem; }
-.sindri-login-help { text-align: center; color: #3d3d3d; }
+.sindri-login-help { text-align: center; color: var(--pf-t--global--text--color--subtle); }
 
 .sindri-login-compact-brand { display: none; }
 
@@ -134,7 +133,7 @@
   justify-content: space-between;
   gap: 1rem;
   font-size: 0.9rem;
-  color: #4d4d4d;
+  color: var(--pf-t--global--text--color--subtle);
 }
 .sindri-login-links { display: flex; gap: 2.25rem; }
 .sindri-login-links a { display: inline-flex; align-items: center; gap: 0.4rem; }

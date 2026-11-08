@@ -1,12 +1,101 @@
+/* --- the shell: sidebar with brand, organization, navigation and the user (App.tsx) --- */
+
+.pf-v6-c-page.sindri-page {
+  --pf-v6-c-page__sidebar--BackgroundColor: var(--sindri-sidebar-bg);
+  --pf-v6-c-page__sidebar--xl--BackgroundColor: var(--sindri-sidebar-bg);
+  --pf-v6-c-page__sidebar--BorderInlineEndWidth: 1px;
+  --pf-v6-c-page__sidebar--BorderInlineEndColor: var(--sindri-sidebar-border);
+  --pf-v6-c-page__sidebar--BoxShadow: none;
+}
+/* On wide screens the sidebar has the brand and stays open: no masthead. */
+@media (min-width: 1200px) {
+  .pf-v6-c-masthead.sindri-masthead {
+    display: none;
+  }
+}
+.sindri-sidebar .pf-v6-c-nav {
+  --pf-v6-c-nav__link--Color: var(--pf-t--global--text--color--regular);
+  --pf-v6-c-nav__link--m-current--Color: var(--sindri-nav-current-text);
+  --pf-v6-c-nav__link--m-current--BackgroundColor: var(--sindri-nav-current-bg);
+  --pf-v6-c-nav__link--hover--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+  --pf-v6-c-nav__section-title--Color: var(--pf-t--global--text--color--subtle);
+  --pf-v6-c-nav__section-title--FontWeight: var(--pf-t--global--font--weight--body--bold);
+}
+.sindri-sidebar .pf-v6-c-nav__section-title {
+  font-size: var(--pf-t--global--font--size--body--sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sindri-sidebar .pf-v6-c-nav__link.pf-m-current .pf-v6-c-nav__link-icon {
+  color: var(--sindri-nav-current-text);
+}
+.sindri-sidebar-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pf-t--global--spacer--md);
+}
+.sindri-sidebar-bottom {
+  border-block-start: 1px solid var(--sindri-sidebar-border);
+  padding-block-start: var(--pf-t--global--spacer--md);
+}
+@media (max-width: 1199px) {
+  .sindri-sidebar-brand {
+    display: none; /* the masthead shows it */
+  }
+}
 .sindri-brand {
   display: flex;
   align-items: center;
   gap: var(--pf-t--global--spacer--sm);
-  font-size: var(--pf-t--global--font--size--heading--sm);
-  font-weight: var(--pf-t--global--font--weight--heading--default);
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   color: var(--pf-t--global--text--color--regular);
   text-decoration: none;
 }
+.sindri-brand:hover {
+  color: var(--pf-t--global--text--color--regular);
+  text-decoration: none;
+}
+.sindri-org-toggle {
+  justify-content: space-between;
+}
+.pf-v6-c-menu-toggle.sindri-user {
+  justify-content: flex-start;
+  text-align: start;
+}
+.sindri-user .pf-v6-c-menu-toggle__text {
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+}
+.sindri-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--sindri-ember-100);
+  color: var(--sindri-nav-current-text);
+  font-weight: 650;
+}
+.sindri-user-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sindri-user-name {
+  color: var(--pf-t--global--text--color--regular);
+  font-weight: 600;
+}
+.sindri-user-role {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--body--sm);
+}
+
+/* --- shared --- */
+
 .sindri-folders {
   min-width: 16rem;
 }
@@ -51,4 +140,11 @@
 .sindri-topology-sub {
   fill: var(--pf-t--global--text--color--subtle);
   font-size: 12px;
+}
+
+/* The results chart (components/ResultsChart.tsx): the chart library writes its texts' colours inline for a
+   light background; in both themes they follow the page's text colour. */
+.sindri-results-chart text,
+.sindri-results-chart tspan {
+  fill: var(--pf-t--global--text--color--regular) !important;
 }

@@ -232,7 +232,7 @@ function ProjectContentTabs({ p }: { p: Project }) {
   const hit = (...texts: (string | null)[]) => !q || texts.some((x) => x?.toLowerCase().includes(q));
   const playbooks = c.playbooks.filter((pb) => hit(pb.path, pb.name));
   const items = (tab === "roles" ? c.roles : c.collections).filter((i) => hit(i.name, i.description, i.path));
-  const count = (n: number) => <Badge isRead className="pf-v6-u-ml-sm">{n}</Badge>;
+  const count = (n: number) => <>{" "}<Badge isRead>{n}</Badge></>;
   return (
     <>
       <Title headingLevel="h2">Automation content</Title>

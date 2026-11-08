@@ -55,6 +55,10 @@ export default defineConfig({
     },
   },
   // PatternFly is most of the bundle; splitting it buys little for an admin UI.
-  build: { chunkSizeWarningLimit: 1500 },
+  build: {
+    chunkSizeWarningLimit: 1500,
+    // Fonts as files, never inlined as data: URLs, which the page's Content-Security-Policy refuses.
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+  },
   test: { environment: "jsdom" },
 });

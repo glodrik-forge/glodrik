@@ -1,0 +1,116 @@
+/* Sindri's theme on top of PatternFly 6 (docs: design/ui-cli-and-tui.md, "Theme and pages"): PatternFly's
+   components and accessibility, Sindri's look. Only semantic tokens are overridden, so components follow.
+   Dark is the default (class pf-v6-theme-dark on <html>, set by theme.ts); light is kept.
+
+   Contrast (WCAG AA, 4.5:1 for text): light brand #b84f15 on white 4.9:1, white on it 4.9:1; dark links
+   #f5a46c on the dark background 8:1, the dark text on dark-theme buttons (#1b1512 on #f29b5c) 8:1. */
+
+:root {
+  /* Fonts: self-hosted (@fontsource-variable), so nothing loads from elsewhere. */
+  --pf-t--global--font--family--body: "Inter Variable", "Noto Sans", Helvetica, Arial, sans-serif;
+  --pf-t--global--font--family--heading: "Inter Variable", "Noto Sans", Helvetica, Arial, sans-serif;
+  --pf-t--global--font--family--mono: "JetBrains Mono Variable", "DejaVu Sans Mono", Consolas, monospace;
+
+  /* Squarer than PatternFly's pills. */
+  --pf-t--global--border--radius--action--default: var(--pf-t--global--border--radius--small);
+  --pf-t--global--border--radius--action--plain--default: var(--pf-t--global--border--radius--small);
+  --pf-t--global--border--radius--control--default: var(--pf-t--global--border--radius--small);
+
+  /* Ember: Sindri's orange, light theme. */
+  --sindri-ember-50: #fdf1e9;
+  --sindri-ember-100: #fbe0cc;
+  --sindri-ember: #b84f15;
+  --sindri-ember-hover: #9c4211;
+  --sindri-ember-clicked: #82370e;
+  --sindri-on-ember: #ffffff;
+  --sindri-link: #a8480f;
+  --sindri-link-hover: #82370e;
+
+  --pf-t--global--color--brand--default: var(--sindri-ember);
+  --pf-t--global--color--brand--hover: var(--sindri-ember-hover);
+  --pf-t--global--color--brand--clicked: var(--sindri-ember-clicked);
+  --pf-t--global--color--brand--accent--default: var(--sindri-ember);
+  --pf-t--global--color--brand--accent--hover: var(--sindri-ember-hover);
+  --pf-t--global--color--brand--accent--clicked: var(--sindri-ember-clicked);
+  --pf-t--global--color--brand--subtle--default: var(--sindri-ember-50);
+  --pf-t--global--color--brand--subtle--hover: var(--sindri-ember-100);
+  --pf-t--global--color--brand--subtle--clicked: var(--sindri-ember-100);
+  --pf-t--global--border--color--brand--default: var(--sindri-ember);
+  --pf-t--global--border--color--brand--hover: var(--sindri-ember-hover);
+  --pf-t--global--border--color--brand--clicked: var(--sindri-ember-clicked);
+  --pf-t--global--border--color--brand--accent--default: var(--sindri-ember);
+  --pf-t--global--border--color--brand--accent--hover: var(--sindri-ember-hover);
+  --pf-t--global--border--color--brand--accent--clicked: var(--sindri-ember-clicked);
+  --pf-t--global--border--color--brand--subtle--default: var(--sindri-ember-100);
+  --pf-t--global--border--color--brand--subtle--hover: var(--sindri-ember);
+  --pf-t--global--border--color--brand--subtle--clicked: var(--sindri-ember);
+  --pf-t--global--icon--color--brand--default: var(--sindri-ember);
+  --pf-t--global--icon--color--brand--hover: var(--sindri-ember-hover);
+  --pf-t--global--icon--color--brand--clicked: var(--sindri-ember-clicked);
+  --pf-t--global--icon--color--brand--accent--default: var(--sindri-ember);
+  --pf-t--global--icon--color--brand--accent--hover: var(--sindri-ember-hover);
+  --pf-t--global--icon--color--brand--accent--clicked: var(--sindri-ember-clicked);
+  --pf-t--global--text--color--brand--default: var(--sindri-ember);
+  --pf-t--global--text--color--brand--hover: var(--sindri-ember-hover);
+  --pf-t--global--text--color--brand--clicked: var(--sindri-ember-clicked);
+  --pf-t--global--text--color--on-brand--default: var(--sindri-on-ember);
+  --pf-t--global--text--color--on-brand--hover: var(--sindri-on-ember);
+  --pf-t--global--text--color--on-brand--clicked: var(--sindri-on-ember);
+  --pf-t--global--text--color--on-brand--accent--default: var(--sindri-on-ember);
+  --pf-t--global--text--color--on-brand--accent--hover: var(--sindri-on-ember);
+  --pf-t--global--text--color--on-brand--accent--clicked: var(--sindri-on-ember);
+  --pf-t--global--icon--color--on-brand--default: var(--sindri-on-ember);
+  --pf-t--global--icon--color--on-brand--hover: var(--sindri-on-ember);
+  --pf-t--global--icon--color--on-brand--clicked: var(--sindri-on-ember);
+  --pf-t--global--icon--color--on-brand--accent--default: var(--sindri-on-ember);
+  --pf-t--global--icon--color--on-brand--accent--hover: var(--sindri-on-ember);
+  --pf-t--global--icon--color--on-brand--accent--clicked: var(--sindri-on-ember);
+  --pf-t--global--text--color--link--default: var(--sindri-link);
+  --pf-t--global--text--color--link--hover: var(--sindri-link-hover);
+  --pf-t--global--text--color--link--visited: var(--sindri-link);
+
+  /* The sidebar: Sindri's own, a shade apart from the page. */
+  --sindri-sidebar-bg: #f6f3f1;
+  --sindri-sidebar-border: #e4ddd8;
+  --sindri-nav-current-bg: var(--sindri-ember-50);
+  --sindri-nav-current-text: var(--sindri-ember);
+}
+
+:root.pf-v6-theme-dark {
+  --sindri-ember-50: #3a2418;
+  --sindri-ember-100: #4d2f1e;
+  --sindri-ember: #f29b5c;
+  --sindri-ember-hover: #f6b07e;
+  --sindri-ember-clicked: #e2843f;
+  --sindri-on-ember: #1b1512;
+  --sindri-link: #f5a46c;
+  --sindri-link-hover: #f8bd93;
+
+  /* Warm, near-black backgrounds instead of PatternFly's neutral grey. */
+  --pf-t--global--background--color--primary--default: #1b1918;
+  --pf-t--global--background--color--secondary--default: #141312;
+  --pf-t--global--background--color--floating--default: #221f1d;
+
+  --sindri-sidebar-bg: #121110;
+  --sindri-sidebar-border: #2b2724;
+  --sindri-nav-current-bg: #3a2418;
+  --sindri-nav-current-text: #f6b07e;
+}
+
+/* Components that don't take the tokens above. ":root" in front: PatternFly's component CSS loads after
+   this file, so its rules win at equal specificity; its modifiers (circle, plain, link, danger) are more
+   specific and keep their own. */
+:root .pf-v6-c-button {
+  --pf-v6-c-button--BorderRadius: var(--pf-t--global--border--radius--small);
+  /* Secondary buttons neutral, as in the mockups: orange is for the one primary action. */
+  --pf-v6-c-button--m-secondary--Color: var(--pf-t--global--text--color--regular);
+  --pf-v6-c-button--m-secondary--BorderColor: var(--pf-t--global--border--color--default);
+  --pf-v6-c-button--m-secondary--hover--Color: var(--pf-t--global--text--color--regular);
+  --pf-v6-c-button--m-secondary--hover--BorderColor: var(--pf-t--global--border--color--hover);
+  --pf-v6-c-button--m-secondary--m-clicked--Color: var(--pf-t--global--text--color--regular);
+  --pf-v6-c-button--m-secondary--m-clicked--BorderColor: var(--pf-t--global--border--color--clicked);
+}
+
+body {
+  font-feature-settings: "cv11", "ss01"; /* Inter: straight l, open digits */
+}

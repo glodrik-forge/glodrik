@@ -32,12 +32,13 @@ function query(vars: Vars, extra: Record<string, string> = {}): string {
 }
 
 /** A whole dashboard in a Grafana organization, for opening in a new tab. */
-export function dashboardUrl(uid: string, orgId: number, vars: Vars = {}): string {
-  return `${GRAFANA}/d/${uid}/${uid}?${query(vars, { orgId: String(orgId) })}`;
+export function dashboardUrl(uid: string, orgId: number, vars: Vars = {}, theme?: "dark" | "light"): string {
+  return `${GRAFANA}/d/${uid}/${uid}?${query(vars, { orgId: String(orgId), ...(theme ? { theme } : {}) })}`;
 }
 
 /** One panel without Grafana's chrome or branding, for an iframe. */
-export function panelUrl(panel: { dashboard: string; id: number }, orgId: number, vars: Vars, from = "now-90d"): string {
-  const q = query(vars, { orgId: String(orgId), panelId: String(panel.id), theme: "light", from, to: "now" });
+export function panelUrl(panel: { dashboard: string; id: number }, orgId: number, vars: Vars, from = "now-90d",
+                         theme: "dark" | "light" = "dark"): string {
+  const q = query(vars, { orgId: String(orgId), panelId: String(panel.id), theme, from, to: "now" });
   return `${GRAFANA}/d-solo/${panel.dashboard}/${panel.dashboard}?${q}&hideLogo`;
 }
