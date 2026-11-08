@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import object_session
 
 from . import auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, retention, summaries, topology, webhooks
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
@@ -567,11 +568,20 @@ def _ancestors(session, kind: str, obj) -> list[tuple[str, uuid.UUID]]:
     return out
 
 
+SCOPE_MODELS = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
+                **OWNED_KINDS}
+
+
 def _grant_out(g: m.Grant, inherited: bool = False) -> s.GrantOut:
     kind, id = g.scope
+    session = object_session(g)
+    scope = session.get(SCOPE_MODELS[kind], id) if session is not None else None
     return s.GrantOut(id=g.id, organization_id=g.organization_id, role=g.role, scope_type=kind, scope_id=id,
                       user_id=g.user_id, username=g.user.username if g.user else None, group_id=g.group_id,
-                      group_name=g.group.name if g.group else None, inherited=inherited)
+                      group_name=g.group.name if g.group else None, inherited=inherited,
+                      user_display_name=(g.user.name or None) if g.user else None,
+                      group_member_count=len(g.group.members) if g.group else None,
+                      scope_name=getattr(scope, "name", None))
 
 
 def _grants_on(session, kind: str, id: uuid.UUID):
@@ -1288,6 +1298,21 @@ def create_webhook_secret(id: uuid.UUID, body: s.WebhookSecretIn, session: Sessi
     session.refresh(made)
     return s.WebhookSecretMade(id=made.id, name=made.name, created_by=made.created_by, created_at=made.created_at,
                                last_used_at=None, secret=secret)
+
+
+@admin.patch("/projects/{id}/webhook-secrets/{secret_id}", response_model=s.WebhookSecretOut)
+def rename_webhook_secret(id: uuid.UUID, secret_id: uuid.UUID, body: s.WebhookSecretIn, session: SessionDep,
+                          acc: AccessDep):
+    """A new name; the secret stays as it is."""
+    project = _owned(session, acc, "project", id, ADMIN)
+    made = session.get(m.WebhookSecret, secret_id)
+    if made is None or made.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "webhook secret not found")
+    if any(w.name == body.name and w.id != made.id for w in project.webhook_secrets):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"a webhook secret named {body.name} exists")
+    made.name = body.name
+    commit(session)
+    return made
 
 
 @admin.delete("/projects/{id}/webhook-secrets/{secret_id}", status_code=204)

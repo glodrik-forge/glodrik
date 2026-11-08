@@ -83,6 +83,11 @@ def test_refused_and_ignored(client, api, hooked):
     assert send(client, p["id"], second, {}, "gitea", event="ping").json() == {"result": "pong"}
     used = {w["name"]: w["last_used_at"] for w in api.get(f"/projects/{p['id']}/webhook-secrets")["secrets"]}
     assert used["github"] and used["gitea-mirror"]
+    # Renamed: the secret stays; names stay unique.
+    mirror = next(w for w in api.get(f"/projects/{p['id']}/webhook-secrets")["secrets"] if w["name"] == "gitea-mirror")
+    api.patch(f"/projects/{p['id']}/webhook-secrets/{mirror['id']}", {"name": "github"}, expect=409)
+    assert api.patch(f"/projects/{p['id']}/webhook-secrets/{mirror['id']}", {"name": "forgejo"})["name"] == "forgejo"
+    assert send(client, p["id"], second, {}, "forgejo", event="ping").json() == {"result": "pong"}
     # Removed: it stops working, the other one doesn't.
     first = next(w for w in api.get(f"/projects/{p['id']}/webhook-secrets")["secrets"] if w["name"] == "github")
     api.delete(f"/projects/{p['id']}/webhook-secrets/{first['id']}")
@@ -134,6 +139,10 @@ def test_secrets_need_admin(client, api, git):
     assert client.post(url, json={"name": "x"}, headers=other).status_code in (403, 404)
     api.post("/grants", {"user_id": user["id"], "role": "editor", "scope_type": "project", "scope_id": p["id"]})
     assert client.post(url, json={"name": "x"}, headers=other).status_code == 403
+    own = api.post(f"/projects/{p['id']}/webhook-secrets", {"name": "admins-own"}, expect=201)
+    assert client.patch(f"{url}/{own['id']}", json={"name": "y"}, headers=other).status_code == 403
+    assert client.delete(f"{url}/{own['id']}", headers=other).status_code == 403
+    api.delete(f"/projects/{p['id']}/webhook-secrets/{own['id']}")
     assert client.get(url, headers=other).status_code == 200  # names and dates, no secrets
     assert client.patch(f"/api/projects/{p['id']}", json={"sync_on_push": True}, headers=other).status_code == 200
     local = api.post("/projects", {"name": f"l-{uid()}", "path": "/tmp"})

@@ -248,6 +248,10 @@ def test_grants_list_and_inheritance(world):
     assert ("patchers", "editor", "folder", True) in found
     assert ("linux-ro", "viewer", "team", True) in found and ("auditors", "viewer", "organization", True) in found
     assert all(g["group_name"] != "net-rw" for g in everything)
+    # Names for the permissions view: the scope a role comes from, and a group's member count.
+    patchers = next(g for g in everything if g["group_name"] == "patchers")
+    assert patchers["scope_name"] and isinstance(patchers["group_member_count"], int)
+    assert patchers["user_display_name"] is None
 
 
 def test_grant_rules(world, api):

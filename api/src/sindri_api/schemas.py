@@ -298,6 +298,9 @@ class GrantOut(BaseModel):
     group_id: uuid.UUID | None
     group_name: str | None
     inherited: bool = False  # from a scope above the one asked for
+    user_display_name: str | None = None  # the user's full name, if set
+    group_member_count: int | None = None
+    scope_name: str | None = None  # the name of the scope the grant is on (organization, team, folder, ...)
 
 
 # --- credentials ---------------------------------------------------------------
