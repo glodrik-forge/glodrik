@@ -127,9 +127,10 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
         (eedir / sub).mkdir(mode=0o700)
     _write(eedir / "project" / SYNC_PLAYBOOK, SYNC_YML.read_text())
     _write(eedir / "bin" / "askpass", ASKPASS.read_text(), 0o700)
-    extra = {"sindri_url": spec.url, "sindri_branch": spec.branch or "",
+    extra = {"sindri_url": spec.url, "sindri_branch": spec.branch or "", "sindri_job_id": spec.job_id,
              "sindri_track_submodules": spec.track_submodules, "sindri_lfs": spec.lfs,
-             "sindri_ca": spec.ca_certificates is not None}
+             "sindri_ca": spec.ca_certificates is not None,
+             "sindri_install_requirements": spec.install_requirements}
     env = {"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False",
            # Checkouts never download LFS files: one missing on the server would fail the checkout.
            "GIT_LFS_SKIP_SMUDGE": "1"}
@@ -139,6 +140,22 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
     if spec.ca_certificates is not None:
         _write(eedir / "files" / "project-ca.pem", spec.ca_certificates)
         git_config["http.sslCAInfo"] = "/runner/files/ca-bundle.pem"  # the EE's CAs and these, see sync.yml
+    # ansible-galaxy (requirements files): the organization's servers in order, through the project's proxy,
+    # trusting its CAs (see sync.yml for the bundle).
+    if spec.galaxy:
+        names = [f"sindri{i}" for i in range(len(spec.galaxy))]
+        env["ANSIBLE_GALAXY_SERVER_LIST"] = ",".join(names)
+        for name, g in zip(names, spec.galaxy):
+            prefix = f"ANSIBLE_GALAXY_SERVER_{name.upper()}"
+            env[f"{prefix}_URL"] = g.url
+            if g.token:
+                env[f"{prefix}_TOKEN"] = g.token
+            if g.auth_url:
+                env[f"{prefix}_AUTH_URL"] = g.auth_url
+    if spec.proxy is not None:
+        env["https_proxy"] = env["http_proxy"] = proxy_url(spec.proxy)
+    if spec.ca_certificates is not None:
+        env["SSL_CERT_FILE"] = env["REQUESTS_CA_BUNDLE"] = "/runner/files/ca-bundle.pem"
     if git_config:
         env["GIT_CONFIG_COUNT"] = str(len(git_config))
         for i, (k, v) in enumerate(git_config.items()):
@@ -186,6 +203,7 @@ class SyncResult:
     ee_digest: str | None
     submodules: list[Submodule] = field(default_factory=list)
     error: str | None = None  # e.g. the timeout
+    content: str | None = None  # the content commit with installed requirements, if any
 
 
 def run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
@@ -232,7 +250,7 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     status_file, rc_file = artifacts / "status", artifacts / "rc"
     status = status_file.read_text().strip() if status_file.exists() else "error"
     rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
-    revision, submodules = None, None
+    revision, submodules, content = None, None, None
     for ev in follower.events:
         if ev.get("event") == "playbook_on_stats":
             stats = ev.get("event_data", {}).get("artifact_data") or {}
@@ -240,6 +258,8 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             if isinstance(value, str) and REVISION_RE.match(value):
                 revision = value
             submodules = parse_submodule_report(stats.get("sindri_submodules"))
+            made = stats.get("sindri_content") or None
+            content = made if isinstance(made, str) and REVISION_RE.match(made) else None
     playbooks: list[str] = []
     if timed_out:
         status, rc = "failed", rc or 1
@@ -248,8 +268,10 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             status, rc = "failed", rc or 1
         else:
             playbooks = find_playbooks(cache / "repo")
-    return SyncResult(rc=rc, status=status, events=follower.events,
-                      revision=revision if status == "successful" else None, playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
+    ok = status == "successful"
+    return SyncResult(rc=rc, status=status, events=follower.events, revision=revision if ok else None,
+                      playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
+                      content=content if ok else None,
                       error=f"timed out after {spec.timeout} s" if timed_out else None)
 
 

@@ -56,7 +56,7 @@ def test_render_sync(tmp_path):
     extra = json.loads((d / "env" / "extravars").read_text())
     assert extra == {"sindri_url": spec.url, "sindri_branch": "main", "sindri_key_file": "/runner/secrets/key",
                      "sindri_key_passphrase": True, "sindri_track_submodules": False, "sindri_lfs": False,
-                     "sindri_ca": False}
+                     "sindri_ca": False, "sindri_job_id": "j1", "sindri_install_requirements": False}
     env = json.loads((d / "env" / "envvars").read_text())
     assert env["GIT_LFS_SKIP_SMUDGE"] == "1" and "GIT_CONFIG_COUNT" not in env
     assert (d / "secrets" / "key").read_text().endswith("KEY-----\n")
@@ -298,3 +298,39 @@ def test_pull_source_missing(monkeypatch, tmp_path):
     (tmp_path / "source").mkdir()
     with pytest.raises(projects.SourceMissing, match="sync the project"):
         projects.pull(PID, str(tmp_path / "source"), attempts=1)
+
+
+def test_galaxy_servers_in_the_sync_environment(tmp_path):
+    spec = parse_any(sync(install_requirements=True, galaxy=[
+        {"url": "https://hub.corp/api/galaxy/", "auth_url": "https://sso.corp/token", "token": "hub-t0ken"},
+        {"url": "https://galaxy.ansible.com/"}], proxy={"url": "http://proxy:3128"}, ca_certificates=CA))
+    assert "hub-t0ken" in spec.secrets()
+    d = tmp_path / "ee"
+    projects.render_sync(spec, d)
+    env = json.loads((d / "env" / "envvars").read_text())
+    assert env["ANSIBLE_GALAXY_SERVER_LIST"] == "sindri0,sindri1"
+    assert (env["ANSIBLE_GALAXY_SERVER_SINDRI0_URL"], env["ANSIBLE_GALAXY_SERVER_SINDRI0_TOKEN"],
+            env["ANSIBLE_GALAXY_SERVER_SINDRI0_AUTH_URL"]) == ("https://hub.corp/api/galaxy/", "hub-t0ken",
+                                                              "https://sso.corp/token")
+    assert "ANSIBLE_GALAXY_SERVER_SINDRI1_TOKEN" not in env
+    assert env["https_proxy"] == "http://proxy:3128" and env["SSL_CERT_FILE"] == "/runner/files/ca-bundle.pem"
+    assert json.loads((d / "env" / "extravars").read_text())["sindri_install_requirements"] is True
+    for bad in ({"galaxy": [{"url": "ftp://x"}]}, {"galaxy": "x"}, {"galaxy": [{"auth_url": "https://x"}]}):
+        with pytest.raises(SpecError):
+            parse_any(sync(**bad))
+
+
+def test_content_commit_and_paths(tmp_path):
+    from sindri_worker.jobdir import content_paths
+    data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
+            "project_revision": "a" * 40, "project_content_revision": "b" * 40}
+    assert parse_any(data).project_content_revision == "b" * 40
+    with pytest.raises(SpecError):
+        parse_any({**data, "project_content_revision": "main"})
+    assert content_paths(tmp_path) == {}
+    (tmp_path / ".sindri" / "collections").mkdir(parents=True)
+    (tmp_path / ".sindri" / "roles").mkdir()
+    env = content_paths(tmp_path)
+    assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/.sindri/collections:")
+    assert env["ANSIBLE_ROLES_PATH"].startswith("/runner/project/.sindri/roles:")
+    assert "/usr/share/ansible/collections" in env["ANSIBLE_COLLECTIONS_PATH"]  # the EE's own still count

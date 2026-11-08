@@ -196,8 +196,9 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         if spec.project_dir is None:
             def fill(dest: Path) -> None:
                 def extract() -> int:
-                    return projects.extract(spec.project_id, spec.project_revision, dest, EE_UID,
-                                            spec.project_submodules, spec.project_lfs)
+                    # The content commit has the synced commit plus installed collections and roles.
+                    return projects.extract(spec.project_id, spec.project_content_revision or spec.project_revision,
+                                            dest, EE_UID, spec.project_submodules, spec.project_lfs)
                 try:
                     missing = extract()
                 except projects.MissingCommit:

@@ -107,6 +107,8 @@ class JobSpec:
     project_lfs: bool = False
     # Where to copy the project's clone from if this worker lacks the commit (see projects.pull).
     project_source: str | None = None
+    # The sync's content commit (project_revision plus installed collections and roles), extracted instead.
+    project_content_revision: str | None = None
     timeout: int = 0  # seconds from the start; 0: none
 
     def secrets(self) -> list[str]:
@@ -120,6 +122,14 @@ class Submodule:
     path: str
     commit: str
     module: str
+
+
+@dataclass(frozen=True)
+class GalaxyServer:
+    """A Galaxy or Automation Hub server from the organization's list, in order."""
+    url: str
+    auth_url: str | None = None
+    token: str | None = None
 
 
 @dataclass(frozen=True)
@@ -155,11 +165,14 @@ class SyncSpec:
     proxy: Proxy | None = None
     ca_certificates: str | None = None
     timeout: int = 0  # seconds; 0: none
+    install_requirements: bool = False
+    galaxy: list[GalaxyServer] = field(default_factory=list)
 
     def secrets(self) -> list[str]:
         out = self.credential.secrets() if self.credential else []
         if self.proxy is not None and self.proxy.password:
             out.append(self.proxy.password)
+        out += [g.token for g in self.galaxy if g.token]
         return out
 
 
@@ -213,6 +226,7 @@ REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
+HTTP_URL_RE = re.compile(r"^https?://[^\s]{1,300}$")
 
 
 def parse_any(data: dict) -> JobSpec | SyncSpec:
@@ -264,9 +278,30 @@ def parse_sync(data: dict) -> SyncSpec:
     cas = _str(p, "ca_certificates", "project", required=False)
     if cas is not None and (len(cas) > 262144 or "-----BEGIN CERTIFICATE-----" not in cas):
         raise SpecError("project: ca_certificates must be PEM certificates")
+    galaxy = []
+    servers = p.get("galaxy") or []
+    if not isinstance(servers, list) or len(servers) > 20:
+        raise SpecError("project: galaxy must be a list of at most 20 servers")
+    for i, g in enumerate(servers):
+        where = f"project galaxy[{i}]"
+        if not isinstance(g, dict):
+            raise SpecError(f"{where}: must be an object")
+        server = GalaxyServer(url=_str(g, "url", where), auth_url=_str(g, "auth_url", where, required=False),
+                              token=_str(g, "token", where, required=False))
+        for u in (server.url, server.auth_url):
+            if u is not None and not HTTP_URL_RE.match(u):
+                raise SpecError(f"{where}: invalid URL {u!r}")
+        galaxy.append(server)
     return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred,
                     track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
-                    proxy=proxy, ca_certificates=cas, timeout=_timeout(data))
+                    proxy=proxy, ca_certificates=cas, timeout=_timeout(data),
+                    install_requirements=_bool(p, "install_requirements", "project"), galaxy=galaxy)
+
+
+def _revision(value) -> str | None:
+    if value is not None and (not isinstance(value, str) or not REVISION_RE.match(value)):
+        raise SpecError(f"spec: invalid project_content_revision {value!r}")
+    return value
 
 
 def _timeout(data: dict) -> int:
@@ -443,6 +478,7 @@ def parse(data: dict) -> JobSpec:
         if project_dir is None else [],
         project_lfs=_bool(data, "project_lfs", "spec") if project_dir is None else False,
         project_source=project_source(data.get("project_source")) if project_dir is None else None,
+        project_content_revision=_revision(data.get("project_content_revision")) if project_dir is None else None,
         timeout=_timeout(data),
     )
 

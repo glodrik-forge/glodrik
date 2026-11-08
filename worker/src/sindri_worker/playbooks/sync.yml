@@ -148,8 +148,78 @@
         msg: "Some LFS files couldn't be fetched; jobs get their pointer files instead: {{ sindri_lfs_fetch.stderr_lines }}"
       when: (sindri_lfs | default(false)) and sindri_lfs_fetch.rc != 0
 
+    # Collections and roles from the requirements files (docs: design/projects.md): installed into a
+    # directory beside the clone, then committed on top of the synced commit as .sindri/, with a temporary
+    # index, so the clone's branch, index and working tree stay as they are. The organization's Galaxy
+    # servers, the proxy and the CAs come from the environment (env/envvars).
+    - name: Find requirements files
+      ansible.builtin.set_fact:
+        sindri_requirements:
+          collections: "{{ lookup('ansible.builtin.fileglob', '/cache/repo/collections/requirements.y*ml', wantlist=True) | first | default('') }}"
+          roles: "{{ lookup('ansible.builtin.fileglob', '/cache/repo/roles/requirements.y*ml', wantlist=True) | first | default('') }}"
+      when: sindri_install_requirements | default(false)
+
+    - name: Install requirements
+      when: (sindri_install_requirements | default(false)) and
+            (sindri_requirements.collections or sindri_requirements.roles)
+      block:
+        - name: Start from an empty install directory
+          ansible.builtin.file:
+            path: /cache/.install
+            state: "{{ item }}"
+            mode: "0700"
+          loop: [absent, directory]
+
+        - name: Install collections
+          ansible.builtin.command:
+            argv: [ansible-galaxy, collection, install, --force, -r, "{{ sindri_requirements.collections }}",
+                   -p, /cache/.install/.sindri/collections]
+            chdir: /cache/repo
+          when: sindri_requirements.collections | length > 0
+          changed_when: true
+
+        - name: Install roles
+          ansible.builtin.command:
+            argv: [ansible-galaxy, role, install, --force, -r, "{{ sindri_requirements.roles }}",
+                   -p, /cache/.install/.sindri/roles]
+            chdir: /cache/repo
+          when: sindri_requirements.roles | length > 0
+          changed_when: true
+
+        - name: Commit them on top of {{ sindri_fetched.after }}
+          ansible.builtin.shell:
+            cmd: |
+              set -e
+              git="git --git-dir=/cache/repo/.git"
+              # Nothing installed (empty requirements): no content commit. (Minimal EEs have no find.)
+              python3 -c 'import os, sys; sys.exit(not any(f for _, _, f in os.walk("/cache/.install/.sindri")))' \
+                || exit 0
+              export GIT_INDEX_FILE=/cache/.install-index
+              rm -f "$GIT_INDEX_FILE"
+              $git read-tree "$SYNCED"
+              $git --work-tree=/cache/.install add -f -- .sindri
+              tree=$($git write-tree)
+              commit=$($git -c user.name=Sindri -c user.email=sindri@localhost commit-tree "$tree" -p "$SYNCED" \
+                -m "Sindri: collections and roles for $SYNCED (sync $JOB)")
+              $git update-ref "refs/sindri/$commit" "$commit"
+              rm -f "$GIT_INDEX_FILE"
+              echo "$commit"
+          environment:
+            SYNCED: "{{ sindri_fetched.after }}"
+            JOB: "{{ sindri_job_id | default('') }}"
+          register: sindri_content
+          changed_when: sindri_content.stdout | length > 0
+
+      always:
+        - name: Remove the install directory
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: [/cache/.install, /cache/.install-index]
+
     - name: Report the commit
       ansible.builtin.set_stats:
         data:
           sindri_revision: "{{ sindri_fetched.after }}"
           sindri_submodules: "{{ sindri_submodules.stdout_lines }}"
+          sindri_content: "{{ sindri_content.stdout | default('') | trim }}"

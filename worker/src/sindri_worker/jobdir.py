@@ -141,7 +141,23 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     _write(eedir / "ssh" / "config", EE_SSH_CONFIG)
     _write(eedir / "bin" / "sindri-no-master", NO_MASTER, 0o700)
     _write(eedir / "env" / "extravars", json.dumps(spec.extra_vars))
-    _write(eedir / "env" / "envvars", json.dumps(EE_ENVVARS))
+    _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project")}))
+
+
+# Collections and roles a sync installed from the project's requirements files (the content commit, docs:
+# design/projects.md), first, then the default places, where the EE has its own.
+CONTENT_DIR = ".sindri"
+DEFAULT_COLLECTIONS = "~/.ansible/collections:/usr/share/ansible/collections"
+DEFAULT_ROLES = "~/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles"
+
+
+def content_paths(project: Path) -> dict[str, str]:
+    env = {}
+    if (project / CONTENT_DIR / "collections").is_dir():
+        env["ANSIBLE_COLLECTIONS_PATH"] = f"{EE_ROOT}/project/{CONTENT_DIR}/collections:{DEFAULT_COLLECTIONS}"
+    if (project / CONTENT_DIR / "roles").is_dir():
+        env["ANSIBLE_ROLES_PATH"] = f"{EE_ROOT}/project/{CONTENT_DIR}/roles:{DEFAULT_ROLES}"
+    return env
 
 
 def write_scoped_inventory(spec: JobSpec, eedir: Path, scope: set[str]) -> None:
