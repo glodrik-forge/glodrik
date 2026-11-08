@@ -272,6 +272,7 @@ button.sindri-badge:hover, a:hover > .sindri-badge { text-decoration: underline;
 
 .sindri-projects .pf-v6-svg { vertical-align: -0.125em; }
 .sindri-row-action { text-align: end; white-space: nowrap; }
+.sindri-row-action > .pf-v6-l-flex { justify-content: flex-end; }
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */
 .sindri-sync-progress { margin-top: var(--pf-t--global--spacer--xs); padding-inline-start: 1.85rem; max-width: 15rem; }

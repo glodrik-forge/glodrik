@@ -440,7 +440,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
             project. Several are allowed, to replace one without a gap and for mirrors.
           </div>
         </div>
-        {admin && h && <Button variant="secondary" icon={<PlusIcon />} onClick={() => setCreating(true)}>New secret</Button>}
+        {admin && h && <Button icon={<PlusIcon />} onClick={() => setCreating(true)}>New secret</Button>}
       </header>
       <div className="sindri-card-body">
         {hooks.error && <Alert variant="danger" isInline isPlain title={hooks.error} />}
@@ -458,7 +458,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
         {h && (h.secrets.length ? (
           <div className="sindri-panel">
             <Table aria-label="Webhook secrets" variant="compact">
-              <Thead><Tr><Th>Name</Th><Th modifier="nowrap">Made by</Th><Th>Made</Th><Th modifier="nowrap">Last used</Th><Th>Actions</Th></Tr></Thead>
+              <Thead><Tr><Th>Name</Th><Th modifier="nowrap">Made by</Th><Th>Made</Th><Th modifier="nowrap">Last used</Th><Th modifier="fitContent" className="sindri-row-action">Actions</Th></Tr></Thead>
               <Tbody>
                 {h.secrets.map((w) => (
                   <Tr key={w.id}>
@@ -469,7 +469,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
                       {w.last_used_at ? <Tooltip content={formatTime(w.last_used_at)}><span tabIndex={0}>{formatAgo(w.last_used_at)}</span></Tooltip>
                         : <span className="sindri-muted">never</span>}
                     </Td>
-                    <Td dataLabel="Actions">
+                    <Td dataLabel="Actions" className="sindri-row-action">
                       {admin ? (
                         <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
                           <Tooltip content="Rename">

@@ -254,14 +254,14 @@ export function PermissionsView({ scope, organizationName, children }: {
                 .map((r) => ({ value: r, label: ROLE_LABELS[r] }))]} />
           </Flex>
           <Table aria-label={`Access to ${scope.name}`} variant="compact" className="sindri-permissions-table">
-            <Thead><Tr><Th width={40}>Principal</Th><Th>Role</Th><Th>Access source</Th><Th>Actions</Th></Tr></Thead>
+            <Thead><Tr><Th width={40}>Principal</Th><Th>Role</Th><Th>Access source</Th><Th modifier="fitContent" className="sindri-row-action">Actions</Th></Tr></Thead>
             <Tbody>
               {shown.map((g) => (
                 <Tr key={g.id}>
                   <Td dataLabel="Principal"><Principal g={g} /></Td>
                   <Td dataLabel="Role"><RoleTag role={g.role} /></Td>
                   <Td dataLabel="Access source">{source(g)}</Td>
-                  <Td dataLabel="Actions">
+                  <Td dataLabel="Actions" className="sindri-row-action">
                     {g.inherited ? (
                       <Tooltip content={`Changed on the ${SCOPE_LABELS[g.scope_type].toLowerCase()}`}>
                         <span className="sindri-muted" tabIndex={0}>Inherited</span>
