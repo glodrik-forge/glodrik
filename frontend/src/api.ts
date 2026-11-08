@@ -170,6 +170,11 @@ export interface Grant {
   group_id: string | null;
   group_name: string | null;
   inherited: boolean;
+  /** The user's full name, if set. */
+  user_display_name?: string | null;
+  group_member_count?: number | null;
+  /** The name of the scope the grant is on. */
+  scope_name?: string | null;
 }
 
 /** Credentials, gateways, inventories and projects: a team's, or the organization's if team_id is null. */

@@ -1,0 +1,61 @@
+/* The permissions view (Permissions.tsx): access on the left, the type's roles on the right. */
+
+.sindri-permissions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (max-width: 1100px) { .sindri-permissions { grid-template-columns: minmax(0, 1fr); } }
+.sindri-permissions-main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.sindri-permissions-main > .sindri-webhooks { margin-block-start: 0.25rem; }
+
+.sindri-permissions-banner {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.sindri-permissions-banner > svg { flex: none; color: var(--sindri-muted); font-size: 1.1rem; }
+.sindri-permissions-banner > span { flex: 1; }
+
+.sindri-permissions-toolbar { padding: 0.875rem 1rem; border-block-end: 1px solid var(--sindri-border); }
+.sindri-panel > .sindri-permissions-table { border-radius: 0; }
+.sindri-permissions-table .pf-v6-c-table__td { vertical-align: middle; }
+
+.sindri-avatar, .sindri-principal-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 2rem; height: 2rem;
+}
+.sindri-avatar {
+  border-radius: 50%;
+  background: var(--sindri-ember-100);
+  color: var(--sindri-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.sindri-principal-icon { color: var(--sindri-muted); font-size: 1.2rem; }
+
+/* A role: outlined in the brand colour. */
+.sindri-role {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
+  border: 1px solid var(--sindri-link);
+  border-radius: 4px;
+  color: var(--sindri-text);
+  font-size: 0.85rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sindri-roles-card { padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+.sindri-role-ladder { display: flex; flex-direction: column; gap: 1.25rem; padding-block-end: 1rem; border-block-end: 1px solid var(--sindri-border); }
+.sindri-role-ladder > li { position: relative; display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.75rem; align-items: start; }
+.sindri-role-ladder > li > .sindri-role { justify-self: center; }
+/* The line between the roles: each adds to the one above. */
+.sindri-role-ladder > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 2.75rem;
+  top: 1.7rem;
+  height: calc(100% - 0.5rem);
+  border-inline-start: 1px solid var(--sindri-border);
+}

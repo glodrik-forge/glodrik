@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, PageSection, Pagination,
-  SearchInput, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
+  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
+  ModalFooter, ModalHeader, PageSection, Pagination, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
@@ -14,12 +14,13 @@ import FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import InfoCircleIcon from "@patternfly/react-icons/dist/esm/icons/info-circle-icon";
 import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
   api, can, countCertificates, FINISHED, shortCommit, type Credential, type Job, type Project, type ProjectContent, type WebhookSecret,
   type Webhooks,
 } from "../api";
-import { AccessPanel } from "../components/Access";
+import { PermissionsView } from "../components/Permissions";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatAgo, formatDuration, formatTime } from "../components/format";
@@ -299,38 +300,130 @@ function ContentCard({ p }: { p: Project }) {
   );
 }
 
-/** Sync on push's secrets: who may start syncs from a git server, so they're with the roles. Several, to
- * rotate without a gap and for mirrors; each shown once, when it's made. Admins make and remove them. */
-function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
-  const hooks = useLoad((s) => api.get<Webhooks>(`/projects/${p.id}/webhook-secrets`, s), [p.id, p.sync_on_push]);
+/** A new webhook secret: a name, then the secret, shown once. */
+function NewSecretModal({ p, url, onClose, onMade }: {
+  p: Project; url: string; onClose: () => void; onMade: () => void;
+}) {
   const [name, setName] = useState("");
   const [made, setMade] = useState<WebhookSecret | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const admin = can(p, "admin");
-  const h = hooks.data;
-  const url = h ? `${window.location.origin}${h.path}` : "";
+  const valid = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name.trim());
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
       setMade(await api.post<WebhookSecret>(`/projects/${p.id}/webhook-secrets`, { name: name.trim() }));
-      setName("");
-      hooks.reload();
-      onChange();
+      onMade();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
   }
+  return (
+    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="secret-title">
+      <ModalHeader labelId="secret-title" title={made ? `Webhook secret ${made.name}` : "New webhook secret"}
+        description={made ? "Enter it at the git server now: it isn't shown again." : undefined} />
+      <ModalBody>
+        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
+        {made?.secret ? (
+          <dl className="sindri-card-rows sindri-card-rows-flat">
+            <Row term="Payload URL"><span className="sindri-mono sindri-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
+            <Row term="Secret"><span className="sindri-mono sindri-break">{made.secret}</span><CopyButton text={made.secret} label="secret" /></Row>
+            <Row term="Content type">application/json</Row>
+          </dl>
+        ) : (
+          <Form id="secret-form" onSubmit={(e) => void create(e)}>
+            <FormGroup label="Name" fieldId="w-name" isRequired>
+              <TextInput id="w-name" value={name} placeholder="e.g. github or gitea-mirror" onChange={(_e, v) => setName(v)}
+                validated={name && !valid ? "error" : "default"} />
+            </FormGroup>
+          </Form>
+        )}
+      </ModalBody>
+      <ModalFooter>
+        {made ? <Button onClick={onClose}>Done</Button> : (
+          <>
+            <Button type="submit" form="secret-form" isLoading={busy} isDisabled={busy || !valid}>Create secret</Button>
+            <Button variant="link" onClick={onClose}>Cancel</Button>
+          </>
+        )}
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+/** A webhook secret's new name; the secret stays. */
+function RenameSecretModal({ p, secret, onClose, onDone }: {
+  p: Project; secret: WebhookSecret; onClose: () => void; onDone: () => void;
+}) {
+  const [name, setName] = useState(secret.name);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const valid = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name.trim());
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await api.patch(`/projects/${p.id}/webhook-secrets/${secret.id}`, { name: name.trim() });
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="rename-title">
+      <ModalHeader labelId="rename-title" title={`Rename ${secret.name}`} description="The secret itself stays the same." />
+      <ModalBody>
+        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
+        <Form id="rename-form" onSubmit={(e) => void save(e)}>
+          <FormGroup label="Name" fieldId="w-rename" isRequired>
+            <TextInput id="w-rename" value={name} onChange={(_e, v) => setName(v)} validated={valid ? "default" : "error"} />
+          </FormGroup>
+        </Form>
+      </ModalBody>
+      <ModalFooter>
+        <Button type="submit" form="rename-form" isLoading={busy} isDisabled={busy || !valid || name.trim() === secret.name}>Save</Button>
+        <Button variant="link" onClick={onClose}>Cancel</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+function SecretMenu({ w, onRemove }: { w: WebhookSecret; onRemove: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
+      toggle={(ref) => (
+        <MenuToggle ref={ref} variant="plain" aria-label={`More for ${w.name}`} isExpanded={open}
+          onClick={() => setOpen((o) => !o)}><EllipsisHIcon /></MenuToggle>
+      )}>
+      <DropdownList>
+        <DropdownItem isDanger onClick={() => { setOpen(false); onRemove(); }}>Remove secret</DropdownItem>
+      </DropdownList>
+    </Dropdown>
+  );
+}
+
+/** Sync on push's secrets: who may start syncs from a git server, so they're with the roles. Several, to
+ * rotate without a gap and for mirrors; each shown once, when it's made. Admins make and remove them. */
+function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
+  const hooks = useLoad((s) => api.get<Webhooks>(`/projects/${p.id}/webhook-secrets`, s), [p.id, p.sync_on_push]);
+  const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState<WebhookSecret | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const admin = can(p, "admin");
+  const h = hooks.data;
+  const url = h ? `${window.location.origin}${h.path}` : "";
   async function remove(w: WebhookSecret) {
     if (!window.confirm(`Remove the webhook secret ${w.name}? Pushes signed with it are refused from now on.`)) return;
     setError(null);
     try {
       await api.delete(`/projects/${p.id}/webhook-secrets/${w.id}`);
-      if (made?.id === w.id) setMade(null);
       hooks.reload();
       onChange();
     } catch (err) {
@@ -347,6 +440,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
             project. Several are allowed, to replace one without a gap and for mirrors.
           </div>
         </div>
+        {admin && h && <Button variant="secondary" icon={<PlusIcon />} onClick={() => setCreating(true)}>New secret</Button>}
       </header>
       <div className="sindri-card-body">
         {hooks.error && <Alert variant="danger" isInline isPlain title={hooks.error} />}
@@ -358,20 +452,13 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
         {h && (
           <dl className="sindri-card-rows sindri-card-rows-flat">
             <Row term="Payload URL"><span className="sindri-mono sindri-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
-            <Row term="At the git server">Content type application/json, push events; GitLab takes the secret as its token.</Row>
+            <Row term="Content type">application/json</Row>
           </dl>
-        )}
-        {made?.secret && (
-          <Alert variant="success" isInline className="pf-v6-u-mb-md"
-            title={`Webhook secret ${made.name}: enter it at the git server now, it isn't shown again`}>
-            <span className="sindri-mono sindri-break">{made.secret}</span>
-            <CopyButton text={made.secret} label="secret" />
-          </Alert>
         )}
         {h && (h.secrets.length ? (
           <div className="sindri-panel">
             <Table aria-label="Webhook secrets" variant="compact">
-              <Thead><Tr><Th>Name</Th><Th>Made by</Th><Th>Made</Th><Th>Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Thead><Tr><Th>Name</Th><Th modifier="nowrap">Made by</Th><Th>Made</Th><Th modifier="nowrap">Last used</Th><Th>Actions</Th></Tr></Thead>
               <Tbody>
                 {h.secrets.map((w) => (
                   <Tr key={w.id}>
@@ -382,8 +469,16 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
                       {w.last_used_at ? <Tooltip content={formatTime(w.last_used_at)}><span tabIndex={0}>{formatAgo(w.last_used_at)}</span></Tooltip>
                         : <span className="sindri-muted">never</span>}
                     </Td>
-                    <Td dataLabel="Actions" isActionCell>
-                      {admin && <Button variant="link" isInline isDanger onClick={() => void remove(w)}>Remove</Button>}
+                    <Td dataLabel="Actions">
+                      {admin ? (
+                        <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
+                          <Tooltip content="Rename">
+                            <Button variant="plain" aria-label={`Rename ${w.name}`} icon={<PencilAltIcon />}
+                              onClick={() => setRenaming(w)} />
+                          </Tooltip>
+                          <SecretMenu w={w} onRemove={() => void remove(w)} />
+                        </Flex>
+                      ) : <span className="sindri-muted">–</span>}
                     </Td>
                   </Tr>
                 ))}
@@ -391,19 +486,16 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
             </Table>
           </div>
         ) : <p className="sindri-muted">No webhook secrets yet{h.sync_on_push ? ": pushes are refused until one is made." : "."}</p>)}
-        {admin ? (
-          <Form className="sindri-webhook-form" onSubmit={(e) => void create(e)}>
-            <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsFlexEnd" }}>
-              <FormGroup label="New secret" fieldId="w-name">
-                <TextInput id="w-name" value={name} placeholder="e.g. github or gitea-mirror" aria-label="Name of the new secret"
-                  onChange={(_e, v) => setName(v)} />
-              </FormGroup>
-              <Button type="submit" variant="secondary" isLoading={busy}
-                isDisabled={busy || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name.trim())}>Create secret</Button>
-            </Flex>
-          </Form>
-        ) : <p className="sindri-muted sindri-small pf-v6-u-mt-sm">Admins of the project make and remove webhook secrets.</p>}
+        {!admin && <p className="sindri-muted sindri-small pf-v6-u-mt-sm">Admins of the project make and remove webhook secrets.</p>}
       </div>
+      {renaming && (
+        <RenameSecretModal p={p} secret={renaming} onClose={() => setRenaming(null)}
+          onDone={() => { setRenaming(null); hooks.reload(); }} />
+      )}
+      {creating && (
+        <NewSecretModal p={p} url={url} onClose={() => setCreating(false)}
+          onMade={() => { hooks.reload(); onChange(); }} />
+      )}
     </section>
   );
 }
@@ -554,18 +646,11 @@ export function ProjectPage() {
             </>
           )}
           {tab === "permissions" && (
-            <>
-              <section className="sindri-panel sindri-card" aria-label="Roles">
-                <header className="sindri-card-head"><Title headingLevel="h2" size="lg">Roles</Title></header>
-                <div className="sindri-card-body sindri-card-body-top">
-                  <AccessPanel
-                    scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
-                      ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
-                    scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, canAdmin: can(p, "admin") }} />
-                </div>
-              </section>
+            <PermissionsView
+              organizationName={owners.organizations.find((o) => o.id === p.organization_id)?.name}
+              scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, canAdmin: can(p, "admin") }}>
               {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
-            </>
+            </PermissionsView>
           )}
           {tab === "jobs" && <JobRuns p={p} />}
         </PageSection>

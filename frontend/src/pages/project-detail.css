@@ -95,6 +95,7 @@
 .sindri-card-body-top { padding-block-start: 1rem; }
 .sindri-webhooks { margin-block-start: 1.25rem; }
 .sindri-card-rows-flat { padding: 0 0 1rem; }
-.sindri-webhook-form { margin-block-start: 1rem; }
 .sindri-warning-text { color: var(--pf-t--global--text--color--status--warning--default); }
 .sindri-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) { margin-block-end: 1rem; }
+.sindri-card-head > div { min-width: 0; }
+.sindri-card-head > .pf-v6-c-button { flex: none; align-self: flex-start; }
