@@ -183,7 +183,7 @@ def test_fill_lfs(tmp_path):
     (dest / "files" / "wrong-size.bin").write_text(pointer(oid, 3))
     (dest / "notes.txt").write_text("version https://git-lfs.github.com/spec/v1 is mentioned here\n")
     (dest / "link.bin").symlink_to("files/app.bin")
-    assert projects.fill_lfs(dest, objects) == 2
+    assert sorted(projects.fill_lfs(dest, objects)) == ["files/removed.bin", "files/wrong-size.bin"]
     assert (dest / "files" / "app.bin").read_bytes() == content
     assert (dest / "files" / "removed.bin").read_text() == pointer(gone, 5)
     assert (dest / "notes.txt").read_text().startswith("version")
@@ -191,7 +191,20 @@ def test_fill_lfs(tmp_path):
     # A corrupt object isn't used.
     (dest / "files" / "app.bin").write_text(pointer(oid, len(content)))
     (objects / oid[:2] / oid[2:4] / oid).write_bytes(b"x" * len(content))
-    assert projects.fill_lfs(dest, objects) == 3 and (dest / "files" / "app.bin").read_text().startswith("version")
+    assert len(projects.fill_lfs(dest, objects)) == 3 and (dest / "files" / "app.bin").read_text().startswith("version")
+    # A submodule's directory is skipped: its files come from its own clone's objects.
+    (dest / "sub").mkdir()
+    (dest / "sub" / "big.bin").write_text(pointer(gone, 5))
+    assert "sub/big.bin" not in projects.fill_lfs(dest, objects, skip=[dest / "sub"])
+    assert "sub/big.bin" in projects.fill_lfs(dest, objects)
+
+
+def test_lfs_warning():
+    from sindri_worker.runner import lfs_warning
+    assert lfs_warning(["a.bin"]) == "1 LFS file isn't on the worker and stays a pointer file: a.bin"
+    many = lfs_warning([f"f{i}.bin" for i in range(12)])
+    assert many.startswith("12 LFS files aren't on the worker and stay pointer files: f0.bin, ")
+    assert many.endswith("f9.bin and 2 more")
 
 
 def test_rsync_command(monkeypatch, tmp_path):
@@ -491,3 +504,34 @@ def test_stopper_cancel_and_timeout(monkeypatch, tmp_path):
     def broken():
         raise ConnectionError("valkey away")
     assert runner.Stopper("c", None, broken).asked() is False
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("git@host: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+     "Authentication failed (publickey)"),
+    ("fatal: Authentication failed for 'https://git.example.com/x.git/'", "Authentication failed"),
+    ("fatal: could not read Username for 'https://git.example.com': terminal prompts disabled",
+     "Authentication failed"),
+    ("CONNECT tunnel failed, response 407", "Proxy authentication failed"),
+    ("SSL certificate problem: unable to get local issuer certificate", "Certificate not trusted"),
+    ("fatal: unable to access '...': Could not resolve host: git.example.com", "Host not found"),
+    ("ssh: connect to host git port 22: Connection refused", "Connection failed"),
+    ("remote: Repository not found.", "Repository not found"),
+    ("fatal: couldn't find remote ref feature", "Branch not found"),
+    ("Git LFS is on for this project, but the sync EE (SINDRI_SYNC_EE) has no git-lfs.", "The sync EE has no git-lfs"),
+])
+def test_sync_failure_reasons(text, reason):
+    events = [{"event": "runner_on_ok", "event_data": {"task": "Fine", "res": {"msg": "Connection refused"}}},
+              {"event": "runner_on_failed", "event_data": {"task": "Ignored", "ignore_errors": True,
+                                                           "res": {"msg": "404"}}},
+              {"event": "runner_on_failed", "event_data": {"task": "Fetch the repository at main",
+                                                           "res": {"msg": text}}}]
+    assert projects.sync_failure_reason(events) == reason
+
+
+def test_sync_failure_reason_by_task():
+    ev = lambda task, msg: [{"event": "runner_on_failed", "event_data": {"task": task, "res": {"msg": msg}}}]  # noqa: E731
+    assert projects.sync_failure_reason(ev("Install collections", "ERROR! no such collection")) == \
+        "Installing collections failed"
+    assert projects.sync_failure_reason(ev("Find the default branch", "odd")) == "Failed at: Find the default branch"
+    assert projects.sync_failure_reason([]) is None

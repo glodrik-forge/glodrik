@@ -136,7 +136,8 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     else:
         raise ValueError("a git project needs fill_project")
     if not (eedir / "project" / spec.playbook).is_file():
-        raise FileNotFoundError(f"playbook {spec.playbook} not found in project")
+        where = f"commit {spec.project_revision[:12]}" if spec.project_revision else "the project"
+        raise FileNotFoundError(f"playbook {spec.playbook} isn't in {where}")
     _write(eedir / "inventory" / "hosts.json", json.dumps(inventory(spec), indent=2))
     _write(eedir / "ssh" / "config", EE_SSH_CONFIG)
     _write(eedir / "bin" / "sindri-no-master", NO_MASTER, 0o700)

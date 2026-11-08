@@ -202,7 +202,7 @@ class Worker:
                                 canceled=canceled)
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
-                            scope=result.scope, event_count=sent, error=result.error)
+                            scope=result.scope, event_count=sent, error=result.error, warnings=result.warnings)
             log.info("job %s: %s (rc %s, %d events)", job_id, status, result.rc, sent)
         except Exception as e:  # noqa: BLE001 - reported to the API
             error = masker.text(f"{type(e).__name__}: {e}")

@@ -30,7 +30,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import projects
@@ -74,6 +74,15 @@ class JobResult:
     scope: list[str]
     broker_status: dict
     error: str | None = None  # e.g. the timeout
+    warnings: list[str] = field(default_factory=list)  # e.g. LFS files that stayed pointer files
+
+
+def lfs_warning(missing: list[str], shown: int = 10) -> str:
+    """For the job: which LFS files it got as pointer files (removed on the server, or never fetched)."""
+    names = ", ".join(missing[:shown]) + (f" and {len(missing) - shown} more" if len(missing) > shown else "")
+    many = len(missing) != 1
+    return (f"{len(missing)} LFS file{'s' if many else ''} {'aren' if many else 'isn'}'t on the worker and "
+            f"stay{'' if many else 's a'} pointer file{'s' if many else ''}: {names}")
 
 
 class Stopper:
@@ -241,12 +250,13 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
     broker = f"sindri-job-{spec.job_id}-broker"
     ee = f"sindri-job-{spec.job_id}-ee"
     label = _label()
+    warnings: list[str] = []
     try:
         # 1. EE directory without secrets, then the scope from the EE itself.
         fill = None
         if spec.project_dir is None:
             def fill(dest: Path) -> None:
-                def extract() -> int:
+                def extract() -> list[str]:
                     # The content commit has the synced commit plus installed collections and roles.
                     return projects.extract(spec.project_id, spec.project_content_revision or spec.project_revision,
                                             dest, EE_UID, spec.project_submodules, spec.project_lfs)
@@ -271,7 +281,8 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                     missing = extract()
                 if missing:
                     log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files",
-                                spec.job_id, missing)
+                                spec.job_id, len(missing))
+                    warnings.append(lfs_warning(missing))
         render_ee(spec, eedir, fill)
         in_scope = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
         write_scoped_inventory(spec, eedir, in_scope)
@@ -299,7 +310,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         stopper = Stopper(ee, spec.timeout, canceled, started=started)
         if stopper.asked():  # canceled while the project was extracted or the broker started
             return JobResult(rc=1, status="canceled", events=[], ee_digest=None, scope=sorted(in_scope),
-                             broker_status=broker_status)
+                             broker_status=broker_status, warnings=warnings)
         proc = subprocess.Popen(
             [podman(), "run", "--rm", "--name", ee, "--pull=never",
              "--network", f"container:{broker}", "--userns", EE_USERNS,
@@ -331,7 +342,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         status, rc = stopper.status(status, rc)
         return JobResult(rc=rc, status=status, events=follower.events,
                          ee_digest=image_digest(spec.ee_image), scope=sorted(in_scope),
-                         broker_status=broker_status, error=stopper.error(spec.timeout))
+                         broker_status=broker_status, error=stopper.error(spec.timeout), warnings=warnings)
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", ee, broker], capture_output=True)
         if not keep_jobdir:

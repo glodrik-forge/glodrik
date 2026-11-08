@@ -162,10 +162,39 @@
       failed_when: false
       when: sindri_lfs | default(false)
 
+    # Each submodule's LFS files, at the commit the sync keeps for it; a submodule without LFS files has
+    # nothing to fetch. A failure is reported per submodule and doesn't stop the others.
+    - name: Fetch the LFS files of the submodules
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - /cache/repo
+          - submodule
+          - foreach
+          - --quiet
+          - --recursive
+          - >-
+            git lfs fetch origin "$(git rev-parse HEAD)" >/dev/null 2>&1 ||
+            echo "$displaypath: LFS files couldn't be fetched" >&2; true
+      environment:
+        GIT_ASKPASS: /runner/bin/askpass
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: "{{ sindri_ssh_command }}"
+      register: sindri_lfs_submodules
+      changed_when: false
+      failed_when: false
+      when: sindri_lfs | default(false)
+
     - name: Report LFS files that couldn't be fetched
       ansible.builtin.debug:
         msg: "Some LFS files couldn't be fetched; jobs get their pointer files instead: {{ sindri_lfs_fetch.stderr_lines }}"
       when: (sindri_lfs | default(false)) and sindri_lfs_fetch.rc != 0
+
+    - name: Report submodules whose LFS files couldn't be fetched
+      ansible.builtin.debug:
+        msg: "Some LFS files couldn't be fetched; jobs get their pointer files instead: {{ sindri_lfs_submodules.stderr_lines }}"
+      when: (sindri_lfs | default(false)) and sindri_lfs_submodules.stderr | length > 0
 
     # Collections and roles from the requirements files (docs: design/projects.md): installed into a
     # directory beside the clone, then committed on top of the synced commit as .sindri/, with a temporary

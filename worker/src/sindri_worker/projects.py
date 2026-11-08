@@ -262,18 +262,66 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             made = stats.get("sindri_content") or None
             content = made if isinstance(made, str) and REVISION_RE.match(made) else None
     playbooks: list[str] = []
+    error = stopper.error(spec.timeout)
     if stopper.reason is not None:
         status, rc = stopper.status(status, rc)
     elif status == "successful":
         if revision is None or submodules is None:
             status, rc = "failed", rc or 1
+            error = "The sync didn't report its commit"
         else:
             playbooks = find_playbooks(cache / "repo")
+    else:
+        error = sync_failure_reason(follower.events)
     ok = status == "successful"
     return SyncResult(rc=rc, status=status, events=follower.events, revision=revision if ok else None,
                       playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
-                      content=content if ok else None,
-                      error=stopper.error(spec.timeout))
+                      content=content if ok else None, error=error)
+
+
+# git's (and ssh's, curl's, git-lfs's, ansible-galaxy's) messages, first match wins: the reason a failed sync
+# shows in lists. Only these fixed phrases are reported, never output text.
+FAILURE_REASONS = [
+    (re.compile(r"Permission denied \(publickey"), "Authentication failed (publickey)"),
+    (re.compile(r"Proxy Authentication Required|\b407\b"), "Proxy authentication failed"),
+    (re.compile(r"Authentication failed|could not read Username|could not read Password|\b401\b|"
+                r"Invalid username or password|terminal prompts disabled"), "Authentication failed"),
+    (re.compile(r"bad decrypt|incorrect passphrase|error in libcrypto", re.I), "The SSH key's passphrase is wrong"),
+    (re.compile(r"SSL certificate problem|server certificate verification failed|certificate verify failed|"
+                r"unable to get local issuer certificate", re.I), "Certificate not trusted"),
+    (re.compile(r"Could not resolve (host|proxy)|Name or service not known|Temporary failure in name resolution"),
+     "Host not found"),
+    (re.compile(r"Connection refused|Connection timed out|Failed to connect|No route to host|"
+                r"Network is unreachable|Connection reset", re.I), "Connection failed"),
+    (re.compile(r"Repository not found|does not appear to be a git repository|repository '.*' not found|"
+                r"\b404\b", re.I), "Repository not found"),
+    (re.compile(r"Remote branch .* not found|couldn't find remote ref|did not match any|"
+                r"Unable to find .* in remote|unknown revision", re.I), "Branch not found"),
+    (re.compile(r"has no git-lfs"), "The sync EE has no git-lfs"),
+]
+REASON_BY_TASK = [("Install collections", "Installing collections failed"),
+                  ("Install roles", "Installing roles failed")]
+
+
+def sync_failure_reason(events: list[dict]) -> str | None:
+    """A short reason for a failed sync from its failed task, e.g. "Authentication failed (publickey)"."""
+    for ev in events:
+        if ev.get("event") not in ("runner_on_failed", "runner_on_unreachable"):
+            continue
+        data = ev.get("event_data") or {}
+        if data.get("ignore_errors"):
+            continue
+        res = data.get("res") or {}
+        text = "\n".join(str(res.get(k) or "") for k in ("msg", "stderr", "stdout", "module_stderr"))
+        for pattern, reason in FAILURE_REASONS:
+            if pattern.search(text):
+                return reason
+        task = str(data.get("task") or "")
+        for prefix, reason in REASON_BY_TASK:
+            if task.startswith(prefix):
+                return reason
+        return f"Failed at: {task[:200]}" if task else None
+    return None
 
 
 def parse_submodule_report(lines) -> list[Submodule] | None:
@@ -331,9 +379,10 @@ def find_playbooks(repo: Path) -> list[str]:
 
 
 def extract(project_id: str, revision: str, dest: Path, ee_uid: int,
-            submodules: list[Submodule] = (), lfs: bool = False) -> int:
+            submodules: list[Submodule] = (), lfs: bool = False) -> list[str]:
     """Unpack the commit into dest (which must not exist yet), each submodule at its commit, and with lfs
-    the LFS files the worker has. Returns how many LFS files stayed pointer files."""
+    the LFS files the worker has, each submodule's from its own clone. Returns the files (relative to dest)
+    that stayed LFS pointer files."""
     with locked(project_id, shared=True):
         if not REVISION_RE.match(revision):
             raise ProjectError(f"invalid commit {revision!r}")
@@ -343,10 +392,22 @@ def extract(project_id: str, revision: str, dest: Path, ee_uid: int,
         dest.mkdir(mode=0o700)
         try:
             _archive(cache, "", revision, dest, ee_uid, "the project")
+            targets: dict[str, Path] = {}
             for sm in sorted(submodules, key=lambda s: s.path):
-                target = _inside(dest, sm.path)
-                _archive(cache, sm.module, sm.commit, target, ee_uid, f"submodule {sm.path}")
-            return fill_lfs(dest, cache / "repo" / ".git" / "lfs" / "objects") if lfs else 0
+                targets[sm.path] = _inside(dest, sm.path)
+                _archive(cache, sm.module, sm.commit, targets[sm.path], ee_uid, f"submodule {sm.path}")
+            if not lfs:
+                return []
+            gitdir = cache / "repo" / ".git"
+
+            def inner(path: str) -> list[Path]:  # submodules inside path: theirs, not path's
+                return [t for p, t in targets.items() if p.startswith(path + "/") or (not path and p)]
+
+            missing = fill_lfs(dest, gitdir / "lfs" / "objects", skip=inner(""))
+            for sm in submodules:
+                missing += [f"{sm.path}/{f}" for f in fill_lfs(targets[sm.path], gitdir / sm.module / "lfs" / "objects",
+                                                               skip=inner(sm.path))]
+            return sorted(missing)
         except BaseException:
             shutil.rmtree(dest, ignore_errors=True)
             raise
@@ -397,11 +458,14 @@ LFS_OID = re.compile(rb"^oid sha256:([0-9a-f]{64})$", re.M)
 LFS_SIZE = re.compile(rb"^size ([0-9]+)$", re.M)
 
 
-def fill_lfs(dest: Path, objects: Path) -> int:
-    """Replace LFS pointer files in dest by their content from the clone's LFS objects, checking each
-    one's SHA-256 and size. Files the clone doesn't have stay pointer files; returns how many."""
-    missing = 0
-    for dirpath, _dirnames, filenames in os.walk(dest, followlinks=False):
+def fill_lfs(dest: Path, objects: Path, skip: list[Path] = ()) -> list[str]:
+    """Replace LFS pointer files in dest (not in the directories in skip) by their content from the clone's
+    LFS objects, checking each one's SHA-256 and size. Files the clone doesn't have stay pointer files;
+    returns their paths, relative to dest."""
+    missing: list[str] = []
+    skipped = {Path(s) for s in skip}
+    for dirpath, dirnames, filenames in os.walk(dest, followlinks=False):
+        dirnames[:] = [d for d in dirnames if Path(dirpath) / d not in skipped]
         for name in filenames:
             f = Path(dirpath) / name
             if f.is_symlink() or f.stat().st_size > 1024:
@@ -415,7 +479,7 @@ def fill_lfs(dest: Path, objects: Path) -> int:
             h = oid.group(1).decode()
             obj = objects / h[:2] / h[2:4] / h
             if not obj.is_file() or obj.stat().st_size != int(size.group(1)):
-                missing += 1
+                missing.append(str(f.relative_to(dest)))
                 continue
             tmp = f.with_name(f".{f.name}.sindri-lfs")
             digest = hashlib.sha256()
@@ -425,7 +489,7 @@ def fill_lfs(dest: Path, objects: Path) -> int:
                     out.write(chunk)
             if digest.hexdigest() != h:
                 tmp.unlink()
-                missing += 1
+                missing.append(str(f.relative_to(dest)))
                 continue
             tmp.chmod(f.stat().st_mode & 0o777)
             tmp.replace(f)
@@ -520,16 +584,20 @@ def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, time
         if r.returncode != 0:
             raise ProjectError(f"cleanup failed: {(r.stderr or r.stdout).strip()[-500:]}")
         result.refs = len(drops)
-        objects = cache / "repo" / ".git" / "lfs" / "objects"
-        if objects.is_dir() and any(gd == cache / "repo" / ".git" for gd, _ in drops):
-            # Every LFS pointer in every commit any ref still reaches; objects of none of them go.
-            r = subprocess.run(ee_command(cache, ee_uid, ["git", "-C", f"{CACHE_MOUNT}/repo", "lfs", "ls-files",
-                                                          "--all", "--long"]),
+        top = cache / "repo" / ".git"
+        for gd in sorted({gd for gd, _ in drops}):
+            objects = gd / "lfs" / "objects"
+            if not objects.is_dir():
+                continue
+            # Every LFS pointer in every commit any ref still reaches; objects of none of them go. The clone
+            # is asked in its working tree, a submodule's clone by its git directory.
+            where = ["-C", f"{CACHE_MOUNT}/repo"] if gd == top else [f"--git-dir={CACHE_MOUNT}/{gd.relative_to(cache)}"]
+            r = subprocess.run(ee_command(cache, ee_uid, ["git", *where, "lfs", "ls-files", "--all", "--long"]),
                                capture_output=True, text=True, timeout=timeout)
             if r.returncode != 0:
-                result.lfs_error = (r.stderr or r.stdout).strip()[-500:]
+                result.lfs_error = f"{gd.relative_to(cache)}: {(r.stderr or r.stdout).strip()[-500:]}"
             else:
-                result.lfs = prune_lfs(objects, set(LFS_OID_RE.findall(r.stdout)))
+                result.lfs += prune_lfs(objects, set(LFS_OID_RE.findall(r.stdout)))
     return result
 
 
