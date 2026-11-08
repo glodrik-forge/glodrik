@@ -1729,15 +1729,18 @@ def list_templates(session: SessionDep, acc: AccessDep,
                    folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
                    recursive: bool = False,
                    q: Annotated[str | None, Query(max_length=200)] = None,
-                   organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
+                   organization: uuid.UUID | None = None, team: uuid.UUID | None = None,
+                   project: uuid.UUID | None = None):
     """Templates, by name. Without filters, all of them.
 
     folder: only templates in this folder ("top": not in any folder, with
     team: at that team's top level); recursive: also those in its subfolders.
     q: name or playbook contains q, case-insensitive. organization, team: only
-    those of the organization's teams or of the team.
+    those of the organization's teams or of the team. project: those using the project.
     """
     stmt = select(m.Template)
+    if project is not None:
+        stmt = stmt.where(m.Template.project_id == project)
     if team is not None:
         stmt = stmt.where(m.Template.team_id == team)
     if organization is not None:

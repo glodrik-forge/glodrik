@@ -131,7 +131,7 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `DELETE /api/session` | none | Deletes the cookie |
 | `GET /api/session/check` | cookie | For nginx's `auth_request`: 204 with `X-Sindri-User`, or 401 |
 | `/api/folders` | admin | List (flat, with `path` and `template_count`; clients build the tree from `parent_id`), create, get, PATCH (rename; `parent_id` moves, `null` to the top level), delete (409 unless empty) |
-| `GET /api/templates?folder=<id>\|top&recursive=true&q=text` | admin | Templates in a folder (and its subfolders), or whose name or playbook contains `q` |
+| `GET /api/templates?folder=<id>\|top&recursive=true&q=text` | admin | Templates in a folder (and its subfolders), or whose name or playbook contains `q`; `?project=`: those using the project |
 | `/api/credentials`, `/api/gateways`, `/api/inventories`, `/api/projects`, `/api/templates` | admin | List, create, get, PATCH, delete |
 | `/api/inventories/{id}/hosts`, `/api/inventories/{id}/groups` | admin | Same, within an inventory |
 | `POST /api/templates/{id}/launch` | admin | Create a pending job and put it on the queue. A git project's job runs the last synced commit (409 if never synced). With update on launch or a template branch, the job is `waiting` for a sync instead (a new one, or one of the same branch already pending or running, unless a successful one is within the cache time, which only update on launch has), and goes on the queue with that sync's commit when it succeeds; when it fails, the job ends with `error`. |

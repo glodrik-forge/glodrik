@@ -80,3 +80,9 @@ def test_project_stats_checks_the_period(api, git):
     api.get(f"/projects/{p['id']}/stats?start=2026-11-08T00:00:00Z&end=2026-11-01T00:00:00Z", expect=422)
     api.get(f"/projects/{p['id']}/stats?start=2024-01-01T00:00:00Z&end=2026-11-01T00:00:00Z", expect=422)
     api.get(f"/projects/{p['id']}/stats?start=2026-10-01T00:00:00Z&end=2026-11-01T00:00:00Z&tz=Mars/Base", expect=422)
+
+
+def test_templates_of_a_project(api, git):
+    p, t = git["project"], git["template"]
+    assert [x["id"] for x in api.get(f"/templates?project={p['id']}")] == [t["id"]]
+    assert api.get(f"/templates?project={uuid.uuid4()}") == []
