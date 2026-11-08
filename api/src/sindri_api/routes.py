@@ -12,12 +12,13 @@ from typing import Annotated, TypeVar
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, retention, summaries, topology
+from . import auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, retention, summaries, topology, webhooks
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -1155,6 +1156,23 @@ def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _owned(session, acc, "project", id, VIEW)
 
 
+@admin.get("/projects/{id}/playbooks", response_model=s.BranchPlaybooks)
+def branch_playbooks(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: str | None = None):
+    """The playbooks of the latest successful sync of branch (without: the project's own branch); 404 if
+    it was never synced. For templates with a branch of their own."""
+    project = _owned(session, acc, "project", id, VIEW)
+    branch = branch or project.branch
+    sync = session.scalars(select(m.Job).where(
+        m.Job.kind == "project_sync", m.Job.project_id == project.id, m.Job.status == "successful",
+        func.jsonb_typeof(m.Job.project_playbooks) == "array",  # syncs from before playbooks were kept: none
+        m.Job.project_branch.is_(None) if branch is None else m.Job.project_branch == branch)
+        .order_by(m.Job.finished_at.desc()).limit(1)).first()
+    if sync is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"branch {branch or '(default)'} wasn't synced yet")
+    return s.BranchPlaybooks(branch=branch, revision=sync.project_revision, synced_at=sync.finished_at,
+                             playbooks=sync.project_playbooks)
+
+
 @admin.patch("/projects/{id}", response_model=s.ProjectOut)
 def update_project(id: uuid.UUID, body: s.ProjectPatch, session: SessionDep, acc: AccessDep):
     project = _owned(session, acc, "project", id, EDIT)
@@ -1183,6 +1201,70 @@ def sync_project(id: uuid.UUID, session: SessionDep, request: Request, found: Cu
     return job
 
 
+@admin.post("/projects/{id}/webhook", response_model=s.WebhookOut)
+def enable_webhook(id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep):
+    """Sync on push: a new secret (a previous one stops working). The secret is in this answer only."""
+    project = _owned(session, acc, "project", id, EDIT)
+    if project.kind != "git":
+        raise HTTPException(status.HTTP_409_CONFLICT, "only git projects are synced")
+    secret = webhooks.new_secret()
+    project.webhook_secret = webhooks.encrypt(request.app.state.settings.secret_key, project.id, secret)
+    commit(session)
+    return s.WebhookOut(path=f"/api/webhooks/projects/{project.id}", secret=secret)
+
+
+@admin.delete("/projects/{id}/webhook", status_code=204)
+def disable_webhook(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    project = _owned(session, acc, "project", id, EDIT)
+    project.webhook_secret, project.webhook_pending = None, False
+    commit(session)
+    return Response(status_code=204)
+
+
+@router.post("/webhooks/projects/{id}", status_code=202)
+async def project_webhook(id: uuid.UUID, request: Request) -> dict:
+    """Called by GitHub, GitLab, Gitea or Forgejo (webhooks.py); no session, the project's secret instead."""
+    if int(request.headers.get("content-length") or 0) > webhooks.MAX_BODY:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "payload too large")
+    body = await request.body()
+    if len(body) > webhooks.MAX_BODY:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "payload too large")
+    try:
+        return await run_in_threadpool(_webhook, request, id, body)
+    except webhooks.WebhookError as e:
+        raise HTTPException(e.status, e.detail) from None
+
+
+def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
+    with request.app.state.sessions() as session:
+        # Nothing about the request is looked at for projects without a webhook: 404 either way.
+        project = session.get(m.Project, id, with_for_update=True)
+        if project is None or project.webhook_secret is None:
+            raise webhooks.WebhookError(404, "no webhook for this project")
+        name = webhooks.provider(request.headers)
+        secret = webhooks.decrypt(request.app.state.settings.secret_key, project.id, project.webhook_secret)
+        webhooks.verify(name, request.headers, body, secret)
+        event = webhooks.parse(name, request.headers, body)
+        if event.kind == "ping":
+            return {"result": "pong"}
+        if event.kind != "push":
+            return {"result": "ignored: not a push"}
+        if not webhooks.matches(event, project.branch):
+            return {"result": f"ignored: {event.ref or 'no ref'} isn't {project.branch or 'the default branch'}"
+                    + (" (deleted)" if event.deleted else "")}
+        if project.sync_status == "pending":
+            return {"result": "a sync is pending already", "job_id": str(project.sync_job_id)}
+        if project.sync_status == "running":
+            project.webhook_pending = True
+            session.commit()
+            return {"result": "syncs again after the running sync", "job_id": str(project.sync_job_id)}
+        job = _sync_job(session, project, None, launched_by=f"push ({name})")
+        session.commit()
+        job_id = str(job.id)
+    _dispatch(request)
+    return {"result": "sync started", "job_id": job_id}
+
+
 def _dispatch(request: Request, session=None, job: m.Job | None = None) -> None:
     """Assigns pending jobs to workers now (dispatch.py); job is reloaded to show its worker."""
     s = request.app.state
@@ -1191,13 +1273,15 @@ def _dispatch(request: Request, session=None, job: m.Job | None = None) -> None:
         session.refresh(job)
 
 
-def _sync_job(session, project: m.Project, user: m.User, branch: str | None = None) -> m.Job:
+def _sync_job(session, project: m.Project, user: m.User | None, branch: str | None = None,
+              launched_by: str | None = None) -> m.Job:
     """A pending sync job, not queued yet. Without branch the project's own sync, which updates the
     project when it succeeds; with branch, a template's branch, which leaves the project alone."""
     job = m.Job(id=uuid.uuid4(), kind="project_sync", project_id=project.id,
                 project_branch=project.branch if branch is None else branch, template_name=project.name,
                 organization_id=project.organization_id, team_id=project.team_id,
-                timeout_seconds=project.sync_timeout_seconds, launched_by_id=user.id, launched_by=user.username)
+                timeout_seconds=project.sync_timeout_seconds, launched_by_id=user.id if user else None,
+                launched_by=user.username if user else launched_by)
     session.add(job)
     session.flush()
     if branch is None:
@@ -1851,10 +1935,12 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         session, job, body.status, rc=body.rc, ee_digest=body.ee_digest, scope=body.scope, error=body.error,
         event_count=body.event_count, revision=body.project_revision, playbooks=body.playbooks,
         submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source,
-        content=body.project_content_revision)
+        content=body.project_content_revision, warnings=body.warnings)
+    if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
+        _sync_job(session, project, None, launched_by="push (during the last sync)")
     commit(session)
     lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
-    if done.released:
+    if done.released or done.sync_again:
         _dispatch(request)
     return job
 

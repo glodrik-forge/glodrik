@@ -556,3 +556,47 @@ def test_jobs_run_the_content_commit(api, git, client, worker):
     sync_with(None)
     assert api.post(f"/templates/{t['id']}/launch", {})["project_content_revision"] is None
     assert api.patch(f"/projects/{p['id']}", {"install_requirements": False})["install_requirements"] is False
+
+
+def test_branch_playbooks_and_job_warnings(api, git, client, worker):
+    """A template's own branch gets its playbooks from that branch's latest sync; jobs keep their worker's
+    warnings (docs: design/projects.md)."""
+    t, p = git["template"], git["project"]
+    api.get(f"/projects/{p['id']}/playbooks", expect=404)  # never synced
+    finish_sync(client, worker, api.post(f"/projects/{p['id']}/sync", {})["id"], playbooks=("site.yml",))
+    api.patch(f"/projects/{p['id']}", {"allow_branch_override": True})
+    api.patch(f"/templates/{t['id']}", {"branch": "feature"})
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    finish_sync(client, worker, job["sync_job_id"], revision=C2, playbooks=("site.yml", "feature.yml"))
+    own = api.get(f"/projects/{p['id']}/playbooks")
+    assert (own["branch"], own["revision"], own["playbooks"]) == ("main", C1, ["site.yml"])
+    feature = api.get(f"/projects/{p['id']}/playbooks?branch=feature")
+    assert (feature["revision"], feature["playbooks"]) == (C2, ["site.yml", "feature.yml"])
+    api.get(f"/projects/{p['id']}/playbooks?branch=other", expect=404)
+    # A failed sync of the branch doesn't replace them.
+    failed = api.post(f"/projects/{p['id']}/sync", {})
+    finish_sync(client, worker, failed["id"], status="failed", revision=None, playbooks=())
+    assert api.get(f"/projects/{p['id']}/playbooks")["playbooks"] == ["site.yml"]
+
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    warning = "1 LFS file isn't on the worker and stays a pointer file: big.bin"
+    r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                    json={"status": "successful", "rc": 0, "warnings": [warning]})
+    assert r.status_code == 200, r.text
+    assert api.get(f"/jobs/{job['id']}")["warnings"] == [warning]
+    r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker, json={"status": "failed",
+                    "warnings": ["x"] * 21})
+    assert r.status_code == 422
+
+
+def test_sync_error_on_the_project(api, git, client, worker):
+    p = git["project"]
+    sync = api.post(f"/projects/{p['id']}/sync", {})
+    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
+                    json={"status": "failed", "rc": 2, "error": "Authentication failed (publickey)"})
+    assert r.status_code == 200, r.text
+    got = api.get(f"/projects/{p['id']}")
+    assert (got["sync_status"], got["sync_error"]) == ("failed", "Authentication failed (publickey)")
+    finish_sync(client, worker, api.post(f"/projects/{p['id']}/sync", {})["id"])
+    assert api.get(f"/projects/{p['id']}")["sync_error"] is None

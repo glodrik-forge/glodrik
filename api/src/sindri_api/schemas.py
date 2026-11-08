@@ -549,6 +549,8 @@ class ProjectOut(OwnerOut):
     synced_at: datetime | None
     sync_job_id: uuid.UUID | None
     sync_status: str | None
+    sync_error: str | None
+    webhook_enabled: bool
 
 
 # --- folders -------------------------------------------------------------------
@@ -665,6 +667,7 @@ class JobOut(Out):
     pending_reason: str | None
     cancel_requested_at: datetime | None
     canceled_by: str | None
+    warnings: list[str]
     sync_job_id: uuid.UUID | None
     organization_id: uuid.UUID
     team_id: uuid.UUID | None
@@ -781,6 +784,20 @@ class CopyTarget(Out):
     source: str
 
 
+class WebhookOut(Out):
+    """Shown once: the URL to call (path; the host is Sindri's) and the secret to enter there."""
+    path: str
+    secret: str
+
+
+class BranchPlaybooks(Out):
+    """The playbooks the latest successful sync of a branch found."""
+    branch: str | None
+    revision: str
+    synced_at: datetime
+    playbooks: list[str]
+
+
 class RetainedProject(Out):
     project_id: uuid.UUID
     keep: list[str]  # commits: the repository's, content commits and submodules'
@@ -860,6 +877,7 @@ class FinishIn(In):
     scope: list[str] = []
     error: str | None = Field(default=None, max_length=10000)
     event_count: int = Field(default=0, ge=0)
+    warnings: list[Annotated[str, Field(max_length=2000)]] = Field(default=[], max_length=20)
     # project syncs
     project_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
     playbooks: list[Playbook] = Field(default=[], max_length=1000)

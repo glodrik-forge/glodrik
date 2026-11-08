@@ -30,28 +30,35 @@ class Finished:
     released: list[uuid.UUID] = field(default_factory=list)  # waiting jobs now pending
     synced: dict | None = None  # {"project_id", "revision", "source"} after a successful sync
     cancel: str | None = None  # a running job whose worker is to stop it
+    sync_again: uuid.UUID | None = None  # a project pushed to while it synced: the caller syncs it again
 
 
 def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest: str | None = None,
            scope: list | None = None, error: str | None = None, event_count: int | None = None,
            revision: str | None = None, playbooks: list | None = None, submodules: list | None = None,
-           source: str | None = None, content: str | None = None) -> Finished:
+           source: str | None = None, content: str | None = None, warnings: list | None = None) -> Finished:
     """job is locked by the caller and still pending or running."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
     if status == "canceled":
         job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
-    job.scope, job.event_count = scope or [], event_count
+    job.scope, job.event_count, job.warnings = scope or [], event_count, warnings or []
     job.finished_at = datetime.now(UTC)
     if job.kind != "project_sync":
         return done
     submodules = submodules or []
     job.project_revision, job.project_submodules, job.project_source = revision, submodules, source
     job.project_content_revision = content if revision else None
+    if status == "successful" and revision:
+        job.project_playbooks = playbooks or []
     project = session.get(m.Project, job.project_id, with_for_update=True) if job.project_id else None
     ok = status == "successful" and revision is not None
     if project is not None and project.sync_job_id == job.id:
         project.sync_status = status
+        project.sync_error = None if ok else (job.error or None)
+        if project.webhook_pending:
+            project.webhook_pending = False
+            done.sync_again = project.id
         if ok:
             project.revision, project.playbooks = revision, playbooks or []
             project.submodules, project.synced_at = submodules, job.finished_at

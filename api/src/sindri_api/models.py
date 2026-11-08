@@ -323,6 +323,16 @@ class Project(Owned, Base):
     sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_projects_sync_job_id"))
     sync_status: Mapped[str | None] = mapped_column(String(20))
+    # Why the last sync failed, in short (from the worker); None after a successful one.
+    sync_error: Mapped[str | None] = mapped_column(Text)
+    # Sync on push (webhooks.py): the secret, encrypted; None: off. webhook_pending: a push came while a
+    # sync ran, so another sync follows it.
+    webhook_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    webhook_pending: Mapped[bool] = mapped_column(default=False)
+
+    @property
+    def webhook_enabled(self) -> bool:
+        return self.webhook_secret is not None
     created_at: Mapped[datetime] = _created()
 
 
@@ -414,6 +424,10 @@ class Job(Base):
     # Cancelling (routes.cancel_job): a running job's cancel is requested, its worker stops it and reports
     # "canceled"; canceled_by also on jobs canceled before they ran.
     cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # From the worker, e.g. LFS files that stayed pointer files.
+    warnings: Mapped[list] = mapped_column(Json, default=list)
+    # A successful sync's playbooks (a template's branch gets its suggestions from them).
+    project_playbooks: Mapped[list | None] = mapped_column(Json)
     canceled_by: Mapped[str | None] = mapped_column(String(150))
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
