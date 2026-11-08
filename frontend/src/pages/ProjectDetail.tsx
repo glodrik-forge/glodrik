@@ -17,14 +17,14 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
-  api, can, countCertificates, FINISHED, shortCommit, type Credential, type Job, type Project, type ProjectContent, type WebhookSecret,
+  api, can, countCertificates, shortCommit, type Credential, type Project, type ProjectContent, type WebhookSecret,
   type Webhooks,
 } from "../api";
 import { PermissionsView } from "../components/Permissions";
+import { JobRunsTab } from "./JobRuns";
 import { ProjectStatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
-import { StatusLabel } from "../components/StatusLabel";
-import { formatAgo, formatDuration, formatTime } from "../components/format";
+import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOwners } from "../owners";
 import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../projects";
@@ -501,52 +501,6 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   );
 }
 
-/** The project's syncs and the jobs that ran it. */
-function JobRuns({ p, failedOnly = false, onShowAll }: { p: Project; failedOnly?: boolean; onShowAll?: () => void }) {
-  const jobs = useLoad((s) => api.get<Job[]>(`/jobs?project=${p.id}`, s), [p.id, p.sync_job_id, p.sync_status]);
-  const busy = (jobs.data ?? []).some((j) => !FINISHED.includes(j.status));
-  useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(jobs.reload, 3000);
-    return () => clearInterval(t);
-  }, [busy, jobs.reload]);
-  if (jobs.error) return <Alert variant="danger" isInline title={jobs.error} />;
-  if (jobs.data && !jobs.data.length) return <p className="sindri-muted">No syncs or jobs yet.</p>;
-  const rows = (jobs.data ?? []).filter((j) => !failedOnly || j.status === "failed" || j.status === "error");
-  return (
-    <>
-    {failedOnly && (
-      <Alert variant="info" isInline isPlain className="pf-v6-u-mb-sm" title="Showing failed syncs and jobs only."
-        actionLinks={<Button variant="link" isInline onClick={onShowAll}>Show all</Button>} />
-    )}
-    <div className="sindri-panel">
-      <Table aria-label="Job runs" variant="compact">
-        <Thead><Tr><Th>Job</Th><Th>Status</Th><Th>Branch</Th><Th>Commit</Th><Th>Launched by</Th><Th>Created</Th><Th>Duration</Th></Tr></Thead>
-        <Tbody>
-          {rows.map((j) => (
-            <Tr key={j.id}>
-              <Td dataLabel="Job">
-                <Link to={`/jobs/${j.id}`}>{j.kind === "project_sync" ? "Sync" : j.template_name}</Link>
-              </Td>
-              <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
-              <Td dataLabel="Branch" className="sindri-mono">
-                {j.project_branch ?? <span className="sindri-muted" title="The project's branch">{p.kind === "git" ? branchLabel(p) : "–"}</span>}
-              </Td>
-              <Td dataLabel="Commit" className="sindri-mono" title={j.project_revision ?? undefined}>
-                {j.project_revision ? shortCommit(j.project_revision).slice(0, 8) : "–"}
-              </Td>
-              <Td dataLabel="Launched by">{j.launched_by ?? <span className="sindri-muted">–</span>}</Td>
-              <Td dataLabel="Created"><Tooltip content={formatTime(j.created_at)}><span tabIndex={0}>{formatAgo(j.created_at)}</span></Tooltip></Td>
-              <Td dataLabel="Duration">{formatDuration(j.started_at, j.finished_at)}</Td>
-            </Tr>
-          ))}
-        </Tbody>
-      </Table>
-    </div>
-    </>
-  );
-}
-
 export function ProjectPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -661,8 +615,7 @@ export function ProjectPage() {
               {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
             </PermissionsView>
           )}
-          {tab === "jobs" && <JobRuns p={p} failedOnly={params.get("status") === "failed"}
-            onShowAll={() => setParams({ tab: "jobs" }, { replace: true })} />}
+          {tab === "jobs" && <JobRunsTab p={p} />}
           {tab === "stats" && <ProjectStatsTab p={p} />}
         </PageSection>
       )}

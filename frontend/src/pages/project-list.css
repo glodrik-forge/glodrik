@@ -33,15 +33,12 @@
 .sindri-count[aria-pressed="true"] { background: var(--sindri-chip); border-color: var(--sindri-state-color); }
 .sindri-count:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 3px; }
 
-/* Rows: an icon for git or a directory, the name with the repository's path, a failed sync marked red. */
+/* Rows: an icon for git or a directory, the name with the repository's path (a failed sync: app.css). */
 .sindri-projects .pf-v6-c-table__td { vertical-align: middle; }
 .sindri-projects {
   --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem;
   --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem;
 }
-.sindri-projects .sindri-project-row-failed { background: var(--sindri-failed-bg); }
-.sindri-projects .sindri-project-row-failed > td:first-child { box-shadow: inset 2px 0 var(--sindri-danger); }
-.sindri-projects .sindri-project-row-failed:hover { background: var(--sindri-row-hover); }
 .sindri-project-identity { display: flex; align-items: center; gap: 1rem; }
 .sindri-project-icon { flex: none; color: var(--sindri-muted); font-size: 1.5rem; }
 .sindri-project-name { min-width: 0; }
@@ -60,8 +57,6 @@
   .sindri-counts { gap: 0.25rem 0.75rem; }
   .sindri-panel > .pf-v6-c-toolbar { padding: 0.75rem; }
   .sindri-project-identity { gap: 0.5rem; }
-  .sindri-projects .sindri-project-row-failed > td:first-child { box-shadow: none; }
-  .sindri-projects .sindri-project-row-failed { border-inline-start: 2px solid var(--sindri-danger); }
 }
 
 /* Keep selection and the action in the stacked row on phones. PatternFly otherwise reserves a second grid

@@ -332,7 +332,7 @@ export function JobPage() {
       <PageSection>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
           <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-            <Title headingLevel="h1">{j ? j.template_name : "Job"}</Title>
+            <Title headingLevel="h1">{j ? j.template_name : "Job"}{j && <span className="sindri-muted"> #{j.number}</span>}</Title>
             {j && <StatusLabel status={j.status} />}
           </Flex>
           <Flex gap={{ default: "gapSm" }}>

@@ -1,0 +1,475 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import {
+  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, MenuToggle, Pagination,
+  SearchInput, Select, SelectList, SelectOption, Spinner, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
+  Tooltip,
+} from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
+import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
+import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
+import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
+import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
+import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
+import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
+import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
+import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
+import StopIcon from "@patternfly/react-icons/dist/esm/icons/stop-icon";
+import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
+import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
+import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
+import {
+  api, download, FINISHED, type HostOutcomes, type Job, type JobRun, type JobRuns, type JobStatus, type JobTrigger,
+  type Project, type RunStatus,
+} from "../api";
+import { FilterSelect } from "../components/FilterSelect";
+import { formatDuration, formatTime } from "../components/format";
+import { useLoad } from "../components/useLoad";
+import { PANELS } from "../grafana";
+import { useGrafanaOrg } from "../org";
+import { branchLabel } from "../projects";
+import { Chart } from "./ProjectStats";
+import "./project-stats.css";
+import "./job-runs.css";
+
+const DAY = 864e5;
+const RANGES = [
+  { key: "24h", label: "Last 24 hours", ms: DAY },
+  { key: "7d", label: "Last 7 days", ms: 7 * DAY },
+  { key: "30d", label: "Last 30 days", ms: 30 * DAY },
+  { key: "90d", label: "Last 90 days", ms: 90 * DAY },
+  { key: "all", label: "All time", ms: 0 },
+] as const;
+type RangeKey = (typeof RANGES)[number]["key"];
+const SORTS = [
+  { key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" },
+  { key: "longest", label: "Longest first" }, { key: "shortest", label: "Shortest first" },
+] as const;
+const PER_PAGE = [10, 20, 50, 100];
+const LIVE_MS = 5000;
+
+const STATUS_OPTIONS: { value: RunStatus; label: string }[] = [
+  { value: "successful", label: "Successful" }, { value: "failed", label: "Failed" },
+  { value: "canceled", label: "Canceled" }, { value: "running", label: "Running" }, { value: "queued", label: "Queued" },
+];
+const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
+  { value: "manual", label: "User" }, { value: "relaunch", label: "Relaunch" },
+  { value: "webhook", label: "Webhook" }, { value: "launch", label: "Before a launch" },
+];
+
+/** The browser's time zone, for the footer. */
+const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** "Today, 19:06", "Yesterday, 18:42", "3 Nov, 17:00" (with the year if it isn't this one). */
+export function formatStart(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / DAY);
+  if (diff === 0) return `Today, ${time}`;
+  if (diff === 1) return `Yesterday, ${time}`;
+  const date = d.toLocaleDateString(undefined, {
+    day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+  });
+  return `${date}, ${time}`;
+}
+
+const STATUS_LOOK: Record<JobStatus, { label: string; tone: string; icon: React.ReactNode }> = {
+  running: { label: "Running", tone: "info", icon: <Spinner size="md" aria-hidden /> },
+  pending: { label: "Queued", tone: "warning", icon: <OutlinedClockIcon /> },
+  waiting: { label: "Waiting", tone: "warning", icon: <OutlinedClockIcon /> },
+  successful: { label: "Successful", tone: "success", icon: <CheckCircleIcon /> },
+  failed: { label: "Failed", tone: "danger", icon: <ExclamationCircleIcon /> },
+  error: { label: "Error", tone: "danger", icon: <ExclamationCircleIcon /> },
+  canceled: { label: "Canceled", tone: "neutral", icon: <BanIcon /> },
+};
+
+/** A run's status: icon and word, coloured. */
+function RunStatusCell({ j }: { j: Job }) {
+  const look = STATUS_LOOK[j.status] ?? STATUS_LOOK.pending;
+  const cancelling = j.status === "running" && j.cancel_requested_at;
+  const body = (
+    <span className={`sindri-run-status sindri-run-status-${look.tone}`}>
+      {look.icon}{cancelling ? "Canceling" : look.label}
+    </span>
+  );
+  const why = j.error ?? (j.status === "waiting" ? "Waits for the project's sync" : null);
+  return why ? <Tooltip content={why}><span tabIndex={0}>{body}</span></Tooltip> : body;
+}
+
+/** When it started and how long it took, or why it hasn't started. */
+function StartedCell({ j, now }: { j: Job; now: number }) {
+  if (!j.started_at) {
+    const what = j.status === "waiting" ? "Waiting for its sync" : j.status === "canceled" ? "Canceled before it ran"
+      : FINISHED.includes(j.status) ? "Didn't start" : "Waiting for a worker";
+    return (
+      <div>
+        <div>{j.pending_reason ? <Tooltip content={j.pending_reason}><span tabIndex={0}>{what}</span></Tooltip> : what}</div>
+        <div className="sindri-muted sindri-small">queued {formatStart(j.created_at)}</div>
+      </div>
+    );
+  }
+  const took = formatDuration(j.started_at, j.finished_at, now);
+  return (
+    <div>
+      <Tooltip content={formatTime(j.started_at)}><span tabIndex={0}>{formatStart(j.started_at)}</span></Tooltip>
+      <div className="sindri-muted sindri-small">{j.finished_at ? took : `${took} elapsed`}</div>
+    </div>
+  );
+}
+
+/** Hosts by worst result: a line of counts and a bar; while it runs, how many are done. */
+export function HostsCell({ h, running }: { h: HostOutcomes | null; running: boolean }) {
+  if (!h || (!h.total && !h.processed)) return <span className="sindri-muted">—</span>;
+  const total = Math.max(h.total, h.processed, 1);
+  const parts: [keyof HostOutcomes, number][] = [["ok", h.ok], ["changed", h.changed], ["failed", h.failed],
+    ["unreachable", h.unreachable]];
+  const text = `${h.ok} ok · ${h.changed} changed`;
+  const problems = [h.failed && `${h.failed} failed`, h.unreachable && `${h.unreachable} unreachable`].filter(Boolean);
+  return (
+    <div className="sindri-hosts">
+      <div className="sindri-small">{text}</div>
+      <div className="sindri-hosts-bar" role="img"
+        aria-label={[text, ...problems, ...(running ? [`${h.processed} of ${h.total} hosts processed`] : [])].join(", ")}>
+        {parts.map(([k, n]) => n > 0 && <span key={k} className={`sindri-hosts-${k}`} style={{ width: `${(100 * n) / total}%` }} />)}
+      </div>
+      {running && h.total > 0 && <div className="sindri-muted sindri-tiny">{h.processed} / {h.total} hosts processed</div>}
+      {problems.length > 0 && <div className="sindri-danger-text sindri-tiny">{problems.join(" · ")}</div>}
+    </div>
+  );
+}
+
+/** Who or what started the run. */
+function TriggerCell({ j }: { j: Job }) {
+  const look: Record<JobTrigger, { icon: React.ReactNode; label: string; help: string }> = {
+    manual: { icon: <UserIcon />, label: j.launched_by ?? "Unknown", help: j.kind === "project_sync" ? "Synced by hand" : "Launched by hand" },
+    relaunch: { icon: <RedoIcon />, label: j.launched_by ?? "Relaunch", help: "Relaunched" },
+    webhook: { icon: <CodeBranchIcon />, label: "Webhook", help: j.launched_by ?? "A push to the repository" },
+    launch: { icon: <SyncAltIcon />, label: "Launch", help: `Synced first for a launch${j.launched_by ? ` by ${j.launched_by}` : ""}` },
+  };
+  const t = look[j.trigger] ?? look.manual;
+  return (
+    <Tooltip content={t.help}>
+      <span className="sindri-trigger" tabIndex={0}>{t.icon}<span>{t.label}</span></span>
+    </Tooltip>
+  );
+}
+
+/** The period's start for the API and Grafana. now is rounded to the minute, so it doesn't change on every render. */
+function period(range: RangeKey, now: number) {
+  const r = RANGES.find((x) => x.key === range) ?? RANGES[2];
+  return r.ms ? { start: new Date(now - r.ms).toISOString(), grafana: { from: `now-${r.key}`, to: "now" } }
+    : { start: null, grafana: null };
+}
+
+const listParam = (params: URLSearchParams, key: string) => params.getAll(key);
+
+/** The project's job runs: its syncs and the jobs that ran it, with charts, filters and paging. Filters live
+ * in the URL, so a filtered list can be linked to. */
+export function JobRunsTab({ p }: { p: Project }) {
+  const [params, setParams] = useSearchParams();
+  const grafanaOrg = useGrafanaOrg(p.organization_id);
+  const range = (RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "30d") as RangeKey;
+  const status = listParam(params, "status");
+  const template = listParam(params, "template");
+  const inventory = listParam(params, "inventory");
+  const trigger = listParam(params, "trigger");
+  const sort = SORTS.find((s) => s.key === params.get("sort"))?.key ?? "newest";
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : 20;
+  const q = params.get("q") ?? "";
+  const [search, setSearch] = useState(q);
+  const [live, setLive] = useState(true);
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
+  const [clock, setClock] = useState(Date.now());
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+
+  /** Changes some of the URL's filters; any change but the page goes back to the first page. */
+  function update(changes: Record<string, string | string[] | null>) {
+    setParams((old) => {
+      const next = new URLSearchParams(old);
+      for (const [k, v] of Object.entries(changes)) {
+        next.delete(k);
+        for (const x of v === null ? [] : Array.isArray(v) ? v : [v]) if (x !== "") next.append(k, x);
+      }
+      if (!("page" in changes)) next.delete("page");
+      return next;
+    }, { replace: true });
+  }
+  // The search box updates the URL after a short pause.
+  useEffect(() => {
+    if (search === q) return;
+    const t = setTimeout(() => update({ q: search || null }), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
+  const per = period(range, now);
+  const query = useMemo(() => {
+    const qs = new URLSearchParams({ project: p.id, sort });
+    if (per.start) qs.set("start", per.start);
+    for (const [k, vs] of [["status", status], ["template", template], ["inventory", inventory], ["trigger", trigger]] as const) {
+      for (const v of vs) qs.append(k, v);
+    }
+    if (q) qs.set("q", q);
+    return qs;
+  }, [p.id, sort, per.start, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pageQuery = `${query}&limit=${perPage}&offset=${(page - 1) * perPage}`;
+  const runs = useLoad((s) => api.get<JobRuns>(`/job-runs?${pageQuery}`, s), [pageQuery]);
+  const data = runs.data;
+  const items = data?.items ?? [];
+  const busy = items.some((j) => !FINISHED.includes(j.status));
+
+  // Live updates: the list every few seconds (newer runs, progress), the period's end with it.
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      setNow(Math.floor(Date.now() / 60e3) * 60e3);
+      runs.reload();
+    }, LIVE_MS);
+    return () => clearInterval(t);
+  }, [live, runs.reload]);
+  // Elapsed times of running jobs tick every second.
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
+
+  async function act(fn: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await fn();
+      runs.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  const relaunch = (j: Job, revision: "same" | "latest" = "same") =>
+    act(() => api.post<Job>(`/jobs/${j.id}/relaunch`, { revision }));
+  const cancel = (j: Job) => act(() => api.post<Job>(`/jobs/${j.id}/cancel`, {}));
+  const exportCsv = (ids?: string[]) => act(async () => {
+    const qs = new URLSearchParams(query);
+    for (const id of ids ?? []) qs.append("id", id);
+    await download(`/job-runs/export?${qs}`, `job-runs-${p.name.replace(/[^\w.-]+/g, "-")}.csv`);
+  });
+
+  const chosen = items.filter((j) => selected.has(j.id));
+  const cancelable = chosen.filter((j) => !FINISHED.includes(j.status));
+  const allSelected = items.length > 0 && items.every((j) => selected.has(j.id));
+  const filtered = !!(status.length || template.length || inventory.length || trigger.length || q);
+  const clearFilters = () => { setSearch(""); update({ status: null, template: null, inventory: null, trigger: null, q: null }); };
+  const toggle = (id: string, on: boolean) =>
+    setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+
+  const templateOptions = [
+    ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
+    ...(p.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : []),
+  ];
+  const inventoryOptions = (data?.inventories ?? []).map((i) => ({ value: i.id, label: i.name }));
+  const statusOptions = STATUS_OPTIONS.map((o) => ({ ...o, label: data ? `${o.label} (${data.statuses[o.value]})` : o.label }));
+  // Grafana's panels filter by one template and inventory; with several chosen they show all.
+  const one = (vs: string[]) => (vs.length === 1 && vs[0] !== "sync" ? vs[0]! : "all");
+  const vars = { project: p.id, template: one(template), inventory: one(inventory), branch: "all", ee: "all" };
+
+  return (
+    <div className="sindri-runs">
+      <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
+        flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+        <div>
+          <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
+            <Title headingLevel="h2" size="xl">Job runs</Title>
+            {data && <span className="sindri-count-chip" aria-label={`${data.total} job runs`}>{data.total}</span>}
+          </Flex>
+          <p className="sindri-muted">Syncs of this project and the jobs of templates using it.</p>
+        </div>
+        <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
+          <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={range} popperProps={{ position: "end" }}
+            onSelect={(_e, v) => { update({ range: v === "30d" ? null : String(v) }); setRangeOpen(false); }}
+            toggle={(ref) => (
+              <MenuToggle ref={ref} icon={<CalendarAltIcon />} onClick={() => setRangeOpen((o) => !o)} isExpanded={rangeOpen}>
+                {RANGES.find((r) => r.key === range)!.label}
+              </MenuToggle>
+            )}>
+            <SelectList>{RANGES.map((r) => <SelectOption key={r.key} value={r.key}>{r.label}</SelectOption>)}</SelectList>
+          </Select>
+          <Button variant="secondary" icon={<DownloadIcon />} onClick={() => void exportCsv()} isDisabled={!data?.total}>
+            Export
+          </Button>
+          <button type="button" className="sindri-live" aria-pressed={live} onClick={() => setLive((l) => !l)}
+            title={live ? `Refreshing every ${LIVE_MS / 1000} s: click to pause` : "Paused: click to refresh live"}>
+            <span className={live ? "sindri-live-dot" : "sindri-live-dot sindri-live-off"} aria-hidden />
+            {live ? "Live updates" : "Paused"}
+          </button>
+        </Flex>
+      </Flex>
+
+      {grafanaOrg !== null && per.grafana && (
+        <div className="sindri-stats-row sindri-stats-row-wide">
+          <Chart panel={PANELS.projectActivity} orgId={grafanaOrg} vars={vars} {...per.grafana} height={200} />
+          <Chart panel={PANELS.projectDuration} orgId={grafanaOrg} vars={vars} {...per.grafana} height={200} />
+        </div>
+      )}
+
+      {(runs.error || error) && <Alert variant="danger" isInline isPlain title={runs.error ?? error} />}
+
+      <div className="sindri-panel">
+        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
+          <ToolbarContent>
+            <ToolbarItem>
+              <SearchInput aria-label="Find a job run" placeholder="Find a job run…" value={search}
+                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+            </ToolbarItem>
+            <ToolbarGroup variant="filter-group">
+              <FilterSelect category="Status" options={statusOptions} chosen={status} onChange={(v) => update({ status: v })} />
+              <FilterSelect category="Template" options={templateOptions} chosen={template} onChange={(v) => update({ template: v })} />
+              {inventoryOptions.length > 0 && (
+                <FilterSelect category="Inventory" options={inventoryOptions} chosen={inventory} onChange={(v) => update({ inventory: v })} />
+              )}
+              <FilterSelect category="Trigger" options={TRIGGER_OPTIONS} chosen={trigger} onChange={(v) => update({ trigger: v })} />
+            </ToolbarGroup>
+            {chosen.length > 0 && (
+              <ToolbarGroup>
+                <ToolbarItem>
+                  <Button variant="secondary" icon={<DownloadIcon />} onClick={() => void exportCsv(chosen.map((j) => j.id))}>
+                    Export {chosen.length} selected
+                  </Button>
+                </ToolbarItem>
+                {cancelable.length > 0 && (
+                  <ToolbarItem>
+                    <Button variant="secondary" isDanger icon={<TimesIcon />}
+                      onClick={() => void act(() => Promise.all(cancelable.map((j) => api.post(`/jobs/${j.id}/cancel`, {}))))}>
+                      Cancel {cancelable.length}
+                    </Button>
+                  </ToolbarItem>
+                )}
+              </ToolbarGroup>
+            )}
+            <ToolbarItem align={{ default: "alignEnd" }}>
+              <Select isOpen={sortOpen} onOpenChange={setSortOpen} selected={sort} popperProps={{ position: "end" }}
+                onSelect={(_e, v) => { update({ sort: v === "newest" ? null : String(v) }); setSortOpen(false); }}
+                toggle={(ref) => (
+                  <MenuToggle ref={ref} onClick={() => setSortOpen((o) => !o)} isExpanded={sortOpen} aria-label="Sort">
+                    {SORTS.find((s) => s.key === sort)!.label}
+                  </MenuToggle>
+                )}>
+                <SelectList>{SORTS.map((s) => <SelectOption key={s.key} value={s.key}>{s.label}</SelectOption>)}</SelectList>
+              </Select>
+            </ToolbarItem>
+          </ToolbarContent>
+        </Toolbar>
+        <Table aria-label="Job runs" className="sindri-runs-table">
+          <Thead>
+            <Tr>
+              <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(items.map((j) => j.id)) : new Set()) }}
+                aria-label="Select all on this page" />
+              <Th modifier="wrap">Job run</Th>
+              <Th modifier="wrap">Status</Th>
+              <Th modifier="wrap">Inventory</Th>
+              <Th modifier="wrap">Started / duration</Th>
+              <Th modifier="wrap">Host outcomes</Th>
+              <Th modifier="wrap">Trigger</Th>
+              <Th screenReaderText="Actions" />
+            </Tr>
+          </Thead>
+          <Tbody>
+            {items.map((j, i) => (
+              <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={branchLabel(p)} selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)}
+                onRelaunch={relaunch} onCancel={cancel} />
+            ))}
+          </Tbody>
+        </Table>
+        {data && !items.length && (
+          <EmptyState titleText={filtered ? "No job run matches" : "No job runs in this period"} headingLevel="h3" variant="sm">
+            <EmptyStateBody>
+              {filtered ? <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>
+                : range !== "all" && <Button variant="link" isInline onClick={() => update({ range: "all" })}>Show all time</Button>}
+            </EmptyStateBody>
+          </EmptyState>
+        )}
+        <Flex className="sindri-runs-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
+          alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+          <div className="sindri-muted sindri-small">
+            <div>{data ? `${items.length} of ${data.total} job run${data.total === 1 ? "" : "s"}` : runs.error ? "" : "Loading…"}</div>
+            <div>Times shown in {TIME_ZONE} · Open a run to see its output and host results.</div>
+          </div>
+          {data && data.total > 0 && (
+            <Pagination itemCount={data.total} perPage={perPage} page={page} isCompact
+              perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
+              onSetPage={(_e, n) => update({ page: n === 1 ? null : String(n) })}
+              onPerPageSelect={(_e, n) => update({ rows: n === 20 ? null : String(n) })} />
+          )}
+        </Flex>
+      </div>
+    </div>
+  );
+}
+
+function RunRow({ j, index, now, defaultBranch, selected, onSelect, onRelaunch, onCancel }: {
+  j: JobRun; index: number; now: number; defaultBranch: string; selected: boolean; onSelect: (on: boolean) => void;
+  onRelaunch: (j: Job, revision?: "same" | "latest") => void; onCancel: (j: Job) => void;
+}) {
+  const [menu, setMenu] = useState(false);
+  const navigate = useNavigate();
+  const done = FINISHED.includes(j.status);
+  const sync = j.kind === "project_sync";
+  const failed = j.status === "failed" || j.status === "error";
+  const detail = sync ? j.project_branch ?? defaultBranch : j.playbook;
+  return (
+    <Tr className={failed ? "sindri-row-failed" : undefined}>
+      <Td select={{ rowIndex: index, isSelected: selected, onSelect: (_e, on) => onSelect(on) }} />
+      <Td dataLabel="Job run">
+        <div className="sindri-run-name">
+          <Link to={`/jobs/${j.id}`}>{sync ? "Project sync" : j.template_name}</Link>
+          <div className="sindri-muted sindri-small">#{j.number}{detail && <> · {detail}</>}</div>
+        </div>
+      </Td>
+      <Td dataLabel="Status"><RunStatusCell j={j} /></Td>
+      <Td dataLabel="Inventory">{j.inventory_name ?? <span className="sindri-muted">—</span>}</Td>
+      <Td dataLabel="Started / duration"><StartedCell j={j} now={now} /></Td>
+      <Td dataLabel="Host outcomes"><HostsCell h={j.hosts} running={j.status === "running"} /></Td>
+      <Td dataLabel="Trigger"><TriggerCell j={j} /></Td>
+      <Td isActionCell className="sindri-row-action sindri-run-actions">
+        <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+          {j.status === "running" ? (
+            <Tooltip content={j.cancel_requested_at ? "Canceling" : "Stop"}>
+              <Button variant="secondary" size="sm" className="sindri-run-stop" aria-label={`Stop #${j.number}`}
+                icon={<StopIcon />} isDisabled={!!j.cancel_requested_at} onClick={() => onCancel(j)} />
+            </Tooltip>
+          ) : !done ? (
+            <Tooltip content="Cancel"><Button variant="secondary" size="sm" aria-label={`Cancel #${j.number}`}
+              icon={<TimesIcon />} onClick={() => onCancel(j)} /></Tooltip>
+          ) : (
+            <Tooltip content={sync ? "Sync again" : "Relaunch with the same commit"}>
+              <Button variant="secondary" size="sm" aria-label={`Relaunch #${j.number}`} icon={<RedoIcon />}
+                onClick={() => onRelaunch(j)} />
+            </Tooltip>
+          )}
+          <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+            toggle={(ref) => (
+              <MenuToggle ref={ref} variant="plain" aria-label={`More for #${j.number}`} isExpanded={menu}
+                onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
+            )}>
+            <DropdownList>
+              <DropdownItem onClick={() => navigate(`/jobs/${j.id}`)}>Output and host results</DropdownItem>
+              {done && !sync && <DropdownItem onClick={() => { setMenu(false); onRelaunch(j, "same"); }}>Relaunch with the same commit</DropdownItem>}
+              {done && !sync && j.project_revision && (
+                <DropdownItem onClick={() => { setMenu(false); onRelaunch(j, "latest"); }}>Relaunch with the latest commit</DropdownItem>
+              )}
+              {done && sync && <DropdownItem onClick={() => { setMenu(false); onRelaunch(j); }}>Sync again</DropdownItem>}
+              {!done && <DropdownItem isDanger onClick={() => { setMenu(false); onCancel(j); }}>{j.status === "running" ? "Stop" : "Cancel"}</DropdownItem>}
+              <DropdownItem onClick={() => { setMenu(false); void navigator.clipboard?.writeText(`${location.origin}/jobs/${j.id}`); }}>
+                Copy link
+              </DropdownItem>
+            </DropdownList>
+          </Dropdown>
+        </Flex>
+      </Td>
+    </Tr>
+  );
+}

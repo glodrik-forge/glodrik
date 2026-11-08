@@ -107,6 +107,19 @@ export async function request<T>(method: string, path: string, body?: unknown, s
   return data as T;
 }
 
+/** Saves what path answers as a file (the API needs the token, so a plain link won't do). */
+export async function download(path: string, filename: string): Promise<void> {
+  const r = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken() ?? ""}` } });
+  if (r.status === 401) setToken(null);
+  if (!r.ok) throw new ApiError(r.status, errorMessage(await r.json().catch(() => null), r.status));
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal),
   post: <T>(path: string, body: unknown) => request<T>("POST", path, body),
@@ -249,10 +262,45 @@ export interface ProjectContent {
   collections: ContentItem[];
 }
 
+export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch";
+
+/** A job's hosts by their worst result; total: the hosts in scope, processed: those with results so far. */
+export interface HostOutcomes {
+  total: number;
+  processed: number;
+  ok: number;
+  changed: number;
+  failed: number;
+  unreachable: number;
+}
+
+/** The job runs list's status filter values (failed includes error, queued pending and waiting). */
+export type RunStatus = "successful" | "failed" | "canceled" | "running" | "queued";
+
+export interface JobRun extends Job {
+  inventory_name: string | null;
+  hosts: HostOutcomes | null;
+}
+
+export interface JobRuns {
+  total: number;
+  items: JobRun[];
+  /** The matching runs per status, ignoring the status filter. */
+  statuses: Record<RunStatus, number>;
+  templates: { id: string; name: string }[];
+  inventories: { id: string; name: string }[];
+}
+
 export interface Job {
   id: string;
+  /** Shown as #1847: in launch order over all jobs. */
+  number: number;
   /** playbook, or project_sync (template_name is then the project's name). */
   kind: "playbook" | "project_sync";
+  /** What started it: a user's launch or sync, a relaunch, a push (webhook), a launch that syncs first. */
+  trigger: JobTrigger;
+  /** The template's playbook at launch. */
+  playbook: string | null;
   project_id: string | null;
   /** The commit the job ran, or the one a sync fetched; null for local projects. */
   project_revision: string | null;

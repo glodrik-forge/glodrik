@@ -103,7 +103,7 @@ function Kpi({ title, value, compared, delta, better, trend }: {
 const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
 
 /** Grafana's panel in a frame of Sindri's. */
-function Chart({ panel, orgId, vars, from, to, height }: {
+export function Chart({ panel, orgId, vars, from, to, height }: {
   panel: { dashboard: string; id: number; title: string }; orgId: number | null; vars: Record<string, string>;
   from: string; to: string; height: number;
 }) {
@@ -269,7 +269,7 @@ export function ProjectStatsTab({ p }: { p: Project }) {
               Last failure: {sy.last_failure_job_id ? <Link to={`/jobs/${sy.last_failure_job_id}`}>{sy.last_failure}</Link> : sy.last_failure}
             </span>
           )}
-          <Link to="?tab=jobs" className="sindri-sync-health-link">View sync history</Link>
+          <Link to="?tab=jobs&template=sync" className="sindri-sync-health-link">View sync history</Link>
         </section>
       )}
     </div>

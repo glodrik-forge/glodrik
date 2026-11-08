@@ -168,6 +168,14 @@
   text-transform: uppercase;
 }
 .sindri-panel > .pf-v6-c-table > thead th { padding-block: 0.65rem; }
+/* A row that failed (a sync, a job run): tinted, with a red edge. */
+.sindri-panel .sindri-row-failed { background: var(--sindri-failed-bg); }
+.sindri-panel .sindri-row-failed > td:first-child { box-shadow: inset 2px 0 var(--sindri-danger); }
+.sindri-panel > .pf-v6-c-table > tbody > tr.sindri-row-failed:hover { background: var(--sindri-row-hover); }
+@media (max-width: 767px) {
+  .sindri-panel .sindri-row-failed > td:first-child { box-shadow: none; }
+  .sindri-panel .sindri-row-failed { border-inline-start: 2px solid var(--sindri-danger); }
+}
 
 /* Badges: a state as a filled tag (job and project status), colours in theme.css. */
 .sindri-badge {

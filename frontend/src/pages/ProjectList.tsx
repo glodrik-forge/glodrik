@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Alert, Button, EmptyState, EmptyStateBody, Flex, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader,
-  PageSection, Pagination, SearchInput, Select, SelectList, SelectOption, Title, Toolbar, ToolbarContent,
-  ToolbarFilter, ToolbarGroup, ToolbarItem, Tooltip,
+  Alert, Button, EmptyState, EmptyStateBody, Flex, Modal, ModalBody, ModalFooter, ModalHeader,
+  PageSection, Pagination, SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
@@ -12,6 +11,7 @@ import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, can, shortCommit, type Job, type Project } from "../api";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import { FilterSelect } from "../components/FilterSelect";
 import { StateCell } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -26,40 +26,6 @@ const PER_PAGE = [10, 20, 50, 100];
 const REFRESH_MS = 2000;
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
-
-/** A multiple choice filter in the toolbar: a menu of options with checkboxes, its choices as labels. */
-function FilterSelect({ category, options, chosen, onChange }: {
-  category: string; options: { value: string; label: string }[]; chosen: string[];
-  onChange: (chosen: string[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const label = (v: string) => options.find((o) => o.value === v)?.label ?? v;
-  return (
-    <ToolbarFilter categoryName={category} labels={chosen.map((v) => ({ key: v, node: label(v) }))}
-      deleteLabel={(_c, l) => onChange(chosen.filter((v) => v !== (typeof l === "string" ? l : l.key)))}
-      deleteLabelGroup={() => onChange([])}>
-      <Select role="menu" isOpen={open} onOpenChange={setOpen} selected={chosen}
-        onSelect={(_e, v) => {
-          const value = String(v);
-          onChange(chosen.includes(value) ? chosen.filter((x) => x !== value) : [...chosen, value]);
-        }}
-        toggle={(ref) => (
-          <MenuToggle ref={ref} onClick={() => setOpen((o) => !o)} isExpanded={open}
-            badge={chosen.length ? <span className="sindri-filter-count">{chosen.length}</span> : undefined}>
-            {category}
-          </MenuToggle>
-        )}>
-        <SelectList>
-          {options.map((o) => (
-            <SelectOption key={o.value} value={o.value} hasCheckbox isSelected={chosen.includes(o.value)}>
-              {o.label}
-            </SelectOption>
-          ))}
-        </SelectList>
-      </Select>
-    </ToolbarFilter>
-  );
-}
 
 /** "Sync all": only the projects the user may sync and that aren't syncing, after asking. */
 function SyncAllModal({ projects, onClose, onDone }: {
@@ -260,7 +226,7 @@ export function ProjectsPage() {
                 {pageRows.map((p, i) => {
                   const state = projectState(p);
                   return (
-                    <Tr key={p.id} className={`sindri-project-row sindri-project-row-${state}`}>
+                    <Tr key={p.id} className={`sindri-project-row${state === "failed" ? " sindri-row-failed" : ""}`}>
                       <Td select={{ rowIndex: i, isSelected: selected.has(p.id), isDisabled: !mayRun(p),
                         onSelect: (_e, on) => toggle(p.id, on) }} />
                       <Td dataLabel="Project">

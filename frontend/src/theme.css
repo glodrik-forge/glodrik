@@ -80,6 +80,7 @@
   --sindri-success: #23752b;
   --sindri-info: #1768ba;
   --sindri-danger: #bd3039;
+  --sindri-warning: #9a5b00;
   --sindri-neutral: #626b6d;
   --sindri-failed-bg: #fff0f0;
   --sindri-chip: #edf0f0;
@@ -129,6 +130,7 @@
   --sindri-success: #58e34d;
   --sindri-info: #479eff;
   --sindri-danger: #ff6865;
+  --sindri-warning: #f0b450;
   --sindri-neutral: #b4b9b9;
   --sindri-failed-bg: #322425;
   --sindri-chip: #353838;
