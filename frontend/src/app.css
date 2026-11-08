@@ -317,3 +317,28 @@ button.sindri-badge:hover, a:hover > .sindri-badge { text-decoration: underline;
   --pf-v6-c-tabs__link--PaddingBlockStart: 0.5rem;
   --pf-v6-c-tabs__link--PaddingBlockEnd: 0.5rem;
 }
+
+/* Form-page headings retain the larger page-title scale, unlike object detail headers. */
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section.sindri-form-page-head h1.pf-v6-c-title {
+  font-size: 2.25rem;
+}
+
+/* A reusable joined field with a unit suffix; retain the input's own focus/error border. */
+.pf-v6-c-input-group.sindri-input-unit {
+  --pf-v6-c-input-group--Gap: 0;
+  --pf-v6-c-input-group__item--BorderColor--base: var(--sindri-control-border);
+  --pf-v6-c-input-group__item--m-box--BackgroundColor: var(--sindri-chip);
+  align-items: stretch;
+}
+.sindri-input-unit > .pf-v6-c-input-group__item:first-child .pf-v6-c-form-control {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  --pf-v6-c-form-control--before--BorderRadius: 4px 0 0 4px;
+  --pf-v6-c-form-control--after--BorderRadius: 4px 0 0 4px;
+}
+.sindri-input-unit > .pf-v6-c-input-group__item.pf-m-box:last-child {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.sindri-input-unit > .pf-v6-c-input-group__item:first-child:focus-within { position: relative; z-index: 1; }

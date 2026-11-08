@@ -15,14 +15,14 @@
 .sindri-form-side { position: sticky; top: 1rem; }
 @media (max-width: 1100px) { .sindri-form-side { position: static; } }
 
-.sindri-form-card { padding: 1rem 1.25rem 1.25rem; }
+.sindri-form-card { padding: 0.75rem 1.25rem 1rem; }
 .sindri-form-card-head {
-  min-height: 2rem;
-  display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-block-end: 0.75rem;
+  min-height: 1.75rem;
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-block-end: 0.5rem;
 }
 .sindri-required { color: var(--pf-t--global--text--color--status--danger--default, var(--sindri-danger)); }
 
-.sindri-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem 1.5rem; }
+.sindri-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1.5rem; }
 .sindri-form-grid-source { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .sindri-form-wide { grid-column: 1 / -1; }
 @media (max-width: 767px) {
@@ -31,10 +31,11 @@
 .sindri-form-with-button { display: flex; gap: 0.5rem; }
 .sindri-form-with-button > .pf-v6-c-form-control { flex: 1; min-width: 0; }
 
-.sindri-form-checks { display: flex; flex-direction: column; gap: 0.9rem; }
+.sindri-form-checks { display: flex; flex-direction: column; gap: 0.65rem; }
 .sindri-form-checks-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1.5rem; }
 @media (max-width: 767px) { .sindri-form-checks-row { grid-template-columns: minmax(0, 1fr); } }
-.sindri-form-checks .pf-v6-c-check__description { margin-block-start: 0.2rem; }
+.sindri-form-checks-row > .pf-v6-c-check { align-content: start; } /* a taller neighbour mustn't stretch the label row */
+.sindri-form-checks .pf-v6-c-check__description { margin-block-start: 0; }
 
 .sindri-form-sync { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; }
 .sindri-form-sync-side {
@@ -51,7 +52,7 @@
   display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0;
 }
 .sindri-form-facts > dt, .sindri-form-facts > dd {
-  padding-block: 0.55rem; border-block-end: 1px solid var(--sindri-border);
+  padding-block: 0.4rem; border-block-end: 1px solid var(--sindri-border);
 }
 .sindri-form-facts > dd { margin: 0; display: flex; justify-content: flex-end; gap: 1rem; text-align: end; }
 .sindri-form-note { margin-block-start: 0.75rem; line-height: 1.5; }
@@ -65,3 +66,6 @@
   border-block-start: 1px solid var(--sindri-border);
   background: var(--sindri-page);
 }
+
+/* The tooltip wraps the button in a display: contents element, so no child combinator. */
+.sindri-form-with-button .pf-v6-c-button { padding-block: 0.2rem; padding-inline: 0.5rem; }

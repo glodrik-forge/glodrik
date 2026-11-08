@@ -39,7 +39,7 @@ function Seconds({ id, value, onChange, valid, disabled }: {
   id: string; value: string; onChange: (v: string) => void; valid: boolean; disabled?: boolean;
 }) {
   return (
-    <InputGroup>
+    <InputGroup className="sindri-input-unit">
       <InputGroupItem isFill>
         <TextInput id={id} type="number" min={0} max={MAX_SECONDS} value={value} isDisabled={disabled}
           validated={valid ? "default" : "error"} onChange={(_e, v) => onChange(v)} />
