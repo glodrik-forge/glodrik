@@ -318,6 +318,8 @@ class Project(Owned, Base):
     # The last successful sync's content commit: its commit plus installed collections and roles; None
     # without requirements.
     content_revision: Mapped[str | None] = mapped_column(String(64))
+    # The branch of the last successful sync, as the sync found it: without a branch set, the default.
+    synced_branch: Mapped[str | None] = mapped_column(String(255))
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The latest sync job, whatever its result.
     sync_job_id: Mapped[uuid.UUID | None] = mapped_column(

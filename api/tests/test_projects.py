@@ -682,3 +682,17 @@ def test_sync_step(api, git, client, worker, valkey_client, settings):
     start(1)
     listed = [x for x in api.get("/projects") if x["id"] == p["id"]][0]
     assert listed["sync_step"] == {"step": 1, "steps": 2, "task": "Task 1"}
+
+
+def test_synced_branch(api, git, client, worker):
+    """Without a branch set, the project shows the default branch the sync found."""
+    p = git["project"]
+    api.patch(f"/projects/{p['id']}", {"branch": None})
+    sync = api.post(f"/projects/{p['id']}/sync", {})
+    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    body = {"status": "successful", "rc": 0, "project_revision": C1, "playbooks": ["site.yml"]}
+    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker, json={**body, "synced_branch": "-x"})
+    assert r.status_code == 422  # not a branch name
+    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker, json={**body, "synced_branch": "trunk"})
+    assert r.status_code == 200, r.text
+    assert api.get(f"/projects/{p['id']}")["synced_branch"] == "trunk"

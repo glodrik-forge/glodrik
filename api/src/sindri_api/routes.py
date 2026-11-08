@@ -1989,7 +1989,7 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         event_count=body.event_count, revision=body.project_revision, playbooks=body.playbooks,
         submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source,
         content=body.project_content_revision, warnings=body.warnings,
-        catalog=body.catalog.model_dump() if body.catalog is not None else None)
+        catalog=body.catalog.model_dump() if body.catalog is not None else None, synced_branch=body.synced_branch)
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)")
     commit(session)

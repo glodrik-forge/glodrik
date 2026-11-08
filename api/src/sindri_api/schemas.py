@@ -562,6 +562,7 @@ class ProjectOut(OwnerOut):
     sync_job_id: uuid.UUID | None
     sync_status: str | None
     sync_error: str | None
+    synced_branch: str | None  # the branch of the last successful sync: without a branch set, the default
     sync_step: SyncStep | None = None  # only in lists and a project's own view, while its sync runs
     webhook_enabled: bool
 
@@ -936,5 +937,6 @@ class FinishIn(In):
     project_submodules: list[Submodule] = Field(default=[], max_length=1000)
     project_content_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
     catalog: Catalog | None = None
+    synced_branch: GitRef | None = None  # the branch synced; without one set, the repository's default
     # Where other workers copy the clone from: a path or ssh://user@host[:port]/path.
     project_source: str | None = Field(default=None, max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")

@@ -37,7 +37,7 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
            scope: list | None = None, error: str | None = None, event_count: int | None = None,
            revision: str | None = None, playbooks: list | None = None, submodules: list | None = None,
            source: str | None = None, content: str | None = None, warnings: list | None = None,
-           catalog: dict | None = None) -> Finished:
+           catalog: dict | None = None, synced_branch: str | None = None) -> Finished:
     """job is locked by the caller and still pending or running."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
@@ -66,6 +66,7 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
             project.submodules, project.synced_at = submodules, job.finished_at
             project.content_revision = job.project_content_revision
             project.catalog = catalog
+            project.synced_branch = synced_branch or project.branch
     # After the project's lock (above): a launch waiting for this sync has committed by now.
     waiting = session.scalars(select(m.Job).where(m.Job.sync_job_id == job.id, m.Job.status == "waiting")
                               .order_by(m.Job.created_at).with_for_update()).all()
