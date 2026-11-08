@@ -261,23 +261,25 @@ export function TemplatesPage() {
             )}
             {!teamId && !query ? (
               owners.teams.length ? (
-                <Table aria-label="Teams" variant="compact">
-                  <Thead><Tr><Th>Team</Th><Th>Templates</Th><Th>Description</Th></Tr></Thead>
-                  <Tbody>
-                    {owners.teams.map((t) => (
-                      <Tr key={t.id}>
-                        <Td dataLabel="Team">
-                          <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                            <UsersIcon />
-                            <Button variant="link" isInline onClick={() => open(TEAM + t.id)}>{owners.teamLabel(t.id)}</Button>
-                          </Flex>
-                        </Td>
-                        <Td dataLabel="Templates">{totals.get(TEAM + t.id) ?? 0}</Td>
-                        <Td dataLabel="Description">{t.description}</Td>
-                      </Tr>
-                    ))}
-                  </Tbody>
-                </Table>
+                <div className="sindri-panel">
+                  <Table aria-label="Teams" variant="compact">
+                    <Thead><Tr><Th>Team</Th><Th>Templates</Th><Th>Description</Th></Tr></Thead>
+                    <Tbody>
+                      {owners.teams.map((t) => (
+                        <Tr key={t.id}>
+                          <Td dataLabel="Team">
+                            <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
+                              <UsersIcon />
+                              <Button variant="link" isInline onClick={() => open(TEAM + t.id)}>{owners.teamLabel(t.id)}</Button>
+                            </Flex>
+                          </Td>
+                          <Td dataLabel="Templates">{totals.get(TEAM + t.id) ?? 0}</Td>
+                          <Td dataLabel="Description">{t.description}</Td>
+                        </Tr>
+                      ))}
+                    </Tbody>
+                  </Table>
+                </div>
               ) : (
                 me?.is_admin ? (
                   <EmptyState titleText="No teams yet" headingLevel="h2" icon={UsersIcon}>
@@ -300,62 +302,64 @@ export function TemplatesPage() {
                 </EmptyStateBody>
               </EmptyState>
             ) : (
-              <Table aria-label="Folders and templates" variant="compact">
-                <Thead>
-                  <Tr>
-                    <Th>Name</Th>
-                    {query && <Th>Folder</Th>}
-                    <Th>Playbook</Th>
-                    <Th>Last job</Th>
-                    <Th screenReaderText="Launch" />
-                    <Th screenReaderText="Actions" />
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {shownFolders.map((f) => (
-                    <Tr key={f.id}>
-                      <Td dataLabel="Name">
-                        <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                          <FolderIcon />
-                          <Button variant="link" isInline onClick={() => open(f.id)}>{f.name}</Button>
-                        </Flex>
-                      </Td>
-                      <Td dataLabel="Playbook" colSpan={2}>
-                        {(() => {
-                          const n = totals.get(f.id) ?? 0;
-                          return `${n} template${n === 1 ? "" : "s"}`;
-                        })()}
-                      </Td>
-                      <Td />
-                      <Td isActionCell><ActionsColumn items={folderActions(f)} /></Td>
+              <div className="sindri-panel">
+                <Table aria-label="Folders and templates" variant="compact">
+                  <Thead>
+                    <Tr>
+                      <Th>Name</Th>
+                      {query && <Th>Folder</Th>}
+                      <Th>Playbook</Th>
+                      <Th>Last job</Th>
+                      <Th screenReaderText="Launch" />
+                      <Th screenReaderText="Actions" />
                     </Tr>
-                  ))}
-                  {rows.map((t) => (
-                    <Tr key={t.id}>
-                      <Td dataLabel="Name">{t.name}</Td>
-                      {query && (
-                        <Td dataLabel="Folder">
-                          <Button variant="link" isInline onClick={() => open(t.folder_id ?? TEAM + t.team_id)}>
-                            {locationLabel(owners.teamLabel(t.team_id), t.folder_path)}
-                          </Button>
+                  </Thead>
+                  <Tbody>
+                    {shownFolders.map((f) => (
+                      <Tr key={f.id}>
+                        <Td dataLabel="Name">
+                          <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
+                            <FolderIcon />
+                            <Button variant="link" isInline onClick={() => open(f.id)}>{f.name}</Button>
+                          </Flex>
                         </Td>
-                      )}
-                      <Td dataLabel="Playbook" className="sindri-mono">{t.playbook}</Td>
-                      <Td dataLabel="Last job">
-                        {t.last_job ? <StatusLabel status={t.last_job.status}
-                          onClick={() => navigate(`/jobs/${t.last_job!.id}`)} /> : "never run"}
-                      </Td>
-                      <Td isActionCell>
-                        {can(t, "run") && (
-                          <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => launch(t)}
-                            aria-label={`Launch ${t.name}`}>Launch</Button>
+                        <Td dataLabel="Playbook" colSpan={2}>
+                          {(() => {
+                            const n = totals.get(f.id) ?? 0;
+                            return `${n} template${n === 1 ? "" : "s"}`;
+                          })()}
+                        </Td>
+                        <Td />
+                        <Td isActionCell><ActionsColumn items={folderActions(f)} /></Td>
+                      </Tr>
+                    ))}
+                    {rows.map((t) => (
+                      <Tr key={t.id}>
+                        <Td dataLabel="Name">{t.name}</Td>
+                        {query && (
+                          <Td dataLabel="Folder">
+                            <Button variant="link" isInline onClick={() => open(t.folder_id ?? TEAM + t.team_id)}>
+                              {locationLabel(owners.teamLabel(t.team_id), t.folder_path)}
+                            </Button>
+                          </Td>
                         )}
-                      </Td>
-                      <Td isActionCell><ActionsColumn items={templateActions(t)} /></Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
+                        <Td dataLabel="Playbook" className="sindri-mono">{t.playbook}</Td>
+                        <Td dataLabel="Last job">
+                          {t.last_job ? <StatusLabel status={t.last_job.status}
+                            onClick={() => navigate(`/jobs/${t.last_job!.id}`)} /> : "never run"}
+                        </Td>
+                        <Td isActionCell>
+                          {can(t, "run") && (
+                            <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => launch(t)}
+                              aria-label={`Launch ${t.name}`}>Launch</Button>
+                          )}
+                        </Td>
+                        <Td isActionCell><ActionsColumn items={templateActions(t)} /></Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              </div>
             )}
           </FlexItem>
         </Flex>

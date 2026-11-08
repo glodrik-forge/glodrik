@@ -82,33 +82,35 @@ export function UsersPage() {
       </PageSection>
       <PageSection isFilled>
         {(users.error || error) && <Alert variant="danger" isInline title={users.error ?? error} />}
-        <Toolbar>
-          <ToolbarContent>
-            <ToolbarItem>
-              <Button onClick={() => setDialog({ kind: "create" })}>New user</Button>
-            </ToolbarItem>
-          </ToolbarContent>
-        </Toolbar>
-        <Table aria-label="Users" variant="compact">
-          <Thead>
-            <Tr><Th>Username</Th><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
-          </Thead>
-          <Tbody>
-            {(users.data ?? []).map((u) => (
-              <Tr key={u.id}>
-                <Td dataLabel="Username">
-                  {u.username}{u.id === me?.id && <span className="sindri-muted"> (you)</span>}
-                  {u.disabled && <> <Label isCompact color="grey">Disabled</Label></>}
-                </Td>
-                <Td dataLabel="Name">{u.name}</Td>
-                <Td dataLabel="Email">{u.email}</Td>
-                <Td dataLabel="Role">{u.is_admin ? <Label isCompact color="blue">System admin</Label> : "User"}</Td>
-                <Td dataLabel="Last sign-in">{u.last_login_at ? formatTime(u.last_login_at) : "never"}</Td>
-                <Td isActionCell><ActionsColumn items={actions(u)} /></Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
+        <div className="sindri-panel">
+          <Toolbar>
+            <ToolbarContent>
+              <ToolbarItem>
+                <Button onClick={() => setDialog({ kind: "create" })}>New user</Button>
+              </ToolbarItem>
+            </ToolbarContent>
+          </Toolbar>
+          <Table aria-label="Users" variant="compact">
+            <Thead>
+              <Tr><Th>Username</Th><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
+            </Thead>
+            <Tbody>
+              {(users.data ?? []).map((u) => (
+                <Tr key={u.id}>
+                  <Td dataLabel="Username">
+                    {u.username}{u.id === me?.id && <span className="sindri-muted"> (you)</span>}
+                    {u.disabled && <> <Label isCompact color="grey">Disabled</Label></>}
+                  </Td>
+                  <Td dataLabel="Name">{u.name}</Td>
+                  <Td dataLabel="Email">{u.email}</Td>
+                  <Td dataLabel="Role">{u.is_admin ? <Label isCompact color="blue">System admin</Label> : "User"}</Td>
+                  <Td dataLabel="Last sign-in">{u.last_login_at ? formatTime(u.last_login_at) : "never"}</Td>
+                  <Td isActionCell><ActionsColumn items={actions(u)} /></Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
       </PageSection>
       {dialog?.kind === "create" && <UserModal onClose={close} onDone={users.reload} />}
       {dialog?.kind === "edit" && <UserModal user={dialog.user} self={dialog.user.id === me?.id} onClose={close} onDone={users.reload} />}

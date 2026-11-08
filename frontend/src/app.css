@@ -100,6 +100,75 @@
   font-size: var(--pf-t--global--font--size--body--sm);
 }
 
+/* --- the page frame, on every page: the content on the page backdrop, without PatternFly's rounded sheet;
+   page headers with a large title; tables with their toolbar in a panel (.sindri-panel) --- */
+
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-container {
+  --pf-v6-c-page__main-container--AlignSelf: stretch;
+  --pf-v6-c-page__main-container--MaxHeight: 100%;
+  --pf-v6-c-page__main-container--MarginInlineStart: 0;
+  --pf-v6-c-page__main-container--MarginInlineEnd: 0;
+  --pf-v6-c-page__main-container--BorderRadius: 0;
+  --pf-v6-c-page__main-container--BorderBlockStartWidth: 0px; /* with a unit: PatternFly subtracts it in calc() */
+  --pf-v6-c-page__main-container--BorderBlockEndWidth: 0px; /* with a unit: PatternFly subtracts it in calc() */
+  --pf-v6-c-page__main-container--BorderInlineStartWidth: 0px; /* with a unit: PatternFly subtracts it in calc() */
+  --pf-v6-c-page__main-container--BorderInlineEndWidth: 0px; /* with a unit: PatternFly subtracts it in calc() */
+  --pf-v6-c-page__main-container--BoxShadow: none;
+  --pf-v6-c-page__main-container--BackgroundColor: var(--sindri-page);
+}
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section {
+  --pf-v6-c-page__main-section--BackgroundColor: transparent;
+  --pf-v6-c-page__main-section--PaddingBlockStart: 0.75rem;
+  --pf-v6-c-page__main-section--PaddingBlockEnd: 0.75rem;
+  --pf-v6-c-page__main-section--PaddingInlineStart: 2rem;
+  --pf-v6-c-page__main-section--PaddingInlineEnd: 2rem;
+}
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section:first-child { --pf-v6-c-page__main-section--PaddingBlockStart: 1.75rem; }
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section:last-child { --pf-v6-c-page__main-section--PaddingBlockEnd: 1.75rem; }
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section h1.pf-v6-c-title {
+  font-size: 2.25rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section h1.pf-v6-c-title + p { margin-block-start: 0.25rem; font-size: 1rem; }
+@media (max-width: 767px) {
+  .pf-v6-c-page.sindri-page .pf-v6-c-page__main-section {
+    --pf-v6-c-page__main-section--PaddingInlineStart: 1rem;
+    --pf-v6-c-page__main-section--PaddingInlineEnd: 1rem;
+  }
+  .pf-v6-c-page.sindri-page .pf-v6-c-page__main-section:first-child { --pf-v6-c-page__main-section--PaddingBlockStart: 1rem; }
+}
+
+/* A table with its toolbar on one bordered surface. */
+.sindri-panel {
+  border: 1px solid var(--sindri-border);
+  border-radius: 6px;
+  background: var(--sindri-surface);
+}
+.sindri-panel > .pf-v6-c-toolbar {
+  padding: 0.875rem 1rem;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+}
+.sindri-panel .pf-v6-c-pagination { background: transparent; }
+.sindri-panel > .pf-v6-c-table {
+  --pf-v6-c-table--BackgroundColor: transparent;
+  --pf-v6-c-table--BorderColor: var(--sindri-border);
+  border-radius: 6px;
+  background: transparent;
+}
+.sindri-panel > .pf-v6-c-toolbar + .pf-v6-c-table { border-block-start: 1px solid var(--sindri-border); border-radius: 0 0 6px 6px; }
+.sindri-panel > .pf-v6-c-table > tbody > tr:last-child { border-block-end: 0; }
+.sindri-panel > .pf-v6-c-table > tbody > tr:not(.pf-v6-c-table__expandable-row):hover { background: var(--sindri-row-hover); }
+.pf-v6-c-page.sindri-page .pf-v6-c-table > thead th {
+  color: var(--sindri-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+.sindri-panel > .pf-v6-c-table > thead th { padding-block: 0.65rem; }
+
 /* --- shared --- */
 
 .sindri-folders {
@@ -155,39 +224,16 @@
   fill: var(--pf-t--global--text--color--regular) !important;
 }
 
-/* --- the projects list --------------------------------------------------------- */
+/* --- lists: helpers (the projects list's own look: pages/project-list.css) --- */
 
 .sindri-small { font-size: var(--pf-t--global--font--size--sm); }
 .sindri-strong { font-weight: var(--pf-t--global--font--weight--body--bold); }
 .sindri-ellipsis { max-width: 32rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Counts by status: buttons that filter the list. */
-.sindri-counts { margin-block-start: var(--pf-t--global--spacer--lg); }
-.sindri-count {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--pf-t--global--spacer--sm);
-  padding: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md);
-  border: 1px solid var(--pf-t--global--border--color--default);
-  border-inline-start-width: 3px;
-  border-radius: var(--pf-t--global--border--radius--small);
-  background: var(--pf-t--global--background--color--primary--default);
-  color: var(--pf-t--global--text--color--regular);
-  font: inherit;
-  cursor: pointer;
-}
-.sindri-count:hover { border-color: var(--pf-t--global--border--color--hover); }
-.sindri-count[aria-pressed="true"] { background: var(--pf-t--global--color--brand--subtle--default); }
-.sindri-count-number { font-size: var(--pf-t--global--font--size--xl); font-weight: 700; font-variant-numeric: tabular-nums; }
-.sindri-count-label { color: var(--pf-t--global--text--color--subtle); }
-.sindri-count-synced { border-inline-start-color: var(--pf-t--global--color--status--success--default); }
-.sindri-count-syncing { border-inline-start-color: var(--pf-t--global--color--status--info--default); }
-.sindri-count-failed { border-inline-start-color: var(--pf-t--global--color--status--danger--default); }
-.sindri-count-never, .sindri-count-local { border-inline-start-color: var(--pf-t--global--border--color--default); }
 .sindri-refresh { display: inline-flex; align-items: center; gap: var(--pf-t--global--spacer--xs); margin-inline-start: auto; }
 .sindri-live-dot {
   width: 0.5rem; height: 0.5rem; border-radius: 50%;
-  background: var(--pf-t--global--color--status--info--default);
+  background: var(--sindri-success);
   animation: sindri-pulse 1.6s ease-in-out infinite;
 }
 @keyframes sindri-pulse { 50% { opacity: 0.3; } }
@@ -200,21 +246,20 @@
   font-size: var(--pf-t--global--font--size--xs);
 }
 
-.sindri-projects .pf-v6-c-table__td { vertical-align: top; }
 .sindri-projects .pf-v6-svg { vertical-align: -0.125em; }
 .sindri-row-action { text-align: end; white-space: nowrap; }
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */
-.sindri-sync-progress { margin-top: var(--pf-t--global--spacer--xs); max-width: 15rem; }
+.sindri-sync-progress { margin-top: var(--pf-t--global--spacer--xs); padding-inline-start: 1.85rem; max-width: 15rem; }
 .sindri-projects .sindri-ellipsis { max-width: 22rem; }
 .sindri-projects .sindri-sync-progress .sindri-ellipsis, .sindri-projects .sindri-danger-text.sindri-ellipsis { max-width: 15rem; }
 .sindri-bar {
   position: relative; height: 4px; overflow: hidden; margin-block: var(--pf-t--global--spacer--xs);
-  border-radius: 2px; background: var(--pf-t--global--border--color--default);
+  border-radius: 2px; background: var(--sindri-control-border);
 }
 .sindri-bar > span {
   position: absolute; inset-block: 0; inset-inline-start: 0;
-  background: var(--pf-t--global--color--status--info--default);
+  background: var(--sindri-info);
   transition: width 0.4s ease;
 }
 .sindri-bar-indeterminate > span { width: 30%; animation: sindri-slide 1.4s ease-in-out infinite; }

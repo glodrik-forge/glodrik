@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "./api";
 import { formatAgo } from "./components/format";
-import { projectState, repoPath } from "./projects";
+import { branchLabel, projectState, repoPath } from "./projects";
 
 describe("repoPath", () => {
   it("reads https, scp-like and ssh URLs", () => {
@@ -40,5 +40,15 @@ describe("formatAgo", () => {
     expect(formatAgo("2026-11-07T09:00:00Z", now)).toBe("yesterday");
     expect(formatAgo("2026-11-01T12:00:00Z", now)).toBe("7 days ago");
     expect(formatAgo(null, now)).toBe("");
+  });
+});
+
+describe("branchLabel", () => {
+  const p = (over: Partial<Project>) => ({ kind: "git", branch: null, synced_branch: null, ...over }) as Project;
+  it("names the branch", () => {
+    expect(branchLabel(p({ branch: "release" }))).toBe("release");
+    expect(branchLabel(p({ synced_branch: "main" }))).toBe("main");
+    expect(branchLabel(p({}))).toBe("default branch");
+    expect(branchLabel(p({ kind: "local" }))).toBe("");
   });
 });

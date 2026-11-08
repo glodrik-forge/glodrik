@@ -215,91 +215,95 @@ export function TopologyPage() {
       {t && (
         <PageSection>
           <Title headingLevel="h2">Components</Title>
-          <Table aria-label="Components" variant="compact">
-            <Thead><Tr><Th>Component</Th><Th>State</Th><Th>Details</Th></Tr></Thead>
-            <Tbody>
-              {components.map((c) => (
-                <Tr key={c.label}>
-                  <Td dataLabel="Component">{c.label}</Td>
-                  <Td dataLabel="State"><Label isCompact color={LABEL[c.status]}>{c.status}</Label></Td>
-                  <Td dataLabel="Details">{details(c)}</Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
+          <div className="sindri-panel">
+            <Table aria-label="Components" variant="compact">
+              <Thead><Tr><Th>Component</Th><Th>State</Th><Th>Details</Th></Tr></Thead>
+              <Tbody>
+                {components.map((c) => (
+                  <Tr key={c.label}>
+                    <Td dataLabel="Component">{c.label}</Td>
+                    <Td dataLabel="State"><Label isCompact color={LABEL[c.status]}>{c.status}</Label></Td>
+                    <Td dataLabel="Details">{details(c)}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
         </PageSection>
       )}
       {t && (
         <PageSection isFilled>
           <Title headingLevel="h2">Workers</Title>
           {!t.workers.length ? <p className="sindri-muted">No worker has registered yet.</p> : (
-            <Table aria-label="Workers" variant="compact">
-              <Thead>
-                <Tr>
-                  <Th screenReaderText="Copies" /><Th>Worker</Th><Th>Takes</Th><Th>State</Th><Th>Last heartbeat</Th>
-                  <Th>Running</Th><Th>Version</Th><Th>Self-healing</Th><Th screenReaderText="Actions" />
-                </Tr>
-              </Thead>
-              {t.workers.map((w, i) => {
-                const expanded = open.has(w.id);
-                const failed = w.copies.filter((c) => c.status === "failed").length;
-                return (
-                  <Tbody key={w.id} isExpanded={expanded}>
-                    <Tr>
-                      <Td expand={w.copies.length ? {
-                        rowIndex: i, isExpanded: expanded,
-                        onToggle: () => setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }),
-                      } : undefined} />
-                      <Td dataLabel="Worker">
-                        {w.name}
-                        {w.source && <div className="sindri-muted sindri-mono">source {w.source}</div>}
-                      </Td>
-                      <Td dataLabel="Takes">{ROLE[w.role]}</Td>
-                      <Td dataLabel="State">
-                        <Label isCompact color={LABEL[workerHealth(w)]}>{workerStatus(w)}</Label>
-                        {w.down_reason && w.state === "down" && <div className="sindri-muted">{w.down_reason}</div>}
-                        {w.role === "playbooks" && (
-                          <div className="sindri-muted">{w.copies.length} copies{failed ? `, ${failed} failed` : ""}</div>
-                        )}
-                      </Td>
-                      <Td dataLabel="Last heartbeat">{formatTime(w.last_seen_at)}</Td>
-                      <Td dataLabel="Running">{w.running}</Td>
-                      <Td dataLabel="Version">{w.version ?? "–"}</Td>
-                      <Td dataLabel="Self-healing"><SelfHeal w={w} onDone={reload} onError={setError} /></Td>
-                      <Td dataLabel="Actions" isActionCell><WorkerActions w={w} onDone={reload} onError={setError} /></Td>
-                    </Tr>
-                    {w.copies.length > 0 && (
-                      <Tr isExpanded={expanded}>
-                        <Td colSpan={9}>
-                          <ExpandableRowContent>
-                            <Table aria-label={`Copies of ${w.name}`} variant="compact" borders={false}>
-                              <Thead><Tr><Th>Project</Th><Th>Copy</Th><Th>As of</Th><Th>Source</Th><Th>Error</Th></Tr></Thead>
-                              <Tbody>
-                                {w.copies.map((c) => (
-                                  <Fragment key={c.project_id}>
-                                    <Tr>
-                                      <Td dataLabel="Project">{c.project_name || shortCommit(c.project_id)}</Td>
-                                      <Td dataLabel="Copy">
-                                        <Label isCompact color={{ ok: "green", failed: "red", missing: "orange", copying: "blue" }[c.status] as "green"}>
-                                          {c.status === "missing" ? "not on the source" : c.status}
-                                        </Label>
-                                      </Td>
-                                      <Td dataLabel="As of">{c.as_of ? formatTime(c.as_of) : "–"}</Td>
-                                      <Td dataLabel="Source" className="sindri-mono">{c.source ?? "–"}</Td>
-                                      <Td dataLabel="Error">{c.error ?? ""}</Td>
-                                    </Tr>
-                                  </Fragment>
-                                ))}
-                              </Tbody>
-                            </Table>
-                          </ExpandableRowContent>
+            <div className="sindri-panel">
+              <Table aria-label="Workers" variant="compact">
+                <Thead>
+                  <Tr>
+                    <Th screenReaderText="Copies" /><Th>Worker</Th><Th>Takes</Th><Th>State</Th><Th>Last heartbeat</Th>
+                    <Th>Running</Th><Th>Version</Th><Th>Self-healing</Th><Th screenReaderText="Actions" />
+                  </Tr>
+                </Thead>
+                {t.workers.map((w, i) => {
+                  const expanded = open.has(w.id);
+                  const failed = w.copies.filter((c) => c.status === "failed").length;
+                  return (
+                    <Tbody key={w.id} isExpanded={expanded}>
+                      <Tr>
+                        <Td expand={w.copies.length ? {
+                          rowIndex: i, isExpanded: expanded,
+                          onToggle: () => setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }),
+                        } : undefined} />
+                        <Td dataLabel="Worker">
+                          {w.name}
+                          {w.source && <div className="sindri-muted sindri-mono">source {w.source}</div>}
                         </Td>
+                        <Td dataLabel="Takes">{ROLE[w.role]}</Td>
+                        <Td dataLabel="State">
+                          <Label isCompact color={LABEL[workerHealth(w)]}>{workerStatus(w)}</Label>
+                          {w.down_reason && w.state === "down" && <div className="sindri-muted">{w.down_reason}</div>}
+                          {w.role === "playbooks" && (
+                            <div className="sindri-muted">{w.copies.length} copies{failed ? `, ${failed} failed` : ""}</div>
+                          )}
+                        </Td>
+                        <Td dataLabel="Last heartbeat">{formatTime(w.last_seen_at)}</Td>
+                        <Td dataLabel="Running">{w.running}</Td>
+                        <Td dataLabel="Version">{w.version ?? "–"}</Td>
+                        <Td dataLabel="Self-healing"><SelfHeal w={w} onDone={reload} onError={setError} /></Td>
+                        <Td dataLabel="Actions" isActionCell><WorkerActions w={w} onDone={reload} onError={setError} /></Td>
                       </Tr>
-                    )}
-                  </Tbody>
-                );
-              })}
-            </Table>
+                      {w.copies.length > 0 && (
+                        <Tr isExpanded={expanded}>
+                          <Td colSpan={9}>
+                            <ExpandableRowContent>
+                              <Table aria-label={`Copies of ${w.name}`} variant="compact" borders={false}>
+                                <Thead><Tr><Th>Project</Th><Th>Copy</Th><Th>As of</Th><Th>Source</Th><Th>Error</Th></Tr></Thead>
+                                <Tbody>
+                                  {w.copies.map((c) => (
+                                    <Fragment key={c.project_id}>
+                                      <Tr>
+                                        <Td dataLabel="Project">{c.project_name || shortCommit(c.project_id)}</Td>
+                                        <Td dataLabel="Copy">
+                                          <Label isCompact color={{ ok: "green", failed: "red", missing: "orange", copying: "blue" }[c.status] as "green"}>
+                                            {c.status === "missing" ? "not on the source" : c.status}
+                                          </Label>
+                                        </Td>
+                                        <Td dataLabel="As of">{c.as_of ? formatTime(c.as_of) : "–"}</Td>
+                                        <Td dataLabel="Source" className="sindri-mono">{c.source ?? "–"}</Td>
+                                        <Td dataLabel="Error">{c.error ?? ""}</Td>
+                                      </Tr>
+                                    </Fragment>
+                                  ))}
+                                </Tbody>
+                              </Table>
+                            </ExpandableRowContent>
+                          </Td>
+                        </Tr>
+                      )}
+                    </Tbody>
+                  );
+                })}
+              </Table>
+            </div>
           )}
         </PageSection>
       )}

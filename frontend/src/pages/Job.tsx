@@ -154,25 +154,27 @@ function HostsTable({ hosts, onShow }: { hosts: JobHost[]; onShow: (host: string
     || a.host.localeCompare(b.host, undefined, { numeric: true }));
   if (!rows.length) return <p className="sindri-muted">No host results yet.</p>;
   return (
-    <Table aria-label="Hosts" variant="compact">
-      <Thead>
-        <Tr><Th>Host</Th><Th>Results</Th><Th modifier="fitContent">Rescued</Th><Th modifier="fitContent">Duration</Th>
-          <Th screenReaderText="Output" /></Tr>
-      </Thead>
-      <Tbody>
-        {rows.map((h) => (
-          <Tr key={h.host}>
-            <Td dataLabel="Host">{h.host}</Td>
-            <Td dataLabel="Results"><ResultLabels counts={h} /></Td>
-            <Td dataLabel="Rescued" className="sindri-number">{h.rescued || ""}</Td>
-            <Td dataLabel="Duration" className="sindri-number">{formatSeconds(h.duration)}</Td>
-            <Td isActionCell modifier="nowrap">
-              <Button variant="link" isInline onClick={() => onShow(h.host)}>Show output</Button>
-            </Td>
-          </Tr>
-        ))}
-      </Tbody>
-    </Table>
+    <div className="sindri-panel">
+      <Table aria-label="Hosts" variant="compact">
+        <Thead>
+          <Tr><Th>Host</Th><Th>Results</Th><Th modifier="fitContent">Rescued</Th><Th modifier="fitContent">Duration</Th>
+            <Th screenReaderText="Output" /></Tr>
+        </Thead>
+        <Tbody>
+          {rows.map((h) => (
+            <Tr key={h.host}>
+              <Td dataLabel="Host">{h.host}</Td>
+              <Td dataLabel="Results"><ResultLabels counts={h} /></Td>
+              <Td dataLabel="Rescued" className="sindri-number">{h.rescued || ""}</Td>
+              <Td dataLabel="Duration" className="sindri-number">{formatSeconds(h.duration)}</Td>
+              <Td isActionCell modifier="nowrap">
+                <Button variant="link" isInline onClick={() => onShow(h.host)}>Show output</Button>
+              </Td>
+            </Tr>
+          ))}
+        </Tbody>
+      </Table>
+    </div>
   );
 }
 
@@ -180,31 +182,33 @@ function TasksTable({ tasks, onShow }: { tasks: JobTask[]; onShow: (task: string
   if (!tasks.length) return <p className="sindri-muted">No task results yet.</p>;
   const slowest = Math.max(...tasks.map((t) => t.duration_max));
   return (
-    <Table aria-label="Tasks" variant="compact">
-      <Thead>
-        <Tr><Th>Task</Th><Th>Module</Th><Th>Where</Th><Th modifier="fitContent">Hosts</Th><Th modifier="wrap">Results</Th>
-          <Th modifier="wrap">Slowest host</Th><Th modifier="wrap">All hosts</Th><Th screenReaderText="Output" /></Tr>
-      </Thead>
-      <Tbody>
-        {tasks.map((t, i) => (
-          <Tr key={`${t.task_path}-${t.task}-${i}`}>
-            <Td dataLabel="Task">{t.task}<div className="sindri-muted">{t.play}</div></Td>
-            <Td dataLabel="Module" className="sindri-mono">{t.action}</Td>
-            <Td dataLabel="Where" className="sindri-mono">{t.task_path}</Td>
-            <Td dataLabel="Hosts" className="sindri-number">{t.hosts}</Td>
-            <Td dataLabel="Results"><ResultLabels counts={t} /></Td>
-            <Td dataLabel="Slowest host" className="sindri-number">
-              {formatSeconds(t.duration_max)}
-              {t.duration_max === slowest && tasks.length > 1 ? <span className="sindri-muted"> (slowest)</span> : null}
-            </Td>
-            <Td dataLabel="All hosts" className="sindri-number">{formatSeconds(t.duration_total)}</Td>
-            <Td isActionCell modifier="nowrap">
-              {t.task && <Button variant="link" isInline onClick={() => onShow(t.task!)}>Show output</Button>}
-            </Td>
-          </Tr>
-        ))}
-      </Tbody>
-    </Table>
+    <div className="sindri-panel">
+      <Table aria-label="Tasks" variant="compact">
+        <Thead>
+          <Tr><Th>Task</Th><Th>Module</Th><Th>Where</Th><Th modifier="fitContent">Hosts</Th><Th modifier="wrap">Results</Th>
+            <Th modifier="wrap">Slowest host</Th><Th modifier="wrap">All hosts</Th><Th screenReaderText="Output" /></Tr>
+        </Thead>
+        <Tbody>
+          {tasks.map((t, i) => (
+            <Tr key={`${t.task_path}-${t.task}-${i}`}>
+              <Td dataLabel="Task">{t.task}<div className="sindri-muted">{t.play}</div></Td>
+              <Td dataLabel="Module" className="sindri-mono">{t.action}</Td>
+              <Td dataLabel="Where" className="sindri-mono">{t.task_path}</Td>
+              <Td dataLabel="Hosts" className="sindri-number">{t.hosts}</Td>
+              <Td dataLabel="Results"><ResultLabels counts={t} /></Td>
+              <Td dataLabel="Slowest host" className="sindri-number">
+                {formatSeconds(t.duration_max)}
+                {t.duration_max === slowest && tasks.length > 1 ? <span className="sindri-muted"> (slowest)</span> : null}
+              </Td>
+              <Td dataLabel="All hosts" className="sindri-number">{formatSeconds(t.duration_total)}</Td>
+              <Td isActionCell modifier="nowrap">
+                {t.task && <Button variant="link" isInline onClick={() => onShow(t.task!)}>Show output</Button>}
+              </Td>
+            </Tr>
+          ))}
+        </Tbody>
+      </Table>
+    </div>
   );
 }
 

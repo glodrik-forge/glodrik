@@ -241,36 +241,38 @@ export function CredentialsPage() {
             <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects.</EmptyStateBody>
           </EmptyState>
         ) : (
-          <Table aria-label="Credentials" variant="compact">
-            <Thead><Tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th>Details</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
-            <Tbody>
-              {(creds.data ?? []).map((c) => (
-                <Tr key={c.id}>
-                  <Td dataLabel="Name">{c.name}</Td>
-                  <Td dataLabel="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Td>
-                  <Td dataLabel="Owner">{owners.ownerLabel(c)}</Td>
-                  <Td dataLabel="Details" className={c.kind === "proxy" || c.kind === "galaxy" ? "sindri-mono" : undefined}>
-                    {c.kind === "proxy" || c.kind === "galaxy" ? `${c.url}${c.username ? ` (${c.username})` : ""}`
-                      : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)` : c.username || "–"}
-                  </Td>
-                  <Td dataLabel="Stored">
-                    <LabelGroup>
-                      {FIELDS[c.kind]?.filter((f) => isSet(c, f)).map((f) => (
-                        <Label key={f} isCompact>{c.kind === "galaxy" && f === "password" ? "Token" : SECRETS[f]}</Label>
-                      ))}
-                    </LabelGroup>
-                  </Td>
-                  <Td dataLabel="Actions" isActionCell>
-                    <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                      {can(c, "edit") && <Button variant="link" isInline onClick={() => setEditing(c)}>Edit</Button>}
-                      <Button variant="link" isInline onClick={() => setAccess(c)}>Access</Button>
-                      {can(c, "edit") && <Button variant="link" isInline isDanger onClick={() => remove(c)}>Delete</Button>}
-                    </Flex>
-                  </Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
+          <div className="sindri-panel">
+            <Table aria-label="Credentials" variant="compact">
+              <Thead><Tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th>Details</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Tbody>
+                {(creds.data ?? []).map((c) => (
+                  <Tr key={c.id}>
+                    <Td dataLabel="Name">{c.name}</Td>
+                    <Td dataLabel="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Td>
+                    <Td dataLabel="Owner">{owners.ownerLabel(c)}</Td>
+                    <Td dataLabel="Details" className={c.kind === "proxy" || c.kind === "galaxy" ? "sindri-mono" : undefined}>
+                      {c.kind === "proxy" || c.kind === "galaxy" ? `${c.url}${c.username ? ` (${c.username})` : ""}`
+                        : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)` : c.username || "–"}
+                    </Td>
+                    <Td dataLabel="Stored">
+                      <LabelGroup>
+                        {FIELDS[c.kind]?.filter((f) => isSet(c, f)).map((f) => (
+                          <Label key={f} isCompact>{c.kind === "galaxy" && f === "password" ? "Token" : SECRETS[f]}</Label>
+                        ))}
+                      </LabelGroup>
+                    </Td>
+                    <Td dataLabel="Actions" isActionCell>
+                      <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
+                        {can(c, "edit") && <Button variant="link" isInline onClick={() => setEditing(c)}>Edit</Button>}
+                        <Button variant="link" isInline onClick={() => setAccess(c)}>Access</Button>
+                        {can(c, "edit") && <Button variant="link" isInline isDanger onClick={() => remove(c)}>Delete</Button>}
+                      </Flex>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
         )}
       </PageSection>
       {editing && (

@@ -101,25 +101,27 @@ function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin
         description="Members get the roles the group has. Changes apply at once." />
       <ModalBody>
         {(members.error || error) && <Alert variant="danger" isInline isPlain title={members.error ?? error} />}
-        <Table aria-label="Members" variant="compact">
-          <Thead><Tr><Th>Username</Th><Th>Name</Th><Th>Source</Th>{canAdmin && <Th screenReaderText="Remove" />}</Tr></Thead>
-          <Tbody>
-            {(members.data ?? []).map((m) => (
-              <Tr key={m.user_id}>
-                <Td dataLabel="Username">{m.username}</Td>
-                <Td dataLabel="Name">{m.name}</Td>
-                <Td dataLabel="Source">{m.source}</Td>
-                {canAdmin && (
-                  <Td isActionCell>
-                    <Button variant="link" isDanger isInline aria-label={`Remove ${m.username}`}
-                      onClick={() => void act(() => api.delete(`/groups/${group.id}/members/${m.user_id}`))}>Remove</Button>
-                  </Td>
-                )}
-              </Tr>
-            ))}
-            {members.data && !members.data.length && <Tr><Td colSpan={4} className="sindri-muted">No members yet.</Td></Tr>}
-          </Tbody>
-        </Table>
+        <div className="sindri-panel">
+          <Table aria-label="Members" variant="compact">
+            <Thead><Tr><Th>Username</Th><Th>Name</Th><Th>Source</Th>{canAdmin && <Th screenReaderText="Remove" />}</Tr></Thead>
+            <Tbody>
+              {(members.data ?? []).map((m) => (
+                <Tr key={m.user_id}>
+                  <Td dataLabel="Username">{m.username}</Td>
+                  <Td dataLabel="Name">{m.name}</Td>
+                  <Td dataLabel="Source">{m.source}</Td>
+                  {canAdmin && (
+                    <Td isActionCell>
+                      <Button variant="link" isDanger isInline aria-label={`Remove ${m.username}`}
+                        onClick={() => void act(() => api.delete(`/groups/${group.id}/members/${m.user_id}`))}>Remove</Button>
+                    </Td>
+                  )}
+                </Tr>
+              ))}
+              {members.data && !members.data.length && <Tr><Td colSpan={4} className="sindri-muted">No members yet.</Td></Tr>}
+            </Tbody>
+          </Table>
+        </div>
         {canAdmin && (
           <form className="sindri-access-add" aria-label="Add a member" onSubmit={async (e) => {
             e.preventDefault();
@@ -204,21 +206,23 @@ export function OrganizationPage() {
                 <Button onClick={() => setDialog({ kind: "newTeam" })}>New team</Button>
               </ToolbarItem></ToolbarContent></Toolbar>
             )}
-            <Table aria-label="Teams" variant="compact">
-              <Thead><Tr><Th>Team</Th><Th>Description</Th><Th>Your role</Th><Th screenReaderText="Actions" /></Tr></Thead>
-              <Tbody>
-                {(teams.data ?? []).map((t) => (
-                  <Tr key={t.id}>
-                    <Td dataLabel="Team">
-                      <Button variant="link" isInline onClick={() => navigate(`/templates?team=${t.id}`)}>{t.name}</Button>
-                    </Td>
-                    <Td dataLabel="Description">{t.description}</Td>
-                    <Td dataLabel="Your role">{roleLabel(t.access)}</Td>
-                    <Td isActionCell><ActionsColumn items={teamActions(t)} /></Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
+            <div className="sindri-panel">
+              <Table aria-label="Teams" variant="compact">
+                <Thead><Tr><Th>Team</Th><Th>Description</Th><Th>Your role</Th><Th screenReaderText="Actions" /></Tr></Thead>
+                <Tbody>
+                  {(teams.data ?? []).map((t) => (
+                    <Tr key={t.id}>
+                      <Td dataLabel="Team">
+                        <Button variant="link" isInline onClick={() => navigate(`/templates?team=${t.id}`)}>{t.name}</Button>
+                      </Td>
+                      <Td dataLabel="Description">{t.description}</Td>
+                      <Td dataLabel="Your role">{roleLabel(t.access)}</Td>
+                      <Td isActionCell><ActionsColumn items={teamActions(t)} /></Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </div>
           </Tab>
           <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>}>
             {groups.error && <Alert variant="danger" isInline title={groups.error} />}
@@ -231,18 +235,20 @@ export function OrganizationPage() {
                 <Button onClick={() => setDialog({ kind: "newGroup" })}>New group</Button>
               </ToolbarItem></ToolbarContent></Toolbar>
             )}
-            <Table aria-label="Groups" variant="compact">
-              <Thead><Tr><Th>Group</Th><Th>Description</Th><Th screenReaderText="Actions" /></Tr></Thead>
-              <Tbody>
-                {(groups.data ?? []).map((g) => (
-                  <Tr key={g.id}>
-                    <Td dataLabel="Group">{g.name}</Td>
-                    <Td dataLabel="Description">{g.description}</Td>
-                    <Td isActionCell><ActionsColumn items={groupActions(g)} /></Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
+            <div className="sindri-panel">
+              <Table aria-label="Groups" variant="compact">
+                <Thead><Tr><Th>Group</Th><Th>Description</Th><Th screenReaderText="Actions" /></Tr></Thead>
+                <Tbody>
+                  {(groups.data ?? []).map((g) => (
+                    <Tr key={g.id}>
+                      <Td dataLabel="Group">{g.name}</Td>
+                      <Td dataLabel="Description">{g.description}</Td>
+                      <Td isActionCell><ActionsColumn items={groupActions(g)} /></Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </div>
           </Tab>
           <Tab eventKey="galaxy" title={<TabTitleText>Galaxy servers</TabTitleText>}>
             <GalaxyServers org={org} onChange={reloadOrgs} />

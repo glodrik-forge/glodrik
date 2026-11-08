@@ -3,7 +3,7 @@
    Dark is the default (class pf-v6-theme-dark on <html>, set by theme.ts); light is kept.
 
    Contrast (WCAG AA, 4.5:1 for text): light brand #b84f15 on white 4.9:1, white on it 4.9:1; dark links
-   #f5a46c on the dark content panel 7.5:1, the dark text on dark-theme buttons (#1b1512 on #f29b5c) 8:1. */
+   #f5a46c on the dark panels (#222424) 7.6:1, the dark text on dark-theme buttons (#1b1512 on #f29b5c) 8:1. */
 
 :root {
   /* Fonts: self-hosted (@fontsource-variable), so nothing loads from elsewhere. */
@@ -69,6 +69,29 @@
   --pf-t--global--text--color--link--hover: var(--sindri-link-hover);
   --pf-t--global--text--color--link--visited: var(--sindri-link);
 
+  /* Surfaces, text and states, light (WCAG AA on their backgrounds): the page backdrop, the panels on it
+     (tables with their toolbar, cards, dialogs), borders and the state colours of lists. */
+  --sindri-page: #f6f7f7;
+  --sindri-surface: #ffffff;
+  --sindri-border: #d2d6d7;
+  --sindri-control-border: #858d8e;
+  --sindri-text: #202424;
+  --sindri-muted: #586163;
+  --sindri-success: #23752b;
+  --sindri-info: #1768ba;
+  --sindri-danger: #bd3039;
+  --sindri-neutral: #626b6d;
+  --sindri-failed-bg: #fff0f0;
+  --sindri-chip: #edf0f0;
+  --sindri-hover: #f1f4f4;
+  --sindri-row-hover: #fce8d9;
+
+  --pf-t--global--background--color--primary--default: var(--sindri-surface);
+  --pf-t--global--background--color--secondary--default: var(--sindri-page);
+  --pf-t--global--text--color--regular: var(--sindri-text);
+  --pf-t--global--text--color--subtle: var(--sindri-muted);
+  --pf-t--global--border--color--control--default: var(--sindri-control-border);
+
   /* The sidebar: Sindri's own, a shade apart from the page. */
   --sindri-sidebar-bg: #f6f3f1;
   --sindri-sidebar-border: #e4ddd8;
@@ -86,11 +109,29 @@
   --sindri-link: #f5a46c;
   --sindri-link-hover: #f8bd93;
 
-  /* Dark grey with a warm touch, as in the mockups: the page backdrop, the content panel on it, and menus
-     and dialogs above. The sidebar is a shade darker. */
-  --pf-t--global--background--color--primary--default: #262524;
-  --pf-t--global--background--color--secondary--default: #1f1e1d;
-  --pf-t--global--background--color--floating--default: #2e2c2b;
+  /* Charcoal: the page backdrop, the panels on it, and menus and dialogs above. The sidebar is a shade
+     darker. State colours are brighter than in light, for contrast on charcoal. */
+  --sindri-page: #1b1d1d;
+  --sindri-surface: #222424;
+  --sindri-border: #414545;
+  --sindri-control-border: #737979;
+  --sindri-text: #f0f1f1;
+  --sindri-muted: #b8bcbc;
+  --sindri-success: #58e34d;
+  --sindri-info: #479eff;
+  --sindri-danger: #ff6865;
+  --sindri-neutral: #b4b9b9;
+  --sindri-failed-bg: #322425;
+  --sindri-chip: #353838;
+  --sindri-hover: #2b2e2e;
+  --sindri-row-hover: #3b2b20;
+  --pf-t--global--background--color--floating--default: #2b2e2e;
+  /* Repeated: PatternFly's dark tokens would win over the mapping in :root. */
+  --pf-t--global--background--color--primary--default: var(--sindri-surface);
+  --pf-t--global--background--color--secondary--default: var(--sindri-page);
+  --pf-t--global--text--color--regular: var(--sindri-text);
+  --pf-t--global--text--color--subtle: var(--sindri-muted);
+  --pf-t--global--border--color--control--default: var(--sindri-control-border);
 
   --sindri-sidebar-bg: #191817;
   --sindri-sidebar-border: #33302e;
@@ -105,7 +146,7 @@
   --pf-v6-c-button--BorderRadius: var(--pf-t--global--border--radius--small);
   /* Secondary buttons neutral, as in the mockups: orange is for the one primary action. */
   --pf-v6-c-button--m-secondary--Color: var(--pf-t--global--text--color--regular);
-  --pf-v6-c-button--m-secondary--BorderColor: var(--pf-t--global--border--color--default);
+  --pf-v6-c-button--m-secondary--BorderColor: var(--sindri-control-border);
   --pf-v6-c-button--m-secondary--hover--Color: var(--pf-t--global--text--color--regular);
   --pf-v6-c-button--m-secondary--hover--BorderColor: var(--pf-t--global--border--color--hover);
   --pf-v6-c-button--m-secondary--m-clicked--Color: var(--pf-t--global--text--color--regular);

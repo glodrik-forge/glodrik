@@ -11,13 +11,19 @@ import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, can, shortCommit, type Job, type Project } from "../api";
-import { StatusLabel } from "../components/StatusLabel";
+import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-check-circle-icon";
+import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
+import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
+import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
+import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
+import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } from "../projects";
 import { ProjectModal } from "./Projects";
+import "./project-list.css";
 
 const COUNTED: ProjectState[] = ["synced", "syncing", "failed", "never"];
 const PER_PAGE = [10, 20, 50, 100];
@@ -84,15 +90,19 @@ function SyncProgress({ p }: { p: Project }) {
 
 function StateCell({ p }: { p: Project }) {
   const state = projectState(p);
-  if (state === "local") return <span className="sindri-muted">local directory</span>;
-  if (!p.sync_status) return <span className="sindri-muted">not synced yet</span>;
+  // The status is the state the project is counted and filtered by. A canceled last sync leaves the
+  // commit before it in use (synced) or none (not synced), and is noted below.
+  const canceled = p.sync_status === "canceled";
+  const label = state === "failed" ? "Sync failed" : STATE_LABELS[state];
+  const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
+    : state === "syncing" ? <InProgressIcon /> : <CircleIcon />;
+  const status = <span className={`sindri-project-status sindri-project-status-${state}`}>{icon}{label}</span>;
   return (
     <div>
-      {p.sync_job_id ? <Link to={`/jobs/${p.sync_job_id}`}><StatusLabel status={p.sync_status} /></Link>
-        : <StatusLabel status={p.sync_status} />}
+      {p.sync_job_id ? <Link className="sindri-project-status-link" to={`/jobs/${p.sync_job_id}`}>{status}</Link> : status}
       {state === "syncing" && <SyncProgress p={p} />}
-      {state === "failed" && p.sync_error && (
-        <div className="sindri-danger-text sindri-small sindri-ellipsis" title={p.sync_error}>{p.sync_error}</div>
+      {canceled && (
+        <div className="sindri-project-status-note sindri-muted sindri-small"><BanIcon /> Last sync canceled</div>
       )}
     </div>
   );
@@ -249,7 +259,7 @@ export function ProjectsPage() {
             <EmptyStateBody>A project is a git repository with playbooks. Sync it, then use it in templates.</EmptyStateBody>
           </EmptyState>
         ) : (
-          <>
+          <div className="sindri-panel">
             <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
               <ToolbarContent>
                 <ToolbarItem>
@@ -289,7 +299,7 @@ export function ProjectsPage() {
                   <Th width={35}>Project</Th>
                   <Th modifier="nowrap">Branch and commit</Th>
                   <Th modifier="nowrap">Last sync</Th>
-                  <Th width={25}>Status</Th>
+                  <Th width={15}>Status</Th>
                   <Th screenReaderText="Actions" />
                 </Tr>
               </Thead>
@@ -297,26 +307,37 @@ export function ProjectsPage() {
                 {pageRows.map((p, i) => {
                   const state = projectState(p);
                   return (
-                    <Tr key={p.id}>
+                    <Tr key={p.id} className={`sindri-project-row sindri-project-row-${state}`}>
                       <Td select={{ rowIndex: i, isSelected: selected.has(p.id), isDisabled: !mayRun(p),
                         onSelect: (_e, on) => toggle(p.id, on) }} />
                       <Td dataLabel="Project">
-                        <Link to={`/projects/${p.id}`} className="sindri-strong">{p.name}</Link>
-                        <div className="sindri-muted sindri-small sindri-mono sindri-ellipsis" title={p.url ?? p.path ?? ""}>
-                          {p.kind === "git" ? repoPath(p.url) : <><FolderIcon /> {p.path}</>}
+                        <div className="sindri-project-identity">
+                          <span className="sindri-project-icon" aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
+                          <div className="sindri-project-name">
+                            <Link to={`/projects/${p.id}`} className="sindri-strong">{p.name}</Link>
+                            <div className="sindri-muted sindri-small sindri-mono sindri-ellipsis" title={p.url ?? p.path ?? ""}>
+                              {p.kind === "git" ? repoPath(p.url) : p.path}
+                            </div>
+                            {p.description && <div className="sindri-muted sindri-small sindri-ellipsis">{p.description}</div>}
+                            {state === "failed" && p.sync_error && (
+                              <div className="sindri-danger-text sindri-small sindri-ellipsis" title={p.sync_error}>{p.sync_error}</div>
+                            )}
+                          </div>
                         </div>
-                        {p.description && <div className="sindri-muted sindri-small sindri-ellipsis">{p.description}</div>}
                       </Td>
                       <Td dataLabel="Branch and commit" modifier="nowrap">
                         {p.kind === "git" ? (
-                          <>
-                            <div className={p.branch ? "" : "sindri-muted"}><CodeBranchIcon /> {branchLabel(p)}</div>
-                            {p.revision && (
-                              <div className="sindri-mono sindri-small sindri-muted" title={p.revision}>
-                                {shortCommit(p.revision).slice(0, 8)}
-                              </div>
-                            )}
-                          </>
+                          <span className="sindri-project-revision">
+                            <CodeBranchIcon aria-hidden="true" />
+                            {p.branch || p.synced_branch ? (
+                              <span className="sindri-project-branch sindri-mono"
+                                title={p.branch ? undefined : "The repository's default branch"}>{branchLabel(p)}</span>
+                            ) : <span className="sindri-muted">default branch</span>}
+                            {p.revision && <>
+                              <span className="sindri-muted" aria-hidden="true">/</span>
+                              <span className="sindri-mono sindri-muted" title={p.revision}>{shortCommit(p.revision).slice(0, 8)}</span>
+                            </>}
+                          </span>
                         ) : <span className="sindri-muted">–</span>}
                       </Td>
                       <Td dataLabel="Last sync" modifier="nowrap">
@@ -349,7 +370,7 @@ export function ProjectsPage() {
                 perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
                 onSetPage={(_e, n) => setPage(n)} onPerPageSelect={(_e, n) => setPerPage(n)} />
             )}
-          </>
+          </div>
         )}
       </PageSection>
       {creating && (

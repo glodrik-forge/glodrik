@@ -36,5 +36,6 @@ export function repoPath(url: string | null): string {
   return path || url;
 }
 
-/** The branch a project syncs, as shown: its own or the repository's default. */
-export const branchLabel = (p: Project) => (p.kind !== "git" ? "" : p.branch ?? "default branch");
+/** The branch a project syncs, as shown: its own, else the repository's default branch as the last sync
+ * found it, else (never synced) "default branch". */
+export const branchLabel = (p: Project) => (p.kind !== "git" ? "" : p.branch ?? p.synced_branch ?? "default branch");

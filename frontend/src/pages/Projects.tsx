@@ -248,35 +248,39 @@ function ProjectContentTabs({ p }: { p: Project }) {
         placeholder={`Find ${tab === "playbooks" ? "a playbook" : tab === "roles" ? "a role" : "a collection"}…`}
         value={filter} onChange={(_e, v) => setFilter(v)} onClear={() => setFilter("")} />
       {tab === "playbooks" ? (
-        <Table aria-label="Playbooks" variant="compact">
-          <Thead><Tr><Th>Playbook</Th><Th>Description</Th></Tr></Thead>
-          <Tbody>
-            {playbooks.map((pb) => (
-              <Tr key={pb.path}>
-                <Td dataLabel="Playbook" className="sindri-mono">{pb.path}</Td>
-                <Td dataLabel="Description">{pb.name ?? <span className="sindri-muted">–</span>}</Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
+        <div className="sindri-panel">
+          <Table aria-label="Playbooks" variant="compact">
+            <Thead><Tr><Th>Playbook</Th><Th>Description</Th></Tr></Thead>
+            <Tbody>
+              {playbooks.map((pb) => (
+                <Tr key={pb.path}>
+                  <Td dataLabel="Playbook" className="sindri-mono">{pb.path}</Td>
+                  <Td dataLabel="Description">{pb.name ?? <span className="sindri-muted">–</span>}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
       ) : (
-        <Table aria-label={tab === "roles" ? "Roles" : "Collections"} variant="compact">
-          <Thead><Tr><Th>Name</Th><Th>Version</Th><Th>Source</Th><Th>Description</Th></Tr></Thead>
-          <Tbody>
-            {items.map((i) => (
-              <Tr key={`${i.source}:${i.path}`}>
-                <Td dataLabel="Name" className="sindri-mono">
-                  {i.name}
-                  {tab === "roles" && i.source === "repository" && i.path !== `roles/${i.name}` &&
-                    <div className="sindri-muted">{i.path}</div>}
-                </Td>
-                <Td dataLabel="Version" className="sindri-mono">{i.version ?? "–"}</Td>
-                <Td dataLabel="Source">{i.source === "repository" ? "repository" : "requirements file"}</Td>
-                <Td dataLabel="Description">{i.description ?? <span className="sindri-muted">–</span>}</Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
+        <div className="sindri-panel">
+          <Table aria-label={tab === "roles" ? "Roles" : "Collections"} variant="compact">
+            <Thead><Tr><Th>Name</Th><Th>Version</Th><Th>Source</Th><Th>Description</Th></Tr></Thead>
+            <Tbody>
+              {items.map((i) => (
+                <Tr key={`${i.source}:${i.path}`}>
+                  <Td dataLabel="Name" className="sindri-mono">
+                    {i.name}
+                    {tab === "roles" && i.source === "repository" && i.path !== `roles/${i.name}` &&
+                      <div className="sindri-muted">{i.path}</div>}
+                  </Td>
+                  <Td dataLabel="Version" className="sindri-mono">{i.version ?? "–"}</Td>
+                  <Td dataLabel="Source">{i.source === "repository" ? "repository" : "requirements file"}</Td>
+                  <Td dataLabel="Description">{i.description ?? <span className="sindri-muted">–</span>}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
       )}
       {(tab === "playbooks" ? playbooks : items).length === 0 && (
         <p className="sindri-muted pf-v6-u-mt-sm">{q ? "Nothing matches." : `None in this commit.`}</p>

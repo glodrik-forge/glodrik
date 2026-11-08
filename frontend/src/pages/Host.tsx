@@ -86,25 +86,27 @@ export function HostPage() {
             </EmptyStateBody>
           </EmptyState>
         ) : (
-          <Table aria-label="Jobs of this host" variant="compact">
-            <Thead>
-              <Tr><Th>Job</Th><Th>Status</Th><Th>Created</Th><Th modifier="wrap">Results on this host</Th>
-                <Th modifier="fitContent">Duration</Th></Tr>
-            </Thead>
-            <Tbody>
-              {rows.map((r) => (
-                <Tr key={r.job.id}>
-                  <Td dataLabel="Job">
-                    <Link to={`/jobs/${r.job.id}?host=${encodeURIComponent(r.host)}`}>{r.job.template_name}</Link>
-                  </Td>
-                  <Td dataLabel="Status"><StatusLabel status={r.job.status} /></Td>
-                  <Td dataLabel="Created">{formatTime(r.job.created_at)}</Td>
-                  <Td dataLabel="Results on this host"><ResultLabels counts={r} /></Td>
-                  <Td dataLabel="Duration" className="sindri-number">{formatSeconds(r.duration)}</Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
+          <div className="sindri-panel">
+            <Table aria-label="Jobs of this host" variant="compact">
+              <Thead>
+                <Tr><Th>Job</Th><Th>Status</Th><Th>Created</Th><Th modifier="wrap">Results on this host</Th>
+                  <Th modifier="fitContent">Duration</Th></Tr>
+              </Thead>
+              <Tbody>
+                {rows.map((r) => (
+                  <Tr key={r.job.id}>
+                    <Td dataLabel="Job">
+                      <Link to={`/jobs/${r.job.id}?host=${encodeURIComponent(r.host)}`}>{r.job.template_name}</Link>
+                    </Td>
+                    <Td dataLabel="Status"><StatusLabel status={r.job.status} /></Td>
+                    <Td dataLabel="Created">{formatTime(r.job.created_at)}</Td>
+                    <Td dataLabel="Results on this host"><ResultLabels counts={r} /></Td>
+                    <Td dataLabel="Duration" className="sindri-number">{formatSeconds(r.duration)}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
         )}
       </PageSection>
     </>

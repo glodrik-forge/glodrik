@@ -28,18 +28,20 @@ export function InventoriesPage() {
             <EmptyStateBody>Inventories are created through the API for now.</EmptyStateBody>
           </EmptyState>
         ) : (
-          <Table aria-label="Inventories" variant="compact">
-            <Thead><Tr><Th>Name</Th><Th>Owner</Th><Th>Description</Th></Tr></Thead>
-            <Tbody>
-              {(inventories.data ?? []).map((i) => (
-                <Tr key={i.id}>
-                  <Td dataLabel="Name"><Link to={`/inventories/${i.id}`}>{i.name}</Link></Td>
-                  <Td dataLabel="Owner">{owners.ownerLabel(i)}</Td>
-                  <Td dataLabel="Description">{i.description}</Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
+          <div className="sindri-panel">
+            <Table aria-label="Inventories" variant="compact">
+              <Thead><Tr><Th>Name</Th><Th>Owner</Th><Th>Description</Th></Tr></Thead>
+              <Tbody>
+                {(inventories.data ?? []).map((i) => (
+                  <Tr key={i.id}>
+                    <Td dataLabel="Name"><Link to={`/inventories/${i.id}`}>{i.name}</Link></Td>
+                    <Td dataLabel="Owner">{owners.ownerLabel(i)}</Td>
+                    <Td dataLabel="Description">{i.description}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
         )}
       </PageSection>
     </>
@@ -82,29 +84,31 @@ export function InventoryPage() {
       </PageSection>
       <PageSection isFilled>
         {(inventory.error || hosts.error) && <Alert variant="danger" isInline title={inventory.error ?? hosts.error} />}
-        <Toolbar>
-          <ToolbarContent>
-            <ToolbarItem>
-              <SearchInput aria-label="Search hosts" placeholder="Host name or address" value={search}
-                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
-            </ToolbarItem>
-            <ToolbarItem align={{ default: "alignEnd" }}>
-              <span className="sindri-muted">{shown.length} of {hosts.data?.length ?? 0} hosts</span>
-            </ToolbarItem>
-          </ToolbarContent>
-        </Toolbar>
-        <Table aria-label="Hosts" variant="compact">
-          <Thead><Tr><Th>Host</Th><Th>Address</Th><Th>Port</Th></Tr></Thead>
-          <Tbody>
-            {shown.map((h) => (
-              <Tr key={h.id}>
-                <Td dataLabel="Host"><Link to={`/inventories/${id}/hosts/${h.id}`}>{h.name}</Link></Td>
-                <Td dataLabel="Address" className="sindri-mono">{h.address}</Td>
-                <Td dataLabel="Port" className="sindri-number">{h.port}</Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
+        <div className="sindri-panel">
+          <Toolbar>
+            <ToolbarContent>
+              <ToolbarItem>
+                <SearchInput aria-label="Search hosts" placeholder="Host name or address" value={search}
+                  onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
+              </ToolbarItem>
+              <ToolbarItem align={{ default: "alignEnd" }}>
+                <span className="sindri-muted">{shown.length} of {hosts.data?.length ?? 0} hosts</span>
+              </ToolbarItem>
+            </ToolbarContent>
+          </Toolbar>
+          <Table aria-label="Hosts" variant="compact">
+            <Thead><Tr><Th>Host</Th><Th>Address</Th><Th>Port</Th></Tr></Thead>
+            <Tbody>
+              {shown.map((h) => (
+                <Tr key={h.id}>
+                  <Td dataLabel="Host"><Link to={`/inventories/${id}/hosts/${h.id}`}>{h.name}</Link></Td>
+                  <Td dataLabel="Address" className="sindri-mono">{h.address}</Td>
+                  <Td dataLabel="Port" className="sindri-number">{h.port}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        </div>
       </PageSection>
     </>
   );

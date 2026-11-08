@@ -1,0 +1,89 @@
+/* The projects list's own look (ProjectList.tsx). The page frame, panel and table header are on every page
+   (app.css), the colours in theme.css. */
+
+/* Counts by status: filter buttons with a dot and a visible selected state. */
+.sindri-counts { margin-block-start: 1rem; gap: 0.5rem 1rem; }
+.sindri-count {
+  --sindri-state-color: var(--sindri-neutral);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sindri-text);
+  font: inherit;
+  cursor: pointer;
+}
+.sindri-count::before {
+  content: "";
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-inline-end: 0.25rem;
+  border-radius: 50%;
+  background: var(--sindri-state-color);
+}
+.sindri-count-synced { --sindri-state-color: var(--sindri-success); }
+.sindri-count-syncing { --sindri-state-color: var(--sindri-info); }
+.sindri-count-failed { --sindri-state-color: var(--sindri-danger); }
+.sindri-count-number { font-weight: 500; font-variant-numeric: tabular-nums; }
+.sindri-count:hover { background: var(--sindri-hover); }
+.sindri-count[aria-pressed="true"] { background: var(--sindri-chip); border-color: var(--sindri-state-color); }
+.sindri-count:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 3px; }
+
+/* Rows: an icon for git or a directory, the name with the repository's path, a failed sync marked red. */
+.sindri-projects .pf-v6-c-table__td { vertical-align: middle; }
+.sindri-projects {
+  --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem;
+  --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem;
+}
+.sindri-projects .sindri-project-row-failed { background: var(--sindri-failed-bg); }
+.sindri-projects .sindri-project-row-failed > td:first-child { box-shadow: inset 2px 0 var(--sindri-danger); }
+.sindri-projects .sindri-project-row-failed:hover { background: var(--sindri-row-hover); }
+.sindri-project-identity { display: flex; align-items: center; gap: 1rem; }
+.sindri-project-icon { flex: none; color: var(--sindri-muted); font-size: 1.5rem; }
+.sindri-project-name { min-width: 0; }
+.sindri-project-name > a { color: var(--sindri-text); font-size: 1rem; text-decoration: none; }
+.sindri-project-name > a:hover { color: var(--sindri-link); text-decoration: underline; }
+.sindri-projects .sindri-danger-text { color: var(--sindri-danger); }
+.sindri-project-revision { display: inline-flex; align-items: center; gap: 0.65rem; }
+.sindri-project-revision > svg { color: var(--sindri-muted); }
+.sindri-project-branch { padding: 0.125rem 0.5rem; border-radius: 4px; background: var(--sindri-chip); }
+
+/* Status: an icon and a word in the state's colour; a canceled last sync noted below. */
+.sindri-project-status { display: inline-flex; align-items: center; gap: 0.65rem; color: var(--sindri-neutral); white-space: nowrap; }
+.sindri-project-status > svg { flex: none; font-size: 1.2rem; }
+.sindri-project-status-synced { color: var(--sindri-success); }
+.sindri-project-status-syncing { color: var(--sindri-info); }
+.sindri-project-status-failed { color: var(--sindri-danger); }
+.sindri-project-status-link { text-decoration: none; }
+.sindri-project-status-link:hover .sindri-project-status { text-decoration: underline; text-underline-offset: 3px; }
+.sindri-project-status-note { padding-inline-start: 1.85rem; }
+.sindri-projects .sindri-sync-progress { max-width: 13rem; }
+.sindri-projects .sindri-bar { height: 5px; }
+
+@media (max-width: 767px) {
+  .sindri-refresh { margin-inline-start: 0; }
+  .sindri-counts { gap: 0.25rem 0.75rem; }
+  .sindri-panel > .pf-v6-c-toolbar { padding: 0.75rem; }
+  .sindri-project-identity { gap: 0.5rem; }
+  .sindri-projects .sindri-project-row-failed > td:first-child { box-shadow: none; }
+  .sindri-projects .sindri-project-row-failed { border-inline-start: 2px solid var(--sindri-danger); }
+}
+
+/* Keep selection and the action in the stacked row on phones. PatternFly otherwise reserves a second grid
+   column for them, squeezing the project name. */
+@container pf-v6-contain-table (max-width: calc(48rem - 1px)) {
+  .sindri-projects .sindri-project-row { grid-template-columns: minmax(0, 1fr); }
+  .sindri-projects .sindri-project-row > .pf-v6-c-table__check,
+  .sindri-projects .sindri-project-row > .pf-v6-c-table__action {
+    grid-column: 1;
+    grid-row: auto;
+    width: auto;
+    margin-inline: 0;
+    text-align: start;
+  }
+  .sindri-project-revision { flex-wrap: wrap; }
+}

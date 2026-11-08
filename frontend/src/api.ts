@@ -446,6 +446,8 @@ export interface Project extends Owned {
   synced_at: string | null;
   sync_job_id: string | null;
   sync_status: JobStatus | null;
+  /** The branch of the last successful sync: without a branch set, the repository's default branch. */
+  synced_branch: string | null;
   /** Why the last sync failed, in short; null after a successful one. */
   sync_error: string | null;
   /** While a sync runs: the sync playbook's task it's at, out of the tasks the last successful sync ran
