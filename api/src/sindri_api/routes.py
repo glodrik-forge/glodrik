@@ -9,6 +9,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, TypeVar
 
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, or_, select, update
@@ -667,21 +669,39 @@ def _done(acc, kind: str, obj):
 
 
 def _store_secrets(cred: m.Credential, key: bytes, secrets: dict[str, str]) -> None:
+    """Checks the credential's fields for its kind, then stores the secrets encrypted."""
     secrets = {k: v for k, v in secrets.items() if v}
 
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
-    if not (secrets.get("ssh_private_key") or secrets.get("password")):
+    if cred.url is not None and cred.kind != "proxy":
+        refuse("url: only for proxy credentials")
+    if cred.certificates is not None and cred.kind != "ca":
+        refuse("certificates: only for CA credentials")
+    if cred.kind == "ca":
+        if secrets or cred.username:
+            refuse("CA credentials have certificates, nothing else")
+        cred.certificates = _pem_certificates(cred.certificates or "", "certificates")
+        if cred.certificates is None:
+            refuse("certificates: required for CA credentials")
+    elif cred.kind == "proxy":
+        if not cred.url:
+            refuse("url: required for proxy credentials")
+        if set(secrets) - {"password"} or bool(cred.username) != bool(secrets):
+            refuse("proxy credentials have a URL and optionally a username with a password, nothing else")
+    elif not (secrets.get("ssh_private_key") or secrets.get("password")):
         refuse("needs ssh_private_key or password")
     if "ssh_private_key" in secrets and "PRIVATE KEY" not in secrets["ssh_private_key"]:
         refuse("ssh_private_key is not a private key")
     if cred.kind == "ssh":
         if not cred.username:
             refuse("username: required for machine credentials")
+        if not s.NAME_RE.match(cred.username):
+            refuse("username: letters, digits, '.', '_' and '-' for machine credentials")
         if "ssh_key_passphrase" in secrets:
             refuse("ssh_key_passphrase: only for source control credentials")
-    else:
+    elif cred.kind == "scm":
         if "become_password" in secrets:
             refuse("become_password: only for machine credentials")
         if "ssh_key_passphrase" in secrets and "ssh_private_key" not in secrets:
@@ -701,8 +721,8 @@ def list_credentials(session: SessionDep, acc: AccessDep, organization: uuid.UUI
 
 @admin.post("/credentials", response_model=s.CredentialOut, status_code=201)
 def create_credential(body: s.CredentialIn, session: SessionDep, request: Request, acc: AccessDep):
-    cred = m.Credential(id=uuid.uuid4(), name=body.name, kind=body.kind, username=body.username,
-                        **_owner(session, acc, body))
+    cred = m.Credential(id=uuid.uuid4(), name=body.name, kind=body.kind, username=body.username, url=body.url,
+                        certificates=body.certificates, **_owner(session, acc, body))
     _store_secrets(cred, request.app.state.settings.secret_key,
                    body.model_dump(include=set(crypto.SECRET_FIELDS)))
     session.add(cred)
@@ -724,7 +744,7 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     _no_nulls(body, "username")
     apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id"))
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
-    if changed or "username" in body.model_fields_set:
+    if changed or body.model_fields_set & {"username", "url", "certificates"}:
         key = request.app.state.settings.secret_key
         secrets = crypto.decrypt(key, cred.id, cred.secret)
         for field in changed:
@@ -980,8 +1000,11 @@ def list_projects(session: SessionDep, acc: AccessDep, organization: uuid.UUID |
     return _list_owned(session, acc, "project", organization, team)
 
 
-def _check_project(session, acc, p: m.Project, old_credential: uuid.UUID | None = None) -> None:
-    """git needs a URL, local a path; the credential is a source control credential with use on it."""
+def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
+    """git needs a URL, local a path; the credentials are a source control and a proxy credential with
+    use on them (old: the values before a change); CAs are PEM certificates, stored normalized."""
+    old = old or {}
+
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
@@ -992,14 +1015,44 @@ def _check_project(session, acc, p: m.Project, old_credential: uuid.UUID | None 
             refuse("path: only for local projects")
         with session.no_autoflush:
             cred = use_ref(session, acc, "credential", p.credential_id, "credential_id", p.organization_id,
-                           current=old_credential)
+                           current=old.get("credential_id"))
+            proxy_cred = use_ref(session, acc, "credential", p.proxy_credential_id, "proxy_credential_id",
+                                 p.organization_id, current=old.get("proxy_credential_id"))
+            ca_cred = use_ref(session, acc, "credential", p.ca_credential_id, "ca_credential_id",
+                              p.organization_id, current=old.get("ca_credential_id"))
         if cred is not None and cred.kind != "scm":
             refuse("credential_id: not a source control credential")
+        if proxy_cred is not None and proxy_cred.kind != "proxy":
+            refuse("proxy_credential_id: not a proxy credential")
+        if ca_cred is not None and ca_cred.kind != "ca":
+            refuse("ca_credential_id: not a CA credential")
     else:
         if not p.path:
             refuse("path: required for local projects")
         if p.url is not None or p.branch is not None or p.credential_id is not None:
             refuse("url, branch and credential_id: only for git projects")
+        if (p.update_on_launch or p.allow_branch_override or p.track_submodules or p.lfs
+                or p.proxy_credential_id or p.ca_credential_id):
+            refuse("update_on_launch, allow_branch_override, track_submodules, lfs, proxy_credential_id "
+                   "and ca_credential_id: only for git projects")
+
+
+MAX_CA_CERTIFICATES = 64
+
+
+def _pem_certificates(text: str, field: str) -> str | None:
+    """The certificates in a PEM text, normalized; None for an empty text."""
+    if not text.strip():
+        return None
+    try:
+        certs_ = x509.load_pem_x509_certificates(text.encode())
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"{field}: not PEM certificates (-----BEGIN CERTIFICATE-----)") from None
+    if len(certs_) > MAX_CA_CERTIFICATES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"{field}: at most {MAX_CA_CERTIFICATES} certificates")
+    return "".join(c.public_bytes(serialization.Encoding.PEM).decode() for c in certs_)
 
 
 @admin.post("/projects", response_model=s.ProjectOut, status_code=201)
@@ -1021,11 +1074,12 @@ def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 @admin.patch("/projects/{id}", response_model=s.ProjectOut)
 def update_project(id: uuid.UUID, body: s.ProjectPatch, session: SessionDep, acc: AccessDep):
     project = _owned(session, acc, "project", id, EDIT)
-    old_credential = project.credential_id
+    old = {"credential_id": project.credential_id, "proxy_credential_id": project.proxy_credential_id,
+           "ca_credential_id": project.ca_credential_id}
     _no_nulls(body, "name", "path" if project.kind == "local" else "url")
     _move_owner(session, acc, project, body)
     apply(project, body, skip=("team_id",))
-    _check_project(session, acc, project, old_credential)
+    _check_project(session, acc, project, old)
     commit(session)
     return _done(acc, "project", project)
 
@@ -1039,16 +1093,57 @@ def sync_project(id: uuid.UUID, session: SessionDep, request: Request, found: Cu
     session.refresh(project, with_for_update=True)
     if project.sync_status in ("pending", "running"):
         raise HTTPException(status.HTTP_409_CONFLICT, "a sync of this project is already running")
-    current = found.user
-    job = m.Job(id=uuid.uuid4(), kind="project_sync", project_id=project.id, template_name=project.name,
-                organization_id=project.organization_id, team_id=project.team_id,
-                launched_by_id=current.id, launched_by=current.username)
-    session.add(job)
-    session.flush()
-    project.sync_job_id, project.sync_status = job.id, "pending"
+    job = _sync_job(session, project, found.user)
     commit(session)
     queue.enqueue(request.app.state.valkey, request.app.state.keys, str(job.id))
     return job
+
+
+def _sync_job(session, project: m.Project, user: m.User, branch: str | None = None) -> m.Job:
+    """A pending sync job, not queued yet. Without branch the project's own sync, which updates the
+    project when it succeeds; with branch, a template's branch, which leaves the project alone."""
+    job = m.Job(id=uuid.uuid4(), kind="project_sync", project_id=project.id,
+                project_branch=project.branch if branch is None else branch, template_name=project.name,
+                organization_id=project.organization_id, team_id=project.team_id,
+                launched_by_id=user.id, launched_by=user.username)
+    session.add(job)
+    session.flush()
+    if branch is None:
+        project.sync_job_id, project.sync_status = job.id, "pending"
+    return job
+
+
+def _launch_sync(session, project: m.Project, user: m.User,
+                 branch: str | None) -> tuple[tuple[str, list] | None, m.Job | None, bool]:
+    """For a launch that syncs first (branch None: the project's own branch): ((commit, submodules), None,
+    False) when a
+    successful sync within the cache time has one, else (None, the sync to wait for, whether it's new).
+    A sync of the same branch that is pending or running is waited for instead of starting another.
+    The project's row stays locked until commit, so concurrent launches agree, and a sync finishing
+    meanwhile (finish_job locks it too) sees the waiting job."""
+    session.refresh(project, with_for_update=True)
+    now = datetime.now(UTC)
+    # The cache time belongs to update on launch; without it, a template's branch is synced every time.
+    fresh = timedelta(seconds=project.update_cache_seconds if project.update_on_launch else 0)
+    if branch is None:
+        if project.sync_status in ("pending", "running") and project.sync_job_id is not None:
+            return None, session.get(m.Job, project.sync_job_id), False
+        if fresh and project.revision and project.synced_at and now - project.synced_at < fresh:
+            return (project.revision, project.submodules), None, False
+    else:
+        syncs = select(m.Job).where(m.Job.kind == "project_sync", m.Job.project_id == project.id,
+                                    m.Job.project_branch == branch)
+        running = session.scalars(syncs.where(m.Job.status.in_(("pending", "running")))
+                                  .order_by(m.Job.created_at.desc())).first()
+        if running is not None:
+            return None, running, False
+        if fresh:
+            last = session.scalars(syncs.where(m.Job.status == "successful", m.Job.finished_at > now - fresh,
+                                               m.Job.project_revision.is_not(None))
+                                   .order_by(m.Job.finished_at.desc())).first()
+            if last is not None:
+                return (last.project_revision, last.project_submodules), None, False
+    return None, _sync_job(session, project, user, branch), True
 
 
 @admin.delete("/projects/{id}", status_code=204)
@@ -1233,8 +1328,14 @@ def _check_template(session, acc, t: m.Template, old: dict | None = None) -> Non
 
 
 def _check_template_refs(session, t: m.Template) -> None:
+    """The playbook is in the project's last sync, unless the template has a branch of its own, which
+    the project must allow."""
     project = session.get(m.Project, t.project_id)
-    if project is not None and project.kind == "git" and project.revision and t.playbook not in project.playbooks:
+    if t.branch is not None and (project is None or not project.allow_branch_override):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "branch: the project doesn't allow a branch per template")
+    if (project is not None and project.kind == "git" and project.revision and t.branch is None
+            and t.playbook not in project.playbooks):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "playbook: not found in the project's last sync")
     names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == t.inventory_id)))
@@ -1345,22 +1446,43 @@ def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Reques
 
 
 def _start(session, request: Request, user: m.User, t: m.Template, limit: str | None, extra_vars: dict,
-           revision: str | None = None) -> m.Job:
-    """A pending playbook job on the queue. A git project runs revision, or its latest synced commit."""
+           revision: str | None = None, branch: str | None = None, submodules: list | None = None) -> m.Job:
+    """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
+    commits) if given. Otherwise,
+    with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
+    without, it runs the project's latest synced commit. Pending jobs go on the queue."""
     project = t.project
-    if project.kind == "git":
-        revision = revision or project.revision
-        if revision is None:
-            raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
-    else:
-        revision = None
+    sync, new_sync = None, False
+    submodules = submodules or []
+    if project.kind != "git":
+        revision = branch = None
+    elif revision is None:
+        branch = t.branch
+        if branch is not None and not project.allow_branch_override:
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                "the project doesn't allow a branch per template any more: edit the template")
+        if branch is not None or project.update_on_launch:
+            cached, sync, new_sync = _launch_sync(session, project, user, branch)
+            if cached is not None:
+                revision, submodules = cached
+        else:
+            revision, submodules = project.revision, project.submodules
+            if revision is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
+        if branch is None:
+            branch = project.branch
     job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
                 organization_id=t.team.organization_id, team_id=t.team_id,
-                project_id=project.id, project_revision=revision,
+                project_id=project.id, project_revision=revision, project_branch=branch,
+                project_submodules=list(submodules), sync_job_id=sync.id if sync else None, status="waiting" if sync else "pending",
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars)
     session.add(job)
     commit(session)
-    queue.enqueue(request.app.state.valkey, request.app.state.keys, str(job.id))
+    v, keys = request.app.state.valkey, request.app.state.keys
+    if new_sync:
+        queue.enqueue(v, keys, str(sync.id))
+    if sync is None:
+        queue.enqueue(v, keys, str(job.id))
     return job
 
 
@@ -1368,13 +1490,25 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
 def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep,
              body: s.RelaunchIn | None = None):
     """The job's template again, with the job's limit and extra variables, and its own commit (same)
-    or the project's latest synced commit (latest). A sync job syncs its project again."""
+    or what a launch runs now (latest). A sync job syncs the same branch again."""
     body = body or s.RelaunchIn()
     job = _job(session, acc, id)
     if job.kind == "project_sync":
         if job.project_id is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "the project no longer exists")
-        return sync_project(job.project_id, session, request, found, acc)
+        project = _owned(session, acc, "project", job.project_id, USE)
+        if job.project_branch is None or job.project_branch == project.branch:
+            return sync_project(job.project_id, session, request, found, acc)
+        if not project.allow_branch_override:
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                "the project syncs another branch now and allows no other: sync the project")
+        _, sync, new = _launch_sync(session, project, found.user, job.project_branch)
+        if sync is None:  # not reached: the cache time doesn't apply here
+            raise HTTPException(status.HTTP_409_CONFLICT, "nothing to sync")
+        commit(session)
+        if new:
+            queue.enqueue(request.app.state.valkey, request.app.state.keys, str(sync.id))
+        return sync
     if job.template_id is None or (t := session.get(m.Template, job.template_id)) is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "the template no longer exists")
     need(acc.template(t), RUN, "template")
@@ -1385,7 +1519,8 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
                                 "the template uses another project now: launch again with the latest commit")
         revision = job.project_revision
     return _start(session, request, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
-                  revision=revision)
+                  revision=revision, branch=job.project_branch if revision else None,
+                  submodules=job.project_submodules if revision else None)
 
 
 @admin.get("/jobs", response_model=list[s.JobOut])
@@ -1592,7 +1727,8 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
 
 
 @internal.post("/jobs/{id}/finish", response_model=s.JobOut)
-def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep):
+def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Request):
+    """A sync's waiting jobs get its commit and go on the queue, or fail with it."""
     job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
@@ -1603,13 +1739,28 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep):
     job.finished_at = datetime.now(UTC)
     if job.kind == "project_sync":
         job.project_revision = body.project_revision
+        submodules = [sm.model_dump() for sm in body.project_submodules]
+        job.project_submodules = submodules
         project = session.get(m.Project, job.project_id, with_for_update=True) if job.project_id else None
         if project is not None and project.sync_job_id == job.id:
             project.sync_status = body.status
             if body.status == "successful" and body.project_revision:
                 project.revision, project.playbooks = body.project_revision, body.playbooks
-                project.synced_at = job.finished_at
+                project.submodules, project.synced_at = submodules, job.finished_at
+        # After the project's lock (above): a launch waiting for this sync has committed by now.
+        waiting = session.scalars(select(m.Job).where(m.Job.sync_job_id == job.id, m.Job.status == "waiting")
+                                  .order_by(m.Job.created_at).with_for_update()).all()
+        for w in waiting:
+            if body.status == "successful" and body.project_revision:
+                w.project_revision, w.project_submodules, w.status = body.project_revision, submodules, "pending"
+            else:
+                w.status, w.finished_at = "error", job.finished_at
+                w.error = f"the project sync before this job ended {body.status} (job {job.id})"
     commit(session)
+    if job.kind == "project_sync":
+        for w in waiting:
+            if w.status == "pending":
+                queue.enqueue(request.app.state.valkey, request.app.state.keys, str(w.id))
     return job
 
 

@@ -86,7 +86,8 @@ def test_sync_is_a_job(api, git, client, worker, admin):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["kind"] == "project_sync"
     assert spec["project"] == {"id": p["id"], "url": p["url"], "branch": "main",
-                               "credential": {"kind": "scm", "username": "bot", "password": "t0ken"}}
+                               "credential": {"kind": "scm", "username": "bot", "password": "t0ken"},
+                               "track_submodules": False, "lfs": False, "proxy": None, "ca_certificates": None}
     assert "inventory" not in spec and "credentials" not in spec
 
     finish_sync(client, worker, job["id"], playbooks=["site.yml", "deploy/app.yml"])
@@ -207,3 +208,200 @@ def test_sync_permissions(api, client, worker):
     # Launching again needs use too.
     finish_sync(client, worker, job.json()["id"])
     assert call("viewer", "POST", f"/jobs/{job.json()['id']}/relaunch").status_code == 403
+
+
+# --- update on launch, a branch per template ------------------------------------------------
+
+
+def test_update_on_launch(api, git, client, worker):
+    t, p = git["template"], git["project"]
+    api.patch(f"/projects/{p['id']}", {"update_on_launch": True})
+    job = api.post(f"/templates/{t['id']}/launch", {})  # never synced: syncs first instead of refusing
+    assert (job["status"], job["project_revision"], job["project_branch"]) == ("waiting", None, "main")
+    sync = api.get(f"/jobs/{job['sync_job_id']}")
+    assert sync["kind"] == "project_sync" and sync["status"] == "pending"
+    assert api.get(f"/projects/{p['id']}")["sync_job_id"] == sync["id"]  # the project's own sync
+    # A worker can't take a waiting job.
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"},
+                       headers=worker).status_code == 409
+    # A second launch waits for the same sync.
+    job2 = api.post(f"/templates/{t['id']}/launch", {})
+    assert job2["sync_job_id"] == sync["id"]
+
+    finish_sync(client, worker, sync["id"])
+    for j in (job, job2):
+        j = api.get(f"/jobs/{j['id']}")
+        assert (j["status"], j["project_revision"]) == ("pending", C1)
+    assert api.get(f"/projects/{p['id']}")["revision"] == C1
+
+    # Without a cache time, every launch syncs; same-commit relaunches don't, latest ones do.
+    job3 = api.post(f"/templates/{t['id']}/launch", {})
+    assert job3["status"] == "waiting" and job3["sync_job_id"] != sync["id"]
+    finish_sync(client, worker, job3["sync_job_id"], status="failed", revision=None, playbooks=[])
+    failed = api.get(f"/jobs/{job3['id']}")
+    assert failed["status"] == "error" and job3["sync_job_id"] in failed["error"] and failed["finished_at"]
+    same = api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})
+    assert (same["status"], same["project_revision"], same["sync_job_id"]) == ("pending", C1, None)
+    latest = api.post(f"/jobs/{job['id']}/relaunch", {"revision": "latest"})
+    assert latest["status"] == "waiting"
+    finish_sync(client, worker, latest["sync_job_id"], revision=C2)
+
+    # Within the cache time, the last sync's commit is used.
+    api.patch(f"/projects/{p['id']}", {"update_cache_seconds": 3600})
+    cached = api.post(f"/templates/{t['id']}/launch", {})
+    assert (cached["status"], cached["project_revision"], cached["sync_job_id"]) == ("pending", C2, None)
+    api.patch(f"/projects/{p['id']}", {"update_cache_seconds": 86401}, expect=422)
+
+
+def test_branch_per_template(api, git, client, worker, setup):
+    t, p = git["template"], git["project"]
+    api.patch(f"/templates/{t['id']}", {"branch": "feature/x"}, expect=422)  # not allowed by the project
+    api.patch(f"/projects/{p['id']}", {"allow_branch_override": True})
+    finish_sync(client, worker, api.post(f"/projects/{p['id']}/sync", {})["id"])
+    # The playbook isn't checked against the project's own branch.
+    t = api.patch(f"/templates/{t['id']}", {"branch": "feature/x", "playbook": "new.yml"})
+    assert t["branch"] == "feature/x"
+    api.patch(f"/templates/{t['id']}", {"branch": "-x"}, expect=422)
+
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    assert (job["status"], job["project_branch"]) == ("waiting", "feature/x")
+    sync = api.get(f"/jobs/{job['sync_job_id']}")
+    assert sync["project_branch"] == "feature/x"
+    spec = client.get(f"/api/internal/jobs/{sync['id']}/spec", headers=worker).json()
+    assert spec["project"]["branch"] == "feature/x"
+    # The project's own sync isn't this one and isn't blocked by it.
+    assert api.get(f"/projects/{p['id']}")["sync_job_id"] != sync["id"]
+    own = api.post(f"/projects/{p['id']}/sync", {})
+    assert own["project_branch"] == "main"
+    finish_sync(client, worker, own["id"])
+
+    finish_sync(client, worker, sync["id"], revision=C2, playbooks=["new.yml"])
+    j = api.get(f"/jobs/{job['id']}")
+    assert (j["status"], j["project_revision"]) == ("pending", C2)
+    proj = api.get(f"/projects/{p['id']}")
+    assert (proj["revision"], proj["playbooks"]) == (C1, ["site.yml"])  # left alone by the branch sync
+
+    # Launching again with the same commit keeps the branch and doesn't sync; syncing the branch again
+    # makes a branch sync.
+    same = api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})
+    assert (same["status"], same["project_revision"], same["project_branch"]) == ("pending", C2, "feature/x")
+    again = api.post(f"/jobs/{sync['id']}/relaunch", {})
+    assert again["kind"] == "project_sync" and again["project_branch"] == "feature/x"
+    assert api.post(f"/jobs/{sync['id']}/relaunch", {})["id"] == again["id"]  # already pending
+
+    # Taking the permission away stops launches of such templates.
+    api.patch(f"/projects/{p['id']}", {"allow_branch_override": False})
+    api.post(f"/templates/{t['id']}/launch", {}, expect=409)
+    api.post(f"/jobs/{sync['id']}/relaunch", {}, expect=409)
+    # Local projects have neither option.
+    api.patch(f"/projects/{setup['project']['id']}", {"update_on_launch": True}, expect=422)
+
+
+def test_cache_time_needs_update_on_launch(api, git, client, worker):
+    """A template's branch is synced on every launch unless the project updates on launch (with a cache time)."""
+    t, p = git["template"], git["project"]
+    api.patch(f"/projects/{p['id']}", {"allow_branch_override": True, "update_cache_seconds": 3600})
+    api.patch(f"/templates/{t['id']}", {"branch": "dev"})
+    first = api.post(f"/templates/{t['id']}/launch", {})
+    finish_sync(client, worker, first["sync_job_id"])
+    second = api.post(f"/templates/{t['id']}/launch", {})
+    assert second["status"] == "waiting"  # the cache time is ignored
+    finish_sync(client, worker, second["sync_job_id"])
+    api.patch(f"/projects/{p['id']}", {"update_on_launch": True})
+    cached = api.post(f"/templates/{t['id']}/launch", {})
+    assert (cached["status"], cached["project_revision"], cached["sync_job_id"]) == ("pending", C1, None)
+
+
+# --- submodules, LFS, proxy, certificate authorities ---------------------------------------------
+
+
+def _ca(name: str) -> str:
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key = ec.generate_private_key(ec.SECP256R1())
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+    now = dt.datetime.now(dt.UTC)
+    cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now)
+            .not_valid_after(now + dt.timedelta(days=1)).sign(key, hashes.SHA256()))
+    return cert.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def test_proxy_and_ca_credentials(api, git, client, worker, scm):
+    p = git["project"]
+    proxy = api.post("/credentials", {"name": f"proxy-{uid()}", "kind": "proxy", "url": "http://proxy.corp:3128",
+                                      "username": "CORP\\svc-git", "password": "pr0xy"})
+    assert (proxy["kind"], proxy["url"], proxy["has_password"]) == ("proxy", "http://proxy.corp:3128", True)
+    open_proxy = api.post("/credentials", {"name": f"proxy-{uid()}", "kind": "proxy", "url": "https://proxy2:8443"})
+    assert not open_proxy["has_password"]  # a proxy without a login
+    for bad in ({"username": "u", "password": "p"},  # no URL
+                {"url": "http://user:pw@proxy:3128"}, {"url": "socks5://proxy:1080"},
+                {"url": "http://p:3128", "username": "u"}, {"url": "http://p:3128", "password": "p"},
+                {"url": "http://p:3128", "username": "u", "password": "p", "ssh_private_key": KEY}):
+        api.post("/credentials", {"name": f"x-{uid()}", "kind": "proxy", **bad}, expect=422)
+    # Machine credentials keep name-like usernames, and URLs and certificates belong to their kinds.
+    api.post("/credentials", {"name": f"x-{uid()}", "kind": "ssh", "username": "CORP\\x", "password": "p"},
+             expect=422)
+    api.post("/credentials", {"name": f"x-{uid()}", "kind": "scm", "password": "p", "url": "http://p:1"}, expect=422)
+
+    ca1, ca2 = _ca("Corp Root"), _ca("Corp Sub")
+    ca = api.post("/credentials", {"name": f"ca-{uid()}", "kind": "ca", "certificates": f"junk before\n{ca1}\n{ca2}"})
+    assert ca["certificates"] == ca1 + ca2 and not ca["has_password"]
+    for bad in ({}, {"certificates": "-----BEGIN CERTIFICATE-----\nAAAA\n"}, {"certificates": ca1, "password": "p"},
+                {"certificates": ca1, "username": "u"}):
+        api.post("/credentials", {"name": f"x-{uid()}", "kind": "ca", **bad}, expect=422)
+    assert api.patch(f"/credentials/{ca['id']}", {"certificates": ca2})["certificates"] == ca2
+    api.patch(f"/credentials/{ca['id']}", {"certificates": "nope"}, expect=422)
+
+    api.patch(f"/projects/{p['id']}", {"proxy_credential_id": scm["id"]}, expect=422)  # wrong kinds
+    api.patch(f"/projects/{p['id']}", {"ca_credential_id": proxy["id"]}, expect=422)
+    out = api.patch(f"/projects/{p['id']}", {"proxy_credential_id": proxy["id"], "ca_credential_id": ca["id"],
+                                            "lfs": True, "track_submodules": True})
+    assert (out["proxy_credential_id"], out["ca_credential_id"], out["lfs"]) == (proxy["id"], ca["id"], True)
+    assert "pr0xy" not in str(out)
+
+    job = api.post(f"/projects/{p['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["project"]
+    assert spec["proxy"] == {"url": "http://proxy.corp:3128", "username": "CORP\\svc-git", "password": "pr0xy"}
+    assert spec["ca_certificates"] == ca2 and spec["lfs"] and spec["track_submodules"]
+    finish_sync(client, worker, job["id"])
+    # A proxy without a login.
+    api.patch(f"/projects/{p['id']}", {"proxy_credential_id": open_proxy["id"]})
+    job2 = api.post(f"/projects/{p['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job2['id']}/spec", headers=worker).json()["project"]
+    assert spec["proxy"] == {"url": "https://proxy2:8443", "username": None, "password": None}
+    # Credentials in use can't be deleted.
+    api.delete(f"/credentials/{ca['id']}", expect=409)
+    api.delete(f"/credentials/{open_proxy['id']}", expect=409)
+
+
+def test_jobs_record_submodule_commits(api, git, client, worker):
+    t, p = git["template"], git["project"]
+    subs1 = [{"path": "roles/common", "commit": C2, "module": "modules/roles/common"}]
+    sync = api.post(f"/projects/{p['id']}/sync", {})
+    r = client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker)
+    bad = {"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
+           "project_submodules": [{"path": "../x", "commit": C2, "module": "modules/x"}]}
+    assert client.post(f"/api/internal/jobs/{sync['id']}/finish", json=bad, headers=worker).status_code == 422
+    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
+                    json={**bad, "project_submodules": subs1})
+    assert r.status_code == 200, r.text
+    assert api.get(f"/projects/{p['id']}")["submodules"] == subs1
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    assert job["project_submodules"] == subs1
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["project_submodules"] == subs1 and spec["project_lfs"] is False
+
+    # A newer sync with another submodule commit; the same commit keeps the old submodules.
+    subs2 = [{**subs1[0], "commit": "3" * 40}]
+    sync2 = api.post(f"/projects/{p['id']}/sync", {})
+    client.post(f"/api/internal/jobs/{sync2['id']}/start", json={"worker": "w"}, headers=worker)
+    client.post(f"/api/internal/jobs/{sync2['id']}/finish", headers=worker,
+                json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
+                      "project_submodules": subs2})
+    assert api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})["project_submodules"] == subs1
+    assert api.post(f"/jobs/{job['id']}/relaunch", {"revision": "latest"})["project_submodules"] == subs2

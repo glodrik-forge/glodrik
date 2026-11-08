@@ -181,9 +181,13 @@ class Credential(Owned, Base):
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(63))
-    # "ssh" (machine: hosts and groups) or "scm" (source control: git projects)
+    # "ssh" (machine: hosts and groups), "scm" (source control: git projects), "proxy" (an HTTP(S) proxy:
+    # url, optional login) or "ca" (certificate authorities: certificates, no secrets).
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
-    username: Mapped[str] = mapped_column(String(63))  # may be empty for scm
+    username: Mapped[str] = mapped_column(String(63))  # may be empty for scm and proxy
+    # Not secret, returned by the API: a proxy's URL, a CA credential's certificates (PEM, normalized).
+    url: Mapped[str | None] = mapped_column(String(300))
+    certificates: Mapped[str | None] = mapped_column(Text)
     # AES-256-GCM over a JSON object with ssh_private_key, password,
     # become_password and ssh_key_passphrase. See crypto.py. Never returned by the API.
     secret: Mapped[bytes] = mapped_column(LargeBinary)
@@ -284,10 +288,25 @@ class Project(Owned, Base):
     url: Mapped[str | None] = mapped_column(Text)  # git
     branch: Mapped[str | None] = mapped_column(String(255))  # branch, tag or commit; None: the remote's default
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # kind scm
-    credential: Mapped[Credential | None] = relationship()
+    credential: Mapped[Credential | None] = relationship(foreign_keys=[credential_id])
+    # Sync before every launch; a launch reuses a successful sync of the same branch younger than
+    # update_cache_seconds (only with update_on_launch). allow_branch_override: templates may name a branch
+    # of their own.
+    update_on_launch: Mapped[bool] = mapped_column(default=False)
+    update_cache_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    allow_branch_override: Mapped[bool] = mapped_column(default=False)
+    # Submodules follow their branch instead of the pinned commit; Git LFS files are fetched.
+    track_submodules: Mapped[bool] = mapped_column(default=False)
+    lfs: Mapped[bool] = mapped_column(default=False)
+    # The sync's HTTP(S) proxy (a credential of kind proxy) and extra CAs (kind ca).
+    proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
+    ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    ca_credential: Mapped[Credential | None] = relationship(foreign_keys=[ca_credential_id])
     # The last successful sync: its commit and the playbooks found in it.
     revision: Mapped[str | None] = mapped_column(String(64))
     playbooks: Mapped[list] = mapped_column(Json, default=list)
+    submodules: Mapped[list] = mapped_column(Json, default=list)  # [{path, commit, module}]
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The latest sync job, whatever its result.
     sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -318,6 +337,8 @@ class Template(Base):
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
     project: Mapped[Project] = relationship()
     playbook: Mapped[str] = mapped_column(Text)
+    # A branch, tag or commit of its own (the project must allow it); every launch syncs it first.
+    branch: Mapped[str | None] = mapped_column(String(255))
     inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False)
     inventory: Mapped[Inventory] = relationship()
     ee_image: Mapped[str] = mapped_column(Text)
@@ -338,6 +359,13 @@ class Job(Base):
     # a sync sets the commit it fetched. None for local projects.
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="SET NULL")
     project_revision: Mapped[str | None] = mapped_column(String(64))
+    # The branch, tag or commit synced (a sync) or launched from (a playbook job); None: the remote's default.
+    project_branch: Mapped[str | None] = mapped_column(String(255))
+    # The submodules' commits, as synced: [{path, commit, module}].
+    project_submodules: Mapped[list] = mapped_column(Json, default=list)
+    # A playbook job's sync before it runs (update on launch, a template branch); the job is "waiting"
+    # until that finishes.
+    sync_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="SET NULL")
     template: Mapped[Template | None] = relationship()
     template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away; a sync's project
@@ -350,7 +378,7 @@ class Job(Base):
     inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="SET NULL")
     launched_by_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
     launched_by: Mapped[str | None] = mapped_column(String(63))  # username, kept if the user goes away
-    # pending, running, successful, failed, error, canceled
+    # waiting (for its sync), pending, running, successful, failed, error, canceled
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     limit: Mapped[str | None] = mapped_column(Text)
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)

@@ -41,19 +41,29 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
 
 
 def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
-    """A project sync: the git URL, branch and source control credential. Nothing else."""
+    """A project sync: the git URL, the job's branch (the project's when the sync was created, or a
+    template's), the source control credential, the submodule and LFS options, the proxy with its
+    credential and the extra CAs. Nothing else."""
     project = session.get(m.Project, job.project_id) if job.project_id else None
     if project is None or project.kind != "git":
         raise SpecError("the project no longer exists or isn't a git project")
-    cred = None
-    if project.credential is not None:
-        c = project.credential
-        cred = {"kind": c.kind, "username": c.username or None, **crypto.decrypt(secret_key, c.id, c.secret)}
+    def decrypted(c: m.Credential | None) -> dict | None:
+        if c is None:
+            return None
+        return {"kind": c.kind, "username": c.username or None, **crypto.decrypt(secret_key, c.id, c.secret)}
+
+    proxy = None
+    if (pc := project.proxy_credential) is not None:
+        login = decrypted(pc)
+        proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
+    ca = project.ca_credential.certificates if project.ca_credential is not None else None
     return {
         "version": SPEC_VERSION,
         "kind": "project_sync",
         "job_id": str(job.id),
-        "project": {"id": str(project.id), "url": project.url, "branch": project.branch, "credential": cred},
+        "project": {"id": str(project.id), "url": project.url, "branch": job.project_branch,
+                    "credential": decrypted(project.credential), "track_submodules": project.track_submodules,
+                    "lfs": project.lfs, "proxy": proxy, "ca_certificates": ca},
     }
 
 
@@ -104,7 +114,10 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
 
     # The commit recorded at launch, from the project the job was launched with.
     if job.project_revision is not None:
-        project = {"project_id": str(job.project_id), "project_revision": job.project_revision}
+        recorded = session.get(m.Project, job.project_id) if job.project_id else None
+        lfs = bool(recorded is not None and recorded.lfs)
+        project = {"project_id": str(job.project_id), "project_revision": job.project_revision,
+                   "project_submodules": job.project_submodules, "project_lfs": lfs}
     elif t.project.kind == "local":
         project = {"project_dir": t.project.path}
     else:

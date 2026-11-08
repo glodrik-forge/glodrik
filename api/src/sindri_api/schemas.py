@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
@@ -301,14 +301,24 @@ class GrantOut(BaseModel):
 
 # ssh: machine credentials for hosts and groups. scm: source control, for git projects; the
 # username is optional there (an SSH URL usually names the user), and there's no become password.
-CREDENTIAL_KINDS = "^(ssh|scm)$"
-OptionalName = Annotated[str, AfterValidator(lambda v: v if v == "" else _match(NAME_RE, "name")(v))]
+# A proxy without a login in it (that goes in a proxy credential): scheme, host, optional port.
+PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
+ProxyUrl = Annotated[str, Field(max_length=300), AfterValidator(_match(PROXY_URL_RE, "proxy URL without a login"))]
+Certificates = Annotated[str, Field(max_length=262144)]
+
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca)$"
+# Machine credentials need a name-like username (checked per kind in the routes); source control and proxy
+# logins may be e-mail addresses or DOMAIN\\user.
+LOGIN_RE = re.compile(r"^[^\s:]{1,63}$")
+OptionalName = Annotated[str, AfterValidator(lambda v: v if v == "" else _match(LOGIN_RE, "username")(v))]
 
 
 class CredentialIn(OwnerIn, In):
     name: Name
     kind: str = Field(default="ssh", pattern=CREDENTIAL_KINDS)
     username: OptionalName = ""
+    url: ProxyUrl | None = None  # proxy
+    certificates: Certificates | None = None  # ca: PEM
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
@@ -318,6 +328,8 @@ class CredentialIn(OwnerIn, In):
 class CredentialPatch(OwnerPatch, Patch):
     name: Name | None = None
     username: OptionalName | None = None
+    url: ProxyUrl | None = None
+    certificates: Certificates | None = None
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
@@ -329,6 +341,8 @@ class CredentialOut(OwnerOut):
     name: str
     kind: str
     username: str
+    url: str | None
+    certificates: str | None
     has_ssh_private_key: bool
     has_password: bool
     has_become_password: bool
@@ -450,6 +464,22 @@ GitUrl = Annotated[str, Field(max_length=2048), AfterValidator(_match(GIT_URL_RE
 GitRef = Annotated[str, AfterValidator(_match(GIT_REF_RE, "branch, tag or commit"))]
 
 
+CacheSeconds = Annotated[int, Field(ge=0, le=86400)]
+class Submodule(In):
+    """A submodule as synced: its path in the repository and its commit (module: the worker's clone of it)."""
+    path: str = Field(min_length=1, max_length=1024)
+    commit: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+    module: str = Field(min_length=1, max_length=1024)
+
+    @field_validator("path", "module")
+    @classmethod
+    def _relative(cls, v: str) -> str:
+        parts = v.split("/")
+        if v.startswith("/") or any(x in ("", ".", "..") for x in parts) or "\\" in v or "\0" in v:
+            raise ValueError("must be a relative path without . or ..")
+        return v
+
+
 class ProjectIn(OwnerIn, In):
     """git: url, optional branch and credential (kind scm). local: path on the worker."""
     name: Name
@@ -458,6 +488,13 @@ class ProjectIn(OwnerIn, In):
     url: GitUrl | None = None
     branch: GitRef | None = None
     credential_id: uuid.UUID | None = None
+    update_on_launch: bool = False
+    update_cache_seconds: CacheSeconds = 0
+    allow_branch_override: bool = False
+    track_submodules: bool = False
+    lfs: bool = False
+    proxy_credential_id: uuid.UUID | None = None
+    ca_credential_id: uuid.UUID | None = None
 
 
 class ProjectPatch(OwnerPatch, Patch):
@@ -466,6 +503,13 @@ class ProjectPatch(OwnerPatch, Patch):
     url: GitUrl | None = None
     branch: GitRef | None = None
     credential_id: uuid.UUID | None = None
+    update_on_launch: bool | None = None
+    update_cache_seconds: CacheSeconds | None = None
+    allow_branch_override: bool | None = None
+    track_submodules: bool | None = None
+    lfs: bool | None = None
+    proxy_credential_id: uuid.UUID | None = None
+    ca_credential_id: uuid.UUID | None = None
 
 
 class ProjectOut(OwnerOut):
@@ -476,7 +520,15 @@ class ProjectOut(OwnerOut):
     url: str | None
     branch: str | None
     credential_id: uuid.UUID | None
+    update_on_launch: bool
+    update_cache_seconds: int
+    allow_branch_override: bool
+    track_submodules: bool
+    lfs: bool
+    proxy_credential_id: uuid.UUID | None
+    ca_credential_id: uuid.UUID | None
     revision: str | None
+    submodules: list[Submodule]  # of the last successful sync
     playbooks: list[str]
     synced_at: datetime | None
     sync_job_id: uuid.UUID | None
@@ -518,6 +570,7 @@ class TemplateIn(In):
     team_id: uuid.UUID | None = None  # needed at a team's top level; otherwise the folder's team
     project_id: uuid.UUID
     playbook: Playbook
+    branch: GitRef | None = None  # the project must allow a branch per template
     inventory_id: uuid.UUID
     ee_image: str = Field(min_length=1)
     limit: str | None = None
@@ -533,6 +586,7 @@ class TemplatePatch(Patch):
     team_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     playbook: Playbook | None = None
+    branch: GitRef | None = None
     inventory_id: uuid.UUID | None = None
     ee_image: str | None = None
     limit: str | None = None
@@ -557,6 +611,7 @@ class TemplateOut(Out):
     access: Access = []
     project_id: uuid.UUID
     playbook: str
+    branch: str | None
     inventory_id: uuid.UUID
     ee_image: str
     limit: str | None
@@ -573,7 +628,8 @@ class LaunchIn(In):
 
 
 class RelaunchIn(In):
-    """same: the job's own commit; latest: the project's latest synced commit."""
+    """same: the job's own commit; latest: what a launch runs now (syncing first if the project updates
+    on launch or the template has a branch of its own)."""
     revision: str = Field(default="same", pattern="^(same|latest)$")
 
 
@@ -582,6 +638,9 @@ class JobOut(Out):
     kind: str
     project_id: uuid.UUID | None
     project_revision: str | None
+    project_branch: str | None
+    project_submodules: list[Submodule]
+    sync_job_id: uuid.UUID | None
     organization_id: uuid.UUID
     team_id: uuid.UUID | None
     template_id: uuid.UUID | None
@@ -681,3 +740,4 @@ class FinishIn(In):
     # project syncs
     project_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
     playbooks: list[Playbook] = Field(default=[], max_length=1000)
+    project_submodules: list[Submodule] = Field(default=[], max_length=1000)
