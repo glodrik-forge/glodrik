@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
-  Alert, Breadcrumb, BreadcrumbItem, Button, DescriptionList, DescriptionListDescription, DescriptionListGroup,
+  Alert, Breadcrumb, BreadcrumbItem, Button, Checkbox, DescriptionList, DescriptionListDescription, DescriptionListGroup,
   DescriptionListTerm, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormHelperText, FormSelect,
   FormSelectOption, HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader,
   PageSection, TextInput, Title,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import { api, can, FINISHED, shortCommit, type Credential, type Job, type Project } from "../api";
+import { api, can, countCertificates, FINISHED, shortCommit, type Credential, type Job, type Project } from "../api";
 import { AccessModal } from "../components/Access";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { StatusLabel } from "../components/StatusLabel";
@@ -29,7 +29,18 @@ function ProjectModal({ project, owners, onClose, onDone }: {
   const [form, setForm] = useState({
     name: project?.name ?? "", url: project?.url ?? "", branch: project?.branch ?? "",
     credential_id: project?.credential_id ?? "",
+    proxy_credential_id: project?.proxy_credential_id ?? "", ca_credential_id: project?.ca_credential_id ?? "",
   });
+  const [git, setGit] = useState({
+    track_submodules: project?.track_submodules ?? false, lfs: project?.lfs ?? false,
+  });
+  const [onLaunch, setOnLaunch] = useState({
+    update_on_launch: project?.update_on_launch ?? false,
+    update_cache_seconds: String(project?.update_cache_seconds ?? 0),
+    allow_branch_override: project?.allow_branch_override ?? false,
+  });
+  const cacheSeconds = Number(onLaunch.update_cache_seconds);
+  const cacheValid = /^\d+$/.test(onLaunch.update_cache_seconds) && cacheSeconds <= 86400;
   const organizationId = owner ? (owner.startsWith("org:") ? owner.slice(4)
     : owners.team(owner.slice(5))?.organization_id) : undefined;
   const creds = useLoad((s) => (organizationId ? api.get<Credential[]>(`/credentials?organization=${organizationId}`, s)
@@ -38,14 +49,19 @@ function ProjectModal({ project, owners, onClose, onDone }: {
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
   const local = project?.kind === "local";
-  const valid = form.name.trim() && (local || form.url.trim()) && owner;
+  const valid = form.name.trim() && (local || (form.url.trim() && cacheValid)) && owner;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = {
       name: form.name.trim(), ...ownerFields(owner),
-      ...(local ? {} : { url: form.url.trim(), branch: form.branch.trim() || null, credential_id: form.credential_id || null }),
+      ...(local ? {} : {
+        url: form.url.trim(), branch: form.branch.trim() || null, credential_id: form.credential_id || null,
+        update_on_launch: onLaunch.update_on_launch, update_cache_seconds: cacheSeconds,
+        allow_branch_override: onLaunch.allow_branch_override, ...git,
+        proxy_credential_id: form.proxy_credential_id || null, ca_credential_id: form.ca_credential_id || null,
+      }),
     };
     setBusy(true);
     setError(null);
@@ -67,6 +83,10 @@ function ProjectModal({ project, owners, onClose, onDone }: {
   }
 
   const usable = (creds.data ?? []).filter((c) => c.kind === "scm" && (can(c, "use") || c.id === project?.credential_id));
+  const ofKind = (kind: Credential["kind"], current?: string | null) =>
+    (creds.data ?? []).filter((c) => c.kind === kind && (can(c, "use") || c.id === current));
+  const proxies = ofKind("proxy", project?.proxy_credential_id);
+  const cas = ofKind("ca", project?.ca_credential_id);
   return (
     <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="project-title">
       <ModalHeader title={project ? `Edit ${project.name}` : "New project"} labelId="project-title" />
@@ -79,7 +99,7 @@ function ProjectModal({ project, owners, onClose, onDone }: {
           <FormGroup label="Owner" isRequired fieldId="p-owner">
             <OwnerSelect id="p-owner" owners={owners} value={owner} onChange={(v) => {
               setOwner(v);
-              setForm((f) => ({ ...f, credential_id: "" }));
+              setForm((f) => ({ ...f, credential_id: "", proxy_credential_id: "", ca_credential_id: "" }));
             }} />
           </FormGroup>
           {local ? (
@@ -101,6 +121,42 @@ function ProjectModal({ project, owners, onClose, onDone }: {
                   <FormSelectOption value="" label="None (public repository)" />
                   {usable.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${owners.ownerLabel(c)})`} />)}
                 </FormSelect>
+              </FormGroup>
+              <FormGroup label="Options" fieldId="p-on-launch" role="group">
+                <Checkbox id="p-on-launch" label="Update on launch" isChecked={onLaunch.update_on_launch}
+                  description="Sync before every launch and run the commit fetched."
+                  onChange={(_e, v) => setOnLaunch((o) => ({ ...o, update_on_launch: v }))} />
+                <Checkbox id="p-branch-override" label="Allow a branch per template" isChecked={onLaunch.allow_branch_override}
+                  description="Templates may name their own branch, tag or commit; their launches always sync it first."
+                  onChange={(_e, v) => setOnLaunch((o) => ({ ...o, allow_branch_override: v }))} />
+                <Checkbox id="p-track" label="Track submodules" isChecked={git.track_submodules}
+                  description="Submodules follow the latest commit of their branch instead of the commit the repository pins. Jobs record the commits either way."
+                  onChange={(_e, v) => setGit((g) => ({ ...g, track_submodules: v }))} />
+                <Checkbox id="p-lfs" label="Git LFS" isChecked={git.lfs}
+                  description="Fetch LFS files; the sync EE needs git-lfs. Files missing on the server stay pointer files."
+                  onChange={(_e, v) => setGit((g) => ({ ...g, lfs: v }))} />
+              </FormGroup>
+              {onLaunch.update_on_launch && (
+                <FormGroup label="Cache time (seconds)" fieldId="p-cache">
+                  <TextInput id="p-cache" type="number" min={0} max={86400} value={onLaunch.update_cache_seconds}
+                    validated={cacheValid ? "default" : "error"}
+                    onChange={(_e, v) => setOnLaunch((o) => ({ ...o, update_cache_seconds: v }))} />
+                  <Helper>A launch reuses a successful sync of the same branch younger than this. 0: always sync.</Helper>
+                </FormGroup>
+              )}
+              <FormGroup label="Proxy" fieldId="p-proxy">
+                <FormSelect id="p-proxy" value={form.proxy_credential_id} onChange={set("proxy_credential_id")}>
+                  <FormSelectOption value="" label="None: git connects directly" />
+                  {proxies.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name}: ${c.url} (${owners.ownerLabel(c)})`} />)}
+                </FormSelect>
+                <Helper>A proxy credential, for HTTP(S); SSH connects directly.</Helper>
+              </FormGroup>
+              <FormGroup label="Certificate authorities" fieldId="p-cas">
+                <FormSelect id="p-cas" value={form.ca_credential_id} onChange={set("ca_credential_id")}>
+                  <FormSelectOption value="" label="None: the sync EE's" />
+                  {cas.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${owners.ownerLabel(c)})`} />)}
+                </FormSelect>
+                <Helper>A certificate authorities credential, for git servers with a private CA; added to the sync EE's.</Helper>
               </FormGroup>
             </>
           )}
@@ -215,6 +271,10 @@ export function ProjectPage() {
   const credential = useLoad((s) => (project.data?.credential_id
     ? api.get<Credential>(`/credentials/${project.data.credential_id}`, s).catch(() => undefined)
     : Promise.resolve(undefined)), [project.data?.credential_id]);
+  const credentialLoad = (id: string | null | undefined) => (s: AbortSignal) => (id
+    ? api.get<Credential>(`/credentials/${id}`, s).catch(() => undefined) : Promise.resolve(undefined));
+  const proxy = useLoad(credentialLoad(project.data?.proxy_credential_id), [project.data?.proxy_credential_id]);
+  const ca = useLoad(credentialLoad(project.data?.ca_credential_id), [project.data?.ca_credential_id]);
   const [editing, setEditing] = useState(false);
   const [access, setAccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -279,6 +339,38 @@ export function ProjectPage() {
                   <DescriptionListDescription>{p.branch || "the repository's default branch"}</DescriptionListDescription>
                 </DescriptionListGroup>
                 <DescriptionListGroup>
+                  <DescriptionListTerm>On launch</DescriptionListTerm>
+                  <DescriptionListDescription>
+                    {p.update_on_launch ? "Syncs first" : "Runs the last synced commit"}
+                    {p.update_on_launch && p.update_cache_seconds > 0
+                      && `, reusing syncs younger than ${p.update_cache_seconds} s`}
+                    {p.allow_branch_override && ". Templates may name their own branch."}
+                  </DescriptionListDescription>
+                </DescriptionListGroup>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>Submodules and LFS</DescriptionListTerm>
+                  <DescriptionListDescription>
+                    {p.track_submodules ? "Submodules follow their branch" : "Submodules at the pinned commit"}
+                    {p.lfs ? "; Git LFS files fetched" : ""}
+                  </DescriptionListDescription>
+                </DescriptionListGroup>
+                {p.proxy_credential_id && (
+                  <DescriptionListGroup>
+                    <DescriptionListTerm>Proxy</DescriptionListTerm>
+                    <DescriptionListDescription className="sindri-mono">
+                      {proxy.data ? `${proxy.data.name}: ${proxy.data.url}` : "not visible to you"}
+                    </DescriptionListDescription>
+                  </DescriptionListGroup>
+                )}
+                {p.ca_credential_id && (
+                  <DescriptionListGroup>
+                    <DescriptionListTerm>Certificate authorities</DescriptionListTerm>
+                    <DescriptionListDescription>
+                      {ca.data ? `${ca.data.name} (${countCertificates(ca.data.certificates)} added to the sync EE's)` : "not visible to you"}
+                    </DescriptionListDescription>
+                  </DescriptionListGroup>
+                )}
+                <DescriptionListGroup>
                   <DescriptionListTerm>Credential</DescriptionListTerm>
                   <DescriptionListDescription>
                     {p.credential_id ? (credential.data?.name ?? "not visible to you") : "none"}
@@ -313,6 +405,17 @@ export function ProjectPage() {
             </List>
           ) : (
             <p className="sindri-muted">{p.revision ? "No playbooks found in the last sync." : "Sync the project to find its playbooks."}</p>
+          )}
+          {p.submodules.length > 0 && (
+            <>
+              <Title headingLevel="h2" className="pf-v6-u-mt-md">Submodules</Title>
+              <List isPlain aria-label="Submodules" className="sindri-mono">
+                {p.submodules.map((sm) => <ListItem key={sm.path}>{sm.path} <span title={sm.commit}>{shortCommit(sm.commit)}</span></ListItem>)}
+              </List>
+            </>
+          )}
+          {p.allow_branch_override && (
+            <p className="sindri-muted">These are the project's own branch's; templates with a branch of their own may name others.</p>
           )}
         </PageSection>
       )}

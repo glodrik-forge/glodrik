@@ -187,7 +187,8 @@ export interface Folder {
   access: Capability[];
 }
 
-export type JobStatus = "pending" | "running" | "successful" | "failed" | "error" | "canceled";
+/** waiting: for the sync it runs after. */
+export type JobStatus = "waiting" | "pending" | "running" | "successful" | "failed" | "error" | "canceled";
 export const FINISHED: JobStatus[] = ["successful", "failed", "error", "canceled"];
 
 export interface Template {
@@ -198,6 +199,8 @@ export interface Template {
   folder_path: string[];
   project_id: string;
   playbook: string;
+  /** A branch, tag or commit of its own; every launch syncs it first. */
+  branch: string | null;
   inventory_id: string;
   ee_image: string;
   limit: string | null;
@@ -221,6 +224,12 @@ export interface Job {
   project_id: string | null;
   /** The commit the job ran, or the one a sync fetched; null for local projects. */
   project_revision: string | null;
+  /** The branch synced or launched from; null: the remote's default. */
+  project_branch: string | null;
+  /** The submodules' commits the job ran. */
+  project_submodules: Submodule[];
+  /** The sync this job waited for before running. */
+  sync_job_id: string | null;
   organization_id: string;
   team_id: string | null;
   template_id: string | null;
@@ -330,8 +339,19 @@ export interface Host {
 // --- credentials and projects --------------------------------------------------------
 
 /** ssh: machine credentials for hosts and groups; scm: source control, for git projects. */
-export type CredentialKind = "ssh" | "scm";
-export const CREDENTIAL_KINDS: Record<CredentialKind, string> = { ssh: "Machine", scm: "Source control" };
+/** A submodule as synced: its path and commit. */
+export interface Submodule {
+  path: string;
+  commit: string;
+}
+
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca";
+export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
+  ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities",
+};
+
+/** How many certificates a PEM text holds. */
+export const countCertificates = (pem: string | null) => (pem?.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
 
 /** Secrets are write-only: the API only says which ones are set. */
 export interface Credential extends Owned {
@@ -339,6 +359,10 @@ export interface Credential extends Owned {
   name: string;
   kind: CredentialKind;
   username: string;
+  /** A proxy's URL. */
+  url: string | null;
+  /** A CA credential's certificates (PEM); not secret. */
+  certificates: string | null;
   has_ssh_private_key: boolean;
   has_password: boolean;
   has_become_password: boolean;
@@ -355,6 +379,18 @@ export interface Project extends Owned {
   url: string | null;
   branch: string | null;
   credential_id: string | null;
+  update_on_launch: boolean;
+  /** A launch reuses a successful sync younger than this. */
+  update_cache_seconds: number;
+  allow_branch_override: boolean;
+  /** Submodules follow their branch instead of the pinned commit. */
+  track_submodules: boolean;
+  lfs: boolean;
+  /** The sync's HTTP(S) proxy and extra certificate authorities: credentials of kind proxy and ca. */
+  proxy_credential_id: string | null;
+  ca_credential_id: string | null;
+  /** The last sync's submodules. */
+  submodules: Submodule[];
   /** The last successful sync's commit and the playbooks found in it. */
   revision: string | null;
   playbooks: string[];

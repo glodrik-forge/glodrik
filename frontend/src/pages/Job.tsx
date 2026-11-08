@@ -207,9 +207,11 @@ function TasksTable({ tasks, onShow }: { tasks: JobTask[]; onShow: (task: string
   );
 }
 
-/** Launch again with the job's own commit, or the project's latest synced commit. */
-function RelaunchMenu({ job, latest, onRelaunch }: {
-  job: Job; latest: string | null | undefined; onRelaunch: (revision: "same" | "latest") => void;
+/** Launch again with the job's own commit, or what a launch runs now: the project's latest synced commit, or
+ * (update on launch, a template branch) a fresh sync. */
+function RelaunchMenu({ job, latest, syncsFirst, onRelaunch }: {
+  job: Job; latest: string | null | undefined; syncsFirst: string | null;
+  onRelaunch: (revision: "same" | "latest") => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -225,9 +227,10 @@ function RelaunchMenu({ job, latest, onRelaunch }: {
           Same commit
         </DropdownItem>
         <DropdownItem key="latest" onClick={() => onRelaunch("latest")}
-          description={latest ? `Commit ${shortCommit(latest)}${latest === job.project_revision ? ", the same" : ""}`
+          description={syncsFirst ? `Syncs ${syncsFirst} first`
+            : latest ? `Commit ${shortCommit(latest)}${latest === job.project_revision ? ", the same" : ""}`
             : "The project's last sync"}>
-          Latest synced commit
+          {syncsFirst ? "Latest commit" : "Latest synced commit"}
         </DropdownItem>
       </DropdownList>
     </Dropdown>
@@ -295,6 +298,8 @@ export function JobPage() {
             {j?.kind !== "project_sync" && j?.template_id && can(template.data, "run") && (
               j.project_revision ? (
                 <RelaunchMenu job={j} latest={template.data?.project_id === j.project_id ? project.data?.revision : undefined}
+                  syncsFirst={template.data?.branch ? `branch ${template.data.branch}`
+                    : project.data?.update_on_launch && template.data?.project_id === j.project_id ? "the project" : null}
                   onRelaunch={(r) => void relaunch(r)} />
               ) : (
                 <Button variant="secondary" icon={<RedoIcon />} onClick={() => void relaunch()}>Launch again</Button>
@@ -328,12 +333,36 @@ export function JobPage() {
                       <DescriptionListTerm>Duration</DescriptionListTerm>
                       <DescriptionListDescription>{formatDuration(j.started_at, j.finished_at, now) || "not started"}</DescriptionListDescription>
                     </DescriptionListGroup>
+                    {j.project_branch && (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>Branch</DescriptionListTerm>
+                        <DescriptionListDescription className="sindri-mono">{j.project_branch}</DescriptionListDescription>
+                      </DescriptionListGroup>
+                    )}
+                    {j.sync_job_id && (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>Synced first</DescriptionListTerm>
+                        <DescriptionListDescription>
+                          <Link to={`/jobs/${j.sync_job_id}`}>{j.status === "waiting" ? "Waiting for the sync" : "The sync"}</Link>
+                        </DescriptionListDescription>
+                      </DescriptionListGroup>
+                    )}
                     {j.project_revision && (
                       <DescriptionListGroup>
                         <DescriptionListTerm>Commit</DescriptionListTerm>
                         <DescriptionListDescription className="sindri-mono">
                           <span title={j.project_revision}>{shortCommit(j.project_revision)}</span>
                           {project.data && <> · <Link to={`/projects/${project.data.id}`}>{project.data.name}</Link></>}
+                        </DescriptionListDescription>
+                      </DescriptionListGroup>
+                    )}
+                    {j.project_submodules.length > 0 && (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>Submodules</DescriptionListTerm>
+                        <DescriptionListDescription className="sindri-mono">
+                          {j.project_submodules.map((sm) => (
+                            <div key={sm.path}>{sm.path} <span title={sm.commit}>{shortCommit(sm.commit)}</span></div>
+                          ))}
                         </DescriptionListDescription>
                       </DescriptionListGroup>
                     )}

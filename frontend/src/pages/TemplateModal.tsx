@@ -30,6 +30,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     name: template?.name ?? "",
     project_id: template?.project_id ?? "",
     playbook: template?.playbook ?? "",
+    branch: template?.branch ?? "",
     inventory_id: template?.inventory_id ?? "",
     ee_image: template?.ee_image ?? DEFAULT_EE,
     limit: template?.limit ?? "",
@@ -40,8 +41,12 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
   const project = projects.data?.find((p) => p.id === form.project_id);
-  // A synced git project offers its playbooks; a local one takes a path.
-  const playbooks = project?.kind === "git" && project.revision ? project.playbooks : null;
+  // A branch of the template's own, if the project allows it (or to take away one it no longer allows).
+  const branchField = project?.kind === "git" && (project.allow_branch_override || Boolean(form.branch));
+  const branch = branchField ? form.branch.trim() : "";
+  // A synced git project offers its playbooks; a local one, or another branch, takes a path.
+  const synced = project?.kind === "git" && project.revision ? project.playbooks : null;
+  const playbooks = branch ? null : synced;
 
   let extraVars: Record<string, unknown> | null = {};
   try {
@@ -58,6 +63,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     if (!valid) return;
     const body: TemplateInput = {
       name: form.name.trim(), team_id: place!.team_id, folder_id: place!.folder_id, project_id: form.project_id, playbook: form.playbook.trim(),
+      branch: branch || null,
       inventory_id: form.inventory_id, ee_image: form.ee_image.trim(), limit: form.limit.trim() || null,
       delegate_hosts: form.delegate_hosts.split(/[\s,]+/).filter(Boolean), extra_vars: extraVars!,
     };
@@ -118,13 +124,29 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
                       .map((pb) => <FormSelectOption key={pb} value={pb} label={pb} />)}
                   </FormSelect>
                 ) : (
-                  <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired
-                    placeholder="site.yml" />
+                  <>
+                    <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired
+                      placeholder="site.yml" list={synced ? "t-playbooks" : undefined} />
+                    {synced && <datalist id="t-playbooks">{synced.map((pb) => <option key={pb} value={pb} />)}</datalist>}
+                  </>
                 )}
-                <Helper>{project?.kind === "git" && !project.revision ? "Sync the project to choose from its playbooks"
+                <Helper>{branch ? "Path in that branch; suggestions are from the project's own branch"
+                  : project?.kind === "git" && !project.revision ? "Sync the project to choose from its playbooks"
                   : playbooks ? "From the project's last sync" : "Path inside the project"}</Helper>
               </FormGroup>
             </GridItem>
+            {branchField && (
+              <GridItem span={12}>
+                <FormGroup label="Branch, tag or commit" fieldId="t-branch">
+                  <TextInput id="t-branch" value={form.branch} onChange={set("branch")} className="sindri-mono"
+                    placeholder={`the project's: ${project?.branch || "the repository's default branch"}`}
+                    validated={project?.allow_branch_override || !form.branch ? "default" : "error"} />
+                  <Helper>{project?.allow_branch_override
+                    ? "Optional. Every launch syncs this branch first and runs the commit fetched."
+                    : "The project no longer allows a branch per template: clear this field."}</Helper>
+                </FormGroup>
+              </GridItem>
+            )}
             <GridItem>
               <FormGroup label="Inventory" isRequired fieldId="t-inventory">
                 <FormSelect id="t-inventory" value={form.inventory_id} onChange={set("inventory_id")} isRequired>

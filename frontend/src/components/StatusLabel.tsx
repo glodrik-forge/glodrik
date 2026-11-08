@@ -7,6 +7,7 @@ import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import type { JobStatus } from "../api";
 
 const LOOK: Record<JobStatus, { status?: "success" | "danger" | "info"; color?: "grey" | "blue"; icon: React.ReactNode }> = {
+  waiting: { color: "grey", icon: <PendingIcon /> },
   pending: { color: "grey", icon: <PendingIcon /> },
   running: { color: "blue", icon: <InProgressIcon /> },
   successful: { status: "success", icon: <CheckCircleIcon /> },

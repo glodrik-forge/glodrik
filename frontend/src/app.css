@@ -26,3 +26,10 @@
   flex-direction: column;
   gap: var(--pf-t--global--spacer--sm);
 }
+
+/* A file input behind a link-like label ("add files"). */
+.sindri-link-label {
+  color: var(--pf-t--global--text--color--link--default);
+  cursor: pointer;
+  text-decoration: underline;
+}

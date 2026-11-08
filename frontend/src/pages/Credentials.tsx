@@ -5,7 +5,7 @@ import {
   TextInput, Title,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, can, CREDENTIAL_KINDS, type Credential, type CredentialKind } from "../api";
+import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialKind } from "../api";
 import { AccessModal } from "../components/Access";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
@@ -23,7 +23,17 @@ type SecretField = keyof typeof SECRETS;
 const FIELDS: Record<CredentialKind, SecretField[]> = {
   ssh: ["ssh_private_key", "password", "become_password"],
   scm: ["ssh_private_key", "ssh_key_passphrase", "password"],
+  proxy: ["password"],
+  ca: [],
 };
+
+const HELP: Record<CredentialKind, string> = {
+  ssh: "Logs in to hosts; set on hosts and groups.",
+  scm: "Fetches git projects: a token or password for HTTPS, or an SSH key.",
+  proxy: "An HTTP(S) proxy, with a login if it needs one. Projects choose it.",
+  ca: "Certificate authorities for servers with a private CA, added to the EE's. Not secret: everyone who can see the credential sees them.",
+};
+
 
 function isSet(c: Credential, f: SecretField): boolean {
   return { ssh_private_key: c.has_ssh_private_key, password: c.has_password, become_password: c.has_become_password,
@@ -38,16 +48,29 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const [owner, setOwner] = useState(credential ? ownerValue(credential) : "");
   const [name, setName] = useState(credential?.name ?? "");
   const [username, setUsername] = useState(credential?.username ?? "");
+  const [url, setUrl] = useState(credential?.url ?? "");
+  const [certificates, setCertificates] = useState(credential?.certificates ?? "");
   const [secrets, setSecrets] = useState<Partial<Record<SecretField, string>>>({});
   const [clear, setClear] = useState<Set<SecretField>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const valid = name.trim() && owner && (kind === "scm" || username.trim());
+  const urlValid = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
+  const valid = name.trim() && owner && (kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
+    : kind === "ca" ? certificates.includes("-----BEGIN CERTIFICATE-----") : true);
+  const usernameRequired = kind === "ssh";
+
+  async function upload(files: FileList | null) {
+    const texts = await Promise.all([...(files ?? [])].map((f) => f.text()));
+    setCertificates((c) => [c.trim(), ...texts.map((x) => x.trim())].filter(Boolean).join("\n") + "\n");
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
-    const body: Record<string, unknown> = { name: name.trim(), username: username.trim(), ...ownerFields(owner) };
+    const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
+    if (kind !== "ca") body.username = username.trim();
+    if (kind === "proxy") body.url = url.trim();
+    if (kind === "ca") body.certificates = certificates;
     for (const f of FIELDS[kind]) {
       if (secrets[f]) body[f] = secrets[f];
       else if (clear.has(f)) body[f] = null;
@@ -82,7 +105,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               {Object.entries(CREDENTIAL_KINDS).map(([k, label]) => <FormSelectOption key={k} value={k} label={label} />)}
             </FormSelect>
             <FormHelperText><HelperText><HelperTextItem>
-              {kind === "ssh" ? "Logs in to hosts; set on hosts and groups." : "Fetches git projects: a token or password for HTTPS, or an SSH key."}
+              {HELP[kind]}
             </HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
           <FormGroup label="Name" isRequired fieldId="c-name">
@@ -91,13 +114,40 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
           <FormGroup label="Owner" isRequired fieldId="c-owner">
             <OwnerSelect id="c-owner" owners={owners} value={owner} onChange={setOwner} />
           </FormGroup>
-          <FormGroup label="Username" isRequired={kind === "ssh"} fieldId="c-username">
+          {kind === "proxy" && (
+            <FormGroup label="Proxy URL" isRequired fieldId="c-url">
+              <TextInput id="c-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="sindri-mono"
+                placeholder="http://proxy.example.com:3128" validated={!url || urlValid ? "default" : "error"} />
+              <FormHelperText><HelperText><HelperTextItem>http:// or https://, a host and a port; the login goes below.</HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
+          {kind === "ca" && (
+            <FormGroup label="Certificates" isRequired fieldId="c-certificates">
+              <TextArea id="c-certificates" value={certificates} onChange={(_e, v) => setCertificates(v)} rows={8}
+                className="sindri-mono" placeholder="-----BEGIN CERTIFICATE-----" autoComplete="off" />
+              <FormHelperText><HelperText><HelperTextItem>
+                PEM; paste them or{" "}
+                <label className="sindri-link-label">
+                  add files
+                  <input type="file" accept=".pem,.crt,.cer,.ca-bundle,text/plain" multiple hidden
+                    aria-label="Add certificate files" onChange={(e) => void upload(e.target.files)} />
+                </label>
+                . {countCertificates(certificates)} certificate(s).
+              </HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
+          {kind !== "ca" && (
+          <FormGroup label="Username" isRequired={usernameRequired} fieldId="c-username">
             <TextInput id="c-username" value={username} onChange={(_e, v) => setUsername(v)} maxLength={63}
-              isRequired={kind === "ssh"} />
+              isRequired={usernameRequired} />
             {kind === "scm" && (
               <FormHelperText><HelperText><HelperTextItem>For HTTPS. SSH URLs usually name the user (git@…).</HelperTextItem></HelperText></FormHelperText>
             )}
+            {kind === "proxy" && (
+              <FormHelperText><HelperText><HelperTextItem>Only if the proxy needs a login, with the password.</HelperTextItem></HelperText></FormHelperText>
+            )}
           </FormGroup>
+          )}
           {FIELDS[kind].map((f) => {
             const stored = credential && isSet(credential, f) && !clear.has(f);
             const help = stored ? "Stored. Leave empty to keep it." : undefined;
@@ -170,18 +220,21 @@ export function CredentialsPage() {
         {(creds.error || error) && <Alert variant="danger" isInline title={creds.error ?? error} />}
         {creds.data && !creds.data.length ? (
           <EmptyState titleText="No credentials yet" headingLevel="h2">
-            <EmptyStateBody>Machine credentials log in to hosts; source control credentials fetch git projects.</EmptyStateBody>
+            <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects.</EmptyStateBody>
           </EmptyState>
         ) : (
           <Table aria-label="Credentials" variant="compact">
-            <Thead><Tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th>Username</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
+            <Thead><Tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th>Details</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
             <Tbody>
               {(creds.data ?? []).map((c) => (
                 <Tr key={c.id}>
                   <Td dataLabel="Name">{c.name}</Td>
                   <Td dataLabel="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Td>
                   <Td dataLabel="Owner">{owners.ownerLabel(c)}</Td>
-                  <Td dataLabel="Username">{c.username || "–"}</Td>
+                  <Td dataLabel="Details" className={c.kind === "proxy" ? "sindri-mono" : undefined}>
+                    {c.kind === "proxy" ? `${c.url}${c.username ? ` (${c.username})` : ""}`
+                      : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)` : c.username || "–"}
+                  </Td>
                   <Td dataLabel="Stored">
                     <LabelGroup>
                       {FIELDS[c.kind]?.filter((f) => isSet(c, f)).map((f) => <Label key={f} isCompact>{SECRETS[f]}</Label>)}
