@@ -61,6 +61,7 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
         "version": SPEC_VERSION,
         "kind": "project_sync",
         "job_id": str(job.id),
+        "timeout": job.timeout_seconds,
         "project": {"id": str(project.id), "url": project.url, "branch": job.project_branch,
                     "credential": decrypted(project.credential), "track_submodules": project.track_submodules,
                     "lfs": project.lfs, "proxy": proxy, "ca_certificates": ca},
@@ -116,8 +117,14 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
     if job.project_revision is not None:
         recorded = session.get(m.Project, job.project_id) if job.project_id else None
         lfs = bool(recorded is not None and recorded.lfs)
+        # Where a worker without this commit copies the clone from: the latest sync that fetched it.
+        source = session.scalars(
+            select(m.Job.project_source).where(m.Job.kind == "project_sync", m.Job.project_id == job.project_id,
+                                               m.Job.project_revision == job.project_revision,
+                                               m.Job.status == "successful", m.Job.project_source.is_not(None))
+            .order_by(m.Job.finished_at.desc()).limit(1)).first()
         project = {"project_id": str(job.project_id), "project_revision": job.project_revision,
-                   "project_submodules": job.project_submodules, "project_lfs": lfs}
+                   "project_submodules": job.project_submodules, "project_lfs": lfs, "project_source": source}
     elif t.project.kind == "local":
         project = {"project_dir": t.project.path}
     else:
@@ -132,6 +139,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         "version": SPEC_VERSION,
         "job_id": str(job.id),
         "ee_image": t.ee_image,
+        "timeout": job.timeout_seconds,
         **project,
         "playbook": t.playbook,
         "limit": job.limit,

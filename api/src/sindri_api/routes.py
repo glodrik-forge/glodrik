@@ -17,7 +17,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import auth, certs, crypto, grafana, jobspec, queue, summaries
+from . import auth, certs, crypto, grafana, jobspec, lifecycle, queue, summaries
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -1095,7 +1095,7 @@ def sync_project(id: uuid.UUID, session: SessionDep, request: Request, found: Cu
         raise HTTPException(status.HTTP_409_CONFLICT, "a sync of this project is already running")
     job = _sync_job(session, project, found.user)
     commit(session)
-    queue.enqueue(request.app.state.valkey, request.app.state.keys, str(job.id))
+    queue.enqueue(request.app.state.valkey, request.app.state.keys, str(job.id), job.kind)
     return job
 
 
@@ -1105,7 +1105,7 @@ def _sync_job(session, project: m.Project, user: m.User, branch: str | None = No
     job = m.Job(id=uuid.uuid4(), kind="project_sync", project_id=project.id,
                 project_branch=project.branch if branch is None else branch, template_name=project.name,
                 organization_id=project.organization_id, team_id=project.team_id,
-                launched_by_id=user.id, launched_by=user.username)
+                timeout_seconds=project.sync_timeout_seconds, launched_by_id=user.id, launched_by=user.username)
     session.add(job)
     session.flush()
     if branch is None:
@@ -1474,13 +1474,14 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
     job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
                 organization_id=t.team.organization_id, team_id=t.team_id,
                 project_id=project.id, project_revision=revision, project_branch=branch,
-                project_submodules=list(submodules), sync_job_id=sync.id if sync else None, status="waiting" if sync else "pending",
+                project_submodules=list(submodules), sync_job_id=sync.id if sync else None,
+                status="waiting" if sync else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars)
     session.add(job)
     commit(session)
     v, keys = request.app.state.valkey, request.app.state.keys
     if new_sync:
-        queue.enqueue(v, keys, str(sync.id))
+        queue.enqueue(v, keys, str(sync.id), sync.kind)
     if sync is None:
         queue.enqueue(v, keys, str(job.id))
     return job
@@ -1507,7 +1508,7 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
             raise HTTPException(status.HTTP_409_CONFLICT, "nothing to sync")
         commit(session)
         if new:
-            queue.enqueue(request.app.state.valkey, request.app.state.keys, str(sync.id))
+            queue.enqueue(request.app.state.valkey, request.app.state.keys, str(sync.id), sync.kind)
         return sync
     if job.template_id is None or (t := session.get(m.Template, job.template_id)) is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "the template no longer exists")
@@ -1728,39 +1729,18 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
 
 @internal.post("/jobs/{id}/finish", response_model=s.JobOut)
 def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Request):
-    """A sync's waiting jobs get its commit and go on the queue, or fail with it."""
+    """See lifecycle.finish: a sync's waiting jobs get its commit and go on the queue, or fail with it."""
     job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
     if job.status not in ("pending", "running"):
         raise HTTPException(status.HTTP_409_CONFLICT, f"job is already {job.status}")
-    job.status, job.rc, job.ee_digest = body.status, body.rc, body.ee_digest
-    job.scope, job.error, job.event_count = body.scope, body.error, body.event_count
-    job.finished_at = datetime.now(UTC)
-    if job.kind == "project_sync":
-        job.project_revision = body.project_revision
-        submodules = [sm.model_dump() for sm in body.project_submodules]
-        job.project_submodules = submodules
-        project = session.get(m.Project, job.project_id, with_for_update=True) if job.project_id else None
-        if project is not None and project.sync_job_id == job.id:
-            project.sync_status = body.status
-            if body.status == "successful" and body.project_revision:
-                project.revision, project.playbooks = body.project_revision, body.playbooks
-                project.submodules, project.synced_at = submodules, job.finished_at
-        # After the project's lock (above): a launch waiting for this sync has committed by now.
-        waiting = session.scalars(select(m.Job).where(m.Job.sync_job_id == job.id, m.Job.status == "waiting")
-                                  .order_by(m.Job.created_at).with_for_update()).all()
-        for w in waiting:
-            if body.status == "successful" and body.project_revision:
-                w.project_revision, w.project_submodules, w.status = body.project_revision, submodules, "pending"
-            else:
-                w.status, w.finished_at = "error", job.finished_at
-                w.error = f"the project sync before this job ended {body.status} (job {job.id})"
+    done = lifecycle.finish(
+        session, job, body.status, rc=body.rc, ee_digest=body.ee_digest, scope=body.scope, error=body.error,
+        event_count=body.event_count, revision=body.project_revision, playbooks=body.playbooks,
+        submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source)
     commit(session)
-    if job.kind == "project_sync":
-        for w in waiting:
-            if w.status == "pending":
-                queue.enqueue(request.app.state.valkey, request.app.state.keys, str(w.id))
+    lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
     return job
 
 

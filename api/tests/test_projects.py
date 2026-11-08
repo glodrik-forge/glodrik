@@ -405,3 +405,85 @@ def test_jobs_record_submodule_commits(api, git, client, worker):
                       "project_submodules": subs2})
     assert api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})["project_submodules"] == subs1
     assert api.post(f"/jobs/{job['id']}/relaunch", {"revision": "latest"})["project_submodules"] == subs2
+
+
+# --- timeouts, the sync queue, copying clones between workers ------------------------------------
+
+
+def _stream_ids(v, key: str, job_id: str) -> bool:
+    return any(f[b"job_id"].decode() == job_id for _, f in v.xrange(key))
+
+
+def test_syncs_have_their_queue_and_are_announced(api, git, client, worker, settings, valkey_client):
+    from sindri_api.queue import Keys
+    keys = Keys(settings.valkey_prefix)
+    t, p = git["template"], git["project"]
+    sync = api.post(f"/projects/{p['id']}/sync", {})
+    assert _stream_ids(valkey_client, keys.syncs, sync["id"]) and not _stream_ids(valkey_client, keys.jobs, sync["id"])
+    assert sync["timeout_seconds"] == 300  # the project's default
+
+    client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker)
+    bad = {"status": "successful", "project_revision": C1, "project_source": "relative/path"}
+    assert client.post(f"/api/internal/jobs/{sync['id']}/finish", json=bad, headers=worker).status_code == 422
+    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
+                    json={**bad, "playbooks": ["site.yml"], "project_source": "ssh://sindri@infra01:2222/projects"})
+    assert r.status_code == 200, r.text
+    announced = [f for _, f in valkey_client.xrange(keys.synced)]
+    assert {b"project_id": p["id"].encode(), b"revision": C1.encode(),
+            b"source": b"ssh://sindri@infra01:2222/projects"} in announced
+
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    assert _stream_ids(valkey_client, keys.jobs, job["id"]) and job["timeout_seconds"] == 0
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["project_source"] == "ssh://sindri@infra01:2222/projects" and spec["timeout"] == 0
+
+
+def test_timeouts(api, git, client, worker, settings, valkey_client):
+    from datetime import UTC, datetime, timedelta
+
+    from sindri_api import lifecycle
+    from sindri_api.queue import Keys
+    t, p = git["template"], git["project"]
+    api.patch(f"/projects/{p['id']}", {"sync_timeout_seconds": 60, "update_on_launch": True})
+    api.patch(f"/templates/{t['id']}", {"timeout_seconds": 36000})
+    api.patch(f"/projects/{p['id']}", {"sync_timeout_seconds": 86401}, expect=422)
+    api.patch(f"/templates/{t['id']}", {"timeout_seconds": -1}, expect=422)
+
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    sync_id = job["sync_job_id"]
+    assert api.get(f"/jobs/{sync_id}")["timeout_seconds"] == 60
+    spec = client.get(f"/api/internal/jobs/{sync_id}/spec", headers=worker).json()
+    assert spec["timeout"] == 60
+    assert client.post(f"/api/internal/jobs/{sync_id}/start", json={"worker": "w9"}, headers=worker).status_code == 200
+
+    sessions, keys = client.app.state.sessions, Keys(settings.valkey_prefix)
+    now = datetime.now(UTC)
+    lifecycle.reap(sessions, valkey_client, keys, now=now)
+    assert api.get(f"/jobs/{sync_id}")["status"] == "running"  # not overdue yet
+    assert lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(seconds=125)) >= 1
+    sync = api.get(f"/jobs/{sync_id}")
+    assert sync["status"] == "error" and "no result from worker w9 within 60 s" in sync["error"]
+    assert api.get(f"/projects/{p['id']}")["sync_status"] == "error"
+    waiting = api.get(f"/jobs/{job['id']}")
+    assert waiting["status"] == "error" and sync_id in waiting["error"]
+    # The worker reporting later is refused; the project can be synced again.
+    r = client.post(f"/api/internal/jobs/{sync_id}/finish", json={"status": "successful"}, headers=worker)
+    assert r.status_code == 409
+    again = api.post(f"/projects/{p['id']}/sync", {})
+    finish_sync(client, worker, again["id"])
+
+    # A playbook job with the template's timeout of 10 hours.
+    api.patch(f"/projects/{p['id']}", {"update_on_launch": False})
+    long = api.post(f"/templates/{t['id']}/launch", {})
+    assert long["timeout_seconds"] == 36000
+    client.post(f"/api/internal/jobs/{long['id']}/start", json={"worker": "w9"}, headers=worker)
+    lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(hours=9))
+    assert api.get(f"/jobs/{long['id']}")["status"] == "running"
+    lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(hours=11))
+    assert api.get(f"/jobs/{long['id']}")["status"] == "error"
+    # Without a timeout, nothing is reaped.
+    api.patch(f"/templates/{t['id']}", {"timeout_seconds": 0})
+    endless = api.post(f"/templates/{t['id']}/launch", {})
+    client.post(f"/api/internal/jobs/{endless['id']}/start", json={"worker": "w9"}, headers=worker)
+    lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(days=30))
+    assert api.get(f"/jobs/{endless['id']}")["status"] == "running"

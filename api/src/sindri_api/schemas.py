@@ -465,6 +465,8 @@ GitRef = Annotated[str, AfterValidator(_match(GIT_REF_RE, "branch, tag or commit
 
 
 CacheSeconds = Annotated[int, Field(ge=0, le=86400)]
+SyncTimeout = Annotated[int, Field(ge=0, le=86400)]  # seconds, 0: none
+JobTimeout = Annotated[int, Field(ge=0, le=604800)]  # seconds, 0: none
 class Submodule(In):
     """A submodule as synced: its path in the repository and its commit (module: the worker's clone of it)."""
     path: str = Field(min_length=1, max_length=1024)
@@ -493,6 +495,7 @@ class ProjectIn(OwnerIn, In):
     allow_branch_override: bool = False
     track_submodules: bool = False
     lfs: bool = False
+    sync_timeout_seconds: SyncTimeout = 300
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
 
@@ -508,6 +511,7 @@ class ProjectPatch(OwnerPatch, Patch):
     allow_branch_override: bool | None = None
     track_submodules: bool | None = None
     lfs: bool | None = None
+    sync_timeout_seconds: SyncTimeout | None = None
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
 
@@ -525,6 +529,7 @@ class ProjectOut(OwnerOut):
     allow_branch_override: bool
     track_submodules: bool
     lfs: bool
+    sync_timeout_seconds: int
     proxy_credential_id: uuid.UUID | None
     ca_credential_id: uuid.UUID | None
     revision: str | None
@@ -576,6 +581,7 @@ class TemplateIn(In):
     limit: str | None = None
     delegate_hosts: list[HostName] = []
     extra_vars: Vars = {}
+    timeout_seconds: JobTimeout = 0
 
 
 class TemplatePatch(Patch):
@@ -592,6 +598,7 @@ class TemplatePatch(Patch):
     limit: str | None = None
     delegate_hosts: list[HostName] | None = None
     extra_vars: Vars | None = None
+    timeout_seconds: JobTimeout | None = None
 
 
 class LastJob(Out):
@@ -617,6 +624,7 @@ class TemplateOut(Out):
     limit: str | None
     delegate_hosts: list[str]
     extra_vars: dict[str, Any]
+    timeout_seconds: int
 
 
 # --- jobs ----------------------------------------------------------------------
@@ -640,6 +648,7 @@ class JobOut(Out):
     project_revision: str | None
     project_branch: str | None
     project_submodules: list[Submodule]
+    timeout_seconds: int
     sync_job_id: uuid.UUID | None
     organization_id: uuid.UUID
     team_id: uuid.UUID | None
@@ -741,3 +750,5 @@ class FinishIn(In):
     project_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
     playbooks: list[Playbook] = Field(default=[], max_length=1000)
     project_submodules: list[Submodule] = Field(default=[], max_length=1000)
+    # Where other workers copy the clone from: a path or ssh://user@host[:port]/path.
+    project_source: str | None = Field(default=None, max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")

@@ -298,6 +298,7 @@ class Project(Owned, Base):
     # Submodules follow their branch instead of the pinned commit; Git LFS files are fetched.
     track_submodules: Mapped[bool] = mapped_column(default=False)
     lfs: Mapped[bool] = mapped_column(default=False)
+    sync_timeout_seconds: Mapped[int] = mapped_column(default=300)  # 0: none
     # The sync's HTTP(S) proxy (a credential of kind proxy) and extra CAs (kind ca).
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
@@ -347,6 +348,7 @@ class Template(Base):
     # matching them. Only these and the matched hosts get connections.
     delegate_hosts: Mapped[list] = mapped_column(Json, default=list)
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    timeout_seconds: Mapped[int] = mapped_column(default=0)  # 0: none; jobs of many hours are normal
     created_at: Mapped[datetime] = _created()
 
 
@@ -363,6 +365,10 @@ class Job(Base):
     project_branch: Mapped[str | None] = mapped_column(String(255))
     # The submodules' commits, as synced: [{path, commit, module}].
     project_submodules: Mapped[list] = mapped_column(Json, default=list)
+    # A sync's: where other workers copy the project's clone from (the sync worker's SINDRI_PROJECT_SOURCE).
+    project_source: Mapped[str | None] = mapped_column(String(1024))
+    # Seconds from the start the worker (and failing that, the API) allows; 0: none.
+    timeout_seconds: Mapped[int] = mapped_column(default=0, server_default="0")
     # A playbook job's sync before it runs (update on launch, a template branch); the job is "waiting"
     # until that finishes.
     sync_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")

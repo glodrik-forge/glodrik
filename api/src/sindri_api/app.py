@@ -28,6 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
     from .events import EventStore
+    from .lifecycle import Reaper
     from .queue import Keys, ensure_groups
     from .summaries import Maintenance
 
@@ -41,6 +42,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             threads.append(Maintenance(app.state.sessions, settings.event_retention_days,
                                        settings.maintenance_interval))
             threads[-1].start()
+        threads.append(Reaper(app.state.sessions, app.state.valkey, app.state.keys))
+        threads[-1].start()
         if app.state.grafana is not None:
             threads.append(app.state.grafana)
             app.state.grafana.start()
