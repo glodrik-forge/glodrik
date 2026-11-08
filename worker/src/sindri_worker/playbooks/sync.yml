@@ -258,12 +258,13 @@
           register: sindri_content
           changed_when: sindri_content.stdout | length > 0
 
+      # The install directory stays for the worker, which lists what was installed (catalog.py) and then
+      # removes it; the next sync starts from an empty one anyway.
       always:
-        - name: Remove the install directory
+        - name: Remove the temporary index
           ansible.builtin.file:
-            path: "{{ item }}"
+            path: /cache/.install-index
             state: absent
-          loop: [/cache/.install, /cache/.install-index]
 
     - name: Report the commit
       ansible.builtin.set_stats:

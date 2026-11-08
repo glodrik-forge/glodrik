@@ -41,6 +41,7 @@ from urllib.parse import quote
 
 import yaml
 
+from . import catalog
 from .mask import Masker
 from .spec import UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
 
@@ -205,6 +206,7 @@ class SyncResult:
     submodules: list[Submodule] = field(default_factory=list)
     error: str | None = None  # e.g. the timeout
     content: str | None = None  # the content commit with installed requirements, if any
+    catalog: dict | None = None  # playbooks, roles and collections of the synced commit (catalog.py)
 
 
 def run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
@@ -262,6 +264,7 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             made = stats.get("sindri_content") or None
             content = made if isinstance(made, str) and REVISION_RE.match(made) else None
     playbooks: list[str] = []
+    found: dict | None = None
     error = stopper.error(spec.timeout)
     if stopper.reason is not None:
         status, rc = stopper.status(status, rc)
@@ -270,13 +273,15 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             status, rc = "failed", rc or 1
             error = "The sync didn't report its commit"
         else:
-            playbooks = find_playbooks(cache / "repo")
+            found = catalog.scan(cache / "repo", cache / ".install" if content else None)
+            playbooks = [pb["path"] for pb in found["playbooks"]]
     else:
         error = sync_failure_reason(follower.events)
+    shutil.rmtree(cache / ".install", ignore_errors=True)  # listed above; the content commit has it
     ok = status == "successful"
     return SyncResult(rc=rc, status=status, events=follower.events, revision=revision if ok else None,
                       playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
-                      content=content if ok else None, error=error)
+                      content=content if ok else None, error=error, catalog=found if ok else None)
 
 
 # git's (and ssh's, curl's, git-lfs's, ansible-galaxy's) messages, first match wins: the reason a failed sync

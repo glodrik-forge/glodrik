@@ -1,0 +1,66 @@
+"""Automation content of a synced commit (catalog.py): playbooks with their first play's name, roles and
+collections from the repository and from the requirements files."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from sindri_worker import catalog
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_scan(tmp_path):
+    repo, inst = tmp_path / "repo", tmp_path / "install"
+    write(repo / "site.yml", "- name: Apply the complete Linux baseline\n  hosts: all\n- hosts: db\n")
+    write(repo / "all.yml", "- import_playbook: site.yml\n- ansible.builtin.import_playbook: other.yml\n")
+    write(repo / "playbooks" / "patch.yml", "- hosts: all\n  tasks: []\n")  # no name
+    write(repo / "vars.yml", "a: 1\n")  # not a playbook
+    write(repo / "roles" / "baseline" / "tasks" / "main.yml", "- debug: {}\n")
+    write(repo / "roles" / "baseline" / "meta" / "main.yml",
+          "galaxy_info:\n  description: |\n    Linux   baseline\n    for RHEL\n")
+    write(repo / "roles" / "README.md", "not a role\n")
+    (repo / "roles" / "empty").mkdir()  # no role directories: not a role
+    write(repo / "playbooks" / "roles" / "local" / "handlers" / "main.yml", "[]\n")
+    write(repo / "collections" / "ansible_collections" / "acme" / "tools" / "galaxy.yml",
+          "namespace: acme\nname: tools\nversion: 0.3.0\ndescription: Vendored tools\n")
+    write(repo / "collections" / "ansible_collections" / "acme" / "tools" / "roles" / "inner" / "tasks" / "main.yml", "[]\n")
+    write(repo / ".hidden" / "roles" / "secret" / "tasks" / "main.yml", "[]\n")
+    write(inst / ".sindri" / "collections" / "ansible_collections" / "ansible" / "posix" / "MANIFEST.json",
+          json.dumps({"collection_info": {"namespace": "ansible", "name": "posix", "version": "1.6.2",
+                                          "description": "POSIX " + "x" * 400}}))
+    write(inst / ".sindri" / "roles" / "myrole" / "tasks" / "main.yml", "[]\n")
+    write(inst / ".sindri" / "roles" / "myrole" / "meta" / ".galaxy_install_info", "version: v2.1\n")
+
+    got = catalog.scan(repo, inst)
+    names = {p["path"]: p["name"] for p in got["playbooks"]}
+    assert names == {"all.yml": "imports site.yml, other.yml", "site.yml": "Apply the complete Linux baseline",
+                     "playbooks/patch.yml": None}
+    roles = {r["name"]: r for r in got["roles"]}
+    assert set(roles) == {"baseline", "local", "myrole"}  # not inside collections, not hidden
+    assert roles["baseline"] == {"name": "baseline", "path": "roles/baseline", "source": "repository",
+                                 "version": None, "description": "Linux baseline for RHEL"}
+    assert roles["local"]["path"] == "playbooks/roles/local"
+    assert (roles["myrole"]["source"], roles["myrole"]["version"]) == ("requirements", "v2.1")
+    colls = {c["name"]: c for c in got["collections"]}
+    assert (colls["acme.tools"]["source"], colls["acme.tools"]["version"]) == ("repository", "0.3.0")
+    assert (colls["ansible.posix"]["source"], colls["ansible.posix"]["version"]) == ("requirements", "1.6.2")
+    assert len(colls["ansible.posix"]["description"]) == catalog.MAX_TEXT
+
+
+def test_links_and_broken_files_are_ignored(tmp_path):
+    repo, outside = tmp_path / "repo", tmp_path / "outside"
+    write(outside / "roles" / "evil" / "tasks" / "main.yml", "[]\n")
+    write(outside / "play.yml", "- name: Outside\n  hosts: all\n")
+    repo.mkdir()
+    (repo / "roles").symlink_to(outside / "roles")
+    (repo / "linked.yml").symlink_to(outside / "play.yml")
+    write(repo / "broken.yml", "- name: [unclosed\n")
+    write(repo / "roles2" / "roles" / "x" / "meta" / "main.yml", "galaxy_info: [not, a, mapping]\n")
+    got = catalog.scan(repo)
+    assert got["playbooks"] == [] and [r["name"] for r in got["roles"]] == ["x"]
+    assert got["roles"][0]["description"] is None and got["collections"] == []
