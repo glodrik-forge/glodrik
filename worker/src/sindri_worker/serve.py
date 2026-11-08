@@ -194,6 +194,7 @@ class Worker:
                                 playbooks=synced.playbooks, error=synced.error,
                                 project_submodules=[asdict(sm) for sm in synced.submodules],
                                 project_content_revision=synced.content, catalog=synced.catalog,
+                                synced_branch=synced.branch,
                                 project_source=projects.own_source())
                 log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
                          len(synced.playbooks))

@@ -272,3 +272,5 @@
           sindri_revision: "{{ sindri_fetched.after }}"
           sindri_submodules: "{{ sindri_submodules.stdout_lines }}"
           sindri_content: "{{ sindri_content.stdout | default('') | trim }}"
+          # The branch synced: the project's, or the repository's default branch as found above.
+          sindri_branch: "{{ '' if sindri_version == 'HEAD' else sindri_version }}"

@@ -43,7 +43,7 @@ import yaml
 
 from . import catalog
 from .mask import Masker
-from .spec import UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
+from .spec import REF_RE, UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
 
 REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 CACHE_MOUNT = "/cache"  # playbooks/sync.yml uses it as is
@@ -206,6 +206,7 @@ class SyncResult:
     submodules: list[Submodule] = field(default_factory=list)
     error: str | None = None  # e.g. the timeout
     content: str | None = None  # the content commit with installed requirements, if any
+    branch: str | None = None  # the branch synced (without one set: the repository's default branch)
     catalog: dict | None = None  # playbooks, roles and collections of the synced commit (catalog.py)
 
 
@@ -253,7 +254,7 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     status_file, rc_file = artifacts / "status", artifacts / "rc"
     status = status_file.read_text().strip() if status_file.exists() else "error"
     rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
-    revision, submodules, content = None, None, None
+    revision, submodules, content, branch = None, None, None, None
     for ev in follower.events:
         if ev.get("event") == "playbook_on_stats":
             stats = ev.get("event_data", {}).get("artifact_data") or {}
@@ -263,6 +264,8 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             submodules = parse_submodule_report(stats.get("sindri_submodules"))
             made = stats.get("sindri_content") or None
             content = made if isinstance(made, str) and REVISION_RE.match(made) else None
+            name = stats.get("sindri_branch")
+            branch = name if isinstance(name, str) and REF_RE.match(name) else None
     playbooks: list[str] = []
     found: dict | None = None
     error = stopper.error(spec.timeout)
@@ -281,7 +284,8 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     ok = status == "successful"
     return SyncResult(rc=rc, status=status, events=follower.events, revision=revision if ok else None,
                       playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
-                      content=content if ok else None, error=error, catalog=found if ok else None)
+                      content=content if ok else None, error=error, catalog=found if ok else None,
+                      branch=branch if ok else None)
 
 
 # git's (and ssh's, curl's, git-lfs's, ansible-galaxy's) messages, first match wins: the reason a failed sync
