@@ -528,6 +528,14 @@ class ProjectPatch(OwnerPatch, Patch):
     ca_credential_id: uuid.UUID | None = None
 
 
+class SyncStep(BaseModel):
+    """Where a running sync is: the task of the sync playbook it's at (1-based), out of how many the
+    project's last successful sync ran (None: no such sync to go by), and the task's name."""
+    step: int
+    steps: int | None
+    task: str | None
+
+
 class ProjectOut(OwnerOut):
     id: uuid.UUID
     name: str
@@ -554,6 +562,7 @@ class ProjectOut(OwnerOut):
     sync_job_id: uuid.UUID | None
     sync_status: str | None
     sync_error: str | None
+    sync_step: SyncStep | None = None  # only in lists and a project's own view, while its sync runs
     webhook_enabled: bool
 
 

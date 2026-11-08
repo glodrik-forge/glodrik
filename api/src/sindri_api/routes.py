@@ -1079,10 +1079,40 @@ def delete_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acc
 # --- projects --------------------------------------------------------------------
 
 
+TASK_START = "playbook_on_task_start"
+
+
+def _task_starts(session, job_id: uuid.UUID) -> int:
+    return session.scalar(select(func.count()).select_from(m.JobEvent).where(
+        m.JobEvent.job_id == job_id, m.JobEvent.event == TASK_START)) or 0
+
+
+def _sync_steps(session, projects: list[m.Project]) -> list[m.Project]:
+    """Sets sync_step on projects whose sync runs: the sync playbook's tasks started so far, out of the
+    tasks the project's last successful sync started. Git reports no overall progress, so none is made
+    up: steps is None when there's no earlier sync whose events are still kept."""
+    for p in projects:
+        if p.sync_status != "running" or p.sync_job_id is None:
+            continue
+        current = session.execute(
+            select(m.JobEvent.task).where(m.JobEvent.job_id == p.sync_job_id, m.JobEvent.event == TASK_START)
+            .order_by(m.JobEvent.counter.desc()).limit(1)).first()
+        if current is None:
+            continue  # before its first task
+        before = session.scalar(select(m.Job.id).where(
+            m.Job.kind == "project_sync", m.Job.project_id == p.id, m.Job.status == "successful")
+            .order_by(m.Job.finished_at.desc()).limit(1))
+        steps = _task_starts(session, before) if before else 0
+        step = _task_starts(session, p.sync_job_id)
+        p.sync_step = s.SyncStep(step=min(step, steps) if steps else step, steps=steps or None,
+                                 task=current.task)
+    return projects
+
+
 @admin.get("/projects", response_model=list[s.ProjectOut])
 def list_projects(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
                   team: uuid.UUID | None = None):
-    return _list_owned(session, acc, "project", organization, team)
+    return _sync_steps(session, _list_owned(session, acc, "project", organization, team))
 
 
 def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
@@ -1153,7 +1183,7 @@ def create_project(body: s.ProjectIn, session: SessionDep, acc: AccessDep):
 
 @admin.get("/projects/{id}", response_model=s.ProjectOut)
 def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return _owned(session, acc, "project", id, VIEW)
+    return _sync_steps(session, [_owned(session, acc, "project", id, VIEW)])[0]
 
 
 @admin.get("/projects/{id}/playbooks", response_model=s.BranchPlaybooks)

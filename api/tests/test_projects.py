@@ -654,3 +654,31 @@ def test_automation_content_descriptions_and_project_jobs(api, git, client, work
     assert {sync["id"], bad["id"], job["id"]} <= ids
     other = api.post("/projects", {"name": f"o-{uid()}", "path": "/tmp"})
     assert api.get(f"/jobs?project={other['id']}") == []
+
+
+def test_sync_step(api, git, client, worker, valkey_client, settings):
+    """A running sync shows the task it's at, out of the tasks the last successful sync ran."""
+    from test_jobs import send_events, wait_for
+    p = git["project"]
+
+    def task(counter, name):
+        return {"counter": counter, "event": "playbook_on_task_start", "stdout": "", "event_data": {"task": name}}
+
+    def start(n):
+        sync = api.post(f"/projects/{p['id']}/sync", {})
+        assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+        send_events(valkey_client, settings, sync["id"], [task(i + 1, f"Task {i + 1}") for i in range(n)])
+        wait_for(lambda: len(api.get(f"/jobs/{sync['id']}/events")) == n)
+        return sync
+
+    first = start(2)
+    got = api.get(f"/projects/{p['id']}")["sync_step"]
+    assert got == {"step": 2, "steps": None, "task": "Task 2"}  # nothing to go by
+    r = client.post(f"/api/internal/jobs/{first['id']}/finish", headers=worker,
+                    json={"status": "successful", "rc": 0, "event_count": 2, "project_revision": C1,
+                          "playbooks": ["site.yml"]})
+    assert r.status_code == 200, r.text
+    assert api.get(f"/projects/{p['id']}")["sync_step"] is None
+    start(1)
+    listed = [x for x in api.get("/projects") if x["id"] == p["id"]][0]
+    assert listed["sync_step"] == {"step": 1, "steps": 2, "task": "Task 1"}
