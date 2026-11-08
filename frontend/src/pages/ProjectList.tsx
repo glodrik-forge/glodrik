@@ -18,7 +18,6 @@ import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } from "../projects";
-import { ProjectModal } from "./Projects";
 import "./project-list.css";
 
 const COUNTED: ProjectState[] = ["synced", "syncing", "failed", "never"];
@@ -66,7 +65,6 @@ export function ProjectsPage() {
   const projects = useLoad((s) => (org ? api.get<Project[]>(`/projects?organization=${org.id}`, s)
     : Promise.resolve([])), [org?.id]);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
-  const [creating, setCreating] = useState(false);
   const [syncAll, setSyncAll] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -142,7 +140,7 @@ export function ProjectsPage() {
                 Sync all
               </Button>
             )}
-            {mayCreate && <Button onClick={() => setCreating(true)}>New project</Button>}
+            {mayCreate && <Button onClick={() => navigate("/projects/new")}>New project</Button>}
           </Flex>
         </Flex>
         {all.length > 0 && (
@@ -292,10 +290,6 @@ export function ProjectsPage() {
           </div>
         )}
       </PageSection>
-      {creating && (
-        <ProjectModal owners={owners} onClose={() => setCreating(false)}
-          onDone={(p) => navigate(`/projects/${p.id}`)} />
-      )}
       {syncAll && (
         <SyncAllModal projects={syncAll} onClose={() => setSyncAll(null)}
           onDone={(failed) => {

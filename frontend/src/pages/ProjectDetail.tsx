@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
   ModalFooter, ModalHeader, PageSection, Pagination, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
@@ -28,7 +28,7 @@ import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOwners } from "../owners";
 import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../projects";
-import { ProjectModal, useSync } from "./Projects";
+import { useSync } from "./Projects";
 import "./project-detail.css";
 
 type TabKey = "details" | "permissions" | "jobs" | "stats";
@@ -504,11 +504,11 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
 export function ProjectPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const owners = useOwners();
   const [params, setParams] = useSearchParams();
   const tab = (["details", "permissions", "jobs", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
   const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
-  const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { sync, error: syncError } = useSync(project.reload);
@@ -530,7 +530,7 @@ export function ProjectPage() {
     }
   }
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
-  const edit = p && can(p, "edit") ? () => setEditing(true) : undefined;
+  const edit = p && can(p, "edit") ? () => navigate(`/projects/${p.id}/edit`) : undefined;
 
   return (
     <>
@@ -539,6 +539,7 @@ export function ProjectPage() {
         {(project.error || syncError || error) && (
           <Alert variant="danger" isInline title={project.error ?? syncError ?? error} className="pf-v6-u-my-sm" />
         )}
+        {notice && <Alert variant="warning" isInline title={notice} className="pf-v6-u-my-sm" />}
         {p && (
           <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
             flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
@@ -618,9 +619,6 @@ export function ProjectPage() {
           {tab === "jobs" && <JobRunsTab p={p} />}
           {tab === "stats" && <ProjectStatsTab p={p} />}
         </PageSection>
-      )}
-      {editing && p && (
-        <ProjectModal project={p} owners={owners} onClose={() => setEditing(false)} onDone={() => project.reload()} />
       )}
     </>
   );

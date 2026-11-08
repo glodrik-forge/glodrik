@@ -31,6 +31,7 @@ import { InventoriesPage, InventoryPage } from "./pages/Inventories";
 import { HostPage } from "./pages/Host";
 import { ProjectsPage } from "./pages/ProjectList";
 import { ProjectPage } from "./pages/ProjectDetail";
+import { ProjectFormPage } from "./pages/ProjectForm";
 import { CredentialsPage } from "./pages/Credentials";
 
 function useToken(): string | null {
@@ -246,7 +247,9 @@ function Shell({ me }: { me: User }) {
         <Route path="/inventories/:id" element={<InventoryPage />} />
         <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
         <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/new" element={<ProjectFormPage />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
+        <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
         <Route path="/credentials" element={<CredentialsPage />} />
         <Route path="/organization" element={<OrganizationPage />} />
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}
