@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime
 import os
 import random
 import shutil
@@ -174,8 +175,10 @@ def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
 
 def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         issuer: CertificateIssuer | None = None,
-        on_event: Callable[[dict], None] | None = None) -> JobResult:
-    """Run the job. on_event gets each ansible-runner event while the job runs.
+        on_event: Callable[[dict], None] | None = None,
+        on_copy: Callable[..., None] | None = None) -> JobResult:
+    """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
+    status, started, error) hears about a copy of the project made because the commit was missing.
 
     Events, stream output and error messages are masked (mask.py)."""
     started = time.monotonic()  # the timeout counts from here, as the API's (from the job's start)
@@ -203,7 +206,16 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                         raise
                     log.info("job %s: copying project %s from %s", spec.job_id, spec.project_id,
                              spec.project_source)
-                    projects.pull(spec.project_id, spec.project_source)
+                    started_copy = datetime.now(UTC)
+                    try:
+                        projects.pull(spec.project_id, spec.project_source)
+                    except projects.ProjectError as e:
+                        if on_copy:
+                            status = "missing" if isinstance(e, projects.SourceMissing) else "failed"
+                            on_copy(spec.project_id, spec.project_source, status, started_copy, str(e))
+                        raise
+                    if on_copy:
+                        on_copy(spec.project_id, spec.project_source, "ok", started_copy)
                     missing = extract()
                 if missing:
                     log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files",

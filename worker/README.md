@@ -45,7 +45,7 @@ After a crash, it first looks at the entries it had read but not acknowledged; t
 |---|---|
 | `SINDRI_API_URL`, `SINDRI_WORKER_TOKEN` | The API and the worker's token |
 | `SINDRI_VALKEY_URL`, `SINDRI_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's |
-| `SINDRI_WORKER_NAME` | Default `<hostname>-<pid>` |
+| `SINDRI_WORKER_NAME` | Default the hostname. The API knows the worker, its copies and its queue by this name, so it should stay the same across restarts; set it for several workers on one machine |
 | `SINDRI_SYNC_EE` | EE for project syncs and for extracting commits; needs `git` and `ssh` |
 | `SINDRI_PROJECT_CACHE` | The worker's clones of git projects, default `~/.local/share/sindri/projects` |
 | `SINDRI_WORKER_JOBS` | `all` (default), `syncs` or `playbooks`: which queues the worker takes jobs from |
@@ -113,7 +113,7 @@ The JSON contract between the API and the worker.
 
 ### Several workers
 
-See docs: design/projects.md, "Several workers". One worker takes syncs (`SINDRI_WORKER_JOBS=syncs` or `all`) and sets `SINDRI_PROJECT_SOURCE`; the others take playbooks (`SINDRI_WORKER_JOBS=playbooks`) and copy its clones with `rsync -a --delete` (rsync on both machines): right after each sync (they follow `<prefix>:synced`), and at job start if the job's commit is missing (three attempts, `SINDRI_PROJECT_PULL_TIMEOUT` each; the job waits). Over SSH, give the copying workers a key and restrict it on the sync worker to reading the clones:
+See docs: design/projects.md, "Several workers", and design/workers.md. Every worker registers with the API and sends a heartbeat every 15 s; the API assigns it jobs on `<prefix>:worker:<name>` and refuses to let it start others. A worker taking only playbooks copies every project at start, reports each copy (`copying`, `ok`, `failed`); a copy failing all attempts takes it down in the API. It copies everything again when an admin requests a resync, and every few minutes while down if self-healing is on. One worker takes syncs (`SINDRI_WORKER_JOBS=syncs` or `all`) and sets `SINDRI_PROJECT_SOURCE`; the others take playbooks (`SINDRI_WORKER_JOBS=playbooks`) and copy its clones with `rsync -a --delete` (rsync on both machines): right after each sync (they follow `<prefix>:synced`), and at job start if the job's commit is missing (three attempts, `SINDRI_PROJECT_PULL_TIMEOUT` each; the job waits). Over SSH, give the copying workers a key and restrict it on the sync worker to reading the clones:
 
 ```
 command="rrsync -ro /home/sindri/.local/share/sindri/projects",restrict ssh-ed25519 AAAA... sindri-copy

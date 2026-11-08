@@ -217,8 +217,8 @@ def test_pull_copies_and_mirrors(monkeypatch, tmp_path):
     projects.pull(PID, str(source))
     assert (cache / PID / "repo" / ".git" / "HEAD").read_text() == "ref: refs/heads/main\n"
     assert not (cache / PID / "repo" / "stale").exists()  # a mirror of the sync worker's clone
-    with pytest.raises(projects.ProjectError, match="couldn't copy"):
-        projects.pull(PID, str(tmp_path / "nowhere"), attempts=1)
+    with pytest.raises(projects.ProjectError, match="couldn't copy"):  # nothing listens there
+        projects.pull(PID, "ssh://sindri@127.0.0.1:1/", attempts=1)
 
 
 def test_timeout_and_source_specs():
@@ -233,9 +233,68 @@ def test_timeout_and_source_specs():
             parse_any({**data, **bad})
 
 
-def test_worker_roles():
+def test_worker_queue_and_roles():
     from sindri_worker.serve import Worker
-    queues = {r: Worker(None, None, "p", "w", r).queues for r in ("all", "syncs", "playbooks")}
-    assert queues == {"all": ["p:jobs", "p:syncs"], "syncs": ["p:syncs"], "playbooks": ["p:jobs"]}
+    for role in ("all", "syncs", "playbooks"):
+        assert Worker(None, None, "p", "infra01", role).queue == "p:worker:infra01"  # the API assigns its jobs
     with pytest.raises(ValueError):
         Worker(None, None, "p", "w", "everything")
+
+
+class FakeApi:
+    def __init__(self, answer):
+        self.answer, self.beats, self.copies = answer, [], []
+
+    def heartbeat(self, name, **fields):
+        self.beats.append((name, fields))
+        return self.answer
+
+    def projects(self, name):
+        return [{"project_id": PID, "source": "ssh://sindri@127.0.0.1:1/"}]  # unreachable
+
+    def copy(self, name, project_id, status, source, started_at, error=None):
+        self.copies.append((project_id, status, error))
+
+
+def test_heartbeat_resync_and_self_heal(monkeypatch):
+    from sindri_worker.serve import Copier, Heartbeat, Worker
+    api = FakeApi({"state": "online", "resync": True, "self_heal": False, "self_heal_minutes": 5})
+    worker = Worker(api, None, "p", "w2", "playbooks")
+    copier = Copier(worker, None, "p")
+    hb = Heartbeat(worker, copier)
+    hb.beat()
+    assert api.beats[0][1]["role"] == "playbooks" and copier.all_requested.is_set()
+    copier.all_requested.clear()
+    # Down with self-healing: a full copy once the interval has passed.
+    api.answer = {"state": "down", "resync": False, "self_heal": True, "self_heal_minutes": 5}
+    hb.beat()
+    assert not copier.all_requested.is_set()
+    hb.last_heal -= 301
+    hb.beat()
+    assert copier.all_requested.is_set()
+
+
+def test_copier_reports(monkeypatch, tmp_path):
+    from sindri_worker.serve import Copier, Worker
+    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(projects, "PULL_ATTEMPTS", 1)
+    monkeypatch.setattr(projects.time, "sleep", lambda s: None)
+    api = FakeApi({})
+    copier = Copier(Worker(api, None, "p", "w2", "playbooks"), None, "p")
+    copier.copy_all()  # the source can't be reached: failed (the worker goes down in the API)
+    assert [c[1] for c in api.copies] == ["copying", "failed"] and "couldn't copy" in api.copies[1][2]
+    api.copies.clear()
+    (tmp_path / "src").mkdir()
+    assert not copier.copy(PID, str(tmp_path / "src"))  # reachable, without the project: missing
+    assert [c[1] for c in api.copies] == ["copying", "missing"]
+    (tmp_path / "src" / PID).mkdir(parents=True)
+    api.copies.clear()
+    assert copier.copy(PID, str(tmp_path / "src"))
+    assert [c[1] for c in api.copies] == ["copying", "ok"]
+
+
+def test_pull_source_missing(monkeypatch, tmp_path):
+    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path / "cache"))
+    (tmp_path / "source").mkdir()
+    with pytest.raises(projects.SourceMissing, match="sync the project"):
+        projects.pull(PID, str(tmp_path / "source"), attempts=1)

@@ -12,16 +12,18 @@ For each job:
 5. Acknowledge the queue entry.
 
 Settings: SINDRI_API_URL, SINDRI_WORKER_TOKEN, SINDRI_VALKEY_URL,
-SINDRI_VALKEY_PREFIX (default "sindri"), SINDRI_WORKER_NAME (default
-<hostname>-<pid>), SINDRI_WORKER_JOBS ("all", "syncs" or "playbooks",
-default "all"), plus the runner's container settings and, for git projects,
+SINDRI_VALKEY_PREFIX (default "sindri"), SINDRI_WORKER_NAME (default the
+hostname; set it for several workers on one machine), SINDRI_WORKER_JOBS
+("all", "syncs" or "playbooks", default "all"), plus the runner's container settings and, for git projects,
 SINDRI_SYNC_EE, SINDRI_PROJECT_CACHE, SINDRI_PROJECT_SOURCE,
 SINDRI_PROJECT_SSH_KEY and SINDRI_PROJECT_PULL_TIMEOUT (projects.py). Gateway
 certificates come from the API; SINDRI_DEV_CA is only for `run`.
 
-Playbook jobs come from <prefix>:jobs, syncs from <prefix>:syncs. A worker
-that doesn't take syncs also follows <prefix>:synced and copies each synced
-project's clone from the sync worker (Copier).
+The worker registers with the API and keeps a heartbeat (Heartbeat); the API
+assigns jobs to it on <prefix>:worker:<name> (docs: design/workers.md). A
+worker taking only playbooks copies the sync worker's clones (Copier): all of
+them at start, on resync and when self-healing, and each project right after
+its sync (<prefix>:synced).
 """
 
 from __future__ import annotations
@@ -32,6 +34,9 @@ import os
 import signal
 import socket
 import threading
+import time
+from datetime import UTC, datetime
+from importlib import metadata
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -91,6 +96,19 @@ class Api:
         return self._call("POST", f"/jobs/{job_id}/certificate",
                           {"public_key": public_key, "destinations": destinations})["certificate"]
 
+    def heartbeat(self, name: str, **fields) -> dict:
+        return self._call("POST", f"/workers/{name}/heartbeat", fields)
+
+    def projects(self, name: str) -> list[dict]:
+        """The projects to copy and where from: [{"project_id", "source"}]."""
+        return self._call("GET", f"/workers/{name}/projects")
+
+    def copy(self, name: str, project_id: str, status: str, source: str, started_at: datetime,
+             error: str | None = None) -> None:
+        self._call("PUT", f"/workers/{name}/copies/{project_id}",
+                   {"status": status, "source": source, "started_at": started_at.isoformat(),
+                    "error": error[-2000:] if error else None})
+
 
 @dataclass
 class ApiIssuer:
@@ -103,25 +121,42 @@ class ApiIssuer:
         return cert
 
 
-ROLES = {"all": ("jobs", "syncs"), "syncs": ("syncs",), "playbooks": ("jobs",)}
+ROLES = ("all", "syncs", "playbooks")
+HEARTBEAT_SECONDS = 15
+
+
+def version() -> str:
+    try:
+        return metadata.version("sindri-worker")
+    except metadata.PackageNotFoundError:
+        return "unknown"
 
 
 class Worker:
+    """Runs the jobs the API assigns to it (<prefix>:worker:<name>, see the API's dispatch.py)."""
+
     def __init__(self, api: Api, v: valkey.Valkey, prefix: str, name: str, role: str = "all") -> None:
         if role not in ROLES:
-            raise ValueError(f"SINDRI_WORKER_JOBS: one of {sorted(ROLES)}, not {role!r}")
+            raise ValueError(f"SINDRI_WORKER_JOBS: one of {list(ROLES)}, not {role!r}")
         self.api, self.v, self.name, self.role = api, v, name, role
-        self.queues = [f"{prefix}:{q}" for q in ROLES[role]]
+        self.queue = f"{prefix}:worker:{name}"
         self.events = f"{prefix}:events"
         self.stopping = False
+        self.busy = False
 
     def ensure_group(self) -> None:
-        for stream in self.queues:
-            try:
-                self.v.xgroup_create(stream, JOB_GROUP, id="0", mkstream=True)
-            except valkey.ResponseError as e:
-                if "BUSYGROUP" not in str(e):
-                    raise
+        try:
+            self.v.xgroup_create(self.queue, JOB_GROUP, id="0", mkstream=True)
+        except valkey.ResponseError as e:
+            if "BUSYGROUP" not in str(e):
+                raise
+
+    def report_copy(self, project_id: str, source: str, status: str, started: datetime,
+                    error: str | None = None) -> None:
+        try:
+            self.api.copy(self.name, project_id, status, source, started, error)
+        except (ApiError, OSError) as e:
+            log.warning("project %s: couldn't report the copy (%s): %s", project_id, status, e)
 
     def run_job(self, job_id: str) -> None:
         if not self.api.start(job_id, self.name):
@@ -151,7 +186,7 @@ class Worker:
                 log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
                          len(synced.playbooks))
                 return
-            result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api))
+            result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api), on_copy=self.report_copy)
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
                             scope=result.scope, event_count=sent, error=result.error)
@@ -169,50 +204,125 @@ class Worker:
         self.ensure_group()
         # Entries this worker read before a crash come first; their jobs are
         # running or finished by now, so start() refuses them and they're acknowledged.
-        cursors = {q: "0" for q in self.queues}
+        cursor = "0"
         while not self.stopping:
-            resp = self.v.xreadgroup(JOB_GROUP, self.name, cursors, count=1, block=2000)
-            got = {s.decode() if isinstance(s, bytes) else s: e for s, e in (resp or [])}
-            for stream in self.queues:
-                entries = got.get(stream, [])
-                if cursors[stream] == "0" and not entries:
-                    cursors[stream] = ">"
-                for entry_id, fields in entries:
+            resp = self.v.xreadgroup(JOB_GROUP, self.name, {self.queue: cursor}, count=1, block=2000)
+            entries = resp[0][1] if resp else []
+            if cursor == "0" and not entries:
+                cursor = ">"
+                continue
+            for entry_id, fields in entries:
+                self.busy = True
+                try:
                     self.run_job(fields[b"job_id"].decode())
-                    self.v.xack(stream, JOB_GROUP, entry_id)
+                finally:
+                    self.busy = False
+                self.v.xack(self.queue, JOB_GROUP, entry_id)
+
+
+class Heartbeat(threading.Thread):
+    """Registers the worker and keeps it online in the API every 15 s. Asks the copier for a full copy when
+    an admin requests a resync, and every self_heal_minutes while down if self-healing is on."""
+
+    def __init__(self, worker: Worker, copier: Copier | None) -> None:
+        super().__init__(name="sindri-heartbeat", daemon=True)
+        self.worker, self.copier = worker, copier
+        self.stopping = threading.Event()
+        self.state: str | None = None
+        self.last_heal = time.monotonic()
+
+    def beat(self) -> dict:
+        w = self.worker
+        answer = w.api.heartbeat(w.name, role=w.role, source=projects.own_source(), version=version(),
+                                 running=1 if w.busy else 0)
+        if answer.get("state") != self.state:
+            log.info("worker %s is %s", w.name, answer.get("state"))
+            self.state = answer.get("state")
+        if self.copier is not None:
+            if answer.get("resync"):
+                log.info("resync requested")
+                self.copier.request_all()
+            elif (answer.get("state") == "down" and answer.get("self_heal")
+                  and time.monotonic() - self.last_heal >= 60 * int(answer.get("self_heal_minutes") or 5)):
+                log.info("down: self-healing, copying everything again")
+                self.last_heal = time.monotonic()
+                self.copier.request_all()
+        return answer
+
+    def run(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                self.beat()
+                wait = HEARTBEAT_SECONDS
+            except (ApiError, OSError) as e:
+                log.warning("heartbeat failed: %s", e)
+                wait = 3  # the API may be starting: don't stay unregistered for long
+            self.stopping.wait(wait)
+
+    def stop(self) -> None:
+        self.stopping.set()
 
 
 class Copier(threading.Thread):
-    """Copies each synced project's clone from the sync worker right after the sync, so this worker
-    has it without the sync worker later (docs: design/projects.md, "Several workers")."""
+    """Copies the sync worker's clones (docs: design/projects.md and workers.md): each synced project right
+    after its sync (<prefix>:synced), and every project on request (at start, resync, self-healing). Each
+    copy is reported to the API; a copy failing all its attempts takes the worker down there."""
 
-    def __init__(self, v: valkey.Valkey, prefix: str) -> None:
+    def __init__(self, worker: Worker, v: valkey.Valkey, prefix: str) -> None:
         super().__init__(name="sindri-copier", daemon=True)
-        self.v, self.stream = v, f"{prefix}:synced"
+        self.worker, self.v, self.stream = worker, v, f"{prefix}:synced"
         self.stopping = threading.Event()
+        self.all_requested = threading.Event()
+
+    def request_all(self) -> None:
+        self.all_requested.set()
+
+    def tail(self) -> str:
+        """The announcements' last entry now: everything after it is read, also while copying everything."""
+        latest = self.v.xrevrange(self.stream, count=1)
+        return latest[0][0] if latest else "0-0"
 
     def run(self) -> None:
-        last = "$"  # only syncs from now on; a commit missing later is copied at job start
+        last = self.tail()  # everything before comes with the full copy
         while not self.stopping.is_set():
             try:
-                resp = self.v.xread({self.stream: last}, count=10, block=2000)
+                if self.all_requested.is_set():
+                    self.all_requested.clear()
+                    self.copy_all()
+                resp = self.v.xread({self.stream: last}, count=10, block=1000)
                 for _stream, entries in resp or []:
                     for entry_id, fields in entries:
                         last = entry_id
-                        self.copy({k.decode(): v.decode() for k, v in fields.items()})
+                        synced = {k.decode(): v.decode() for k, v in fields.items()}
+                        self.copy(synced.get("project_id", ""), synced.get("source", ""))
             except Exception:  # noqa: BLE001 - keep copying later syncs
                 log.exception("copier failed, retrying")
                 self.stopping.wait(5)
 
-    def copy(self, synced: dict) -> None:
-        source, project_id = synced.get("source"), synced.get("project_id", "")
+    def copy_all(self) -> None:
+        targets = self.worker.api.projects(self.worker.name)
+        ok = sum(self.copy(t["project_id"], t["source"]) for t in targets)
+        log.info("copied %d of %d projects", ok, len(targets))
+
+    def copy(self, project_id: str, source: str) -> bool:
+        """Reports the copy; failed takes the worker down in the API, unless the source lacks the project."""
         if not source or source == projects.own_source():
-            return
+            return True
+        started = datetime.now(UTC)
+        self.worker.report_copy(project_id, source, "copying", started)
         try:
             projects.pull(project_id, source)
-            log.info("project %s: copied commit %s from %s", project_id, synced.get("revision", "")[:12], source)
+        except projects.SourceMissing as e:
+            log.warning("project %s: %s", project_id, e)
+            self.worker.report_copy(project_id, source, "missing", started, str(e))
+            return False
         except (projects.ProjectError, OSError) as e:
-            log.warning("project %s: %s (jobs copy it when they need it)", project_id, e)
+            log.warning("project %s: %s", project_id, e)
+            self.worker.report_copy(project_id, source, "failed", started, str(e))
+            return False
+        self.worker.report_copy(project_id, source, "ok", started)
+        log.info("project %s: copied from %s", project_id, source)
+        return True
 
     def stop(self) -> None:
         self.stopping.set()
@@ -226,11 +336,22 @@ def main() -> None:
         Api(env["SINDRI_API_URL"], env["SINDRI_WORKER_TOKEN"]),
         valkey.Valkey.from_url(env["SINDRI_VALKEY_URL"]),
         prefix,
-        env.get("SINDRI_WORKER_NAME") or f"{socket.gethostname()}-{os.getpid()}",
+        # Stable across restarts: the API knows the worker, its copies and its queue by this name.
+        env.get("SINDRI_WORKER_NAME") or socket.gethostname(),
         env.get("SINDRI_WORKER_JOBS", "all"),
     )
+    copier = None
     if worker.role == "playbooks":
-        Copier(valkey.Valkey.from_url(env["SINDRI_VALKEY_URL"]), prefix).start()
+        copier = Copier(worker, valkey.Valkey.from_url(env["SINDRI_VALKEY_URL"]), prefix)
+        copier.request_all()  # everything, at start
+    heartbeat = Heartbeat(worker, copier)
+    try:
+        heartbeat.beat()  # registered before copying and taking jobs
+    except (ApiError, OSError) as e:
+        log.warning("couldn't register yet (%s); retrying with the heartbeat", e)
+    heartbeat.start()
+    if copier is not None:
+        copier.start()
 
     def stop(_signum, _frame):
         log.info("stopping after the current job")

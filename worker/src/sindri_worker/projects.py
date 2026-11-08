@@ -67,6 +67,10 @@ class MissingCommit(ProjectError):
     """This worker's clone lacks the commit (or there's no clone): copy it from the sync worker."""
 
 
+class SourceMissing(ProjectError):
+    """The sync worker has no clone of the project: the project needs a sync, the copying worker is fine."""
+
+
 def podman() -> str:
     return os.environ.get("SINDRI_PODMAN", "podman")
 
@@ -455,6 +459,8 @@ def pull(project_id: str, source: str, attempts: int = PULL_ATTEMPTS, timeout: i
                 if r.returncode == 0:
                     return
                 error = (r.stderr or r.stdout).strip()[-500:]
+                if project_id in error and "No such file or directory" in error:
+                    raise SourceMissing(f"the sync worker ({source}) has no copy of this project: sync the project")
             except subprocess.TimeoutExpired:
                 error = f"timed out after {timeout} s"
         if attempt < attempts:
