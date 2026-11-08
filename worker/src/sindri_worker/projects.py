@@ -208,14 +208,16 @@ class SyncResult:
 
 
 def run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
-             on_event: Callable[[dict], None] | None = None) -> SyncResult:
+             on_event: Callable[[dict], None] | None = None,
+             canceled: Callable[[], bool] | None = None) -> SyncResult:
     with locked(spec.project_id):
-        return _run_sync(spec, jobdir, ee_uid, stream, on_event)
+        return _run_sync(spec, jobdir, ee_uid, stream, on_event, canceled)
 
 
 def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
-              on_event: Callable[[dict], None] | None = None) -> SyncResult:
-    from .runner import EventFollower, _copy_masked, image_digest
+              on_event: Callable[[dict], None] | None = None,
+              canceled: Callable[[], bool] | None = None) -> SyncResult:
+    from .runner import EventFollower, Stopper, _copy_masked, image_digest
 
     cache = project_cache(spec.project_id)
     eedir = jobdir / "ee"
@@ -232,13 +234,11 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     if stream is not None:
         copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
         copier.start()
-    started, timed_out = time.monotonic(), False
+    stopper = Stopper(f"sindri-job-{spec.job_id}-sync", spec.timeout, canceled, grace=5)
     try:
         while proc.poll() is None:
             follower.poll()
-            if spec.timeout and time.monotonic() - started > spec.timeout and not timed_out:
-                timed_out = True
-                subprocess.run([podman(), "stop", "-t", "5", f"sindri-job-{spec.job_id}-sync"], capture_output=True)
+            stopper.check()
             proc_wait(proc)
     finally:
         if proc.poll() is None:
@@ -262,8 +262,8 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             made = stats.get("sindri_content") or None
             content = made if isinstance(made, str) and REVISION_RE.match(made) else None
     playbooks: list[str] = []
-    if timed_out:
-        status, rc = "failed", rc or 1
+    if stopper.reason is not None:
+        status, rc = stopper.status(status, rc)
     elif status == "successful":
         if revision is None or submodules is None:
             status, rc = "failed", rc or 1
@@ -273,7 +273,7 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     return SyncResult(rc=rc, status=status, events=follower.events, revision=revision if ok else None,
                       playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
                       content=content if ok else None,
-                      error=f"timed out after {spec.timeout} s" if timed_out else None)
+                      error=stopper.error(spec.timeout))
 
 
 def parse_submodule_report(lines) -> list[Submodule] | None:

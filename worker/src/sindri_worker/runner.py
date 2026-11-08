@@ -76,6 +76,54 @@ class JobResult:
     error: str | None = None  # e.g. the timeout
 
 
+class Stopper:
+    """Stops a job's container when it runs past its timeout or is canceled (canceled() is asked at most
+    once a second), and again every 15 s while it hasn't stopped. reason: None, "timeout" or "canceled"."""
+
+    CHECK_SECONDS, RETRY_SECONDS = 1.0, 15.0
+
+    def __init__(self, container: str, timeout: int | None, canceled: Callable[[], bool] | None = None,
+                 grace: int = 10, started: float | None = None) -> None:
+        self.container, self.timeout, self.canceled, self.grace = container, timeout, canceled, grace
+        self.started = time.monotonic() if started is None else started
+        self.reason: str | None = None
+        self.last_check = self.last_stop = float("-inf")
+
+    def asked(self) -> bool:
+        """Whether a cancel was requested; errors (Valkey away) count as no."""
+        if self.canceled is None:
+            return False
+        try:
+            return bool(self.canceled())
+        except Exception as e:  # noqa: BLE001 - checked again in a second
+            log.warning("couldn't check for a cancel: %s", e)
+            return False
+
+    def check(self) -> None:
+        now = time.monotonic()
+        if self.reason is None:
+            if self.timeout and now - self.started > self.timeout:
+                self.reason = "timeout"
+            elif now - self.last_check >= self.CHECK_SECONDS:
+                self.last_check = now
+                if self.asked():
+                    self.reason = "canceled"
+        if self.reason is not None and now - self.last_stop >= self.RETRY_SECONDS:
+            self.last_stop = now
+            log.info("%s: stopping (%s)", self.container, self.reason)
+            subprocess.run([podman(), "stop", "-t", str(self.grace), self.container], capture_output=True)
+
+    def error(self, timeout: int | None) -> str | None:
+        return f"timed out after {timeout} s" if self.reason == "timeout" else None
+
+    def status(self, status: str, rc: int) -> tuple[str, int]:
+        if self.reason == "timeout":
+            return "failed", rc or 1
+        if self.reason == "canceled":
+            return "canceled", rc or 1
+        return status, rc
+
+
 def _label() -> str:
     a, b = sorted(random.sample(range(1024), 2))
     return f"label=level:s0:c{a},c{b}"
@@ -159,14 +207,15 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
 
 
 def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
-             on_event: Callable[[dict], None] | None = None) -> projects.SyncResult:
+             on_event: Callable[[dict], None] | None = None,
+             canceled: Callable[[], bool] | None = None) -> projects.SyncResult:
     """A project sync: no broker, the sync EE with network and the project's clone."""
     root = job_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
-        return projects.run_sync(spec, jobdir, EE_UID, stream=stream, on_event=on_event)
+        return projects.run_sync(spec, jobdir, EE_UID, stream=stream, on_event=on_event, canceled=canceled)
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", f"sindri-job-{spec.job_id}-sync"], capture_output=True)
         if not keep_jobdir:
@@ -176,9 +225,11 @@ def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
 def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         issuer: CertificateIssuer | None = None,
         on_event: Callable[[dict], None] | None = None,
-        on_copy: Callable[..., None] | None = None) -> JobResult:
+        on_copy: Callable[..., None] | None = None,
+        canceled: Callable[[], bool] | None = None) -> JobResult:
     """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
-    status, started, error) hears about a copy of the project made because the commit was missing.
+    status, started, error) hears about a copy of the project made because the commit was missing;
+    canceled() says whether the job was canceled meanwhile (the EE is stopped then, status "canceled").
 
     Events, stream output and error messages are masked (mask.py)."""
     started = time.monotonic()  # the timeout counts from here, as the API's (from the job's start)
@@ -245,6 +296,10 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
 
         masker = Masker(spec.secrets())
         follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
+        stopper = Stopper(ee, spec.timeout, canceled, started=started)
+        if stopper.asked():  # canceled while the project was extracted or the broker started
+            return JobResult(rc=1, status="canceled", events=[], ee_digest=None, scope=sorted(in_scope),
+                             broker_status=broker_status)
         proc = subprocess.Popen(
             [podman(), "run", "--rm", "--name", ee, "--pull=never",
              "--network", f"container:{broker}", "--userns", EE_USERNS,
@@ -261,12 +316,9 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
             copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker),
                                       daemon=True)
             copier.start()
-        timed_out = False
         while proc.poll() is None:
             follower.poll()
-            if spec.timeout and time.monotonic() - started > spec.timeout and not timed_out:
-                timed_out = True
-                subprocess.run([podman(), "stop", "-t", "10", ee], capture_output=True)
+            stopper.check()
             time.sleep(0.25)
         follower.poll()
         if copier is not None:
@@ -276,12 +328,10 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         status_file, rc_file = artifacts / "status", artifacts / "rc"
         status = status_file.read_text().strip() if status_file.exists() else "error"
         rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
-        if timed_out:
-            status, rc = "failed", rc or 1
+        status, rc = stopper.status(status, rc)
         return JobResult(rc=rc, status=status, events=follower.events,
                          ee_digest=image_digest(spec.ee_image), scope=sorted(in_scope),
-                         broker_status=broker_status,
-                         error=f"timed out after {spec.timeout} s" if timed_out else None)
+                         broker_status=broker_status, error=stopper.error(spec.timeout))
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", ee, broker], capture_output=True)
         if not keep_jobdir:

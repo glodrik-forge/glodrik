@@ -15,6 +15,25 @@
       -o StrictHostKeyChecking=no
       {{ ('-o IdentitiesOnly=yes -i ' ~ sindri_key_file) if sindri_key_file | default('', true) else '' }}
   tasks:
+    # A sync canceled or timed out while git ran can leave lock files (index.lock, refs' .lock files) in
+    # the clone. The worker holds the project's lock, so no git runs on it now: they're stale.
+    - name: Remove stale git lock files
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os
+            top = "/cache/repo/.git"
+            for d, dirs, files in os.walk(top):
+                dirs[:] = [x for x in dirs if x not in ("objects", "lfs")]
+                for f in files:
+                    if f.endswith(".lock"):
+                        os.remove(os.path.join(d, f))
+                        print(os.path.join(d, f))
+      register: sindri_stale_locks
+      changed_when: sindri_stale_locks.stdout | length > 0
+
     # The project's CAs are added to the EE's, so servers with public certificates keep working.
     - name: Find the EE's certificate authorities
       ansible.builtin.command:

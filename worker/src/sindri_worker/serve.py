@@ -178,11 +178,16 @@ class Worker:
                         maxlen=1_000_000, approximate=True)
             sent += 1
 
+        cancel_key = f"{self.prefix}:cancel:{job_id}"
+
+        def canceled() -> bool:  # set by the API (queue.request_cancel)
+            return bool(self.v.exists(cancel_key))
+
         try:
             spec = parse_any(self.api.spec(job_id))
             masker = Masker(spec.secrets())
             if isinstance(spec, SyncSpec):
-                synced = runner.run_sync(spec, on_event=on_event)
+                synced = runner.run_sync(spec, on_event=on_event, canceled=canceled)
                 status = STATUS.get(synced.status, "error")
                 self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest,
                                 event_count=sent, project_revision=synced.revision,
@@ -193,7 +198,8 @@ class Worker:
                 log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
                          len(synced.playbooks))
                 return
-            result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api), on_copy=self.report_copy)
+            result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api), on_copy=self.report_copy,
+                                canceled=canceled)
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
                             scope=result.scope, event_count=sent, error=result.error)

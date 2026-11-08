@@ -451,3 +451,43 @@ def test_cleanup_removes_deleted_projects_and_prunes(monkeypatch, tmp_path):
     pruned.clear()
     Cleanup(Worker(api, V(), "p", "copier", "playbooks"), 3600).clean()
     assert pruned == []
+
+
+def test_stopper_cancel_and_timeout(monkeypatch, tmp_path):
+    """Jobs and syncs stop their container on a cancel (asked at most once a second) or past their timeout,
+    and again while it hasn't stopped."""
+    import time
+
+    from sindri_worker import runner
+    calls = tmp_path / "calls"
+    fake = tmp_path / "podman"
+    fake.write_text(f"#!/bin/sh\necho \"$@\" >> {calls}\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("SINDRI_PODMAN", str(fake))
+    asked = []
+
+    def canceled():
+        asked.append(1)
+        return len(asked) >= 2
+
+    s = runner.Stopper("sindri-job-x-ee", None, canceled)
+    s.check()
+    s.check()  # within a second: not asked again
+    assert (s.reason, len(asked)) == (None, 1) and not calls.exists()
+    s.last_check -= 2
+    s.check()
+    assert s.reason == "canceled" and calls.read_text() == "stop -t 10 sindri-job-x-ee\n"
+    assert s.status("successful", 0) == ("canceled", 1) and s.error(None) is None
+    s.check()  # not again right away
+    s.last_stop -= 20
+    s.check()
+    assert calls.read_text().count("stop") == 2
+
+    late = runner.Stopper("sindri-job-y-sync", 5, None, grace=5, started=time.monotonic() - 6)
+    late.check()
+    assert late.reason == "timeout" and late.status("successful", 0) == ("failed", 1)
+    assert late.error(5) == "timed out after 5 s"
+
+    def broken():
+        raise ConnectionError("valkey away")
+    assert runner.Stopper("c", None, broken).asked() is False
