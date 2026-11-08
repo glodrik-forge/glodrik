@@ -25,7 +25,7 @@ export function ProjectModal({ project, owners, onClose, onDone }: {
   });
   const [git, setGit] = useState({
     track_submodules: project?.track_submodules ?? false, lfs: project?.lfs ?? false,
-    install_requirements: project?.install_requirements ?? true,
+    install_requirements: project?.install_requirements ?? true, sync_on_push: project?.sync_on_push ?? false,
   });
   const [onLaunch, setOnLaunch] = useState({
     update_on_launch: project?.update_on_launch ?? false,
@@ -138,6 +138,12 @@ export function ProjectModal({ project, owners, onClose, onDone }: {
                 <Checkbox id="p-lfs" label="Git LFS" isChecked={git.lfs}
                   description="Fetch LFS files; the sync EE needs git-lfs. Files missing on the server stay pointer files."
                   onChange={(_e, v) => setGit((g) => ({ ...g, lfs: v }))} />
+                <Checkbox id="p-push" label="Sync on push" isChecked={git.sync_on_push}
+                  description={<>A push to the project's branch syncs it, through a webhook of GitHub, GitLab, Gitea or
+                    Forgejo. The webhook's secret is made on the project's Permissions tab
+                    {project && git.sync_on_push && project.webhook_secret_count === 0
+                      ? <strong>: there is none yet, so pushes are refused until one is made.</strong> : "."}</>}
+                  onChange={(_e, v) => setGit((g) => ({ ...g, sync_on_push: v }))} />
               </FormGroup>
               {onLaunch.update_on_launch && (
                 <FormGroup label="Cache time (seconds)" fieldId="p-cache">

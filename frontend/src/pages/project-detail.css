@@ -90,3 +90,11 @@
   border: 1px solid var(--sindri-control-border);
   border-radius: var(--pf-t--global--border--radius--small);
 }
+
+/* Permissions tab: roles, then webhook secrets */
+.sindri-card-body-top { padding-block-start: 1rem; }
+.sindri-webhooks { margin-block-start: 1.25rem; }
+.sindri-card-rows-flat { padding: 0 0 1rem; }
+.sindri-webhook-form { margin-block-start: 1rem; }
+.sindri-warning-text { color: var(--pf-t--global--text--color--status--warning--default); }
+.sindri-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) { margin-block-end: 1rem; }

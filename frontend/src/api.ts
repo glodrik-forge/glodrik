@@ -453,8 +453,26 @@ export interface Project extends Owned {
   /** While a sync runs: the sync playbook's task it's at, out of the tasks the last successful sync ran
    * (null: nothing to go by), and the task's name. */
   sync_step?: SyncStep | null;
-  /** Sync on push: a webhook secret is set. */
-  webhook_enabled: boolean;
+  /** Sync on push: a push to the project's branch syncs it, signed with one of its webhook secrets. */
+  sync_on_push: boolean;
+  webhook_secret_count: number;
+}
+
+/** A secret git servers sign push webhooks with; the secret itself only when it's made. */
+export interface WebhookSecret {
+  id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  secret?: string;
+}
+
+export interface Webhooks {
+  /** What git servers call; the host is Sindri's. */
+  path: string;
+  sync_on_push: boolean;
+  secrets: WebhookSecret[];
 }
 
 export interface SyncStep {

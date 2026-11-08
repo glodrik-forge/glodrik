@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Pagination, SearchInput,
-  Tab, Tabs, TabTitleText, Title, Tooltip,
+  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, PageSection, Pagination,
+  SearchInput, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
@@ -16,7 +16,8 @@ import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
-  api, can, countCertificates, FINISHED, shortCommit, type Credential, type Job, type Project, type ProjectContent,
+  api, can, countCertificates, FINISHED, shortCommit, type Credential, type Job, type Project, type ProjectContent, type WebhookSecret,
+  type Webhooks,
 } from "../api";
 import { AccessPanel } from "../components/Access";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
@@ -137,31 +138,13 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   );
 }
 
-/** Sindri's sync options; sync on push with its secret, shown once right after it's made. */
-function SettingsCard({ p, onEdit, onChange }: { p: Project; onEdit?: () => void; onChange: () => void }) {
+/** Sindri's sync options. Sync on push is set in the edit form; its secrets are on the Permissions tab. */
+function SettingsCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   const owners = useOwners();
   const load = (id: string | null) => (s: AbortSignal) => (id
     ? api.get<Credential>(`/credentials/${id}`, s).catch(() => null) : Promise.resolve(null));
   const proxy = useLoad(load(p.proxy_credential_id), [p.proxy_credential_id]);
   const ca = useLoad(load(p.ca_credential_id), [p.ca_credential_id]);
-  const [hook, setHook] = useState<{ url: string; secret: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  async function webhook(on: boolean) {
-    if (on && p.webhook_enabled && !window.confirm("Make a new secret? The current one stops working.")) return;
-    setError(null);
-    try {
-      if (on) {
-        const made = await api.post<{ path: string; secret: string }>(`/projects/${p.id}/webhook`, {});
-        setHook({ url: `${window.location.origin}${made.path}`, secret: made.secret });
-      } else {
-        await api.delete(`/projects/${p.id}/webhook`);
-        setHook(null);
-      }
-      onChange();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
   const owner = owners.ownerLabel(p);
   if (p.kind !== "git") {
     return <Card title="Project settings" onEdit={onEdit}><Row term="Owner">{owner}</Row></Card>;
@@ -188,27 +171,11 @@ function SettingsCard({ p, onEdit, onChange }: { p: Project; onEdit?: () => void
           : <span className="sindri-muted">not visible to you</span>) : <span className="sindri-muted">the sync EE's</span>}
       </Row>
       <Row term="Sync on push">
-        <OnOff on={p.webhook_enabled}>{p.webhook_enabled ? "On" : "Off"}</OnOff>
-        {can(p, "edit") && (
-          <>
-            <Button variant="link" isInline size="sm" onClick={() => void webhook(true)}>
-              {p.webhook_enabled ? "New secret" : "Turn on"}
-            </Button>
-            {p.webhook_enabled && <Button variant="link" isInline isDanger size="sm" onClick={() => void webhook(false)}>Turn off</Button>}
-          </>
-        )}
+        <OnOff on={p.sync_on_push}>{p.sync_on_push ? "On" : "Off"}</OnOff>
+        {p.sync_on_push && (p.webhook_secret_count
+          ? <Link to="?tab=permissions" className="sindri-small">{p.webhook_secret_count} webhook secret{p.webhook_secret_count === 1 ? "" : "s"}</Link>
+          : <Link to="?tab=permissions" className="sindri-small sindri-warning-text">no webhook secret yet: pushes are refused</Link>)}
       </Row>
-      {error && <Alert variant="danger" isInline isPlain title={error} className="sindri-card-wide" />}
-      {hook && (
-        <Alert variant="info" isInline className="sindri-card-wide"
-          title="Enter these at GitHub, GitLab, Gitea or Forgejo; the secret isn't shown again">
-          <dl className="sindri-card-rows">
-            <Row term="Payload URL"><span className="sindri-mono sindri-break">{hook.url}</span><CopyButton text={hook.url} label="payload URL" /></Row>
-            <Row term="Secret"><span className="sindri-mono sindri-break">{hook.secret}</span><CopyButton text={hook.secret} label="secret" /></Row>
-            <Row term="Settings">Content type application/json, push events. GitLab takes the secret as its token.</Row>
-          </dl>
-        </Alert>
-      )}
     </Card>
   );
 }
@@ -327,6 +294,115 @@ function ContentCard({ p }: { p: Project }) {
             <span key={k}><strong>{k[0].toUpperCase() + k.slice(1)}:</strong> {c[k].length}</span>
           ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** Sync on push's secrets: who may start syncs from a git server, so they're with the roles. Several, to
+ * rotate without a gap and for mirrors; each shown once, when it's made. Admins make and remove them. */
+function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
+  const hooks = useLoad((s) => api.get<Webhooks>(`/projects/${p.id}/webhook-secrets`, s), [p.id, p.sync_on_push]);
+  const [name, setName] = useState("");
+  const [made, setMade] = useState<WebhookSecret | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const admin = can(p, "admin");
+  const h = hooks.data;
+  const url = h ? `${window.location.origin}${h.path}` : "";
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      setMade(await api.post<WebhookSecret>(`/projects/${p.id}/webhook-secrets`, { name: name.trim() }));
+      setName("");
+      hooks.reload();
+      onChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(w: WebhookSecret) {
+    if (!window.confirm(`Remove the webhook secret ${w.name}? Pushes signed with it are refused from now on.`)) return;
+    setError(null);
+    try {
+      await api.delete(`/projects/${p.id}/webhook-secrets/${w.id}`);
+      if (made?.id === w.id) setMade(null);
+      hooks.reload();
+      onChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return (
+    <section className="sindri-panel sindri-card sindri-webhooks" aria-label="Webhook secrets">
+      <header className="sindri-card-head sindri-card-head-tall">
+        <div>
+          <Title headingLevel="h2" size="lg">Webhook secrets</Title>
+          <div className="sindri-muted sindri-small">
+            For sync on push: a git server that signs its push webhooks with one of these may start syncs of this
+            project. Several are allowed, to replace one without a gap and for mirrors.
+          </div>
+        </div>
+      </header>
+      <div className="sindri-card-body">
+        {hooks.error && <Alert variant="danger" isInline isPlain title={hooks.error} />}
+        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-sm" />}
+        {h && !h.sync_on_push && (
+          <Alert variant="info" isInline isPlain className="pf-v6-u-mb-sm"
+            title="Sync on push is off: pushes are refused. Turn it on with Edit project." />
+        )}
+        {h && (
+          <dl className="sindri-card-rows sindri-card-rows-flat">
+            <Row term="Payload URL"><span className="sindri-mono sindri-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
+            <Row term="At the git server">Content type application/json, push events; GitLab takes the secret as its token.</Row>
+          </dl>
+        )}
+        {made?.secret && (
+          <Alert variant="success" isInline className="pf-v6-u-mb-md"
+            title={`Webhook secret ${made.name}: enter it at the git server now, it isn't shown again`}>
+            <span className="sindri-mono sindri-break">{made.secret}</span>
+            <CopyButton text={made.secret} label="secret" />
+          </Alert>
+        )}
+        {h && (h.secrets.length ? (
+          <div className="sindri-panel">
+            <Table aria-label="Webhook secrets" variant="compact">
+              <Thead><Tr><Th>Name</Th><Th>Made by</Th><Th>Made</Th><Th>Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Tbody>
+                {h.secrets.map((w) => (
+                  <Tr key={w.id}>
+                    <Td dataLabel="Name" className="sindri-mono sindri-strong">{w.name}</Td>
+                    <Td dataLabel="Made by">{w.created_by ?? <span className="sindri-muted">–</span>}</Td>
+                    <Td dataLabel="Made"><Tooltip content={formatTime(w.created_at)}><span tabIndex={0}>{formatAgo(w.created_at)}</span></Tooltip></Td>
+                    <Td dataLabel="Last used">
+                      {w.last_used_at ? <Tooltip content={formatTime(w.last_used_at)}><span tabIndex={0}>{formatAgo(w.last_used_at)}</span></Tooltip>
+                        : <span className="sindri-muted">never</span>}
+                    </Td>
+                    <Td dataLabel="Actions" isActionCell>
+                      {admin && <Button variant="link" isInline isDanger onClick={() => void remove(w)}>Remove</Button>}
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
+        ) : <p className="sindri-muted">No webhook secrets yet{h.sync_on_push ? ": pushes are refused until one is made." : "."}</p>)}
+        {admin ? (
+          <Form className="sindri-webhook-form" onSubmit={(e) => void create(e)}>
+            <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsFlexEnd" }}>
+              <FormGroup label="New secret" fieldId="w-name">
+                <TextInput id="w-name" value={name} placeholder="e.g. github or gitea-mirror" aria-label="Name of the new secret"
+                  onChange={(_e, v) => setName(v)} />
+              </FormGroup>
+              <Button type="submit" variant="secondary" isLoading={busy}
+                isDisabled={busy || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name.trim())}>Create secret</Button>
+            </Flex>
+          </Form>
+        ) : <p className="sindri-muted sindri-small pf-v6-u-mt-sm">Admins of the project make and remove webhook secrets.</p>}
       </div>
     </section>
   );
@@ -472,18 +548,24 @@ export function ProjectPage() {
             <>
               <div className="sindri-card-grid">
                 <SourceCard p={p} onEdit={edit} />
-                <SettingsCard p={p} onEdit={edit} onChange={project.reload} />
+                <SettingsCard p={p} onEdit={edit} />
               </div>
               {p.kind === "git" && <ContentCard p={p} />}
             </>
           )}
           {tab === "permissions" && (
-            <div className="sindri-panel sindri-card-body">
-              <AccessPanel
-                scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
-                  ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
-                scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, canAdmin: can(p, "admin") }} />
-            </div>
+            <>
+              <section className="sindri-panel sindri-card" aria-label="Roles">
+                <header className="sindri-card-head"><Title headingLevel="h2" size="lg">Roles</Title></header>
+                <div className="sindri-card-body sindri-card-body-top">
+                  <AccessPanel
+                    scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
+                      ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
+                    scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, canAdmin: can(p, "admin") }} />
+                </div>
+              </section>
+              {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
+            </>
           )}
           {tab === "jobs" && <JobRuns p={p} />}
         </PageSection>
