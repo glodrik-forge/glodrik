@@ -11,12 +11,8 @@ import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, can, shortCommit, type Job, type Project } from "../api";
-import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-check-circle-icon";
-import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
-import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
-import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
-import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import { StateCell } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
@@ -62,49 +58,6 @@ function FilterSelect({ category, options, chosen, onChange }: {
         </SelectList>
       </Select>
     </ToolbarFilter>
-  );
-}
-
-/** A running sync's step of the sync playbook, or a bar without a number when there's nothing to go by
- * (git reports no overall progress; none is made up). */
-function SyncProgress({ p }: { p: Project }) {
-  const st = p.sync_step;
-  if (p.sync_status !== "running") {
-    return <div className="sindri-muted sindri-small">Waiting for a worker</div>;
-  }
-  const known = st && st.steps;
-  return (
-    <div className="sindri-sync-progress">
-      <div className={`sindri-bar${known ? "" : " sindri-bar-indeterminate"}`} role="progressbar"
-        aria-label={`Sync of ${p.name}`} aria-valuemin={known ? 0 : undefined}
-        aria-valuemax={known ? st.steps! : undefined} aria-valuenow={known ? st.step : undefined}
-        aria-valuetext={st ? `step ${st.step}${st.steps ? ` of ${st.steps}` : ""}: ${st.task ?? ""}` : "starting"}>
-        <span style={known ? { width: `${(100 * st.step) / st.steps!}%` } : undefined} />
-      </div>
-      <div className="sindri-muted sindri-small sindri-ellipsis" title={st?.task ?? undefined}>
-        {st ? <>Step {st.step}{st.steps ? ` of ${st.steps}` : ""}{st.task ? `: ${st.task}` : ""}</> : "Starting"}
-      </div>
-    </div>
-  );
-}
-
-function StateCell({ p }: { p: Project }) {
-  const state = projectState(p);
-  // The status is the state the project is counted and filtered by. A canceled last sync leaves the
-  // commit before it in use (synced) or none (not synced), and is noted below.
-  const canceled = p.sync_status === "canceled";
-  const label = state === "failed" ? "Sync failed" : STATE_LABELS[state];
-  const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
-    : state === "syncing" ? <InProgressIcon /> : <CircleIcon />;
-  const status = <span className={`sindri-project-status sindri-project-status-${state}`}>{icon}{label}</span>;
-  return (
-    <div>
-      {p.sync_job_id ? <Link className="sindri-project-status-link" to={`/jobs/${p.sync_job_id}`}>{status}</Link> : status}
-      {state === "syncing" && <SyncProgress p={p} />}
-      {canceled && (
-        <div className="sindri-project-status-note sindri-muted sindri-small"><BanIcon /> Last sync canceled</div>
-      )}
-    </div>
   );
 }
 

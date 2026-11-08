@@ -30,7 +30,7 @@ import { JobPage } from "./pages/Job";
 import { InventoriesPage, InventoryPage } from "./pages/Inventories";
 import { HostPage } from "./pages/Host";
 import { ProjectsPage } from "./pages/ProjectList";
-import { ProjectPage } from "./pages/Projects";
+import { ProjectPage } from "./pages/ProjectDetail";
 import { CredentialsPage } from "./pages/Credentials";
 
 function useToken(): string | null {

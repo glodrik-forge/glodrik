@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "./api";
 import { formatAgo } from "./components/format";
-import { branchLabel, projectState, repoPath } from "./projects";
+import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "./projects";
 
 describe("repoPath", () => {
   it("reads https, scp-like and ssh URLs", () => {
@@ -50,5 +50,22 @@ describe("branchLabel", () => {
     expect(branchLabel(p({ synced_branch: "main" }))).toBe("main");
     expect(branchLabel(p({}))).toBe("default branch");
     expect(branchLabel(p({ kind: "local" }))).toBe("");
+  });
+});
+
+describe("webUrl and fileUrl", () => {
+  it("derive the web address", () => {
+    expect(webUrl("git@git.example.org:automation/linux-baseline.git")).toBe("https://git.example.org/automation/linux-baseline");
+    expect(webUrl("ssh://git@git.example.org:2222/automation/base.git")).toBe("https://git.example.org/automation/base");
+    expect(webUrl("https://user:token@github.com/acme/infra.git")).toBe("https://github.com/acme/infra");
+    expect(webUrl("file:///srv/git/demo")).toBeNull();
+    expect(webUrl(null)).toBeNull();
+  });
+  it("link a file at a commit", () => {
+    expect(fileUrl("https://github.com/acme/infra.git", "abc", "playbooks/site.yml"))
+      .toBe("https://github.com/acme/infra/blob/abc/playbooks/site.yml");
+    expect(fileUrl("git@codeberg.org:acme/infra.git", "abc", "a b.yml"))
+      .toBe("https://codeberg.org/acme/infra/src/commit/abc/a%20b.yml");
+    expect(fileUrl("https://github.com/acme/infra.git", null, "site.yml")).toBeNull();
   });
 });

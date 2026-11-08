@@ -39,3 +39,32 @@ export function repoPath(url: string | null): string {
 /** The branch a project syncs, as shown: its own, else the repository's default branch as the last sync
  * found it, else (never synced) "default branch". */
 export const branchLabel = (p: Project) => (p.kind !== "git" ? "" : p.branch ?? p.synced_branch ?? "default branch");
+
+/** The repository's web address, derived from its git URL: https URLs without ".git" and credentials,
+ * SSH URLs (user@host:path, ssh://) as https on the same host. null for what can't be derived. */
+export function webUrl(url: string | null): string | null {
+  if (!url) return null;
+  const clean = (path: string) => path.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
+  const scp = /^[^/@:]+@([^/:]+):(?!\/\/)(.+)$/.exec(url);
+  if (scp) return clean(scp[2]) ? `https://${scp[1]}/${clean(scp[2])}` : null;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!clean(u.pathname)) return null;
+  if (u.protocol === "https:" || u.protocol === "http:") return `${u.protocol}//${u.host}/${clean(u.pathname)}`;
+  if (u.protocol === "ssh:" || u.protocol === "git:") return `https://${u.hostname}/${clean(u.pathname)}`;
+  return null;
+}
+
+/** A file at a commit on the repository's web page: Gitea and Forgejo use /src/commit/, GitHub, GitLab
+ * and most others /blob/. */
+export function fileUrl(url: string | null, revision: string | null, path: string): string | null {
+  const base = webUrl(url);
+  if (!base || !revision) return null;
+  const file = path.split("/").map(encodeURIComponent).join("/");
+  return /gitea|forgejo|codeberg/i.test(new URL(base).hostname)
+    ? `${base}/src/commit/${revision}/${file}` : `${base}/blob/${revision}/${file}`;
+}
