@@ -169,6 +169,30 @@
 }
 .sindri-panel > .pf-v6-c-table > thead th { padding-block: 0.65rem; }
 
+/* Badges: a state as a filled tag (job and project status), colours in theme.css. */
+.sindri-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.6rem;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.sindri-badge > svg { flex: none; font-size: 1em; }
+.sindri-badge-compact { gap: 0.3rem; padding: 0.05rem 0.45rem; font-size: 0.8rem; }
+.sindri-badge-success { background: var(--sindri-badge-success-bg); color: var(--sindri-badge-success-fg); }
+.sindri-badge-info { background: var(--sindri-badge-info-bg); color: var(--sindri-badge-info-fg); }
+.sindri-badge-danger { background: var(--sindri-badge-danger-bg); color: var(--sindri-badge-danger-fg); }
+.sindri-badge-neutral { background: var(--sindri-badge-neutral-bg); color: var(--sindri-badge-neutral-fg); }
+button.sindri-badge { cursor: pointer; }
+button.sindri-badge:hover, a:hover > .sindri-badge { text-decoration: underline; text-underline-offset: 2px; }
+.sindri-badge:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; }
+
 /* --- shared --- */
 
 .sindri-folders {

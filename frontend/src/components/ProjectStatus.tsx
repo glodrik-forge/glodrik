@@ -14,11 +14,11 @@ export function ProjectStatus({ p, badge = false }: { p: Project; badge?: boolea
   const label = state === "failed" ? "Sync failed" : STATE_LABELS[state];
   const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
     : state === "syncing" ? <InProgressIcon /> : <CircleIcon />;
-  return (
-    <span className={`sindri-project-status sindri-project-status-${state}${badge ? " sindri-project-status-badge" : ""}`}>
-      {icon}{label}
-    </span>
-  );
+  if (badge) {
+    const tone = state === "synced" ? "success" : state === "syncing" ? "info" : state === "failed" ? "danger" : "neutral";
+    return <span className={`sindri-badge sindri-badge-${tone}`}>{icon}{label}</span>;
+  }
+  return <span className={`sindri-project-status sindri-project-status-${state}`}>{icon}{label}</span>;
 }
 
 export function CanceledNote({ p }: { p: Project }) {

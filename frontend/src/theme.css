@@ -85,6 +85,15 @@
   --sindri-chip: #edf0f0;
   --sindri-hover: #f1f4f4;
   --sindri-row-hover: #fce8d9;
+  /* Badges (app.css .sindri-badge): filled, text on its fill 5.4:1 or more. */
+  --sindri-badge-success-bg: #dcefdc;
+  --sindri-badge-success-fg: #1d6a25;
+  --sindri-badge-info-bg: #dbe9f8;
+  --sindri-badge-info-fg: #155da6;
+  --sindri-badge-danger-bg: #fbe1e1;
+  --sindri-badge-danger-fg: #a82730;
+  --sindri-badge-neutral-bg: #e7eaea;
+  --sindri-badge-neutral-fg: #4f5759;
 
   --pf-t--global--background--color--primary--default: var(--sindri-surface);
   --pf-t--global--background--color--secondary--default: var(--sindri-page);
@@ -125,6 +134,14 @@
   --sindri-chip: #353838;
   --sindri-hover: #2b2e2e;
   --sindri-row-hover: #3b2b20;
+  --sindri-badge-success-bg: #204b25;
+  --sindri-badge-success-fg: #b0efaa;
+  --sindri-badge-info-bg: #1d3a5c;
+  --sindri-badge-info-fg: #b3d4ff;
+  --sindri-badge-danger-bg: #55232a;
+  --sindri-badge-danger-fg: #ffb8b5;
+  --sindri-badge-neutral-bg: #3a3e3e;
+  --sindri-badge-neutral-fg: #d3d7d7;
   --pf-t--global--background--color--floating--default: #2b2e2e;
   /* Repeated: PatternFly's dark tokens would win over the mapping in :root. */
   --pf-t--global--background--color--primary--default: var(--sindri-surface);
