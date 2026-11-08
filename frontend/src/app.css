@@ -33,3 +33,18 @@
   cursor: pointer;
   text-decoration: underline;
 }
+
+/* The topology diagram (pages/Topology.tsx). */
+.sindri-topology {
+  width: 100%;
+  max-height: 22rem;
+}
+.sindri-topology-title {
+  fill: var(--pf-t--global--text--color--regular);
+  font-size: 14px;
+  font-weight: 600;
+}
+.sindri-topology-sub {
+  fill: var(--pf-t--global--text--color--subtle);
+  font-size: 12px;
+}

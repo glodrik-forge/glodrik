@@ -10,6 +10,7 @@ import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
 import { NewOrganizationModal, OrganizationPage } from "./pages/Organization";
 import { ChangePasswordModal, UsersPage } from "./pages/Users";
+import { TopologyPage } from "./pages/Topology";
 import { DASHBOARDS, dashboardUrl } from "./grafana";
 import { Login } from "./pages/Login";
 import { TemplatesPage } from "./pages/Templates";
@@ -181,6 +182,13 @@ function Shell({ me }: { me: User }) {
                 Users
               </NavItem>
             )}
+            {me.is_admin && (
+              // Infrastructure: system admins only.
+              <NavItem key="/topology" isActive={location.pathname.startsWith("/topology")}
+                to="/topology" onClick={(e) => { e.preventDefault(); navigate("/topology"); }}>
+                Topology
+              </NavItem>
+            )}
             {current?.grafana_org_id && (
               <NavItem to={dashboardUrl(DASHBOARDS.overview, current.grafana_org_id)} target="_blank" rel="noopener">
                 Statistics ↗
@@ -207,6 +215,7 @@ function Shell({ me }: { me: User }) {
         <Route path="/credentials" element={<CredentialsPage />} />
         <Route path="/organization" element={<OrganizationPage />} />
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}
+        {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
         <Route path="*" element={<Navigate to="/templates" replace />} />
       </Routes>
     </Page>

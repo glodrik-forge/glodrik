@@ -310,6 +310,9 @@ export function JobPage() {
       </PageSection>
       <PageSection>
         {(job.error || relaunchError) && <Alert variant="danger" isInline title={job.error ?? relaunchError} />}
+        {j?.status === "pending" && j.pending_reason && (
+          <Alert variant="info" isInline title="Waiting for a worker">{j.pending_reason}</Alert>
+        )}
         {j?.error && (
           <Alert variant="danger" isInline title="The job couldn't run">
             <CodeBlock><CodeBlockCode>{j.error}</CodeBlockCode></CodeBlock>
@@ -386,7 +389,7 @@ export function JobPage() {
                     </DescriptionListGroup>
                     <DescriptionListGroup>
                       <DescriptionListTerm>Worker</DescriptionListTerm>
-                      <DescriptionListDescription>{j.worker ?? "–"}</DescriptionListDescription>
+                      <DescriptionListDescription>{j.worker ?? (j.assigned_worker ? `assigned to ${j.assigned_worker}` : "–")}</DescriptionListDescription>
                     </DescriptionListGroup>
                     <DescriptionListGroup>
                       <DescriptionListTerm>EE digest</DescriptionListTerm>

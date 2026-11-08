@@ -232,6 +232,9 @@ export interface Job {
   project_submodules: Submodule[];
   /** Seconds the job may run from its start; 0: no limit. */
   timeout_seconds: number;
+  /** The worker the API dispatched the job to, and why a pending job has none yet. */
+  assigned_worker: string | null;
+  pending_reason: string | null;
   /** The sync this job waited for before running. */
   sync_job_id: string | null;
   organization_id: string;
