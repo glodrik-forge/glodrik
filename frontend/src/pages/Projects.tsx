@@ -4,11 +4,13 @@ import {
   Alert, Breadcrumb, BreadcrumbItem, Button, Checkbox, DescriptionList, DescriptionListDescription, DescriptionListGroup,
   DescriptionListTerm, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormHelperText, FormSelect,
   FormSelectOption, HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader,
-  PageSection, TextInput, Title,
+  Badge, PageSection, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import { api, can, countCertificates, FINISHED, shortCommit, type Credential, type Job, type Project } from "../api";
+import {
+  api, can, countCertificates, FINISHED, shortCommit, type Credential, type Job, type Project, type ProjectContent,
+} from "../api";
 import { AccessModal } from "../components/Access";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { StatusLabel } from "../components/StatusLabel";
@@ -27,7 +29,8 @@ function ProjectModal({ project, owners, onClose, onDone }: {
 }) {
   const [owner, setOwner] = useState(project ? ownerValue(project) : "");
   const [form, setForm] = useState({
-    name: project?.name ?? "", url: project?.url ?? "", branch: project?.branch ?? "",
+    name: project?.name ?? "", description: project?.description ?? "", url: project?.url ?? "",
+    branch: project?.branch ?? "",
     credential_id: project?.credential_id ?? "",
     proxy_credential_id: project?.proxy_credential_id ?? "", ca_credential_id: project?.ca_credential_id ?? "",
   });
@@ -58,7 +61,7 @@ function ProjectModal({ project, owners, onClose, onDone }: {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = {
-      name: form.name.trim(), ...ownerFields(owner),
+      name: form.name.trim(), description: form.description.trim(), ...ownerFields(owner),
       ...(local ? {} : {
         url: form.url.trim(), branch: form.branch.trim() || null, credential_id: form.credential_id || null,
         update_on_launch: onLaunch.update_on_launch, update_cache_seconds: cacheSeconds,
@@ -99,6 +102,10 @@ function ProjectModal({ project, owners, onClose, onDone }: {
           {(error || creds.error) && <Alert variant="danger" isInline isPlain title={error ?? creds.error} />}
           <FormGroup label="Name" isRequired fieldId="p-name">
             <TextInput id="p-name" value={form.name} onChange={set("name")} isRequired maxLength={63} autoFocus />
+          </FormGroup>
+          <FormGroup label="Description" fieldId="p-description">
+            <TextInput id="p-description" value={form.description} onChange={set("description")} maxLength={500}
+              placeholder="What it automates" />
           </FormGroup>
           <FormGroup label="Owner" isRequired fieldId="p-owner">
             <OwnerSelect id="p-owner" owners={owners} value={owner} onChange={(v) => {
@@ -194,6 +201,88 @@ function SyncState({ p }: { p: Project }) {
       {p.revision && <span className="sindri-mono" title={p.revision}>{shortCommit(p.revision)}</span>}
       {p.sync_error && <span className="sindri-danger-text">{p.sync_error}</span>}
     </Flex>
+  );
+}
+
+/** What the last sync of the project's branch found: playbooks (with the first play's name), roles and
+ * collections, each from the repository or installed from the requirements files. */
+function ProjectContentTabs({ p }: { p: Project }) {
+  const content = useLoad((s) => api.get<ProjectContent>(`/projects/${p.id}/content`, s).catch(() => null),
+    [p.id, p.revision, p.synced_at]);
+  const [tab, setTab] = useState<"playbooks" | "roles" | "collections">("playbooks");
+  const [filter, setFilter] = useState("");
+  const c = content.data;
+  if (c === undefined) return null; // loading
+  if (!c) {
+    return (
+      <>
+        <Title headingLevel="h2">Automation content</Title>
+        <p className="sindri-muted">{p.revision
+          ? "The last sync didn't list its content yet: sync the project to see its playbooks, roles and collections."
+          : "Sync the project to see its playbooks, roles and collections."}</p>
+        {p.playbooks.length > 0 && (
+          <List isPlain aria-label="Playbooks" className="sindri-mono">
+            {p.playbooks.map((pb) => <ListItem key={pb}>{pb}</ListItem>)}
+          </List>
+        )}
+      </>
+    );
+  }
+  const q = filter.trim().toLowerCase();
+  const hit = (...texts: (string | null)[]) => !q || texts.some((x) => x?.toLowerCase().includes(q));
+  const playbooks = c.playbooks.filter((pb) => hit(pb.path, pb.name));
+  const items = (tab === "roles" ? c.roles : c.collections).filter((i) => hit(i.name, i.description, i.path));
+  const count = (n: number) => <Badge isRead className="pf-v6-u-ml-sm">{n}</Badge>;
+  return (
+    <>
+      <Title headingLevel="h2">Automation content</Title>
+      <p className="sindri-muted">
+        From the last sync, {formatTime(c.synced_at)}, commit <span className="sindri-mono">{shortCommit(c.revision)}</span>
+        {c.content_revision && <> (with requirements: <span className="sindri-mono">{shortCommit(c.content_revision)}</span>)</>}
+      </p>
+      <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as typeof tab)} aria-label="Automation content">
+        <Tab eventKey="playbooks" title={<TabTitleText>Playbooks{count(c.playbooks.length)}</TabTitleText>} />
+        <Tab eventKey="roles" title={<TabTitleText>Roles{count(c.roles.length)}</TabTitleText>} />
+        <Tab eventKey="collections" title={<TabTitleText>Collections{count(c.collections.length)}</TabTitleText>} />
+      </Tabs>
+      <SearchInput className="pf-v6-u-my-sm" style={{ maxWidth: "28rem" }} aria-label="Filter"
+        placeholder={`Find ${tab === "playbooks" ? "a playbook" : tab === "roles" ? "a role" : "a collection"}…`}
+        value={filter} onChange={(_e, v) => setFilter(v)} onClear={() => setFilter("")} />
+      {tab === "playbooks" ? (
+        <Table aria-label="Playbooks" variant="compact">
+          <Thead><Tr><Th>Playbook</Th><Th>Description</Th></Tr></Thead>
+          <Tbody>
+            {playbooks.map((pb) => (
+              <Tr key={pb.path}>
+                <Td dataLabel="Playbook" className="sindri-mono">{pb.path}</Td>
+                <Td dataLabel="Description">{pb.name ?? <span className="sindri-muted">–</span>}</Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+      ) : (
+        <Table aria-label={tab === "roles" ? "Roles" : "Collections"} variant="compact">
+          <Thead><Tr><Th>Name</Th><Th>Version</Th><Th>Source</Th><Th>Description</Th></Tr></Thead>
+          <Tbody>
+            {items.map((i) => (
+              <Tr key={`${i.source}:${i.path}`}>
+                <Td dataLabel="Name" className="sindri-mono">
+                  {i.name}
+                  {tab === "roles" && i.source === "repository" && i.path !== `roles/${i.name}` &&
+                    <div className="sindri-muted">{i.path}</div>}
+                </Td>
+                <Td dataLabel="Version" className="sindri-mono">{i.version ?? "–"}</Td>
+                <Td dataLabel="Source">{i.source === "repository" ? "repository" : "requirements file"}</Td>
+                <Td dataLabel="Description">{i.description ?? <span className="sindri-muted">–</span>}</Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+      )}
+      {(tab === "playbooks" ? playbooks : items).length === 0 && (
+        <p className="sindri-muted pf-v6-u-mt-sm">{q ? "Nothing matches." : `None in this commit.`}</p>
+      )}
+    </>
   );
 }
 
@@ -384,7 +473,10 @@ export function ProjectPage() {
           <BreadcrumbItem isActive>{p?.name ?? "…"}</BreadcrumbItem>
         </Breadcrumb>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }}>
-          <Title headingLevel="h1">{p?.name ?? "Project"}</Title>
+          <div>
+            <Title headingLevel="h1">{p?.name ?? "Project"}</Title>
+            {p?.description && <p className="sindri-muted">{p.description}</p>}
+          </div>
           {p && (
             <Flex gap={{ default: "gapSm" }}>
               {p.kind === "git" && can(p, "use") && (
@@ -485,14 +577,7 @@ export function ProjectPage() {
       </PageSection>
       {p?.kind === "git" && (
         <PageSection isFilled>
-          <Title headingLevel="h2">Playbooks</Title>
-          {p.playbooks.length ? (
-            <List isPlain aria-label="Playbooks" className="sindri-mono">
-              {p.playbooks.map((pb) => <ListItem key={pb}>{pb}</ListItem>)}
-            </List>
-          ) : (
-            <p className="sindri-muted">{p.revision ? "No playbooks found in the last sync." : "Sync the project to find its playbooks."}</p>
-          )}
+          <ProjectContentTabs p={p} />
           {p.submodules.length > 0 && (
             <>
               <Title headingLevel="h2" className="pf-v6-u-mt-md">Submodules</Title>

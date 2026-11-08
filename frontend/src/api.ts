@@ -197,6 +197,7 @@ export interface Template {
   id: string;
   team_id: string;
   name: string;
+  description: string;
   folder_id: string | null;
   folder_path: string[];
   project_id: string;
@@ -221,12 +222,26 @@ export interface Named extends Owned {
   name: string;
 }
 
-/** The playbooks of a branch's latest successful sync (GET /projects/{id}/playbooks?branch=). */
-export interface BranchPlaybooks {
+/** A role or collection of a synced commit: from the repository, or installed from the requirements files. */
+export interface ContentItem {
+  name: string;
+  path: string;
+  source: "repository" | "requirements";
+  version: string | null;
+  description: string | null;
+}
+
+/** What a branch's latest successful sync found (GET /projects/{id}/content?branch=). */
+export interface ProjectContent {
   branch: string | null;
   revision: string;
+  content_revision: string | null;
   synced_at: string;
-  playbooks: string[];
+  job_id: string;
+  /** name: the first play's name. */
+  playbooks: { path: string; name: string | null }[];
+  roles: ContentItem[];
+  collections: ContentItem[];
 }
 
 export interface Job {
@@ -401,6 +416,7 @@ export interface Credential extends Owned {
 export interface Project extends Owned {
   id: string;
   name: string;
+  description: string;
   kind: "git" | "local";
   path: string | null;
   url: string | null;

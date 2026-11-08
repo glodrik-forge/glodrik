@@ -4,7 +4,7 @@ import {
   HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader, TextArea, TextInput,
 } from "@patternfly/react-core";
 import {
-  api, can, type BranchPlaybooks, type Folder, type Named, type Project, type Template, type TemplateInput,
+  api, can, type Folder, type ProjectContent, type Named, type Project, type Template, type TemplateInput,
 } from "../api";
 import { formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -31,6 +31,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     ? api.get<Named[]>(`/inventories?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const [form, setForm] = useState({
     name: template?.name ?? "",
+    description: template?.description ?? "",
     project_id: template?.project_id ?? "",
     playbook: template?.playbook ?? "",
     branch: template?.branch ?? "",
@@ -52,12 +53,15 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
   // A synced git project offers its playbooks; a local one, or another branch, takes a path.
   const synced = project?.kind === "git" && project.revision ? project.playbooks : null;
   const playbooks = branch ? null : synced;
-  // A branch of its own: suggestions, and a check, from that branch's latest sync (none before one).
+  // The automation content of the project's branch, or of the template's own branch: the playbooks' names,
+  // and for a branch of its own suggestions and a check (none before its first sync).
   const projectId = project?.kind === "git" ? project.id : null;
-  const branchSync = useLoad((s) => projectId && branch
-    ? api.get<BranchPlaybooks>(`/projects/${projectId}/playbooks?branch=${encodeURIComponent(branch)}`, s)
+  const content = useLoad((s) => projectId
+    ? api.get<ProjectContent>(`/projects/${projectId}/content${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`, s)
       .catch(() => null)
     : Promise.resolve(null), [projectId, branch]);
+  const branchSync = { data: branch ? content.data && { ...content.data, playbooks: content.data.playbooks.map((pb) => pb.path) } : null };
+  const playbookName = (path: string) => content.data?.playbooks.find((pb) => pb.path === path)?.name;
   const suggestions = branch ? branchSync.data?.playbooks ?? null : synced;
   const notInBranch = branch && branchSync.data && form.playbook.trim()
     && !branchSync.data.playbooks.includes(form.playbook.trim());
@@ -76,7 +80,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     e.preventDefault();
     if (!valid) return;
     const body: TemplateInput = {
-      name: form.name.trim(), team_id: place!.team_id, folder_id: place!.folder_id, project_id: form.project_id, playbook: form.playbook.trim(),
+      name: form.name.trim(), description: form.description.trim(), team_id: place!.team_id, folder_id: place!.folder_id, project_id: form.project_id, playbook: form.playbook.trim(),
       branch: branch || null,
       inventory_id: form.inventory_id, ee_image: form.ee_image.trim(), limit: form.limit.trim() || null,
       delegate_hosts: form.delegate_hosts.split(/[\s,]+/).filter(Boolean), extra_vars: extraVars!,
@@ -109,6 +113,12 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
                 <TextInput id="t-name" value={form.name} onChange={set("name")} isRequired autoFocus maxLength={127} />
               </FormGroup>
             </GridItem>
+            <GridItem span={12}>
+              <FormGroup label="Description" fieldId="t-description">
+                <TextInput id="t-description" value={form.description} onChange={set("description")} maxLength={500}
+                  placeholder="What it does, for those who launch it" />
+              </FormGroup>
+            </GridItem>
             <GridItem>
               <FormGroup label="Team and folder" isRequired fieldId="t-folder">
                 <LocationSelect id="t-folder" folders={folders} owners={owners} value={place}
@@ -136,14 +146,15 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
                   <FormSelect id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired>
                     <FormSelectOption value="" label="Select a playbook" isPlaceholder />
                     {[...playbooks, ...(form.playbook && !playbooks.includes(form.playbook) ? [form.playbook] : [])]
-                      .map((pb) => <FormSelectOption key={pb} value={pb} label={pb} />)}
+                      .map((pb) => <FormSelectOption key={pb} value={pb}
+                        label={playbookName(pb) ? `${pb} – ${playbookName(pb)}` : pb} />)}
                   </FormSelect>
                 ) : (
                   <>
                     <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired
                       placeholder="site.yml" list={suggestions ? "t-playbooks" : undefined}
                       validated={notInBranch ? "warning" : "default"} />
-                    {suggestions && <datalist id="t-playbooks">{suggestions.map((pb) => <option key={pb} value={pb} />)}</datalist>}
+                    {suggestions && <datalist id="t-playbooks">{suggestions.map((pb) => <option key={pb} value={pb} label={playbookName(pb) ?? undefined} />)}</datalist>}
                   </>
                 )}
                 {notInBranch && branchSync.data ? (
