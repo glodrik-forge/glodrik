@@ -1,0 +1,155 @@
+---
+# Sindri's project sync, run in the sync EE (projects.py). Variables come from the job's extra vars;
+# /cache is the project's directory in the worker's project cache, /runner/secrets, /runner/files and
+# /runner/bin are in the job's tmpfs directory. The proxy and the CA bundle reach git and git-lfs
+# through GIT_CONFIG_* in the environment, and LFS files are never downloaded during a checkout
+# (GIT_LFS_SKIP_SMUDGE), see env/envvars.
+- name: Sync project
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    # For commands that reach the remote themselves (the git module has key_file and ssh_opts).
+    sindri_ssh_command: >-
+      ssh -o BatchMode=yes -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null
+      -o StrictHostKeyChecking=no
+      {{ ('-o IdentitiesOnly=yes -i ' ~ sindri_key_file) if sindri_key_file | default('', true) else '' }}
+  tasks:
+    # The project's CAs are added to the EE's, so servers with public certificates keep working.
+    - name: Find the EE's certificate authorities
+      ansible.builtin.command:
+        argv: [python3, -c, "import ssl; print(ssl.get_default_verify_paths().openssl_cafile)"]
+      register: sindri_system_cas
+      changed_when: false
+      when: sindri_ca | default(false)
+
+    - name: Add the project's certificate authorities
+      ansible.builtin.copy:
+        content: |
+          {{ lookup('ansible.builtin.file', sindri_system_cas.stdout) }}
+          {{ lookup('ansible.builtin.file', '/runner/files/project-ca.pem') }}
+        dest: /runner/files/ca-bundle.pem
+        mode: "0600"
+      when: sindri_ca | default(false)
+
+    # The git module forces BatchMode, so ssh can't ask for a passphrase: the key is decrypted in
+    # the job's tmpfs directory instead.
+    - name: Unlock the SSH key
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -p, -N, "", -f, /runner/secrets/key,
+               -P, "{{ lookup('ansible.builtin.file', '/runner/secrets/passphrase') }}"]
+      when: sindri_key_passphrase | default(false)
+      changed_when: false
+      no_log: true
+
+    # For HEAD, the git module takes the branch the clone has checked out, which may be a template's
+    # branch from an earlier sync: the remote's default branch is asked for instead.
+    - name: Find the default branch
+      ansible.builtin.command:
+        argv: [git, ls-remote, --symref, "{{ sindri_url }}", HEAD]
+      environment:
+        GIT_ASKPASS: /runner/bin/askpass
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: "{{ sindri_ssh_command }}"
+      register: sindri_remote_head
+      changed_when: false
+      when: not sindri_branch | default('', true)
+
+    - name: Choose the branch
+      ansible.builtin.set_fact:
+        sindri_version: >-
+          {{ sindri_branch if sindri_branch | default('', true) else
+             (((sindri_remote_head.stdout_lines | select('match', 'ref: refs/heads/') | first | default('')).split()
+               + ['', 'HEAD'])[1] | regex_replace('^refs/heads/', '')) }}
+
+    # Submodules are always fetched, at the commits the repository pins.
+    - name: Fetch the repository at {{ sindri_version }}
+      ansible.builtin.git:
+        repo: "{{ sindri_url }}"
+        dest: /cache/repo
+        version: "{{ sindri_version }}"
+        force: true
+        update: true
+        recursive: true
+        track_submodules: false
+        accept_hostkey: true
+        key_file: "{{ sindri_key_file | default(omit, true) }}"
+        ssh_opts: "-o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=no"
+      environment:
+        GIT_ASKPASS: /runner/bin/askpass
+        GIT_TERMINAL_PROMPT: "0"
+      register: sindri_fetched
+
+    # Tracking is done by git itself: the git module's track_submodules assumes "master" for submodules
+    # whose branch .gitmodules doesn't name, git takes the submodule's default branch.
+    - name: Move the submodules to the latest commit of their branch
+      ansible.builtin.command:
+        argv: [git, -C, /cache/repo, submodule, update, --remote, --recursive, --force]
+      environment:
+        GIT_ASKPASS: /runner/bin/askpass
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: "{{ sindri_ssh_command }}"
+      changed_when: false
+      when: sindri_track_submodules | default(false)
+
+    - name: Keep commit {{ sindri_fetched.after }}
+      ansible.builtin.command:
+        argv: [git, -C, /cache/repo, update-ref, "refs/sindri/{{ sindri_fetched.after }}",
+               "{{ sindri_fetched.after }}"]
+      changed_when: false
+
+    # One line per submodule, nested ones included: "<commit> <git dir> <path>". Each commit is kept
+    # with a ref in the submodule's clone, like the repository's.
+    - name: Keep the submodules' commits
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - /cache/repo
+          - submodule
+          - foreach
+          - --quiet
+          - --recursive
+          - >-
+            c=$(git rev-parse HEAD) && git update-ref "refs/sindri/$c" "$c" &&
+            printf '%s %s %s\n' "$c" "$(git rev-parse --absolute-git-dir)" "$displaypath"
+      register: sindri_submodules
+      changed_when: false
+
+    - name: Check for git-lfs
+      ansible.builtin.command:
+        argv: [git, lfs, version]
+      register: sindri_lfs_version
+      changed_when: false
+      failed_when: false
+      when: sindri_lfs | default(false)
+
+    - name: Require git-lfs
+      ansible.builtin.fail:
+        msg: Git LFS is on for this project, but the sync EE (SINDRI_SYNC_EE) has no git-lfs.
+      when: (sindri_lfs | default(false)) and sindri_lfs_version.rc != 0
+
+    # Files missing on the LFS server (removed big files that old commits still point to) don't fail
+    # the sync; jobs get their pointer files.
+    - name: Fetch the LFS files of {{ sindri_fetched.after }}
+      ansible.builtin.command:
+        argv: [git, -C, /cache/repo, lfs, fetch, origin, "{{ sindri_fetched.after }}"]
+      environment:
+        GIT_ASKPASS: /runner/bin/askpass
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: "{{ sindri_ssh_command }}"
+      register: sindri_lfs_fetch
+      changed_when: false
+      failed_when: false
+      when: sindri_lfs | default(false)
+
+    - name: Report LFS files that couldn't be fetched
+      ansible.builtin.debug:
+        msg: "Some LFS files couldn't be fetched; jobs get their pointer files instead: {{ sindri_lfs_fetch.stderr_lines }}"
+      when: (sindri_lfs | default(false)) and sindri_lfs_fetch.rc != 0
+
+    - name: Report the commit
+      ansible.builtin.set_stats:
+        data:
+          sindri_revision: "{{ sindri_fetched.after }}"
+          sindri_submodules: "{{ sindri_submodules.stdout_lines }}"

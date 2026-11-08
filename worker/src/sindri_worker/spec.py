@@ -103,9 +103,28 @@ class JobSpec:
     extra_vars: dict = field(default_factory=dict)
     project_id: str | None = None
     project_revision: str | None = None
+    project_submodules: list[Submodule] = field(default_factory=list)
+    project_lfs: bool = False
 
     def secrets(self) -> list[str]:
         return [s for c in self.credentials.values() for s in c.secrets()]
+
+
+@dataclass(frozen=True)
+class Submodule:
+    """A submodule as synced: its path in the repository, its commit, and its clone in the worker's clone
+    of the repository (module, relative to its .git directory: modules/<name>[/modules/<name>...])."""
+    path: str
+    commit: str
+    module: str
+
+
+@dataclass(frozen=True)
+class Proxy:
+    """The sync's HTTP(S) proxy, with the login of the project's proxy credential."""
+    url: str
+    username: str | None = None
+    password: str | None = None
 
 
 @dataclass(frozen=True)
@@ -128,9 +147,16 @@ class SyncSpec:
     url: str
     branch: str | None
     credential: ScmCredential | None
+    track_submodules: bool = False
+    lfs: bool = False
+    proxy: Proxy | None = None
+    ca_certificates: str | None = None
 
     def secrets(self) -> list[str]:
-        return self.credential.secrets() if self.credential else []
+        out = self.credential.secrets() if self.credential else []
+        if self.proxy is not None and self.proxy.password:
+            out.append(self.proxy.password)
+        return out
 
 
 # --- parsing -----------------------------------------------------------------
@@ -182,6 +208,7 @@ URL_RE = re.compile(r"^(https?://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$
 REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
 
 
 def parse_any(data: dict) -> JobSpec | SyncSpec:
@@ -219,7 +246,56 @@ def parse_sync(data: dict) -> SyncSpec:
         )
         if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
             raise SpecError(f"{where}: ssh_private_key is not a private key")
-    return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred)
+    proxy = None
+    if (px := p.get("proxy")) is not None:
+        where = "project proxy"
+        if not isinstance(px, dict):
+            raise SpecError(f"{where}: must be an object")
+        proxy = Proxy(url=_str(px, "url", where), username=_str(px, "username", where, required=False),
+                      password=_str(px, "password", where, required=False))
+        if not PROXY_URL_RE.match(proxy.url):
+            raise SpecError(f"{where}: invalid URL {proxy.url!r}")
+        if (proxy.username is None) != (proxy.password is None) or (proxy.username and ":" in proxy.username):
+            raise SpecError(f"{where}: a login needs a username (without ':') and a password")
+    cas = _str(p, "ca_certificates", "project", required=False)
+    if cas is not None and (len(cas) > 262144 or "-----BEGIN CERTIFICATE-----" not in cas):
+        raise SpecError("project: ca_certificates must be PEM certificates")
+    return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred,
+                    track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
+                    proxy=proxy, ca_certificates=cas)
+
+
+def _bool(d: dict, key: str, where: str) -> bool:
+    value = d.get(key, False)
+    if not isinstance(value, bool):
+        raise SpecError(f"{where}: {key} must be true or false")
+    return value
+
+
+def submodule_path(value, what: str) -> str:
+    """A relative path without '.', '..' or empty parts."""
+    if (not isinstance(value, str) or not value or len(value) > 1024 or value.startswith("/")
+            or "\\" in value or "\0" in value or any(x in ("", ".", "..") for x in value.split("/"))):
+        raise SpecError(f"{what}: invalid path {value!r}")
+    return value
+
+
+def parse_submodules(value, where: str) -> list[Submodule]:
+    if not isinstance(value, list):
+        raise SpecError(f"{where}: must be a list")
+    out = []
+    for i, sm in enumerate(value):
+        w = f"{where}[{i}]"
+        if not isinstance(sm, dict):
+            raise SpecError(f"{w}: must be an object")
+        commit = sm.get("commit")
+        if not isinstance(commit, str) or not REVISION_RE.match(commit):
+            raise SpecError(f"{w}: invalid commit {commit!r}")
+        module = submodule_path(sm.get("module"), w)
+        if not module.startswith("modules/"):
+            raise SpecError(f"{w}: invalid module {module!r}")
+        out.append(Submodule(path=submodule_path(sm.get("path"), w), commit=commit, module=module))
+    return out
 
 
 def parse(data: dict) -> JobSpec:
@@ -340,6 +416,9 @@ def parse(data: dict) -> JobSpec:
         extra_vars=extra_vars,
         project_id=project_id if project_dir is None else None,
         project_revision=project_revision if project_dir is None else None,
+        project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")
+        if project_dir is None else [],
+        project_lfs=_bool(data, "project_lfs", "spec") if project_dir is None else False,
     )
 
 

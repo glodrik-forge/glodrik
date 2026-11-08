@@ -27,7 +27,7 @@ import signal
 import socket
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from pathlib import Path
 
@@ -131,7 +131,8 @@ class Worker:
                 status = STATUS.get(synced.status, "error")
                 self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest,
                                 event_count=sent, project_revision=synced.revision,
-                                playbooks=synced.playbooks)
+                                playbooks=synced.playbooks,
+                                project_submodules=[asdict(sm) for sm in synced.submodules])
                 log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
                          len(synced.playbooks))
                 return

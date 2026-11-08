@@ -4,7 +4,7 @@ The worker keeps one full clone per project in its project cache:
 
     <cache>/<project id>/repo     clone; refs/sindri/<commit> for every synced commit
 
-A sync runs Sindri's own playbook (SYNC_PLAYBOOK, ansible.builtin.git) in the
+A sync runs Sindri's own playbook (playbooks/sync.yml, ansible.builtin.git) in the
 sync EE, with the cache directory of that one project mounted. No code from
 the repository runs. The source control credential is written to the sync's
 tmpfs job directory and reaches git through an askpass script, so it never
@@ -22,6 +22,9 @@ Settings: SINDRI_SYNC_EE (needs git and ssh), SINDRI_PROJECT_CACHE (default
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import hashlib
 import json
 import os
 import re
@@ -29,18 +32,22 @@ import shutil
 import subprocess
 import tarfile
 import threading
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from importlib import resources
 from pathlib import Path
+from urllib.parse import quote
 
 import yaml
 
 from .mask import Masker
-from .spec import SyncSpec
+from .spec import SpecError, Submodule, SyncSpec, submodule_path
 
 REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
-CACHE_MOUNT = "/cache"
-SYNC_PLAYBOOK = "sindri-sync.yml"
+CACHE_MOUNT = "/cache"  # playbooks/sync.yml uses it as is
+SYNC_PLAYBOOK = "sindri-sync.yml"  # in the job's project directory
+SYNC_YML = resources.files(__package__).joinpath("playbooks", "sync.yml")  # the playbook itself
+ASKPASS = resources.files(__package__).joinpath("scripts", "askpass.sh")  # GIT_ASKPASS in the sync EE
 
 # Directories that hold no playbooks of their own.
 SKIP_DIRS = {"roles", "collections", "group_vars", "host_vars", "tasks", "handlers", "vars", "defaults",
@@ -49,59 +56,6 @@ SKIP_DIRS = {"roles", "collections", "group_vars", "host_vars", "tasks", "handle
 MAX_PLAYBOOK_SIZE = 512 * 1024
 MAX_PLAYBOOKS = 1000
 PLAY_KEYS = {"hosts", "import_playbook", "ansible.builtin.import_playbook"}
-
-SYNC_YML = f"""\
-# Sindri's project sync. Variables come from the job's extra vars.
-- name: Sync project
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  tasks:
-    # The git module forces BatchMode, so ssh can't ask for a passphrase: the key is decrypted in
-    # the job's tmpfs directory instead.
-    - name: Unlock the SSH key
-      ansible.builtin.command:
-        argv: [ssh-keygen, -q, -p, -N, "", -f, /runner/secrets/key,
-               -P, "{{{{ lookup('ansible.builtin.file', '/runner/secrets/passphrase') }}}}"]
-      when: sindri_key_passphrase | default(false)
-      changed_when: false
-      no_log: true
-
-    - name: Fetch {{{{ sindri_url }}}}
-      ansible.builtin.git:
-        repo: "{{{{ sindri_url }}}}"
-        dest: {CACHE_MOUNT}/repo
-        version: "{{{{ sindri_branch | default('HEAD', true) }}}}"
-        force: true
-        update: true
-        accept_hostkey: true
-        key_file: "{{{{ sindri_key_file | default(omit, true) }}}}"
-        ssh_opts: "-o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=no"
-      environment:
-        GIT_ASKPASS: /runner/bin/askpass
-        GIT_TERMINAL_PROMPT: "0"
-      register: sindri_fetched
-
-    - name: Keep commit {{{{ sindri_fetched.after }}}}
-      ansible.builtin.command:
-        argv: [git, -C, {CACHE_MOUNT}/repo, update-ref, "refs/sindri/{{{{ sindri_fetched.after }}}}",
-               "{{{{ sindri_fetched.after }}}}"]
-      changed_when: false
-
-    - name: Report the commit
-      ansible.builtin.set_stats:
-        data:
-          sindri_revision: "{{{{ sindri_fetched.after }}}}"
-"""
-
-# git asks for "Username for ..." and "Password for ...".
-ASKPASS = """#!/bin/sh
-case "$1" in
-  Username*) f=username ;;
-  *) f=password ;;
-esac
-[ -f /runner/secrets/$f ] && cat /runner/secrets/$f
-"""
 
 
 class ProjectError(RuntimeError):
@@ -132,6 +86,20 @@ def project_cache(project_id: str) -> Path:
     return d
 
 
+@contextlib.contextmanager
+def locked(project_id: str, shared: bool = False) -> Iterator[None]:
+    """Worker processes on one machine share the cache: a sync has the project's clone to itself,
+    extracting a commit only keeps syncs out."""
+    root = cache_root()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(root / f"{project_id}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def _write(path: Path, content: str, mode: int = 0o600) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     with os.fdopen(fd, "w") as f:
@@ -142,13 +110,30 @@ def _write(path: Path, content: str, mode: int = 0o600) -> None:
 
 
 def render_sync(spec: SyncSpec, eedir: Path) -> None:
-    """ansible-runner's private data dir for a sync: the sync playbook, extra vars and the credential."""
+    """ansible-runner's private data dir for a sync: the sync playbook, extra vars, the credential, and
+    the environment with the proxy and CAs (git config through GIT_CONFIG_*, so nothing lands in the
+    clone's configuration)."""
     eedir.mkdir(mode=0o700)
-    for sub in ("project", "env", "bin", "secrets"):
+    for sub in ("project", "env", "bin", "secrets", "files"):
         (eedir / sub).mkdir(mode=0o700)
-    _write(eedir / "project" / SYNC_PLAYBOOK, SYNC_YML)
-    _write(eedir / "bin" / "askpass", ASKPASS, 0o700)
-    extra = {"sindri_url": spec.url, "sindri_branch": spec.branch or ""}
+    _write(eedir / "project" / SYNC_PLAYBOOK, SYNC_YML.read_text())
+    _write(eedir / "bin" / "askpass", ASKPASS.read_text(), 0o700)
+    extra = {"sindri_url": spec.url, "sindri_branch": spec.branch or "",
+             "sindri_track_submodules": spec.track_submodules, "sindri_lfs": spec.lfs,
+             "sindri_ca": spec.ca_certificates is not None}
+    env = {"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False",
+           # Checkouts never download LFS files: one missing on the server would fail the checkout.
+           "GIT_LFS_SKIP_SMUDGE": "1"}
+    git_config = {}
+    if spec.proxy is not None:
+        git_config["http.proxy"] = proxy_url(spec.proxy)
+    if spec.ca_certificates is not None:
+        _write(eedir / "files" / "project-ca.pem", spec.ca_certificates)
+        git_config["http.sslCAInfo"] = "/runner/files/ca-bundle.pem"  # the EE's CAs and these, see sync.yml
+    if git_config:
+        env["GIT_CONFIG_COUNT"] = str(len(git_config))
+        for i, (k, v) in enumerate(git_config.items()):
+            env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = k, v
     cred = spec.credential
     if cred is not None:
         if cred.username:
@@ -163,7 +148,15 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
             _write(eedir / "secrets" / "passphrase", cred.ssh_key_passphrase)
             extra["sindri_key_passphrase"] = True
     _write(eedir / "env" / "extravars", json.dumps(extra))
-    _write(eedir / "env" / "envvars", json.dumps({"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False"}))
+    _write(eedir / "env" / "envvars", json.dumps(env))
+
+
+def proxy_url(proxy) -> str:
+    """The proxy URL with its login, if any, URL-encoded (as git and git-lfs expect it)."""
+    if not proxy.username:
+        return proxy.url
+    scheme, rest = proxy.url.split("://", 1)
+    return f"{scheme}://{quote(proxy.username, safe='')}:{quote(proxy.password or '', safe='')}@{rest}"
 
 
 def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> list[str]:
@@ -182,16 +175,26 @@ class SyncResult:
     revision: str | None
     playbooks: list[str]
     ee_digest: str | None
+    submodules: list[Submodule] = field(default_factory=list)
 
 
 def run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
              on_event: Callable[[dict], None] | None = None) -> SyncResult:
+    with locked(spec.project_id):
+        return _run_sync(spec, jobdir, ee_uid, stream, on_event)
+
+
+def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
+              on_event: Callable[[dict], None] | None = None) -> SyncResult:
     from .runner import EventFollower, _copy_masked, image_digest
 
     cache = project_cache(spec.project_id)
     eedir = jobdir / "ee"
     render_sync(spec, eedir)
-    masker = Masker(spec.secrets())
+    secrets = spec.secrets()
+    if spec.proxy is not None and spec.proxy.password:
+        secrets.append(quote(spec.proxy.password, safe=""))  # as it appears in the proxy URL
+    masker = Masker(secrets)
     follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
     proc = subprocess.Popen(sync_command(spec, eedir, cache, ee_uid),
                             stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
@@ -215,20 +218,40 @@ def run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     status_file, rc_file = artifacts / "status", artifacts / "rc"
     status = status_file.read_text().strip() if status_file.exists() else "error"
     rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
-    revision = None
+    revision, submodules = None, None
     for ev in follower.events:
         if ev.get("event") == "playbook_on_stats":
-            value = (ev.get("event_data", {}).get("artifact_data") or {}).get("sindri_revision")
+            stats = ev.get("event_data", {}).get("artifact_data") or {}
+            value = stats.get("sindri_revision")
             if isinstance(value, str) and REVISION_RE.match(value):
                 revision = value
+            submodules = parse_submodule_report(stats.get("sindri_submodules"))
     playbooks: list[str] = []
     if status == "successful":
-        if revision is None:
+        if revision is None or submodules is None:
             status, rc = "failed", rc or 1
         else:
             playbooks = find_playbooks(cache / "repo")
     return SyncResult(rc=rc, status=status, events=follower.events, revision=revision,
-                      playbooks=playbooks, ee_digest=image_digest(sync_ee()))
+                      playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [])
+
+
+def parse_submodule_report(lines) -> list[Submodule] | None:
+    """The sync's lines "<commit> <git dir> <path>" (sync.yml); None if they aren't valid."""
+    if not isinstance(lines, list):
+        return None
+    prefix = f"{CACHE_MOUNT}/repo/.git/"
+    out = []
+    try:
+        for line in lines:
+            commit, gitdir, path = str(line).split(" ", 2)
+            if not REVISION_RE.match(commit) or not gitdir.startswith(prefix + "modules/"):
+                return None
+            module = submodule_path(gitdir.removeprefix(prefix), "submodule")
+            out.append(Submodule(path=submodule_path(path, "submodule"), commit=commit, module=module))
+    except (ValueError, SpecError):
+        return None
+    return out
 
 
 def proc_wait(proc: subprocess.Popen) -> None:
@@ -267,20 +290,50 @@ def find_playbooks(repo: Path) -> list[str]:
 # --- a commit for a job --------------------------------------------------------
 
 
-def extract(project_id: str, revision: str, dest: Path, ee_uid: int) -> None:
-    """Unpack the commit into dest (which must not exist yet)."""
-    if not REVISION_RE.match(revision):
-        raise ProjectError(f"invalid commit {revision!r}")
-    cache = cache_root() / project_id
-    if not (cache / "repo").is_dir():
-        raise ProjectError("this worker has no copy of the project: sync the project")
+def extract(project_id: str, revision: str, dest: Path, ee_uid: int,
+            submodules: list[Submodule] = (), lfs: bool = False) -> int:
+    """Unpack the commit into dest (which must not exist yet), each submodule at its commit, and with lfs
+    the LFS files the worker has. Returns how many LFS files stayed pointer files."""
+    with locked(project_id, shared=True):
+        if not REVISION_RE.match(revision):
+            raise ProjectError(f"invalid commit {revision!r}")
+        cache = cache_root() / project_id
+        if not (cache / "repo").is_dir():
+            raise ProjectError("this worker has no copy of the project: sync the project")
+        dest.mkdir(mode=0o700)
+        try:
+            _archive(cache, "", revision, dest, ee_uid, "the project")
+            for sm in sorted(submodules, key=lambda s: s.path):
+                target = _inside(dest, sm.path)
+                _archive(cache, sm.module, sm.commit, target, ee_uid, f"submodule {sm.path}")
+            return fill_lfs(dest, cache / "repo" / ".git" / "lfs" / "objects") if lfs else 0
+        except BaseException:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise
+
+
+def _inside(dest: Path, path: str) -> Path:
+    """dest/path as a directory, refusing links on the way (a submodule's place comes from the project)."""
+    target = dest
+    for part in path.split("/"):
+        target = target / part
+        if target.is_symlink() or (target.exists() and not target.is_dir()):
+            raise ProjectError(f"submodule {path}: not a directory in the project")
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, what: str) -> None:
+    """git archive of commit (from the clone, or its submodule's clone under .git/<module>) into dest."""
+    gitdir = f"{CACHE_MOUNT}/repo/.git" + (f"/{module}" if module else "")
+    # git archive runs filters: an EE with git-lfs installed would try to download LFS files (without
+    # network, retrying for minutes). Pointer files pass through; fill_lfs puts the content in.
     cmd = [podman(), "run", "--rm", "-i", "--network", "none", "--pull=never",
-           "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}",
+           "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}", "--env", "GIT_LFS_SKIP_SMUDGE=1",
            "-v", f"{cache}:{CACHE_MOUNT}:ro,z", sync_ee(),
-           "git", "-c", f"safe.directory={CACHE_MOUNT}/repo", "-C", f"{CACHE_MOUNT}/repo",
-           "archive", "--format=tar", f"{revision}^{{commit}}"]
+           "git", "-c", "safe.directory=*", f"--git-dir={gitdir}",
+           "archive", "--format=tar", f"{commit}^{{commit}}"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    dest.mkdir(mode=0o700)
     try:
         with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
             tar.extractall(dest, filter="data")
@@ -288,12 +341,51 @@ def extract(project_id: str, revision: str, dest: Path, ee_uid: int) -> None:
         proc.kill()
         proc.wait()
         err = proc.stderr.read().decode(errors="replace")
-        shutil.rmtree(dest, ignore_errors=True)
-        if "not a valid" in err or "Not a valid" in err or "unknown revision" in err:
-            raise ProjectError(f"commit {revision[:12]} is not in this worker's copy of the project: "
+        if ("not a valid" in err or "Not a valid" in err or "unknown revision" in err
+                or "not a git repository" in err):
+            raise ProjectError(f"{what}: commit {commit[:12]} is not in this worker's copy of the project: "
                                "sync the project") from None
-        raise ProjectError(f"couldn't extract commit {revision[:12]}: {err.strip()[-500:] or e}") from None
+        raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:] or e}") from None
     err = proc.stderr.read().decode(errors="replace")
     if proc.wait() != 0:
-        shutil.rmtree(dest, ignore_errors=True)
-        raise ProjectError(f"couldn't extract commit {revision[:12]}: {err.strip()[-500:]}")
+        raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:]}")
+
+
+LFS_POINTER = re.compile(rb"^version https://git-lfs\.github\.com/spec/v1\n(?:[a-z0-9.-]+ [^\n]*\n)*$")
+LFS_OID = re.compile(rb"^oid sha256:([0-9a-f]{64})$", re.M)
+LFS_SIZE = re.compile(rb"^size ([0-9]+)$", re.M)
+
+
+def fill_lfs(dest: Path, objects: Path) -> int:
+    """Replace LFS pointer files in dest by their content from the clone's LFS objects, checking each
+    one's SHA-256 and size. Files the clone doesn't have stay pointer files; returns how many."""
+    missing = 0
+    for dirpath, _dirnames, filenames in os.walk(dest, followlinks=False):
+        for name in filenames:
+            f = Path(dirpath) / name
+            if f.is_symlink() or f.stat().st_size > 1024:
+                continue
+            data = f.read_bytes()
+            if not LFS_POINTER.match(data):
+                continue
+            oid, size = LFS_OID.search(data), LFS_SIZE.search(data)
+            if oid is None or size is None:
+                continue
+            h = oid.group(1).decode()
+            obj = objects / h[:2] / h[2:4] / h
+            if not obj.is_file() or obj.stat().st_size != int(size.group(1)):
+                missing += 1
+                continue
+            tmp = f.with_name(f".{f.name}.sindri-lfs")
+            digest = hashlib.sha256()
+            with obj.open("rb") as src, tmp.open("wb") as out:
+                while chunk := src.read(1 << 20):
+                    digest.update(chunk)
+                    out.write(chunk)
+            if digest.hexdigest() != h:
+                tmp.unlink()
+                missing += 1
+                continue
+            tmp.chmod(f.stat().st_mode & 0o777)
+            tmp.replace(f)
+    return missing

@@ -21,6 +21,7 @@ the broker's processes, and not their file systems.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 import shutil
@@ -38,6 +39,8 @@ from .mask import Masker
 from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
                      render_broker, render_ee, write_scoped_inventory)
 from .spec import JobSpec, SyncSpec
+
+log = logging.getLogger("sindri.worker")
 
 EE_UID = int(os.environ.get("SINDRI_EE_UID", "1000"))
 BROKER_UID = 65532
@@ -187,7 +190,11 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         fill = None
         if spec.project_dir is None:
             def fill(dest: Path) -> None:
-                projects.extract(spec.project_id, spec.project_revision, dest, EE_UID)
+                missing = projects.extract(spec.project_id, spec.project_revision, dest, EE_UID,
+                                           spec.project_submodules, spec.project_lfs)
+                if missing:
+                    log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files",
+                                spec.job_id, missing)
         render_ee(spec, eedir, fill)
         in_scope = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
         write_scoped_inventory(spec, eedir, in_scope)

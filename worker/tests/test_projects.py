@@ -55,7 +55,10 @@ def test_render_sync(tmp_path):
     projects.render_sync(spec, d)
     extra = json.loads((d / "env" / "extravars").read_text())
     assert extra == {"sindri_url": spec.url, "sindri_branch": "main", "sindri_key_file": "/runner/secrets/key",
-                     "sindri_key_passphrase": True}
+                     "sindri_key_passphrase": True, "sindri_track_submodules": False, "sindri_lfs": False,
+                     "sindri_ca": False}
+    env = json.loads((d / "env" / "envvars").read_text())
+    assert env["GIT_LFS_SKIP_SMUDGE"] == "1" and "GIT_CONFIG_COUNT" not in env
     assert (d / "secrets" / "key").read_text().endswith("KEY-----\n")
     assert (d / "secrets" / "passphrase").read_text() == "pp"
     for f in (d / "secrets").iterdir():
@@ -85,3 +88,107 @@ def test_find_playbooks(tmp_path):
         (tmp_path / name).write_text(text)
     (tmp_path / "link.yml").symlink_to(tmp_path / "site.yml")
     assert projects.find_playbooks(tmp_path) == ["imports.yaml", "site.yml", "deploy/app.yml"]
+
+
+def test_syncs_lock_the_project(tmp_path, monkeypatch):
+    """A sync excludes other syncs and extractions of the same project; extractions share."""
+    import fcntl
+    import os
+
+    from sindri_worker import projects
+    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    pid = "0" * 8 + "-0000-0000-0000-" + "0" * 12
+
+    def try_lock(kind: int) -> bool:
+        fd = os.open(tmp_path / f"{pid}.lock", os.O_RDWR)
+        try:
+            fcntl.flock(fd, kind | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+        finally:
+            os.close(fd)
+
+    with projects.locked(pid):
+        assert not try_lock(fcntl.LOCK_SH)
+    with projects.locked(pid, shared=True):
+        assert try_lock(fcntl.LOCK_SH) and not try_lock(fcntl.LOCK_EX)
+    assert try_lock(fcntl.LOCK_EX)
+
+
+CA = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+
+
+def test_proxy_and_cas(tmp_path):
+    spec = parse_any(sync(proxy={"url": "http://proxy.corp:3128", "username": "CORP\\svc", "password": "p@ss w"},
+                          ca_certificates=CA, lfs=True, track_submodules=True))
+    assert spec.secrets() == ["p@ss w"]
+    d = tmp_path / "ee"
+    projects.render_sync(spec, d)
+    env = json.loads((d / "env" / "envvars").read_text())
+    assert env["GIT_CONFIG_COUNT"] == "2"
+    assert (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) == ("http.proxy", "http://CORP%5Csvc:p%40ss%20w@proxy.corp:3128")
+    assert (env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]) == ("http.sslCAInfo", "/runner/files/ca-bundle.pem")
+    assert (d / "files" / "project-ca.pem").read_text() == CA
+    extra = json.loads((d / "env" / "extravars").read_text())
+    assert extra["sindri_ca"] and extra["sindri_lfs"] and extra["sindri_track_submodules"]
+    for bad in ({"proxy": {"url": "http://u:p@proxy:3128"}}, {"proxy": {"url": "socks5://p:1"}},
+                {"proxy": {"url": "http://p:3128", "username": "u"}}, {"ca_certificates": "nope"},
+                {"lfs": "yes"}):
+        with pytest.raises(SpecError):
+            parse_any(sync(**bad))
+
+
+def test_submodule_report():
+    c1, c2 = "a" * 40, "b" * 40
+    lines = [f"{c1} /cache/repo/.git/modules/roles/common roles/common",
+             f"{c2} /cache/repo/.git/modules/roles/common/modules/lib roles/common/lib dir"]
+    subs = projects.parse_submodule_report(lines)
+    assert [(s.path, s.commit, s.module) for s in subs] == [
+        ("roles/common", c1, "modules/roles/common"), ("roles/common/lib dir", c2, "modules/roles/common/modules/lib")]
+    assert projects.parse_submodule_report([]) == []
+    for bad in ([f"{c1} /etc/x roles/x"], [f"{c1} /cache/repo/.git/modules/x ../x"], ["HEAD /cache/repo/.git/modules/x x"],
+                [f"{c1} /cache/repo/.git/modules/../../x x"], None):
+        assert projects.parse_submodule_report(bad) is None
+
+
+def test_job_spec_submodules():
+    data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
+            "project_revision": "a" * 40, "project_lfs": True,
+            "project_submodules": [{"path": "roles/common", "commit": "b" * 40, "module": "modules/roles/common"}]}
+    spec = parse_any(data)
+    assert spec.project_lfs and spec.project_submodules[0].path == "roles/common"
+    for sm in ({"path": "../x", "commit": "b" * 40, "module": "modules/x"},
+               {"path": "x", "commit": "b" * 40, "module": "../../etc"},
+               {"path": "x", "commit": "HEAD", "module": "modules/x"}):
+        with pytest.raises(SpecError):
+            parse_any({**data, "project_submodules": [sm]})
+
+
+def test_fill_lfs(tmp_path):
+    import hashlib
+    objects, dest = tmp_path / "objects", tmp_path / "dest"
+    content = b"big binary\0" * 100
+    oid = hashlib.sha256(content).hexdigest()
+    (objects / oid[:2] / oid[2:4]).mkdir(parents=True)
+    (objects / oid[:2] / oid[2:4] / oid).write_bytes(content)
+
+    def pointer(o: str, size: int) -> str:
+        return f"version https://git-lfs.github.com/spec/v1\noid sha256:{o}\nsize {size}\n"
+
+    gone = "c" * 64
+    (dest / "files").mkdir(parents=True)
+    (dest / "files" / "app.bin").write_text(pointer(oid, len(content)))
+    (dest / "files" / "removed.bin").write_text(pointer(gone, 5))
+    (dest / "files" / "wrong-size.bin").write_text(pointer(oid, 3))
+    (dest / "notes.txt").write_text("version https://git-lfs.github.com/spec/v1 is mentioned here\n")
+    (dest / "link.bin").symlink_to("files/app.bin")
+    assert projects.fill_lfs(dest, objects) == 2
+    assert (dest / "files" / "app.bin").read_bytes() == content
+    assert (dest / "files" / "removed.bin").read_text() == pointer(gone, 5)
+    assert (dest / "notes.txt").read_text().startswith("version")
+    assert not list(dest.rglob(".*sindri-lfs"))
+    # A corrupt object isn't used.
+    (dest / "files" / "app.bin").write_text(pointer(oid, len(content)))
+    (objects / oid[:2] / oid[2:4] / oid).write_bytes(b"x" * len(content))
+    assert projects.fill_lfs(dest, objects) == 3 and (dest / "files" / "app.bin").read_text().startswith("version")
