@@ -32,6 +32,7 @@ import json
 import logging
 import secrets
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -280,6 +281,8 @@ class SyncThread(threading.Thread):
         super().__init__(name="sindri-grafana-sync", daemon=True)
         self.sync, self.interval = sync, interval
         self.woken, self.stopping = threading.Event(), threading.Event()
+        self.last_ok_at: float | None = None  # for the topology view
+        self.last_error: str | None = None
 
     def wake(self) -> None:
         self.woken.set()
@@ -289,7 +292,9 @@ class SyncThread(threading.Thread):
             self.woken.clear()
             try:
                 self.sync.run()
-            except Exception:  # noqa: BLE001 - keep the thread alive, retry
+                self.last_ok_at, self.last_error = time.time(), None
+            except Exception as e:  # noqa: BLE001 - keep the thread alive, retry
+                self.last_error = f"{type(e).__name__}: {e}"[:500]
                 log.exception("Grafana sync failed, retrying")
             self.woken.wait(self.interval)
 

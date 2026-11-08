@@ -1,15 +1,17 @@
-"""Job queue and event stream in Valkey.
+"""Job queues and event stream in Valkey.
 
-- <prefix>:jobs: one entry per launched playbook job ({"job_id": ...}).
-  Workers read it as the consumer group "workers" and acknowledge an entry
-  when the job is done, so a job of a crashed worker stays pending in the group.
-- <prefix>:syncs: the same for project syncs, read by workers that take syncs.
+- <prefix>:worker:<name>: the jobs the API assigned to that worker ({"job_id": ...},
+  see dispatch.py). The worker reads it as the consumer group "workers" and
+  acknowledges an entry when the job is done, so a job of a crashed worker
+  stays pending in the group.
 - <prefix>:synced: successful syncs ({"project_id", "revision", "source"}).
-  Every worker that doesn't take syncs reads all of it (no group) and copies
-  the project's clone from the source.
+  Every worker that copies reads all of it (no group) and copies the
+  project's clone from the source.
 - <prefix>:events: job events from workers ({"job_id", "event"}). The API
   reads it as the consumer group "store" and writes the events to
   PostgreSQL. With several API instances, each event is stored once.
+- <prefix>:api:<instance>: each API instance's heartbeat (a hash that
+  expires), for the topology view.
 
 The prefix (SINDRI_VALKEY_PREFIX, default "sindri") keeps test runs apart
 from a development instance on the same Valkey.
@@ -30,13 +32,8 @@ EVENTS_MAXLEN = 1_000_000  # approximate trim; events are in PostgreSQL by then
 class Keys:
     prefix: str = "sindri"
 
-    @property
-    def jobs(self) -> str:
-        return f"{self.prefix}:jobs"
-
-    @property
-    def syncs(self) -> str:
-        return f"{self.prefix}:syncs"
+    def worker(self, name: str) -> str:
+        return f"{self.prefix}:worker:{name}"
 
     @property
     def synced(self) -> str:
@@ -46,21 +43,23 @@ class Keys:
     def events(self) -> str:
         return f"{self.prefix}:events"
 
+    def api(self, instance: str) -> str:
+        return f"{self.prefix}:api:{instance}"
+
     def login_failures(self, username: str) -> str:
         return f"{self.prefix}:login-failures:{username}"
 
 
 def ensure_groups(v: valkey.Valkey, keys: Keys) -> None:
-    for stream, group in ((keys.jobs, JOB_GROUP), (keys.syncs, JOB_GROUP), (keys.events, EVENT_GROUP)):
-        try:
-            v.xgroup_create(stream, group, id="0", mkstream=True)
-        except valkey.ResponseError as e:
-            if "BUSYGROUP" not in str(e):
-                raise
+    try:
+        v.xgroup_create(keys.events, EVENT_GROUP, id="0", mkstream=True)
+    except valkey.ResponseError as e:
+        if "BUSYGROUP" not in str(e):
+            raise
 
 
-def enqueue(v: valkey.Valkey, keys: Keys, job_id: str, kind: str = "playbook") -> None:
-    v.xadd(keys.syncs if kind == "project_sync" else keys.jobs, {"job_id": job_id})
+def assign(v: valkey.Valkey, keys: Keys, worker: str, job_id: str) -> None:
+    v.xadd(keys.worker(worker), {"job_id": job_id})
 
 
 SYNCED_MAXLEN = 10_000  # workers only need the recent ones; a missing commit is copied at job start

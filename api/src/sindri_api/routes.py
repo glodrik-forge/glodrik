@@ -17,7 +17,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 
-from . import auth, certs, crypto, grafana, jobspec, lifecycle, queue, summaries
+from . import auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, summaries, topology
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -274,6 +274,69 @@ def sync_grafana(request: Request, _: AdminUser) -> dict:
     if thread is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Grafana isn't configured (SINDRI_GRAFANA_URL)")
     return thread.sync.run(wait=True)
+
+
+# --- workers and topology (docs: design/workers.md) --------------------------------------
+
+
+@admin.get("/topology", response_model=s.TopologyOut)
+def get_topology(session: SessionDep, request: Request, _: AdminUser):
+    """Every component and its state: API instances, PostgreSQL, Valkey, Grafana, workers and their copies."""
+    st = request.app.state
+    return topology.topology(session, st.valkey, st.keys, st.settings, st.grafana)
+
+
+@admin.get("/workers", response_model=list[s.WorkerOut])
+def list_workers(session: SessionDep, request: Request, _: AdminUser):
+    return topology.workers(session, request.app.state.settings.worker_offline_seconds)
+
+
+def _worker(session, request: Request, id: uuid.UUID) -> s.WorkerOut:
+    return next(w for w in topology.workers(session, request.app.state.settings.worker_offline_seconds)
+                if w.id == id)
+
+
+@admin.patch("/workers/{id}", response_model=s.WorkerOut)
+def update_worker(id: uuid.UUID, body: s.WorkerPatch, session: SessionDep, request: Request, _: AdminUser):
+    """enabled: false takes the worker out (disabled, no new jobs; running ones finish); true puts it back,
+    online, or down while one of its copies is failed. self_heal, self_heal_minutes: a down worker resyncs on
+    its own every so many minutes."""
+    worker = get_or_404(session, m.Worker, id)
+    if body.enabled is False:
+        worker.state = "disabled"
+    elif body.enabled is True and worker.state == "disabled":
+        failed = session.scalars(select(func.count()).select_from(m.WorkerCopy).where(
+            m.WorkerCopy.worker_id == worker.id, m.WorkerCopy.status == "failed")).one()
+        worker.state = "down" if failed else "online"
+    if body.self_heal is not None:
+        worker.self_heal = body.self_heal
+    if body.self_heal_minutes is not None:
+        worker.self_heal_minutes = body.self_heal_minutes
+    commit(session)
+    request.app.state.dispatcher.wake()
+    return _worker(session, request, id)
+
+
+@admin.post("/workers/{id}/resync", response_model=s.WorkerOut)
+def resync_worker(id: uuid.UUID, session: SessionDep, request: Request, _: AdminUser):
+    """The worker copies every project again at its next heartbeat; once all copies are ok, a down worker is
+    online again."""
+    worker = get_or_404(session, m.Worker, id)
+    if worker.role not in ("playbooks",):
+        raise HTTPException(status.HTTP_409_CONFLICT, "only workers that copy (role playbooks) resync")
+    worker.resync_requested_at = datetime.now(UTC)
+    commit(session)
+    return _worker(session, request, id)
+
+
+@admin.delete("/workers/{id}", status_code=204)
+def delete_worker(id: uuid.UUID, session: SessionDep, request: Request, _: AdminUser):
+    """Forgets a worker that's gone for good; it registers again if it comes back."""
+    worker = get_or_404(session, m.Worker, id)
+    session.delete(worker)
+    commit(session)
+    request.app.state.dispatcher.wake()
+    return Response(status_code=204)
 
 
 @admin.post("/organizations", response_model=s.OrganizationOut, status_code=201)
@@ -1095,8 +1158,16 @@ def sync_project(id: uuid.UUID, session: SessionDep, request: Request, found: Cu
         raise HTTPException(status.HTTP_409_CONFLICT, "a sync of this project is already running")
     job = _sync_job(session, project, found.user)
     commit(session)
-    queue.enqueue(request.app.state.valkey, request.app.state.keys, str(job.id), job.kind)
+    _dispatch(request, session, job)
     return job
+
+
+def _dispatch(request: Request, session=None, job: m.Job | None = None) -> None:
+    """Assigns pending jobs to workers now (dispatch.py); job is reloaded to show its worker."""
+    s = request.app.state
+    dispatch.dispatch(s.sessions, s.valkey, s.keys, s.settings.worker_offline_seconds)
+    if job is not None:
+        session.refresh(job)
 
 
 def _sync_job(session, project: m.Project, user: m.User, branch: str | None = None) -> m.Job:
@@ -1438,7 +1509,7 @@ def delete_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 @admin.post("/templates/{id}/launch", response_model=s.JobOut, status_code=201)
 def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request, found: CurrentSession,
            acc: AccessDep):
-    """Creates a pending job and puts it on the queue. Needs run on the template, nothing on the
+    """Creates a pending job and dispatches it to a worker. Needs run on the template, nothing on the
     inventory, project and credentials behind it."""
     t = _template(session, acc, id, RUN)
     return _start(session, request, found.user, t, limit=body.limit if body.limit is not None else t.limit,
@@ -1450,9 +1521,9 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
-    without, it runs the project's latest synced commit. Pending jobs go on the queue."""
+    without, it runs the project's latest synced commit. Pending jobs are dispatched (dispatch.py)."""
     project = t.project
-    sync, new_sync = None, False
+    sync = None
     submodules = submodules or []
     if project.kind != "git":
         revision = branch = None
@@ -1462,7 +1533,7 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "the project doesn't allow a branch per template any more: edit the template")
         if branch is not None or project.update_on_launch:
-            cached, sync, new_sync = _launch_sync(session, project, user, branch)
+            cached, sync, _new = _launch_sync(session, project, user, branch)
             if cached is not None:
                 revision, submodules = cached
         else:
@@ -1479,11 +1550,7 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars)
     session.add(job)
     commit(session)
-    v, keys = request.app.state.valkey, request.app.state.keys
-    if new_sync:
-        queue.enqueue(v, keys, str(sync.id), sync.kind)
-    if sync is None:
-        queue.enqueue(v, keys, str(job.id))
+    _dispatch(request, session, job)
     return job
 
 
@@ -1503,12 +1570,11 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
         if not project.allow_branch_override:
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "the project syncs another branch now and allows no other: sync the project")
-        _, sync, new = _launch_sync(session, project, found.user, job.project_branch)
+        _, sync, _new = _launch_sync(session, project, found.user, job.project_branch)
         if sync is None:  # not reached: the cache time doesn't apply here
             raise HTTPException(status.HTTP_409_CONFLICT, "nothing to sync")
         commit(session)
-        if new:
-            queue.enqueue(request.app.state.valkey, request.app.state.keys, str(sync.id), sync.kind)
+        _dispatch(request, session, sync)
         return sync
     if job.template_id is None or (t := session.get(m.Template, job.template_id)) is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "the template no longer exists")
@@ -1676,12 +1742,18 @@ def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters:
 
 @internal.post("/jobs/{id}/start", response_model=s.JobOut)
 def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
-    """A worker took the job. Refused unless the job is still pending."""
+    """A worker took the job. Refused unless the job is still pending, assigned to that worker, and the worker
+    is online (not down or disabled); a refused job is assigned again (dispatch.py)."""
     job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
     if job.status != "pending":
         raise HTTPException(status.HTTP_409_CONFLICT, f"job is {job.status}")
+    if job.assigned_worker != body.worker:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"job is assigned to {job.assigned_worker}")
+    worker = session.scalars(select(m.Worker).where(m.Worker.name == body.worker)).first()
+    if worker is None or worker.state != "online":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"worker is {worker.state if worker else 'unknown'}")
     job.status, job.worker, job.started_at = "running", body.worker, datetime.now(UTC)
     if job.kind == "project_sync" and job.project_id is not None:
         project = session.get(m.Project, job.project_id, with_for_update=True)
@@ -1741,7 +1813,74 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source)
     commit(session)
     lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
+    if done.released:
+        _dispatch(request)
     return job
+
+
+@internal.post("/workers/{name}/heartbeat", response_model=s.HeartbeatOut)
+def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDep, request: Request):
+    """Registers the worker or updates it. The answer says its state, whether to resync (once per request
+    by an admin) and its self-healing setting."""
+    now = datetime.now(UTC)
+    worker = session.scalars(select(m.Worker).where(m.Worker.name == name).with_for_update()).first()
+    new = worker is None
+    if new:
+        worker = m.Worker(id=uuid.uuid4(), name=name, role=body.role, last_seen_at=now)
+        session.add(worker)
+    came_back = not new and (now - worker.last_seen_at).total_seconds() > request.app.state.settings.worker_offline_seconds
+    worker.role, worker.source, worker.version = body.role, body.source, body.version
+    worker.running, worker.last_seen_at = body.running, now
+    resync = worker.resync_requested_at is not None
+    worker.resync_requested_at = None
+    commit(session)
+    if new or came_back:
+        request.app.state.dispatcher.wake()
+    return s.HeartbeatOut(state=worker.state, resync=resync, self_heal=worker.self_heal,
+                          self_heal_minutes=worker.self_heal_minutes)
+
+
+@internal.get("/workers/{name}/projects", response_model=list[s.CopyTarget])
+def worker_projects(name: s.WorkerName, session: SessionDep):
+    """The git projects a copying worker should have, with where their latest successful sync is."""
+    rows = session.execute(
+        select(m.Job.project_id, m.Job.project_source)
+        .where(m.Job.kind == "project_sync", m.Job.status == "successful", m.Job.project_id.is_not(None),
+               m.Job.project_source.is_not(None))
+        .order_by(m.Job.project_id, m.Job.finished_at.desc()).distinct(m.Job.project_id)).all()
+    return [s.CopyTarget(project_id=pid, source=source) for pid, source in rows]
+
+
+@internal.put("/workers/{name}/copies/{project_id}", status_code=204)
+def worker_copy(name: s.WorkerName, project_id: uuid.UUID, body: s.CopyIn, session: SessionDep, request: Request):
+    """A copy's state. ok: the copy holds what the source had when it started (as_of). failed (after all
+    attempts): the worker goes down. missing: the source has no clone of the project; the copy can't be used,
+    but the worker isn't at fault and stays as it is. A down worker without failed copies is online again."""
+    worker = session.scalars(select(m.Worker).where(m.Worker.name == name).with_for_update()).first()
+    if worker is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "worker not registered")
+    if session.get(m.Project, project_id) is None:
+        return Response(status_code=204)  # deleted meanwhile
+    copy = session.get(m.WorkerCopy, (worker.id, project_id))
+    if copy is None:
+        copy = m.WorkerCopy(worker_id=worker.id, project_id=project_id, status=body.status)
+        session.add(copy)
+    copy.status, copy.source = body.status, body.source
+    if body.status == "ok":
+        copy.as_of, copy.error = body.started_at, None
+    elif body.status in ("failed", "missing"):
+        copy.error = body.error
+    session.flush()
+    if body.status == "failed" and worker.state == "online":
+        worker.state, worker.down_reason = "down", f"copy of a project failed: {body.error}"
+    elif body.status == "ok" and worker.state == "down":
+        failed = session.scalars(select(func.count()).select_from(m.WorkerCopy).where(
+            m.WorkerCopy.worker_id == worker.id, m.WorkerCopy.status == "failed")).one()
+        if not failed:
+            worker.state, worker.down_reason = "online", None
+    commit(session)
+    request.app.state.dispatcher.wake()
+    return Response(status_code=204)
 
 
 @internal.get("/jobs/{id}/spec")

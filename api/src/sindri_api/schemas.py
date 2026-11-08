@@ -649,6 +649,8 @@ class JobOut(Out):
     project_branch: str | None
     project_submodules: list[Submodule]
     timeout_seconds: int
+    assigned_worker: str | None
+    pending_reason: str | None
     sync_job_id: uuid.UUID | None
     organization_id: uuid.UUID
     team_id: uuid.UUID | None
@@ -737,6 +739,89 @@ class CertificateOut(BaseModel):
 
 class StartIn(In):
     worker: str = Field(min_length=1, max_length=127)
+
+
+# --- workers and topology (docs: design/workers.md) ----------------------------
+
+WORKER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$")
+WorkerName = Annotated[str, AfterValidator(_match(WORKER_NAME_RE, "worker name"))]
+WorkerSource = Annotated[str, Field(max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")]
+
+
+class HeartbeatIn(In):
+    role: str = Field(pattern="^(all|syncs|playbooks)$")
+    source: WorkerSource | None = None
+    version: str | None = Field(default=None, max_length=63)
+    running: int = Field(default=0, ge=0)
+
+
+class HeartbeatOut(Out):
+    state: str
+    resync: bool
+    self_heal: bool
+    self_heal_minutes: int
+
+
+class CopyTarget(Out):
+    project_id: uuid.UUID
+    source: str
+
+
+class CopyIn(In):
+    # missing: the source has no clone of the project (it needs a sync); the worker isn't at fault.
+    status: str = Field(pattern="^(copying|ok|failed|missing)$")
+    source: WorkerSource
+    started_at: datetime
+    error: str | None = Field(default=None, max_length=2000)
+
+
+class CopyOut(Out):
+    project_id: uuid.UUID
+    project_name: str = ""
+    status: str
+    source: str | None
+    as_of: datetime | None
+    error: str | None
+    updated_at: datetime
+
+
+class WorkerOut(Out):
+    id: uuid.UUID
+    name: str
+    role: str
+    source: str | None
+    version: str | None
+    running: int
+    state: str
+    online: bool = False  # a recent heartbeat
+    down_reason: str | None
+    self_heal: bool
+    self_heal_minutes: int
+    resync_requested_at: datetime | None
+    registered_at: datetime
+    last_seen_at: datetime
+    copies: list[CopyOut] = []
+
+
+class WorkerPatch(Patch):
+    """enabled false: disabled (no new jobs); true: online again, or down while a copy failed."""
+    enabled: bool | None = None
+    self_heal: bool | None = None
+    self_heal_minutes: int | None = Field(default=None, ge=1, le=1440)
+
+
+class ComponentOut(Out):
+    name: str
+    status: str  # ok, warning, down, off
+    details: dict[str, Any] = {}
+
+
+class TopologyOut(Out):
+    api: list[ComponentOut]
+    database: ComponentOut
+    valkey: ComponentOut
+    grafana: ComponentOut
+    workers: list[WorkerOut]
 
 
 class FinishIn(In):

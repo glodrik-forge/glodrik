@@ -1,0 +1,192 @@
+"""Workers in the database, dispatching jobs to workers that have their commit, copies, down, resync,
+self-healing and the topology view (docs: design/workers.md)."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from conftest import sign_in
+from test_projects import C1, finish_sync
+from test_resources import api, setup, uid  # noqa: F401 - fixtures
+
+SOURCE = "ssh://sindri@infra01/"
+
+
+def beat(client, worker, name, role="playbooks", **extra) -> dict:
+    r = client.post(f"/api/internal/workers/{name}/heartbeat", json={"role": role, **extra}, headers=worker)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def report(client, worker, name, project_id, status, started_at, error=None):
+    r = client.put(f"/api/internal/workers/{name}/copies/{project_id}", headers=worker,
+                   json={"status": status, "source": SOURCE, "started_at": started_at.isoformat(), "error": error})
+    assert r.status_code == 204, r.text
+
+
+def wait_for(api, job_id, check, timeout=10.0) -> dict:
+    deadline = time.monotonic() + timeout
+    while True:
+        job = api.get(f"/jobs/{job_id}")
+        if check(job) or time.monotonic() > deadline:
+            return job
+        time.sleep(0.2)
+
+
+@pytest.fixture
+def copier(api, client, worker):
+    """A worker taking only playbooks, removed afterwards; the worker "w" is enabled again afterwards."""
+    name = f"copier-{uid()}"
+    beat(client, worker, name, version="0.1.0", running=0)
+    found = next(w for w in api.get("/workers") if w["name"] == name)
+    yield found
+    w = next(x for x in api.get("/workers") if x["name"] == "w")
+    api.patch(f"/workers/{w['id']}", {"enabled": True})
+    api.delete(f"/workers/{found['id']}")
+
+
+@pytest.fixture
+def git_project(api, setup):
+    project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git"})
+    template = api.post("/templates", {"name": f"git-{uid()}", "project_id": project["id"], "playbook": "site.yml",
+                                       "inventory_id": setup["inv"]["id"], "ee_image": "ee:latest"})
+    return {"project": project, "template": template}
+
+
+def sync_from_source(api, client, worker, project_id, revision=C1) -> dict:
+    sync = api.post(f"/projects/{project_id}/sync", {})
+    assert sync["assigned_worker"] == "w"  # the only worker taking syncs
+    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
+                    json={"status": "successful", "project_revision": revision, "playbooks": ["site.yml"],
+                          "project_source": SOURCE})
+    assert r.status_code == 200, r.text
+    return api.get(f"/jobs/{sync['id']}")
+
+
+def test_registration_and_admin_only(api, client, worker, copier):
+    assert (copier["role"], copier["state"], copier["online"], copier["version"]) == ("playbooks", "online", True, "0.1.0")
+    assert client.post("/api/internal/workers/bad name/heartbeat", json={"role": "all"}, headers=worker).status_code == 422
+    assert client.post("/api/internal/workers/x/heartbeat", json={"role": "boss"}, headers=worker).status_code == 422
+    n = uuid.uuid4().hex[:6]
+    api.post("/users", {"username": f"plain-{n}", "password": "correct horse battery"})
+    plain = sign_in(client, f"plain-{n}", "correct horse battery")
+    for path in ("/api/topology", "/api/workers"):
+        assert client.get(path, headers=plain).status_code == 403
+    assert client.post(f"/api/workers/{copier['id']}/resync", headers=plain).status_code == 403
+    # Workers can't be reached with a user's session, nor users' endpoints with the worker token.
+    assert client.post("/api/internal/workers/x/heartbeat", json={"role": "all"}, headers=plain).status_code == 403
+
+
+def test_jobs_go_to_workers_with_the_commit(api, client, worker, copier, git_project):
+    p, t = git_project["project"], git_project["template"]
+    w = next(x for x in api.get("/workers") if x["name"] == "w")
+    sync = sync_from_source(api, client, worker, p["id"])
+    # "w" ran the sync, the copier has no copy: "w" gets the job.
+    assert api.post(f"/templates/{t['id']}/launch", {})["assigned_worker"] == "w"
+
+    api.patch(f"/workers/{w['id']}", {"enabled": False})
+    waiting = api.post(f"/templates/{t['id']}/launch", {})
+    assert waiting["assigned_worker"] is None and "has commit 111111111111" in waiting["pending_reason"]
+    # A copy started before the sync finished doesn't have it; one started after does.
+    finished = datetime.fromisoformat(sync["finished_at"])
+    report(client, worker, copier["name"], p["id"], "ok", finished - timedelta(seconds=5))
+    assert wait_for(api, waiting["id"], lambda j: j["assigned_worker"], 2)["assigned_worker"] is None
+    report(client, worker, copier["name"], p["id"], "ok", finished + timedelta(seconds=1))
+    assigned = wait_for(api, waiting["id"], lambda j: j["assigned_worker"])
+    assert (assigned["assigned_worker"], assigned["pending_reason"]) == (copier["name"], None)
+    # Only the assigned worker may start it.
+    assert client.post(f"/api/internal/jobs/{waiting['id']}/start", json={"worker": "w"}, headers=worker).status_code == 409
+    # Syncs never go to a worker taking only playbooks.
+    sync2 = api.post(f"/projects/{p['id']}/sync", {})
+    assert sync2["assigned_worker"] is None and sync2["pending_reason"] == "no online worker takes syncs"
+    api.patch(f"/workers/{w['id']}", {"enabled": True})
+    assert wait_for(api, sync2["id"], lambda j: j["assigned_worker"])["assigned_worker"] == "w"
+
+
+def test_failed_copy_down_resync_self_heal(api, client, worker, copier, git_project):
+    p, t = git_project["project"], git_project["template"]
+    w = next(x for x in api.get("/workers") if x["name"] == "w")
+    sync = sync_from_source(api, client, worker, p["id"])
+    after = datetime.fromisoformat(sync["finished_at"]) + timedelta(seconds=1)
+    report(client, worker, copier["name"], p["id"], "ok", after)
+    api.patch(f"/workers/{w['id']}", {"enabled": False})
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    assert job["assigned_worker"] == copier["name"]
+
+    # Three failed attempts on the worker: the copy failed, the worker down; it can't start what it got.
+    report(client, worker, copier["name"], p["id"], "failed", after, error="ssh: connect to host infra01: refused")
+    me = next(x for x in api.get("/workers") if x["name"] == copier["name"])
+    assert me["state"] == "down" and "refused" in me["down_reason"]
+    assert me["copies"][0]["status"] == "failed" and me["copies"][0]["project_name"] == p["name"]
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": copier["name"]},
+                       headers=worker).status_code == 409
+    assert beat(client, worker, copier["name"])["state"] == "down"
+    # Its pending job goes to another worker once one can take it.
+    api.patch(f"/workers/{w['id']}", {"enabled": True})
+    assert wait_for(api, job["id"], lambda j: j["assigned_worker"] == "w")["assigned_worker"] == "w"
+
+    # The source lacking a project isn't the worker's fault: it isn't taken down by that.
+    other = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/other.git"})
+    report(client, worker, copier["name"], other["id"], "missing", after, error="the sync worker has no copy")
+    me = next(x for x in api.get("/workers") if x["name"] == copier["name"])
+    assert me["state"] == "down" and {c["status"] for c in me["copies"]} == {"failed", "missing"}
+
+    # Self-healing settings reach the worker; a resync is requested once.
+    api.patch(f"/workers/{copier['id']}", {"self_heal": True, "self_heal_minutes": 2})
+    api.patch(f"/workers/{copier['id']}", {"self_heal_minutes": 0}, expect=422)
+    api.post(f"/workers/{copier['id']}/resync", {}, expect=200)
+    first, second = beat(client, worker, copier["name"]), beat(client, worker, copier["name"])
+    assert (first["resync"], first["self_heal"], first["self_heal_minutes"], second["resync"]) == (True, True, 2, False)
+    api.post(f"/workers/{w['id']}/resync", {}, expect=409)  # it syncs itself
+    # The copy works again: online.
+    report(client, worker, copier["name"], p["id"], "ok", after)
+    assert next(x for x in api.get("/workers") if x["name"] == copier["name"])["state"] == "online"
+    # Disabled stays disabled whatever its copies do.
+    api.patch(f"/workers/{copier['id']}", {"enabled": False})
+    report(client, worker, copier["name"], p["id"], "ok", after)
+    assert next(x for x in api.get("/workers") if x["name"] == copier["name"])["state"] == "disabled"
+
+
+def test_offline_workers_lose_their_pending_jobs(api, client, worker, copier, setup):
+    """A local project's job can go anywhere; when its worker goes offline before starting it, it's reassigned."""
+    from sindri_api import dispatch, models as m
+    w = next(x for x in api.get("/workers") if x["name"] == "w")
+    api.patch(f"/workers/{w['id']}", {"enabled": False})
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    assert job["assigned_worker"] == copier["name"]
+    sessions = client.app.state.sessions
+    with sessions() as s:
+        s.get(m.Worker, uuid.UUID(copier["id"])).last_seen_at = datetime.now(UTC) - timedelta(days=2)
+        s.commit()
+    api.patch(f"/workers/{w['id']}", {"enabled": True})
+    st = client.app.state
+    dispatch.dispatch(sessions, st.valkey, st.keys, st.settings.worker_offline_seconds)
+    assert api.get(f"/jobs/{job['id']}")["assigned_worker"] == "w"
+    assert not next(x for x in api.get("/workers") if x["name"] == copier["name"])["online"]
+
+
+def test_topology(api, client, worker, copier):
+    topo = api.get("/topology")
+    assert topo["database"]["status"] == "ok" and topo["database"]["details"]["version"]
+    assert topo["valkey"]["status"] == "ok" and "w" in topo["valkey"]["details"]["worker_queues"]
+    assert topo["grafana"]["status"] in ("ok", "off", "warning", "down")
+    assert any(a["status"] == "ok" and "sindri-dispatcher" in a["details"]["threads"] for a in topo["api"])
+    assert {copier["name"], "w"} <= {x["name"] for x in topo["workers"]}
+
+
+def test_missing_on_the_source_keeps_the_worker_online(api, client, worker, copier, git_project):
+    p = git_project["project"]
+    sync = sync_from_source(api, client, worker, p["id"])
+    after = datetime.fromisoformat(sync["finished_at"]) + timedelta(seconds=1)
+    report(client, worker, copier["name"], p["id"], "missing", after, error="the sync worker has no copy")
+    me = next(x for x in api.get("/workers") if x["name"] == copier["name"])
+    assert me["state"] == "online" and me["copies"][0]["status"] == "missing"
+    w = next(x for x in api.get("/workers") if x["name"] == "w")
+    api.patch(f"/workers/{w['id']}", {"enabled": False})
+    job = api.post(f"/templates/{git_project['template']['id']}/launch", {})
+    assert job["assigned_worker"] is None  # a missing copy can't run the commit

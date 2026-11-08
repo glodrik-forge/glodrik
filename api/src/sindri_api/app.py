@@ -28,7 +28,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
     from .events import EventStore
+    from .dispatch import Dispatcher
     from .lifecycle import Reaper
+    from .topology import Heartbeat
     from .queue import Keys, ensure_groups
     from .summaries import Maintenance
 
@@ -44,9 +46,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             threads[-1].start()
         threads.append(Reaper(app.state.sessions, app.state.valkey, app.state.keys))
         threads[-1].start()
+        threads.append(app.state.dispatcher)
+        app.state.dispatcher.start()
         if app.state.grafana is not None:
             threads.append(app.state.grafana)
             app.state.grafana.start()
+        heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
+        heartbeat.start()
+        threads.append(heartbeat)
         yield
         for thread in threads:
             thread.stop()
@@ -59,6 +66,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
     app.state.keys = Keys(settings.valkey_prefix)
+    app.state.dispatcher = Dispatcher(app.state.sessions, app.state.valkey, app.state.keys,
+                                      settings.worker_offline_seconds)
     from .grafana import Sync, SyncThread
     app.state.grafana = (SyncThread(Sync(settings, app.state.sessions), settings.grafana_sync_interval)
                          if settings.grafana_url else None)

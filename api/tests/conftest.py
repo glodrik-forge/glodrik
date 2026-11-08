@@ -56,6 +56,8 @@ def settings(database_url, monkeypatch_session) -> Settings:
     monkeypatch_session.setenv("SINDRI_VALKEY_PREFIX", f"sindri-test-{uuid.uuid4().hex[:8]}")
     # Tests summarize and expire jobs themselves, without a background thread racing them.
     monkeypatch_session.setenv("SINDRI_MAINTENANCE_INTERVAL", "0")
+    # The test worker "w" (below) heartbeats once and stays online for the whole session.
+    monkeypatch_session.setenv("SINDRI_WORKER_OFFLINE_SECONDS", "86400")
     return Settings.from_env()
 
 
@@ -114,8 +116,17 @@ def admin(client, admin_user) -> dict:
 
 
 @pytest.fixture(scope="session")
-def worker(settings) -> dict:
-    return {"Authorization": f"Bearer {settings.worker_token}"}
+def worker(settings, client) -> dict:
+    """The worker token, with the worker "w" (all jobs) registered: jobs are dispatched to it."""
+    headers = {"Authorization": f"Bearer {settings.worker_token}"}
+    r = client.post("/api/internal/workers/w/heartbeat", json={"role": "all"}, headers=headers)
+    assert r.status_code == 200, r.text
+    return headers
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _registered_worker(worker):
+    """Every test session has the worker "w", whether or not a test asks for the token."""
 
 
 @pytest.fixture(scope="session")

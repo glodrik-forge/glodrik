@@ -2,8 +2,8 @@
 for jobs whose worker went quiet (timeouts). See docs: design/projects.md.
 
 finish() changes the job, and for a sync its project and the jobs waiting for it, in the caller's
-transaction; publish() does what has to wait for the commit: queueing the jobs that waited and
-announcing a successful sync, so workers copy the project's clone.
+transaction; publish() does what has to wait for the commit: announcing a successful sync, so workers
+copy the project's clone. Jobs released from waiting are dispatched afterwards (dispatch.py).
 """
 
 from __future__ import annotations
@@ -66,8 +66,7 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
 
 
 def publish(v, keys: queue.Keys, done: Finished) -> None:
-    for job_id in done.released:
-        queue.enqueue(v, keys, str(job_id))
+    """Announces a successful sync; the jobs it released are dispatched by the caller (dispatch.py)."""
     if done.synced is not None:
         queue.announce_sync(v, keys, done.synced)
 

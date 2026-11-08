@@ -35,13 +35,14 @@ def event(counter, name="runner_on_ok", host="target9", stdout="ok: [target9]"):
             "event_data": {"host": host, "task": "User on target", "res": {"stdout": "deploy"}}}
 
 
-def test_launch_enqueues(job, valkey_client, settings):
-    entries = valkey_client.xrange(f"{settings.valkey_prefix}:jobs")
+def test_launch_dispatches(job, valkey_client, settings):
+    assert job["assigned_worker"] == "w" and job["pending_reason"] is None
+    entries = valkey_client.xrange(f"{settings.valkey_prefix}:worker:w")
     assert job["id"] in {f[b"job_id"].decode() for _, f in entries}
 
 
 def test_start_and_finish(job, client, worker, api):
-    start = client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    start = client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     assert start.status_code == 200 and start.json()["status"] == "running"
     # A second worker can't take it.
     assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w2"}, headers=worker).status_code == 409
@@ -50,7 +51,7 @@ def test_start_and_finish(job, client, worker, api):
                             "scope": ["target9"], "event_count": 0})
     assert fin.status_code == 200
     out = api.get(f"/jobs/{job['id']}")
-    assert (out["status"], out["rc"], out["worker"], out["scope"]) == ("successful", 0, "w1", ["target9"])
+    assert (out["status"], out["rc"], out["worker"], out["scope"]) == ("successful", 0, "w", ["target9"])
     assert out["started_at"] and out["finished_at"]
     assert client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
                        json={"status": "failed"}).status_code == 409
@@ -70,7 +71,7 @@ def test_events_stored_once(job, api, valkey_client, settings):
 
 
 def test_live_stream(job, client, admin, worker, valkey_client, settings):
-    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     send_events(valkey_client, settings, job["id"], [event(1), event(2, stdout="done")])
     client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
                 json={"status": "successful", "rc": 0, "event_count": 2})
@@ -100,7 +101,7 @@ def test_live_stream_resumes(job, client, admin, worker, valkey_client, settings
 
 @pytest.fixture
 def running(job, client, worker):
-    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     return job
 
 
@@ -145,7 +146,7 @@ def test_certificate_only_for_inventory_destinations(running, client, worker, ke
 
 def test_certificate_once_and_only_while_running(job, client, worker, keypair):
     assert cert_request(client, worker, job, keypair, ["10.2.0.21:22"]).status_code == 409  # pending
-    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w1"}, headers=worker)
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     assert cert_request(client, worker, job, keypair, ["10.2.0.21:22"]).status_code == 200
     assert cert_request(client, worker, job, keypair, ["10.2.0.21:22"]).status_code == 409  # second
 

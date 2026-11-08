@@ -414,12 +414,12 @@ def _stream_ids(v, key: str, job_id: str) -> bool:
     return any(f[b"job_id"].decode() == job_id for _, f in v.xrange(key))
 
 
-def test_syncs_have_their_queue_and_are_announced(api, git, client, worker, settings, valkey_client):
+def test_syncs_are_dispatched_and_announced(api, git, client, worker, settings, valkey_client):
     from sindri_api.queue import Keys
     keys = Keys(settings.valkey_prefix)
     t, p = git["template"], git["project"]
     sync = api.post(f"/projects/{p['id']}/sync", {})
-    assert _stream_ids(valkey_client, keys.syncs, sync["id"]) and not _stream_ids(valkey_client, keys.jobs, sync["id"])
+    assert sync["assigned_worker"] == "w" and _stream_ids(valkey_client, keys.worker("w"), sync["id"])
     assert sync["timeout_seconds"] == 300  # the project's default
 
     client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker)
@@ -433,7 +433,7 @@ def test_syncs_have_their_queue_and_are_announced(api, git, client, worker, sett
             b"source": b"ssh://sindri@infra01:2222/projects"} in announced
 
     job = api.post(f"/templates/{t['id']}/launch", {})
-    assert _stream_ids(valkey_client, keys.jobs, job["id"]) and job["timeout_seconds"] == 0
+    assert _stream_ids(valkey_client, keys.worker("w"), job["id"]) and job["timeout_seconds"] == 0
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["project_source"] == "ssh://sindri@infra01:2222/projects" and spec["timeout"] == 0
 
@@ -454,7 +454,7 @@ def test_timeouts(api, git, client, worker, settings, valkey_client):
     assert api.get(f"/jobs/{sync_id}")["timeout_seconds"] == 60
     spec = client.get(f"/api/internal/jobs/{sync_id}/spec", headers=worker).json()
     assert spec["timeout"] == 60
-    assert client.post(f"/api/internal/jobs/{sync_id}/start", json={"worker": "w9"}, headers=worker).status_code == 200
+    assert client.post(f"/api/internal/jobs/{sync_id}/start", json={"worker": "w"}, headers=worker).status_code == 200
 
     sessions, keys = client.app.state.sessions, Keys(settings.valkey_prefix)
     now = datetime.now(UTC)
@@ -462,7 +462,7 @@ def test_timeouts(api, git, client, worker, settings, valkey_client):
     assert api.get(f"/jobs/{sync_id}")["status"] == "running"  # not overdue yet
     assert lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(seconds=125)) >= 1
     sync = api.get(f"/jobs/{sync_id}")
-    assert sync["status"] == "error" and "no result from worker w9 within 60 s" in sync["error"]
+    assert sync["status"] == "error" and "no result from worker w within 60 s" in sync["error"]
     assert api.get(f"/projects/{p['id']}")["sync_status"] == "error"
     waiting = api.get(f"/jobs/{job['id']}")
     assert waiting["status"] == "error" and sync_id in waiting["error"]
@@ -476,7 +476,7 @@ def test_timeouts(api, git, client, worker, settings, valkey_client):
     api.patch(f"/projects/{p['id']}", {"update_on_launch": False})
     long = api.post(f"/templates/{t['id']}/launch", {})
     assert long["timeout_seconds"] == 36000
-    client.post(f"/api/internal/jobs/{long['id']}/start", json={"worker": "w9"}, headers=worker)
+    client.post(f"/api/internal/jobs/{long['id']}/start", json={"worker": "w"}, headers=worker)
     lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(hours=9))
     assert api.get(f"/jobs/{long['id']}")["status"] == "running"
     lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(hours=11))
@@ -484,6 +484,6 @@ def test_timeouts(api, git, client, worker, settings, valkey_client):
     # Without a timeout, nothing is reaped.
     api.patch(f"/templates/{t['id']}", {"timeout_seconds": 0})
     endless = api.post(f"/templates/{t['id']}/launch", {})
-    client.post(f"/api/internal/jobs/{endless['id']}/start", json={"worker": "w9"}, headers=worker)
+    client.post(f"/api/internal/jobs/{endless['id']}/start", json={"worker": "w"}, headers=worker)
     lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(days=30))
     assert api.get(f"/jobs/{endless['id']}")["status"] == "running"

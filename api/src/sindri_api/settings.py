@@ -35,6 +35,9 @@ class Settings:
     grafana_db_name: str | None = None  # default: the API's database
     grafana_db_sslmode: str = "disable"
     grafana_sync_interval: float = 60.0  # also right after changes that matter
+    # A worker without a heartbeat for this long is offline: it gets no jobs, and its pending jobs
+    # are assigned again (dispatch.py).
+    worker_offline_seconds: float = 60.0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -63,6 +66,7 @@ class Settings:
             cert_validity_hours=float(os.environ.get("SINDRI_CERT_VALIDITY_HOURS", "8")),
             event_retention_days=int(os.environ.get("SINDRI_EVENT_RETENTION_DAYS", "90")),
             maintenance_interval=float(os.environ.get("SINDRI_MAINTENANCE_INTERVAL", "5")),
+            worker_offline_seconds=float(os.environ.get("SINDRI_WORKER_OFFLINE_SECONDS", "60")),
             **cls._grafana(),
         )
 

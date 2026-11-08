@@ -395,11 +395,49 @@ class Job(Base):
     event_count: Mapped[int | None] = mapped_column(Integer)  # events the worker sent, set at finish
     certificate_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # once per job
     worker: Mapped[str | None] = mapped_column(String(127))
+    # The worker the API dispatched the job to (dispatch.py), and why a pending job has none.
+    assigned_worker: Mapped[str | None] = mapped_column(String(127), index=True)
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pending_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     summarized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # see summaries.py
     output_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # retention
+
+
+class Worker(Base):
+    """A worker, as it registers with its heartbeat (docs: design/workers.md)."""
+    __tablename__ = "workers"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(127), unique=True)
+    role: Mapped[str] = mapped_column(String(20))  # all, syncs or playbooks
+    source: Mapped[str | None] = mapped_column(String(1024))  # where others copy its clones from
+    version: Mapped[str | None] = mapped_column(String(63))
+    running: Mapped[int] = mapped_column(default=0)  # jobs, as of the last heartbeat
+    # online, down (a copy failed for good) or disabled (by an admin); offline is a missing heartbeat.
+    state: Mapped[str] = mapped_column(String(20), default="online")
+    down_reason: Mapped[str | None] = mapped_column(Text)
+    self_heal: Mapped[bool] = mapped_column(default=False)  # a down worker resyncs on its own
+    self_heal_minutes: Mapped[int] = mapped_column(default=5)
+    resync_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    registered_at: Mapped[datetime] = _created()
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WorkerCopy(Base):
+    """A copying worker's copy of a git project's clone."""
+    __tablename__ = "worker_copies"
+    worker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workers.id", ondelete="CASCADE"), primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True,
+                                                  index=True)
+    status: Mapped[str] = mapped_column(String(20))  # copying, ok, failed or missing (not on the source)
+    source: Mapped[str | None] = mapped_column(String(1024))
+    # The start of the last successful copy: it holds every sync from that source finished before.
+    as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
 
 
 class JobEvent(Base):
