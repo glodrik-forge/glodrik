@@ -17,3 +17,13 @@
   font-weight: 600;
 }
 .sindri-project-status-badge > svg { font-size: 1rem; }
+
+/* Filled success badge; the list's unbadged status keeps its existing appearance. */
+.sindri-project-status-badge.sindri-project-status-synced {
+  background: #dcefdc;
+  border-color: transparent;
+}
+.pf-v6-theme-dark .sindri-project-status-badge.sindri-project-status-synced {
+  background: #204b25;
+  color: #b0efaa;
+}

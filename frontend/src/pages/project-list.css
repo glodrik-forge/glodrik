@@ -45,8 +45,8 @@
 .sindri-project-identity { display: flex; align-items: center; gap: 1rem; }
 .sindri-project-icon { flex: none; color: var(--sindri-muted); font-size: 1.5rem; }
 .sindri-project-name { min-width: 0; }
-.sindri-project-name > a { color: var(--sindri-text); font-size: 1rem; text-decoration: none; }
-.sindri-project-name > a:hover { color: var(--sindri-link); text-decoration: underline; }
+.sindri-project-name > a { color: var(--sindri-link); font-size: 1rem; text-decoration: none; }
+.sindri-project-name > a:hover { color: var(--sindri-link-hover); text-decoration: underline; }
 .sindri-projects .sindri-danger-text { color: var(--sindri-danger); }
 .sindri-project-revision { display: inline-flex; align-items: center; gap: 0.65rem; }
 .sindri-project-revision > svg { color: var(--sindri-muted); }
