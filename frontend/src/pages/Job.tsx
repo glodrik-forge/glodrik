@@ -355,6 +355,11 @@ export function JobPage() {
                         <DescriptionListTerm>Commit</DescriptionListTerm>
                         <DescriptionListDescription className="sindri-mono">
                           <span title={j.project_revision}>{shortCommit(j.project_revision)}</span>
+                          {j.project_content_revision && (
+                            <span className="sindri-muted" title={j.project_content_revision}>
+                              {" "}+ collections and roles ({shortCommit(j.project_content_revision)})
+                            </span>
+                          )}
                           {project.data && <> · <Link to={`/projects/${project.data.id}`}>{project.data.name}</Link></>}
                         </DescriptionListDescription>
                       </DescriptionListGroup>

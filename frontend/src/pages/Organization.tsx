@@ -7,6 +7,7 @@ import {
 import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@patternfly/react-table";
 import { api, can, type Member, type Organization, type Team, type UserGroup } from "../api";
 import { AccessModal, AccessPanel } from "../components/Access";
+import { GalaxyServers } from "../components/GalaxyServers";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
@@ -242,6 +243,9 @@ export function OrganizationPage() {
                 ))}
               </Tbody>
             </Table>
+          </Tab>
+          <Tab eventKey="galaxy" title={<TabTitleText>Galaxy servers</TabTitleText>}>
+            <GalaxyServers org={org} onChange={reloadOrgs} />
           </Tab>
           <Tab eventKey="access" title={<TabTitleText>Access</TabTitleText>}>
             <Content component="p" className="sindri-muted">

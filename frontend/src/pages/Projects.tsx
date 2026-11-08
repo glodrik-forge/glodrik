@@ -33,6 +33,7 @@ function ProjectModal({ project, owners, onClose, onDone }: {
   });
   const [git, setGit] = useState({
     track_submodules: project?.track_submodules ?? false, lfs: project?.lfs ?? false,
+    install_requirements: project?.install_requirements ?? true,
   });
   const [onLaunch, setOnLaunch] = useState({
     update_on_launch: project?.update_on_launch ?? false,
@@ -135,6 +136,9 @@ function ProjectModal({ project, owners, onClose, onDone }: {
                 <Checkbox id="p-track" label="Track submodules" isChecked={git.track_submodules}
                   description="Submodules follow the latest commit of their branch instead of the commit the repository pins. Jobs record the commits either way."
                   onChange={(_e, v) => setGit((g) => ({ ...g, track_submodules: v }))} />
+                <Checkbox id="p-requirements" label="Install requirements" isChecked={git.install_requirements}
+                  description="Install collections/requirements.yml and roles/requirements.yml with each sync, from the organization's Galaxy servers. Jobs get the versions of their sync."
+                  onChange={(_e, v) => setGit((g) => ({ ...g, install_requirements: v }))} />
                 <Checkbox id="p-lfs" label="Git LFS" isChecked={git.lfs}
                   description="Fetch LFS files; the sync EE needs git-lfs. Files missing on the server stay pointer files."
                   onChange={(_e, v) => setGit((g) => ({ ...g, lfs: v }))} />
@@ -362,10 +366,11 @@ export function ProjectPage() {
                   </DescriptionListDescription>
                 </DescriptionListGroup>
                 <DescriptionListGroup>
-                  <DescriptionListTerm>Submodules and LFS</DescriptionListTerm>
+                  <DescriptionListTerm>Content</DescriptionListTerm>
                   <DescriptionListDescription>
                     {p.track_submodules ? "Submodules follow their branch" : "Submodules at the pinned commit"}
                     {p.lfs ? "; Git LFS files fetched" : ""}
+                    {p.install_requirements ? "; requirements installed" : ""}
                   </DescriptionListDescription>
                 </DescriptionListGroup>
                 {p.proxy_credential_id && (
@@ -398,6 +403,7 @@ export function ProjectPage() {
                   <DescriptionListTerm>Commit</DescriptionListTerm>
                   <DescriptionListDescription className="sindri-mono">
                     {p.revision ? `${p.revision} (${formatTime(p.synced_at!)})` : "–"}
+                    {p.content_revision && <div className="sindri-muted">with collections and roles: {shortCommit(p.content_revision)}</div>}
                   </DescriptionListDescription>
                 </DescriptionListGroup>
               </>

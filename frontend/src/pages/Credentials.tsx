@@ -25,6 +25,7 @@ const FIELDS: Record<CredentialKind, SecretField[]> = {
   scm: ["ssh_private_key", "ssh_key_passphrase", "password"],
   proxy: ["password"],
   ca: [],
+  galaxy: ["password"],
 };
 
 const HELP: Record<CredentialKind, string> = {
@@ -32,6 +33,7 @@ const HELP: Record<CredentialKind, string> = {
   scm: "Fetches git projects: a token or password for HTTPS, or an SSH key.",
   proxy: "An HTTP(S) proxy, with a login if it needs one. Projects choose it.",
   ca: "Certificate authorities for servers with a private CA, added to the EE's. Not secret: everyone who can see the credential sees them.",
+  galaxy: "A Galaxy or Automation Hub server for projects' requirements files. Organizations list theirs, in order.",
 };
 
 
@@ -49,13 +51,16 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const [name, setName] = useState(credential?.name ?? "");
   const [username, setUsername] = useState(credential?.username ?? "");
   const [url, setUrl] = useState(credential?.url ?? "");
+  const [authUrl, setAuthUrl] = useState(credential?.auth_url ?? "");
   const [certificates, setCertificates] = useState(credential?.certificates ?? "");
   const [secrets, setSecrets] = useState<Partial<Record<SecretField, string>>>({});
   const [clear, setClear] = useState<Set<SecretField>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const urlValid = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
+  const galaxyValid = /^https?:\/\/\S+$/.test(url.trim()) && (!authUrl.trim() || /^https?:\/\/\S+$/.test(authUrl.trim()));
   const valid = name.trim() && owner && (kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
+    : kind === "galaxy" ? galaxyValid
     : kind === "ca" ? certificates.includes("-----BEGIN CERTIFICATE-----") : true);
   const usernameRequired = kind === "ssh";
 
@@ -68,8 +73,9 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
-    if (kind !== "ca") body.username = username.trim();
-    if (kind === "proxy") body.url = url.trim();
+    if (kind !== "ca" && kind !== "galaxy") body.username = username.trim();
+    if (kind === "proxy" || kind === "galaxy") body.url = url.trim();
+    if (kind === "galaxy") body.auth_url = authUrl.trim() || null;
     if (kind === "ca") body.certificates = certificates;
     for (const f of FIELDS[kind]) {
       if (secrets[f]) body[f] = secrets[f];
@@ -121,6 +127,18 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               <FormHelperText><HelperText><HelperTextItem>http:// or https://, a host and a port; the login goes below.</HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
+          {kind === "galaxy" && (
+            <>
+              <FormGroup label="Server URL" isRequired fieldId="c-galaxy-url">
+                <TextInput id="c-galaxy-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="sindri-mono"
+                  placeholder="https://console.redhat.com/api/automation-hub/content/published/" />
+              </FormGroup>
+              <FormGroup label="Auth URL" fieldId="c-auth-url">
+                <TextInput id="c-auth-url" value={authUrl} onChange={(_e, v) => setAuthUrl(v)} className="sindri-mono"
+                  placeholder="only for Automation Hub's SSO" />
+              </FormGroup>
+            </>
+          )}
           {kind === "ca" && (
             <FormGroup label="Certificates" isRequired fieldId="c-certificates">
               <TextArea id="c-certificates" value={certificates} onChange={(_e, v) => setCertificates(v)} rows={8}
@@ -136,7 +154,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               </HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
-          {kind !== "ca" && (
+          {kind !== "ca" && kind !== "galaxy" && (
           <FormGroup label="Username" isRequired={usernameRequired} fieldId="c-username">
             <TextInput id="c-username" value={username} onChange={(_e, v) => setUsername(v)} maxLength={63}
               isRequired={usernameRequired} />
@@ -152,7 +170,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
             const stored = credential && isSet(credential, f) && !clear.has(f);
             const help = stored ? "Stored. Leave empty to keep it." : undefined;
             return (
-              <FormGroup key={f} label={SECRETS[f]} fieldId={`c-${f}`}>
+              <FormGroup key={f} label={kind === "galaxy" && f === "password" ? "Token" : SECRETS[f]} fieldId={`c-${f}`}>
                 {f === "ssh_private_key" ? (
                   <TextArea id={`c-${f}`} value={secrets[f] ?? ""} rows={4} className="sindri-mono" autoComplete="off"
                     placeholder={stored ? "••••••••" : "-----BEGIN OPENSSH PRIVATE KEY-----"}
@@ -231,13 +249,15 @@ export function CredentialsPage() {
                   <Td dataLabel="Name">{c.name}</Td>
                   <Td dataLabel="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Td>
                   <Td dataLabel="Owner">{owners.ownerLabel(c)}</Td>
-                  <Td dataLabel="Details" className={c.kind === "proxy" ? "sindri-mono" : undefined}>
-                    {c.kind === "proxy" ? `${c.url}${c.username ? ` (${c.username})` : ""}`
+                  <Td dataLabel="Details" className={c.kind === "proxy" || c.kind === "galaxy" ? "sindri-mono" : undefined}>
+                    {c.kind === "proxy" || c.kind === "galaxy" ? `${c.url}${c.username ? ` (${c.username})` : ""}`
                       : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)` : c.username || "–"}
                   </Td>
                   <Td dataLabel="Stored">
                     <LabelGroup>
-                      {FIELDS[c.kind]?.filter((f) => isSet(c, f)).map((f) => <Label key={f} isCompact>{SECRETS[f]}</Label>)}
+                      {FIELDS[c.kind]?.filter((f) => isSet(c, f)).map((f) => (
+                        <Label key={f} isCompact>{c.kind === "galaxy" && f === "password" ? "Token" : SECRETS[f]}</Label>
+                      ))}
                     </LabelGroup>
                   </Td>
                   <Td dataLabel="Actions" isActionCell>

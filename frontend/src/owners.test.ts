@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeOwners } from "./owners";
 
-const org = (id: string, name: string) => ({ id, name, description: "", access: [], grafana_org_id: null });
+const org = (id: string, name: string) => ({ id, name, description: "", access: [], grafana_org_id: null, galaxy_credential_ids: [] });
 const team = (id: string, organization_id: string, name: string) => ({ id, organization_id, name, description: "", access: [] });
 
 describe("makeOwners", () => {

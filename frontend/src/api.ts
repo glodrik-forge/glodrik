@@ -125,6 +125,8 @@ export interface Organization {
   id: string;
   name: string;
   description: string;
+  /** Galaxy and Automation Hub servers for requirements files, in order: credentials of kind galaxy. */
+  galaxy_credential_ids: string[];
   access: Capability[];
   /** Its Grafana organization, once the API has synced it; statistics need it. */
   grafana_org_id: number | null;
@@ -230,6 +232,8 @@ export interface Job {
   project_branch: string | null;
   /** The submodules' commits the job ran. */
   project_submodules: Submodule[];
+  /** The content commit the job ran: its commit plus the sync's installed collections and roles. */
+  project_content_revision: string | null;
   /** Seconds the job may run from its start; 0: no limit. */
   timeout_seconds: number;
   /** The worker the API dispatched the job to, and why a pending job has none yet. */
@@ -352,9 +356,9 @@ export interface Submodule {
   commit: string;
 }
 
-export type CredentialKind = "ssh" | "scm" | "proxy" | "ca";
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy";
 export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
-  ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities",
+  ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
 };
 
 /** How many certificates a PEM text holds. */
@@ -366,8 +370,10 @@ export interface Credential extends Owned {
   name: string;
   kind: CredentialKind;
   username: string;
-  /** A proxy's URL. */
+  /** A proxy's or Galaxy server's URL. */
   url: string | null;
+  /** A Galaxy credential's SSO token URL (Automation Hub). */
+  auth_url: string | null;
   /** A CA credential's certificates (PEM); not secret. */
   certificates: string | null;
   has_ssh_private_key: boolean;
@@ -395,6 +401,10 @@ export interface Project extends Owned {
   lfs: boolean;
   /** Seconds a sync may run; 0: no limit. */
   sync_timeout_seconds: number;
+  /** Install collections/requirements.yml and roles/requirements.yml into a content commit. */
+  install_requirements: boolean;
+  /** The last sync's content commit (commit plus installed collections and roles). */
+  content_revision: string | null;
   /** The sync's HTTP(S) proxy and extra certificate authorities: credentials of kind proxy and ca. */
   proxy_credential_id: string | null;
   ca_credential_id: string | null;
