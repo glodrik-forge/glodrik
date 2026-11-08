@@ -173,3 +173,12 @@
 body {
   font-feature-settings: "cv11", "ss01"; /* Inter: straight l, open digits */
 }
+
+/* Selected segmented controls share the primary action's orange in both themes. */
+:root .pf-v6-c-toggle-group {
+  --pf-v6-c-toggle-group__button--m-selected--BackgroundColor: var(--sindri-ember);
+  --pf-v6-c-toggle-group__button--m-selected--Color: var(--sindri-on-ember);
+  --pf-v6-c-toggle-group__icon--m-selected--Color: var(--sindri-on-ember);
+  --pf-v6-c-toggle-group__button--m-selected--before--BorderColor: var(--sindri-ember);
+  --pf-v6-c-toggle-group__button--m-selected--after--BorderColor: var(--sindri-ember);
+}

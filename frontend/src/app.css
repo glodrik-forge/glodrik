@@ -295,3 +295,17 @@ button.sindri-badge:hover, a:hover > .sindri-badge { text-decoration: underline;
 }
 
 .sindri-sync-list { margin-block-start: var(--pf-t--global--spacer--sm); padding-inline-start: 1.25rem; list-style: disc; }
+
+/* Detail headers stay compact across tabs; list page titles keep their larger size. */
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section:has(.sindri-back) {
+  --pf-v6-c-page__main-section--PaddingBlockStart: 1rem;
+}
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section:has(.sindri-back) h1.pf-v6-c-title {
+  font-size: 1.75rem;
+}
+
+.pf-v6-c-page.sindri-page .pf-v6-c-page__main-section:has(.sindri-back) .pf-v6-c-tabs {
+  margin-block-start: 0.5rem;
+  --pf-v6-c-tabs__link--PaddingBlockStart: 0.5rem;
+  --pf-v6-c-tabs__link--PaddingBlockEnd: 0.5rem;
+}

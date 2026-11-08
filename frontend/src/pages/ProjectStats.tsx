@@ -238,12 +238,12 @@ export function ProjectStatsTab({ p }: { p: Project }) {
       ) : valid && (
         <>
           <div className="sindri-stats-row sindri-stats-row-wide">
-            <Chart panel={PANELS.projectActivity} orgId={grafanaOrg} vars={vars} {...period.grafana} height={300} />
-            <Chart panel={PANELS.projectDuration} orgId={grafanaOrg} vars={vars} {...period.grafana} height={300} />
+            <Chart panel={PANELS.projectActivity} orgId={grafanaOrg} vars={vars} {...period.grafana} height={225} />
+            <Chart panel={PANELS.projectDuration} orgId={grafanaOrg} vars={vars} {...period.grafana} height={225} />
           </div>
           <div className="sindri-stats-row">
-            <Chart panel={PANELS.projectPlaybooks} orgId={grafanaOrg} vars={vars} {...period.grafana} height={290} />
-            <Chart panel={PANELS.projectFailures} orgId={grafanaOrg} vars={vars} {...period.grafana} height={290} />
+            <Chart panel={PANELS.projectPlaybooks} orgId={grafanaOrg} vars={vars} {...period.grafana} height={220} />
+            <Chart panel={PANELS.projectFailures} orgId={grafanaOrg} vars={vars} {...period.grafana} height={220} />
             {st && <Heatmap counts={st.heatmap} tz={timeZone()} />}
           </div>
         </>

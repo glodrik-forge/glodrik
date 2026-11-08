@@ -1,3 +1,4 @@
+import { styleGrafanaPanel } from "./grafana-theme";
 import { panelUrl } from "../grafana";
 import { useTheme } from "../theme";
 
@@ -11,6 +12,7 @@ export function GrafanaPanel({ panel, orgId, vars, height = 240, from = "now-90d
   if (orgId === null) return null;
   return (
     <iframe title={panel.title} src={panelUrl(panel, orgId, vars, from, theme, to)} width="100%" height={height}
+      onLoad={(event) => styleGrafanaPanel(event.currentTarget)}
       style={{ border: 0, display: "block", height }} /* PatternFly's base CSS sets iframes to height: auto */ loading="lazy" />
   );
 }
