@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
   Alert, Breadcrumb, BreadcrumbItem, Button, Checkbox, DescriptionList, DescriptionListDescription, DescriptionListGroup,
-  DescriptionListTerm, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormHelperText, FormSelect,
+  DescriptionListTerm, Flex, Form, FormGroup, FormHelperText, FormSelect,
   FormSelectOption, HelperText, HelperTextItem, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader,
   Badge, PageSection, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title,
 } from "@patternfly/react-core";
@@ -16,7 +16,6 @@ import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect"
 import { StatusLabel } from "../components/StatusLabel";
 import { formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
 
 function Helper({ children }: { children: React.ReactNode }) {
@@ -24,7 +23,7 @@ function Helper({ children }: { children: React.ReactNode }) {
 }
 
 /** Create or edit a git project. */
-function ProjectModal({ project, owners, onClose, onDone }: {
+export function ProjectModal({ project, owners, onClose, onDone }: {
   project?: Project; owners: Owners; onClose: () => void; onDone: (p: Project) => void;
 }) {
   const [owner, setOwner] = useState(project ? ownerValue(project) : "");
@@ -352,7 +351,7 @@ function SyncOnPush({ p, onChange }: { p: Project; onChange: () => void }) {
   );
 }
 
-function useSync(onDone: () => void) {
+export function useSync(onDone: () => void) {
   const [error, setError] = useState<string | null>(null);
   async function sync(p: Project) {
     setError(null);
@@ -367,69 +366,6 @@ function useSync(onDone: () => void) {
 }
 
 const syncing = (p: Project) => p.sync_status !== null && !FINISHED.includes(p.sync_status);
-
-export function ProjectsPage() {
-  const { current: org } = useOrg();
-  const owners = useOwners();
-  const navigate = useNavigate();
-  const projects = useLoad((s) => (org ? api.get<Project[]>(`/projects?organization=${org.id}`, s)
-    : Promise.resolve([])), [org?.id]);
-  const [creating, setCreating] = useState(false);
-  const { sync, error } = useSync(projects.reload);
-  const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
-  const busy = (projects.data ?? []).some(syncing);
-  useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(projects.reload, 2000);
-    return () => clearInterval(t);
-  }, [busy, projects.reload]);
-
-  return (
-    <>
-      <PageSection>
-        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }}>
-          <Title headingLevel="h1">Projects</Title>
-          {mayCreate && <Button onClick={() => setCreating(true)}>New project</Button>}
-        </Flex>
-      </PageSection>
-      <PageSection isFilled>
-        {(projects.error || error) && <Alert variant="danger" isInline title={projects.error ?? error} />}
-        {projects.data && !projects.data.length ? (
-          <EmptyState titleText="No projects yet" headingLevel="h2">
-            <EmptyStateBody>A project is a git repository with playbooks. Sync it, then use it in templates.</EmptyStateBody>
-          </EmptyState>
-        ) : (
-          <Table aria-label="Projects" variant="compact">
-            <Thead><Tr><Th>Name</Th><Th>Owner</Th><Th>Source</Th><Th>Last sync</Th><Th>Commit</Th><Th screenReaderText="Actions" /></Tr></Thead>
-            <Tbody>
-              {(projects.data ?? []).map((p) => (
-                <Tr key={p.id}>
-                  <Td dataLabel="Name"><Link to={`/projects/${p.id}`}>{p.name}</Link></Td>
-                  <Td dataLabel="Owner">{owners.ownerLabel(p)}</Td>
-                  <Td dataLabel="Source" className="sindri-mono">
-                    {p.kind === "git" ? `${p.url}${p.branch ? ` @ ${p.branch}` : ""}` : p.path}
-                  </Td>
-                  <Td dataLabel="Last sync">{p.synced_at ? formatTime(p.synced_at) : "–"}</Td>
-                  <Td dataLabel="Commit"><SyncState p={p} /></Td>
-                  <Td dataLabel="Actions" isActionCell>
-                    {p.kind === "git" && can(p, "use") && (
-                      <Button variant="link" isInline icon={<SyncIcon />} isDisabled={syncing(p)}
-                        onClick={() => void sync(p)}>Sync</Button>
-                    )}
-                  </Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
-        )}
-      </PageSection>
-      {creating && (
-        <ProjectModal owners={owners} onClose={() => setCreating(false)}
-          onDone={(p) => navigate(`/projects/${p.id}`)} />
-      )}
-    </>
-  );
-}
 
 export function ProjectPage() {
   const { id = "" } = useParams();

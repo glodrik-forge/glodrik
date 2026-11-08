@@ -33,10 +33,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--pf-t--global--spacer--md);
+  padding-block-start: var(--pf-t--global--spacer--lg);
 }
-.sindri-sidebar-bottom {
+/* The user at the very bottom: the navigation above takes the space, this one only its own. */
+.sindri-sidebar .pf-v6-c-page__sidebar-body.sindri-sidebar-bottom { /* beats PatternFly's :last-child growing */
+  flex: none;
   border-block-start: 1px solid var(--sindri-sidebar-border);
-  padding-block-start: var(--pf-t--global--spacer--md);
+  padding-block: var(--pf-t--global--spacer--sm);
+}
+.pf-v6-c-page.sindri-page .pf-v6-c-page__sidebar {
+  --pf-v6-c-page__sidebar--PaddingBlockEnd: 0;
 }
 @media (max-width: 1199px) {
   .sindri-sidebar-brand {
@@ -148,3 +154,74 @@
 .sindri-results-chart tspan {
   fill: var(--pf-t--global--text--color--regular) !important;
 }
+
+/* --- the projects list --------------------------------------------------------- */
+
+.sindri-small { font-size: var(--pf-t--global--font--size--sm); }
+.sindri-strong { font-weight: var(--pf-t--global--font--weight--body--bold); }
+.sindri-ellipsis { max-width: 32rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Counts by status: buttons that filter the list. */
+.sindri-counts { margin-block-start: var(--pf-t--global--spacer--lg); }
+.sindri-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--pf-t--global--spacer--sm);
+  padding: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md);
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-inline-start-width: 3px;
+  border-radius: var(--pf-t--global--border--radius--small);
+  background: var(--pf-t--global--background--color--primary--default);
+  color: var(--pf-t--global--text--color--regular);
+  font: inherit;
+  cursor: pointer;
+}
+.sindri-count:hover { border-color: var(--pf-t--global--border--color--hover); }
+.sindri-count[aria-pressed="true"] { background: var(--pf-t--global--color--brand--subtle--default); }
+.sindri-count-number { font-size: var(--pf-t--global--font--size--xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sindri-count-label { color: var(--pf-t--global--text--color--subtle); }
+.sindri-count-synced { border-inline-start-color: var(--pf-t--global--color--status--success--default); }
+.sindri-count-syncing { border-inline-start-color: var(--pf-t--global--color--status--info--default); }
+.sindri-count-failed { border-inline-start-color: var(--pf-t--global--color--status--danger--default); }
+.sindri-count-never, .sindri-count-local { border-inline-start-color: var(--pf-t--global--border--color--default); }
+.sindri-refresh { display: inline-flex; align-items: center; gap: var(--pf-t--global--spacer--xs); margin-inline-start: auto; }
+.sindri-live-dot {
+  width: 0.5rem; height: 0.5rem; border-radius: 50%;
+  background: var(--pf-t--global--color--status--info--default);
+  animation: sindri-pulse 1.6s ease-in-out infinite;
+}
+@keyframes sindri-pulse { 50% { opacity: 0.3; } }
+
+.sindri-filter-count {
+  padding-inline: 0.4em;
+  border-radius: var(--pf-t--global--border--radius--small);
+  background: var(--pf-t--global--color--brand--default);
+  color: var(--pf-t--global--text--color--on-brand--default);
+  font-size: var(--pf-t--global--font--size--xs);
+}
+
+.sindri-projects .pf-v6-c-table__td { vertical-align: top; }
+.sindri-projects .pf-v6-svg { vertical-align: -0.125em; }
+.sindri-row-action { text-align: end; white-space: nowrap; }
+
+/* A running sync: its step of the sync playbook, or a moving bar when there's no number. */
+.sindri-sync-progress { margin-top: var(--pf-t--global--spacer--xs); max-width: 15rem; }
+.sindri-projects .sindri-ellipsis { max-width: 22rem; }
+.sindri-projects .sindri-sync-progress .sindri-ellipsis, .sindri-projects .sindri-danger-text.sindri-ellipsis { max-width: 15rem; }
+.sindri-bar {
+  position: relative; height: 4px; overflow: hidden; margin-block: var(--pf-t--global--spacer--xs);
+  border-radius: 2px; background: var(--pf-t--global--border--color--default);
+}
+.sindri-bar > span {
+  position: absolute; inset-block: 0; inset-inline-start: 0;
+  background: var(--pf-t--global--color--status--info--default);
+  transition: width 0.4s ease;
+}
+.sindri-bar-indeterminate > span { width: 30%; animation: sindri-slide 1.4s ease-in-out infinite; }
+@keyframes sindri-slide { from { inset-inline-start: -30%; } to { inset-inline-start: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .sindri-bar-indeterminate > span { animation: none; width: 100%; opacity: 0.5; }
+  .sindri-live-dot { animation: none; }
+}
+
+.sindri-sync-list { margin-block-start: var(--pf-t--global--spacer--sm); padding-inline-start: 1.25rem; list-style: disc; }

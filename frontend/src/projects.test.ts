@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import type { Project } from "./api";
+import { formatAgo } from "./components/format";
+import { projectState, repoPath } from "./projects";
+
+describe("repoPath", () => {
+  it("reads https, scp-like and ssh URLs", () => {
+    expect(repoPath("https://github.com/acme/infra.git")).toBe("acme/infra");
+    expect(repoPath("git@github.com:acme/infra.git")).toBe("acme/infra");
+    expect(repoPath("ssh://git@git.example.com:2222/group/sub/infra.git")).toBe("group/sub/infra");
+    expect(repoPath("https://git.example.com/acme/infra/")).toBe("acme/infra");
+    expect(repoPath("file:///srv/git/demo")).toBe("srv/git/demo");
+  });
+  it("keeps what it can't read", () => {
+    expect(repoPath("not a url")).toBe("not a url");
+    expect(repoPath(null)).toBe("");
+  });
+});
+
+describe("projectState", () => {
+  const p = (over: Partial<Project>) => ({ kind: "git", sync_status: null, revision: null, ...over }) as Project;
+  it("follows the last sync", () => {
+    expect(projectState(p({ kind: "local" }))).toBe("local");
+    expect(projectState(p({}))).toBe("never");
+    expect(projectState(p({ sync_status: "running" }))).toBe("syncing");
+    expect(projectState(p({ sync_status: "waiting" }))).toBe("syncing");
+    expect(projectState(p({ sync_status: "error", revision: "abc" }))).toBe("failed");
+    expect(projectState(p({ sync_status: "successful", revision: "abc" }))).toBe("synced");
+    expect(projectState(p({ sync_status: "canceled", revision: "abc" }))).toBe("synced");
+    expect(projectState(p({ sync_status: "canceled" }))).toBe("never");
+  });
+});
+
+describe("formatAgo", () => {
+  const now = Date.parse("2026-11-08T12:00:00Z");
+  it("counts back", () => {
+    expect(formatAgo("2026-11-08T11:59:30Z", now)).toBe("just now");
+    expect(formatAgo("2026-11-08T11:55:00Z", now)).toBe("5 min ago");
+    expect(formatAgo("2026-11-08T09:00:00Z", now)).toBe("3 h ago");
+    expect(formatAgo("2026-11-07T09:00:00Z", now)).toBe("yesterday");
+    expect(formatAgo("2026-11-01T12:00:00Z", now)).toBe("7 days ago");
+    expect(formatAgo(null, now)).toBe("");
+  });
+});

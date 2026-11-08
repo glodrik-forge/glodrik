@@ -448,8 +448,17 @@ export interface Project extends Owned {
   sync_status: JobStatus | null;
   /** Why the last sync failed, in short; null after a successful one. */
   sync_error: string | null;
+  /** While a sync runs: the sync playbook's task it's at, out of the tasks the last successful sync ran
+   * (null: nothing to go by), and the task's name. */
+  sync_step?: SyncStep | null;
   /** Sync on push: a webhook secret is set. */
   webhook_enabled: boolean;
+}
+
+export interface SyncStep {
+  step: number;
+  steps: number | null;
+  task: string | null;
 }
 
 export const shortCommit = (c: string | null | undefined) => (c ? c.slice(0, 12) : "");

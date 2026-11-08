@@ -29,7 +29,8 @@ import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
 import { InventoriesPage, InventoryPage } from "./pages/Inventories";
 import { HostPage } from "./pages/Host";
-import { ProjectPage, ProjectsPage } from "./pages/Projects";
+import { ProjectsPage } from "./pages/ProjectList";
+import { ProjectPage } from "./pages/Projects";
 import { CredentialsPage } from "./pages/Credentials";
 
 function useToken(): string | null {

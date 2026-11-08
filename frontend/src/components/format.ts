@@ -22,3 +22,17 @@ export function formatSeconds(s: number | null | undefined): string {
   if (m < 60) return `${m}m ${Math.round(s % 60)}s`;
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
+
+/** How long ago: "just now", "5 min ago", "3 h ago", "2 days ago"; older than a month as a date. */
+export function formatAgo(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return "";
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 31) return d === 1 ? "yesterday" : `${d} days ago`;
+  return new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+}

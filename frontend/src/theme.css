@@ -3,7 +3,7 @@
    Dark is the default (class pf-v6-theme-dark on <html>, set by theme.ts); light is kept.
 
    Contrast (WCAG AA, 4.5:1 for text): light brand #b84f15 on white 4.9:1, white on it 4.9:1; dark links
-   #f5a46c on the dark background 8:1, the dark text on dark-theme buttons (#1b1512 on #f29b5c) 8:1. */
+   #f5a46c on the dark content panel 7.5:1, the dark text on dark-theme buttons (#1b1512 on #f29b5c) 8:1. */
 
 :root {
   /* Fonts: self-hosted (@fontsource-variable), so nothing loads from elsewhere. */
@@ -86,13 +86,14 @@
   --sindri-link: #f5a46c;
   --sindri-link-hover: #f8bd93;
 
-  /* Warm, near-black backgrounds instead of PatternFly's neutral grey. */
-  --pf-t--global--background--color--primary--default: #1b1918;
-  --pf-t--global--background--color--secondary--default: #141312;
-  --pf-t--global--background--color--floating--default: #221f1d;
+  /* Dark grey with a warm touch, as in the mockups: the page backdrop, the content panel on it, and menus
+     and dialogs above. The sidebar is a shade darker. */
+  --pf-t--global--background--color--primary--default: #262524;
+  --pf-t--global--background--color--secondary--default: #1f1e1d;
+  --pf-t--global--background--color--floating--default: #2e2c2b;
 
-  --sindri-sidebar-bg: #121110;
-  --sindri-sidebar-border: #2b2724;
+  --sindri-sidebar-bg: #191817;
+  --sindri-sidebar-border: #33302e;
   --sindri-nav-current-bg: #3a2418;
   --sindri-nav-current-text: #f6b07e;
 }
