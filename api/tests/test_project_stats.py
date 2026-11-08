@@ -1,0 +1,82 @@
+"""The project statistics tab's figures (GET /projects/{id}/stats); the charts are Grafana's."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sindri_api import models as m
+from test_projects import git, scm  # noqa: F401 - fixtures
+from test_resources import api, setup, uid  # noqa: F401 - fixtures
+
+END = datetime(2026, 11, 8, 12, 0, tzinfo=UTC)
+START = END - timedelta(days=30)
+
+
+def add_jobs(client, git):
+    p, t = git["project"], git["template"]
+    org = p["organization_id"]
+    with client.app.state.sessions() as session:
+        def job(status, at, took=60.0, kind="playbook", branch="main", ee="ee:latest", error=None, hosts=()):
+            j = m.Job(id=uuid.uuid4(), kind=kind, project_id=p["id"], organization_id=org, team_id=p["team_id"],
+                      template_id=t["id"] if kind == "playbook" else None, template_name=t["name"],
+                      inventory_id=t["inventory_id"] if kind == "playbook" else None, status=status,
+                      project_branch=branch, playbook="site.yml" if kind == "playbook" else None,
+                      ee_image=ee if kind == "playbook" else None, error=error,
+                      created_at=at, started_at=at, finished_at=at + timedelta(seconds=took))
+            session.add(j)
+            session.flush()
+            for h in hosts:
+                session.add(m.JobHostSummary(job_id=j.id, host=h))
+        # This period: 3 successful, 1 failed, 1 canceled; 2 hosts; one on another branch and EE.
+        job("successful", END - timedelta(days=1), 30, hosts=("web1", "web2"))
+        job("successful", END - timedelta(days=1, hours=2), 50, hosts=("web1",))
+        job("successful", END - timedelta(days=3), 70, branch="feature", ee="ee:next")
+        job("failed", END - timedelta(days=5), 90)
+        job("canceled", END - timedelta(days=6), 10)
+        # The period before: 2 runs, both successful.
+        job("successful", START - timedelta(days=2), 100)
+        job("successful", START - timedelta(days=3), 100)
+        # Syncs: two successful, then one failed.
+        job("successful", END - timedelta(days=4), 5, kind="project_sync")
+        job("successful", END - timedelta(days=3), 7, kind="project_sync")
+        job("failed", END - timedelta(days=2), 9, kind="project_sync", error="Authentication failed")
+        session.commit()
+
+
+def get(api, p, **params):
+    q = "&".join(f"{k}={v}" for k, v in {"start": START.isoformat().replace("+", "%2B"),
+                                          "end": END.isoformat().replace("+", "%2B"), **params}.items())
+    return api.get(f"/projects/{p['id']}/stats?{q}")
+
+
+def test_project_stats(api, git, client):
+    add_jobs(client, git)
+    p = git["project"]
+    st = get(api, p)
+    assert st["runs"] == {"current": 5, "previous": 2}
+    assert st["successful_percent"]["current"] == 75.0 and st["successful_percent"]["previous"] == 100.0
+    assert st["median_duration"]["current"] == 50.0  # 10, 30, 50, 70, 90
+    assert st["hosts"] == {"current": 2, "previous": 0}
+    assert sum(d["runs"] for d in st["days"]) == 5
+    assert len(st["heatmap"]) == 7 and sum(map(sum, st["heatmap"])) == 5
+    # Saturday 7 Nov, 12:00 UTC is 13:00 in Vienna.
+    vienna = get(api, p, tz="Europe/Vienna")["heatmap"]
+    assert st["heatmap"][5][12] == 1 and vienna[5][13] == 1 and vienna[5][12] == 0
+    sy = st["syncs"]
+    assert (sy["count"], round(sy["successful_percent"], 1), sy["last_failure"]) == (3, 66.7, "Authentication failed")
+    assert [t["status"] for t in sy["recent"]] == ["successful", "successful", "failed"]  # oldest first
+    f = st["filters"]
+    assert f["branches"] == ["feature", "main"] and f["ee_images"] == ["ee:latest", "ee:next"]
+    assert [t["id"] for t in f["templates"]] == [git["template"]["id"]]
+    # Filters narrow the figures.
+    assert get(api, p, branch="feature")["runs"]["current"] == 1
+    assert get(api, p, ee="ee:latest")["runs"]["current"] == 4
+    assert get(api, p, template=str(uuid.uuid4()))["runs"]["current"] == 0
+
+
+def test_project_stats_checks_the_period(api, git):
+    p = git["project"]
+    api.get(f"/projects/{p['id']}/stats?start=2026-11-08T00:00:00Z&end=2026-11-01T00:00:00Z", expect=422)
+    api.get(f"/projects/{p['id']}/stats?start=2024-01-01T00:00:00Z&end=2026-11-01T00:00:00Z", expect=422)
+    api.get(f"/projects/{p['id']}/stats?start=2026-10-01T00:00:00Z&end=2026-11-01T00:00:00Z&tz=Mars/Base", expect=422)

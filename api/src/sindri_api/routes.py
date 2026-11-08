@@ -7,6 +7,7 @@ import json
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Annotated, TypeVar
 
 from cryptography import x509
@@ -1243,6 +1244,98 @@ def sync_project(id: uuid.UUID, session: SessionDep, request: Request, found: Cu
     return job
 
 
+MAX_STATS_DAYS = 400
+
+
+@admin.get("/projects/{id}/stats", response_model=s.ProjectStatsOut)
+def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
+                  template: uuid.UUID | None = None, inventory: uuid.UUID | None = None,
+                  branch: str | None = None, ee: str | None = None, tz: str = "UTC"):
+    """The figures of the project's statistics tab that aren't charts (those are Grafana's): the playbook
+    jobs that ran the project between start and end, each against the period of the same length before,
+    per day for the small trends, and the health of its syncs. branch "default": jobs without a branch."""
+    project = _owned(session, acc, "project", id, VIEW)
+    try:
+        ZoneInfo(tz)
+    except (ValueError, ZoneInfoNotFoundError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "tz: not a time zone") from None
+    if start.tzinfo is None or end.tzinfo is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start and end: with a time zone")
+    if not start < end or end - start > timedelta(days=MAX_STATS_DAYS):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"start before end, at most {MAX_STATS_DAYS} days apart")
+    J = m.Job
+    duration = func.extract("epoch", J.finished_at - J.started_at)
+    finished = J.status.in_(("successful", "failed", "error"))
+
+    def jobs(lo: datetime, hi: datetime):
+        conds = [J.kind == "playbook", J.project_id == project.id, J.created_at >= lo, J.created_at < hi]
+        if template is not None:
+            conds.append(J.template_id == template)
+        if inventory is not None:
+            conds.append(J.inventory_id == inventory)
+        if branch is not None:
+            conds.append(J.project_branch.is_(None) if branch == "default" else J.project_branch == branch)
+        if ee is not None:
+            conds.append(J.ee_image == ee)
+        return conds
+
+    def figures(lo: datetime, hi: datetime) -> tuple:
+        row = session.execute(select(
+            func.count(), func.count().filter(J.status == "successful"), func.count().filter(finished),
+            func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)))
+            .where(*jobs(lo, hi))).one()
+        hosts = session.scalar(select(func.count(func.distinct(m.JobHostSummary.host)))
+                               .join(J, J.id == m.JobHostSummary.job_id).where(*jobs(lo, hi)))
+        runs, ok, done, median = row
+        return runs, (100.0 * ok / done) if done else None, median, hosts or 0
+
+    before = start - (end - start)
+    now, prev = figures(start, end), figures(before, start)
+    day = func.date_trunc("day", J.created_at)
+    days = [s.DayFigures(day=d.date(), runs=n, median_duration=med) for d, n, med in session.execute(
+        select(day, func.count(), func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)))
+        .where(*jobs(start, end)).group_by(day).order_by(day))]
+
+    local = func.timezone(tz, J.created_at)
+    heatmap = [[0] * 24 for _ in range(7)]
+    dow_, hour_ = func.extract("isodow", local), func.extract("hour", local)
+    for dow, hour, n in session.execute(
+            select(dow_, hour_, func.count()).where(*jobs(start, end)).group_by(dow_, hour_)):
+        heatmap[int(dow) - 1][int(hour)] = n
+
+    sync_conds = [J.kind == "project_sync", J.project_id == project.id, J.created_at >= start, J.created_at < end]
+    count, ok, done, median = session.execute(select(
+        func.count(), func.count().filter(J.status == "successful"), func.count().filter(finished),
+        func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)))
+        .where(*sync_conds)).one()
+    recent = list(reversed(session.execute(select(J.id, J.status, J.created_at).where(*sync_conds)
+                                           .order_by(J.created_at.desc()).limit(60)).all()))
+    failed = session.execute(select(J.id, J.error).where(*sync_conds, J.status.in_(("failed", "error")))
+                             .order_by(J.created_at.desc()).limit(1)).first()
+
+    period = [J.kind == "playbook", J.project_id == project.id, J.created_at >= start, J.created_at < end]
+    names = lambda model, col: [s.Named(id=i, name=n) for i, n in session.execute(  # noqa: E731
+        select(model.id, model.name).where(model.id.in_(select(col).where(*period).distinct())).order_by(model.name))]
+    return s.ProjectStatsOut(
+        start=start, end=end,
+        runs=s.Compared(current=now[0], previous=prev[0]),
+        successful_percent=s.Compared(current=now[1], previous=prev[1]),
+        median_duration=s.Compared(current=now[2], previous=prev[2]),
+        hosts=s.Compared(current=now[3], previous=prev[3]),
+        days=days, heatmap=heatmap,
+        syncs=s.SyncHealth(count=count, successful_percent=(100.0 * ok / done) if done else None,
+                           median_duration=median,
+                           recent=[s.SyncTick(id=i, status=st, created_at=c) for i, st, c in recent],
+                           last_failure=(failed.error or "failed") if failed else None,
+                           last_failure_job_id=failed.id if failed else None),
+        filters=s.StatsFilters(
+            templates=names(m.Template, J.template_id), inventories=names(m.Inventory, J.inventory_id),
+            branches=sorted(set(session.scalars(select(J.project_branch).where(*period).distinct())),
+                            key=lambda b: (b is not None, b or "")),
+            ee_images=sorted(x for x in session.scalars(select(J.ee_image).where(*period).distinct()) if x)))
+
+
 @admin.get("/projects/{id}/content", response_model=s.ContentOut)
 def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: str | None = None):
     """What the latest successful sync of branch (without: the project's own branch) found: playbooks with
@@ -1762,7 +1855,8 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
                 project_submodules=list(submodules), project_content_revision=content,
                 sync_job_id=sync.id if sync else None,
                 status="waiting" if sync else "pending", timeout_seconds=t.timeout_seconds,
-                launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars)
+                launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
+                playbook=t.playbook, ee_image=t.ee_image)
     session.add(job)
     commit(session)
     _dispatch(request, session, job)

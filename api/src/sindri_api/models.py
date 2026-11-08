@@ -456,6 +456,9 @@ class Job(Base):
     # A successful sync's playbooks (a template's branch gets its suggestions from them).
     project_playbooks: Mapped[list | None] = mapped_column(Json)
     canceled_by: Mapped[str | None] = mapped_column(String(150))
+    # The template's playbook and EE image at launch, kept for statistics (the template may change).
+    playbook: Mapped[str | None] = mapped_column(Text)
+    ee_image: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

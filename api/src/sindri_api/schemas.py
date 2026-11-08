@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
@@ -680,6 +680,8 @@ class RelaunchIn(In):
 class JobOut(Out):
     id: uuid.UUID
     kind: str
+    playbook: str | None = None  # the template's at launch
+    ee_image: str | None = None
     project_id: uuid.UUID | None
     project_revision: str | None
     project_branch: str | None
@@ -805,6 +807,59 @@ class HeartbeatOut(Out):
 class CopyTarget(Out):
     project_id: uuid.UUID
     source: str
+
+
+class Compared(BaseModel):
+    """A figure for the period and the period of the same length before it (None: nothing to compute it on)."""
+    current: float | None
+    previous: float | None
+
+
+class DayFigures(BaseModel):
+    day: date
+    runs: int
+    median_duration: float | None
+
+
+class SyncTick(BaseModel):
+    id: uuid.UUID
+    status: str
+    created_at: datetime
+
+
+class SyncHealth(BaseModel):
+    count: int
+    successful_percent: float | None
+    median_duration: float | None
+    recent: list[SyncTick]  # oldest first, at most 60
+    last_failure: str | None  # the short reason of the newest failed sync in the period
+    last_failure_job_id: uuid.UUID | None
+
+
+class Named(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class StatsFilters(BaseModel):
+    """What the period's jobs can be filtered by."""
+    templates: list[Named]
+    inventories: list[Named]
+    branches: list[str | None]  # None: the repository's default branch
+    ee_images: list[str]
+
+
+class ProjectStatsOut(BaseModel):
+    start: datetime
+    end: datetime
+    runs: Compared
+    successful_percent: Compared  # among finished jobs; canceled ones don't count
+    median_duration: Compared
+    hosts: Compared  # distinct hosts that took part
+    days: list[DayFigures]
+    heatmap: list[list[int]]  # job starts per weekday (Monday first) and hour, in the time zone asked for
+    syncs: SyncHealth
+    filters: StatsFilters
 
 
 class WebhookSecretIn(In):
