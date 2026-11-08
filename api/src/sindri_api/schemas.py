@@ -179,6 +179,8 @@ class OrganizationIn(In):
 class OrganizationPatch(Patch):
     name: DisplayName | None = None
     description: str | None = None
+    # Galaxy and Automation Hub servers in order: credentials of kind galaxy (docs: design/projects.md).
+    galaxy_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
 
 
 # What the signed-in user may do with an object: view, use, run, edit, admin (access.py).
@@ -189,6 +191,7 @@ class OrganizationOut(Out):
     id: uuid.UUID
     name: str
     description: str
+    galaxy_credential_ids: list[uuid.UUID] = []
     created_at: datetime
     access: Access = []
     grafana_org_id: int | None = None  # its Grafana organization, once synced (grafana.py)
@@ -303,10 +306,11 @@ class GrantOut(BaseModel):
 # username is optional there (an SSH URL usually names the user), and there's no become password.
 # A proxy without a login in it (that goes in a proxy credential): scheme, host, optional port.
 PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
-ProxyUrl = Annotated[str, Field(max_length=300), AfterValidator(_match(PROXY_URL_RE, "proxy URL without a login"))]
 Certificates = Annotated[str, Field(max_length=262144)]
+# A credential's URL: checked per kind in the routes (a proxy's has no login and no path).
+CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^https?://[^\s]+$")]
 
-CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca)$"
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy)$"
 # Machine credentials need a name-like username (checked per kind in the routes); source control and proxy
 # logins may be e-mail addresses or DOMAIN\\user.
 LOGIN_RE = re.compile(r"^[^\s:]{1,63}$")
@@ -317,7 +321,8 @@ class CredentialIn(OwnerIn, In):
     name: Name
     kind: str = Field(default="ssh", pattern=CREDENTIAL_KINDS)
     username: OptionalName = ""
-    url: ProxyUrl | None = None  # proxy
+    url: CredentialUrl | None = None  # proxy, galaxy
+    auth_url: CredentialUrl | None = None  # galaxy: Automation Hub's SSO token URL
     certificates: Certificates | None = None  # ca: PEM
     ssh_private_key: Secret | None = None
     password: Secret | None = None
@@ -328,7 +333,8 @@ class CredentialIn(OwnerIn, In):
 class CredentialPatch(OwnerPatch, Patch):
     name: Name | None = None
     username: OptionalName | None = None
-    url: ProxyUrl | None = None
+    url: CredentialUrl | None = None
+    auth_url: CredentialUrl | None = None
     certificates: Certificates | None = None
     ssh_private_key: Secret | None = None
     password: Secret | None = None
@@ -342,6 +348,7 @@ class CredentialOut(OwnerOut):
     kind: str
     username: str
     url: str | None
+    auth_url: str | None
     certificates: str | None
     has_ssh_private_key: bool
     has_password: bool
@@ -496,6 +503,7 @@ class ProjectIn(OwnerIn, In):
     track_submodules: bool = False
     lfs: bool = False
     sync_timeout_seconds: SyncTimeout = 300
+    install_requirements: bool = True
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
 
@@ -512,6 +520,7 @@ class ProjectPatch(OwnerPatch, Patch):
     track_submodules: bool | None = None
     lfs: bool | None = None
     sync_timeout_seconds: SyncTimeout | None = None
+    install_requirements: bool | None = None
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
 
@@ -530,6 +539,8 @@ class ProjectOut(OwnerOut):
     track_submodules: bool
     lfs: bool
     sync_timeout_seconds: int
+    install_requirements: bool
+    content_revision: str | None
     proxy_credential_id: uuid.UUID | None
     ca_credential_id: uuid.UUID | None
     revision: str | None
@@ -648,6 +659,7 @@ class JobOut(Out):
     project_revision: str | None
     project_branch: str | None
     project_submodules: list[Submodule]
+    project_content_revision: str | None
     timeout_seconds: int
     assigned_worker: str | None
     pending_reason: str | None
@@ -835,5 +847,6 @@ class FinishIn(In):
     project_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
     playbooks: list[Playbook] = Field(default=[], max_length=1000)
     project_submodules: list[Submodule] = Field(default=[], max_length=1000)
+    project_content_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
     # Where other workers copy the clone from: a path or ssh://user@host[:port]/path.
     project_source: str | None = Field(default=None, max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")

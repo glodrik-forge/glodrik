@@ -358,8 +358,20 @@ def get_organization(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: SessionDep, acc: AccessDep):
     org = get_or_404(session, m.Organization, id)
     _need_org(acc, id, ADMIN)
-    _no_nulls(body, "name", "description")
-    apply(org, body)
+    _no_nulls(body, "name", "description", "galaxy_credential_ids")
+    if body.galaxy_credential_ids is not None:
+        ids = body.galaxy_credential_ids
+        if len(set(ids)) != len(ids):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "galaxy_credential_ids: listed twice")
+        current = {uuid.UUID(str(x)) for x in org.galaxy_credential_ids}
+        for cid in ids:
+            cred = use_ref(session, acc, "credential", cid, "galaxy_credential_ids", id,
+                           current=cid if cid in current else None)
+            if cred.kind != "galaxy":
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                    "galaxy_credential_ids: not a Galaxy credential")
+        org.galaxy_credential_ids = [str(x) for x in ids]
+    apply(org, body, skip=("galaxy_credential_ids",))
     commit(session)
     return with_access(org, acc.org(id))
 
@@ -738,8 +750,10 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict[str, str]) -> N
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
-    if cred.url is not None and cred.kind != "proxy":
-        refuse("url: only for proxy credentials")
+    if cred.url is not None and cred.kind not in ("proxy", "galaxy"):
+        refuse("url: only for proxy and Galaxy credentials")
+    if cred.auth_url is not None and cred.kind != "galaxy":
+        refuse("auth_url: only for Galaxy credentials")
     if cred.certificates is not None and cred.kind != "ca":
         refuse("certificates: only for CA credentials")
     if cred.kind == "ca":
@@ -748,9 +762,16 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict[str, str]) -> N
         cred.certificates = _pem_certificates(cred.certificates or "", "certificates")
         if cred.certificates is None:
             refuse("certificates: required for CA credentials")
+    elif cred.kind == "galaxy":
+        if not cred.url:
+            refuse("url: required for Galaxy credentials")
+        if set(secrets) - {"password"} or cred.username:
+            refuse("Galaxy credentials have a URL and optionally a token (password) and an auth URL, nothing else")
     elif cred.kind == "proxy":
         if not cred.url:
             refuse("url: required for proxy credentials")
+        if not s.PROXY_URL_RE.match(cred.url):
+            refuse("url: a proxy URL is http:// or https://, a host and a port, without a login")
         if set(secrets) - {"password"} or bool(cred.username) != bool(secrets):
             refuse("proxy credentials have a URL and optionally a username with a password, nothing else")
     elif not (secrets.get("ssh_private_key") or secrets.get("password")):
@@ -785,7 +806,7 @@ def list_credentials(session: SessionDep, acc: AccessDep, organization: uuid.UUI
 @admin.post("/credentials", response_model=s.CredentialOut, status_code=201)
 def create_credential(body: s.CredentialIn, session: SessionDep, request: Request, acc: AccessDep):
     cred = m.Credential(id=uuid.uuid4(), name=body.name, kind=body.kind, username=body.username, url=body.url,
-                        certificates=body.certificates, **_owner(session, acc, body))
+                        auth_url=body.auth_url, certificates=body.certificates, **_owner(session, acc, body))
     _store_secrets(cred, request.app.state.settings.secret_key,
                    body.model_dump(include=set(crypto.SECRET_FIELDS)))
     session.add(cred)
@@ -807,7 +828,7 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     _no_nulls(body, "username")
     apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id"))
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
-    if changed or body.model_fields_set & {"username", "url", "certificates"}:
+    if changed or body.model_fields_set & {"username", "url", "auth_url", "certificates"}:
         key = request.app.state.settings.secret_key
         secrets = crypto.decrypt(key, cred.id, cred.secret)
         for field in changed:
@@ -1200,7 +1221,7 @@ def _launch_sync(session, project: m.Project, user: m.User,
         if project.sync_status in ("pending", "running") and project.sync_job_id is not None:
             return None, session.get(m.Job, project.sync_job_id), False
         if fresh and project.revision and project.synced_at and now - project.synced_at < fresh:
-            return (project.revision, project.submodules), None, False
+            return (project.revision, project.submodules, project.content_revision), None, False
     else:
         syncs = select(m.Job).where(m.Job.kind == "project_sync", m.Job.project_id == project.id,
                                     m.Job.project_branch == branch)
@@ -1213,7 +1234,7 @@ def _launch_sync(session, project: m.Project, user: m.User,
                                                m.Job.project_revision.is_not(None))
                                    .order_by(m.Job.finished_at.desc())).first()
             if last is not None:
-                return (last.project_revision, last.project_submodules), None, False
+                return (last.project_revision, last.project_submodules, last.project_content_revision), None, False
     return None, _sync_job(session, project, user, branch), True
 
 
@@ -1517,7 +1538,8 @@ def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Reques
 
 
 def _start(session, request: Request, user: m.User, t: m.Template, limit: str | None, extra_vars: dict,
-           revision: str | None = None, branch: str | None = None, submodules: list | None = None) -> m.Job:
+           revision: str | None = None, branch: str | None = None, submodules: list | None = None,
+           content: str | None = None) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
@@ -1535,9 +1557,9 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
         if branch is not None or project.update_on_launch:
             cached, sync, _new = _launch_sync(session, project, user, branch)
             if cached is not None:
-                revision, submodules = cached
+                revision, submodules, content = cached
         else:
-            revision, submodules = project.revision, project.submodules
+            revision, submodules, content = project.revision, project.submodules, project.content_revision
             if revision is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
         if branch is None:
@@ -1545,7 +1567,8 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
     job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
                 organization_id=t.team.organization_id, team_id=t.team_id,
                 project_id=project.id, project_revision=revision, project_branch=branch,
-                project_submodules=list(submodules), sync_job_id=sync.id if sync else None,
+                project_submodules=list(submodules), project_content_revision=content,
+                sync_job_id=sync.id if sync else None,
                 status="waiting" if sync else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars)
     session.add(job)
@@ -1587,7 +1610,8 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
         revision = job.project_revision
     return _start(session, request, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
                   revision=revision, branch=job.project_branch if revision else None,
-                  submodules=job.project_submodules if revision else None)
+                  submodules=job.project_submodules if revision else None,
+                  content=job.project_content_revision if revision else None)
 
 
 @admin.get("/jobs", response_model=list[s.JobOut])
@@ -1810,7 +1834,8 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
     done = lifecycle.finish(
         session, job, body.status, rc=body.rc, ee_digest=body.ee_digest, scope=body.scope, error=body.error,
         event_count=body.event_count, revision=body.project_revision, playbooks=body.playbooks,
-        submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source)
+        submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source,
+        content=body.project_content_revision)
     commit(session)
     lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
     if done.released:

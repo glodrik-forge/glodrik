@@ -7,6 +7,8 @@ anything reaches the broker, and nothing SSH-related reaches the EE.
 
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy import select
 
 from . import crypto
@@ -57,6 +59,13 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
         login = decrypted(pc)
         proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
     ca = project.ca_credential.certificates if project.ca_credential is not None else None
+    # The organization's Galaxy and Automation Hub servers, in order.
+    galaxy = []
+    org = session.get(m.Organization, project.organization_id)
+    for cid in (org.galaxy_credential_ids if org else []):
+        c = session.get(m.Credential, uuid.UUID(str(cid)))
+        if c is not None and c.kind == "galaxy":
+            galaxy.append({"url": c.url, "auth_url": c.auth_url, "token": decrypted(c).get("password")})
     return {
         "version": SPEC_VERSION,
         "kind": "project_sync",
@@ -64,7 +73,8 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
         "timeout": job.timeout_seconds,
         "project": {"id": str(project.id), "url": project.url, "branch": job.project_branch,
                     "credential": decrypted(project.credential), "track_submodules": project.track_submodules,
-                    "lfs": project.lfs, "proxy": proxy, "ca_certificates": ca},
+                    "lfs": project.lfs, "proxy": proxy, "ca_certificates": ca,
+                    "install_requirements": project.install_requirements, "galaxy": galaxy},
     }
 
 
@@ -124,7 +134,8 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
                                                m.Job.status == "successful", m.Job.project_source.is_not(None))
             .order_by(m.Job.finished_at.desc()).limit(1)).first()
         project = {"project_id": str(job.project_id), "project_revision": job.project_revision,
-                   "project_submodules": job.project_submodules, "project_lfs": lfs, "project_source": source}
+                   "project_submodules": job.project_submodules, "project_lfs": lfs, "project_source": source,
+                   "project_content_revision": job.project_content_revision}
     elif t.project.kind == "local":
         project = {"project_dir": t.project.path}
     else:

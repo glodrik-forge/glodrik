@@ -75,6 +75,9 @@ class Organization(Base):
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(127), unique=True)
     description: Mapped[str] = mapped_column(Text, default="")
+    # Galaxy and Automation Hub servers for installing projects' requirements: credential ids of kind
+    # galaxy, in order. Empty: ansible-galaxy's default.
+    galaxy_credential_ids: Mapped[list] = mapped_column(Json, default=list)
     created_at: Mapped[datetime] = _created()
 
 
@@ -182,11 +185,13 @@ class Credential(Owned, Base):
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(63))
     # "ssh" (machine: hosts and groups), "scm" (source control: git projects), "proxy" (an HTTP(S) proxy:
-    # url, optional login) or "ca" (certificate authorities: certificates, no secrets).
+    # url, optional login), "ca" (certificate authorities: certificates, no secrets) or "galaxy" (a Galaxy or
+    # Automation Hub server: url, optional token as the password, optional auth_url).
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
     username: Mapped[str] = mapped_column(String(63))  # may be empty for scm and proxy
     # Not secret, returned by the API: a proxy's URL, a CA credential's certificates (PEM, normalized).
     url: Mapped[str | None] = mapped_column(String(300))
+    auth_url: Mapped[str | None] = mapped_column(String(300))  # galaxy: Automation Hub's SSO token URL
     certificates: Mapped[str | None] = mapped_column(Text)
     # AES-256-GCM over a JSON object with ssh_private_key, password,
     # become_password and ssh_key_passphrase. See crypto.py. Never returned by the API.
@@ -299,6 +304,8 @@ class Project(Owned, Base):
     track_submodules: Mapped[bool] = mapped_column(default=False)
     lfs: Mapped[bool] = mapped_column(default=False)
     sync_timeout_seconds: Mapped[int] = mapped_column(default=300)  # 0: none
+    # Install collections/requirements.yml and roles/requirements.yml into a content commit (docs: design/projects.md).
+    install_requirements: Mapped[bool] = mapped_column(default=True)
     # The sync's HTTP(S) proxy (a credential of kind proxy) and extra CAs (kind ca).
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
@@ -308,6 +315,9 @@ class Project(Owned, Base):
     revision: Mapped[str | None] = mapped_column(String(64))
     playbooks: Mapped[list] = mapped_column(Json, default=list)
     submodules: Mapped[list] = mapped_column(Json, default=list)  # [{path, commit, module}]
+    # The last successful sync's content commit: its commit plus installed collections and roles; None
+    # without requirements.
+    content_revision: Mapped[str | None] = mapped_column(String(64))
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The latest sync job, whatever its result.
     sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -365,6 +375,8 @@ class Job(Base):
     project_branch: Mapped[str | None] = mapped_column(String(255))
     # The submodules' commits, as synced: [{path, commit, module}].
     project_submodules: Mapped[list] = mapped_column(Json, default=list)
+    # The content commit the job ran (or a sync made): project_revision plus installed requirements.
+    project_content_revision: Mapped[str | None] = mapped_column(String(64))
     # A sync's: where other workers copy the project's clone from (the sync worker's SINDRI_PROJECT_SOURCE).
     project_source: Mapped[str | None] = mapped_column(String(1024))
     # Seconds from the start the worker (and failing that, the API) allows; 0: none.

@@ -87,7 +87,8 @@ def test_sync_is_a_job(api, git, client, worker, admin):
     assert spec["kind"] == "project_sync"
     assert spec["project"] == {"id": p["id"], "url": p["url"], "branch": "main",
                                "credential": {"kind": "scm", "username": "bot", "password": "t0ken"},
-                               "track_submodules": False, "lfs": False, "proxy": None, "ca_certificates": None}
+                               "track_submodules": False, "lfs": False, "proxy": None, "ca_certificates": None,
+                               "install_requirements": True, "galaxy": []}
     assert "inventory" not in spec and "credentials" not in spec
 
     finish_sync(client, worker, job["id"], playbooks=["site.yml", "deploy/app.yml"])
@@ -487,3 +488,71 @@ def test_timeouts(api, git, client, worker, settings, valkey_client):
     client.post(f"/api/internal/jobs/{endless['id']}/start", json={"worker": "w"}, headers=worker)
     lifecycle.reap(sessions, valkey_client, keys, now=now + timedelta(days=30))
     assert api.get(f"/jobs/{endless['id']}")["status"] == "running"
+
+
+# --- collections and roles from requirements files -----------------------------------------------
+
+
+C3 = "3" * 40
+
+
+def test_galaxy_servers_per_organization(api, git, client, worker, default_team):
+    p = git["project"]
+    hub = api.post("/credentials", {"name": f"hub-{uid()}", "kind": "galaxy", "url": "https://hub.corp/api/galaxy/",
+                                    "auth_url": "https://sso.corp/auth/realms/x/token", "password": "hub-t0ken"})
+    assert (hub["url"], hub["auth_url"], hub["has_password"]) == ("https://hub.corp/api/galaxy/",
+                                                                  "https://sso.corp/auth/realms/x/token", True)
+    public = api.post("/credentials", {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/"})
+    for bad in ({}, {"url": "ftp://x"}, {"url": "https://h/", "username": "u", "password": "p"},
+                {"url": "https://h/", "ssh_private_key": KEY}):
+        api.post("/credentials", {"name": f"x-{uid()}", "kind": "galaxy", **bad}, expect=422)
+    api.post("/credentials", {"name": f"x-{uid()}", "kind": "proxy", "url": "http://p:1",
+                              "auth_url": "https://sso/"}, expect=422)
+
+    org = default_team["organization_id"]
+    out = api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [hub["id"], public["id"]]})
+    assert out["galaxy_credential_ids"] == [hub["id"], public["id"]]
+    api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [hub["id"], hub["id"]]}, expect=422)
+    scm = api.post("/credentials", {"name": f"s-{uid()}", "kind": "scm", "password": "p"})
+    api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [scm["id"]]}, expect=422)
+
+    sync = api.post(f"/projects/{p['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{sync['id']}/spec", headers=worker).json()["project"]
+    assert spec["install_requirements"] is True
+    assert spec["galaxy"] == [{"url": "https://hub.corp/api/galaxy/", "auth_url": "https://sso.corp/auth/realms/x/token",
+                               "token": "hub-t0ken"},
+                              {"url": "https://galaxy.ansible.com/", "auth_url": None, "token": None}]
+    assert "hub-t0ken" not in str(api.get(f"/organizations/{org}"))
+    api.patch(f"/organizations/{org}", {"galaxy_credential_ids": []})
+    finish_sync(client, worker, sync["id"])
+
+
+def test_jobs_run_the_content_commit(api, git, client, worker):
+    """A sync with requirements reports a content commit; jobs record and extract it, launching again with the
+    same commit keeps it, a newer sync of the same commit gives a new one."""
+    t, p = git["template"], git["project"]
+
+    def sync_with(content):
+        job = api.post(f"/projects/{p['id']}/sync", {})
+        client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+        r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                        json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
+                              "project_content_revision": content})
+        assert r.status_code == 200, r.text
+        return api.get(f"/jobs/{job['id']}")
+
+    assert sync_with(C2)["project_content_revision"] == C2
+    assert api.get(f"/projects/{p['id']}")["content_revision"] == C2
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    assert (job["project_revision"], job["project_content_revision"]) == (C1, C2)
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["project_content_revision"] == C2
+
+    sync_with(C3)  # the same commit, other collection versions
+    same = api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})
+    latest = api.post(f"/jobs/{job['id']}/relaunch", {"revision": "latest"})
+    assert (same["project_content_revision"], latest["project_content_revision"]) == (C2, C3)
+    # Without requirements, there's no content commit.
+    sync_with(None)
+    assert api.post(f"/templates/{t['id']}/launch", {})["project_content_revision"] is None
+    assert api.patch(f"/projects/{p['id']}", {"install_requirements": False})["install_requirements"] is False

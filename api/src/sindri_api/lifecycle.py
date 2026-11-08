@@ -33,7 +33,7 @@ class Finished:
 def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest: str | None = None,
            scope: list | None = None, error: str | None = None, event_count: int | None = None,
            revision: str | None = None, playbooks: list | None = None, submodules: list | None = None,
-           source: str | None = None) -> Finished:
+           source: str | None = None, content: str | None = None) -> Finished:
     """job is locked by the caller and still pending or running."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
@@ -43,6 +43,7 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
         return done
     submodules = submodules or []
     job.project_revision, job.project_submodules, job.project_source = revision, submodules, source
+    job.project_content_revision = content if revision else None
     project = session.get(m.Project, job.project_id, with_for_update=True) if job.project_id else None
     ok = status == "successful" and revision is not None
     if project is not None and project.sync_job_id == job.id:
@@ -50,12 +51,14 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
         if ok:
             project.revision, project.playbooks = revision, playbooks or []
             project.submodules, project.synced_at = submodules, job.finished_at
+            project.content_revision = job.project_content_revision
     # After the project's lock (above): a launch waiting for this sync has committed by now.
     waiting = session.scalars(select(m.Job).where(m.Job.sync_job_id == job.id, m.Job.status == "waiting")
                               .order_by(m.Job.created_at).with_for_update()).all()
     for w in waiting:
         if ok:
             w.project_revision, w.project_submodules, w.status = revision, submodules, "pending"
+            w.project_content_revision = job.project_content_revision
             done.released.append(w.id)
         else:
             w.status, w.finished_at = "error", job.finished_at
