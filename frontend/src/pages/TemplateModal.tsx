@@ -36,7 +36,9 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     limit: template?.limit ?? "",
     delegate_hosts: (template?.delegate_hosts ?? []).join(", "),
     extra_vars: template && Object.keys(template.extra_vars).length ? JSON.stringify(template.extra_vars, null, 2) : "",
+    timeout: String(template?.timeout_seconds ?? 0),
   });
+  const timeoutValid = /^\d+$/.test(form.timeout) && Number(form.timeout) <= 604800;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
@@ -56,7 +58,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     extraVars = null;
   }
   const valid = place && form.name.trim() && form.project_id && form.inventory_id && form.playbook.trim()
-    && form.ee_image.trim() && extraVars !== null;
+    && form.ee_image.trim() && extraVars !== null && timeoutValid;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -66,6 +68,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
       branch: branch || null,
       inventory_id: form.inventory_id, ee_image: form.ee_image.trim(), limit: form.limit.trim() || null,
       delegate_hosts: form.delegate_hosts.split(/[\s,]+/).filter(Boolean), extra_vars: extraVars!,
+      timeout_seconds: Number(form.timeout),
     };
     setBusy(true);
     setError(null);
@@ -158,6 +161,13 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
             <GridItem>
               <FormGroup label="Limit" fieldId="t-limit">
                 <TextInput id="t-limit" value={form.limit} onChange={set("limit")} placeholder="all hosts" />
+              </FormGroup>
+            </GridItem>
+            <GridItem>
+              <FormGroup label="Timeout (seconds)" fieldId="t-timeout">
+                <TextInput id="t-timeout" type="number" min={0} max={604800} value={form.timeout}
+                  onChange={set("timeout")} validated={timeoutValid ? "default" : "error"} />
+                <Helper>A job running longer is stopped and fails. 0: no limit.</Helper>
               </FormGroup>
             </GridItem>
             <GridItem span={12}>

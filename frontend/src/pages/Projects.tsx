@@ -39,6 +39,8 @@ function ProjectModal({ project, owners, onClose, onDone }: {
     update_cache_seconds: String(project?.update_cache_seconds ?? 0),
     allow_branch_override: project?.allow_branch_override ?? false,
   });
+  const [syncTimeout, setSyncTimeout] = useState(String(project?.sync_timeout_seconds ?? 300));
+  const timeoutValid = /^\d+$/.test(syncTimeout) && Number(syncTimeout) <= 86400;
   const cacheSeconds = Number(onLaunch.update_cache_seconds);
   const cacheValid = /^\d+$/.test(onLaunch.update_cache_seconds) && cacheSeconds <= 86400;
   const organizationId = owner ? (owner.startsWith("org:") ? owner.slice(4)
@@ -49,7 +51,7 @@ function ProjectModal({ project, owners, onClose, onDone }: {
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
   const local = project?.kind === "local";
-  const valid = form.name.trim() && (local || (form.url.trim() && cacheValid)) && owner;
+  const valid = form.name.trim() && (local || (form.url.trim() && cacheValid && timeoutValid)) && owner;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -60,6 +62,7 @@ function ProjectModal({ project, owners, onClose, onDone }: {
         url: form.url.trim(), branch: form.branch.trim() || null, credential_id: form.credential_id || null,
         update_on_launch: onLaunch.update_on_launch, update_cache_seconds: cacheSeconds,
         allow_branch_override: onLaunch.allow_branch_override, ...git,
+        sync_timeout_seconds: Number(syncTimeout),
         proxy_credential_id: form.proxy_credential_id || null, ca_credential_id: form.ca_credential_id || null,
       }),
     };
@@ -144,6 +147,11 @@ function ProjectModal({ project, owners, onClose, onDone }: {
                   <Helper>A launch reuses a successful sync of the same branch younger than this. 0: always sync.</Helper>
                 </FormGroup>
               )}
+              <FormGroup label="Sync timeout (seconds)" fieldId="p-timeout">
+                <TextInput id="p-timeout" type="number" min={0} max={86400} value={syncTimeout}
+                  validated={timeoutValid ? "default" : "error"} onChange={(_e, v) => setSyncTimeout(v)} />
+                <Helper>A sync running longer fails and can be started again. 0: no limit.</Helper>
+              </FormGroup>
               <FormGroup label="Proxy" fieldId="p-proxy">
                 <FormSelect id="p-proxy" value={form.proxy_credential_id} onChange={set("proxy_credential_id")}>
                   <FormSelectOption value="" label="None: git connects directly" />
@@ -345,6 +353,12 @@ export function ProjectPage() {
                     {p.update_on_launch && p.update_cache_seconds > 0
                       && `, reusing syncs younger than ${p.update_cache_seconds} s`}
                     {p.allow_branch_override && ". Templates may name their own branch."}
+                  </DescriptionListDescription>
+                </DescriptionListGroup>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>Sync timeout</DescriptionListTerm>
+                  <DescriptionListDescription>
+                    {p.sync_timeout_seconds ? `${p.sync_timeout_seconds} s` : "none"}
                   </DescriptionListDescription>
                 </DescriptionListGroup>
                 <DescriptionListGroup>

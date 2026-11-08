@@ -370,6 +370,12 @@ export function JobPage() {
                       <DescriptionListTerm>Hosts in scope</DescriptionListTerm>
                       <DescriptionListDescription>{j.scope.length ? j.scope.join(", ") : "–"}</DescriptionListDescription>
                     </DescriptionListGroup>
+                    {j.timeout_seconds > 0 && (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>Timeout</DescriptionListTerm>
+                        <DescriptionListDescription>{j.timeout_seconds} s</DescriptionListDescription>
+                      </DescriptionListGroup>
+                    )}
                     <DescriptionListGroup>
                       <DescriptionListTerm>Limit</DescriptionListTerm>
                       <DescriptionListDescription>{j.limit || "–"}</DescriptionListDescription>

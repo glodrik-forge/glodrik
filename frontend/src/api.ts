@@ -206,6 +206,8 @@ export interface Template {
   limit: string | null;
   delegate_hosts: string[];
   extra_vars: Record<string, unknown>;
+  /** Seconds a job may run; 0: no limit. */
+  timeout_seconds: number;
   last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
   access: Capability[];
 }
@@ -228,6 +230,8 @@ export interface Job {
   project_branch: string | null;
   /** The submodules' commits the job ran. */
   project_submodules: Submodule[];
+  /** Seconds the job may run from its start; 0: no limit. */
+  timeout_seconds: number;
   /** The sync this job waited for before running. */
   sync_job_id: string | null;
   organization_id: string;
@@ -386,6 +390,8 @@ export interface Project extends Owned {
   /** Submodules follow their branch instead of the pinned commit. */
   track_submodules: boolean;
   lfs: boolean;
+  /** Seconds a sync may run; 0: no limit. */
+  sync_timeout_seconds: number;
   /** The sync's HTTP(S) proxy and extra certificate authorities: credentials of kind proxy and ca. */
   proxy_credential_id: string | null;
   ca_credential_id: string | null;
