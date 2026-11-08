@@ -3,11 +3,12 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList, DescriptionListDescription,
   DescriptionListGroup, DescriptionListTerm, Dropdown, DropdownItem, DropdownList, Flex, FlexItem, FormSelect,
-  FormSelectOption, MenuToggle, PageSection, SearchInput,
+  FormSelectOption, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput,
   Switch, Tab, Tabs, TabTitleText, Title, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { LogViewer } from "@patternfly/react-log-viewer";
+import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import {
   can,
@@ -237,6 +238,45 @@ function RelaunchMenu({ job, latest, syncsFirst, onRelaunch }: {
   );
 }
 
+/** Cancelling: a waiting or pending job at once, a running one through its worker (a sync also cancels the
+ * jobs waiting for it). */
+function CancelModal({ job, onClose, onDone }: { job: Job; onClose: () => void; onDone: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function cancel() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/jobs/${job.id}/cancel`, {});
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const sync = job.kind === "project_sync";
+  return (
+    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="cancel-title">
+      <ModalHeader title={sync ? "Cancel this sync?" : "Cancel this job?"} labelId="cancel-title" titleIconVariant="warning" />
+      <ModalBody>
+        {error && <Alert variant="danger" isInline isPlain title={error} />}
+        {job.status === "running"
+          ? "The worker stops the playbook; tasks running on hosts right now may be cut off halfway."
+          : "It won't run."}
+        {sync && " Jobs waiting for this sync are canceled too."}
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="danger" isLoading={busy} isDisabled={busy} onClick={() => void cancel()}>
+          {sync ? "Cancel sync" : "Cancel job"}
+        </Button>
+        <Button variant="link" onClick={onClose}>Keep running</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
 export function JobPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -267,6 +307,7 @@ export function JobPage() {
   const project = useLoad((s) => (projectId ? api.get<Project>(`/projects/${projectId}`, s).catch(() => undefined)
     : Promise.resolve(undefined)), [projectId]);
   const [relaunchError, setRelaunchError] = useState<string | null>(null);
+  const [canceling, setCanceling] = useState(false);
 
   /** Same limit and extra variables; a git job with its own commit (same) or the latest synced one. */
   async function relaunch(revision: "same" | "latest" = "same") {
@@ -291,6 +332,12 @@ export function JobPage() {
             {j && <StatusLabel status={j.status} />}
           </Flex>
           <Flex gap={{ default: "gapSm" }}>
+            {j && !finished && (j.kind === "project_sync" ? can(project.data, "use") : can(template.data, "run")) && (
+              <Button variant="secondary" isDanger icon={<BanIcon />} isDisabled={Boolean(j.cancel_requested_at)}
+                onClick={() => setCanceling(true)}>
+                {j.cancel_requested_at ? "Canceling…" : "Cancel"}
+              </Button>
+            )}
             {summarized && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.job, grafanaOrg, { job: id })} />}
             {j?.kind === "project_sync" && can(project.data, "use") && (
               <Button variant="secondary" icon={<RedoIcon />} onClick={() => void relaunch()}>Sync again</Button>
@@ -313,7 +360,18 @@ export function JobPage() {
         {j?.status === "pending" && j.pending_reason && (
           <Alert variant="info" isInline title="Waiting for a worker">{j.pending_reason}</Alert>
         )}
-        {j?.error && (
+        {canceling && j && <CancelModal job={j} onClose={() => setCanceling(false)} onDone={refresh} />}
+        {j?.status === "running" && j.cancel_requested_at && (
+          <Alert variant="info" isInline title={`Cancel requested by ${j.canceled_by ?? "someone"}`}>
+            The worker is stopping the job.
+          </Alert>
+        )}
+        {j?.status === "canceled" && (
+          <Alert variant="info" isInline title={j.canceled_by ? `Canceled by ${j.canceled_by}` : "Canceled"}>
+            {j.error}
+          </Alert>
+        )}
+        {j?.error && j.status !== "canceled" && (
           <Alert variant="danger" isInline title="The job couldn't run">
             <CodeBlock><CodeBlockCode>{j.error}</CodeBlockCode></CodeBlock>
           </Alert>

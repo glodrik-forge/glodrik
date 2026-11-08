@@ -239,6 +239,10 @@ export interface Job {
   /** The worker the API dispatched the job to, and why a pending job has none yet. */
   assigned_worker: string | null;
   pending_reason: string | null;
+  /** A running job's cancel was requested; its worker stops it. */
+  cancel_requested_at: string | null;
+  /** Who canceled the job (also before it ran). */
+  canceled_by: string | null;
   /** The sync this job waited for before running. */
   sync_job_id: string | null;
   organization_id: string;
