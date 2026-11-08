@@ -192,7 +192,74 @@ function SyncState({ p }: { p: Project }) {
         <Link to={`/jobs/${p.sync_job_id}`}><StatusLabel status={p.sync_status} /></Link>
       ) : <span className="sindri-muted">never synced</span>}
       {p.revision && <span className="sindri-mono" title={p.revision}>{shortCommit(p.revision)}</span>}
+      {p.sync_error && <span className="sindri-danger-text">{p.sync_error}</span>}
     </Flex>
+  );
+}
+
+/** Sync on push: the URL and secret to enter at GitHub, GitLab, Gitea or Forgejo. The secret is shown once,
+ * right after it's made. */
+function SyncOnPush({ p, onChange }: { p: Project; onChange: () => void }) {
+  const [shown, setShown] = useState<{ url: string; secret: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const edit = can(p, "edit");
+  async function enable() {
+    if (p.webhook_enabled && !window.confirm("Make a new secret? The current one stops working.")) return;
+    setError(null);
+    try {
+      const hook = await api.post<{ path: string; secret: string }>(`/projects/${p.id}/webhook`, {});
+      setShown({ url: `${window.location.origin}${hook.path}`, secret: hook.secret });
+      onChange();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  async function disable() {
+    setError(null);
+    try {
+      await api.delete(`/projects/${p.id}/webhook`);
+      setShown(null);
+      onChange();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return (
+    <>
+      <Title headingLevel="h2" className="pf-v6-u-mt-md">Sync on push</Title>
+      {error && <Alert variant="danger" isInline isPlain title={error} />}
+      <p className="sindri-muted">
+        {p.webhook_enabled
+          ? `On: a push to ${p.branch ? `branch ${p.branch}` : "the default branch"} syncs the project. Other branches are ignored.`
+          : "Off. With a webhook at GitHub, GitLab, Gitea or Forgejo, a push to the project's branch syncs it."}
+      </p>
+      {shown && (
+        <Alert variant="info" isInline title="Enter these at the git server; the secret isn't shown again" className="pf-v6-u-mt-sm">
+          <DescriptionList isHorizontal isCompact>
+            <DescriptionListGroup>
+              <DescriptionListTerm>Payload URL</DescriptionListTerm>
+              <DescriptionListDescription className="sindri-mono">{shown.url}</DescriptionListDescription>
+            </DescriptionListGroup>
+            <DescriptionListGroup>
+              <DescriptionListTerm>Secret</DescriptionListTerm>
+              <DescriptionListDescription className="sindri-mono">{shown.secret}</DescriptionListDescription>
+            </DescriptionListGroup>
+            <DescriptionListGroup>
+              <DescriptionListTerm>Settings</DescriptionListTerm>
+              <DescriptionListDescription>
+                Content type application/json, push events. GitLab takes the secret as its token.
+              </DescriptionListDescription>
+            </DescriptionListGroup>
+          </DescriptionList>
+        </Alert>
+      )}
+      {edit && (
+        <Flex gap={{ default: "gapSm" }} className="pf-v6-u-mt-sm">
+          <Button variant="secondary" onClick={() => void enable()}>{p.webhook_enabled ? "New secret" : "Turn on"}</Button>
+          {p.webhook_enabled && <Button variant="link" isDanger onClick={() => void disable()}>Turn off</Button>}
+        </Flex>
+      )}
+    </>
   );
 }
 
@@ -437,6 +504,7 @@ export function ProjectPage() {
           {p.allow_branch_override && (
             <p className="sindri-muted">These are the project's own branch's; templates with a branch of their own may name others.</p>
           )}
+          <SyncOnPush p={p} onChange={project.reload} />
         </PageSection>
       )}
       {editing && p && (

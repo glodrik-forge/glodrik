@@ -3,15 +3,18 @@ import {
   Alert, Button, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, Grid, GridItem, HelperText,
   HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader, TextArea, TextInput,
 } from "@patternfly/react-core";
-import { api, can, type Folder, type Named, type Project, type Template, type TemplateInput } from "../api";
+import {
+  api, can, type BranchPlaybooks, type Folder, type Named, type Project, type Template, type TemplateInput,
+} from "../api";
+import { formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import type { Owners } from "../owners";
 import { LocationSelect, type Location } from "./FolderModals";
 
 const DEFAULT_EE = "quay.io/ansible/awx-ee:latest";
 
-function Helper({ children }: { children: React.ReactNode }) {
-  return <FormHelperText><HelperText><HelperTextItem>{children}</HelperTextItem></HelperText></FormHelperText>;
+function Helper({ children, variant }: { children: React.ReactNode; variant?: "warning" }) {
+  return <FormHelperText><HelperText><HelperTextItem variant={variant}>{children}</HelperTextItem></HelperText></FormHelperText>;
 }
 
 /** Create a template (at location) or edit one. Projects and inventories come from the team's organization. */
@@ -49,6 +52,15 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
   // A synced git project offers its playbooks; a local one, or another branch, takes a path.
   const synced = project?.kind === "git" && project.revision ? project.playbooks : null;
   const playbooks = branch ? null : synced;
+  // A branch of its own: suggestions, and a check, from that branch's latest sync (none before one).
+  const projectId = project?.kind === "git" ? project.id : null;
+  const branchSync = useLoad((s) => projectId && branch
+    ? api.get<BranchPlaybooks>(`/projects/${projectId}/playbooks?branch=${encodeURIComponent(branch)}`, s)
+      .catch(() => null)
+    : Promise.resolve(null), [projectId, branch]);
+  const suggestions = branch ? branchSync.data?.playbooks ?? null : synced;
+  const notInBranch = branch && branchSync.data && form.playbook.trim()
+    && !branchSync.data.playbooks.includes(form.playbook.trim());
 
   let extraVars: Record<string, unknown> | null = {};
   try {
@@ -129,13 +141,23 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
                 ) : (
                   <>
                     <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired
-                      placeholder="site.yml" list={synced ? "t-playbooks" : undefined} />
-                    {synced && <datalist id="t-playbooks">{synced.map((pb) => <option key={pb} value={pb} />)}</datalist>}
+                      placeholder="site.yml" list={suggestions ? "t-playbooks" : undefined}
+                      validated={notInBranch ? "warning" : "default"} />
+                    {suggestions && <datalist id="t-playbooks">{suggestions.map((pb) => <option key={pb} value={pb} />)}</datalist>}
                   </>
                 )}
-                <Helper>{branch ? "Path in that branch; suggestions are from the project's own branch"
-                  : project?.kind === "git" && !project.revision ? "Sync the project to choose from its playbooks"
-                  : playbooks ? "From the project's last sync" : "Path inside the project"}</Helper>
+                {notInBranch && branchSync.data ? (
+                  <Helper variant="warning">
+                    Not in branch {branch} as of its last sync ({formatTime(branchSync.data.synced_at)}): a launch fails
+                    unless the playbook is there by then
+                  </Helper>
+                ) : (
+                  <Helper>{branch ? (branchSync.data
+                    ? `Path in that branch; suggestions from its last sync (${formatTime(branchSync.data.synced_at)})`
+                    : "Path in that branch; it wasn't synced yet, so the path is checked when a launch syncs it")
+                    : project?.kind === "git" && !project.revision ? "Sync the project to choose from its playbooks"
+                    : playbooks ? "From the project's last sync" : "Path inside the project"}</Helper>
+                )}
               </FormGroup>
             </GridItem>
             {branchField && (

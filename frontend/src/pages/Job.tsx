@@ -338,7 +338,7 @@ export function JobPage() {
                 {j.cancel_requested_at ? "Canceling…" : "Cancel"}
               </Button>
             )}
-            {summarized && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.job, grafanaOrg, { job: id })} />}
+            {summarized && j?.kind !== "project_sync" && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.job, grafanaOrg, { job: id })} />}
             {j?.kind === "project_sync" && can(project.data, "use") && (
               <Button variant="secondary" icon={<RedoIcon />} onClick={() => void relaunch()}>Sync again</Button>
             )}
@@ -357,6 +357,11 @@ export function JobPage() {
       </PageSection>
       <PageSection>
         {(job.error || relaunchError) && <Alert variant="danger" isInline title={job.error ?? relaunchError} />}
+        {j && j.warnings.length > 0 && (
+          <Alert variant="warning" isInline title={j.warnings.length === 1 ? "Warning" : `${j.warnings.length} warnings`}>
+            {j.warnings.map((w) => <div key={w}>{w}</div>)}
+          </Alert>
+        )}
         {j?.status === "pending" && j.pending_reason && (
           <Alert variant="info" isInline title="Waiting for a worker">{j.pending_reason}</Alert>
         )}
@@ -372,7 +377,8 @@ export function JobPage() {
           </Alert>
         )}
         {j?.error && j.status !== "canceled" && (
-          <Alert variant="danger" isInline title="The job couldn't run">
+          <Alert variant="danger" isInline title={j.status === "failed" ? (j.kind === "project_sync" ? "Why the sync failed" : "Why it failed")
+            : "The job couldn't run"}>
             <CodeBlock><CodeBlockCode>{j.error}</CodeBlockCode></CodeBlock>
           </Alert>
         )}

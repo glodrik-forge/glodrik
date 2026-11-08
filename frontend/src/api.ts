@@ -221,6 +221,14 @@ export interface Named extends Owned {
   name: string;
 }
 
+/** The playbooks of a branch's latest successful sync (GET /projects/{id}/playbooks?branch=). */
+export interface BranchPlaybooks {
+  branch: string | null;
+  revision: string;
+  synced_at: string;
+  playbooks: string[];
+}
+
 export interface Job {
   id: string;
   /** playbook, or project_sync (template_name is then the project's name). */
@@ -243,6 +251,8 @@ export interface Job {
   cancel_requested_at: string | null;
   /** Who canceled the job (also before it ran). */
   canceled_by: string | null;
+  /** From the worker, e.g. LFS files that stayed pointer files. */
+  warnings: string[];
   /** The sync this job waited for before running. */
   sync_job_id: string | null;
   organization_id: string;
@@ -420,6 +430,10 @@ export interface Project extends Owned {
   synced_at: string | null;
   sync_job_id: string | null;
   sync_status: JobStatus | null;
+  /** Why the last sync failed, in short; null after a successful one. */
+  sync_error: string | null;
+  /** Sync on push: a webhook secret is set. */
+  webhook_enabled: boolean;
 }
 
 export const shortCommit = (c: string | null | undefined) => (c ? c.slice(0, 12) : "");
