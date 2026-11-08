@@ -103,13 +103,13 @@ function Kpi({ title, value, compared, delta, better, trend }: {
 const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
 
 /** Grafana's panel in a frame of Sindri's. */
-export function Chart({ panel, orgId, vars, from, to, height }: {
+export function Chart({ panel, orgId, vars, from, to, height, legendPosition }: {
   panel: { dashboard: string; id: number; title: string }; orgId: number | null; vars: Record<string, string>;
-  from: string; to: string; height: number;
+  from: string; to: string; height: number; legendPosition?: "bottom" | "header";
 }) {
   return (
     <div className="sindri-panel sindri-chart">
-      <GrafanaPanel panel={panel} orgId={orgId} vars={vars} from={from} to={to} height={height} />
+      <GrafanaPanel panel={panel} orgId={orgId} vars={vars} from={from} to={to} height={height} legendPosition={legendPosition} />
     </div>
   );
 }

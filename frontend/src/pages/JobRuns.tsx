@@ -310,8 +310,8 @@ export function JobRunsTab({ p }: { p: Project }) {
       </Flex>
 
       {grafanaOrg !== null && per.grafana && (
-        <div className="sindri-stats-row sindri-stats-row-wide">
-          <Chart panel={PANELS.projectActivity} orgId={grafanaOrg} vars={vars} {...per.grafana} height={200} />
+        <div className="sindri-stats-row sindri-runs-charts">
+          <Chart panel={PANELS.projectActivity} legendPosition="header" orgId={grafanaOrg} vars={vars} {...per.grafana} height={200} />
           <Chart panel={PANELS.projectDuration} orgId={grafanaOrg} vars={vars} {...per.grafana} height={200} />
         </div>
       )}
@@ -363,7 +363,7 @@ export function JobRunsTab({ p }: { p: Project }) {
             </ToolbarItem>
           </ToolbarContent>
         </Toolbar>
-        <Table aria-label="Job runs" className="sindri-runs-table">
+        <Table aria-label="Job runs" variant="compact" className="sindri-runs-table">
           <Thead>
             <Tr>
               <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(items.map((j) => j.id)) : new Set()) }}
@@ -392,20 +392,20 @@ export function JobRunsTab({ p }: { p: Project }) {
             </EmptyStateBody>
           </EmptyState>
         )}
-        <Flex className="sindri-runs-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
-          alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-          <div className="sindri-muted sindri-small">
-            <div>{data ? `${items.length} of ${data.total} job run${data.total === 1 ? "" : "s"}` : runs.error ? "" : "Loading…"}</div>
-            <div>Times shown in {TIME_ZONE} · Open a run to see its output and host results.</div>
-          </div>
-          {data && data.total > 0 && (
-            <Pagination itemCount={data.total} perPage={perPage} page={page} isCompact
-              perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
-              onSetPage={(_e, n) => update({ page: n === 1 ? null : String(n) })}
-              onPerPageSelect={(_e, n) => update({ rows: n === 20 ? null : String(n) })} />
-          )}
-        </Flex>
       </div>
+      <Flex className="sindri-runs-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
+        alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+        <div className="sindri-muted sindri-small">
+          <div>{data ? `${items.length} of ${data.total} job run${data.total === 1 ? "" : "s"}` : runs.error ? "" : "Loading…"}</div>
+          <div>Times shown in {TIME_ZONE} · Open a run to see its output and host results.</div>
+        </div>
+        {data && data.total > 0 && (
+          <Pagination itemCount={data.total} perPage={perPage} page={page} isCompact
+            perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
+            onSetPage={(_e, n) => update({ page: n === 1 ? null : String(n) })}
+            onPerPageSelect={(_e, n) => update({ rows: n === 20 ? null : String(n) })} />
+        )}
+      </Flex>
     </div>
   );
 }
@@ -431,7 +431,7 @@ function RunRow({ j, index, now, defaultBranch, selected, onSelect, onRelaunch, 
       </Td>
       <Td dataLabel="Status"><RunStatusCell j={j} /></Td>
       <Td dataLabel="Inventory">{j.inventory_name ?? <span className="sindri-muted">—</span>}</Td>
-      <Td dataLabel="Started / duration"><StartedCell j={j} now={now} /></Td>
+      <Td dataLabel="Started / duration" className="sindri-run-started"><StartedCell j={j} now={now} /></Td>
       <Td dataLabel="Host outcomes"><HostsCell h={j.hosts} running={j.status === "running"} /></Td>
       <Td dataLabel="Trigger"><TriggerCell j={j} /></Td>
       <Td isActionCell className="sindri-row-action sindri-run-actions">

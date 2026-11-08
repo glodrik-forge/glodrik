@@ -33,6 +33,33 @@ export function styleGrafanaPanel(frame: HTMLIFrameElement): void {
       font-weight: 600;
     }
     [data-testid="data-testid panel content"] { background: ${surface}; }
+    ${frame.dataset.legendPosition === "header" ? `
+      /* A solo iframe is the containing viewport: keep the legend beside its title.
+         On small screens it stays below the chart to leave the heading readable. */
+      @media (min-width: 480px) {
+        /* Layout containment would anchor fixed elements below the header. Retain size
+           containment while letting the legend use the iframe viewport. */
+        [data-testid="data-testid panel content"] { contain: size !important; }
+        /* Grafana gives the chart the panel's height minus the legend box it measures, and draws no chart
+           while that box measures 0: keep the box at 1px and move its content up. */
+        [data-testid="data-testid viz-layout-legend"] {
+          height: 1px !important;
+          max-height: 1px !important;
+          overflow: visible !important;
+        }
+        /* Grafana's own (later) styles make these relative and as high as the box: override. */
+        [data-testid="data-testid viz-layout-legend"] > * {
+          position: fixed !important;
+          inset: 2px 16px auto auto !important;
+          width: auto !important;
+          height: auto !important;
+          max-width: 65%;
+          z-index: 2;
+          background: ${surface};
+        }
+        [data-testid="data-testid viz-layout-legend"] > * > * { height: auto !important; overflow: visible !important; }
+      }
+    ` : ""}
   `;
   if (!style.isConnected) doc.head.append(style);
 }

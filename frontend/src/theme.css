@@ -184,3 +184,14 @@ body {
   --pf-v6-c-toggle-group__button--m-selected--before--BorderColor: var(--sindri-ember);
   --pf-v6-c-toggle-group__button--m-selected--after--BorderColor: var(--sindri-ember);
 }
+
+/* Consistent outlined controls and neutral secondary-action icons across pages. */
+:root .pf-v6-c-menu-toggle:not(.pf-m-primary):not(.pf-m-disabled):not(.pf-m-expanded) {
+  --pf-v6-c-menu-toggle--BackgroundColor: transparent;
+}
+:root .pf-v6-c-text-input-group:not(.pf-m-disabled) {
+  --pf-v6-c-text-input-group--BackgroundColor: transparent;
+}
+:root .pf-v6-c-button.pf-m-secondary .pf-v6-c-button__icon { color: inherit; }
+:root .pf-v6-c-tabs { --pf-v6-c-tabs__item--m-current__link--Color: var(--sindri-link); }
+:root .pf-v6-c-tabs__item.pf-m-current .pf-v6-c-tabs__link { font-weight: 600; }
