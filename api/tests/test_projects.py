@@ -600,3 +600,57 @@ def test_sync_error_on_the_project(api, git, client, worker):
     assert (got["sync_status"], got["sync_error"]) == ("failed", "Authentication failed (publickey)")
     finish_sync(client, worker, api.post(f"/projects/{p['id']}/sync", {})["id"])
     assert api.get(f"/projects/{p['id']}")["sync_error"] is None
+
+
+CATALOG = {"playbooks": [{"path": "site.yml", "name": "Apply the complete Linux baseline"}],
+           "roles": [{"name": "baseline", "path": "roles/baseline", "source": "repository", "version": None,
+                      "description": "Linux baseline"},
+                     {"name": "myrole", "path": ".sindri/roles/myrole", "source": "requirements", "version": "v2.1",
+                      "description": None}],
+           "collections": [{"name": "ansible.posix", "path": ".sindri/collections/ansible_collections/ansible/posix",
+                            "source": "requirements", "version": "1.6.2", "description": "POSIX"}]}
+
+
+def test_automation_content_descriptions_and_project_jobs(api, git, client, worker):
+    t, p = git["template"], git["project"]
+    api.get(f"/projects/{p['id']}/content", expect=404)
+    sync = api.post(f"/projects/{p['id']}/sync", {})
+    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
+                    json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
+                          "project_content_revision": C2, "catalog": CATALOG})
+    assert r.status_code == 200, r.text
+    content = api.get(f"/projects/{p['id']}/content")
+    assert (content["branch"], content["revision"], content["content_revision"], content["job_id"]) == \
+        ("main", C1, C2, sync["id"])
+    assert content["playbooks"] == CATALOG["playbooks"] and content["roles"] == CATALOG["roles"]
+    assert content["collections"][0]["version"] == "1.6.2"
+    api.get(f"/projects/{p['id']}/content?branch=other", expect=404)
+    # The worker's data is checked: sources, lengths, counts.
+    bad = api.post(f"/projects/{p['id']}/sync", {})
+    assert client.post(f"/api/internal/jobs/{bad['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    for catalog in ({"roles": [{**CATALOG["roles"][0], "source": "elsewhere"}]},
+                    {"playbooks": [{"path": "/etc/passwd"}]},
+                    {"collections": [{**CATALOG["collections"][0], "description": "x" * 301}]}):
+        r = client.post(f"/api/internal/jobs/{bad['id']}/finish", headers=worker,
+                        json={"status": "successful", "project_revision": C1, "catalog": catalog})
+        assert r.status_code == 422, catalog
+    r = client.post(f"/api/internal/jobs/{bad['id']}/finish", headers=worker,  # without a catalog
+                    json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"]})
+    assert r.status_code == 200, r.text  # the last sync with one stays
+    assert api.get(f"/projects/{p['id']}/content")["job_id"] == sync["id"]
+
+    # Descriptions.
+    api.patch(f"/projects/{p['id']}", {"description": "RHEL configuration and hardening"})
+    assert api.get(f"/projects/{p['id']}")["description"] == "RHEL configuration and hardening"
+    api.patch(f"/templates/{t['id']}", {"description": "Weekly patching"})
+    assert api.get(f"/templates/{t['id']}")["description"] == "Weekly patching"
+    api.patch(f"/templates/{t['id']}", {"description": "x" * 501}, expect=422)
+    assert api.post("/projects", {"name": f"d-{uid()}", "path": "/tmp"})["description"] == ""
+
+    # The project's jobs: its syncs and the jobs that ran it.
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    ids = {j["id"] for j in api.get(f"/jobs?project={p['id']}")}
+    assert {sync["id"], bad["id"], job["id"]} <= ids
+    other = api.post("/projects", {"name": f"o-{uid()}", "path": "/tmp"})
+    assert api.get(f"/jobs?project={other['id']}") == []

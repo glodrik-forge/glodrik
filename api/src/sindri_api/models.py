@@ -323,6 +323,10 @@ class Project(Owned, Base):
     sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_projects_sync_job_id"))
     sync_status: Mapped[str | None] = mapped_column(String(20))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # What the last successful sync's commit offers: {"playbooks", "roles", "collections"} (the worker's
+    # catalog.py); None before the first sync that reported it.
+    catalog: Mapped[dict | None] = mapped_column(Json)
     # Why the last sync failed, in short (from the worker); None after a successful one.
     sync_error: Mapped[str | None] = mapped_column(Text)
     # Sync on push (webhooks.py): the secret, encrypted; None: off. webhook_pending: a push came while a
@@ -354,6 +358,7 @@ class Template(Base):
     team_id: Mapped[uuid.UUID] = _fk("teams.id", nullable=False)
     team: Mapped[Team] = relationship()
     name: Mapped[str] = mapped_column(String(127))
+    description: Mapped[str] = mapped_column(Text, default="")
     folder_id: Mapped[uuid.UUID | None] = _fk("folders.id")
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
     project: Mapped[Project] = relationship()
@@ -426,6 +431,8 @@ class Job(Base):
     cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # From the worker, e.g. LFS files that stayed pointer files.
     warnings: Mapped[list] = mapped_column(Json, default=list)
+    # A successful sync's automation content (catalog.py), as the project's catalog.
+    project_catalog: Mapped[dict | None] = mapped_column(Json)
     # A successful sync's playbooks (a template's branch gets its suggestions from them).
     project_playbooks: Mapped[list | None] = mapped_column(Json)
     canceled_by: Mapped[str | None] = mapped_column(String(150))

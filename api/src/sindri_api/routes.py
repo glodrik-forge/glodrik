@@ -1201,6 +1201,26 @@ def sync_project(id: uuid.UUID, session: SessionDep, request: Request, found: Cu
     return job
 
 
+@admin.get("/projects/{id}/content", response_model=s.ContentOut)
+def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: str | None = None):
+    """What the latest successful sync of branch (without: the project's own branch) found: playbooks with
+    their first play's name, roles and collections (docs: design/projects.md). 404 before a sync that
+    reported it."""
+    project = _owned(session, acc, "project", id, VIEW)
+    branch = branch or project.branch
+    sync = session.scalars(select(m.Job).where(
+        m.Job.kind == "project_sync", m.Job.project_id == project.id, m.Job.status == "successful",
+        func.jsonb_typeof(m.Job.project_catalog) == "object",
+        m.Job.project_branch.is_(None) if branch is None else m.Job.project_branch == branch)
+        .order_by(m.Job.finished_at.desc()).limit(1)).first()
+    if sync is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"no content of branch {branch or '(default)'} yet: sync it")
+    c = sync.project_catalog
+    return s.ContentOut(branch=branch, revision=sync.project_revision, content_revision=sync.project_content_revision,
+                        synced_at=sync.finished_at, job_id=sync.id, playbooks=c.get("playbooks", []),
+                        roles=c.get("roles", []), collections=c.get("collections", []))
+
+
 @admin.post("/projects/{id}/webhook", response_model=s.WebhookOut)
 def enable_webhook(id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep):
     """Sync on push: a new secret (a previous one stops working). The secret is in this answer only."""
@@ -1716,9 +1736,12 @@ def cancel_job(id: uuid.UUID, session: SessionDep, request: Request, found: Curr
 
 @admin.get("/jobs", response_model=list[s.JobOut])
 def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-              team: uuid.UUID | None = None):
-    """The newest 200 the user can see; organization, team: only those of the organization or the team."""
+              team: uuid.UUID | None = None, project: uuid.UUID | None = None):
+    """The newest 200 the user can see; organization, team: only those of the organization or the team;
+    project: the project's syncs and the jobs that ran it."""
     stmt = _owned_filter(select(m.Job), m.Job, organization, team).where(acc.job_condition())
+    if project is not None:
+        stmt = stmt.where(m.Job.project_id == project)
     return session.scalars(stmt.order_by(m.Job.created_at.desc()).limit(200)).all()
 
 
@@ -1935,7 +1958,8 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         session, job, body.status, rc=body.rc, ee_digest=body.ee_digest, scope=body.scope, error=body.error,
         event_count=body.event_count, revision=body.project_revision, playbooks=body.playbooks,
         submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source,
-        content=body.project_content_revision, warnings=body.warnings)
+        content=body.project_content_revision, warnings=body.warnings,
+        catalog=body.catalog.model_dump() if body.catalog is not None else None)
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)")
     commit(session)

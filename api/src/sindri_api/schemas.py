@@ -90,6 +90,7 @@ Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Vars = Annotated[dict[str, Any], AfterValidator(_vars)]
 Playbook = Annotated[str, AfterValidator(_playbook)]
+Description = Annotated[str, Field(max_length=500)]
 DisplayName = Annotated[str, Field(min_length=1, max_length=127), AfterValidator(_display_name)]
 Secret = Annotated[str, Field(min_length=1, max_length=65536)]
 
@@ -492,6 +493,7 @@ class Submodule(In):
 class ProjectIn(OwnerIn, In):
     """git: url, optional branch and credential (kind scm). local: path on the worker."""
     name: Name
+    description: Description = ""
     kind: str | None = Field(default=None, pattern="^(git|local)$")  # default: local with a path, else git
     path: str | None = Field(default=None, min_length=1)
     url: GitUrl | None = None
@@ -510,6 +512,7 @@ class ProjectIn(OwnerIn, In):
 
 class ProjectPatch(OwnerPatch, Patch):
     name: Name | None = None
+    description: Description | None = None
     path: str | None = Field(default=None, min_length=1)
     url: GitUrl | None = None
     branch: GitRef | None = None
@@ -528,6 +531,7 @@ class ProjectPatch(OwnerPatch, Patch):
 class ProjectOut(OwnerOut):
     id: uuid.UUID
     name: str
+    description: str
     kind: str
     path: str | None
     url: str | None
@@ -584,6 +588,7 @@ class FolderOut(BaseModel):
 
 class TemplateIn(In):
     name: DisplayName
+    description: Description = ""
     folder_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None  # needed at a team's top level; otherwise the folder's team
     project_id: uuid.UUID
@@ -601,6 +606,7 @@ class TemplatePatch(Patch):
     """folder_id moves the template into that folder and its team; team_id with folder_id null to
     another team's top level."""
     name: DisplayName | None = None
+    description: Description | None = None
     folder_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
@@ -625,6 +631,7 @@ class TemplateOut(Out):
     id: uuid.UUID
     team_id: uuid.UUID
     name: str
+    description: str
     folder_id: uuid.UUID | None
     folder_path: list[str] = []  # names of the folder and its parents, from the top level
     last_job: LastJob | None = None
@@ -790,6 +797,42 @@ class WebhookOut(Out):
     secret: str
 
 
+CatalogText = Annotated[str, Field(max_length=300)]
+
+
+class CatalogPlaybook(In):
+    path: Playbook
+    name: CatalogText | None = None
+
+
+class CatalogItem(In):
+    """A role or collection: from the repository, or installed from the requirements files."""
+    name: Annotated[str, Field(min_length=1, max_length=255)]
+    path: Annotated[str, Field(max_length=1024)]
+    source: str = Field(pattern="^(repository|requirements)$")
+    version: CatalogText | None = None
+    description: CatalogText | None = None
+
+
+class Catalog(In):
+    """What a synced commit offers (the worker's catalog.py)."""
+    playbooks: list[CatalogPlaybook] = Field(default=[], max_length=1000)
+    roles: list[CatalogItem] = Field(default=[], max_length=1000)
+    collections: list[CatalogItem] = Field(default=[], max_length=1000)
+
+
+class ContentOut(Out):
+    """The automation content of a branch's latest successful sync."""
+    branch: str | None
+    revision: str
+    content_revision: str | None
+    synced_at: datetime
+    job_id: uuid.UUID
+    playbooks: list[dict]
+    roles: list[dict]
+    collections: list[dict]
+
+
 class BranchPlaybooks(Out):
     """The playbooks the latest successful sync of a branch found."""
     branch: str | None
@@ -883,5 +926,6 @@ class FinishIn(In):
     playbooks: list[Playbook] = Field(default=[], max_length=1000)
     project_submodules: list[Submodule] = Field(default=[], max_length=1000)
     project_content_revision: str | None = Field(default=None, pattern="^[0-9a-f]{40}([0-9a-f]{24})?$")
+    catalog: Catalog | None = None
     # Where other workers copy the clone from: a path or ssh://user@host[:port]/path.
     project_source: str | None = Field(default=None, max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")
