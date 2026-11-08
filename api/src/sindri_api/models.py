@@ -411,6 +411,10 @@ class Job(Base):
     assigned_worker: Mapped[str | None] = mapped_column(String(127), index=True)
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pending_reason: Mapped[str | None] = mapped_column(Text)
+    # Cancelling (routes.cancel_job): a running job's cancel is requested, its worker stops it and reports
+    # "canceled"; canceled_by also on jobs canceled before they ran.
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    canceled_by: Mapped[str | None] = mapped_column(String(150))
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

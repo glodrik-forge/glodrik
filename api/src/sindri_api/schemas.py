@@ -663,6 +663,8 @@ class JobOut(Out):
     timeout_seconds: int
     assigned_worker: str | None
     pending_reason: str | None
+    cancel_requested_at: datetime | None
+    canceled_by: str | None
     sync_job_id: uuid.UUID | None
     organization_id: uuid.UUID
     team_id: uuid.UUID | None

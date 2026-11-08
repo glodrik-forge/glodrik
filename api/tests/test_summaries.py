@@ -16,6 +16,12 @@ from test_resources import api, setup  # noqa: F401 - fixtures
 LINES = {"u1": 4, "u2": 8, "u3": 12}  # where each task is in the playbook
 
 
+def summarize_all(sessions) -> None:
+    """As the maintenance thread does: batches until none is left (other tests' jobs may come first)."""
+    while summaries.summarize_pending(sessions):
+        pass
+
+
 def ev(counter, name, host=None, task=None, uuid=None, action=None, at=0.0, took=0.0, **data):
     start = datetime(2026, 11, 7, 10, 0, tzinfo=UTC) + timedelta(seconds=at)
     event_data = {"host": host, "task": task, "task_uuid": uuid, "resolved_action": action,
@@ -120,11 +126,11 @@ def test_live_summaries_while_running(run, api):
 
 def test_summarized_after_finish(run, api, client, worker, settings):
     sessions = client.app.state.sessions
-    summaries.summarize_pending(sessions)
+    summarize_all(sessions)
     assert api.get(f"/jobs/{run['id']}")["summarized_at"] is None  # still running
     live = api.get(f"/jobs/{run['id']}/hosts")
     finish(client, worker, run)
-    summaries.summarize_pending(sessions)
+    summarize_all(sessions)
     assert api.get(f"/jobs/{run['id']}")["summarized_at"]
     assert api.get(f"/jobs/{run['id']}/hosts") == live  # stored summaries match the live ones
     with sessions() as s:
@@ -136,13 +142,13 @@ def test_summarized_after_finish(run, api, client, worker, settings):
 
 def test_waits_for_missing_events(run, api, client, worker):
     finish(client, worker, run, count=len(EVENTS) + 5)  # the worker sent more than arrived
-    summaries.summarize_pending(client.app.state.sessions)
+    summarize_all(client.app.state.sessions)
     assert api.get(f"/jobs/{run['id']}")["summarized_at"] is None
     with client.app.state.sessions() as s:  # ... until they're overdue
         s.execute(update(m.Job).where(m.Job.id == run["id"])
                   .values(finished_at=datetime.now(UTC) - summaries.LATE_EVENTS - timedelta(seconds=1)))
         s.commit()
-    summaries.summarize_pending(client.app.state.sessions)
+    summarize_all(client.app.state.sessions)
     assert api.get(f"/jobs/{run['id']}")["summarized_at"]
 
 
@@ -152,7 +158,7 @@ def test_host_history(run, api, client, worker, setup):
     api.post(f"/inventories/{inv}/hosts", {"name": "web1", "address": "10.9.0.1"})
     web1 = {h["name"]: h for h in api.get(f"/inventories/{inv}/hosts")}["web1"]
     finish(client, worker, run)
-    summaries.summarize_pending(client.app.state.sessions)
+    summarize_all(client.app.state.sessions)
     history = api.get(f"/inventories/{inv}/hosts/{web1['id']}/jobs")
     mine = [h for h in history if h["job"]["id"] == run["id"]]
     assert len(mine) == 1 and (mine[0]["ok"], mine[0]["changed"]) == (2, 1)
@@ -170,7 +176,7 @@ def test_retention(run, api, client, worker):
                   .values(finished_at=datetime.now(UTC) - timedelta(days=91)))
         s.commit()
     assert summaries.delete_expired_output(sessions, 0) == 0  # 0 keeps everything
-    summaries.summarize_pending(sessions)
+    summarize_all(sessions)
     hosts_before = api.get(f"/jobs/{run['id']}/hosts")
     while summaries.delete_expired_output(sessions, 90):
         pass
@@ -195,7 +201,7 @@ def test_retention_waits_for_summaries(run, api, client, worker):
 
 def test_stats_role_reads_only_views(run, client, worker):
     finish(client, worker, run)
-    summaries.summarize_pending(client.app.state.sessions)
+    summarize_all(client.app.state.sessions)
     with client.app.state.engine.connect() as c:
         # sindri_stats alone sees no rows (see test_stats_per_organization.py); with sindri_stats_all every one.
         c.execute(text("SET ROLE sindri_stats"))

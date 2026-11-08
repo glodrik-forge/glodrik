@@ -1614,6 +1614,22 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
                   content=job.project_content_revision if revision else None)
 
 
+@admin.post("/jobs/{id}/cancel", response_model=s.JobOut)
+def cancel_job(id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep):
+    """Waiting and pending jobs are canceled at once, a sync with the jobs waiting for it; a running job's
+    worker stops it and reports "canceled" (lifecycle.cancel). Needs run on the template, use on a sync's
+    project."""
+    job = _job(session, acc, id)
+    need(acc.job(job), USE if job.kind == "project_sync" else RUN, "job")
+    job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).one()
+    if job.status in FINISHED:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"job is already {job.status}")
+    done = lifecycle.cancel(session, job, found.user.username)
+    commit(session)
+    lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
+    return job
+
+
 @admin.get("/jobs", response_model=list[s.JobOut])
 def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
               team: uuid.UUID | None = None):

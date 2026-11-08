@@ -22,12 +22,14 @@ from . import queue
 log = logging.getLogger("sindri.lifecycle")
 
 GRACE = timedelta(seconds=60)  # past a job's timeout before the API gives up on its worker
+CANCEL_GRACE = timedelta(seconds=60)  # after a cancel request before the API cancels without the worker
 
 
 @dataclass
 class Finished:
     released: list[uuid.UUID] = field(default_factory=list)  # waiting jobs now pending
     synced: dict | None = None  # {"project_id", "revision", "source"} after a successful sync
+    cancel: str | None = None  # a running job whose worker is to stop it
 
 
 def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest: str | None = None,
@@ -37,6 +39,8 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
     """job is locked by the caller and still pending or running."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
+    if status == "canceled":
+        job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
     job.scope, job.event_count = scope or [], event_count
     job.finished_at = datetime.now(UTC)
     if job.kind != "project_sync":
@@ -60,6 +64,10 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
             w.project_revision, w.project_submodules, w.status = revision, submodules, "pending"
             w.project_content_revision = job.project_content_revision
             done.released.append(w.id)
+        elif status == "canceled":
+            w.status, w.finished_at = "canceled", job.finished_at
+            w.canceled_by, w.cancel_requested_at = job.canceled_by, job.cancel_requested_at
+            w.error = f"the project sync before this job was canceled (job {job.id})"
         else:
             w.status, w.finished_at = "error", job.finished_at
             w.error = f"the project sync before this job ended {status} (job {job.id})"
@@ -68,15 +76,34 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
     return done
 
 
+def cancel(session, job: m.Job, username: str) -> Finished:
+    """job is locked by the caller and not finished. Waiting and pending jobs are canceled now (a pending
+    job on a worker's queue is refused when the worker tries to start it); a canceled sync cancels the jobs
+    waiting for it. A running job's worker is told to stop it (after the caller's commit, see publish) and
+    reports "canceled"; reap() cancels it if the worker doesn't within CANCEL_GRACE."""
+    if job.status == "running":
+        if job.cancel_requested_at is None:
+            job.cancel_requested_at, job.canceled_by = datetime.now(UTC), username
+        done = Finished()
+        done.cancel = str(job.id)
+        return done
+    job.canceled_by = username
+    return finish(session, job, "canceled")
+
+
 def publish(v, keys: queue.Keys, done: Finished) -> None:
-    """Announces a successful sync; the jobs it released are dispatched by the caller (dispatch.py)."""
+    """Announces a successful sync, or tells a worker to cancel its job; the jobs a sync released are
+    dispatched by the caller (dispatch.py)."""
     if done.synced is not None:
         queue.announce_sync(v, keys, done.synced)
+    if done.cancel is not None:
+        queue.request_cancel(v, keys, done.cancel)
 
 
 def reap(sessions, v, keys: queue.Keys, now: datetime | None = None) -> int:
-    """Fails running jobs a grace period past their timeout: their worker died or lost the API.
-    Several API instances may run this; locked rows are skipped."""
+    """Fails running jobs a grace period past their timeout, and cancels running jobs whose worker didn't
+    confirm a cancel: their worker died or lost the API. Several API instances may run this; locked rows
+    are skipped."""
     now = now or datetime.now(UTC)
     count = 0
     with sessions() as session:
@@ -90,6 +117,14 @@ def reap(sessions, v, keys: queue.Keys, now: datetime | None = None) -> int:
             results.append(finish(session, job, "error",
                                   error=f"timed out: no result from worker {job.worker} within "
                                         f"{job.timeout_seconds} s"))
+            count += 1
+        unconfirmed = session.scalars(
+            select(m.Job).where(m.Job.status == "running", m.Job.cancel_requested_at < now - CANCEL_GRACE)
+            .with_for_update(skip_locked=True)).all()
+        for job in unconfirmed:
+            results.append(finish(session, job, "canceled",
+                                  error=f"worker {job.worker} didn't confirm the cancel within "
+                                        f"{int(CANCEL_GRACE.total_seconds())} s; its containers may still run"))
             count += 1
         session.commit()
     for done in results:
@@ -107,7 +142,7 @@ class Reaper(threading.Thread):
         while not self.stopping.is_set():
             try:
                 if n := reap(self.sessions, self.v, self.keys):
-                    log.warning("failed %d jobs past their timeout", n)
+                    log.warning("ended %d jobs past their timeout or cancel", n)
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("reaper failed, retrying")
             self.stopping.wait(self.interval)

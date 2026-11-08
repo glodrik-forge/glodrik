@@ -10,6 +10,8 @@
 - <prefix>:events: job events from workers ({"job_id", "event"}). The API
   reads it as the consumer group "store" and writes the events to
   PostgreSQL. With several API instances, each event is stored once.
+- <prefix>:cancel:<job id>: set when a running job is to be canceled; its
+  worker checks for it every second and stops the job.
 - <prefix>:api:<instance>: each API instance's heartbeat (a hash that
   expires), for the topology view.
 
@@ -43,6 +45,9 @@ class Keys:
     def events(self) -> str:
         return f"{self.prefix}:events"
 
+    def cancel(self, job_id: str) -> str:
+        return f"{self.prefix}:cancel:{job_id}"
+
     def api(self, instance: str) -> str:
         return f"{self.prefix}:api:{instance}"
 
@@ -67,3 +72,11 @@ SYNCED_MAXLEN = 10_000  # workers only need the recent ones; a missing commit is
 
 def announce_sync(v: valkey.Valkey, keys: Keys, synced: dict) -> None:
     v.xadd(keys.synced, synced, maxlen=SYNCED_MAXLEN, approximate=True)
+
+
+CANCEL_TTL = 86400  # longer than a worker needs to notice; the key is only a signal
+
+
+def request_cancel(v: valkey.Valkey, keys: Keys, job_id: str) -> None:
+    """Tells the job's worker to stop it: it checks <prefix>:cancel:<job id> while the job runs."""
+    v.set(keys.cancel(job_id), "1", ex=CANCEL_TTL)
