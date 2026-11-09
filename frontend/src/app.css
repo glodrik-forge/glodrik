@@ -342,3 +342,18 @@ button.sindri-badge:hover, a:hover > .sindri-badge { text-decoration: underline;
   border-end-start-radius: 0;
 }
 .sindri-input-unit > .pf-v6-c-input-group__item:first-child:focus-within { position: relative; z-index: 1; }
+
+/* A form page's actions (project form, grant access): always in reach at the bottom of the window. */
+.sindri-form-footer {
+  position: sticky; bottom: 0; z-index: 10;
+  display: flex; justify-content: flex-end; gap: 0.75rem;
+  padding: 0.75rem var(--pf-t--global--spacer--lg, 1.5rem);
+  border-block-start: 1px solid var(--sindri-border);
+  background: var(--sindri-page);
+}
+
+/* A count beside a title (Job runs 248, Users 2). */
+.sindri-count-chip {
+  padding: 0.05rem 0.55rem; border-radius: 999px; background: var(--sindri-chip);
+  font-weight: 600; font-variant-numeric: tabular-nums;
+}

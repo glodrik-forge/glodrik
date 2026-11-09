@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, FormSelect, FormSelectOption,
-  MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, Pagination, Radio, SearchInput, Select, SelectList,
-  SelectOption, TextInput, Title, ToggleGroup, ToggleGroupItem, Tooltip,
+  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
+  ModalFooter, ModalHeader, Pagination, Radio, SearchInput, Select, SelectList, SelectOption, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
@@ -12,8 +11,9 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import ShieldIcon from "@patternfly/react-icons/dist/esm/icons/shield-alt-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import { api, type Grant, type Role, type ScopeType, type UserGroup } from "../api";
+import { api, type Grant, type Role, type ScopeType } from "../api";
 import { ROLE_LABELS, type Scope } from "./Access";
+import { GrantAccessView, initials, RolesCard } from "./GrantAccess";
 import { useLoad } from "./useLoad";
 import "./permissions.css";
 
@@ -34,7 +34,6 @@ const SCOPE_LABELS: Record<ScopeType, string> = {
 const PER_PAGE = 10;
 
 const who = (g: Grant) => g.group_name ?? g.user_display_name ?? g.username ?? "?";
-const initials = (name: string) => name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 function RoleTag({ role }: { role: Role }) {
   return <span className="sindri-role">{ROLE_LABELS[role]}</span>;
@@ -75,30 +74,19 @@ export function ChoiceFilter({ label, value, options, onChange }: {
   );
 }
 
-/** Grant access, or change the role of a direct grant. */
-function GrantModal({ scope, roles, grant, onClose, onDone }: {
-  scope: Scope; roles: { role: Role; help: string }[]; grant?: Grant; onClose: () => void; onDone: () => void;
+/** Change the role of a direct grant. */
+function RoleModal({ roles, grant, onClose, onDone }: {
+  roles: { role: Role; help: string }[]; grant: Grant; onClose: () => void; onDone: () => void;
 }) {
-  const groups = useLoad((s) => (grant ? Promise.resolve([])
-    : api.get<UserGroup[]>(`/groups?organization=${scope.organizationId}`, s)), [scope.organizationId, grant]);
-  const [kind, setKind] = useState<"group" | "user">("group");
-  const [groupId, setGroupId] = useState("");
-  const [username, setUsername] = useState("");
-  const [role, setRole] = useState<Role>(grant?.role ?? roles[0]!.role);
+  const [role, setRole] = useState<Role>(grant.role);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const ready = grant ? role !== grant.role : kind === "group" ? !!groupId : !!username.trim();
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      if (grant) {
-        await api.patch(`/grants/${grant.id}`, { role });
-      } else {
-        const principal = kind === "group" ? { group_id: groupId } : { username: username.trim() };
-        await api.post("/grants", { ...principal, role, scope_type: scope.type, scope_id: scope.id });
-      }
+      await api.patch(`/grants/${grant.id}`, { role });
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -106,37 +94,14 @@ function GrantModal({ scope, roles, grant, onClose, onDone }: {
     }
   }
   // A role outside the type's list (e.g. operator given before) stays choosable while it's the grant's.
-  const choices = grant && !roles.some((r) => r.role === grant.role)
+  const choices = !roles.some((r) => r.role === grant.role)
     ? [{ role: grant.role, help: "As given; on this type it adds nothing to the role below it." }, ...roles] : roles;
   return (
     <Modal isOpen onClose={onClose} variant="small" aria-labelledby="grant-title">
-      <ModalHeader labelId="grant-title" title={grant ? `Role of ${who(grant)}` : `Grant access to ${scope.name}`} />
+      <ModalHeader labelId="grant-title" title={`Role of ${who(grant)}`} />
       <ModalBody>
         {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
         <Form id="grant-form" onSubmit={(e) => void submit(e)}>
-          {!grant && (
-            <>
-              <FormGroup label="Who" fieldId="grant-who" role="group">
-                <ToggleGroup aria-label="Group or user">
-                  <ToggleGroupItem text="Group" isSelected={kind === "group"} onChange={() => setKind("group")} />
-                  <ToggleGroupItem text="User" isSelected={kind === "user"} onChange={() => setKind("user")} />
-                </ToggleGroup>
-              </FormGroup>
-              {kind === "group" ? (
-                <FormGroup label="Group" fieldId="grant-group">
-                  <FormSelect id="grant-group" value={groupId} onChange={(_e, v) => setGroupId(v)}>
-                    <FormSelectOption value="" label="Select a group" isPlaceholder />
-                    {(groups.data ?? []).map((g) => <FormSelectOption key={g.id} value={g.id} label={g.name} />)}
-                  </FormSelect>
-                </FormGroup>
-              ) : (
-                <FormGroup label="Username" fieldId="grant-user">
-                  <TextInput id="grant-user" value={username} onChange={(_e, v) => setUsername(v)}
-                    autoCapitalize="none" spellCheck={false} />
-                </FormGroup>
-              )}
-            </>
-          )}
           <FormGroup label="Role" fieldId="grant-role" role="radiogroup">
             {choices.map((r) => (
               <Radio key={r.role} id={`grant-role-${r.role}`} name="grant-role" label={ROLE_LABELS[r.role]}
@@ -146,9 +111,7 @@ function GrantModal({ scope, roles, grant, onClose, onDone }: {
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button type="submit" form="grant-form" isLoading={busy} isDisabled={busy || !ready}>
-          {grant ? "Save" : "Grant access"}
-        </Button>
+        <Button type="submit" form="grant-form" isLoading={busy} isDisabled={busy || role === grant.role}>Save</Button>
         <Button variant="link" onClick={onClose}>Cancel</Button>
       </ModalFooter>
     </Modal>
@@ -186,7 +149,15 @@ export function PermissionsView({ scope, organizationName, children }: {
   const [type, setType] = useState("all");
   const [role, setRole] = useState("all");
   const [page, setPage] = useState(1);
-  const [dialog, setDialog] = useState<{ grant?: Grant } | null>(null);
+  const [editing, setEditing] = useState<Grant | null>(null);
+  // The grant access page replaces the list while ?grant=new is in the URL.
+  const [params, setParams] = useSearchParams();
+  const granting = params.get("grant") === "new" && scope.canAdmin;
+  const setGranting = (on: boolean) => setParams((old) => {
+    const next = new URLSearchParams(old);
+    if (on) next.set("grant", "new"); else next.delete("grant");
+    return next;
+  });
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setPage(1), [search, type, role]);
   const label = SCOPE_LABELS[scope.type];
@@ -226,6 +197,14 @@ export function PermissionsView({ scope, organizationName, children }: {
     );
   };
 
+  if (granting) {
+    return (
+      <GrantAccessView scope={scope} roles={roles} grants={grants.data ?? []} organizationName={organizationName}
+        backLabel={`${label} access`} onBack={() => setGranting(false)}
+        onDone={() => { setGranting(false); grants.reload(); }} />
+    );
+  }
+
   return (
     <div className="sindri-permissions">
       <div className="sindri-permissions-main">
@@ -234,7 +213,7 @@ export function PermissionsView({ scope, organizationName, children }: {
             <Title headingLevel="h2" size="xl">{label} access</Title>
             <p className="sindri-muted">Who can see, use and manage this {label.toLowerCase()}.</p>
           </div>
-          {scope.canAdmin && <Button icon={<PlusIcon />} onClick={() => setDialog({})}>Grant access</Button>}
+          {scope.canAdmin && <Button icon={<PlusIcon />} onClick={() => setGranting(true)}>Grant access</Button>}
         </Flex>
         <div className="sindri-panel sindri-permissions-banner">
           <ShieldIcon />
@@ -270,7 +249,7 @@ export function PermissionsView({ scope, organizationName, children }: {
                       <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
                         <Tooltip content="Change the role">
                           <Button variant="plain" aria-label={`Change the role of ${who(g)}`} icon={<PencilAltIcon />}
-                            onClick={() => setDialog({ grant: g })} />
+                            onClick={() => setEditing(g)} />
                         </Tooltip>
                         <RowMenu g={g} onRemove={() => void remove(g)} />
                       </Flex>
@@ -294,24 +273,11 @@ export function PermissionsView({ scope, organizationName, children }: {
         </div>
         {children}
       </div>
-      <aside className="sindri-panel sindri-roles-card" aria-label={`${label} roles`}>
-        <Title headingLevel="h2" size="lg">{label} roles</Title>
-        <ol className="sindri-role-ladder">
-          {roles.map((r) => (
-            <li key={r.role}>
-              <RoleTag role={r.role} />
-              <span>{r.help}</span>
-            </li>
-          ))}
-        </ol>
-        <p className="sindri-muted sindri-small">
-          Roles add up and are inherited downwards: a role on the organization or team applies here, too, and
-          is changed there.
-        </p>
-      </aside>
-      {dialog && (
-        <GrantModal scope={scope} roles={roles} grant={dialog.grant} onClose={() => setDialog(null)}
-          onDone={() => { setDialog(null); grants.reload(); }} />
+      <RolesCard label={label} roles={roles}
+        note="Roles add up and are inherited downwards: a role on the organization or team applies here, too, and is changed there." />
+      {editing && (
+        <RoleModal roles={roles} grant={editing} onClose={() => setEditing(null)}
+          onDone={() => { setEditing(null); grants.reload(); }} />
       )}
     </div>
   );

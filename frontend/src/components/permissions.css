@@ -59,3 +59,34 @@
   height: calc(100% - 0.5rem);
   border-inline-start: 1px solid var(--sindri-border);
 }
+
+/* The grant access page (GrantAccess.tsx). */
+.sindri-grant-page .sindri-back { margin-block-end: 0.25rem; }
+.sindri-grant-card { padding: 0.75rem 1.25rem 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.sindri-grant-section { display: flex; flex-direction: column; gap: 0.5rem; padding-block-start: 0.5rem; border-block-start: 1px solid var(--sindri-border); }
+.sindri-grant-section-title { display: flex; align-items: center; gap: 0.5rem; }
+.sindri-grant-section-title > svg { color: var(--sindri-muted); }
+.sindri-grant-table .pf-v6-c-table__td { vertical-align: middle; }
+.sindri-grant-who { display: inline-flex; align-items: center; gap: 0.75rem; }
+.sindri-group-icon { border-radius: 6px; background: var(--sindri-chip); }
+.sindri-block { display: block; }
+.sindri-role-select { max-width: 14rem; }
+.sindri-grant-note { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.sindri-grant-summary { margin: 0; font-weight: 500; }
+
+/* A search field with its matches in a list below. */
+.sindri-picker { position: relative; }
+.sindri-picker-row { display: flex; gap: 0.5rem; }
+.sindri-picker-row > .pf-v6-c-text-input-group { flex: 1; }
+.sindri-picker-menu {
+  position: absolute; inset-inline: 0 5rem; top: calc(100% + 2px); z-index: 20;
+  max-height: 18rem; overflow-y: auto; padding-block: 0.25rem;
+  border: 1px solid var(--sindri-border); border-radius: 6px; background: var(--sindri-surface);
+  box-shadow: var(--pf-t--global--box-shadow--md);
+}
+.sindri-picker-menu button {
+  display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.4rem 0.75rem;
+  border: 0; background: transparent; color: var(--sindri-text); font: inherit; text-align: start; cursor: pointer;
+}
+.sindri-picker-menu button.sindri-picker-active { background: var(--sindri-hover); }
+.sindri-picker-none { padding: 0.4rem 0.75rem; }
