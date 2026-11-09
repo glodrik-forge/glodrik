@@ -11,6 +11,7 @@ import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
+import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { LogoMark } from "./components/Logo";
@@ -21,6 +22,7 @@ import { OrgProvider, useOrg } from "./org";
 import { NewOrganizationModal, OrganizationPage } from "./pages/Organization";
 import { ChangePasswordModal, UsersPage } from "./pages/Users";
 import { TopologyPage } from "./pages/Topology";
+import { AuditLogPage } from "./pages/AuditLog";
 import { Login } from "./pages/Login";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
@@ -155,7 +157,8 @@ export function App() {
 function Shell({ me }: { me: User }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { current } = useOrg();
+  const { current, orgs, loaded } = useOrg();
+  const mayAudit = me.is_admin || orgs.some((o) => o.access.includes("admin"));
 
   // Only what exists; the mockups' overview, schedules and execution environments come with those features.
   const groups: { title: string; entries: NavEntry[] }[] = [
@@ -173,6 +176,8 @@ function Shell({ me }: { me: User }) {
       // Users are global, the infrastructure only for system admins.
       { to: "/users", label: "Users", icon: <UsersIcon />, show: me.is_admin },
       { to: "/topology", label: "Topology", icon: <TopologyIcon />, show: me.is_admin },
+      // System admins see everything, organization admins their organizations' entries.
+      { to: "/audit", label: "Audit log", icon: <HistoryIcon />, show: mayAudit },
     ] },
   ];
 
@@ -243,6 +248,7 @@ function Shell({ me }: { me: User }) {
         <Route path="/organization" element={<OrganizationPage />} />
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}
         {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
+        {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
         <Route path="*" element={<Navigate to="/templates" replace />} />
       </Routes>
     </Page>

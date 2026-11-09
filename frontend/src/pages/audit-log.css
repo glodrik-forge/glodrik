@@ -1,0 +1,37 @@
+/* The audit log (AuditLog.tsx). The panel, table header and failed rows are on every page (app.css). */
+
+.sindri-audit-table {
+  --pf-v6-c-table--cell--PaddingBlockStart: 0.4rem;
+  --pf-v6-c-table--cell--PaddingBlockEnd: 0.4rem;
+}
+.sindri-audit-table .pf-v6-c-table__td { vertical-align: middle; }
+.sindri-audit-time { white-space: nowrap; }
+.sindri-audit-actor { display: inline-flex; align-items: center; gap: 0.45rem; }
+.sindri-audit-actor svg { color: var(--sindri-muted); }
+.sindri-audit-type { color: var(--sindri-muted); font-size: 0.875em; }
+.sindri-audit-object { font-weight: 600; }
+a.sindri-audit-object { color: var(--sindri-link); text-decoration: underline; text-underline-offset: 2px; }
+a.sindri-audit-object:hover { color: var(--sindri-link-hover); }
+.sindri-audit-summary { color: var(--sindri-muted); max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sindri-danger-text { color: var(--sindri-danger); }
+
+/* Expanded: what changed, then where the request came from. */
+.sindri-audit-details { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: 1.5rem; }
+@media (max-width: 1000px) { .sindri-audit-details { grid-template-columns: minmax(0, 1fr); } }
+.sindri-audit-changes { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+.sindri-audit-changes th, .sindri-audit-changes td {
+  text-align: start; padding: 0.3rem 0.75rem 0.3rem 0; border-block-end: 1px solid var(--sindri-border);
+  vertical-align: top;
+}
+.sindri-audit-changes thead th { color: var(--sindri-muted); font-weight: 500; text-transform: uppercase;
+  font-size: 0.75rem; letter-spacing: 0.04em; }
+.sindri-audit-changes tbody th { font-weight: 600; white-space: nowrap; }
+.sindri-audit-changes code { font-family: var(--pf-t--global--font--family--mono); white-space: pre-wrap; word-break: break-word; }
+.sindri-audit-request { display: grid; gap: 0.3rem; margin: 0; font-size: 0.875rem; }
+.sindri-audit-request > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.5rem; }
+.sindri-audit-request dt { color: var(--sindri-muted); }
+.sindri-audit-request dd { margin: 0; word-break: break-word; }
+
+.sindri-audit-footer { padding: 0.5rem 0 0; }
+.sindri-audit-footer .pf-v6-c-pagination { background: transparent; }
+.sindri-audit-check { margin-block-start: 0.35rem; }

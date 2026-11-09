@@ -567,3 +567,41 @@ export interface ProjectStats {
     ee_images: string[];
   };
 }
+
+/** An entry of the audit log (sindri-api's audit.py). */
+export interface AuditEntry {
+  id: number;
+  time: string;
+  /** user, system (actor_name is the reason, e.g. "push (github)") or anonymous (a failed sign-in) */
+  actor_type: "user" | "system" | "anonymous";
+  actor_id: string | null;
+  actor_name: string;
+  source: string | null;
+  forwarded_for: string | null;
+  user_agent: string | null;
+  request_id: string | null;
+  /** "<object type>.<verb>", e.g. project.updated, session.failed */
+  action: string;
+  object_type: string;
+  object_id: string | null;
+  object_name: string;
+  parent_type: string | null;
+  parent_id: string | null;
+  organization_id: string | null;
+  team_id: string | null;
+  /** created and deleted: the values; updated: {field: {old, new}}; secrets only as "set" or "changed" */
+  changes: Record<string, unknown>;
+}
+
+export interface AuditPage {
+  total: number;
+  items: AuditEntry[];
+  object_types: string[];
+}
+
+export interface AuditCheck {
+  ok: boolean;
+  entries: number;
+  broken_at: number | null;
+  reason: string | null;
+}
