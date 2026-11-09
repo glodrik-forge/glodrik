@@ -12,6 +12,7 @@ import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-i
 import { api, can, shortCommit, type Job, type Project } from "../api";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
 import { FilterSelect } from "../components/FilterSelect";
+import { useListKeys } from "../components/useListKeys";
 import { StateCell } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -125,6 +126,20 @@ export function ProjectsPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
+
+  const keysHelp = useListKeys({
+    table: "table.sindri-projects", search: "input[aria-label='Find a project']",
+    onNew: mayCreate ? () => navigate("/projects/new") : undefined,
+    actions: {
+      s: (i) => { const p = pageRows[i]; if (p && mayRun(p)) void sync(p); },
+      x: (i) => { const p = pageRows[i]; if (p && mayRun(p)) toggle(p.id, !selected.has(p.id)); },
+    },
+    help: [
+      { keys: ["s"], label: "Sync the project" },
+      { keys: ["x"], label: "Select or unselect the project" },
+      ...(mayCreate ? [{ keys: ["n"], label: "New project" }] : []),
+    ],
+  });
 
   return (
     <>
@@ -289,6 +304,7 @@ export function ProjectsPage() {
             )}
           </div>
         )}
+        {all.length > 0 && <p className="sindri-keys-hint-row">{keysHelp.hint}</p>}
       </PageSection>
       {syncAll && (
         <SyncAllModal projects={syncAll} onClose={() => setSyncAll(null)}
@@ -299,6 +315,7 @@ export function ProjectsPage() {
             projects.reload();
           }} />
       )}
+      {keysHelp.dialog}
     </>
   );
 }

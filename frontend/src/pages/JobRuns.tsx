@@ -24,6 +24,7 @@ import {
   type Project, type RunStatus,
 } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
+import { useListKeys } from "../components/useListKeys";
 import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { PANELS } from "../grafana";
@@ -267,6 +268,12 @@ export function JobRunsTab({ p }: { p: Project }) {
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
 
+  const keysHelp = useListKeys({
+    table: "table.sindri-runs-table", search: "input[aria-label='Find a job run']",
+    actions: { x: (i) => { const j = items[i]; if (j) toggle(j.id, !selected.has(j.id)); } },
+    help: [{ keys: ["x"], label: "Select or unselect the run" }],
+  });
+
   const templateOptions = [
     ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
     ...(p.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : []),
@@ -397,7 +404,7 @@ export function JobRunsTab({ p }: { p: Project }) {
         alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
         <div className="sindri-muted sindri-small">
           <div>{data ? `${items.length} of ${data.total} job run${data.total === 1 ? "" : "s"}` : runs.error ? "" : "Loading…"}</div>
-          <div>Times shown in {TIME_ZONE} · Open a run to see its output and host results.</div>
+          <div>Times shown in {TIME_ZONE} · Open a run to see its output and host results · {keysHelp.hint}</div>
         </div>
         {data && data.total > 0 && (
           <Pagination itemCount={data.total} perPage={perPage} page={page} isCompact
@@ -406,6 +413,7 @@ export function JobRunsTab({ p }: { p: Project }) {
             onPerPageSelect={(_e, n) => update({ rows: n === 20 ? null : String(n) })} />
         )}
       </Flex>
+      {keysHelp.dialog}
     </div>
   );
 }
