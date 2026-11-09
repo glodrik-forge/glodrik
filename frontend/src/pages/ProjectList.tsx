@@ -59,6 +59,13 @@ function SyncAllModal({ projects, onClose, onDone }: {
   );
 }
 
+/** When the latest sync started, whatever came of it (its result is the status column). */
+function LastSyncCell({ p }: { p: Project }) {
+  const time = p.sync_started_at ?? p.synced_at;
+  return time ? <Tooltip content={`Started ${formatTime(time)}`}><span tabIndex={0}>{formatAgo(time)}</span></Tooltip>
+    : <span className="sindri-muted">–</span>;
+}
+
 export function ProjectsPage() {
   const { current: org } = useOrg();
   const owners = useOwners();
@@ -272,10 +279,7 @@ export function ProjectsPage() {
                           </span>
                         ) : <span className="sindri-muted">–</span>}
                       </Td>
-                      <Td dataLabel="Last sync" modifier="nowrap">
-                        {p.synced_at ? <Tooltip content={formatTime(p.synced_at)}><span tabIndex={0}>{formatAgo(p.synced_at)}</span></Tooltip>
-                          : <span className="sindri-muted">–</span>}
-                      </Td>
+                      <Td dataLabel="Last sync" modifier="nowrap"><LastSyncCell p={p} /></Td>
                       <Td dataLabel="Status"><StateCell p={p} /></Td>
                       <Td dataLabel="Actions" isActionCell className="sindri-row-action">
                         {p.kind === "git" && can(p, "use") && (

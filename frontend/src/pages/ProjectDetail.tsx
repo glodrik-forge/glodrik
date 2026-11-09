@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
@@ -27,6 +27,9 @@ import { CanceledNote, ProjectStatus, SyncProgress } from "../components/Project
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { History } from "../components/History";
+import { MeContext } from "../me";
+import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../projects";
 import { useSync } from "./Projects";
@@ -543,6 +546,12 @@ export function ProjectPage() {
   const [deleting, setDeleting] = useState(false);
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const edit = p && can(p, "edit") ? () => navigate(`/projects/${p.id}/edit`) : undefined;
+  // The audit log page is for system and organization admins; everyone who sees the project, its history here.
+  const me = useContext(MeContext);
+  const { orgs } = useOrg();
+  const mayAudit = !!p && (!!me?.is_admin || can(orgs.find((o) => o.id === p.organization_id), "admin"));
+  const auditLink = p && mayAudit
+    ? `/audit?${new URLSearchParams({ object: p.id, object_name: p.name, range: "all" })}` : null;
 
   return (
     <>
@@ -620,6 +629,8 @@ export function ProjectPage() {
                 <SettingsCard p={p} onEdit={edit} />
               </div>
               {p.kind === "git" && <ContentCard p={p} />}
+              <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink}
+                description="Changes of the project, its syncs, access and webhook secrets, from the audit log." />
             </>
           )}
           {tab === "permissions" && (
@@ -627,6 +638,8 @@ export function ProjectPage() {
               organizationName={owners.organizations.find((o) => o.id === p.organization_id)?.name}
               scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, canAdmin: can(p, "admin") }}>
               {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
+              <History title="Recent access changes" owner="project" path={`/projects/${p.id}/history?access=true`}
+                auditLink={auditLink} description="Roles given, changed and removed, and webhook secrets, from the audit log." />
             </PermissionsView>
           )}
           {tab === "jobs" && <JobRunsTab p={p} />}

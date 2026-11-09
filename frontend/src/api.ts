@@ -509,6 +509,8 @@ export interface Project extends Owned {
   /** Sync on push: a push to the project's branch syncs it, signed with one of its webhook secrets. */
   sync_on_push: boolean;
   webhook_secret_count: number;
+  /** When the latest sync started (while it waits: was requested). */
+  sync_started_at?: string | null;
 }
 
 /** A secret git servers sign push webhooks with; the secret itself only when it's made. */

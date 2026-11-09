@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, Label, MenuToggle,
   PageSection, Pagination, SearchInput, Select, SelectList, SelectOption, Title, Toolbar, ToolbarContent,
-  ToolbarGroup, ToolbarItem, Tooltip,
+  ToolbarFilter, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
@@ -19,6 +19,7 @@ import { ChoiceFilter } from "../components/Permissions";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
+import { actionLabel, changeSummary, isChange, objectLink, show, typeLabel } from "../audit";
 import { formatStart } from "./JobRuns";
 import "./audit-log.css";
 
@@ -44,62 +45,6 @@ const KINDS: { value: string; label: string; actions: string[] }[] = [
     actions: ["template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued"] },
   { value: "sessions", label: "Sign-ins", actions: ["session."] },
 ];
-
-export const OBJECT_TYPES: Record<string, string> = {
-  organization: "Organization", team: "Team", user_group: "Group", grant: "Access", user: "User",
-  credential: "Credential", gateway: "Gateway", inventory: "Inventory", host: "Host",
-  inventory_group: "Inventory group", project: "Project", webhook_secret: "Webhook secret", folder: "Folder",
-  template: "Template", worker: "Worker", job: "Job",
-};
-const typeLabel = (t: string) => OBJECT_TYPES[t] ?? t;
-
-const VERBS: Record<string, string> = {
-  created: "Created", updated: "Changed", deleted: "Deleted", launched: "Launched", relaunched: "Relaunched",
-  synced: "Synced", canceled: "Canceled", certificate_issued: "Certificate issued", member_added: "Member added",
-  member_removed: "Member removed",
-};
-const SESSION_VERBS: Record<string, string> = { created: "Signed in", ended: "Signed out", failed: "Sign-in failed" };
-
-/** "Changed", "Signed in", …: what happened, in words. */
-export function actionLabel(action: string): string {
-  const [type, verb = ""] = action.split(".", 2) as [string, string?];
-  if (type === "session") return SESSION_VERBS[verb] ?? action;
-  return VERBS[verb] ?? verb.replace(/_/g, " ");
-}
-
-/** Where an entry's object is shown in Sindri, if it still has a page. */
-export function objectLink(e: AuditEntry): string | null {
-  if (!e.object_id || e.action.endsWith(".deleted")) return null;
-  switch (e.object_type) {
-    case "project": return `/projects/${e.object_id}`;
-    case "inventory": return `/inventories/${e.object_id}`;
-    case "host": return e.parent_id ? `/inventories/${e.parent_id}/hosts/${e.object_id}` : null;
-    case "inventory_group": return e.parent_id ? `/inventories/${e.parent_id}` : null;
-    case "job": return `/jobs/${e.object_id}`;
-    case "webhook_secret": return e.parent_id ? `/projects/${e.parent_id}?tab=permissions` : null;
-    case "grant": return e.parent_type === "project" && e.parent_id ? `/projects/${e.parent_id}?tab=permissions` : null;
-    default: return null;
-  }
-}
-
-const show = (v: unknown): string =>
-  v === null || v === undefined || v === "" ? "–" : typeof v === "string" ? v : JSON.stringify(v);
-
-/** One line about what changed: "description, branch", "Wrong username or password", "#1847". */
-export function changeSummary(e: AuditEntry): string {
-  const c = e.changes;
-  if (typeof c.reason === "string") return c.reason.charAt(0).toUpperCase() + c.reason.slice(1);
-  if (typeof c.user === "string") return c.user;
-  if (typeof c.job === "number") return `#${c.job}${typeof c.trigger === "string" && c.trigger !== "manual" ? ` · ${c.trigger}` : ""}`;
-  const keys = Object.keys(c);
-  if (e.action.endsWith(".updated")) return keys.join(", ");
-  return keys.length ? `${keys.length} field${keys.length === 1 ? "" : "s"}` : "";
-}
-
-/** Old and new value, or the value. */
-function isChange(v: unknown): v is { old: unknown; new: unknown } {
-  return typeof v === "object" && v !== null && "old" in v && "new" in v;
-}
 
 function Actor({ e }: { e: AuditEntry }) {
   const icon = e.actor_type === "user" ? <UserIcon /> : e.actor_type === "system" ? <CogIcon /> : <UserSecretIcon />;
@@ -186,6 +131,9 @@ export function AuditLogPage({ me }: { me: User }) {
   const types = params.getAll("type");
   const org = params.get("organization") ?? "all";
   const q = params.get("q") ?? "";
+  // One object's entries and its parts', from its history ("All … in the audit log").
+  const object = params.get("object");
+  const objectName = params.get("object_name") ?? object;
   const page = Math.max(1, Number(params.get("page")) || 1);
   const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : 50;
   const [search, setSearch] = useState(q);
@@ -221,14 +169,18 @@ export function AuditLogPage({ me }: { me: User }) {
     for (const t of types) qs.append("object_type", t);
     if (org !== "all") qs.set("organization", org);
     if (q) qs.set("q", q);
+    if (object) qs.set("object", object);
     return qs.toString();
-  }, [range, now, kinds.join(), types.join(), org, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [range, now, kinds.join(), types.join(), org, q, object]); // eslint-disable-line react-hooks/exhaustive-deps
   const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
     [query, page, perPage]);
   const data = log.data;
   const items = data?.items ?? [];
-  const filtered = !!(kinds.length || types.length || org !== "all" || q);
-  const clearFilters = () => { setSearch(""); update({ kind: null, type: null, organization: null, q: null }); };
+  const filtered = !!(kinds.length || types.length || org !== "all" || q || object);
+  const clearFilters = () => {
+    setSearch("");
+    update({ kind: null, type: null, organization: null, q: null, object: null, object_name: null });
+  };
   const toggle = (id: number) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   async function exportAs(format: "csv" | "jsonl") {
@@ -305,6 +257,12 @@ export function AuditLogPage({ me }: { me: User }) {
                   onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
               </ToolbarItem>
               <ToolbarGroup variant="filter-group">
+                {object && (
+                  <ToolbarFilter categoryName="Of" labels={[{ key: object, node: objectName }]}
+                    deleteLabel={() => update({ object: null, object_name: null })}>
+                    {null}
+                  </ToolbarFilter>
+                )}
                 <FilterSelect category="Action" options={KINDS} chosen={kinds} onChange={(v) => update({ kind: v })} />
                 <FilterSelect category="Object" options={typeOptions} chosen={types} onChange={(v) => update({ type: v })} />
                 {orgOptions.length > 2 && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntry } from "./api";
-import { actionLabel, changeSummary, objectLink } from "./pages/AuditLog";
+import { actionLabel, changeSummary, objectLink } from "./audit";
 
 const entry = (over: Partial<AuditEntry>): AuditEntry => ({
   id: 1, time: "2026-11-09T08:00:00Z", actor_type: "user", actor_id: null, actor_name: "admin", source: null,
@@ -33,4 +33,5 @@ describe("audit log labels", () => {
       .toBe("/inventories/i1/hosts/h1");
     expect(objectLink(entry({ object_type: "credential" }))).toBeNull();
   });
+
 });

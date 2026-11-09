@@ -1,0 +1,11 @@
+/* An object's recent entries in the audit log (History.tsx). */
+.sindri-history { margin-block-start: 1rem; }
+.sindri-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.sindri-history-list > li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; }
+.sindri-history-time { color: var(--sindri-muted); white-space: nowrap; }
+.sindri-history-changes { list-style: none; margin: 0.15rem 0 0; padding: 0; font-size: 0.875rem; color: var(--sindri-muted); }
+.sindri-history-changes code { font-family: var(--pf-t--global--font--family--mono); color: var(--sindri-text); word-break: break-word; }
+.sindri-history-field { color: var(--sindri-muted); }
+.sindri-history-all { color: var(--sindri-link); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.sindri-history-all:hover { color: var(--sindri-link-hover); }
+.sindri-history .sindri-card-body > .sindri-history-all { display: inline-block; margin-block-start: 0.75rem; }
