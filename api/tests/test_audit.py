@@ -183,3 +183,31 @@ def test_filters_and_export(api, client, admin, tmp_path):
     assert r.headers["content-type"].startswith("text/csv") and len(rows) == 2
     assert json.loads(rows[0]["changes"]) == lines[0]["changes"] and rows[0]["hash"] == lines[0]["hash"]
     assert client.get("/api/audit?organization=nonsense", headers=admin).status_code == 422
+
+
+def test_project_history(api, client, tmp_path):
+    n = uuid.uuid4().hex[:6]
+    p = api.post("/projects", {"name": f"history-{n}", "path": str(tmp_path)})
+    u = api.post("/users", {"username": f"viewer-{n}", "password": PASSWORD})
+    api.post("/grants", {"scope_type": "project", "scope_id": p["id"], "user_id": u["id"], "role": "viewer"})
+    api.patch(f"/projects/{p['id']}", {"description": "later"})
+    history = api.get(f"/projects/{p['id']}/history")
+    assert [e["action"] for e in history["items"]] == ["project.updated", "grant.created", "project.created"]
+    assert history["items"][1]["object_name"] == f"viewer for user viewer-{n} on project history-{n}"
+    assert [e["action"] for e in api.get(f"/projects/{p['id']}/history?access=true")["items"]] == ["grant.created"]
+    # Everyone who sees the project reads its history; others don't learn it exists.
+    h = sign_in(client, f"viewer-{n}", PASSWORD)
+    assert client.get(f"/api/projects/{p['id']}/history", headers=h).json()["total"] == 3
+    other = api.post("/users", {"username": f"stranger-{n}", "password": PASSWORD})
+    h = sign_in(client, other["username"], PASSWORD)
+    assert client.get(f"/api/projects/{p['id']}/history", headers=h).status_code == 404
+
+
+def test_own_sign_ins(api, client):
+    n = uuid.uuid4().hex[:6]
+    api.post("/users", {"username": f"own-{n}", "password": PASSWORD})
+    client.post("/api/session", json={"username": f"own-{n}", "password": "not my password"})
+    h = sign_in(client, f"own-{n}", PASSWORD)
+    mine = client.get("/api/me/sign-ins", headers=h).json()["items"]
+    assert [e["action"] for e in mine] == ["session.created", "session.failed"]
+    assert all(e["object_name"] == f"own-{n}" for e in mine)

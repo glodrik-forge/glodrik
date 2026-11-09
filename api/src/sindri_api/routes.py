@@ -178,6 +178,16 @@ def me(found: CurrentSession):
     return found.user
 
 
+@router.get("/me/sign-ins", response_model=s.AuditOut)
+def my_sign_ins(found: CurrentSession, session: SessionDep, limit: Annotated[int, Query(ge=1, le=100)] = 20):
+    """The user's own sign-ins, failed ones and sign-outs, newest first: to notice one that wasn't them."""
+    A = m.AuditEntry
+    cond = and_(A.object_type == "user", A.object_id == str(found.user.id), A.action.startswith("session."))
+    total = session.scalar(select(func.count()).select_from(A).where(cond))
+    items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit)).all()
+    return {"total": total, "items": items, "object_types": []}
+
+
 @router.put("/me/password", status_code=204)
 def change_own_password(body: s.PasswordChange, found: CurrentSession, session: SessionDep) -> Response:
     """Ends the user's other sessions; this one stays."""
@@ -1201,10 +1211,33 @@ def _sync_steps(session, projects: list[m.Project]) -> list[m.Project]:
     return projects
 
 
+# A project's history: changes of it, its syncs, its access and webhook secrets (not the launches of
+# templates using it).
+PROJECT_ACTIVITY = ("project", "grant", "webhook_secret")
+
+
+def _project_entries(ids: list[str], access_only: bool = False):
+    A = m.AuditEntry
+    own = and_(A.object_type == "project", A.object_id.in_(ids))
+    parts = and_(A.parent_type == "project", A.parent_id.in_(ids),
+                 A.object_type.in_(("grant", "webhook_secret") if access_only else PROJECT_ACTIVITY))
+    return parts if access_only else or_(own, parts)
+
+
+def _sync_started(session, projects: list[m.Project]) -> list[m.Project]:
+    """Sets sync_started_at: when each project's latest sync started (while it waits: was requested)."""
+    ids = [p.sync_job_id for p in projects if p.sync_job_id]
+    times = {i: started or created for i, started, created in session.execute(
+        select(m.Job.id, m.Job.started_at, m.Job.created_at).where(m.Job.id.in_(ids)))} if ids else {}
+    for p in projects:
+        p.sync_started_at = times.get(p.sync_job_id)
+    return projects
+
+
 @admin.get("/projects", response_model=list[s.ProjectOut])
 def list_projects(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
                   team: uuid.UUID | None = None):
-    return _sync_steps(session, _list_owned(session, acc, "project", organization, team))
+    return _sync_started(session, _sync_steps(session, _list_owned(session, acc, "project", organization, team)))
 
 
 def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
@@ -1275,7 +1308,20 @@ def create_project(body: s.ProjectIn, session: SessionDep, acc: AccessDep):
 
 @admin.get("/projects/{id}", response_model=s.ProjectOut)
 def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return _sync_steps(session, [_owned(session, acc, "project", id, VIEW)])[0]
+    return _sync_started(session, _sync_steps(session, [_owned(session, acc, "project", id, VIEW)]))[0]
+
+
+@admin.get("/projects/{id}/history", response_model=s.AuditOut)
+def project_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+                    limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The project's entries in the audit log, newest first: its changes, syncs, access and webhook
+    secrets (access: only those two). For everyone who sees the project."""
+    _owned(session, acc, "project", id, VIEW)
+    A = m.AuditEntry
+    cond = _project_entries([str(id)], access_only=access)
+    total = session.scalar(select(func.count()).select_from(A).where(cond))
+    items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit).offset(offset)).all()
+    return {"total": total, "items": items, "object_types": []}
 
 
 @admin.get("/projects/{id}/playbooks", response_model=s.BranchPlaybooks)

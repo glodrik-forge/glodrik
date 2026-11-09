@@ -80,7 +80,8 @@ def test_sync_is_a_job(api, git, client, worker, admin):
     job = api.post(f"/projects/{p['id']}/sync", {})
     assert job["kind"] == "project_sync" and job["project_id"] == p["id"] and job["template_id"] is None
     assert job["template_name"] == p["name"]
-    assert api.get(f"/projects/{p['id']}")["sync_status"] == "pending"
+    pending = api.get(f"/projects/{p['id']}")
+    assert pending["sync_status"] == "pending" and pending["sync_started_at"] == job["created_at"]  # requested
     api.post(f"/projects/{p['id']}/sync", {}, expect=409)  # one at a time
 
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
@@ -102,6 +103,9 @@ def test_sync_is_a_job(api, git, client, worker, admin):
     finish_sync(client, worker, job2["id"], status="failed", revision=None, playbooks=[])
     p = api.get(f"/projects/{p['id']}")
     assert (p["revision"], p["sync_status"], p["sync_job_id"]) == (C1, "failed", job2["id"])
+    # The list shows when the latest sync started, whatever came of it.
+    listed = next(x for x in api.get("/projects") if x["id"] == p["id"])
+    assert listed["sync_started_at"] == api.get(f"/jobs/{job2['id']}")["started_at"] != listed["synced_at"]
     assert "t0ken" not in client.get(f"/api/projects/{p['id']}", headers=admin).text
 
 

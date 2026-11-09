@@ -593,6 +593,8 @@ class ProjectOut(OwnerOut):
     sync_step: SyncStep | None = None  # only in lists and a project's own view, while its sync runs
     sync_on_push: bool
     webhook_secret_count: int
+    # When the latest sync started (while it waits: was requested); in lists and a project's own view.
+    sync_started_at: datetime | None = None
 
 
 # --- folders -------------------------------------------------------------------
@@ -1108,3 +1110,4 @@ class AuditCheckOut(BaseModel):
     entries: int  # checked, up to the first broken one
     broken_at: int | None  # the first entry that doesn't fit the chain
     reason: str | None = None
+

@@ -160,7 +160,8 @@ def test_session_check_for_grafana(client, make_user, admin_user):
 # --- what users without grants may do ------------------------------------------------
 
 PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/session"),
-          ("GET", "/api/session/check"), ("GET", "/api/me"), ("PUT", "/api/me/password")}
+          ("GET", "/api/session/check"), ("GET", "/api/me"), ("PUT", "/api/me/password"),
+          ("GET", "/api/me/sign-ins")}  # the user's own (test_audit.py)
 
 
 def test_users_without_grants_get_nothing(client, make_user, admin, default_team):
