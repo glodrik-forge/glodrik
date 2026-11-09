@@ -53,10 +53,7 @@ def test_sign_in(client, make_user):
     body = r.json()
     assert body["user"]["username"] == "bob" and body["user"]["last_login_at"]
     assert "password_hash" not in body["user"]
-    cookie = r.headers["set-cookie"].lower()
-    assert f"{auth.COOKIE}={body['token'].lower()}" in cookie
-    assert "httponly" in cookie and "samesite=strict" in cookie and "path=/" in cookie and "secure" not in cookie
-    client.cookies.clear()
+    assert "set-cookie" not in r.headers  # the bearer token only
     me = client.get("/api/me", headers={"Authorization": f"Bearer {body['token']}"})
     assert me.status_code == 200 and me.json()["name"] == "Bob"
 
@@ -67,15 +64,6 @@ def test_wrong_password_and_unknown_user_look_the_same(client, make_user):
     unknown = client.post("/api/session", json={"username": "nobody", "password": "nope"})
     assert wrong.status_code == unknown.status_code == 401
     assert wrong.json() == unknown.json() == {"detail": "wrong username or password"}
-    assert "set-cookie" not in wrong.headers
-
-
-def test_secure_cookie_behind_https(client, make_user):
-    make_user("dave")
-    r = client.post("/api/session", json={"username": "dave", "password": PASSWORD},
-                    headers={"X-Forwarded-Proto": "https"})
-    assert "secure" in r.headers["set-cookie"].lower()
-    client.cookies.clear()
 
 
 def test_tokens_are_stored_hashed(client, make_user, db):
@@ -101,9 +89,7 @@ def test_failed_sign_ins_are_throttled(client, make_user, valkey_client, setting
         assert other.status_code == 201  # per username
     finally:
         valkey_client.delete(f"{settings.valkey_prefix}:login-failures:eve")
-        client.cookies.clear()
     assert client.post("/api/session", json={"username": "eve", "password": PASSWORD}).status_code == 201
-    client.cookies.clear()
 
 
 def test_success_resets_the_failure_count(client, make_user, valkey_client, settings):
@@ -136,31 +122,10 @@ def test_expired_sessions(client, make_user, db):
     assert db.scalar(select(m.UserSession).where(m.UserSession.user_id == uuid.UUID(user["id"]))) is None
 
 
-def test_session_check_for_grafana(client, make_user, admin_user):
-    client.cookies.clear()
-    assert client.get("/api/session/check").status_code == 401
-    client.cookies.set(auth.COOKIE, "forged")
-    assert client.get("/api/session/check").status_code == 401
-    client.cookies.clear()
-
-    client.post("/api/session", json={"username": "admin", "password": ADMIN_PASSWORD})
-    check = client.get("/api/session/check")
-    assert check.status_code == 204 and check.headers["x-sindri-user"] == "admin"
-    # The cookie doesn't replace the bearer token on API endpoints.
-    assert client.get("/api/jobs").status_code == 401
-    assert client.delete("/api/session").status_code == 204  # ends the cookie's session
-    assert client.get("/api/session/check").status_code == 401
-
-    user = make_user()
-    client.post("/api/session", json={"username": user["username"], "password": PASSWORD})
-    assert client.get("/api/session/check").status_code == 403  # no access for non-admins yet
-    client.cookies.clear()
-
-
 # --- what users without grants may do ------------------------------------------------
 
 PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/session"),
-          ("GET", "/api/session/check"), ("GET", "/api/me"), ("PUT", "/api/me/password"),
+          ("GET", "/api/me"), ("PUT", "/api/me/password"),
           ("GET", "/api/me/sign-ins")}  # the user's own (test_audit.py)
 
 

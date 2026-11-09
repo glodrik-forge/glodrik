@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session
 
-from . import audit, auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, retention, summaries, topology, webhooks
+from . import audit, auth, certs, crypto, dispatch, jobspec, lifecycle, retention, summaries, topology, webhooks
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -105,18 +105,13 @@ def get_health(request: Request, response: Response) -> dict:
 # --- sessions and users (auth.py) --------------------------------------------------
 
 
-def _cookie_args(request: Request) -> dict:
-    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
-    return {"path": "/", "httponly": True, "samesite": "strict", "secure": https}
-
-
 def _token(authorization: str | None) -> str | None:
     return authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else None
 
 
 @router.post("/session", response_model=s.LoginOut, status_code=201)
 def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Response):
-    """Signs in: returns a session token for the Authorization header and sets it as cookie for Grafana."""
+    """Signs in: returns a session token for the Authorization header."""
     throttle = auth.Throttle(request.app.state.valkey, request.app.state.keys)
     user = session.scalar(select(m.User).where(m.User.username == body.username))
 
@@ -140,36 +135,19 @@ def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Re
     session.info["actor"] = audit.user(user)
     audit.record(session, "session.created", "user", user.id, user.username)
     session.commit()
-    response.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_HOURS * 3600, **_cookie_args(request))
     return {"token": token, "user": user}
 
 
 @router.delete("/session", status_code=204)
-def sign_out(request: Request, session: SessionDep,
-             authorization: Annotated[str | None, Header()] = None) -> Response:
-    """Ends the session of the bearer token and of the cookie, and removes the cookie. Needs neither."""
-    for token in {_token(authorization), request.cookies.get(auth.COOKIE)}:
-        if (found := auth.find_session(session, token)) is not None:
-            audit.record(session, "session.ended", "user", found.user.id, found.user.username,
-                         actor=audit.user(found.user))
-        auth.end_session(session, token)
+def sign_out(session: SessionDep, authorization: Annotated[str | None, Header()] = None) -> Response:
+    """Ends the session of the bearer token. Needs none: without a valid one, nothing happens."""
+    token = _token(authorization)
+    if (found := auth.find_session(session, token)) is not None:
+        audit.record(session, "session.ended", "user", found.user.id, found.user.username,
+                     actor=audit.user(found.user))
+    auth.end_session(session, token)
     session.commit()
-    response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    response.delete_cookie(auth.COOKIE, **_cookie_args(request))
-    return response
-
-
-@router.get("/session/check", status_code=204)
-def check_session(request: Request, session: SessionDep) -> Response:
-    """For nginx's auth_request in front of Grafana: 204 with X-Sindri-User for system admins and
-    members of an organization, 403 for other users, 401 without a session. Grafana only lets users
-    into the Grafana organizations of their Sindri organizations (grafana.py)."""
-    found = auth.find_session(session, request.cookies.get(auth.COOKIE))
-    if found is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "no valid session")
-    if not (found.user.is_admin or Access(session, found.user).member_orgs):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
-    return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"X-Sindri-User": found.user.username})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me", response_model=s.UserOut)
@@ -281,11 +259,9 @@ def _need_team(acc, team_id: uuid.UUID, cap: str) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs {cap} on the team")
 
 
-def _org_out(session, acc, orgs: list[m.Organization]) -> list[m.Organization]:
-    gids = grafana.visible(session, [o.id for o in orgs])
+def _org_out(acc, orgs: list[m.Organization]) -> list[m.Organization]:
     for o in orgs:
         with_access(o, acc.org(o.id))
-        o.grafana_org_id = gids.get(o.id)
     return orgs
 
 
@@ -293,17 +269,7 @@ def _org_out(session, acc, orgs: list[m.Organization]) -> list[m.Organization]:
 def list_organizations(session: SessionDep, acc: AccessDep):
     """The organizations the user is a member of; all for system admins."""
     orgs = session.scalars(select(m.Organization).order_by(m.Organization.name))
-    return _org_out(session, acc, [o for o in orgs if acc.sees_org(o.id)])
-
-
-@admin.post("/grafana/sync")
-def sync_grafana(request: Request, _: AdminUser) -> dict:
-    """Runs the Grafana sync now (grafana.py), after one that's already running, and returns what it did.
-    It also runs by itself."""
-    thread = request.app.state.grafana
-    if thread is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Grafana isn't configured (SINDRI_GRAFANA_URL)")
-    return thread.sync.run(wait=True)
+    return _org_out(acc, [o for o in orgs if acc.sees_org(o.id)])
 
 
 # --- workers and topology (docs: design/workers.md) --------------------------------------
@@ -311,9 +277,9 @@ def sync_grafana(request: Request, _: AdminUser) -> dict:
 
 @admin.get("/topology", response_model=s.TopologyOut)
 def get_topology(session: SessionDep, request: Request, _: AdminUser):
-    """Every component and its state: API instances, PostgreSQL, Valkey, Grafana, workers and their copies."""
+    """Every component and its state: API instances, PostgreSQL, Valkey, workers and their copies."""
     st = request.app.state
-    return topology.topology(session, st.valkey, st.keys, st.settings, st.grafana)
+    return topology.topology(session, st.valkey, st.keys, st.settings)
 
 
 @admin.get("/workers", response_model=list[s.WorkerOut])
@@ -381,7 +347,7 @@ def create_organization(body: s.OrganizationIn, session: SessionDep, _: AdminUse
 def get_organization(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     org = get_or_404(session, m.Organization, id)
     _need_org(acc, id, VIEW)
-    return _org_out(session, acc, [org])[0]
+    return _org_out(acc, [org])[0]
 
 
 @admin.patch("/organizations/{id}", response_model=s.OrganizationOut)

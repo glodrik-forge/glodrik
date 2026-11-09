@@ -103,10 +103,9 @@ def admin_user(client, database_url) -> dict:
 
 
 def sign_in(client, username: str, password: str) -> dict:
-    """Authorization header for a new session; leaves no cookie behind."""
+    """Authorization header for a new session."""
     r = client.post("/api/session", json={"username": username, "password": password})
     assert r.status_code == 201, r.text
-    client.cookies.clear()
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
 

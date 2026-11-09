@@ -27,14 +27,6 @@ class Settings:
     # Seconds between summarizing finished jobs (summaries.Maintenance); 0 turns
     # the background work off, for tests that run it themselves.
     maintenance_interval: float = 5.0
-    # Grafana per organization (grafana.py); off without grafana_url.
-    grafana_url: str | None = None  # Grafana's own address, e.g. http://sindri-grafana:3000/grafana
-    grafana_admin_user: str = "grafana@admin"
-    grafana_admin_password: str | None = None
-    grafana_db_host: str | None = None  # PostgreSQL as Grafana reaches it, host:port
-    grafana_db_name: str | None = None  # default: the API's database
-    grafana_db_sslmode: str = "disable"
-    grafana_sync_interval: float = 60.0  # also right after changes that matter
     # A worker without a heartbeat for this long is offline: it gets no jobs, and its pending jobs
     # are assigned again (dispatch.py).
     worker_offline_seconds: float = 60.0
@@ -71,23 +63,4 @@ class Settings:
             maintenance_interval=float(os.environ.get("SINDRI_MAINTENANCE_INTERVAL", "5")),
             worker_offline_seconds=float(os.environ.get("SINDRI_WORKER_OFFLINE_SECONDS", "60")),
             commit_retention_days=int(os.environ.get("SINDRI_COMMIT_RETENTION_DAYS", "90")),
-            **cls._grafana(),
         )
-
-    @staticmethod
-    def _grafana() -> dict:
-        url = os.environ.get("SINDRI_GRAFANA_URL")
-        if not url:
-            return {}
-        out = {"grafana_url": url.rstrip("/"),
-               "grafana_admin_user": os.environ.get("SINDRI_GRAFANA_ADMIN_USER", "grafana@admin"),
-               "grafana_admin_password": os.environ.get("SINDRI_GRAFANA_ADMIN_PASSWORD"),
-               "grafana_db_host": os.environ.get("SINDRI_GRAFANA_DB_HOST"),
-               "grafana_db_name": os.environ.get("SINDRI_GRAFANA_DB_NAME"),
-               "grafana_db_sslmode": os.environ.get("SINDRI_GRAFANA_DB_SSLMODE", "disable"),
-               "grafana_sync_interval": float(os.environ.get("SINDRI_GRAFANA_SYNC_INTERVAL", "60"))}
-        for key, name in (("grafana_admin_password", "SINDRI_GRAFANA_ADMIN_PASSWORD"),
-                          ("grafana_db_host", "SINDRI_GRAFANA_DB_HOST")):
-            if not out[key]:
-                raise SettingsError(f"{name} is needed with SINDRI_GRAFANA_URL")
-        return out

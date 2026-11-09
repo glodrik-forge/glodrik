@@ -1,7 +1,7 @@
 """The topology view (docs: design/workers.md): every component and its state.
 
 Each API instance keeps a heartbeat in Valkey (<prefix>:api:<instance>, expiring), with its version and
-background threads; topology() adds PostgreSQL, Valkey, Grafana and the workers with their copies.
+background threads; topology() adds PostgreSQL, Valkey and the workers with their copies.
 """
 
 from __future__ import annotations
@@ -112,25 +112,6 @@ def _valkey(v, keys: queue.Keys, workers: list[m.Worker]) -> s.ComponentOut:
         "connected_clients": info.get("connected_clients"), "worker_queues": queues, "events": events})
 
 
-def _grafana(settings, thread) -> s.ComponentOut:
-    if not settings.grafana_url:
-        return s.ComponentOut(name="Grafana", status="off", details={"configured": False})
-    details: dict = {"configured": True, "url": settings.grafana_url}
-    status = "ok"
-    try:
-        with urllib.request.urlopen(f"{settings.grafana_url}/api/health", timeout=3) as r:
-            details["health"] = json.loads(r.read() or b"{}")
-    except Exception as e:  # noqa: BLE001 - shown in the view
-        status, details["error"] = "down", str(e)[:300]
-    if thread is not None:
-        if thread.last_ok_at:
-            details["last_sync"] = datetime.fromtimestamp(thread.last_ok_at, UTC).isoformat()
-        if thread.last_error:
-            details["sync_error"] = thread.last_error
-            status = "warning" if status == "ok" else status
-    return s.ComponentOut(name="Grafana", status=status, details=details)
-
-
 def workers(session, offline_seconds: float, now: datetime | None = None) -> list[s.WorkerOut]:
     now = now or datetime.now(UTC)
     names = dict(session.execute(select(m.Project.id, m.Project.name)).all())
@@ -145,7 +126,7 @@ def workers(session, offline_seconds: float, now: datetime | None = None) -> lis
     return out
 
 
-def topology(session, v, keys: queue.Keys, settings, grafana_thread) -> s.TopologyOut:
+def topology(session, v, keys: queue.Keys, settings) -> s.TopologyOut:
     started = time.monotonic()
     try:
         api = _api(v, keys)
@@ -153,7 +134,6 @@ def topology(session, v, keys: queue.Keys, settings, grafana_thread) -> s.Topolo
         api = []
     ws = workers(session, settings.worker_offline_seconds)
     rows = session.scalars(select(m.Worker)).all()
-    out = s.TopologyOut(api=api, database=_database(session), valkey=_valkey(v, keys, rows),
-                        grafana=_grafana(settings, grafana_thread), workers=ws)
+    out = s.TopologyOut(api=api, database=_database(session), valkey=_valkey(v, keys, rows), workers=ws)
     log.debug("topology in %.3f s", time.monotonic() - started)
     return out

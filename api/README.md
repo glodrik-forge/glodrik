@@ -2,7 +2,7 @@
 
 Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
-**Status:** roadmap step 5: item "insights and dashboards" done; permissions built up to step 4 (organizations, teams, ownership, groups and grants, Grafana per organization). Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
+**Status:** roadmap step 5: item "insights and dashboards" done; permissions built up to step 3 (organizations, teams, ownership, groups and grants, their UI). Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
@@ -32,12 +32,6 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | `SINDRI_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `sindri`. Tests use their own. |
 | `SINDRI_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
 | `SINDRI_MAINTENANCE_INTERVAL` | Seconds between summarizing finished jobs, default 5. 0 turns it off (the API tests do that and run it themselves). |
-| `SINDRI_GRAFANA_URL` | Grafana's own address, e.g. `http://sindri-grafana:3000/grafana`. Turns on the Grafana sync (see "Statistics per organization"). |
-| `SINDRI_GRAFANA_ADMIN_USER` | Default `grafana@admin` |
-| `SINDRI_GRAFANA_ADMIN_PASSWORD` | Its password |
-| `SINDRI_GRAFANA_DB_HOST` | PostgreSQL as Grafana reaches it, `host:port` |
-| `SINDRI_GRAFANA_DB_NAME`, `SINDRI_GRAFANA_DB_SSLMODE` | Default: the API's database, `disable` |
-| `SINDRI_GRAFANA_SYNC_INTERVAL` | Seconds between syncs, default 60; it also runs right after changes that matter |
 | `SINDRI_COMMIT_RETENTION_DAYS` | Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync and the project's commit; older ones may go (`retention.py`). Default 90, 0 keeps everything. |
 | `SINDRI_WORKER_OFFLINE_SECONDS` | A worker without a heartbeat for this long is offline: no new jobs, its pending jobs are assigned again; default 60 |
 
@@ -75,7 +69,7 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Summarizing:** a background thread in every API instance summarizes finished jobs once all events the worker reported are stored, or two minutes after the job finished if some never arrive. Rows are locked with `SKIP LOCKED`, so several instances never summarize the same job. For a running job, the host and task endpoints compute the same summaries from the stored events.
 - **Counts follow Ansible's recap:** `ok` includes `changed`, and the recap's numbers win where both exist (the recap is the only source for `rescued`). Delegated results count for the host the task runs for, not the delegate.
 - **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events. Commits in workers' clones have their own retention (`SINDRI_COMMIT_RETENTION_DAYS`, `retention.py`; docs: design/projects.md, "Cleanup and retention").
-- **Statistics views:** the schema `stats` has read-only views for Grafana: `organizations`, `teams`, `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them and nothing else; a login role for Grafana is made a member of it. The migration creates the role, which needs `CREATEROLE`.
+- **Statistics views:** the schema `stats` has read-only views for an operator's own tools (Sindri's charts use the API): `organizations`, `teams`, `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them, for every organization, and nothing else; make a login role a member of it to use them. The migration creates the role, which needs `CREATEROLE`. Until migration 0026 they were filtered per organization for Grafana.
 
 ## Users and sessions
 
@@ -87,7 +81,6 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Signing in:** `POST /api/session` with username and password returns a session token, to send as `Authorization: Bearer`. Usernames are case-insensitive. Wrong password, unknown user and disabled user all get the same 401, and unknown users take as long, so neither the answer nor its timing tells whether a username exists.
 - **Throttling:** after 10 failed sign-ins for a username within 15 minutes, signing in as that user answers 429 (with `Retry-After`) until the 15 minutes are over, even with the right password. This also lets anyone lock out a known username for that long.
 - **Sessions** are rows in PostgreSQL with the token's SHA-256 hash, so a database copy can't be used to sign in. They end after 12 hours, when signing out (`DELETE /api/session`), and all of a user's sessions end when the user is disabled or deleted or their password is set by an admin. Changing your own password ends your other sessions. Expired rows are deleted hourly.
-- **Cookie for Grafana:** signing in also sets the token as an HttpOnly, SameSite=Strict cookie (Secure behind HTTPS, from `X-Forwarded-Proto`). Grafana panels in Sindri's pages can't send the bearer token, so nginx checks the cookie with `GET /api/session/check` before forwarding to Grafana: 204 with `X-Sindri-User` for admins, 403 for other users (Grafana shows all statistics), 401 without a valid session. No other endpoint accepts the cookie, so it can't be used against the API from other sites.
 - **Worker:** the worker's endpoints under `/api/internal` take only `SINDRI_WORKER_TOKEN`; users' endpoints refuse it.
 
 ## Permissions
@@ -100,14 +93,6 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Checks:** every route checks the capability it needs: view to read, use to reference (a host's credential and gateway, a gateway's `via_id`, a template's project and inventory; keeping an existing reference needs none), run to launch (nothing on what's behind the template), edit to create (on the owner, folder or team), change, move (also where it goes) and delete, admin for grants. Teams are created by organization admins; groups and members are managed by them too. Organizations and users by system admins.
 - **Answers:** 404 for anything the user can't see, so existence doesn't leak; 403 when they can see it but lack the capability. Lists contain only what the user can see. Every object carries `access`, the user's capabilities on it, for the UI.
 - **Tests:** `tests/test_access.py` builds an organization with teams, groups and users in every role; `test_users.py` runs every endpoint as a user without grants, which must only get empty lists or errors.
-
-## Statistics per organization
-
-`grafana.py`; the model is in the docs (design/folders-and-permissions.md, "Statistics"). Grafana's users can send any SQL to their data source, so the boundary is in PostgreSQL:
-
-- **Roles:** each organization gets a login role `sindri_stats_o_<id>` (listed in `grafana_orgs`), member of `sindri_stats` only. The `stats` views only return rows of the organizations mapped to the querying role (`current_user`), or every row for members of `sindri_stats_all` (migration 0009). The stats roles can't read the mapping or any table. Creating roles needs `CREATEROLE` for the API's database user.
-- **Sync:** with `SINDRI_GRAFANA_URL`, a thread in every API instance (one at a time, by advisory lock) keeps Grafana in line: a Grafana organization per Sindri organization (`grafana_org_id` in the organization's response), its data source `sindri` with the organization's role and a fresh password, copies of the dashboards the image provisions into the main organization (re-copied when they change), and Grafana users: members of an organization (group or own grant) as Viewers in its Grafana organization, system admins in all of them and in the main one ("All organizations"). Users who belong nowhere are deleted from Grafana; deleted organizations lose their Grafana organization and role. It runs after changes under `/api/organizations`, `/api/groups`, `/api/grants` and `/api/users`, every `SINDRI_GRAFANA_SYNC_INTERVAL`, and on `POST /api/grafana/sync` (system admins).
-- **Session check:** `/api/session/check` lets system admins and members of any organization through to Grafana; Grafana only has them in their organizations.
 
 ## Gateway certificates
 
@@ -127,9 +112,6 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 |---|---|---|
 | `GET /api/health` | none | Database and Valkey reachability |
 | `GET /api/me` | admin | Who the token belongs to |
-| `POST /api/session` | admin | Sets the session cookie (`sindri_session`, HttpOnly, SameSite=Strict, Secure behind HTTPS, 12 hours) that opens Grafana |
-| `DELETE /api/session` | none | Deletes the cookie |
-| `GET /api/session/check` | cookie | For nginx's `auth_request`: 204 with `X-Sindri-User`, or 401 |
 | `/api/folders` | admin | List (flat, with `path` and `template_count`; clients build the tree from `parent_id`), create, get, PATCH (rename; `parent_id` moves, `null` to the top level), delete (409 unless empty) |
 | `GET /api/templates?folder=<id>\|top&recursive=true&q=text` | admin | Templates in a folder (and its subfolders), or whose name or playbook contains `q`; `?project=`: those using the project |
 | `/api/credentials`, `/api/gateways`, `/api/inventories`, `/api/projects`, `/api/templates` | admin | List, create, get, PATCH, delete |
@@ -149,7 +131,7 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `GET /api/jobs/{id}/events/stream` | admin | Server-sent events: each stored event (`job_event`, id = counter), then `end` with status and rc. Resumes after `Last-Event-ID`. Same filters. |
 | `GET /api/jobs/{id}/hosts`, `GET /api/jobs/{id}/tasks` | admin | Results per host and per task; live while the job runs |
 | `GET /api/inventories/{id}/hosts/{id}/jobs` | admin | The host's jobs, newest first, with its results in each |
-| `GET /api/topology` | system admin | Every component and its state: API instances (heartbeats in Valkey, with their threads), PostgreSQL, Valkey (with queue lengths), Grafana, workers with their copies |
+| `GET /api/topology` | system admin | Every component and its state: API instances (heartbeats in Valkey, with their threads), PostgreSQL, Valkey (with queue lengths), workers with their copies |
 | `GET /api/workers`, `PATCH /api/workers/{id}`, `POST /api/workers/{id}/resync`, `DELETE /api/workers/{id}` | system admin | Workers with their copies; `enabled` (disabled: no new jobs), self-healing (`self_heal`, `self_heal_minutes`); a resync makes a copying worker copy everything again; forgetting a worker that's gone |
 | `POST /api/internal/workers/{name}/heartbeat` | worker | Registers the worker or updates it (role, source, version, running jobs); answers its state, a requested resync (once) and its self-healing setting |
 | `GET /api/internal/workers/{name}/projects` | worker | The git projects to copy, with the source of their latest successful sync |

@@ -5,12 +5,6 @@ Users are internal: a username and an Argon2id password hash. Signing in
 sends as a bearer token. The database only holds the token's SHA-256 hash, so
 a copy of the database can't be used to sign in.
 
-The same token is also set as an HttpOnly, SameSite=Strict cookie. Only
-GET /api/session/check accepts the cookie: nginx asks it before forwarding to
-Grafana, whose embedded panels can't send a bearer token. All other endpoints
-need the bearer token, so the cookie can't be used for cross-site requests
-against the API.
-
 Sessions end after SESSION_HOURS, when signing out, and for all of a user's
 sessions when the user is disabled or deleted or their password changes.
 
@@ -36,7 +30,6 @@ from sqlalchemy.orm import Session
 from . import models as m
 from .queue import Keys
 
-COOKIE = "sindri_session"
 SESSION_HOURS = 12
 MAX_FAILURES = 10
 FAILURE_WINDOW = 15 * 60

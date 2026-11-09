@@ -174,7 +174,6 @@ def test_topology(api, client, worker, copier):
     topo = api.get("/topology")
     assert topo["database"]["status"] == "ok" and topo["database"]["details"]["version"]
     assert topo["valkey"]["status"] == "ok" and "w" in topo["valkey"]["details"]["worker_queues"]
-    assert topo["grafana"]["status"] in ("ok", "off", "warning", "down")
     assert any(a["status"] == "ok" and "sindri-dispatcher" in a["details"]["threads"] for a in topo["api"])
     assert {copier["name"], "w"} <= {x["name"] for x in topo["workers"]}
 

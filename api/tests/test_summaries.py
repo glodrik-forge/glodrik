@@ -203,14 +203,7 @@ def test_stats_role_reads_only_views(run, client, worker):
     finish(client, worker, run)
     summarize_all(client.app.state.sessions)
     with client.app.state.engine.connect() as c:
-        # sindri_stats alone sees no rows (see test_stats_per_organization.py); with sindri_stats_all every one.
         c.execute(text("SET ROLE sindri_stats"))
-        assert c.execute(text("SELECT count(*) FROM stats.jobs")).scalar() == 0
-        c.execute(text("RESET ROLE"))
-        c.execute(text("DROP ROLE IF EXISTS sindri_stats_test_all"))
-        c.execute(text("CREATE ROLE sindri_stats_test_all NOLOGIN IN ROLE sindri_stats, sindri_stats_all"))
-        c.commit()
-        c.execute(text("SET ROLE sindri_stats_test_all"))
         rows = c.execute(text("SELECT host, ok FROM stats.job_hosts WHERE job_id = :j ORDER BY host"),
                          {"j": run["id"]}).all()
         assert [tuple(r) for r in rows] == [("web1", 2), ("web2", 1)]
@@ -223,7 +216,4 @@ def test_stats_role_reads_only_views(run, client, worker):
             with pytest.raises(Exception, match="permission denied"):
                 c.execute(text(f"SELECT 1 FROM public.{table} LIMIT 1"))
             c.rollback()
-            c.execute(text("SET ROLE sindri_stats_test_all"))
-        c.execute(text("RESET ROLE"))
-        c.execute(text("DROP ROLE sindri_stats_test_all"))
-        c.commit()
+            c.execute(text("SET ROLE sindri_stats"))

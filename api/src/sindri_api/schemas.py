@@ -111,8 +111,6 @@ class In(BaseModel):
 # --- users ---------------------------------------------------------------------
 
 # Lowercase, so "René" and "rene" can't be two users; sign-in lowercases too.
-# No "@": Grafana's own admin is called grafana@admin, so no Sindri user can
-# become it through Grafana's auth proxy (see sindri-grafana).
 USERNAME_RE = r"^[a-z0-9][a-z0-9._-]{0,62}$"
 MIN_PASSWORD = 12
 
@@ -195,7 +193,6 @@ class OrganizationOut(Out):
     galaxy_credential_ids: list[uuid.UUID] = []
     created_at: datetime
     access: Access = []
-    grafana_org_id: int | None = None  # its Grafana organization, once synced (grafana.py)
 
 
 class TeamIn(In):
@@ -1084,7 +1081,6 @@ class TopologyOut(Out):
     api: list[ComponentOut]
     database: ComponentOut
     valkey: ComponentOut
-    grafana: ComponentOut
     workers: list[WorkerOut]
 
 
