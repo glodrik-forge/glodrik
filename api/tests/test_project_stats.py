@@ -95,3 +95,19 @@ def test_templates_of_a_project(api, git):
     p, t = git["project"], git["template"]
     assert [x["id"] for x in api.get(f"/templates?project={p['id']}")] == [t["id"]]
     assert api.get(f"/templates?project={uuid.uuid4()}") == []
+
+
+def test_sync_activity(api, git, client):
+    """The projects list's sync activity: syncs per day by result, for the projects the user can see."""
+    add_jobs(client, git)
+    org = git["project"]["organization_id"]
+    q = "&".join(f"{k}={v}" for k, v in {"start": START.isoformat().replace("+", "%2B"),
+                                          "end": END.isoformat().replace("+", "%2B"), "organization": org}.items())
+    days = api.get(f"/projects/sync-activity?{q}")
+    mine = {d["day"]: (d["successful"], d["failed"]) for d in days}
+    assert mine["2026-11-04"][0] >= 1 and mine["2026-11-05"][0] >= 1 and mine["2026-11-06"][1] >= 1
+    assert sum(d["runs"] for d in days) >= 3  # the sync before the period isn't counted
+    assert str(START.date() - timedelta(days=1)) not in mine
+    other = api.get(f"/projects/sync-activity?{q.replace(org, str(uuid.uuid4()))}")
+    assert other == []
+    api.get(f"/projects/sync-activity?{q}&tz=Nowhere/Else", expect=422)

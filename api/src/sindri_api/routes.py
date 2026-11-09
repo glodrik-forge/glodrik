@@ -1206,6 +1206,32 @@ def list_projects(session: SessionDep, acc: AccessDep, organization: uuid.UUID |
     return _sync_started(session, _sync_steps(session, _list_owned(session, acc, "project", organization, team)))
 
 
+@admin.get("/projects/sync-activity", response_model=list[s.DayFigures])
+def projects_sync_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
+                           organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
+    """The projects list's sync activity: the syncs of the projects the user can see (organization, team: as for
+    the list) between start and end, per day in tz, by how they ended. Days without syncs are left out."""
+    try:
+        ZoneInfo(tz)
+    except (ValueError, ZoneInfoNotFoundError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "tz: not a time zone") from None
+    if start.tzinfo is None or end.tzinfo is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start and end: with a time zone")
+    if not start < end or end - start > timedelta(days=MAX_STATS_DAYS):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"start before end, at most {MAX_STATS_DAYS} days apart")
+    ids = [p.id for p in _list_owned(session, acc, "project", organization, team)]
+    J = m.Job
+    day = func.date(func.timezone(tz, J.created_at))
+    rows = session.execute(
+        select(day, func.count(), func.count().filter(J.status == "successful"),
+               func.count().filter(J.status.in_(("failed", "error"))), func.count().filter(J.status == "canceled"))
+        .where(J.kind == "project_sync", J.project_id.in_(ids), J.created_at >= start, J.created_at < end)
+        .group_by(day).order_by(day))
+    return [s.DayFigures(day=d, runs=n, median_duration=None, successful=ok, failed=bad, canceled=gone)
+            for d, n, ok, bad, gone in rows]
+
+
 def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
     """git needs a URL, local a path; the credentials are a source control and a proxy credential with
     use on them (old: the values before a change); CAs are PEM certificates, stored normalized."""
