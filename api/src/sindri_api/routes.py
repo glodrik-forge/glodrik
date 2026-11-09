@@ -1378,9 +1378,10 @@ MAX_STATS_DAYS = 400
 def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
                   template: uuid.UUID | None = None, inventory: uuid.UUID | None = None,
                   branch: str | None = None, ee: str | None = None, tz: str = "UTC"):
-    """The figures of the project's statistics tab that aren't charts (those are Grafana's): the playbook
-    jobs that ran the project between start and end, each against the period of the same length before,
-    per day for the small trends, and the health of its syncs. branch "default": jobs without a branch."""
+    """The project's statistics tab: the playbook jobs that ran the project between start and end, each
+    figure against the period of the same length before; per day (in tz) by result and duration; by weekday
+    and hour; the most run playbooks and the templates and inventories that fail most; new commits; and the
+    health of its syncs. branch "default": jobs without a branch."""
     project = _owned(session, acc, "project", id, VIEW)
     try:
         ZoneInfo(tz)
@@ -1419,12 +1420,38 @@ def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: dat
 
     before = start - (end - start)
     now, prev = figures(start, end), figures(before, start)
-    day = func.date_trunc("day", J.created_at)
-    days = [s.DayFigures(day=d.date(), runs=n, median_duration=med) for d, n, med in session.execute(
-        select(day, func.count(), func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)))
-        .where(*jobs(start, end)).group_by(day).order_by(day))]
-
     local = func.timezone(tz, J.created_at)
+    day = func.date(local)
+    took = J.finished_at.is_not(None)
+    days = [s.DayFigures(day=d, runs=n, median_duration=med, p95_duration=p95, successful=ok, failed=bad, canceled=gone)
+            for d, n, med, p95, ok, bad, gone in session.execute(
+                select(day, func.count(), func.percentile_cont(0.5).within_group(duration).filter(took),
+                       func.percentile_cont(0.95).within_group(duration).filter(took),
+                       func.count().filter(J.status == "successful"), func.count().filter(J.status.in_(("failed", "error"))),
+                       func.count().filter(J.status == "canceled"))
+                .where(*jobs(start, end)).group_by(day).order_by(day))]
+    bad = J.status.in_(("failed", "error"))
+    playbooks = [s.PlaybookUse(playbook=pb, runs=n, failed=f) for pb, n, f in session.execute(
+        select(J.playbook, func.count(), func.count().filter(bad)).where(*jobs(start, end))
+        .group_by(J.playbook).order_by(func.count().desc(), J.playbook).limit(8))]
+    I = m.Inventory
+    hotspots = [s.Hotspot(template_id=t, template_name=tn, inventory_id=i, inventory_name=iname, failed=n)
+                for t, tn, i, iname, n in session.execute(
+                    select(J.template_id, J.template_name, J.inventory_id, I.name, func.count())
+                    .outerjoin(I, I.id == J.inventory_id).where(*jobs(start, end), bad)
+                    .group_by(J.template_id, J.template_name, J.inventory_id, I.name)
+                    .order_by(func.count().desc(), J.template_name).limit(8))]
+    # New commits: syncs whose commit differs from the sync before them on their branch, over all time.
+    previous = func.lag(J.project_revision).over(partition_by=J.project_branch, order_by=J.created_at).label("previous")
+    synced = select(J.id, J.created_at, J.project_revision, J.project_branch, previous).where(
+        J.kind == "project_sync", J.project_id == project.id, J.status == "successful", J.project_revision.is_not(None),
+        *([J.project_branch.is_(None) if branch == "default" else J.project_branch == branch] if branch is not None else [])
+    ).subquery()
+    commits = [s.NewCommit(time=c, revision=r, branch=b, job_id=i) for i, c, r, b in session.execute(
+        select(synced.c.id, synced.c.created_at, synced.c.project_revision, synced.c.project_branch)
+        .where(synced.c.previous.is_distinct_from(synced.c.project_revision),
+               synced.c.created_at >= start, synced.c.created_at < end).order_by(synced.c.created_at))]
+
     heatmap = [[0] * 24 for _ in range(7)]
     dow_, hour_ = func.extract("isodow", local), func.extract("hour", local)
     for dow, hour, n in session.execute(
@@ -1450,7 +1477,7 @@ def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: dat
         successful_percent=s.Compared(current=now[1], previous=prev[1]),
         median_duration=s.Compared(current=now[2], previous=prev[2]),
         hosts=s.Compared(current=now[3], previous=prev[3]),
-        days=days, heatmap=heatmap,
+        days=days, heatmap=heatmap, playbooks=playbooks, hotspots=hotspots, commits=commits,
         syncs=s.SyncHealth(count=count, successful_percent=(100.0 * ok / done) if done else None,
                            median_duration=median,
                            recent=[s.SyncTick(id=i, status=st, created_at=c) for i, st, c in recent],

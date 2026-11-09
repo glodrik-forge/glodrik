@@ -870,9 +870,38 @@ class Compared(BaseModel):
 
 
 class DayFigures(BaseModel):
+    """One day (in the time zone asked for) of the period: its job runs and how they ended (failed includes
+    error; running and pending ones are only in runs), and durations of the finished ones."""
     day: date
     runs: int
     median_duration: float | None
+    successful: int = 0
+    failed: int = 0
+    canceled: int = 0
+    p95_duration: float | None = None
+
+
+class PlaybookUse(BaseModel):
+    playbook: str | None  # None: jobs from before jobs recorded their playbook
+    runs: int
+    failed: int  # failed or error
+
+
+class Hotspot(BaseModel):
+    """Failed (or errored) jobs of one template on one inventory."""
+    template_id: uuid.UUID | None
+    template_name: str
+    inventory_id: uuid.UUID | None
+    inventory_name: str | None  # None: the inventory is gone
+    failed: int
+
+
+class NewCommit(BaseModel):
+    """A successful sync that fetched another commit than the one before it on its branch (the first too)."""
+    time: datetime
+    revision: str
+    branch: str | None
+    job_id: uuid.UUID
 
 
 class SyncTick(BaseModel):
@@ -910,8 +939,11 @@ class ProjectStatsOut(BaseModel):
     successful_percent: Compared  # among finished jobs; canceled ones don't count
     median_duration: Compared
     hosts: Compared  # distinct hosts that took part
-    days: list[DayFigures]
+    days: list[DayFigures]  # days with jobs only
     heatmap: list[list[int]]  # job starts per weekday (Monday first) and hour, in the time zone asked for
+    playbooks: list[PlaybookUse] = []  # the 8 most run, most first
+    hotspots: list[Hotspot] = []  # the 8 with the most failures
+    commits: list[NewCommit] = []  # in the period, oldest first
     syncs: SyncHealth
     filters: StatsFilters
 

@@ -1,4 +1,4 @@
-"""The project statistics tab's figures (GET /projects/{id}/stats); the charts are Grafana's."""
+"""The project statistics tab's figures and charts (GET /projects/{id}/stats)."""
 
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ def add_jobs(client, git):
     p, t = git["project"], git["template"]
     org = p["organization_id"]
     with client.app.state.sessions() as session:
-        def job(status, at, took=60.0, kind="playbook", branch="main", ee="ee:latest", error=None, hosts=()):
+        def job(status, at, took=60.0, kind="playbook", branch="main", ee="ee:latest", error=None, hosts=(), revision=None):
             j = m.Job(id=uuid.uuid4(), kind=kind, project_id=p["id"], organization_id=org, team_id=p["team_id"],
                       template_id=t["id"] if kind == "playbook" else None, template_name=t["name"],
                       inventory_id=t["inventory_id"] if kind == "playbook" else None, status=status,
                       project_branch=branch, playbook="site.yml" if kind == "playbook" else None,
-                      ee_image=ee if kind == "playbook" else None, error=error,
+                      ee_image=ee if kind == "playbook" else None, error=error, project_revision=revision,
                       created_at=at, started_at=at, finished_at=at + timedelta(seconds=took))
             session.add(j)
             session.flush()
@@ -37,9 +37,11 @@ def add_jobs(client, git):
         # The period before: 2 runs, both successful.
         job("successful", START - timedelta(days=2), 100)
         job("successful", START - timedelta(days=3), 100)
-        # Syncs: two successful, then one failed.
-        job("successful", END - timedelta(days=4), 5, kind="project_sync")
-        job("successful", END - timedelta(days=3), 7, kind="project_sync")
+        # Syncs: two successful, then one failed. The first fetched what a sync before the period had; the
+        # second a new commit.
+        job("successful", START - timedelta(days=1), 5, kind="project_sync", revision="aaa")
+        job("successful", END - timedelta(days=4), 5, kind="project_sync", revision="aaa")
+        job("successful", END - timedelta(days=3), 7, kind="project_sync", revision="bbb")
         job("failed", END - timedelta(days=2), 9, kind="project_sync", error="Authentication failed")
         session.commit()
 
@@ -59,6 +61,13 @@ def test_project_stats(api, git, client):
     assert st["median_duration"]["current"] == 50.0  # 10, 30, 50, 70, 90
     assert st["hosts"] == {"current": 2, "previous": 0}
     assert sum(d["runs"] for d in st["days"]) == 5
+    assert sum(d["successful"] for d in st["days"]) == 3
+    assert sum(d["failed"] for d in st["days"]) == sum(d["canceled"] for d in st["days"]) == 1
+    yesterday = next(d for d in st["days"] if d["day"] == "2026-11-07")
+    assert (yesterday["runs"], yesterday["median_duration"], yesterday["p95_duration"]) == (2, 40.0, 49.0)
+    assert st["playbooks"] == [{"playbook": "site.yml", "runs": 5, "failed": 1}]
+    assert [(h["template_id"], h["failed"]) for h in st["hotspots"]] == [(git["template"]["id"], 1)]
+    assert [(c["revision"], c["branch"]) for c in st["commits"]] == [("bbb", "main")]
     assert len(st["heatmap"]) == 7 and sum(map(sum, st["heatmap"])) == 5
     # Saturday 7 Nov, 12:00 UTC is 13:00 in Vienna.
     vienna = get(api, p, tz="Europe/Vienna")["heatmap"]
