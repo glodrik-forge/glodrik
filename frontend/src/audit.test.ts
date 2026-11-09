@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntry } from "./api";
-import { actionLabel, changeSummary, objectLink } from "./audit";
+import { actionLabel, changeSummary, eventChange, eventResource, eventSource, eventTitle, historySentence, objectLink } from "./audit";
 
 const entry = (over: Partial<AuditEntry>): AuditEntry => ({
   id: 1, time: "2026-11-09T08:00:00Z", actor_type: "user", actor_id: null, actor_name: "admin", source: null,
@@ -34,4 +34,34 @@ describe("audit log labels", () => {
     expect(objectLink(entry({ object_type: "credential" }))).toBeNull();
   });
 
+
+  it("tells an object's history in sentences", () => {
+    const text = (e: Partial<AuditEntry>) => historySentence(entry(e), "project").map((p) => (p.strong ? `*${p.text}*` : p.text)).join("");
+    expect(text({ action: "grant.created", object_type: "grant", object_name: "use for group Linux operations on project web" }))
+      .toBe("Linux operations granted *Use*");
+    expect(text({ action: "grant.updated", object_type: "grant", object_name: "editor for user anna on project web",
+      changes: { role: { old: "viewer", new: "editor" } } })).toBe("anna changed from *Viewer* to *Editor*");
+    expect(text({ action: "grant.deleted", object_type: "grant", object_name: "admin for user bob on project web" }))
+      .toBe("bob lost *Admin*");
+    expect(text({ changes: { description: { old: "", new: "x" }, branch: { old: null, new: "main" } } }))
+      .toBe("Changed *description, branch*");
+    expect(text({ action: "project.synced", changes: { trigger: "webhook", branch: "main" } })).toBe("Sync started on push of *main*");
+    expect(text({ action: "webhook_secret.updated", object_type: "webhook_secret", object_name: "b",
+      changes: { name: { old: "a", new: "b" } } })).toBe("Webhook secret *a* renamed to *b*");
+  });
+
+  it("describes events for the audit log page", () => {
+    const grant = entry({ action: "grant.created", object_type: "grant", object_name: "use for group Release engineering on project web",
+      changes: { role: "use" } });
+    expect(eventTitle(grant.action)).toBe("Access granted");
+    expect(eventTitle("project.updated")).toBe("Project updated");
+    expect(eventResource(grant)).toEqual({ name: "web", type: "Project" });
+    expect(eventChange(grant)).toEqual({ principal: "Release engineering (Group)",
+      rows: [{ field: "Role", before: "No direct access", after: "Use" }] });
+    expect(eventChange(entry({ changes: { branch: { old: null, new: "main" } } })).rows)
+      .toEqual([{ field: "branch", before: "–", after: "main" }]);
+    expect(eventSource(entry({ user_agent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/156.0 Safari/537.36" })))
+      .toBe("Web UI (Chrome 156 on Linux)");
+    expect(eventSource(entry({ user_agent: "curl/8.21.0" }))).toBe("API (curl/8.21.0)");
+  });
 });

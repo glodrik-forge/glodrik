@@ -630,18 +630,19 @@ export function ProjectPage() {
               </div>
               {p.kind === "git" && <ContentCard p={p} />}
               <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink}
-                description="Changes of the project, its syncs, access and webhook secrets, from the audit log." />
+                note="All changes, syncs and access changes are recorded in the audit log." />
             </>
           )}
-          {tab === "permissions" && (
+          {tab === "permissions" && <>
             <PermissionsView
               organizationName={owners.organizations.find((o) => o.id === p.organization_id)?.name}
               scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, canAdmin: can(p, "admin") }}>
               {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
-              <History title="Recent access changes" owner="project" path={`/projects/${p.id}/history?access=true`}
-                auditLink={auditLink} description="Roles given, changed and removed, and webhook secrets, from the audit log." />
             </PermissionsView>
-          )}
+            {/* Full width below the access and roles, so an entry's details fit beside the list. */}
+            <History title="Recent access changes" owner="project" path={`/projects/${p.id}/history?access=true`}
+              auditLink={auditLink} note="All permission changes are recorded in the audit log." />
+          </>}
           {tab === "jobs" && <JobRunsTab p={p} />}
           {tab === "stats" && <ProjectStatsTab p={p} />}
         </PageSection>

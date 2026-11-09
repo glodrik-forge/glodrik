@@ -1,79 +1,70 @@
+import { useState } from "react";
 import { Link } from "react-router";
-import { Alert, Title, Tooltip } from "@patternfly/react-core";
+import { Alert, Button, Title, Tooltip } from "@patternfly/react-core";
+import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import { api, type AuditEntry, type AuditPage } from "../api";
-import { actionLabel, isChange, show, typeLabel } from "../audit";
-import { formatAgo, formatTime } from "./format";
+import { historySentence, historyTone } from "../audit";
+import { formatStart } from "../pages/JobRuns";
+import { EventDetails } from "./EventDetails";
+import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
 import "./history.css";
 
-const MAX_FIELDS = 4;
-const cut = (v: string, n = 60) => (v.length > n ? `${v.slice(0, n - 1)}…` : v);
+const PAGE = 5;
 
-/** What an entry changed, a few fields: "description: – → for the lab". */
-function Changes({ e }: { e: AuditEntry }) {
-  const fields = Object.entries(e.changes);
-  if (!fields.length) return null;
-  const updated = e.action.endsWith(".updated");
-  const shown = fields.slice(0, MAX_FIELDS);
+function Entry({ e, owner, selected, onSelect }: {
+  e: AuditEntry; owner: string; selected: boolean; onSelect: (e: AuditEntry) => void;
+}) {
+  const sentence = historySentence(e, owner).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>));
   return (
-    <ul className="sindri-history-changes">
-      {shown.map(([k, v]) => (
-        <li key={k}>
-          <span className="sindri-history-field">{k}</span>{" "}
-          {updated && isChange(v) ? <><code>{cut(show(v.old))}</code> → <code>{cut(show(v.new))}</code></>
-            : <code>{cut(show(v))}</code>}
-        </li>
-      ))}
-      {fields.length > shown.length && <li className="sindri-muted">and {fields.length - shown.length} more</li>}
-    </ul>
+    <li>
+      <button type="button" className="sindri-history-row" aria-pressed={selected} onClick={() => onSelect(e)}>
+        <span className={`sindri-history-dot sindri-history-${historyTone(e)}`} aria-hidden />
+        <span className="sindri-history-text">{sentence}</span>
+        <span className="sindri-history-meta">
+          {e.actor_name} · <Tooltip content={formatTime(e.time)}><span>{formatStart(e.time)}</span></Tooltip>
+        </span>
+        <AngleRightIcon className="sindri-history-chevron" aria-hidden />
+      </button>
+    </li>
   );
 }
 
-/** An object's recent entries in the audit log (path: its history endpoint), newest first, with a link
- * to all of them on the audit log page for those who may open it. */
-export function History({ title, description, path, owner, auditLink }: {
-  title: string; description: string; path: string; owner: string; auditLink?: string | null;
+/** An object's recent entries in the audit log (path: its history endpoint), newest first, one sentence
+ * each; one opens in full (EventDetails) beside the list, as on the audit log page. The audit log page is linked for those who may open
+ * it; others page through here. */
+export function History({ title, path, owner, auditLink, note }: {
+  title: string; path: string; owner: string; auditLink?: string | null; note: string;
 }) {
-  const log = useLoad((s) => api.get<AuditPage>(path, s), [path]);
+  const [limit, setLimit] = useState(PAGE);
+  const [selected, setSelected] = useState<AuditEntry | null>(null);
+  const onSelect = (e: AuditEntry) => setSelected((cur) => (cur?.id === e.id ? null : e));
+  const sep = path.includes("?") ? "&" : "?";
+  const log = useLoad((s) => api.get<AuditPage>(`${path}${sep}limit=${limit}`, s), [path, limit]);
   const items = log.data?.items ?? [];
+  const more = (log.data?.total ?? 0) > items.length;
   return (
-    <section className="sindri-panel sindri-card sindri-history" aria-label={title}>
-      <header className="sindri-card-head sindri-card-head-tall">
-        <div>
+    <div className={`sindri-history-wrap${selected ? " sindri-history-split" : ""}`}>
+      <div>
+      <section className="sindri-panel sindri-history" aria-label={title}>
+        <header className="sindri-history-head">
           <Title headingLevel="h2" size="lg">{title}</Title>
-          <div className="sindri-muted sindri-small">{description}</div>
-        </div>
-        {auditLink && log.data && log.data.total > items.length && (
-          <Link to={auditLink} className="sindri-history-all">All {log.data.total} in the audit log</Link>
-        )}
-      </header>
-      <div className="sindri-card-body">
-        {log.error && <Alert variant="danger" isInline isPlain title={log.error} />}
-        {log.data && !items.length && <p className="sindri-muted">Nothing recorded yet.</p>}
+          {auditLink && <Link to={auditLink} className="sindri-history-link">View audit log</Link>}
+        </header>
+        {log.error && <Alert variant="danger" isInline isPlain title={log.error} className="sindri-history-empty" />}
+        {log.data && !items.length && <p className="sindri-history-empty sindri-muted">Nothing recorded yet.</p>}
         <ol className="sindri-history-list">
-          {items.map((e) => {
-            const [type] = e.action.split(".", 1);
-            return (
-              <li key={e.id}>
-                <Tooltip content={formatTime(e.time)}>
-                  <span className="sindri-history-time" tabIndex={0}>{formatAgo(e.time)}</span>
-                </Tooltip>
-                <div>
-                  <div>
-                    <strong>{actionLabel(e.action)}</strong>
-                    {type !== owner && <> {typeLabel(e.object_type).toLowerCase()} <strong>{e.object_name}</strong></>}
-                    <span className="sindri-muted"> by {e.actor_name}</span>
-                  </div>
-                  <Changes e={e} />
-                </div>
-              </li>
-            );
-          })}
+          {items.map((e) => <Entry key={e.id} e={e} owner={owner} selected={e.id === selected?.id} onSelect={onSelect} />)}
         </ol>
-        {auditLink && log.data && log.data.total > 0 && log.data.total <= items.length && (
-          <Link to={auditLink} className="sindri-history-all">Open in the audit log</Link>
+        {more && !auditLink && (
+          <div className="sindri-history-more">
+            <Button variant="link" isInline onClick={() => setLimit((l) => l + PAGE * 2)}>Show more</Button>
+          </div>
         )}
+      </section>
+      <p className="sindri-history-note sindri-muted sindri-small">{note}</p>
       </div>
-    </section>
+      {selected && <EventDetails e={selected} onClose={() => setSelected(null)} />}
+    </div>
   );
 }

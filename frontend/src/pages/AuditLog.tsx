@@ -1,26 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, Label, MenuToggle,
-  PageSection, Pagination, SearchInput, Select, SelectList, SelectOption, Title, Toolbar, ToolbarContent,
+  MenuToggleAction, PageSection, SearchInput, Select, SelectList, SelectOption, Title, Toolbar, ToolbarContent,
   ToolbarFilter, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
-import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
+import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import CogIcon from "@patternfly/react-icons/dist/esm/icons/cog-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
 import ExclamationTriangleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UserSecretIcon from "@patternfly/react-icons/dist/esm/icons/user-secret-icon";
-import { api, download, type AuditCheck, type AuditEntry, type AuditPage, type User } from "../api";
+import {
+  api, download, type AuditActivity, type AuditCheck, type AuditEntry, type AuditPage, type User,
+} from "../api";
+import { actorKind, eventResource, eventTitle, typeLabel } from "../audit";
+import { EventDetails, Result } from "../components/EventDetails";
 import { FilterSelect } from "../components/FilterSelect";
-import { ChoiceFilter } from "../components/Permissions";
+import { Pager } from "../components/Pager";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
-import { actionLabel, changeSummary, isChange, objectLink, show, typeLabel } from "../audit";
-import { formatStart } from "./JobRuns";
 import "./audit-log.css";
 
 const DAY = 864e5;
@@ -32,7 +35,7 @@ const RANGES = [
   { key: "all", label: "All time", ms: 0 },
 ] as const;
 type RangeKey = (typeof RANGES)[number]["key"];
-const PER_PAGE = [20, 50, 100];
+const PER_PAGE = 20;
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** The action filter's choices and the API's action values they stand for. */
@@ -45,47 +48,84 @@ const KINDS: { value: string; label: string; actions: string[] }[] = [
     actions: ["template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued"] },
   { value: "sessions", label: "Sign-ins", actions: ["session."] },
 ];
+const RESULTS = [{ value: "success", label: "Success" }, { value: "failed", label: "Failed" }];
 
-function Actor({ e }: { e: AuditEntry }) {
-  const icon = e.actor_type === "user" ? <UserIcon /> : e.actor_type === "system" ? <CogIcon /> : <UserSecretIcon />;
-  const title = e.actor_type === "system" ? "Sindri itself" : e.actor_type === "anonymous" ? "Not signed in" : "User";
-  return (
-    <span className="sindri-audit-actor">
-      <span aria-label={title} title={title}>{icon}</span>
-      <span>{e.actor_name}</span>
-    </span>
-  );
-}
+/** The chart's categories, as the API counts them. */
+const CATEGORIES = [
+  { key: "configuration", label: "Configuration" },
+  { key: "access", label: "Access" },
+  { key: "authentication", label: "Authentication" },
+  { key: "runs", label: "Runs" },
+] as const;
+type Counts = Record<(typeof CATEGORIES)[number]["key"], number>;
 
-function Details({ e }: { e: AuditEntry }) {
-  const entries = Object.entries(e.changes);
-  const updated = entries.some(([, v]) => isChange(v));
+const dayKey = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+const dayLabel = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/** Entries per day and category, as stacked bars; more than six weeks go by week. */
+function ActivityChart({ activity, start }: { activity?: AuditActivity; start: number | null }) {
+  const bars = useMemo(() => {
+    const byDay = new Map((activity?.days ?? []).map((d) => [d.day, d]));
+    const first = start !== null ? new Date(start) : activity?.days[0] ? new Date(`${activity.days[0].day}T12:00:00`) : new Date();
+    const days: { key: string; counts: Counts }[] = [];
+    const today = dayKey(new Date());
+    for (let t = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12).getTime(); dayKey(new Date(t)) <= today; t += DAY) {
+      const key = dayKey(new Date(t));
+      const d = byDay.get(key);
+      days.push({ key, counts: { configuration: d?.configuration ?? 0, access: d?.access ?? 0,
+                                 authentication: d?.authentication ?? 0, runs: d?.runs ?? 0 } });
+    }
+    if (days.length <= 42) return days.map((d) => ({ ...d, label: dayLabel(d.key), title: dayLabel(d.key) }));
+    const weeks: { key: string; counts: Counts; label: string; title: string }[] = [];
+    for (let i = 0; i < days.length; i += 7) {
+      const chunk = days.slice(i, i + 7);
+      const counts = { configuration: 0, access: 0, authentication: 0, runs: 0 };
+      for (const d of chunk) for (const c of CATEGORIES) counts[c.key] += d.counts[c.key];
+      weeks.push({ key: chunk[0]!.key, counts, label: dayLabel(chunk[0]!.key),
+                   title: `${dayLabel(chunk[0]!.key)} – ${dayLabel(chunk[chunk.length - 1]!.key)}` });
+    }
+    return weeks;
+  }, [activity, start]);
+  const totals = CATEGORIES.map((c) => ({ ...c, n: bars.reduce((sum, b) => sum + b.counts[c.key], 0) }));
+  const total = totals.reduce((s, c) => s + c.n, 0);
+  const max = Math.max(1, ...bars.map((b) => CATEGORIES.reduce((s, c) => s + b.counts[c.key], 0)));
+  const step = max <= 5 ? 1 : Math.ceil(max / 5 / 5) * 5;
+  const top = Math.ceil(max / step) * step;
+  const ticks = Array.from({ length: top / step + 1 }, (_, i) => top - i * step);
+  const every = Math.ceil(bars.length / 10);
   return (
-    <div className="sindri-audit-details">
-      {entries.length > 0 && (
-        <table className="sindri-audit-changes" aria-label="Changes">
-          <thead>
-            <tr><th>Field</th>{updated ? <><th>Before</th><th>After</th></> : <th>Value</th>}</tr>
-          </thead>
-          <tbody>
-            {entries.map(([k, v]) => (
-              <tr key={k}>
-                <th scope="row">{k}</th>
-                {isChange(v) ? <><td><code>{show(v.old)}</code></td><td><code>{show(v.new)}</code></td></>
-                  : <td colSpan={updated ? 2 : 1}><code>{show(v)}</code></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <dl className="sindri-audit-request">
-        <div><dt>When</dt><dd>{new Date(e.time).toLocaleString()}</dd></div>
-        <div><dt>From</dt><dd>{e.source ?? "–"}{e.forwarded_for ? ` (forwarded for ${e.forwarded_for})` : ""}</dd></div>
-        <div><dt>Client</dt><dd>{e.user_agent ?? "–"}</dd></div>
-        <div><dt>Request</dt><dd><code>{e.request_id ?? "–"}</code></dd></div>
-        <div><dt>Entry</dt><dd>#{e.id}</dd></div>
-      </dl>
-    </div>
+    <section className="sindri-panel sindri-audit-chart" aria-label="Audit activity">
+      <div className="sindri-audit-chart-main">
+        <Title headingLevel="h2" size="lg">Audit activity</Title>
+        <div className="sindri-audit-plot">
+          <div className="sindri-audit-axis" aria-hidden>{ticks.map((t) => <span key={t}>{t}</span>)}</div>
+          <div className="sindri-audit-bars" role="list">
+            {bars.map((b, i) => {
+              const sum = CATEGORIES.reduce((s, c) => s + b.counts[c.key], 0);
+              return (
+                <Tooltip key={b.key} content={<div>{b.title}: {sum} event{sum === 1 ? "" : "s"}
+                  {CATEGORIES.filter((c) => b.counts[c.key]).map((c) => <div key={c.key}>{c.label}: {b.counts[c.key]}</div>)}</div>}>
+                  <div className="sindri-audit-bar" role="listitem" tabIndex={-1} aria-label={`${b.title}: ${sum} events`}>
+                    <div className="sindri-audit-stack" style={{ height: `${(sum / top) * 100}%` }}>
+                      {CATEGORIES.map((c) => b.counts[c.key] > 0 && (
+                        <span key={c.key} className={`sindri-audit-seg sindri-audit-${c.key}`} style={{ flexGrow: b.counts[c.key] }} />
+                      ))}
+                    </div>
+                    <span className="sindri-audit-day">{i % every === 0 ? b.label : ""}</span>
+                  </div>
+                </Tooltip>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <div className="sindri-audit-legend">
+        {totals.map((c) => (
+          <div key={c.key}><span className={`sindri-audit-swatch sindri-audit-${c.key}`} aria-hidden /> {c.label} ({c.n})</div>
+        ))}
+        <div className="sindri-audit-total">Total events: {total}</div>
+      </div>
+    </section>
   );
 }
 
@@ -103,14 +143,8 @@ function ChainCheck() {
   const r = state.result;
   return (
     <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} className="sindri-audit-check">
-      {r?.ok && (
-        <Label color="green" icon={<CheckCircleIcon />}>Intact · {r.entries.toLocaleString()} entries checked</Label>
-      )}
-      {r && !r.ok && (
-        <Label color="red" icon={<ExclamationTriangleIcon />}>
-          Entry #{r.broken_at} doesn't fit: {r.reason}
-        </Label>
-      )}
+      {r?.ok && <Label color="green" icon={<CheckCircleIcon />}>Intact · {r.entries.toLocaleString()} entries checked</Label>}
+      {r && !r.ok && <Label color="red" icon={<ExclamationTriangleIcon />}>Entry #{r.broken_at} doesn't fit: {r.reason}</Label>}
       {state.error && <Label color="red">{state.error}</Label>}
       <Tooltip content="Checks that no entry was changed, removed or put in between, by the hash chain over all entries.">
         <Button variant="link" isInline onClick={() => void check()} isLoading={state.busy} isDisabled={state.busy}>
@@ -121,24 +155,39 @@ function ChainCheck() {
   );
 }
 
-/** The audit log: every change in Sindri, who made it and when. System admins see everything, organization
- * admins their organizations' entries. Filters live in the URL. */
+function ActorCell({ e }: { e: AuditEntry }) {
+  const icon = e.actor_type === "user" ? <UserIcon /> : e.actor_type === "system" ? <CogIcon /> : <UserSecretIcon />;
+  return (
+    <span className="sindri-audit-actor">
+      <span className="sindri-audit-actor-icon" aria-hidden>{icon}</span>
+      <span><strong>{e.actor_name}</strong><span className="sindri-muted sindri-small">{actorKind(e)}</span></span>
+    </span>
+  );
+}
+
+const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, {
+  day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
+/** The audit log: every change in Sindri, who made it and when, for the organization chosen in the sidebar
+ * (system admins also see users and sign-ins, which belong to none). Organization admins see their
+ * organizations' entries. Filters and the entry shown live in the URL. */
 export function AuditLogPage({ me }: { me: User }) {
-  const { orgs } = useOrg();
+  const { current } = useOrg();
   const [params, setParams] = useSearchParams();
   const range = (RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "7d") as RangeKey;
   const kinds = params.getAll("kind").filter((k) => KINDS.some((x) => x.value === k));
   const types = params.getAll("type");
-  const org = params.get("organization") ?? "all";
+  const actors = params.getAll("actor");
+  const results = params.getAll("result").filter((o) => RESULTS.some((x) => x.value === o));
   const q = params.get("q") ?? "";
-  // One object's entries and its parts', from its history ("All … in the audit log").
+  // One object's entries and its parts', from its history ("View audit log").
   const object = params.get("object");
   const objectName = params.get("object_name") ?? object;
+  const selectedId = Number(params.get("event")) || null;
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : 50;
   const [search, setSearch] = useState(q);
   const [now] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
-  const [open, setOpen] = useState<Set<number>>(new Set());
   const [rangeOpen, setRangeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,7 +199,7 @@ export function AuditLogPage({ me }: { me: User }) {
         next.delete(k);
         for (const x of v === null ? [] : Array.isArray(v) ? v : [v]) if (x !== "") next.append(k, x);
       }
-      if (!("page" in changes)) next.delete("page");
+      if (!("page" in changes) && !("event" in changes)) next.delete("page");
       return next;
     }, { replace: true });
   }
@@ -161,27 +210,38 @@ export function AuditLogPage({ me }: { me: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
+  const ms = RANGES.find((x) => x.key === range)!.ms;
+  const start = ms ? now - ms : null;
   const query = useMemo(() => {
     const qs = new URLSearchParams();
-    const r = RANGES.find((x) => x.key === range)!;
-    if (r.ms) qs.set("start", new Date(now - r.ms).toISOString());
+    if (start !== null) qs.set("start", new Date(start).toISOString());
+    if (current) qs.append("organization", current.id);
+    if (me.is_admin && current) qs.append("organization", "none");  // users and sign-ins belong to no organization
     for (const k of kinds) for (const a of KINDS.find((x) => x.value === k)!.actions) qs.append("action", a);
     for (const t of types) qs.append("object_type", t);
-    if (org !== "all") qs.set("organization", org);
+    for (const a of actors) qs.append("actor", a);
+    for (const r of results) qs.append("result", r);
     if (q) qs.set("q", q);
     if (object) qs.set("object", object);
     return qs.toString();
-  }, [range, now, kinds.join(), types.join(), org, q, object]); // eslint-disable-line react-hooks/exhaustive-deps
-  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
-    [query, page, perPage]);
+  }, [start, current?.id, me.is_admin, kinds.join(), types.join(), actors.join(), results.join(), q, object]); // eslint-disable-line react-hooks/exhaustive-deps
+  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&limit=${PER_PAGE}&offset=${(page - 1) * PER_PAGE}`, s),
+    [query, page]);
+  const activity = useLoad((s) => api.get<AuditActivity>(`/audit/activity?${query}&tz=${encodeURIComponent(TIME_ZONE)}`, s), [query]);
   const data = log.data;
   const items = data?.items ?? [];
-  const filtered = !!(kinds.length || types.length || org !== "all" || q || object);
+  // The entry shown: from this page, or loaded on its own (a link to it).
+  const onPage = items.find((e) => e.id === selectedId);
+  const single = useLoad((s) => (selectedId && !onPage ? api.get<AuditEntry>(`/audit/${selectedId}`, s) : Promise.resolve(undefined)),
+    [selectedId, !!onPage]);
+  const selected = onPage ?? (single.data?.id === selectedId ? single.data : undefined);
+  const select = (id: number | null) => update({ event: id === null ? null : String(id) });
+
+  const filtered = !!(kinds.length || types.length || actors.length || results.length || q || object);
   const clearFilters = () => {
     setSearch("");
-    update({ kind: null, type: null, organization: null, q: null, object: null, object_name: null });
+    update({ kind: null, type: null, actor: null, result: null, q: null, object: null, object_name: null });
   };
-  const toggle = (id: number) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   async function exportAs(format: "csv" | "jsonl") {
     setError(null);
@@ -194,17 +254,13 @@ export function AuditLogPage({ me }: { me: User }) {
 
   const keysHelp = useListKeys({
     table: "table.sindri-audit-table", search: "input[aria-label='Find in the audit log']",
-    actions: { o: (i) => { const e = items[i]; if (e) toggle(e.id); } },
-    help: [{ keys: ["Enter", "o"], label: "Show or hide the details" }],
+    help: [{ keys: ["Enter"], label: "Show the event's details" }],
   });
 
-  const orgName = (id: string | null) => (id ? orgs.find((o) => o.id === id)?.name ?? "–" : "–");
-  const orgOptions = [
-    { value: "all", label: me.is_admin ? "All" : "All of mine" },
-    ...(me.is_admin ? [{ value: "none", label: "None (users, sign-ins)" }] : []),
-    ...orgs.filter((o) => me.is_admin || o.access.includes("admin")).map((o) => ({ value: o.id, label: o.name })),
-  ];
   const typeOptions = [...new Set([...(data?.object_types ?? []), ...types])].map((t) => ({ value: t, label: typeLabel(t) }));
+  const actorOptions = [...new Set([...(data?.actors ?? []), ...actors])].map((a) => ({ value: a, label: a }));
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PER_PAGE));
+  const where = current ? current.name : "Sindri";
 
   return (
     <>
@@ -212,13 +268,8 @@ export function AuditLogPage({ me }: { me: User }) {
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
           flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
           <div>
-            <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
-              <Title headingLevel="h1">Audit log</Title>
-              {data && <span className="sindri-count-chip" aria-label={`${data.total} entries`}>{data.total.toLocaleString()}</span>}
-            </Flex>
-            <p className="sindri-muted">
-              Every change in Sindri, who made it and when. Entries can't be changed or removed.
-            </p>
+            <Title headingLevel="h1">Audit log</Title>
+            <p className="sindri-muted">Review changes and security events across {where}. Entries can't be changed or removed.</p>
             {me.is_admin && <ChainCheck />}
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
@@ -234,111 +285,104 @@ export function AuditLogPage({ me }: { me: User }) {
             <Dropdown isOpen={exportOpen} onOpenChange={setExportOpen} popperProps={{ position: "end" }}
               onSelect={() => setExportOpen(false)}
               toggle={(ref) => (
-                <MenuToggle ref={ref} icon={<DownloadIcon />} onClick={() => setExportOpen((o) => !o)} isExpanded={exportOpen}
-                  isDisabled={!data?.total}>
-                  Export
-                </MenuToggle>
+                <MenuToggle ref={ref} variant="secondary" className="sindri-audit-export" isExpanded={exportOpen}
+                  onClick={() => setExportOpen((o) => !o)} isDisabled={!data?.total} aria-label="More export formats"
+                  splitButtonItems={[
+                    <MenuToggleAction key="csv" onClick={() => void exportAs("csv")} aria-label="Export CSV">
+                      <DownloadIcon /> Export CSV
+                    </MenuToggleAction>,
+                  ]} />
               )}>
               <DropdownList>
-                <DropdownItem onClick={() => void exportAs("csv")} description="For spreadsheets">CSV</DropdownItem>
                 <DropdownItem onClick={() => void exportAs("jsonl")} description="Every field, as SIEMs read it">JSON lines</DropdownItem>
               </DropdownList>
             </Dropdown>
           </Flex>
         </Flex>
       </PageSection>
-      <PageSection isFilled>
-        {(log.error || error) && <Alert variant="danger" isInline isPlain title={log.error ?? error} className="pf-v6-u-mb-md" />}
-        <div className="sindri-panel">
-          <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
-            <ToolbarContent>
-              <ToolbarItem>
-                <SearchInput aria-label="Find in the audit log" placeholder="Find by object, user or action" value={search}
-                  onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
-              </ToolbarItem>
-              <ToolbarGroup variant="filter-group">
-                {object && (
-                  <ToolbarFilter categoryName="Of" labels={[{ key: object, node: objectName }]}
-                    deleteLabel={() => update({ object: null, object_name: null })}>
-                    {null}
-                  </ToolbarFilter>
-                )}
-                <FilterSelect category="Action" options={KINDS} chosen={kinds} onChange={(v) => update({ kind: v })} />
-                <FilterSelect category="Object" options={typeOptions} chosen={types} onChange={(v) => update({ type: v })} />
-                {orgOptions.length > 2 && (
-                  <ToolbarItem>
-                    <ChoiceFilter label="Organization" value={org} options={orgOptions}
-                      onChange={(v) => update({ organization: v === "all" ? null : v })} />
-                  </ToolbarItem>
-                )}
-              </ToolbarGroup>
-            </ToolbarContent>
-          </Toolbar>
-          <Table aria-label="Audit log" variant="compact" className="sindri-audit-table">
-            <Thead>
-              <Tr>
-                <Th screenReaderText="Details" />
-                <Th>Time</Th>
-                <Th>Who</Th>
-                <Th>Action</Th>
-                <Th>Object</Th>
-                <Th>Changes</Th>
-                {orgs.length > 1 && <Th>Organization</Th>}
-              </Tr>
-            </Thead>
-            {items.map((e, i) => {
-              const expanded = open.has(e.id);
-              const link = objectLink(e);
-              const failed = e.action === "session.failed";
-              return (
-                <Tbody key={e.id} isExpanded={expanded}>
-                  <Tr className={failed ? "sindri-row-failed" : undefined}>
-                    <Td expand={{ rowIndex: i, isExpanded: expanded, onToggle: () => toggle(e.id), expandId: `audit-${e.id}` }} />
-                    <Td dataLabel="Time" className="sindri-audit-time">
-                      <Tooltip content={new Date(e.time).toLocaleString()}><span>{formatStart(e.time)}</span></Tooltip>
-                    </Td>
-                    <Td dataLabel="Who"><Actor e={e} /></Td>
-                    <Td dataLabel="Action" className={failed ? "sindri-danger-text" : undefined}>{actionLabel(e.action)}</Td>
-                    <Td dataLabel="Object">
-                      <span className="sindri-audit-type">{typeLabel(e.object_type)}</span>{" "}
-                      {link ? <Link to={link} className="sindri-audit-object">{e.object_name}</Link>
-                        : <span className="sindri-audit-object">{e.object_name}</span>}
-                    </Td>
-                    <Td dataLabel="Changes" className="sindri-audit-summary">{changeSummary(e)}</Td>
-                    {orgs.length > 1 && <Td dataLabel="Organization">{orgName(e.organization_id)}</Td>}
-                  </Tr>
-                  <Tr isExpanded={expanded}>
-                    <Td colSpan={orgs.length > 1 ? 7 : 6}>
-                      {expanded && <ExpandableRowContent><Details e={e} /></ExpandableRowContent>}
-                    </Td>
-                  </Tr>
-                </Tbody>
-              );
-            })}
-          </Table>
-          {data && !items.length && (
-            <EmptyState titleText={filtered ? "No entry matches" : "No entries in this period"} headingLevel="h2" variant="sm">
-              <EmptyStateBody>
-                {filtered ? <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>
-                  : range !== "all" && <Button variant="link" isInline onClick={() => update({ range: "all" })}>Show all time</Button>}
-              </EmptyStateBody>
-            </EmptyState>
-          )}
-        </div>
-        <Flex className="sindri-audit-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
-          alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-          <div className="sindri-muted sindri-small">
-            Times shown in {TIME_ZONE} · Secrets and passwords appear only as set or changed · {keysHelp.hint}
+      <PageSection isFilled className="sindri-audit">
+        {(log.error || activity.error || error) && (
+          <Alert variant="danger" isInline isPlain title={log.error ?? activity.error ?? error} />
+        )}
+        <ActivityChart activity={activity.data} start={start} />
+        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl" className="sindri-audit-toolbar">
+          <ToolbarContent>
+            <ToolbarItem>
+              <SearchInput aria-label="Find in the audit log" placeholder="Search events…" value={search}
+                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+            </ToolbarItem>
+            <ToolbarGroup variant="filter-group">
+              {object && (
+                <ToolbarFilter categoryName="Of" labels={[{ key: object, node: objectName }]}
+                  deleteLabel={() => update({ object: null, object_name: null })}>
+                  {null}
+                </ToolbarFilter>
+              )}
+              <FilterSelect category="Actor" options={actorOptions} chosen={actors} onChange={(v) => update({ actor: v })} />
+              <FilterSelect category="Action" options={KINDS} chosen={kinds} onChange={(v) => update({ kind: v })} />
+              <FilterSelect category="Resource" options={typeOptions} chosen={types} onChange={(v) => update({ type: v })} />
+              <FilterSelect category="Result" options={RESULTS} chosen={results} onChange={(v) => update({ result: v })} />
+            </ToolbarGroup>
+          </ToolbarContent>
+        </Toolbar>
+        <div className={selected ? "sindri-audit-split" : undefined}>
+          <div className="sindri-panel sindri-audit-list">
+            <Table aria-label="Audit log" variant="compact" className="sindri-audit-table">
+              <Thead>
+                <Tr>
+                  <Th>Time</Th>
+                  <Th>Actor</Th>
+                  <Th>Action / resource</Th>
+                  <Th className="sindri-audit-result">Result</Th>
+                  <Th screenReaderText="Details" />
+                </Tr>
+              </Thead>
+              <Tbody>
+                {items.map((e) => {
+                  const resource = eventResource(e);
+                  const chosen = e.id === selected?.id;
+                  return (
+                    <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => select(e.id)}
+                      className={chosen ? "sindri-audit-selected" : undefined}>
+                      <Td dataLabel="Time" className="sindri-audit-time">{formatWhen(e.time)}</Td>
+                      <Td dataLabel="Actor"><ActorCell e={e} /></Td>
+                      <Td dataLabel="Action / resource">
+                        <button type="button" className="sindri-audit-action" data-row-focus aria-pressed={chosen}
+                          onClick={(ev) => { ev.stopPropagation(); select(e.id); }}>
+                          {eventTitle(e.action)}
+                        </button>
+                        <div className="sindri-muted sindri-small">{resource.name} ({resource.type})</div>
+                      </Td>
+                      <Td dataLabel="Result" className="sindri-audit-result"><Result e={e} /></Td>
+                      <Td className="sindri-audit-open"><AngleRightIcon aria-hidden /></Td>
+                    </Tr>
+                  );
+                })}
+              </Tbody>
+            </Table>
+            {data && !items.length && (
+              <EmptyState titleText={filtered ? "No event matches" : "No events in this period"} headingLevel="h2" variant="sm">
+                <EmptyStateBody>
+                  {filtered ? <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>
+                    : range !== "all" && <Button variant="link" isInline onClick={() => update({ range: "all" })}>Show all time</Button>}
+                </EmptyStateBody>
+              </EmptyState>
+            )}
+            {data && data.total > 0 && (
+              <footer className="sindri-audit-foot">
+                <span>{(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, data.total)} of {data.total.toLocaleString()}</span>
+                <span className="sindri-muted sindri-small">{TIME_ZONE}</span>
+                <Pager page={page} pages={pages} onPage={(n) => update({ page: n === 1 ? null : String(n) })} />
+              </footer>
+            )}
           </div>
-          {data && data.total > 0 && (
-            <Pagination itemCount={data.total} perPage={perPage} page={page} perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
-              onSetPage={(_e, p) => update({ page: p === 1 ? null : String(p) })}
-              onPerPageSelect={(_e, n) => update({ rows: n === 50 ? null : String(n) })} isCompact />
-          )}
-        </Flex>
+          {selected && <EventDetails e={selected} onClose={() => select(null)} />}
+        </div>
+        <p className="sindri-muted sindri-small sindri-audit-note">
+          Secrets and passwords appear only as set or changed · {keysHelp.hint}
+        </p>
         {keysHelp.dialog}
       </PageSection>
     </>
   );
 }
-

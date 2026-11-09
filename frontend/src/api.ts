@@ -598,7 +598,14 @@ export interface AuditEntry {
 export interface AuditPage {
   total: number;
   items: AuditEntry[];
+  /** Filter choices from the matching entries, each ignoring its own filter. */
   object_types: string[];
+  actors: string[];
+}
+
+/** Entries per day (in the time zone asked for) and category, days with entries only. */
+export interface AuditActivity {
+  days: { day: string; configuration: number; access: number; authentication: number; runs: number }[];
 }
 
 export interface AuditCheck {

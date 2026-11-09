@@ -380,3 +380,14 @@ kbd {
 .sindri-keys-hint:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; border-radius: 2px; }
 .sindri-keys-hint kbd { font-size: 0.75rem; }
 .sindri-keys-hint-row { margin-block-start: 0.5rem; text-align: end; }
+
+/* Numbered pages (Pager.tsx). */
+.sindri-pager { display: inline-flex; align-items: center; gap: 0.3rem; }
+.sindri-pager-page {
+  min-width: 2rem; height: 2rem; padding: 0 0.45rem; border: 1px solid var(--sindri-border); border-radius: 4px;
+  background: transparent; color: var(--sindri-text); font: inherit; cursor: pointer;
+}
+.sindri-pager-page:hover { background: var(--sindri-hover); }
+.sindri-pager-page[aria-current="page"] { border-color: var(--sindri-ember); color: var(--sindri-ember); font-weight: 600; }
+.sindri-pager-page:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; }
+.sindri-pager-gap { color: var(--sindri-muted); padding: 0 0.15rem; }

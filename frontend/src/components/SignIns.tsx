@@ -1,20 +1,9 @@
 import { Alert, Modal, ModalBody, ModalHeader } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, type AuditPage } from "../api";
-import { actionLabel } from "../audit";
+import { actionLabel, clientName } from "../audit";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
-
-/** "Firefox 140 on Linux"-ish from a user agent, or the start of it. */
-export function clientName(ua: string | null): string {
-  if (!ua) return "–";
-  const os = /Windows/.test(ua) ? "Windows" : /Mac OS X|Macintosh/.test(ua) ? "macOS" : /Android/.test(ua) ? "Android"
-    : /iPhone|iPad/.test(ua) ? "iOS" : /Linux/.test(ua) ? "Linux" : null;
-  const browser = ua.match(/(Edg|Firefox|Chrome|Safari)\/(\d+)/);
-  if (!browser) return ua.length > 40 ? `${ua.slice(0, 39)}…` : ua;
-  const name = { Edg: "Edge", Firefox: "Firefox", Chrome: "Chrome", Safari: "Safari" }[browser[1]!]!;
-  return `${name} ${browser[2]}${os ? ` on ${os}` : ""}`;
-}
 
 /** The user's own recent sign-ins, failed ones and sign-outs, to notice one that wasn't them. */
 export function SignInsModal({ onClose }: { onClose: () => void }) {

@@ -1,37 +1,70 @@
-/* The audit log (AuditLog.tsx). The panel, table header and failed rows are on every page (app.css). */
+/* The audit log (AuditLog.tsx). The panel and table header are on every page (app.css), the details beside
+   the list in event-details.css. */
 
-.sindri-audit-table {
-  --pf-v6-c-table--cell--PaddingBlockStart: 0.4rem;
-  --pf-v6-c-table--cell--PaddingBlockEnd: 0.4rem;
-}
-.sindri-audit-table .pf-v6-c-table__td { vertical-align: middle; }
-.sindri-audit-time { white-space: nowrap; }
-.sindri-audit-actor { display: inline-flex; align-items: center; gap: 0.45rem; }
-.sindri-audit-actor svg { color: var(--sindri-muted); }
-.sindri-audit-type { color: var(--sindri-muted); font-size: 0.875em; }
-.sindri-audit-object { font-weight: 600; }
-a.sindri-audit-object { color: var(--sindri-link); text-decoration: underline; text-underline-offset: 2px; }
-a.sindri-audit-object:hover { color: var(--sindri-link-hover); }
-.sindri-audit-summary { color: var(--sindri-muted); max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sindri-danger-text { color: var(--sindri-danger); }
-
-/* Expanded: what changed, then where the request came from. */
-.sindri-audit-details { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: 1.5rem; }
-@media (max-width: 1000px) { .sindri-audit-details { grid-template-columns: minmax(0, 1fr); } }
-.sindri-audit-changes { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
-.sindri-audit-changes th, .sindri-audit-changes td {
-  text-align: start; padding: 0.3rem 0.75rem 0.3rem 0; border-block-end: 1px solid var(--sindri-border);
-  vertical-align: top;
-}
-.sindri-audit-changes thead th { color: var(--sindri-muted); font-weight: 500; text-transform: uppercase;
-  font-size: 0.75rem; letter-spacing: 0.04em; }
-.sindri-audit-changes tbody th { font-weight: 600; white-space: nowrap; }
-.sindri-audit-changes code { font-family: var(--pf-t--global--font--family--mono); white-space: pre-wrap; word-break: break-word; }
-.sindri-audit-request { display: grid; gap: 0.3rem; margin: 0; font-size: 0.875rem; }
-.sindri-audit-request > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.5rem; }
-.sindri-audit-request dt { color: var(--sindri-muted); }
-.sindri-audit-request dd { margin: 0; word-break: break-word; }
-
-.sindri-audit-footer { padding: 0.5rem 0 0; }
-.sindri-audit-footer .pf-v6-c-pagination { background: transparent; }
+.sindri-audit { display: flex; flex-direction: column; gap: 1rem; }
 .sindri-audit-check { margin-block-start: 0.35rem; }
+
+/* Export: CSV in front, JSON lines in its menu, outlined in ember as the mockup has it. */
+.sindri-audit-export.pf-m-split-button { --pf-v6-c-menu-toggle--BorderColor: var(--sindri-ember); }
+
+/* Audit activity: stacked bars per day (or week), the legend with totals beside them. */
+.sindri-audit-chart { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; gap: 1.5rem; padding: 1rem 1.25rem; }
+@media (max-width: 900px) { .sindri-audit-chart { grid-template-columns: minmax(0, 1fr); } }
+.sindri-audit-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem; margin-block-start: 0.75rem; height: 10rem; }
+.sindri-audit-axis {
+  display: flex; flex-direction: column; justify-content: space-between; padding-block-end: 1.4rem;
+  color: var(--sindri-muted); font-size: 0.8rem; text-align: end; line-height: 1;
+}
+.sindri-audit-axis > span { transform: translateY(-0.4em); }
+.sindri-audit-axis > span:last-child { transform: translateY(0.4em); }
+.sindri-audit-bars {
+  display: flex; align-items: stretch; gap: 0.35rem; padding-block-end: 1.4rem; position: relative;
+  border-block-end: 1px solid var(--sindri-border);
+  background: repeating-linear-gradient(to bottom, var(--sindri-border) 0 1px, transparent 1px 20%);
+  background-size: 100% calc(100% - 1.4rem);
+  background-repeat: no-repeat;
+}
+.sindri-audit-bar { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
+.sindri-audit-stack { display: flex; flex-direction: column-reverse; width: min(100%, 5.5rem); margin-inline: auto; min-height: 0; }
+.sindri-audit-seg { display: block; min-height: 2px; }
+.sindri-audit-day {
+  position: absolute; inset-block-end: -1.4rem; inset-inline: -2rem; text-align: center;
+  color: var(--sindri-muted); font-size: 0.8rem; white-space: nowrap;
+}
+.sindri-audit-configuration { background: var(--sindri-ember); }
+.sindri-audit-access { background: var(--sindri-info); }
+.sindri-audit-authentication { background: var(--sindri-neutral); }
+.sindri-audit-runs { background: #9893ad; }
+.sindri-audit-legend { display: grid; align-content: center; gap: 0.45rem; }
+.sindri-audit-legend > div { display: flex; align-items: center; gap: 0.6rem; }
+.sindri-audit-swatch { width: 0.85rem; height: 0.85rem; border-radius: 2px; flex: none; }
+.sindri-audit-total { margin-block-start: 0.4rem; padding-block-start: 0.6rem; border-block-start: 1px solid var(--sindri-border); font-weight: 600; }
+
+.sindri-audit-toolbar { padding: 0; background: transparent; }
+
+/* The list, with the event's details beside it once one is chosen. */
+.sindri-audit-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
+@media (max-width: 1150px) { .sindri-audit-split { grid-template-columns: minmax(0, 1fr); } }
+.sindri-audit-table { --pf-v6-c-table--cell--PaddingBlockStart: 0.55rem; --pf-v6-c-table--cell--PaddingBlockEnd: 0.55rem; }
+.sindri-audit-table .pf-v6-c-table__td { vertical-align: middle; }
+.sindri-audit-table tbody tr { cursor: pointer; }
+.sindri-audit-table tbody tr.sindri-audit-selected > td { background: color-mix(in srgb, var(--sindri-ember) 12%, transparent); }
+.sindri-audit-table tbody tr.sindri-audit-selected { box-shadow: inset 0 0 0 1px var(--sindri-ember); }
+.sindri-audit-time { white-space: nowrap; }
+.sindri-audit-actor { display: inline-flex; align-items: center; gap: 0.75rem; }
+.sindri-audit-actor > span:last-child { display: grid; }
+.sindri-audit-actor-icon { color: var(--sindri-muted); font-size: 1.1rem; }
+.sindri-audit-action {
+  padding: 0; border: 0; background: none; color: var(--sindri-text); font: inherit; font-weight: 600; text-align: start; cursor: pointer;
+}
+.sindri-audit-action:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; }
+.sindri-audit-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  padding: 0.6rem 1rem; border-block-start: 1px solid var(--sindri-border);
+}
+.sindri-audit-note { margin: 0; }
+
+/* Result at the right edge, then the arrow that says the row opens. */
+.sindri-audit-table .sindri-audit-result { text-align: end; }
+.sindri-audit-table .sindri-audit-open { width: 2.5rem; color: var(--sindri-muted); text-align: end; }
+.sindri-audit-table tr:hover .sindri-audit-open, .sindri-audit-selected .sindri-audit-open { color: var(--sindri-ember); }
