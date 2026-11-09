@@ -157,14 +157,36 @@ function TriggerCell({ j }: { j: Job }) {
   );
 }
 
-/** The period's start for the API and Grafana. now is rounded to the minute, so it doesn't change on every render. */
-function period(range: RangeKey, now: number) {
-  const r = RANGES.find((x) => x.key === range) ?? RANGES[2];
-  return r.ms ? { start: new Date(now - r.ms).toISOString(), grafana: { from: `now-${r.key}`, to: "now" } }
-    : { start: null, grafana: null };
+/** A period of its own in the URL, from the statistics' links: from and to (ms), or a day (ms, a UTC day, as
+ * Grafana's bars are). */
+function urlSpan(params: URLSearchParams): { start: number; end: number; day: boolean } | null {
+  const day = Number(params.get("day"));
+  if (params.get("day") && Number.isFinite(day)) return { start: day, end: day + DAY, day: true };
+  const from = Number(params.get("from")), to = Number(params.get("to"));
+  return params.get("from") && params.get("to") && Number.isFinite(from) && Number.isFinite(to) && from < to
+    ? { start: from, end: to, day: false } : null;
 }
 
-const listParam = (params: URLSearchParams, key: string) => params.getAll(key);
+/** The period for the API and Grafana. now is rounded to the minute, so it doesn't change on every render. */
+function period(range: RangeKey, now: number, span: ReturnType<typeof urlSpan>) {
+  if (span) {
+    return { start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString(),
+             grafana: { from: String(span.start), to: String(span.end) } };
+  }
+  const r = RANGES.find((x) => x.key === range) ?? RANGES[2];
+  return r.ms ? { start: new Date(now - r.ms).toISOString(), end: null, grafana: { from: `now-${r.key}`, to: "now" } }
+    : { start: null, end: null, grafana: null };
+}
+
+function spanLabel(span: NonNullable<ReturnType<typeof urlSpan>>): string {
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined,
+    { day: "numeric", month: "short", year: "numeric", ...(span.day ? { timeZone: "UTC" } : {}) });
+  return span.day ? fmt(span.start) : `${fmt(span.start)} – ${fmt(span.end - 1)}`;
+}
+
+/** A filter's values; links from Grafana pass "all" (or nothing) for none. */
+const listParam = (params: URLSearchParams, key: string) => params.getAll(key).filter((v) => v && v !== "all");
+const SPAN_PARAMS = { from: null, to: null, day: null };
 
 /** The project's job runs: its syncs and the jobs that ran it, with charts, filters and paging. Filters live
  * in the URL, so a filtered list can be linked to. */
@@ -209,16 +231,18 @@ export function JobRunsTab({ p }: { p: Project }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  const per = period(range, now);
+  const span = urlSpan(params);
+  const per = period(range, now, span);
   const query = useMemo(() => {
     const qs = new URLSearchParams({ project: p.id, sort });
     if (per.start) qs.set("start", per.start);
+    if (per.end) qs.set("end", per.end);
     for (const [k, vs] of [["status", status], ["template", template], ["inventory", inventory], ["trigger", trigger]] as const) {
       for (const v of vs) qs.append(k, v);
     }
     if (q) qs.set("q", q);
     return qs;
-  }, [p.id, sort, per.start, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.id, sort, per.start, per.end, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
   const pageQuery = `${query}&limit=${perPage}&offset=${(page - 1) * perPage}`;
   const runs = useLoad((s) => api.get<JobRuns>(`/job-runs?${pageQuery}`, s), [pageQuery]);
   const data = runs.data;
@@ -296,11 +320,11 @@ export function JobRunsTab({ p }: { p: Project }) {
           <p className="sindri-muted">Syncs of this project and the jobs of templates using it.</p>
         </div>
         <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-          <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={range} popperProps={{ position: "end" }}
-            onSelect={(_e, v) => { update({ range: v === "30d" ? null : String(v) }); setRangeOpen(false); }}
+          <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={span ? null : range} popperProps={{ position: "end" }}
+            onSelect={(_e, v) => { update({ range: v === "30d" ? null : String(v), ...SPAN_PARAMS }); setRangeOpen(false); }}
             toggle={(ref) => (
               <MenuToggle ref={ref} icon={<CalendarAltIcon />} onClick={() => setRangeOpen((o) => !o)} isExpanded={rangeOpen}>
-                {RANGES.find((r) => r.key === range)!.label}
+                {span ? spanLabel(span) : RANGES.find((r) => r.key === range)!.label}
               </MenuToggle>
             )}>
             <SelectList>{RANGES.map((r) => <SelectOption key={r.key} value={r.key}>{r.label}</SelectOption>)}</SelectList>
@@ -395,7 +419,9 @@ export function JobRunsTab({ p }: { p: Project }) {
           <EmptyState titleText={filtered ? "No job run matches" : "No job runs in this period"} headingLevel="h3" variant="sm">
             <EmptyStateBody>
               {filtered ? <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>
-                : range !== "all" && <Button variant="link" isInline onClick={() => update({ range: "all" })}>Show all time</Button>}
+                : (range !== "all" || span) && (
+                  <Button variant="link" isInline onClick={() => update({ range: "all", ...SPAN_PARAMS })}>Show all time</Button>
+                )}
             </EmptyStateBody>
           </EmptyState>
         )}
