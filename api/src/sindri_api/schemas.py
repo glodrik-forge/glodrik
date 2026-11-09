@@ -1071,3 +1071,39 @@ class FinishIn(In):
     synced_branch: GitRef | None = None  # the branch synced; without one set, the repository's default
     # Where other workers copy the clone from: a path or ssh://user@host[:port]/path.
     project_source: str | None = Field(default=None, max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")
+
+
+# --- audit log ---------------------------------------------------------------------
+
+
+class AuditEntryOut(Out):
+    id: int
+    time: datetime
+    actor_type: str  # user, system or anonymous (a failed sign-in)
+    actor_id: uuid.UUID | None
+    actor_name: str
+    source: str | None
+    forwarded_for: str | None
+    user_agent: str | None
+    request_id: str | None
+    action: str
+    object_type: str
+    object_id: str | None
+    object_name: str
+    parent_type: str | None
+    parent_id: str | None
+    organization_id: uuid.UUID | None
+    team_id: uuid.UUID | None
+    changes: dict
+
+
+class AuditOut(BaseModel):
+    total: int
+    items: list[AuditEntryOut]
+
+
+class AuditCheckOut(BaseModel):
+    ok: bool
+    entries: int  # checked, up to the first broken one
+    broken_at: int | None  # the first entry that doesn't fit the chain
+    reason: str | None = None

@@ -8,6 +8,7 @@ the worker sends the worker token. What a user may do comes from their grants
 from __future__ import annotations
 
 import hmac
+import uuid
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -17,6 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from . import audit
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -25,6 +27,7 @@ from .settings import Settings
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
+    audit.install()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
     from .events import EventStore
@@ -73,6 +76,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                          if settings.grafana_url else None)
 
     @app.middleware("http")
+    async def request_id(request: Request, call_next):
+        """An id per request: the audit log's entries of one request share it; the response names it."""
+        request.state.request_id = uuid.uuid4().hex
+        response = await call_next(request)
+        response.headers["X-Request-Id"] = request.state.request_id
+        return response
+
+    @app.middleware("http")
     async def wake_grafana_sync(request: Request, call_next):
         """Changes to organizations, groups, grants and users change who belongs where in Grafana."""
         response = await call_next(request)
@@ -89,8 +100,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 # --- dependencies ------------------------------------------------------------
 
 
+def request_info(request: Request) -> dict:
+    """Where a request came from, for the audit log. X-Forwarded-For is kept as received (nginx adds the
+    client's address), next to the peer address, which is nginx's in a deployment."""
+    def cut(v: str | None, n: int) -> str | None:
+        return v[:n] if v else None
+    return {"request_id": getattr(request.state, "request_id", None),
+            "source": cut(request.client.host if request.client else None, 64),
+            "forwarded_for": cut(request.headers.get("x-forwarded-for"), 255),
+            "user_agent": cut(request.headers.get("user-agent"), 255)}
+
+
 def get_session(request: Request) -> Iterator[Session]:
     with request.app.state.sessions() as session:
+        session.info["request"] = request_info(request)
         yield session
 
 
@@ -115,6 +138,7 @@ def current_session(request: Request, session: Annotated[Session, Depends(get_se
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or expired session",
                             headers={"WWW-Authenticate": "Bearer"})
+    session.info["actor"] = audit.user(found.user)
     return found
 
 

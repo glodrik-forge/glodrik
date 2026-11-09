@@ -577,3 +577,34 @@ class JobModuleStat(_Counts, Base):
     action: Mapped[str] = mapped_column(String(255), primary_key=True, index=True)
     count: Mapped[int] = mapped_column(Integer, default=0)  # task results, one per host and task
     duration_total: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class AuditEntry(Base):
+    """One entry of the audit log (audit.py; docs: design/audit-log.md). Written only by audit.py, in the
+    transaction of the change; the database refuses updates and deletes. No foreign keys: entries outlive
+    what they name, so names are kept as they were."""
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_object", "object_type", "object_id"),
+                      Index("ix_audit_log_parent", "parent_type", "parent_id"))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)  # in chain order
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # user (actor_id, actor_name the username as it was) or system (actor_name the reason, e.g. "push (github)").
+    actor_type: Mapped[str] = mapped_column(String(20))
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    actor_name: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str | None] = mapped_column(String(64))  # the request's peer address
+    forwarded_for: Mapped[str | None] = mapped_column(String(255))  # X-Forwarded-For as received
+    user_agent: Mapped[str | None] = mapped_column(String(255))
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(63), index=True)  # e.g. project.updated, session.failed
+    object_type: Mapped[str] = mapped_column(String(31))
+    object_id: Mapped[str | None] = mapped_column(String(63))
+    object_name: Mapped[str] = mapped_column(String(255))
+    # What the object belongs to, for an object's history with its parts (a host: its inventory).
+    parent_type: Mapped[str | None] = mapped_column(String(31))
+    parent_id: Mapped[str | None] = mapped_column(String(63))
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    team_id: Mapped[uuid.UUID | None] = mapped_column()
+    changes: Mapped[dict] = mapped_column(Json, default=dict)
+    prev_hash: Mapped[str] = mapped_column(String(64))
+    hash: Mapped[str] = mapped_column(String(64))

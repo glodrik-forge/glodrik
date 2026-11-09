@@ -17,17 +17,17 @@ from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
-from sqlalchemy import and_, case, false, func, or_, select, update
+from sqlalchemy import and_, case, false, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session
 
-from . import auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, retention, summaries, topology, webhooks
+from . import audit, auth, certs, crypto, dispatch, grafana, jobspec, lifecycle, retention, summaries, topology, webhooks
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
 from . import schemas as s
-from .app import AccessDep, AdminUser, CurrentSession, SessionDep, SignedIn, Worker, health
+from .app import AccessDep, AdminUser, CurrentSession, SessionDep, SignedIn, Worker, health, request_info
 
 router = APIRouter(prefix="/api")
 admin = APIRouter(dependencies=[SignedIn])  # any signed-in user; each route checks capabilities
@@ -118,15 +118,27 @@ def _token(authorization: str | None) -> str | None:
 def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Response):
     """Signs in: returns a session token for the Authorization header and sets it as cookie for Grafana."""
     throttle = auth.Throttle(request.app.state.valkey, request.app.state.keys)
+    user = session.scalar(select(m.User).where(m.User.username == body.username))
+
+    def failed(reason: str) -> None:
+        # Recorded on its own: nothing else is committed. The name as typed, cut short (it may be a password).
+        audit.record(session, "session.failed", "user", user.id if user else None, body.username[:63],
+                     {"reason": reason}, actor={"type": "anonymous", "id": None, "name": body.username[:63]})
+        session.commit()
+
     if wait := throttle.blocked_for(body.username):
+        failed("too many failed sign-ins")
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many failed sign-ins, try again later",
                             headers={"Retry-After": str(wait)})
-    user = session.scalar(select(m.User).where(m.User.username == body.username))
-    if not auth.check_password(user, body.password) or user.disabled:
+    right = auth.check_password(user, body.password)
+    if not right or user.disabled:
         throttle.failed(body.username)
+        failed("user disabled" if right else "wrong username or password")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "wrong username or password")
     throttle.succeeded(body.username)
     token = auth.create_session(session, user)
+    session.info["actor"] = audit.user(user)
+    audit.record(session, "session.created", "user", user.id, user.username)
     session.commit()
     response.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_HOURS * 3600, **_cookie_args(request))
     return {"token": token, "user": user}
@@ -137,6 +149,9 @@ def sign_out(request: Request, session: SessionDep,
              authorization: Annotated[str | None, Header()] = None) -> Response:
     """Ends the session of the bearer token and of the cookie, and removes the cookie. Needs neither."""
     for token in {_token(authorization), request.cookies.get(auth.COOKIE)}:
+        if (found := auth.find_session(session, token)) is not None:
+            audit.record(session, "session.ended", "user", found.user.id, found.user.username,
+                         actor=audit.user(found.user))
         auth.end_session(session, token)
     session.commit()
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -508,7 +523,7 @@ def list_members(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 @admin.post("/groups/{id}/members", response_model=list[s.MemberOut], status_code=201)
 def add_member(id: uuid.UUID, body: s.MemberIn, session: SessionDep, acc: AccessDep):
     """Adds a user by username; a member already is one. Makes them a member of the organization."""
-    _user_group(session, acc, id, ADMIN)
+    g = _user_group(session, acc, id, ADMIN)
     user = session.scalar(select(m.User).where(m.User.username == body.username))
     if user is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "username: no such user")
@@ -516,15 +531,21 @@ def add_member(id: uuid.UUID, body: s.MemberIn, session: SessionDep, acc: Access
         m.user_group_members.c.user_group_id == id, m.user_group_members.c.user_id == user.id)).first()
     if not exists:
         session.execute(m.user_group_members.insert().values(user_group_id=id, user_id=user.id, source="local"))
+        audit.record(session, "user_group.member_added", "user_group", g.id, g.name, {"user": user.username},
+                     organization_id=g.organization_id)
         commit(session)
     return _members(session, id)
 
 
 @admin.delete("/groups/{id}/members/{user_id}", status_code=204)
 def remove_member(id: uuid.UUID, user_id: uuid.UUID, session: SessionDep, acc: AccessDep) -> Response:
-    _user_group(session, acc, id, ADMIN)
-    session.execute(m.user_group_members.delete().where(m.user_group_members.c.user_group_id == id,
-                                                        m.user_group_members.c.user_id == user_id))
+    g = _user_group(session, acc, id, ADMIN)
+    removed = session.execute(m.user_group_members.delete().where(m.user_group_members.c.user_group_id == id,
+                                                                  m.user_group_members.c.user_id == user_id))
+    if removed.rowcount:
+        who = session.get(m.User, user_id)
+        audit.record(session, "user_group.member_removed", "user_group", g.id, g.name,
+                     {"user": who.username if who else str(user_id)}, organization_id=g.organization_id)
     commit(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -1500,6 +1521,8 @@ def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
         if project is None or not project.sync_on_push or not project.webhook_secrets:
             raise webhooks.WebhookError(404, "no sync on push for this project")
         name = webhooks.provider(request.headers)
+        session.info["reason"] = f"push ({name})"  # the audit log's actor
+        session.info["request"] = request_info(request)
         key = request.app.state.settings.secret_key
         used = project.webhook_secrets[webhooks.verify(
             name, request.headers, body, [webhooks.decrypt(key, project.id, w.secret) for w in project.webhook_secrets])]
@@ -2294,6 +2317,60 @@ def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+# --- audit log -----------------------------------------------------------------
+
+def _audit_condition(acc: Access):
+    """System admins see every entry, organization admins their organizations' entries."""
+    if acc.system:
+        return true()
+    orgs = [o for o in acc.member_orgs if ADMIN in acc.org(o)]
+    if not orgs:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed: needs admin on an organization")
+    return m.AuditEntry.organization_id.in_(orgs)
+
+
+@admin.get("/audit", response_model=s.AuditOut)
+def list_audit(session: SessionDep, acc: AccessDep, start: datetime | None = None, end: datetime | None = None,
+               organization: uuid.UUID | None = None, actor: Annotated[str | None, Query(max_length=255)] = None,
+               action: Annotated[str | None, Query(max_length=63)] = None,
+               object_type: Annotated[str | None, Query(max_length=31)] = None,
+               object: Annotated[str | None, Query(max_length=63)] = None,
+               q: Annotated[str | None, Query(max_length=200)] = None,
+               limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0):
+    """The audit log, newest first. action: exact, or all of a kind ending in "." ("project.");
+    object: an object's id, its own entries and those of its parts (an inventory's hosts, a project's
+    grants); actor: a username or the system's reason; q: in the object's and the actor's name and the action."""
+    A = m.AuditEntry
+    conds = [_audit_condition(acc)]
+    if start is not None:
+        conds.append(A.time >= start)
+    if end is not None:
+        conds.append(A.time < end)
+    if organization is not None:
+        conds.append(A.organization_id == organization)
+    if actor:
+        conds.append(A.actor_name == actor)
+    if action:
+        conds.append(A.action.startswith(action, autoescape=True) if action.endswith(".") else A.action == action)
+    if object_type:
+        conds.append(A.object_type == object_type)
+    if object:
+        conds.append(or_(A.object_id == object, A.parent_id == object))
+    if q and q.strip():
+        pattern = contains(q.strip())
+        conds.append(or_(A.object_name.ilike(pattern, escape="\\"), A.actor_name.ilike(pattern, escape="\\"),
+                         A.action.ilike(pattern, escape="\\")))
+    total = session.scalar(select(func.count()).select_from(A).where(*conds))
+    items = session.scalars(select(A).where(*conds).order_by(A.id.desc()).limit(limit).offset(offset)).all()
+    return {"total": total, "items": items}
+
+
+@admin.get("/audit/verify", response_model=s.AuditCheckOut)
+def verify_audit(session: SessionDep, _: AdminUser):
+    """Checks the whole hash chain: that no entry was changed, removed or put in between."""
+    return audit.verify(session)
+
+
 # --- internal: worker --------------------------------------------------------------
 
 
@@ -2351,6 +2428,10 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
     except certs.CertError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     job.certificate_issued_at = datetime.now(UTC)
+    session.info["reason"] = f"worker {job.worker}"
+    audit.record(session, "job.certificate_issued", "job", job.id, f"#{job.number} {job.template_name}",
+                 {"destinations": destinations, "valid_hours": settings.cert_validity_hours},
+                 organization_id=job.organization_id, team_id=job.team_id)
     commit(session)
     return s.CertificateOut(certificate=cert, key_id=certs.key_id(str(job.id), destinations),
                             valid_before=job.certificate_issued_at + validity)
