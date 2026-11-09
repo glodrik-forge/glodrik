@@ -36,12 +36,6 @@ function query(vars: Vars, extra: Record<string, string> = {}): string {
   return q.toString();
 }
 
-/** A whole dashboard in a Grafana organization, for opening in a new tab. */
-export function dashboardUrl(uid: string, orgId: number, vars: Vars = {}, theme?: "dark" | "light",
-                             range?: { from: string; to: string }): string {
-  return `${GRAFANA}/d/${uid}/${uid}?${query(vars, { orgId: String(orgId), ...(theme ? { theme } : {}), ...(range ?? {}) })}`;
-}
-
 /** One panel without Grafana's chrome or branding, for an iframe. */
 export function panelUrl(panel: { dashboard: string; id: number }, orgId: number, vars: Vars, from = "now-90d",
                          theme: "dark" | "light" = "dark", to = "now"): string {

@@ -20,7 +20,6 @@ import { AccessModal } from "../components/Access";
 import { buildTree, locationLabel, type FolderNode } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 import { TemplateModal } from "./TemplateModal";
-import { DASHBOARDS, dashboardUrl } from "../grafana";
 
 const TOP = "top";
 const TEAM = "team:";
@@ -164,9 +163,6 @@ export function TemplatesPage() {
     ...(can(t, "edit") ? [
       { title: "Edit", onClick: () => setDialog({ kind: "editTemplate", template: t }) },
       { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
-    ] : []),
-    ...(org?.grafana_org_id ? [
-      { title: "Statistics ↗", onClick: () => window.open(dashboardUrl(DASHBOARDS.templates, org.grafana_org_id!, { template: t.id }), "_blank", "noopener") },
     ] : []),
     ...(can(t, "edit") ? [
       { isSeparator: true },

@@ -11,8 +11,7 @@ import { StatusLabel } from "../components/StatusLabel";
 import { formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { GrafanaPanel } from "../components/GrafanaPanel";
-import { StatsLink } from "../components/StatsLink";
-import { DASHBOARDS, dashboardUrl, PANELS } from "../grafana";
+import { PANELS } from "../grafana";
 import { useGrafanaOrg } from "../org";
 
 /** A host and every job it took part in. Each job opens with only this host's output. */
@@ -36,7 +35,6 @@ export function HostPage() {
         </Breadcrumb>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
           <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
-          {h && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.hosts, grafanaOrg, { inventory: inv, host: h.name })} />}
         </Flex>
       </PageSection>
       <PageSection>

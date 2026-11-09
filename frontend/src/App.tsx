@@ -6,7 +6,6 @@ import {
   PageSidebar, PageSidebarBody, PageToggleButton, Spinner,
 } from "@patternfly/react-core";
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
-import ChartLineIcon from "@patternfly/react-icons/dist/esm/icons/chart-line-icon";
 import FileAltIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
@@ -22,7 +21,6 @@ import { OrgProvider, useOrg } from "./org";
 import { NewOrganizationModal, OrganizationPage } from "./pages/Organization";
 import { ChangePasswordModal, UsersPage } from "./pages/Users";
 import { TopologyPage } from "./pages/Topology";
-import { DASHBOARDS, dashboardUrl } from "./grafana";
 import { Login } from "./pages/Login";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
@@ -158,7 +156,6 @@ function Shell({ me }: { me: User }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { current } = useOrg();
-  const { theme } = useTheme();
 
   // Only what exists; the mockups' overview, schedules and execution environments come with those features.
   const groups: { title: string; entries: NavEntry[] }[] = [
@@ -220,14 +217,6 @@ function Shell({ me }: { me: User }) {
               </NavGroup>
             );
           })}
-          {current?.grafana_org_id && (
-            <NavGroup title="Insights">
-              <NavItem icon={<ChartLineIcon />} to={dashboardUrl(DASHBOARDS.overview, current.grafana_org_id, {}, theme)}
-                target="_blank" rel="noopener">
-                Statistics ↗
-              </NavItem>
-            </NavGroup>
-          )}
         </Nav>
       </PageSidebarBody>
       <PageSidebarBody className="sindri-sidebar-bottom">

@@ -1,16 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Alert, Button, Flex, TextInput, Title, ToggleGroup, ToggleGroupItem, Tooltip } from "@patternfly/react-core";
+import { Alert, Flex, TextInput, Title, ToggleGroup, ToggleGroupItem, Tooltip } from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
-import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import { api, type Compared, type Project, type ProjectStats } from "../api";
 import { GrafanaPanel } from "../components/GrafanaPanel";
 import { ChoiceFilter } from "../components/Permissions";
 import { formatSeconds } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { DASHBOARDS, dashboardUrl, PANELS } from "../grafana";
+import { PANELS } from "../grafana";
 import { useGrafanaOrg } from "../org";
-import { useTheme } from "../theme";
 import "./project-stats.css";
 
 type Range = "24h" | "7d" | "30d" | "custom";
@@ -116,7 +114,6 @@ export function Chart({ panel, orgId, vars, from, to, height, legendPosition }: 
 
 export function ProjectStatsTab({ p }: { p: Project }) {
   const grafanaOrg = useGrafanaOrg(p.organization_id);
-  const { theme } = useTheme();
   const [range, setRange] = useState<Range>("30d");
   const [custom, setCustom] = useState(() => ({ from: isoDate(new Date(Date.now() - 30 * DAY)), to: isoDate(new Date()) }));
   const [template, setTemplate] = useState("all");
@@ -182,12 +179,6 @@ export function ProjectStatsTab({ p }: { p: Project }) {
             ))}
             <ToggleGroupItem text="Custom" isSelected={range === "custom"} onChange={() => setRange("custom")} />
           </ToggleGroup>
-          {grafanaOrg !== null && (
-            <Button variant="secondary" component="a" target="_blank" rel="noopener noreferrer" icon={<ExternalLinkAltIcon />}
-              iconPosition="end" href={dashboardUrl(DASHBOARDS.project, grafanaOrg, vars, theme, period.grafana)}>
-              Open in Grafana
-            </Button>
-          )}
         </Flex>
       </Flex>
 

@@ -21,9 +21,6 @@ import { formatDuration, formatSeconds, formatTime } from "../components/format"
 import { useLoad } from "../components/useLoad";
 import { streamEvents } from "../sse";
 import { pathLabel } from "../tree";
-import { DASHBOARDS, dashboardUrl } from "../grafana";
-import { useGrafanaOrg } from "../org";
-import { StatsLink } from "../components/StatsLink";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -294,7 +291,6 @@ export function JobPage() {
   const [now, setNow] = useState(Date.now());
   const finished = job.data ? FINISHED.includes(job.data.status) : false;
   const summarized = Boolean(job.data?.summarized_at);
-  const grafanaOrg = useGrafanaOrg(job.data?.organization_id ?? null);
 
   // While the job runs, and until it's summarized: status, duration, host and task results.
   const { reload: reloadJob } = job;
@@ -342,7 +338,6 @@ export function JobPage() {
                 {j.cancel_requested_at ? "Canceling…" : "Cancel"}
               </Button>
             )}
-            {summarized && j?.kind !== "project_sync" && <StatsLink href={grafanaOrg === null ? null : dashboardUrl(DASHBOARDS.job, grafanaOrg, { job: id })} />}
             {j?.kind === "project_sync" && can(project.data, "use") && (
               <Button variant="secondary" icon={<RedoIcon />} onClick={() => void relaunch()}>Sync again</Button>
             )}
