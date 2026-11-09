@@ -1,6 +1,5 @@
 // Client for the Sindri API. Signing in returns a session token, sent as a
 // bearer token; it's kept in sessionStorage, so it's gone when the tab closes.
-// The API also sets it as an HttpOnly cookie, which only opens Grafana.
 
 const TOKEN_KEY = "sindri.token";
 
@@ -63,7 +62,7 @@ export async function signIn(username: string, password: string): Promise<string
   return `The API answered ${r.status}.`;
 }
 
-/** Ends the session (also for Grafana) and forgets the token. */
+/** Ends the session and forgets the token. */
 export async function signOut(): Promise<void> {
   await fetch("/api/session", { method: "DELETE", headers: { Authorization: `Bearer ${getToken() ?? ""}` } })
     .catch(() => undefined);
@@ -141,8 +140,6 @@ export interface Organization {
   /** Galaxy and Automation Hub servers for requirements files, in order: credentials of kind galaxy. */
   galaxy_credential_ids: string[];
   access: Capability[];
-  /** Its Grafana organization, once the API has synced it; statistics need it. */
-  grafana_org_id: number | null;
 }
 
 export interface Team {
@@ -538,7 +535,7 @@ export interface SyncStep {
 
 export const shortCommit = (c: string | null | undefined) => (c ? c.slice(0, 12) : "");
 
-/** The project statistics tab's own figures (GET /projects/{id}/stats); the charts are Grafana's. */
+/** The project statistics tab's own figures (GET /projects/{id}/stats); and its charts' data. */
 export interface Compared {
   current: number | null;
   previous: number | null;

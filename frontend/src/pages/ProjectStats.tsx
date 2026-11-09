@@ -201,10 +201,10 @@ export function ProjectStatsTab({ p }: { p: Project }) {
     if (range === "custom") {
       const start = new Date(`${custom.from}T00:00:00`).getTime();
       const end = new Date(`${custom.to}T00:00:00`).getTime() + DAY;
-      return { start, end, grafana: { from: String(start), to: String(end) } };
+      return { start, end };
     }
     const ms = RANGES.find((r) => r.key === range)!.ms;
-    return { start: now - ms, end: now, grafana: { from: `now-${range}`, to: "now" } };
+    return { start: now - ms, end: now };
   }, [range, custom, now]);
   const valid = Number.isFinite(period.start) && Number.isFinite(period.end) && period.start < period.end;
 

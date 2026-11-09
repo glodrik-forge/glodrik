@@ -20,7 +20,7 @@ interface Worker {
   self_heal: boolean; self_heal_minutes: number; resync_requested_at: string | null; registered_at: string;
   last_seen_at: string; copies: Copy[];
 }
-interface Topology { api: Component[]; database: Component; valkey: Component; grafana: Component; workers: Worker[] }
+interface Topology { api: Component[]; database: Component; valkey: Component; workers: Worker[] }
 
 type Health = "ok" | "warning" | "down" | "off";
 const COLOR: Record<Health, string> = {
@@ -55,13 +55,13 @@ function bytes(n: unknown): string {
 
 interface Box { id: string; title: string; sub: string; health: Health; x: number; y: number }
 
-/** Components in three rows (API instances; PostgreSQL, Valkey, Grafana; workers), lines for who talks to whom,
+/** Components in three rows (API instances; PostgreSQL and Valkey; workers), lines for who talks to whom,
  * dashed lines from copying workers to the worker they copy from. */
 function Diagram({ t }: { t: Topology }) {
   const W = 180, H = 56, gap = 24;
   const rowWidth = (n: number) => n * W + (n - 1) * gap;
   const workers = t.workers;
-  const width = Math.max(rowWidth(Math.max(t.api.length, 1)), rowWidth(3), rowWidth(Math.max(workers.length, 1))) + 40;
+  const width = Math.max(rowWidth(Math.max(t.api.length, 1)), rowWidth(2), rowWidth(Math.max(workers.length, 1))) + 40;
   const place = <T,>(items: T[], f: (item: T, x: number) => Box): Box[] => {
     const start = (width - rowWidth(items.length)) / 2;
     return items.map((it, i) => f(it, start + i * (W + gap)));
@@ -69,7 +69,7 @@ function Diagram({ t }: { t: Topology }) {
   const apis = place(t.api.length ? t.api : [null], (a, x) => a
     ? { id: `api:${a.name}`, title: "API", sub: String(a.details.host ?? a.name), health: a.status, x, y: 20 }
     : { id: "api:none", title: "API", sub: "no instance", health: "down", x, y: 20 });
-  const services = place([t.database, t.valkey, t.grafana], (c, x) =>
+  const services = place([t.database, t.valkey], (c, x) =>
     ({ id: c.name, title: c.name, sub: c.status === "off" ? "not configured" : String(c.details.version ?? c.status), health: c.status, x, y: 130 }));
   const ws = place(workers.length ? workers : [null], (w, x) => w
     ? { id: `worker:${w.name}`, title: w.name, sub: `${ROLE[w.role]} · ${workerStatus(w)}`, health: workerHealth(w), x, y: 240 }
@@ -123,10 +123,6 @@ function details(c: Component): string {
       const queues = Object.entries((d.worker_queues ?? {}) as Record<string, number>).map(([k, v]) => `${k}: ${v}`).join(", ");
       return `${d.version} · ${bytes(d.used_memory)} · ${d.connected_clients} clients · events ${d.events}${queues ? ` · queues ${queues}` : ""}`;
     }
-    case "Grafana":
-      if (!d.configured) return "not configured (SINDRI_GRAFANA_URL)";
-      return [d.last_sync ? `last sync ${formatTime(String(d.last_sync))}` : "not synced yet", d.sync_error && `sync error: ${d.sync_error}`]
-        .filter(Boolean).join(" · ");
     default: {
       const threads = Object.keys((d.threads ?? {}) as Record<string, boolean>).length;
       const stopped = (d.stopped_threads as string[] | undefined) ?? [];
@@ -205,7 +201,7 @@ export function TopologyPage() {
   }, [reload]);
   const t = topo.data;
   const components = t ? [...t.api.map((a) => ({ ...a, label: `API ${a.details.host ?? a.name}` })),
-    ...[t.database, t.valkey, t.grafana].map((c) => ({ ...c, label: c.name }))] : [];
+    ...[t.database, t.valkey].map((c) => ({ ...c, label: c.name }))] : [];
 
   return (
     <>

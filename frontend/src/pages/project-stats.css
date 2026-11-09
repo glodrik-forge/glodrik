@@ -1,4 +1,4 @@
-/* The project's statistics tab (ProjectStats.tsx): Sindri's figures, Grafana's charts in Sindri's frames. */
+/* The project's statistics tab (ProjectStats.tsx): Sindri's figures and charts (src/charts). */
 
 .sindri-stats { display: flex; flex-direction: column; gap: 0.75rem; }
 .sindri-stats-filters .pf-v6-c-menu-toggle { min-width: 11rem; }

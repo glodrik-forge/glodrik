@@ -1,6 +1,6 @@
 /** Dark or light (docs: design/ui-cli-and-tui.md, "Theme and pages"): dark by default, the choice kept per
  * browser; "system" follows the operating system. PatternFly switches with the class pf-v6-theme-dark on
- * <html>; embedded Grafana panels ask for the same theme (grafana.ts). */
+ * <html>; the charts read their colours from theme.css (charts/Chart.tsx). */
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 export type ThemeChoice = "dark" | "light" | "system";

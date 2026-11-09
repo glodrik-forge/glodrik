@@ -181,7 +181,7 @@ function spanLabel(span: NonNullable<ReturnType<typeof urlSpan>>): string {
   return oneDay ? fmt(span.start) : `${fmt(span.start)} – ${fmt(span.end - 1)}`;
 }
 
-/** A filter's values; links from Grafana pass "all" (or nothing) for none. */
+/** A filter's values; links from the charts pass "all" (or nothing) for none. */
 const listParam = (params: URLSearchParams, key: string) => params.getAll(key).filter((v) => v && v !== "all");
 const SPAN_PARAMS = { from: null, to: null };
 
