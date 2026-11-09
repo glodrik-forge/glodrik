@@ -7,6 +7,7 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, can, type Host, type Inventory } from "../api";
 import { useLoad } from "../components/useLoad";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal } from "../components/Access";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
@@ -16,6 +17,7 @@ export function InventoriesPage() {
   const inventories = useLoad((s) => (org ? api.get<Inventory[]>(`/inventories?organization=${org.id}`, s)
     : Promise.resolve([])), [org?.id]);
   const owners = useOwners();
+  const paging = usePaging(inventories.data ?? []);
   return (
     <>
       <PageSection>
@@ -32,7 +34,7 @@ export function InventoriesPage() {
             <Table aria-label="Inventories" variant="compact">
               <Thead><Tr><Th>Name</Th><Th>Owner</Th><Th>Description</Th></Tr></Thead>
               <Tbody>
-                {(inventories.data ?? []).map((i) => (
+                {paging.shown.map((i) => (
                   <Tr key={i.id}>
                     <Td dataLabel="Name"><Link to={`/inventories/${i.id}`}>{i.name}</Link></Td>
                     <Td dataLabel="Owner">{owners.ownerLabel(i)}</Td>
@@ -43,6 +45,7 @@ export function InventoriesPage() {
             </Table>
           </div>
         )}
+        {!!inventories.data?.length && <TableFooter {...paging.footer} noun={["inventory", "inventories"]} />}
       </PageSection>
     </>
   );
@@ -61,6 +64,7 @@ export function InventoryPage() {
       .filter((h) => !q || h.name.toLowerCase().includes(q) || h.address.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   }, [hosts.data, search]);
+  const paging = usePaging(shown, search);
   return (
     <>
       <PageSection>
@@ -91,15 +95,12 @@ export function InventoryPage() {
                 <SearchInput aria-label="Search hosts" placeholder="Host name or address" value={search}
                   onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
               </ToolbarItem>
-              <ToolbarItem align={{ default: "alignEnd" }}>
-                <span className="sindri-muted">{shown.length} of {hosts.data?.length ?? 0} hosts</span>
-              </ToolbarItem>
             </ToolbarContent>
           </Toolbar>
           <Table aria-label="Hosts" variant="compact">
             <Thead><Tr><Th>Host</Th><Th>Address</Th><Th>Port</Th></Tr></Thead>
             <Tbody>
-              {shown.map((h) => (
+              {paging.shown.map((h) => (
                 <Tr key={h.id}>
                   <Td dataLabel="Host"><Link to={`/inventories/${id}/hosts/${h.id}`}>{h.name}</Link></Td>
                   <Td dataLabel="Address" className="sindri-mono">{h.address}</Td>
@@ -109,6 +110,10 @@ export function InventoryPage() {
             </Tbody>
           </Table>
         </div>
+        {hosts.data && (
+          <TableFooter {...paging.footer} noun={["host", "hosts"]}
+            notes={search.trim() ? `Matching “${search.trim()}”, of ${hosts.data.length} in the inventory` : undefined} />
+        )}
       </PageSection>
     </>
   );

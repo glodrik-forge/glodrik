@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, Flex, Modal, ModalBody, ModalFooter, ModalHeader,
-  PageSection, Pagination, SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
+  PageSection, SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
@@ -12,6 +12,7 @@ import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-i
 import { api, can, shortCommit, type Job, type Project } from "../api";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
 import { FilterSelect } from "../components/FilterSelect";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { StateCell } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
@@ -22,7 +23,6 @@ import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } 
 import "./project-list.css";
 
 const COUNTED: ProjectState[] = ["synced", "syncing", "failed", "never"];
-const PER_PAGE = [10, 20, 50, 100];
 const REFRESH_MS = 2000;
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
@@ -80,8 +80,6 @@ export function ProjectsPage() {
   const [branches, setBranches] = useState<string[]>([]);
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(20);
 
   const all = useMemo(() => projects.data ?? [], [projects.data]);
   const busy = all.some((p) => projectState(p) === "syncing");
@@ -91,7 +89,6 @@ export function ProjectsPage() {
     const t = setInterval(projects.reload, REFRESH_MS);
     return () => clearInterval(t);
   }, [busy, projects.reload]);
-  useEffect(() => setPage(1), [search, states, branches, ownerFilter, perPage]);
 
   const counts = useMemo(() => {
     const c: Record<ProjectState, number> = { synced: 0, syncing: 0, failed: 0, never: 0, local: 0 };
@@ -111,7 +108,8 @@ export function ProjectsPage() {
     && (!states.length || states.includes(projectState(p)))
     && (!branches.length || (p.kind === "git" && branches.includes(branchLabel(p))))
     && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(p))));
-  const pageRows = shown.slice((page - 1) * perPage, page * perPage);
+  const paging = usePaging(shown, JSON.stringify([search, states, branches, ownerFilter]));
+  const pageRows = paging.shown;
   const selectable = pageRows.filter(mayRun);
   const chosen = all.filter((p) => selected.has(p.id) && mayRun(p));
   const allSelected = selectable.length > 0 && selectable.every((p) => selected.has(p.id));
@@ -221,11 +219,6 @@ export function ProjectsPage() {
                     </Button>
                   </ToolbarItem>
                 )}
-                <ToolbarItem variant="pagination" align={{ default: "alignEnd" }}>
-                  <Pagination itemCount={shown.length} perPage={perPage} page={page} isCompact
-                    perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
-                    onSetPage={(_e, n) => setPage(n)} onPerPageSelect={(_e, n) => setPerPage(n)} />
-                </ToolbarItem>
               </ToolbarContent>
             </Toolbar>
             <Table aria-label="Projects" className="sindri-projects">
@@ -301,14 +294,9 @@ export function ProjectsPage() {
                 </EmptyStateBody>
               </EmptyState>
             )}
-            {shown.length > perPage && (
-              <Pagination itemCount={shown.length} perPage={perPage} page={page} variant="bottom"
-                perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
-                onSetPage={(_e, n) => setPage(n)} onPerPageSelect={(_e, n) => setPerPage(n)} />
-            )}
           </div>
         )}
-        {all.length > 0 && <p className="sindri-keys-hint-row">{keysHelp.hint}</p>}
+        {all.length > 0 && <TableFooter {...paging.footer} noun={["project", "projects"]} notes={keysHelp.hint} />}
       </PageSection>
       {syncAll && (
         <SyncAllModal projects={syncAll} onClose={() => setSyncAll(null)}

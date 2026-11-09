@@ -9,6 +9,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, type Host, type HostJob, type Inventory } from "../api";
 import { ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
@@ -58,6 +59,7 @@ export function HostPage() {
   const jobs = useLoad((s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs`, s), [inv, id]);
   const h = host.data;
   const rows = jobs.data ?? [];
+  const paging = usePaging(rows);
   const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
   const error = inventory.error ?? host.error ?? jobs.error;
   return (
@@ -123,7 +125,7 @@ export function HostPage() {
                   <Th modifier="fitContent">Duration</Th></Tr>
               </Thead>
               <Tbody>
-                {rows.map((r) => (
+                {paging.shown.map((r) => (
                   <Tr key={r.job.id}>
                     <Td dataLabel="Job">
                       <Link to={`/jobs/${r.job.id}?host=${encodeURIComponent(r.host)}`}>{r.job.template_name}</Link>
@@ -137,6 +139,10 @@ export function HostPage() {
               </Tbody>
             </Table>
           </div>
+        )}
+        {rows.length > 0 && (
+          <TableFooter {...paging.footer} noun={["job", "jobs"]}
+            notes={rows.length >= 100 ? "The newest 100 jobs of this host" : undefined} />
         )}
       </PageSection>
     </>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, MenuToggle, Pagination,
+  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, MenuToggle,
   SearchInput, Select, SelectList, SelectOption, Spinner, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
@@ -24,6 +24,7 @@ import {
   type Project, type RunStatus,
 } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
+import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -45,7 +46,6 @@ const SORTS = [
   { key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" },
   { key: "longest", label: "Longest first" }, { key: "shortest", label: "Shortest first" },
 ] as const;
-const PER_PAGE = [10, 20, 50, 100];
 const LIVE_MS = 5000;
 
 const STATUS_OPTIONS: { value: RunStatus; label: string }[] = [
@@ -196,7 +196,7 @@ export function JobRunsTab({ p }: { p: Project }) {
   const trigger = listParam(params, "trigger");
   const sort = SORTS.find((s) => s.key === params.get("sort"))?.key ?? "newest";
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : 20;
+  const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : DEFAULT_PER_PAGE;
   const q = params.get("q") ?? "";
   const [search, setSearch] = useState(q);
   const [live, setLive] = useState(true);
@@ -432,19 +432,12 @@ export function JobRunsTab({ p }: { p: Project }) {
           </EmptyState>
         )}
       </div>
-      <Flex className="sindri-runs-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
-        alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-        <div className="sindri-muted sindri-small">
-          <div>{data ? `${items.length} of ${data.total} job run${data.total === 1 ? "" : "s"}` : runs.error ? "" : "Loading…"}</div>
-          <div>Times shown in {TIME_ZONE} · Open a run to see its output and host results · {keysHelp.hint}</div>
-        </div>
-        {data && data.total > 0 && (
-          <Pagination itemCount={data.total} perPage={perPage} page={page} isCompact
-            perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
-            onSetPage={(_e, n) => update({ page: n === 1 ? null : String(n) })}
-            onPerPageSelect={(_e, n) => update({ rows: n === 20 ? null : String(n) })} />
-        )}
-      </Flex>
+      {data && (
+        <TableFooter total={data.total} page={page} perPage={perPage} noun={["job run", "job runs"]}
+          onPage={(n) => update({ page: n === 1 ? null : String(n) })}
+          onPerPage={(n) => update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })}
+          notes={<>Times shown in {TIME_ZONE} · Open a run to see its output and host results · {keysHelp.hint}</>} />
+      )}
       {keysHelp.dialog}
     </div>
   );

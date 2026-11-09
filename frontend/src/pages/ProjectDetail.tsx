@@ -2,7 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
-  ModalFooter, ModalHeader, PageSection, Pagination, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
+  ModalFooter, ModalHeader, PageSection, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
@@ -21,6 +21,7 @@ import {
   type Webhooks,
 } from "../api";
 import { PermissionsView } from "../components/Permissions";
+import { DEFAULT_PER_PAGE, TableFooter } from "../components/TableFooter";
 import { JobRunsTab } from "./JobRuns";
 import { ProjectStatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
@@ -186,8 +187,6 @@ function SettingsCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   );
 }
 
-const PER_PAGE = 20;
-
 /** What the last sync of the project's branch found: playbooks, roles and collections. No rescan: content
  * belongs to a sync, so rescanning is syncing. */
 function ContentCard({ p }: { p: Project }) {
@@ -196,7 +195,8 @@ function ContentCard({ p }: { p: Project }) {
   const [tab, setTab] = useState<"playbooks" | "roles" | "collections">("playbooks");
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [tab, filter]);
+  const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
+  useEffect(() => setPage(1), [tab, filter, perPage]);
   const c = content.data;
   if (c === undefined) return null; // loading
   const head = (sub: React.ReactNode) => (
@@ -221,8 +221,7 @@ function ContentCard({ p }: { p: Project }) {
   const items = (tab === "roles" ? c.roles : c.collections).filter((i) => hit(i.name, i.description, i.path));
   const total = tab === "playbooks" ? playbooks.length : items.length;
   const noun = tab === "playbooks" ? "playbook" : tab === "roles" ? "role" : "collection";
-  const counted = `${total} ${noun}${total === 1 ? "" : "s"}`;
-  const from = (page - 1) * PER_PAGE;
+  const from = (page - 1) * perPage;
   return (
     <section className="sindri-panel sindri-card" aria-label="Automation content">
       {head(<>From the synced repository · revision <span className="sindri-mono" title={c.revision}>{shortCommit(c.revision).slice(0, 8)}</span>
@@ -232,21 +231,20 @@ function ContentCard({ p }: { p: Project }) {
         <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as typeof tab)} aria-label="Automation content">
           {(["playbooks", "roles", "collections"] as const).map((k) => (
             <Tab key={k} eventKey={k} title={<TabTitleText>{k[0].toUpperCase() + k.slice(1)}{" "}
-              <span className="sindri-count-badge">{c[k].length}</span></TabTitleText>} />
+              <span className="sindri-count-chip">{c[k].length}</span></TabTitleText>} />
           ))}
         </Tabs>
         <Flex className="sindri-content-filter" justifyContent={{ default: "justifyContentSpaceBetween" }}
           alignItems={{ default: "alignItemsCenter" }}>
           <SearchInput style={{ maxWidth: "26rem", flex: 1 }} aria-label={`Find a ${noun}`} placeholder={`Find a ${noun}…`}
             value={filter} onChange={(_e, v) => setFilter(v)} onClear={() => setFilter("")} />
-          <span className="sindri-muted">{counted}</span>
         </Flex>
         <div className="sindri-panel">
           {tab === "playbooks" ? (
             <Table aria-label="Playbooks" variant="compact">
               <Thead><Tr><Th width={25}>Playbook</Th><Th width={30}>Path</Th><Th>Description</Th><Th screenReaderText="View" /></Tr></Thead>
               <Tbody>
-                {playbooks.slice(from, from + PER_PAGE).map((pb) => {
+                {playbooks.slice(from, from + perPage).map((pb) => {
                   const href = fileUrl(p.url, c.revision, pb.path);
                   return (
                     <Tr key={pb.path}>
@@ -270,7 +268,7 @@ function ContentCard({ p }: { p: Project }) {
             <Table aria-label={tab === "roles" ? "Roles" : "Collections"} variant="compact">
               <Thead><Tr><Th width={25}>Name</Th><Th>Version</Th><Th>Source</Th><Th>Description</Th></Tr></Thead>
               <Tbody>
-                {items.slice(from, from + PER_PAGE).map((i) => (
+                {items.slice(from, from + perPage).map((i) => (
                   <Tr key={`${i.source}:${i.path}`}>
                     <Td dataLabel="Name" className="sindri-mono sindri-strong">
                       {i.name}
@@ -286,13 +284,9 @@ function ContentCard({ p }: { p: Project }) {
             </Table>
           )}
           {total === 0 && <p className="sindri-muted sindri-empty-row">{q ? "Nothing matches." : "None in this commit."}</p>}
-          <Flex className="sindri-table-foot" justifyContent={{ default: "justifyContentSpaceBetween" }}
-            alignItems={{ default: "alignItemsCenter" }}>
-            <span className="sindri-muted sindri-small">{counted}</span>
-            <Pagination itemCount={total} perPage={PER_PAGE} page={page} isCompact onSetPage={(_e, n) => setPage(n)}
-              perPageOptions={[]} />
-          </Flex>
         </div>
+        <TableFooter total={total} page={page} perPage={perPage} onPage={setPage} onPerPage={setPerPage}
+          noun={[noun, `${noun}s`]} />
         <div className="sindri-content-note sindri-small">
           <span className="sindri-muted"><InfoCircleIcon /> Content of the last successful sync.</span>
           {/* The other tabs' counts: the open tab's is in the footer above. */}

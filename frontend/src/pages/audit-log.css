@@ -30,11 +30,6 @@
   padding: 0; border: 0; background: none; color: var(--sindri-text); font: inherit; font-weight: 600; text-align: start; cursor: pointer;
 }
 .sindri-audit-action:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; }
-.sindri-audit-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-  padding: 0.6rem 1rem; border-block-start: 1px solid var(--sindri-border);
-}
-.sindri-audit-note { margin: 0; }
 
 /* Result at the right edge, then the arrow that says the row opens. */
 .sindri-audit-table .sindri-audit-result { text-align: end; }

@@ -6,6 +6,7 @@ import {
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialKind } from "../api";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal } from "../components/Access";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -211,6 +212,7 @@ export function CredentialsPage() {
   const owners = useOwners();
   const creds = useLoad((s) => (org ? api.get<Credential[]>(`/credentials?organization=${org.id}`, s)
     : Promise.resolve([])), [org?.id]);
+  const paging = usePaging(creds.data ?? []);
   const [editing, setEditing] = useState<Credential | "new" | null>(null);
   const [access, setAccess] = useState<Credential | null>(null);
   const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
@@ -236,7 +238,7 @@ export function CredentialsPage() {
             <Table aria-label="Credentials" variant="compact">
               <Thead><Tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th>Details</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
-                {(creds.data ?? []).map((c) => (
+                {paging.shown.map((c) => (
                   <Tr key={c.id}>
                     <Td dataLabel="Name">{c.name}</Td>
                     <Td dataLabel="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Td>
@@ -265,6 +267,7 @@ export function CredentialsPage() {
             </Table>
           </div>
         )}
+        {!!creds.data?.length && <TableFooter {...paging.footer} noun={["credential", "credentials"]} />}
       </PageSection>
       {editing && (
         <CredentialModal credential={editing === "new" ? undefined : editing} owners={owners}

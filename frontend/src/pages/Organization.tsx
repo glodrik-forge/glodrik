@@ -6,6 +6,7 @@ import {
 } from "@patternfly/react-core";
 import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@patternfly/react-table";
 import { api, can, type Member, type Organization, type Team, type UserGroup } from "../api";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal, AccessPanel } from "../components/Access";
 import { GalaxyServers } from "../components/GalaxyServers";
 import { useLoad } from "../components/useLoad";
@@ -82,6 +83,7 @@ function ConfirmDelete({ what, note, path, onClose, onDone }: {
 
 function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin: boolean; onClose: () => void }) {
   const members = useLoad((s) => api.get<Member[]>(`/groups/${group.id}/members`, s), [group.id]);
+  const memberPaging = usePaging(members.data ?? []);
   const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
   async function act(action: () => Promise<unknown>) {
@@ -105,7 +107,7 @@ function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin
           <Table aria-label="Members" variant="compact">
             <Thead><Tr><Th>Username</Th><Th>Name</Th><Th>Source</Th>{canAdmin && <Th screenReaderText="Remove" />}</Tr></Thead>
             <Tbody>
-              {(members.data ?? []).map((m) => (
+              {memberPaging.shown.map((m) => (
                 <Tr key={m.user_id}>
                   <Td dataLabel="Username">{m.username}</Td>
                   <Td dataLabel="Name">{m.name}</Td>
@@ -122,6 +124,7 @@ function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin
             </Tbody>
           </Table>
         </div>
+        {!!members.data?.length && <TableFooter {...memberPaging.footer} noun={["member", "members"]} />}
         {canAdmin && (
           <form className="sindri-access-add" aria-label="Add a member" onSubmit={async (e) => {
             e.preventDefault();
@@ -156,6 +159,8 @@ export function OrganizationPage() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const teams = useLoad((s) => (org ? api.get<Team[]>(`/teams?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const groups = useLoad((s) => (org ? api.get<UserGroup[]>(`/groups?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  const teamPaging = usePaging(teams.data ?? []);
+  const groupPaging = usePaging(groups.data ?? []);
   if (!org) {
     return (
       <PageSection isFilled>
@@ -210,7 +215,7 @@ export function OrganizationPage() {
               <Table aria-label="Teams" variant="compact">
                 <Thead><Tr><Th>Team</Th><Th>Description</Th><Th>Your role</Th><Th screenReaderText="Actions" /></Tr></Thead>
                 <Tbody>
-                  {(teams.data ?? []).map((t) => (
+                  {teamPaging.shown.map((t) => (
                     <Tr key={t.id}>
                       <Td dataLabel="Team">
                         <Button variant="link" isInline onClick={() => navigate(`/templates?team=${t.id}`)}>{t.name}</Button>
@@ -223,6 +228,7 @@ export function OrganizationPage() {
                 </Tbody>
               </Table>
             </div>
+            {teams.data && <TableFooter {...teamPaging.footer} noun={["team", "teams"]} />}
           </Tab>
           <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>}>
             {groups.error && <Alert variant="danger" isInline title={groups.error} />}
@@ -239,7 +245,7 @@ export function OrganizationPage() {
               <Table aria-label="Groups" variant="compact">
                 <Thead><Tr><Th>Group</Th><Th>Description</Th><Th screenReaderText="Actions" /></Tr></Thead>
                 <Tbody>
-                  {(groups.data ?? []).map((g) => (
+                  {groupPaging.shown.map((g) => (
                     <Tr key={g.id}>
                       <Td dataLabel="Group">{g.name}</Td>
                       <Td dataLabel="Description">{g.description}</Td>
@@ -249,6 +255,7 @@ export function OrganizationPage() {
                 </Tbody>
               </Table>
             </div>
+            {groups.data && <TableFooter {...groupPaging.footer} noun={["group", "groups"]} />}
           </Tab>
           <Tab eventKey="galaxy" title={<TabTitleText>Galaxy servers</TabTitleText>}>
             <GalaxyServers org={org} onChange={reloadOrgs} />

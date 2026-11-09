@@ -6,6 +6,7 @@ import {
 import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@patternfly/react-table";
 import { api, type User } from "../api";
 import { useLoad } from "../components/useLoad";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatTime } from "../components/format";
 import { MeContext } from "../me";
 
@@ -44,6 +45,7 @@ type Dialog =
 export function UsersPage() {
   const me = useContext(MeContext);
   const users = useLoad((s) => api.get<User[]>("/users", s), []);
+  const paging = usePaging(users.data ?? []);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const close = () => setDialog(null);
@@ -95,7 +97,7 @@ export function UsersPage() {
               <Tr><Th>Username</Th><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
             </Thead>
             <Tbody>
-              {(users.data ?? []).map((u) => (
+              {paging.shown.map((u) => (
                 <Tr key={u.id}>
                   <Td dataLabel="Username">
                     {u.username}{u.id === me?.id && <span className="sindri-muted"> (you)</span>}
@@ -111,6 +113,7 @@ export function UsersPage() {
             </Tbody>
           </Table>
         </div>
+        {users.data && <TableFooter {...paging.footer} noun={["user", "users"]} />}
       </PageSection>
       {dialog?.kind === "create" && <UserModal onClose={close} onDone={users.reload} />}
       {dialog?.kind === "edit" && <UserModal user={dialog.user} self={dialog.user.id === me?.id} onClose={close} onDone={users.reload} />}

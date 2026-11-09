@@ -51,8 +51,6 @@
 .sindri-run-stop { color: var(--sindri-ember); border-color: var(--sindri-ember); }
 .sindri-run-stop .pf-v6-c-button__icon { color: var(--sindri-ember); }
 
-.sindri-runs-footer { padding: 0.25rem 0; }
-.sindri-runs-footer .pf-v6-c-pagination { background: transparent; }
 
 .sindri-runs-table .sindri-run-name,
 .sindri-runs-table .sindri-run-started,

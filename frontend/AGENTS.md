@@ -1,0 +1,118 @@
+# AGENTS.md: Sindri's UI guidelines
+
+Rules for anyone, human or agent, changing this UI. They come from the user's mockups and corrections. The most
+important one: **one way for one thing**. Before adding UI, find the page that already does the same thing and reuse
+its component or class. If two pages do the same thing differently, that's a bug: fix both. Compare a new screen with
+an existing one side by side, in dark and light, before calling it done.
+
+The background (why PatternFly, the mockups, what's built) is in the docs repo: `design/ui-cli-and-tui.md`, charts in
+`design/jobs-and-insights.md` ("Charts: Sindri's own").
+
+## Foundations
+
+- **PatternFly 6 with Sindri's theme.** Colours, fonts, radius and spacing are PatternFly tokens overridden in
+  `src/theme.css`, for dark (the default) and light. Use the tokens (`--sindri-ember`, `--sindri-muted`,
+  `--sindri-border`, `--sindri-row-hover`, `--sindri-badge-*`, `--sindri-chart-*`, …). Never hard-code a colour in a
+  component; add a token to both themes instead.
+- **Orange (ember) marks the one main action** of a page or dialog (a primary button). Everything else is secondary,
+  plain or a link. Links are ember.
+- **Fonts:** Inter for text, JetBrains Mono (`.sindri-mono`) for paths, commits, branches, URLs, modules and other
+  machine text. Numbers in tables right-aligned with `.sindri-number`.
+- **Contrast** is WCAG AA (4.5:1) in both themes.
+- **Text helpers:** `.sindri-muted`, `.sindri-small`, `.sindri-strong`, `.sindri-ellipsis`.
+
+## Page frame
+
+- Every page: `PageSection`s on the page backdrop (no PatternFly sheet), a large `h1` with a one-line description
+  below it, the page's actions top right.
+- Object pages: a back link to the list, the name with its status badge, a description and owner line, the main
+  action plus secondary actions, then tabs. **Tabs are in the URL** (`?tab=`), like every other state worth linking.
+- The object's "…" menu (horizontal ellipsis, `EllipsisHIcon`) holds only rarely used or dangerous actions. On a
+  project it holds only Delete.
+- Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
+  actions in `.sindri-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
+- No "unsaved changes" or "pending changes" texts.
+
+## Tables
+
+A list is a **panel** (`.sindri-panel`): one bordered surface with the toolbar on top and the table below.
+
+- **Toolbar:** search first (`SearchInput`, "Find a …"), then filters as `FilterSelect` (multiple choice, the choices
+  as removable labels), sort at the end. Filters, search, sort and page live in the URL when the API pages the
+  list. With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
+- **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
+- **Rows:** hover is `--sindri-row-hover` (orange tint, from the panel CSS, don't override it). A failed row is
+  `.sindri-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
+- **Rows that open something** end with a chevron (`AngleRightIcon`, muted, ember on hover and when chosen). The
+  first column holds the link or button that opens it.
+- **Row actions:** one visible action at most (Sync, Relaunch), the rest in a "…" menu (`EllipsisHIcon`, not
+  the vertical kebab). Old pages that still use `ActionsColumn` move to "…" with their new look.
+- **Selection:** checkboxes in the first column, bulk actions appear in the toolbar once something is selected.
+- **Footer: always `TableFooter`** (`src/components/TableFooter.tsx`), below the panel. Left: the count ("27 job
+  runs") and notes about the list (time zone, what a row opens, the keyboard hint). Right: PatternFly's compact
+  pagination, "1 - 20 of 27" with rows per page (10, 20, 50, 100; default 20) in its menu, and the arrows. It shows
+  as soon as there's a row, also when everything fits on one page. No numbered page buttons, no second pagination
+  on top. Lists the API pages keep `page` and `rows` in the URL (JobRuns, AuditLog); lists the API returns whole
+  page in the browser with `usePaging`.
+  - Exempt are short lists of a fixed kind inside a form, card or dialog (Galaxy servers, webhook secrets, the
+    grant access pickers, recent sign-ins, the topology's components).
+- **Keyboard:** every list takes `useListKeys`: `j`/`k` or arrows to move, `Enter` to open, `/` to search, `?` for
+  help, plus its own keys (`s` sync, `x` select, `n` new). Its hint goes into the footer's notes.
+- **Counts** beside a title or in a tab: `.sindri-count-chip`.
+
+## Details beside the list
+
+Choosing a row that has details (an audit event, a history entry) opens them **beside the list**, not in a dialog,
+a drawer or below: `.sindri-audit-split` with `EventDetails`. The chosen row is tinted and outlined in ember, its
+chevron is ember. The URL names the chosen entry (`?event=`), so it can be linked. On narrow screens the details go
+below. The same on the audit log page and on object pages (History cards).
+
+## Status and badges
+
+- A status is a **filled badge** (`.sindri-badge` + `-success`, `-info`, `-danger`, `-neutral`, `-compact` in
+  tables) with its icon: `StatusLabel` for jobs, `ProjectStatus` for projects, `Result` for audit events. One look
+  for every status anywhere; don't use PatternFly `Label` colours for states.
+- Roles are outlined tags (Permissions), not badges.
+- Words, not codes: "Successful", "Failed", "Synced", "Not synced". A failed sync shows its short reason.
+- Never make up progress: a running sync shows its playbook step ("step 4 of 9") or a bar without a number.
+
+## Time and numbers
+
+- `formatTime` for times, `formatAgo` for "4 h ago", `formatDuration` and `formatSeconds` for durations
+  (`src/components/format.ts`). Lists that group by day name the viewer's time zone in their footer notes.
+- Periods: presets (24 hours, 7 days, 30 days, …) and custom dates; a preset ends at the next full minute.
+
+## Charts
+
+- Only the chart kit in `src/charts` (Apache ECharts, loaded on demand): `TimeBars`, `Lines`, `HBars`, `Donut`,
+  `Heatmap`, `Sparkline`, in a `ChartCard` (title, legend in a row, link). No other chart library, no embedded
+  dashboards (Grafana was removed for exactly this).
+- Colours come from the theme (`useChartTokens`): statuses with `statusColors`, other categories with `categorical`.
+- Data comes from Sindri's API, with its permission checks. Clicking a bar navigates to the matching list
+  (job runs filtered by day and status); a click elsewhere in a day's column opens that day.
+- Every chart has a label (`label`) for screen readers, and the legend shows totals where they help.
+
+## Dialogs and confirmations
+
+- Things that can't be undone ask first with `ConfirmModal`: the title names the object, the button names the
+  action ("Delete project", "Remove access"), the dialog stays open with the API's error if it fails.
+- Errors from the API show as an inline `Alert` where the action happened.
+
+## Secrets and permissions
+
+- Secrets are never shown or sent back. Fields say "set" / "not set", the audit log "set" or "changed". The one
+  exception is a webhook secret, shown once when it's made.
+- The UI offers only what the user may do (`can(obj, "edit")` and friends, from `access` on every object).
+- An object's history is readable by everyone who can view the object.
+- No direct links to infrastructure tools (Grafana is gone; nothing replaces those links).
+
+## Checking a change
+
+```
+npm test             # vitest
+npm run build        # tsc --noEmit and the production build
+```
+
+Not `npx tsc -b`: it writes `.js` files next to the sources, and Vite then serves those instead. The system tests in
+`../sindri-deploy/tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
+clicks. Look at the result in a browser, in both themes, next to an existing page with the same pattern.

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
-  ModalFooter, ModalHeader, Pagination, Radio, SearchInput, Select, SelectList, SelectOption, Title, Tooltip,
+  ModalFooter, ModalHeader, Radio, SearchInput, Select, SelectList, SelectOption, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
@@ -12,6 +12,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import ShieldIcon from "@patternfly/react-icons/dist/esm/icons/shield-alt-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type Grant, type Role, type ScopeType } from "../api";
+import { TableFooter, usePaging } from "./TableFooter";
 import { ROLE_LABELS, type Scope } from "./Access";
 import { GrantAccessView, initials, RolesCard } from "./GrantAccess";
 import { useLoad } from "./useLoad";
@@ -32,7 +33,6 @@ const SCOPE_LABELS: Record<ScopeType, string> = {
   organization: "Organization", team: "Team", folder: "Folder", template: "Template", credential: "Credential",
   gateway: "Gateway", inventory: "Inventory", project: "Project",
 };
-const PER_PAGE = 10;
 
 const who = (g: Grant) => g.group_name ?? g.user_display_name ?? g.username ?? "?";
 
@@ -149,7 +149,6 @@ export function PermissionsView({ scope, organizationName, children }: {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("all");
   const [role, setRole] = useState("all");
-  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Grant | null>(null);
   // The grant access page replaces the list while ?grant=new is in the URL.
   const [params, setParams] = useSearchParams();
@@ -159,7 +158,6 @@ export function PermissionsView({ scope, organizationName, children }: {
     if (on) next.set("grant", "new"); else next.delete("grant");
     return next;
   });
-  useEffect(() => setPage(1), [search, type, role]);
   const label = SCOPE_LABELS[scope.type];
 
   const rows = useMemo(() => {
@@ -171,7 +169,8 @@ export function PermissionsView({ scope, organizationName, children }: {
       // Direct first, then inherited from the nearest; by name within.
       .sort((a, b) => Number(a.inherited) - Number(b.inherited) || who(a).localeCompare(who(b)));
   }, [grants.data, search, type, role]);
-  const shown = rows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const paging = usePaging(rows, JSON.stringify([search, type, role]));
+  const shown = paging.shown;
   const total = grants.data?.length ?? 0;
 
   const [removing, setRemoving] = useState<Grant | null>(null);
@@ -255,13 +254,8 @@ export function PermissionsView({ scope, organizationName, children }: {
               {total ? "Nobody matches." : "Nobody has a role here yet, apart from organization and system admins."}
             </p>
           )}
-          <Flex className="sindri-table-foot" justifyContent={{ default: "justifyContentSpaceBetween" }}
-            alignItems={{ default: "alignItemsCenter" }}>
-            <span className="sindri-muted sindri-small">{rows.length} assignment{rows.length === 1 ? "" : "s"}</span>
-            <Pagination itemCount={rows.length} perPage={PER_PAGE} page={page} isCompact perPageOptions={[]}
-              onSetPage={(_e, n) => setPage(n)} />
-          </Flex>
         </div>
+        <TableFooter {...paging.footer} noun={["assignment", "assignments"]} />
         {children}
       </div>
       <RolesCard label={label} roles={roles}

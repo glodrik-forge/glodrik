@@ -23,6 +23,8 @@ The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`
 
 ## Theme
 
+The UI's rules (one table footer, badges, details beside the list, charts, …) are in `AGENTS.md`; follow them for every change.
+
 PatternFly 6 with Sindri's look (docs: design/ui-cli-and-tui.md): `src/theme.css` overrides PatternFly's semantic tokens (brand colour, backgrounds, fonts, corner radius) for light and dark, so components follow without per-component styling; the few components that ignore the tokens are overridden there too, with a comment. Dark is the default; `src/theme.tsx` applies the choice from the user menu (dark, light, like the system; kept in the browser's local storage) with PatternFly's `pf-v6-theme-dark` class, and the charts read their colours from `theme.css`. Fonts (Inter, JetBrains Mono) come from `@fontsource-variable`, served as files: the Content-Security-Policy refuses `data:` fonts, so Vite never inlines them. The shell (`src/App.tsx`): the sidebar with the logo, organization, grouped navigation and the user; on narrow screens a top bar with the menu button.
 
 ## Pages

@@ -21,7 +21,7 @@ import { actorKind, eventResource, eventTitle, typeLabel } from "../audit";
 import { Legend, TimeBars, useChartTokens } from "../charts";
 import { EventDetails, Result } from "../components/EventDetails";
 import { FilterSelect } from "../components/FilterSelect";
-import { Pager } from "../components/Pager";
+import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
@@ -36,7 +36,6 @@ const RANGES = [
   { key: "all", label: "All time", ms: 0 },
 ] as const;
 type RangeKey = (typeof RANGES)[number]["key"];
-const PER_PAGE = 20;
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** The action filter's choices and the API's action values they stand for. */
@@ -163,6 +162,7 @@ export function AuditLogPage({ me }: { me: User }) {
   const objectName = params.get("object_name") ?? object;
   const selectedId = Number(params.get("event")) || null;
   const page = Math.max(1, Number(params.get("page")) || 1);
+  const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : DEFAULT_PER_PAGE;
   const [search, setSearch] = useState(q);
   const [now] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -176,7 +176,7 @@ export function AuditLogPage({ me }: { me: User }) {
         next.delete(k);
         for (const x of v === null ? [] : Array.isArray(v) ? v : [v]) if (x !== "") next.append(k, x);
       }
-      if (!("page" in changes) && !("event" in changes)) next.delete("page");
+      if (!("page" in changes) && !("event" in changes) && !("rows" in changes)) next.delete("page");
       return next;
     }, { replace: true });
   }
@@ -202,8 +202,8 @@ export function AuditLogPage({ me }: { me: User }) {
     if (object) qs.set("object", object);
     return qs.toString();
   }, [start, current?.id, me.is_admin, kinds.join(), types.join(), actors.join(), results.join(), q, object]); // eslint-disable-line react-hooks/exhaustive-deps
-  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&limit=${PER_PAGE}&offset=${(page - 1) * PER_PAGE}`, s),
-    [query, page]);
+  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
+    [query, page, perPage]);
   const activity = useLoad((s) => api.get<AuditActivity>(`/audit/activity?${query}&tz=${encodeURIComponent(TIME_ZONE)}`, s), [query]);
   const data = log.data;
   const items = data?.items ?? [];
@@ -236,7 +236,6 @@ export function AuditLogPage({ me }: { me: User }) {
 
   const typeOptions = [...new Set([...(data?.object_types ?? []), ...types])].map((t) => ({ value: t, label: typeLabel(t) }));
   const actorOptions = [...new Set([...(data?.actors ?? []), ...actors])].map((a) => ({ value: a, label: a }));
-  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PER_PAGE));
   const where = current ? current.name : "Sindri";
 
   return (
@@ -303,61 +302,59 @@ export function AuditLogPage({ me }: { me: User }) {
           </ToolbarContent>
         </Toolbar>
         <div className={selected ? "sindri-audit-split" : undefined}>
-          <div className="sindri-panel sindri-audit-list">
-            <Table aria-label="Audit log" variant="compact" className="sindri-audit-table">
-              <Thead>
-                <Tr>
-                  <Th>Time</Th>
-                  <Th>Actor</Th>
-                  <Th>Action / resource</Th>
-                  <Th className="sindri-audit-result">Result</Th>
-                  <Th screenReaderText="Details" />
-                </Tr>
-              </Thead>
-              <Tbody>
-                {items.map((e) => {
-                  const resource = eventResource(e);
-                  const chosen = e.id === selected?.id;
-                  return (
-                    <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => select(e.id)}
-                      className={chosen ? "sindri-audit-selected" : undefined}>
-                      <Td dataLabel="Time" className="sindri-audit-time">{formatWhen(e.time)}</Td>
-                      <Td dataLabel="Actor"><ActorCell e={e} /></Td>
-                      <Td dataLabel="Action / resource">
-                        <button type="button" className="sindri-audit-action" data-row-focus aria-pressed={chosen}
-                          onClick={(ev) => { ev.stopPropagation(); select(e.id); }}>
-                          {eventTitle(e.action)}
-                        </button>
-                        <div className="sindri-muted sindri-small">{resource.name} ({resource.type})</div>
-                      </Td>
-                      <Td dataLabel="Result" className="sindri-audit-result"><Result e={e} /></Td>
-                      <Td className="sindri-audit-open"><AngleRightIcon aria-hidden /></Td>
-                    </Tr>
-                  );
-                })}
-              </Tbody>
-            </Table>
-            {data && !items.length && (
-              <EmptyState titleText={filtered ? "No event matches" : "No events in this period"} headingLevel="h2" variant="sm">
-                <EmptyStateBody>
-                  {filtered ? <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>
-                    : range !== "all" && <Button variant="link" isInline onClick={() => update({ range: "all" })}>Show all time</Button>}
-                </EmptyStateBody>
-              </EmptyState>
-            )}
-            {data && data.total > 0 && (
-              <footer className="sindri-audit-foot">
-                <span>{(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, data.total)} of {data.total.toLocaleString()}</span>
-                <span className="sindri-muted sindri-small">{TIME_ZONE}</span>
-                <Pager page={page} pages={pages} onPage={(n) => update({ page: n === 1 ? null : String(n) })} />
-              </footer>
+          <div>
+            <div className="sindri-panel sindri-audit-list">
+              <Table aria-label="Audit log" variant="compact" className="sindri-audit-table">
+                <Thead>
+                  <Tr>
+                    <Th>Time</Th>
+                    <Th>Actor</Th>
+                    <Th>Action / resource</Th>
+                    <Th className="sindri-audit-result">Result</Th>
+                    <Th screenReaderText="Details" />
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {items.map((e) => {
+                    const resource = eventResource(e);
+                    const chosen = e.id === selected?.id;
+                    return (
+                      <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => select(e.id)}
+                        className={chosen ? "sindri-audit-selected" : undefined}>
+                        <Td dataLabel="Time" className="sindri-audit-time">{formatWhen(e.time)}</Td>
+                        <Td dataLabel="Actor"><ActorCell e={e} /></Td>
+                        <Td dataLabel="Action / resource">
+                          <button type="button" className="sindri-audit-action" data-row-focus aria-pressed={chosen}
+                            onClick={(ev) => { ev.stopPropagation(); select(e.id); }}>
+                            {eventTitle(e.action)}
+                          </button>
+                          <div className="sindri-muted sindri-small">{resource.name} ({resource.type})</div>
+                        </Td>
+                        <Td dataLabel="Result" className="sindri-audit-result"><Result e={e} /></Td>
+                        <Td className="sindri-audit-open"><AngleRightIcon aria-hidden /></Td>
+                      </Tr>
+                    );
+                  })}
+                </Tbody>
+              </Table>
+              {data && !items.length && (
+                <EmptyState titleText={filtered ? "No event matches" : "No events in this period"} headingLevel="h2" variant="sm">
+                  <EmptyStateBody>
+                    {filtered ? <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>
+                      : range !== "all" && <Button variant="link" isInline onClick={() => update({ range: "all" })}>Show all time</Button>}
+                  </EmptyStateBody>
+                </EmptyState>
+              )}
+            </div>
+            {data && (
+              <TableFooter total={data.total} page={page} perPage={perPage} noun={["event", "events"]}
+                onPage={(n) => update({ page: n === 1 ? null : String(n) })}
+                onPerPage={(n) => update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })}
+                notes={<>Times shown in {TIME_ZONE} · Secrets and passwords appear only as set or changed · {keysHelp.hint}</>} />
             )}
           </div>
           {selected && <EventDetails e={selected} onClose={() => select(null)} />}
         </div>
-        <p className="sindri-muted sindri-small sindri-audit-note">
-          Secrets and passwords appear only as set or changed · {keysHelp.hint}
-        </p>
         {keysHelp.dialog}
       </PageSection>
     </>

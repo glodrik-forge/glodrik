@@ -54,20 +54,9 @@
 .sindri-plain-list { display: flex; flex-direction: column; gap: 0.15rem; }
 
 /* Automation content */
-.sindri-count-badge {
-  margin-inline-start: 0.3rem;
-  padding: 0 0.45rem;
-  border-radius: 999px;
-  background: var(--sindri-chip);
-  color: var(--sindri-text);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-}
 .sindri-content-filter { margin-block: 1rem; }
 .sindri-file-icon { margin-inline-end: 0.5rem; color: var(--sindri-muted); vertical-align: -0.125em; }
 .sindri-card .sindri-panel > .pf-v6-c-table { border-radius: 6px 6px 0 0; }
-.sindri-table-foot { padding: 0.35rem 1rem; border-block-start: 1px solid var(--sindri-border); }
-.sindri-table-foot .pf-v6-c-pagination { padding: 0; }
 .sindri-empty-row { padding: 1rem; }
 .sindri-content-note {
   display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem;

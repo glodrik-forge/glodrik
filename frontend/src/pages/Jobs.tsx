@@ -4,6 +4,7 @@ import { Alert, EmptyState, EmptyStateBody, PageSection, Title } from "@patternf
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, FINISHED, shortCommit, type Job } from "../api";
 import { StatusLabel } from "../components/StatusLabel";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
@@ -13,7 +14,9 @@ export function JobsPage() {
   const { current: org } = useOrg();
   const jobs = useLoad((s) => (org ? api.get<Job[]>(`/jobs?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const owners = useOwners();
-  const busy = (jobs.data ?? []).some((j) => !FINISHED.includes(j.status));
+  const all = jobs.data ?? [];
+  const paging = usePaging(all);
+  const busy = all.some((j) => !FINISHED.includes(j.status));
   // Refresh while jobs are pending or running.
   useEffect(() => {
     if (!busy) return;
@@ -48,7 +51,7 @@ export function JobsPage() {
                 </Tr>
               </Thead>
               <Tbody>
-                {(jobs.data ?? []).map((j) => (
+                {paging.shown.map((j) => (
                   <Tr key={j.id}>
                     <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link>
                       {j.kind === "project_sync" && <span className="sindri-muted"> (sync)</span>}</Td>
@@ -64,6 +67,10 @@ export function JobsPage() {
               </Tbody>
             </Table>
           </div>
+        )}
+        {all.length > 0 && (
+          <TableFooter {...paging.footer} noun={["job", "jobs"]}
+            notes={all.length >= 200 ? "The newest 200 jobs; older ones are on their projects' Job runs tab" : undefined} />
         )}
       </PageSection>
     </>
