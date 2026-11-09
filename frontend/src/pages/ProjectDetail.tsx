@@ -577,17 +577,18 @@ export function ProjectPage() {
                   </Button>
                 )}
                 {edit && <Button icon={<PencilAltIcon />} onClick={edit}>Edit project</Button>}
-                <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
-                  toggle={(ref) => (
-                    <MenuToggle ref={ref} variant="plain" className="sindri-kebab" aria-label="More actions" isExpanded={menu}
-                      onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
-                  )}>
-                  <DropdownList>
-                    <DropdownItem onClick={() => { setMenu(false); setTab("permissions"); }}>Access</DropdownItem>
-                    <DropdownItem onClick={() => { setMenu(false); setTab("jobs"); }}>Job runs</DropdownItem>
-                    {can(p, "edit") && <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete</DropdownItem>}
-                  </DropdownList>
-                </Dropdown>
+                {/* Only what's rare and can't be undone; the tabs are the navigation. In a menu, it's a step away. */}
+                {can(p, "edit") && (
+                  <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                    toggle={(ref) => (
+                      <MenuToggle ref={ref} variant="plain" className="sindri-kebab" aria-label="More actions" isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
+                    )}>
+                    <DropdownList>
+                      <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete project</DropdownItem>
+                    </DropdownList>
+                  </Dropdown>
+                )}
               </Flex>
               {p.kind === "git" && (
                 <div className="sindri-muted sindri-project-last">
