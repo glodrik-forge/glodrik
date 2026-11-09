@@ -444,8 +444,13 @@ def list_user_groups(session: SessionDep, acc: AccessDep, organization: uuid.UUI
     stmt = select(m.UserGroup).order_by(m.UserGroup.name)
     if organization is not None:
         stmt = stmt.where(m.UserGroup.organization_id == organization)
-    return [with_access(g, acc.org(g.organization_id) & {VIEW, ADMIN} | {VIEW})
-            for g in session.scalars(stmt) if acc.sees_org(g.organization_id)]
+    groups = [g for g in session.scalars(stmt) if acc.sees_org(g.organization_id)]
+    G = m.user_group_members.c
+    counts = dict(session.execute(select(G.user_group_id, func.count()).where(
+        G.user_group_id.in_([g.id for g in groups])).group_by(G.user_group_id)).all()) if groups else {}
+    for g in groups:
+        g.member_count = counts.get(g.id, 0)
+    return [with_access(g, acc.org(g.organization_id) & {VIEW, ADMIN} | {VIEW}) for g in groups]
 
 
 def _user_group(session, acc, id: uuid.UUID, cap: str) -> m.UserGroup:
@@ -611,11 +616,8 @@ def list_grants(session: SessionDep, acc: AccessDep,
     return out
 
 
-@admin.post("/grants", response_model=s.GrantOut, status_code=201)
-def create_grant(body: s.GrantIn, session: SessionDep, acc: AccessDep):
-    """Needs admin on the scope. The group must be in the scope's organization; a user can be anyone,
-    and becomes a member of the organization."""
-    _, org_id = _scope(session, acc, body.scope_type, body.scope_id, ADMIN)
+def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID, body) -> m.Grant:
+    """A grant for body's principal (user_id, username or group_id) and role, added to the session."""
     principals = [x for x in (body.user_id, body.username, body.group_id) if x is not None]
     if len(principals) != 1:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "one of user_id, username or group_id")
@@ -630,14 +632,70 @@ def create_grant(body: s.GrantIn, session: SessionDep, acc: AccessDep):
         user = (session.get(m.User, body.user_id) if body.user_id is not None
                 else session.scalar(select(m.User).where(m.User.username == body.username)))
         if user is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "user: no such user")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                f"user: no such user{f' {body.username}' if body.username else ''}")
         grant.user_id = user.id
-    if body.scope_type != "organization":
-        setattr(grant, f"{body.scope_type}_id", body.scope_id)
+    if scope_type != "organization":
+        setattr(grant, f"{scope_type}_id", scope_id)
     session.add(grant)
-    commit(session, unique="this user or group already has a role here; change that one")
+    return grant
+
+
+DUPLICATE_GRANT = "this user or group already has a role here; change that one"
+
+
+@admin.post("/grants", response_model=s.GrantOut, status_code=201)
+def create_grant(body: s.GrantIn, session: SessionDep, acc: AccessDep):
+    """Needs admin on the scope. The group must be in the scope's organization; a user can be anyone,
+    and becomes a member of the organization."""
+    _, org_id = _scope(session, acc, body.scope_type, body.scope_id, ADMIN)
+    grant = _new_grant(session, org_id, body.scope_type, body.scope_id, body)
+    commit(session, unique=DUPLICATE_GRANT)
     session.refresh(grant)
     return _grant_out(grant)
+
+
+@admin.post("/grants/batch", response_model=list[s.GrantOut], status_code=201)
+def create_grants(body: s.GrantsIn, session: SessionDep, acc: AccessDep):
+    """Several grants on one scope, all or none (the grant access page). As POST /grants each."""
+    _, org_id = _scope(session, acc, body.scope_type, body.scope_id, ADMIN)
+    seen = set()
+    for g in body.grants:
+        key = g.group_id or g.user_id or g.username
+        if key in seen:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{key} is in the list twice")
+        seen.add(key)
+    grants = [_new_grant(session, org_id, body.scope_type, body.scope_id, g) for g in body.grants]
+    commit(session, unique=DUPLICATE_GRANT)
+    for g in grants:
+        session.refresh(g)
+    return [_grant_out(g) for g in grants]
+
+
+MAX_CANDIDATES = 10
+
+
+@admin.get("/grants/candidates", response_model=list[s.UserBrief])
+def grant_candidates(session: SessionDep, acc: AccessDep, scope_type: Annotated[str, Query(pattern=s.SCOPE_PATTERN)],
+                     scope_id: uuid.UUID, q: Annotated[str, Query(max_length=63)] = ""):
+    """Users to grant a role on the scope to, for admins of it: members of its organization (a role or a
+    group there) whose username or name contains q (without q: the first ones by username), and anyone
+    whose username is q. Granting by username already reaches anyone, so the exact match tells nothing
+    more; other users aren't listed."""
+    _, org_id = _scope(session, acc, scope_type, scope_id, ADMIN)
+    U = m.User
+    in_groups = select(m.user_group_members.c.user_id).join(
+        m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id).where(m.UserGroup.organization_id == org_id)
+    with_roles = select(m.Grant.user_id).where(m.Grant.organization_id == org_id, m.Grant.user_id.is_not(None))
+    like = contains(q.strip())
+    members = session.scalars(select(U).where(
+        U.id.in_(in_groups) | U.id.in_(with_roles),
+        U.username.ilike(like, escape="\\") | U.name.ilike(like, escape="\\"))
+        .order_by(U.username).limit(MAX_CANDIDATES)).all()
+    exact = session.scalar(select(U).where(U.username == q.strip().lower())) if q.strip() else None
+    if exact is not None and exact not in members:
+        members = [exact, *members][:MAX_CANDIDATES]
+    return members
 
 
 def _grant(session, acc, id: uuid.UUID) -> m.Grant:

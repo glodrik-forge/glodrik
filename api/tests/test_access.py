@@ -316,3 +316,48 @@ def test_seeing_isnt_using(world, api):
     code, _ = rw("POST", f"/inventories/{world['linux_inv']}/hosts", {"name": "h5", "address": "192.0.2.5",
                                                                         "credential_id": world["network_cred"]})
     assert code == 403
+
+
+def test_grant_page_batch_and_candidates(world, api):
+    """The grant access page: whom a team admin can find, and several grants at once, all or none."""
+    ladmin, w = world["as"], world
+    proj = w["linux_proj"]
+    users = w["as"]
+    n = users["ro"].username.split("-", 1)[1]
+    # Members of the organization by part of their name; outsiders only by their exact username.
+    code, found = ladmin["ladmin"]("GET", f"/grants/candidates?scope_type=project&scope_id={proj}&q={n}")
+    assert code == 200
+    names_found = {u["username"] for u in found}
+    assert users["ro"].username in names_found and users["netrw"].username in names_found
+    assert users["outsider"].username not in names_found
+    code, found = ladmin["ladmin"]("GET", f"/grants/candidates?scope_type=project&scope_id={proj}"
+                                          f"&q={users['outsider'].username}")
+    assert [u["username"] for u in found] == [users["outsider"].username] and set(found[0]) == {"id", "username", "name"}
+    # Without q: the first members by username, never outsiders.
+    code, first = ladmin["ladmin"]("GET", f"/grants/candidates?scope_type=project&scope_id={proj}")
+    assert code == 200 and 0 < len(first) <= 10 and [u["username"] for u in first] == sorted(u["username"] for u in first)
+    assert users["outsider"].username not in {u["username"] for u in first}
+    # Only admins of the scope may look.
+    assert users["rw"]("GET", f"/grants/candidates?scope_type=project&scope_id={proj}&q={n}")[0] == 403
+
+    batch = {"scope_type": "project", "scope_id": proj, "grants": [
+        {"username": users["outsider"].username, "role": "viewer"},
+        {"group_id": w["groups"]["net-rw"], "role": "use"}]}
+    code, made = ladmin["ladmin"]("POST", "/grants/batch", batch)
+    assert code == 201 and {g["role"] for g in made} == {"viewer", "use"}
+    counts = {g["name"]: g["member_count"] for g in api.get(f"/groups?organization={w['org']}")}
+    assert counts["net-rw"] == 1 and counts["linux-ro"] == 1
+    # All or none: one already has a role here, so neither of these is added.
+    again = {**batch, "grants": [{"group_id": w["groups"]["auditors"], "role": "viewer"},
+                                 {"username": users["outsider"].username, "role": "use"}]}
+    code, body = ladmin["ladmin"]("POST", "/grants/batch", again)
+    assert code == 409, body
+    direct = [g for g in api.get(f"/grants?scope_type=project&scope_id={proj}") if not g["inherited"]]
+    assert {g["group_name"] or g["username"] for g in direct} == {users["outsider"].username, "net-rw"}
+    code, _ = ladmin["ladmin"]("POST", "/grants/batch", {**batch, "grants": [
+        {"username": "nobody-here", "role": "viewer"}]})
+    assert code == 422
+    code, _ = ladmin["ladmin"]("POST", "/grants/batch", {**batch, "grants": [
+        {"group_id": w["groups"]["patchers"], "role": "viewer"}, {"group_id": w["groups"]["patchers"], "role": "use"}]})
+    assert code == 422
+    assert users["rw"]("POST", "/grants/batch", batch)[0] == 403

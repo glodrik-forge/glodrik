@@ -260,6 +260,7 @@ class UserGroupOut(Out):
     description: str
     created_at: datetime
     access: Access = []
+    member_count: int | None = None  # in the list
 
 
 class MemberIn(In):
@@ -281,6 +282,27 @@ class GrantIn(In):
     user_id: uuid.UUID | None = None
     username: Annotated[str | None, BeforeValidator(_lower), Field(max_length=63)] = None
     group_id: uuid.UUID | None = None
+
+
+class GrantItem(In):
+    """One grant of a batch: a user (user_id or username) or a group, and the role."""
+    role: str = Field(pattern=ROLE_PATTERN)
+    user_id: uuid.UUID | None = None
+    username: Annotated[str | None, BeforeValidator(_lower), Field(max_length=63)] = None
+    group_id: uuid.UUID | None = None
+
+
+class GrantsIn(In):
+    scope_type: str = Field(pattern=SCOPE_PATTERN)
+    scope_id: uuid.UUID
+    grants: list[GrantItem] = Field(min_length=1, max_length=100)
+
+
+class UserBrief(Out):
+    """A user as others see them: for picking whom to grant a role."""
+    id: uuid.UUID
+    username: str
+    name: str
 
 
 class GrantPatch(Patch):
