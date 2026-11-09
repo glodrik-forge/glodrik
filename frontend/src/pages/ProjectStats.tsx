@@ -1,14 +1,12 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { useCallback, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { Alert, Flex, TextInput, Title, ToggleGroup, ToggleGroupItem, Tooltip } from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, type Compared, type Project, type ProjectStats } from "../api";
-import { GrafanaPanel } from "../components/GrafanaPanel";
+import { ChartCard, Heatmap, HBars, Lines, Sparkline, statusColors, TimeBars, useChartTokens } from "../charts";
 import { ChoiceFilter } from "../components/Permissions";
 import { formatSeconds } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { PANELS } from "../grafana";
-import { useGrafanaOrg } from "../org";
 import "./project-stats.css";
 
 type Range = "24h" | "7d" | "30d" | "custom";
@@ -27,51 +25,140 @@ function timeZone(): string {
 
 const isoDate = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
 
-/** A small trend line over the period's days, missing days as zero. */
-function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2 || values.every((v) => v === 0)) return null;
-  const max = Math.max(...values) || 1;
-  const w = 120, h = 32;
-  const pts = values.map((v, i) => `${(i * w) / (values.length - 1)},${h - 2 - (v / max) * (h - 4)}`).join(" ");
-  return (
-    <svg className="sindri-sparkline" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden>
-      <polyline points={pts} fill="none" />
-    </svg>
-  );
-}
-
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
 
 /** Job starts per weekday and hour: a grid, darker for more. */
-function Heatmap({ counts, tz }: { counts: number[][]; tz: string }) {
-  const max = Math.max(1, ...counts.flat());
+function ActivityHeatmap({ counts, tz }: { counts: number[][]; tz: string }) {
+  const cellTitle = useCallback((d: number, h: number, n: number) =>
+    `${WEEKDAYS[d]} ${HOURS[h]}:00: ${n} job${n === 1 ? "" : "s"}`, []);
   return (
     <section className="sindri-panel sindri-heatmap" aria-label="Activity heatmap">
       <Title headingLevel="h3" size="md">Activity heatmap</Title>
       <div className="sindri-muted sindri-small">Job starts · {tz}</div>
-      <div className="sindri-heatmap-body">
-        <div className="sindri-heatmap-grid" role="table" aria-label="Job starts per weekday and hour">
-          {counts.map((row, d) => (
-            <div key={d} className="sindri-heatmap-row" role="row">
-              <span className="sindri-heatmap-day" role="rowheader">{WEEKDAYS[d]}</span>
-              {row.map((n, h) => (
-                <Tooltip key={h} content={`${WEEKDAYS[d]} ${String(h).padStart(2, "0")}:00: ${n} job${n === 1 ? "" : "s"}`}>
-                  <span role="cell" tabIndex={-1} className="sindri-heatmap-cell" aria-label={`${WEEKDAYS[d]} ${h}:00, ${n}`}
-                    style={n ? { opacity: 0.25 + (0.75 * n) / max } : undefined} data-empty={n ? undefined : ""} />
-                </Tooltip>
-              ))}
-            </div>
-          ))}
-          <div className="sindri-heatmap-row sindri-heatmap-hours" aria-hidden>
-            <span className="sindri-heatmap-day" />
-            {Array.from({ length: 24 }, (_, h) => <span key={h}>{h % 4 === 0 ? String(h).padStart(2, "0") : ""}</span>)}
-          </div>
-        </div>
-        <div className="sindri-heatmap-legend" aria-hidden>
-          <span>High</span><span className="sindri-heatmap-scale" /><span>Low</span>
-        </div>
-      </div>
+      <Heatmap rows={WEEKDAYS} columns={HOURS} values={counts} label="Job starts per weekday and hour" cellTitle={cellTitle} />
     </section>
+  );
+}
+
+/** One entry per local day from start to end (the API counts in the same time zone), gaps as zero. */
+export function dayList(st: ProjectStats | undefined, start: number, end: number): Day[] {
+  const byDay = new Map((st?.days ?? []).map((x) => [x.day, x]));
+  const out: Day[] = [];
+  const d = new Date(start);
+  d.setHours(0, 0, 0, 0);
+  while (d.getTime() < end) {
+    const next = new Date(d);
+    next.setDate(d.getDate() + 1);
+    const f = byDay.get(isoDate(d));
+    out.push({
+      key: isoDate(d), start: d.getTime(), end: next.getTime(),
+      label: d.toLocaleDateString(undefined, { day: "numeric", month: "short" }),
+      runs: f?.runs ?? 0, successful: f?.successful ?? 0, failed: f?.failed ?? 0, canceled: f?.canceled ?? 0,
+      median: f?.median_duration ?? null, p95: f?.p95_duration ?? null,
+    });
+    d.setTime(next.getTime());
+  }
+  return out;
+}
+
+export type Day = {
+  key: string; start: number; end: number; label: string; runs: number; successful: number; failed: number;
+  canceled: number; median: number | null; p95: number | null;
+};
+
+const legendOf = (series: { key: string; label: string; color: string }[], values?: number[]) =>
+  series.map((x, i) => ({ key: x.key, label: x.label, color: x.color, value: values?.[i] }));
+
+/** Job activity by status and execution duration over the days, new commits marked: on the Statistics and
+ * the Job runs tab. onDay: a bar (with its status) or a day's column (without). */
+export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
+  days: Day[]; commits: ProjectStats["commits"]; link?: { to: string; label: string }; height?: number;
+  onDay: (day: Day, status: string | null) => void;
+}) {
+  const t = useChartTokens();
+  const colors = statusColors(t);
+  const labels = days.map((d) => d.label);
+  const marks = useMemo(() => commits.flatMap((c) => {
+    const index = days.findIndex((d) => d.key === isoDate(new Date(c.time)));
+    return index < 0 ? [] : [{ index, label: `New commit ${c.revision.slice(0, 10)}${c.branch ? ` on ${c.branch}` : ""}` }];
+  }), [commits, days]);
+  const activity = useMemo(() => (["successful", "failed", "canceled"] as const).map((k) => ({
+    key: k, label: k, color: colors[k]!, data: days.map((d) => d[k]),
+  })), [days, colors]);
+  const durations = useMemo(() => [
+    { key: "median", label: "median", color: t.ember, data: days.map((d) => d.median as number) },
+    { key: "p95", label: "95th percentile", color: t.purple, data: days.map((d) => d.p95 as number) },
+  ], [days, t]);
+  const total = (k: "successful" | "failed" | "canceled") => days.reduce((n, d) => n + d[k], 0);
+  return (
+    <div className="sindri-stats-row sindri-stats-row-wide">
+      <ChartCard title="Job activity" link={link} legend={legendOf(activity, [total("successful"), total("failed"), total("canceled")])}>
+        <TimeBars label="Finished jobs per day by status; select a bar for its job runs" labels={labels} series={activity}
+          marks={marks} height={height} onBarClick={(i, k) => onDay(days[i]!, k)} />
+      </ChartCard>
+      <ChartCard title="Execution duration" legend={legendOf(durations)}>
+        <Lines label="Median and 95th percentile duration per day" labels={labels} series={durations} marks={marks}
+          height={height} format={(n) => formatSeconds(n)} />
+      </ChartCard>
+    </div>
+  );
+}
+
+/** The tab's charts, Sindri's own (src/charts): bars and lines over the period's days with new commits marked,
+ * playbooks and failure hotspots; a bar opens its job runs on the Job runs tab. */
+function ProjectCharts({ p, st, days, period, template, inventory }: {
+  p: Project; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string; inventory: string;
+}) {
+  const navigate = useNavigate();
+  const t = useChartTokens();
+  const colors = statusColors(t);
+  // The job runs tab with this tab's template and inventory, for a span of time and more filters.
+  const runs = useCallback((from: number, to: number, more: Record<string, string> = {}) => {
+    const q = new URLSearchParams({ tab: "jobs", from: String(from), to: String(to) });
+    if (template !== "all") q.set("template", template);
+    if (inventory !== "all") q.set("inventory", inventory);
+    for (const [k, v] of Object.entries(more)) q.set(k, v);
+    return `/projects/${p.id}?${q}`;
+  }, [p.id, template, inventory]);
+  const playbooks = st?.playbooks ?? [];
+  const usage = useMemo(() => [
+    { key: "other", label: "other runs", color: t.ember, data: playbooks.map((x) => x.runs - x.failed) },
+    { key: "failed", label: "failed", color: colors.failed!, data: playbooks.map((x) => x.failed) },
+  ], [playbooks, t, colors]);
+  const hotspots = st?.hotspots ?? [];
+  const failures = useMemo(() => [
+    { key: "failed", label: "failed", color: colors.failed!, data: hotspots.map((h) => h.failed) },
+  ], [hotspots, colors]);
+  return (
+    <>
+      <ActivityCharts days={days} commits={st?.commits ?? []} link={{ to: runs(period.start, period.end), label: "View job runs" }}
+        onDay={(d, status) => navigate(runs(d.start, d.end, status ? { status } : {}))} />
+      <div className="sindri-stats-row">
+        <ChartCard title="Playbook usage" legend={legendOf(usage)}>
+          {playbooks.length ? (
+            <HBars label="Runs per playbook, failed ones apart; select a bar for its job runs"
+              categories={playbooks.map((x) => x.playbook ?? "(unknown)")} series={usage}
+              onBarClick={(i) => playbooks[i]?.playbook && navigate(runs(period.start, period.end, { q: playbooks[i]!.playbook! }))} />
+          ) : <p className="sindri-muted">No runs in this period.</p>}
+        </ChartCard>
+        <ChartCard title="Failure hotspots" link={{ to: runs(period.start, period.end, { status: "failed" }), label: "Inspect failures" }}>
+          {hotspots.length ? (
+            <HBars label="Failed jobs per template and inventory; select a bar for them"
+              categories={hotspots.map((h) => `${h.template_name} / ${h.inventory_name ?? "(inventory gone)"}`)} series={failures}
+              onBarClick={(i) => {
+                const h = hotspots[i];
+                if (!h) return;
+                const more: Record<string, string> = { status: "failed" };
+                if (h.template_id) more.template = h.template_id;
+                if (h.inventory_id) more.inventory = h.inventory_id;
+                navigate(runs(period.start, period.end, more));
+              }} />
+          ) : <p className="sindri-muted">No failures in this period.</p>}
+        </ChartCard>
+        {st && <ActivityHeatmap counts={st.heatmap} tz={timeZone()} />}
+      </div>
+    </>
   );
 }
 
@@ -100,28 +187,16 @@ function Kpi({ title, value, compared, delta, better, trend }: {
 
 const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
 
-/** Grafana's panel in a frame of Sindri's. */
-export function Chart({ panel, orgId, vars, from, to, height, legendPosition }: {
-  panel: { dashboard: string; id: number; title: string }; orgId: number | null; vars: Record<string, string>;
-  from: string; to: string; height: number; legendPosition?: "bottom" | "header";
-}) {
-  return (
-    <div className="sindri-panel sindri-chart">
-      <GrafanaPanel panel={panel} orgId={orgId} vars={vars} from={from} to={to} height={height} legendPosition={legendPosition} />
-    </div>
-  );
-}
-
 export function ProjectStatsTab({ p }: { p: Project }) {
-  const grafanaOrg = useGrafanaOrg(p.organization_id);
   const [range, setRange] = useState<Range>("30d");
   const [custom, setCustom] = useState(() => ({ from: isoDate(new Date(Date.now() - 30 * DAY)), to: isoDate(new Date()) }));
   const [template, setTemplate] = useState("all");
   const [inventory, setInventory] = useState("all");
   const [branch, setBranch] = useState("all");
   const [ee, setEe] = useState("all");
-  // The period: presets end now (rounded to the minute, so it doesn't change on every render).
-  const [now] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
+  // The period: presets end now, rounded up to the minute (so it doesn't change on every render, and the
+  // jobs of this minute count).
+  const [now] = useState(() => Math.ceil(Date.now() / 60e3) * 60e3);
   const period = useMemo(() => {
     if (range === "custom") {
       const start = new Date(`${custom.from}T00:00:00`).getTime();
@@ -144,17 +219,7 @@ export function ProjectStatsTab({ p }: { p: Project }) {
     : Promise.resolve(undefined)), [p.id, query, valid]);
   const st = stats.data;
 
-  const vars = { project: p.id, template, inventory, branch, ee };
-  const days = useMemo(() => {
-    // One entry per day of the period, so gaps show as zero.
-    const byDay = new Map((st?.days ?? []).map((d) => [d.day, d]));
-    const out: { runs: number; median: number }[] = [];
-    for (let t = new Date(isoDate(new Date(period.start))).getTime(); t < period.end; t += DAY) {
-      const d = byDay.get(new Date(t).toISOString().slice(0, 10));
-      out.push({ runs: d?.runs ?? 0, median: d?.median_duration ?? 0 });
-    }
-    return out;
-  }, [st, period]);
+  const days = useMemo(() => dayList(st, period.start, period.end), [st, period]);
   const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   const label = range === "custom" ? `${Math.round((period.end - period.start) / DAY)} days`
     : RANGES.find((r) => r.key === range)!.label;
@@ -219,26 +284,12 @@ export function ProjectStatsTab({ p }: { p: Project }) {
         <Kpi title="Median duration" value={st?.median_duration.current != null ? formatSeconds(st.median_duration.current) : "–"}
           compared={st?.median_duration ?? { current: null, previous: null }} better="down"
           delta={(c, pv) => (c === pv ? "as before" : `${formatSeconds(Math.abs(c - pv))} ${c < pv ? "faster" : "slower"}`)}
-          trend={days.map((d) => d.median)} />
+          trend={days.map((d) => d.median ?? 0)} />
         <Kpi title="Unique hosts" value={String(st?.hosts.current ?? "–")} compared={st?.hosts ?? { current: null, previous: null }}
           delta={(c, pv) => `${signed(c - pv)} host${Math.abs(c - pv) === 1 ? "" : "s"}`} />
       </div>
 
-      {grafanaOrg === null ? (
-        <Alert variant="info" isInline isPlain title="The charts appear once the organization's Grafana is set up." />
-      ) : valid && (
-        <>
-          <div className="sindri-stats-row sindri-stats-row-wide">
-            <Chart panel={PANELS.projectActivity} orgId={grafanaOrg} vars={vars} {...period.grafana} height={225} />
-            <Chart panel={PANELS.projectDuration} orgId={grafanaOrg} vars={vars} {...period.grafana} height={225} />
-          </div>
-          <div className="sindri-stats-row">
-            <Chart panel={PANELS.projectPlaybooks} orgId={grafanaOrg} vars={vars} {...period.grafana} height={220} />
-            <Chart panel={PANELS.projectFailures} orgId={grafanaOrg} vars={vars} {...period.grafana} height={220} />
-            {st && <Heatmap counts={st.heatmap} tz={timeZone()} />}
-          </div>
-        </>
-      )}
+      {valid && <ProjectCharts p={p} st={st} days={days} period={period} template={template} inventory={inventory} />}
 
       {p.kind === "git" && sy && (
         <section className="sindri-panel sindri-sync-health" aria-label="Repository sync health">

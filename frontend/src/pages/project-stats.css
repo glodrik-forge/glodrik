@@ -13,12 +13,7 @@
 .sindri-kpi-note { font-size: 0.9rem; color: var(--sindri-muted); }
 .sindri-kpi-good { color: var(--sindri-success); }
 .sindri-kpi-bad { color: var(--sindri-danger); }
-.sindri-sparkline { flex: 0 1 7.5rem; width: 40%; min-width: 0; max-width: 7.5rem; }
-.sindri-sparkline polyline { stroke: var(--sindri-link); stroke-width: 1.5; stroke-linejoin: round; }
 
-.sindri-stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.sindri-stats-row-wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-@media (max-width: 1100px) { .sindri-stats-row, .sindri-stats-row-wide { grid-template-columns: minmax(0, 1fr); } }
 .sindri-chart { overflow: hidden; }
 
 .sindri-sync-health {
@@ -37,17 +32,5 @@
 
 .pf-v6-c-form-control.sindri-date { width: 10.5rem; flex: none; }
 
-/* The weekday and hour heatmap: Sindri's own, a grid Grafana's time-based heatmap doesn't fit. */
+/* The weekday and hour heatmap: the kit's Heatmap in a panel. */
 .sindri-heatmap { padding: 0.9rem 1.1rem; display: flex; flex-direction: column; gap: 0.15rem; }
-.sindri-heatmap-body { display: flex; gap: 0.75rem; align-items: flex-start; margin-block-start: 0.75rem; }
-.sindri-heatmap-grid { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.sindri-heatmap-row { display: grid; grid-template-columns: 2.5rem repeat(24, minmax(0, 1fr)); gap: 3px; align-items: center; }
-.sindri-heatmap-day { font-size: 0.8rem; line-height: 1.2; color: var(--sindri-muted); }
-.sindri-heatmap-cell { aspect-ratio: 1; border-radius: 2px; background: var(--sindri-ember); }
-.sindri-heatmap-cell[data-empty] { background: var(--sindri-chip); opacity: 1; }
-.sindri-heatmap-hours > span { font-size: 0.7rem; line-height: 1.2; color: var(--sindri-muted); white-space: nowrap; overflow: visible; }
-.sindri-heatmap-legend { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: 0.75rem; color: var(--sindri-muted); }
-.sindri-heatmap-scale {
-  width: 0.75rem; height: 5rem; border-radius: 2px;
-  background: linear-gradient(var(--sindri-ember), var(--sindri-chip));
-}

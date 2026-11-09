@@ -1,0 +1,98 @@
+// The chart kit's base (docs: design/jobs-and-insights.md, "Charts: Sindri's own"): Apache ECharts, module by
+// module and loaded on demand (echarts.ts), drawn on canvas with a theme from theme.css, so dark and light
+// follow the app. Legends are Sindri's own HTML (Legend.tsx), the same beside every chart; tooltips look like
+// PatternFly's.
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ECElementEvent, ECharts, EChartsCoreOption } from "echarts/core";
+import { useTheme } from "../theme";
+
+export type { ECElementEvent };
+
+/** The colours charts use, read from theme.css for the current theme. */
+export interface ChartTokens {
+  text: string; muted: string; border: string; grid: string; surface: string;
+  ember: string; info: string; success: string; danger: string; warning: string; neutral: string;
+  purple: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
+}
+
+function read(): ChartTokens {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback = "") => css.getPropertyValue(name).trim() || fallback;
+  return {
+    text: v("--sindri-text"), muted: v("--sindri-muted"), border: v("--sindri-border"), grid: v("--sindri-chart-grid"),
+    surface: v("--sindri-surface"), ember: v("--sindri-ember"), info: v("--sindri-info"), success: v("--sindri-success"),
+    danger: v("--sindri-danger"), warning: v("--sindri-warning"), neutral: v("--sindri-neutral"),
+    purple: v("--sindri-chart-purple"), darkDanger: v("--sindri-chart-dark-danger"), chip: v("--sindri-chip"),
+    tooltipBg: v("--pf-t--global--background--color--inverse--default", "#151515"),
+    tooltipText: v("--pf-t--global--text--color--inverse", "#ffffff"),
+    font: v("--pf-t--global--font--family--body", "sans-serif"),
+  };
+}
+
+/** The tokens, read again when the theme changes. */
+export function useChartTokens(): ChartTokens {
+  const { theme } = useTheme();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(read, [theme]);
+}
+
+/** What every chart shares: the font, axis colours and a tooltip like PatternFly's. */
+export function baseOption(t: ChartTokens): EChartsCoreOption {
+  return {
+    animationDuration: 300,
+    textStyle: { fontFamily: t.font, color: t.muted, fontSize: 12 },
+    tooltip: {
+      backgroundColor: t.tooltipBg, borderWidth: 0, padding: [6, 10],
+      textStyle: { color: t.tooltipText, fontFamily: t.font, fontSize: 13 },
+      extraCssText: "border-radius: 4px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);",
+    },
+  };
+}
+
+/** An axis in Sindri's colours. */
+export function axis(t: ChartTokens, extra: Record<string, unknown> = {}) {
+  return {
+    axisLine: { lineStyle: { color: t.border } }, axisTick: { show: false },
+    axisLabel: { color: t.muted, fontFamily: t.font, fontSize: 12 },
+    splitLine: { lineStyle: { color: t.grid } },
+    ...extra,
+  };
+}
+
+/** One ECharts instance in a div; option replaces the last one; resizes with its box. */
+export function EChart({ option, height, label, onClick, onPlotClick, className }: {
+  option: EChartsCoreOption; height: number | string; label: string;
+  onClick?: (e: ECElementEvent) => void; className?: string;
+  /** A click anywhere but on a drawn element, at its pixel; for charts whose columns open like their bars. */
+  onPlotClick?: (pixel: [number, number], chart: ECharts) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [chart, setChart] = useState<ECharts | null>(null);
+  useEffect(() => {
+    let c: ECharts | null = null, ro: ResizeObserver | null = null, gone = false;
+    void import("./echarts").then(({ default: echarts }) => {
+      if (gone) return;
+      c = echarts.init(box.current!, undefined, { renderer: "canvas" });
+      ro = new ResizeObserver(() => c?.resize());
+      ro.observe(box.current!);
+      setChart(c);
+    });
+    return () => { gone = true; ro?.disconnect(); c?.dispose(); };
+  }, []);
+  useEffect(() => { chart?.setOption(option, { notMerge: true }); }, [chart, option]);
+  useEffect(() => {
+    if (!chart || !onClick) return;
+    chart.on("click", onClick);
+    return () => { chart.off("click", onClick); };
+  }, [chart, onClick]);
+  useEffect(() => {
+    if (!chart || !onPlotClick) return;
+    const zr = chart.getZr();
+    const handler = (e: { target?: unknown; offsetX: number; offsetY: number }) => {
+      if (!e.target) onPlotClick([e.offsetX, e.offsetY], chart);
+    };
+    zr.on("click", handler);
+    return () => { zr.off("click", handler); };
+  }, [chart, onPlotClick]);
+  return <div ref={box} role="img" aria-label={label} className={className} style={{ width: "100%", height }} />;
+}

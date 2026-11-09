@@ -1,6 +1,7 @@
-import { Link, useParams } from "react-router";
+import { useMemo } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import {
-  Alert, Flex, Grid, GridItem, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
+  Alert, Flex, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
   DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, EmptyState, EmptyStateBody, PageSection,
   Title,
 } from "@patternfly/react-core";
@@ -10,9 +11,44 @@ import { ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { GrafanaPanel } from "../components/GrafanaPanel";
-import { PANELS } from "../grafana";
-import { useGrafanaOrg } from "../org";
+import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
+import { RESULT_LOOK, split } from "../components/Results";
+
+const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
+const SHOWN_RUNS = 50;
+
+/** The host's last runs (oldest first): its results in each, and how long it took; a bar opens that job
+ * with only this host's output. */
+function HostCharts({ host, rows }: { host: string; rows: HostJob[] }) {
+  const navigate = useNavigate();
+  const t = useChartTokens();
+  const colors = statusColors(t);
+  const runs = useMemo(() => rows.slice(0, SHOWN_RUNS).reverse(), [rows]);
+  const labels = runs.map((r) => new Date(r.job.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+  const titles = runs.map((r) => `#${r.job.number} ${r.job.template_name}, ${formatTime(r.job.created_at)}`);
+  const results = useMemo(() => RESULTS.map((k) => ({
+    key: k, label: RESULT_LOOK[k].label, color: colors[k]!, data: runs.map((r) => split(r)[k]),
+  })).filter((x) => x.data.some((n) => n > 0)), [runs, colors]);
+  const durations = useMemo(() => [{ key: "duration", label: "duration", color: t.ember, data: runs.map((r) => r.duration as number) }],
+    [runs, t]);
+  const open = (i: number) => {
+    const r = runs[i];
+    if (r) navigate(`/jobs/${r.job.id}?host=${encodeURIComponent(host)}`);
+  };
+  const title = `Last ${runs.length} run${runs.length === 1 ? "" : "s"}`;
+  return (
+    <div className="sindri-stats-row sindri-stats-row-wide">
+      <ChartCard title={`Results · ${title}`} legend={results.map((x) => ({ key: x.key, label: x.label, color: x.color }))}>
+        <TimeBars label="Task results on this host per run; select a run for its output" labels={labels} titles={titles}
+          series={results} height={190} onBarClick={(i) => open(i)} />
+      </ChartCard>
+      <ChartCard title={`Duration · ${title}`}>
+        <Lines label="This host's duration per run" labels={labels} titles={titles} series={durations} height={190}
+          format={(n) => formatSeconds(n)} />
+      </ChartCard>
+    </div>
+  );
+}
 
 /** A host and every job it took part in. Each job opens with only this host's output. */
 export function HostPage() {
@@ -21,7 +57,6 @@ export function HostPage() {
   const host = useLoad((s) => api.get<Host>(`/inventories/${inv}/hosts/${id}`, s), [inv, id]);
   const jobs = useLoad((s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs`, s), [inv, id]);
   const h = host.data;
-  const grafanaOrg = useGrafanaOrg(inventory.data?.organization_id ?? null);
   const rows = jobs.data ?? [];
   const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
   const error = inventory.error ?? host.error ?? jobs.error;
@@ -68,10 +103,7 @@ export function HostPage() {
       </PageSection>
       {h && rows.length > 0 && (
         <PageSection>
-          <Grid hasGutter md={6}>
-            <GridItem><GrafanaPanel panel={PANELS.hostResults} orgId={grafanaOrg} vars={{ inventory: inv, host: h.name }} /></GridItem>
-            <GridItem><GrafanaPanel panel={PANELS.hostDuration} orgId={grafanaOrg} vars={{ inventory: inv, host: h.name }} /></GridItem>
-          </Grid>
+          <HostCharts host={h.name} rows={rows} />
         </PageSection>
       )}
       <PageSection isFilled>

@@ -18,6 +18,7 @@ import {
   api, download, type AuditActivity, type AuditCheck, type AuditEntry, type AuditPage, type User,
 } from "../api";
 import { actorKind, eventResource, eventTitle, typeLabel } from "../audit";
+import { Legend, TimeBars, useChartTokens } from "../charts";
 import { EventDetails, Result } from "../components/EventDetails";
 import { FilterSelect } from "../components/FilterSelect";
 import { Pager } from "../components/Pager";
@@ -86,45 +87,21 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
     }
     return weeks;
   }, [activity, start]);
-  const totals = CATEGORIES.map((c) => ({ ...c, n: bars.reduce((sum, b) => sum + b.counts[c.key], 0) }));
-  const total = totals.reduce((s, c) => s + c.n, 0);
-  const max = Math.max(1, ...bars.map((b) => CATEGORIES.reduce((s, c) => s + b.counts[c.key], 0)));
-  const step = max <= 5 ? 1 : Math.ceil(max / 5 / 5) * 5;
-  const top = Math.ceil(max / step) * step;
-  const ticks = Array.from({ length: top / step + 1 }, (_, i) => top - i * step);
-  const every = Math.ceil(bars.length / 10);
+  const t = useChartTokens();
+  const colors: Record<keyof Counts, string> = { configuration: t.ember, access: t.info, authentication: t.neutral, runs: t.purple };
+  const series = useMemo(() => CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],
+    data: bars.map((b) => b.counts[c.key]) })), [bars, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totals = CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],
+    value: bars.reduce((sum, b) => sum + b.counts[c.key], 0) }));
+  const total = totals.reduce((s, c) => s + c.value, 0);
   return (
     <section className="sindri-panel sindri-audit-chart" aria-label="Audit activity">
-      <div className="sindri-audit-chart-main">
+      <div>
         <Title headingLevel="h2" size="lg">Audit activity</Title>
-        <div className="sindri-audit-plot">
-          <div className="sindri-audit-axis" aria-hidden>{ticks.map((t) => <span key={t}>{t}</span>)}</div>
-          <div className="sindri-audit-bars" role="list">
-            {bars.map((b, i) => {
-              const sum = CATEGORIES.reduce((s, c) => s + b.counts[c.key], 0);
-              return (
-                <Tooltip key={b.key} content={<div>{b.title}: {sum} event{sum === 1 ? "" : "s"}
-                  {CATEGORIES.filter((c) => b.counts[c.key]).map((c) => <div key={c.key}>{c.label}: {b.counts[c.key]}</div>)}</div>}>
-                  <div className="sindri-audit-bar" role="listitem" tabIndex={-1} aria-label={`${b.title}: ${sum} events`}>
-                    <div className="sindri-audit-stack" style={{ height: `${(sum / top) * 100}%` }}>
-                      {CATEGORIES.map((c) => b.counts[c.key] > 0 && (
-                        <span key={c.key} className={`sindri-audit-seg sindri-audit-${c.key}`} style={{ flexGrow: b.counts[c.key] }} />
-                      ))}
-                    </div>
-                    <span className="sindri-audit-day">{i % every === 0 ? b.label : ""}</span>
-                  </div>
-                </Tooltip>
-              );
-            })}
-          </div>
-        </div>
+        <TimeBars label="Audit events per day and category" labels={bars.map((b) => b.label)}
+          titles={bars.map((b) => b.title)} series={series} height={170} />
       </div>
-      <div className="sindri-audit-legend">
-        {totals.map((c) => (
-          <div key={c.key}><span className={`sindri-audit-swatch sindri-audit-${c.key}`} aria-hidden /> {c.label} ({c.n})</div>
-        ))}
-        <div className="sindri-audit-total">Total events: {total}</div>
-      </div>
+      <Legend items={totals} total={`Total events: ${total.toLocaleString()}`} label="Categories" />
     </section>
   );
 }

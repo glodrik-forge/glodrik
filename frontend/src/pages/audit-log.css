@@ -7,38 +7,10 @@
 /* Export: CSV in front, JSON lines in its menu, outlined in ember as the mockup has it. */
 .sindri-audit-export.pf-m-split-button { --pf-v6-c-menu-toggle--BorderColor: var(--sindri-ember); }
 
-/* Audit activity: stacked bars per day (or week), the legend with totals beside them. */
-.sindri-audit-chart { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; gap: 1.5rem; padding: 1rem 1.25rem; }
+/* Audit activity: the kit's stacked bars, its legend with totals beside them. */
+.sindri-audit-chart { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; gap: 1.5rem; align-items: center; padding: 1rem 1.25rem; }
 @media (max-width: 900px) { .sindri-audit-chart { grid-template-columns: minmax(0, 1fr); } }
-.sindri-audit-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem; margin-block-start: 0.75rem; height: 10rem; }
-.sindri-audit-axis {
-  display: flex; flex-direction: column; justify-content: space-between; padding-block-end: 1.4rem;
-  color: var(--sindri-muted); font-size: 0.8rem; text-align: end; line-height: 1;
-}
-.sindri-audit-axis > span { transform: translateY(-0.4em); }
-.sindri-audit-axis > span:last-child { transform: translateY(0.4em); }
-.sindri-audit-bars {
-  display: flex; align-items: stretch; gap: 0.35rem; padding-block-end: 1.4rem; position: relative;
-  border-block-end: 1px solid var(--sindri-border);
-  background: repeating-linear-gradient(to bottom, var(--sindri-border) 0 1px, transparent 1px 20%);
-  background-size: 100% calc(100% - 1.4rem);
-  background-repeat: no-repeat;
-}
-.sindri-audit-bar { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
-.sindri-audit-stack { display: flex; flex-direction: column-reverse; width: min(100%, 5.5rem); margin-inline: auto; min-height: 0; }
-.sindri-audit-seg { display: block; min-height: 2px; }
-.sindri-audit-day {
-  position: absolute; inset-block-end: -1.4rem; inset-inline: -2rem; text-align: center;
-  color: var(--sindri-muted); font-size: 0.8rem; white-space: nowrap;
-}
-.sindri-audit-configuration { background: var(--sindri-ember); }
-.sindri-audit-access { background: var(--sindri-info); }
-.sindri-audit-authentication { background: var(--sindri-neutral); }
-.sindri-audit-runs { background: #9893ad; }
-.sindri-audit-legend { display: grid; align-content: center; gap: 0.45rem; }
-.sindri-audit-legend > div { display: flex; align-items: center; gap: 0.6rem; }
-.sindri-audit-swatch { width: 0.85rem; height: 0.85rem; border-radius: 2px; flex: none; }
-.sindri-audit-total { margin-block-start: 0.4rem; padding-block-start: 0.6rem; border-block-start: 1px solid var(--sindri-border); font-weight: 600; }
+.sindri-audit-chart .pf-v6-c-title { margin-block-end: 0.5rem; }
 
 .sindri-audit-toolbar { padding: 0; background: transparent; }
 

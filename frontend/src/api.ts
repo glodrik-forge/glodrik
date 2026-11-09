@@ -551,9 +551,19 @@ export interface ProjectStats {
   successful_percent: Compared;
   median_duration: Compared;
   hosts: Compared;
-  days: { day: string; runs: number; median_duration: number | null }[];
+  /** Days with jobs (in the time zone asked for): runs, how they ended (failed includes error), durations. */
+  days: {
+    day: string; runs: number; median_duration: number | null; p95_duration: number | null;
+    successful: number; failed: number; canceled: number;
+  }[];
   /** Job starts per weekday (Monday first) and hour, in the time zone asked for. */
   heatmap: number[][];
+  /** The 8 most run playbooks (null: from before jobs recorded it), with their failures. */
+  playbooks: { playbook: string | null; runs: number; failed: number }[];
+  /** The 8 templates on an inventory with the most failures. */
+  hotspots: { template_id: string | null; template_name: string; inventory_id: string | null; inventory_name: string | null; failed: number }[];
+  /** Syncs in the period that fetched a new commit, oldest first. */
+  commits: { time: string; revision: string; branch: string | null; job_id: string }[];
   syncs: {
     count: number;
     successful_percent: number | null;

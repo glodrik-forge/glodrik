@@ -86,6 +86,10 @@
   --sindri-chip: #edf0f0;
   --sindri-hover: #f1f4f4;
   --sindri-row-hover: #fce8d9;
+  /* Charts (src/charts): what the state colours above don't cover. */
+  --sindri-chart-purple: #6b5fb5;
+  --sindri-chart-dark-danger: #7d1d24;
+  --sindri-chart-grid: #e3e6e7;
   /* Badges (app.css .sindri-badge): filled, text on its fill 5.4:1 or more. */
   --sindri-badge-success-bg: #dcefdc;
   --sindri-badge-success-fg: #1d6a25;
@@ -136,6 +140,9 @@
   --sindri-chip: #353838;
   --sindri-hover: #2b2e2e;
   --sindri-row-hover: #3b2b20;
+  --sindri-chart-purple: #a99be8;
+  --sindri-chart-dark-danger: #c4525a;
+  --sindri-chart-grid: #333737;
   --sindri-badge-success-bg: #204b25;
   --sindri-badge-success-fg: #b0efaa;
   --sindri-badge-info-bg: #1d3a5c;

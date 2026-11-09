@@ -20,17 +20,15 @@ import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import {
-  api, download, FINISHED, type HostOutcomes, type Job, type JobRun, type JobRuns, type JobStatus, type JobTrigger,
+  api, download, FINISHED, type HostOutcomes, type Job, type JobRun, type JobRuns, type JobStatus, type ProjectStats, type JobTrigger,
   type Project, type RunStatus,
 } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
 import { useListKeys } from "../components/useListKeys";
 import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { PANELS } from "../grafana";
-import { useGrafanaOrg } from "../org";
 import { branchLabel } from "../projects";
-import { Chart } from "./ProjectStats";
+import { ActivityCharts, dayList } from "./ProjectStats";
 import "./project-stats.css";
 import "./job-runs.css";
 
@@ -157,42 +155,40 @@ function TriggerCell({ j }: { j: Job }) {
   );
 }
 
-/** A period of its own in the URL, from the statistics' links: from and to (ms), or a day (ms, a UTC day, as
- * Grafana's bars are). */
-function urlSpan(params: URLSearchParams): { start: number; end: number; day: boolean } | null {
-  const day = Number(params.get("day"));
-  if (params.get("day") && Number.isFinite(day)) return { start: day, end: day + DAY, day: true };
+/** A period of its own in the URL, from a chart's bar or a statistics link: from and to (ms). */
+function urlSpan(params: URLSearchParams): { start: number; end: number } | null {
   const from = Number(params.get("from")), to = Number(params.get("to"));
   return params.get("from") && params.get("to") && Number.isFinite(from) && Number.isFinite(to) && from < to
-    ? { start: from, end: to, day: false } : null;
+    ? { start: from, end: to } : null;
 }
 
-/** The period for the API and Grafana. now is rounded to the minute, so it doesn't change on every render. */
+/** The period for the list and the charts (ms; none for all time, which has no charts). now is rounded to
+ * the minute, so it doesn't change on every render. */
 function period(range: RangeKey, now: number, span: ReturnType<typeof urlSpan>) {
   if (span) {
-    return { start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString(),
-             grafana: { from: String(span.start), to: String(span.end) } };
+    return { start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString(), chart: span };
   }
   const r = RANGES.find((x) => x.key === range) ?? RANGES[2];
-  return r.ms ? { start: new Date(now - r.ms).toISOString(), end: null, grafana: { from: `now-${r.key}`, to: "now" } }
-    : { start: null, end: null, grafana: null };
+  // The charts end at the next minute, so the jobs of this one count.
+  return r.ms ? { start: new Date(now - r.ms).toISOString(), end: null, chart: { start: now - r.ms, end: now + 60e3 } }
+    : { start: null, end: null, chart: null };
 }
 
+/** "8 Nov 2026" for one local day (a bar), else "10 Oct 2026 – 9 Nov 2026". */
 function spanLabel(span: NonNullable<ReturnType<typeof urlSpan>>): string {
-  const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined,
-    { day: "numeric", month: "short", year: "numeric", ...(span.day ? { timeZone: "UTC" } : {}) });
-  return span.day ? fmt(span.start) : `${fmt(span.start)} – ${fmt(span.end - 1)}`;
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const oneDay = new Date(span.start).getHours() === 0 && span.end - span.start <= DAY + 3600e3;
+  return oneDay ? fmt(span.start) : `${fmt(span.start)} – ${fmt(span.end - 1)}`;
 }
 
 /** A filter's values; links from Grafana pass "all" (or nothing) for none. */
 const listParam = (params: URLSearchParams, key: string) => params.getAll(key).filter((v) => v && v !== "all");
-const SPAN_PARAMS = { from: null, to: null, day: null };
+const SPAN_PARAMS = { from: null, to: null };
 
 /** The project's job runs: its syncs and the jobs that ran it, with charts, filters and paging. Filters live
  * in the URL, so a filtered list can be linked to. */
 export function JobRunsTab({ p }: { p: Project }) {
   const [params, setParams] = useSearchParams();
-  const grafanaOrg = useGrafanaOrg(p.organization_id);
   const range = (RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "30d") as RangeKey;
   const status = listParam(params, "status");
   const template = listParam(params, "template");
@@ -304,9 +300,20 @@ export function JobRunsTab({ p }: { p: Project }) {
   ];
   const inventoryOptions = (data?.inventories ?? []).map((i) => ({ value: i.id, label: i.name }));
   const statusOptions = STATUS_OPTIONS.map((o) => ({ ...o, label: data ? `${o.label} (${data.statuses[o.value]})` : o.label }));
-  // Grafana's panels filter by one template and inventory; with several chosen they show all.
-  const one = (vs: string[]) => (vs.length === 1 && vs[0] !== "sync" ? vs[0]! : "all");
-  const vars = { project: p.id, template: one(template), inventory: one(inventory), branch: "all", ee: "all" };
+  // The charts filter by one template and inventory; with several chosen they show all.
+  const one = (vs: string[]) => (vs.length === 1 && vs[0] !== "sync" ? vs[0]! : null);
+  const chartQuery = (() => {
+    if (!per.chart) return null;
+    const qs = new URLSearchParams({ start: new Date(per.chart.start).toISOString(), end: new Date(per.chart.end).toISOString(),
+                                     tz: TIME_ZONE });
+    if (one(template)) qs.set("template", one(template)!);
+    if (one(inventory)) qs.set("inventory", one(inventory)!);
+    return qs.toString();
+  })();
+  const stats = useLoad((sig) => (chartQuery ? api.get<ProjectStats>(`/projects/${p.id}/stats?${chartQuery}`, sig)
+    : Promise.resolve(undefined)), [p.id, chartQuery]);
+  const chartDays = useMemo(() => (per.chart ? dayList(stats.data, per.chart.start, per.chart.end) : []),
+    [stats.data, per.chart?.start, per.chart?.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="sindri-runs">
@@ -340,11 +347,10 @@ export function JobRunsTab({ p }: { p: Project }) {
         </Flex>
       </Flex>
 
-      {grafanaOrg !== null && per.grafana && (
-        <div className="sindri-stats-row sindri-runs-charts">
-          <Chart panel={PANELS.projectActivity} legendPosition="header" orgId={grafanaOrg} vars={vars} {...per.grafana} height={200} />
-          <Chart panel={PANELS.projectDuration} orgId={grafanaOrg} vars={vars} {...per.grafana} height={200} />
-        </div>
+      {per.chart && (
+        // A bar narrows the list to its day (and status); a day's column to the day.
+        <ActivityCharts days={chartDays} commits={stats.data?.commits ?? []} height={170}
+          onDay={(d, s) => update({ range: null, from: String(d.start), to: String(d.end), ...(s ? { status: [s] } : {}) })} />
       )}
 
       {(runs.error || error) && <Alert variant="danger" isInline isPlain title={runs.error ?? error} />}
