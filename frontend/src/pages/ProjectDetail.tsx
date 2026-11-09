@@ -17,7 +17,7 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
-  api, can, countCertificates, shortCommit, type Credential, type Project, type ProjectContent, type WebhookSecret,
+  api, can, countCertificates, shortCommit, type Credential, type Project, type Template, type ProjectContent, type WebhookSecret,
   type Webhooks,
 } from "../api";
 import { PermissionsView } from "../components/Permissions";
@@ -26,6 +26,7 @@ import { ProjectStatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
+import { ConfirmModal } from "../components/ConfirmModal";
 import { useOwners } from "../owners";
 import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../projects";
 import { useSync } from "./Projects";
@@ -416,21 +417,10 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   const hooks = useLoad((s) => api.get<Webhooks>(`/projects/${p.id}/webhook-secrets`, s), [p.id, p.sync_on_push]);
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<WebhookSecret | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const admin = can(p, "admin");
   const h = hooks.data;
   const url = h ? `${window.location.origin}${h.path}` : "";
-  async function remove(w: WebhookSecret) {
-    if (!window.confirm(`Remove the webhook secret ${w.name}? Pushes signed with it are refused from now on.`)) return;
-    setError(null);
-    try {
-      await api.delete(`/projects/${p.id}/webhook-secrets/${w.id}`);
-      hooks.reload();
-      onChange();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
+  const [removing, setRemoving] = useState<WebhookSecret | null>(null);
   return (
     <section className="sindri-panel sindri-card sindri-webhooks" aria-label="Webhook secrets">
       <header className="sindri-card-head sindri-card-head-tall">
@@ -445,7 +435,6 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
       </header>
       <div className="sindri-card-body">
         {hooks.error && <Alert variant="danger" isInline isPlain title={hooks.error} />}
-        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-sm" />}
         {h && !h.sync_on_push && (
           <Alert variant="info" isInline isPlain className="pf-v6-u-mb-sm"
             title="Sync on push is off: pushes are refused. Turn it on with Edit project." />
@@ -477,7 +466,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
                             <Button variant="plain" aria-label={`Rename ${w.name}`} icon={<PencilAltIcon />}
                               onClick={() => setRenaming(w)} />
                           </Tooltip>
-                          <SecretMenu w={w} onRemove={() => void remove(w)} />
+                          <SecretMenu w={w} onRemove={() => setRemoving(w)} />
                         </Flex>
                       ) : <span className="sindri-muted">–</span>}
                     </Td>
@@ -497,7 +486,39 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
         <NewSecretModal p={p} url={url} onClose={() => setCreating(false)}
           onMade={() => { hooks.reload(); onChange(); }} />
       )}
+      {removing && (
+        <ConfirmModal title={`Remove the webhook secret ${removing.name}?`} confirm="Remove secret"
+          action={() => api.delete(`/projects/${p.id}/webhook-secrets/${removing.id}`)} onClose={() => setRemoving(null)}
+          onDone={() => { setRemoving(null); hooks.reload(); onChange(); }}>
+          Pushes signed with it are refused from now on. Update the webhook at the git server first if it still uses
+          this secret{h && h.secrets.length === 1 && h.sync_on_push ? <>; it's the only one, so <strong>sync on push stops
+          working</strong> until a new secret is made</> : ""}.
+        </ConfirmModal>
+      )}
     </section>
+  );
+}
+
+/** Deleting a project: refused while templates use it, so those are listed and Delete waits for them to go. */
+function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose: () => void; onDone: () => void }) {
+  const templates = useLoad((s) => api.get<Template[]>(`/templates?project=${p.id}`, s), [p.id]);
+  const using = templates.data ?? [];
+  return (
+    <ConfirmModal title={`Delete project ${p.name}?`} confirm="Delete project" disabled={!templates.data || using.length > 0}
+      action={() => api.delete(`/projects/${p.id}`)} onClose={onClose} onDone={onDone}>
+      {templates.error && <Alert variant="danger" isInline isPlain title={templates.error} />}
+      {using.length > 0 ? (
+        <>
+          <p>{using.length === 1 ? "A template uses" : `${using.length} templates use`} this project. Point
+            {using.length === 1 ? " it" : " them"} at another project or delete {using.length === 1 ? "it" : "them"} first:</p>
+          <ul className="sindri-confirm-list">
+            {using.map((t) => <li key={t.id}><Link to={`/templates?q=${encodeURIComponent(t.name)}`}>{t.name}</Link></li>)}
+          </ul>
+        </>
+      ) : (
+        <p>Its settings, roles and webhook secrets go{p.kind === "git" ? ", and workers drop its clone" : ""}. Its syncs and job runs are kept.</p>
+      )}
+    </ConfirmModal>
   );
 }
 
@@ -510,7 +531,6 @@ export function ProjectPage() {
   const tab = (["details", "permissions", "jobs", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
   const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
   const [menu, setMenu] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const { sync, error: syncError } = useSync(project.reload);
   const p = project.data;
   const state = p ? projectState(p) : null;
@@ -520,15 +540,7 @@ export function ProjectPage() {
     return () => clearInterval(t);
   }, [state, project.reload]);
 
-  async function remove() {
-    if (!p || !window.confirm(`Delete project ${p.name}?`)) return;
-    try {
-      await api.delete(`/projects/${p.id}`);
-      navigate("/projects");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
+  const [deleting, setDeleting] = useState(false);
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const edit = p && can(p, "edit") ? () => navigate(`/projects/${p.id}/edit`) : undefined;
 
@@ -536,8 +548,8 @@ export function ProjectPage() {
     <>
       <PageSection className="sindri-project-detail-head">
         <Link to="/projects" className="sindri-back"><ArrowLeftIcon /> Projects</Link>
-        {(project.error || syncError || error) && (
-          <Alert variant="danger" isInline title={project.error ?? syncError ?? error} className="pf-v6-u-my-sm" />
+        {(project.error || syncError) && (
+          <Alert variant="danger" isInline title={project.error ?? syncError} className="pf-v6-u-my-sm" />
         )}
         {notice && <Alert variant="warning" isInline title={notice} className="pf-v6-u-my-sm" />}
         {p && (
@@ -573,7 +585,7 @@ export function ProjectPage() {
                   <DropdownList>
                     <DropdownItem onClick={() => { setMenu(false); setTab("permissions"); }}>Access</DropdownItem>
                     <DropdownItem onClick={() => { setMenu(false); setTab("jobs"); }}>Job runs</DropdownItem>
-                    {can(p, "edit") && <DropdownItem isDanger onClick={() => { setMenu(false); void remove(); }}>Delete</DropdownItem>}
+                    {can(p, "edit") && <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete</DropdownItem>}
                   </DropdownList>
                 </Dropdown>
               </Flex>
@@ -620,6 +632,7 @@ export function ProjectPage() {
           {tab === "stats" && <ProjectStatsTab p={p} />}
         </PageSection>
       )}
+      {deleting && p && <DeleteProjectModal p={p} onClose={() => setDeleting(false)} onDone={() => navigate("/projects")} />}
     </>
   );
 }

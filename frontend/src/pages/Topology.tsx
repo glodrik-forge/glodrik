@@ -5,6 +5,7 @@ import {
 import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, shortCommit } from "../api";
 import { formatTime } from "../components/format";
+import { ConfirmModal } from "../components/ConfirmModal";
 import { useLoad } from "../components/useLoad";
 
 /** docs: design/workers.md */
@@ -135,6 +136,7 @@ function details(c: Component): string {
 }
 
 function WorkerActions({ w, onDone, onError }: { w: Worker; onDone: () => void; onError: (e: string) => void }) {
+  const [forgetting, setForgetting] = useState(false);
   async function act(f: () => Promise<unknown>) {
     try {
       await f();
@@ -157,9 +159,14 @@ function WorkerActions({ w, onDone, onError }: { w: Worker; onDone: () => void; 
         {w.state === "disabled" ? "Enable" : "Disable"}
       </Button>
       {!w.online && (
-        <Button variant="link" isInline isDanger onClick={() => {
-          if (window.confirm(`Forget worker ${w.name}? It registers again if it comes back.`)) void act(() => api.delete(`/workers/${w.id}`));
-        }}>Remove</Button>
+        <Button variant="link" isInline isDanger onClick={() => setForgetting(true)}>Remove</Button>
+      )}
+      {forgetting && (
+        <ConfirmModal title={`Remove worker ${w.name}?`} confirm="Remove worker"
+          action={() => api.delete(`/workers/${w.id}`)} onClose={() => setForgetting(false)}
+          onDone={() => { setForgetting(false); onDone(); }}>
+          It's offline. Sindri forgets it; it registers again if it comes back.
+        </ConfirmModal>
       )}
     </Flex>
   );

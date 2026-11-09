@@ -15,6 +15,7 @@ import { api, type Grant, type Role, type ScopeType } from "../api";
 import { ROLE_LABELS, type Scope } from "./Access";
 import { GrantAccessView, initials, RolesCard } from "./GrantAccess";
 import { useLoad } from "./useLoad";
+import { ConfirmModal } from "./ConfirmModal";
 import "./permissions.css";
 
 /** The roles that mean something on an object type, from least to most, with what each allows there. */
@@ -158,7 +159,6 @@ export function PermissionsView({ scope, organizationName, children }: {
     if (on) next.set("grant", "new"); else next.delete("grant");
     return next;
   });
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => setPage(1), [search, type, role]);
   const label = SCOPE_LABELS[scope.type];
 
@@ -174,16 +174,7 @@ export function PermissionsView({ scope, organizationName, children }: {
   const shown = rows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const total = grants.data?.length ?? 0;
 
-  async function remove(g: Grant) {
-    if (!window.confirm(`Remove the role of ${who(g)} on ${scope.name}?`)) return;
-    setError(null);
-    try {
-      await api.delete(`/grants/${g.id}`);
-      grants.reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
+  const [removing, setRemoving] = useState<Grant | null>(null);
 
   const source = (g: Grant) => {
     if (!g.inherited) return "Direct";
@@ -220,7 +211,7 @@ export function PermissionsView({ scope, organizationName, children }: {
           <span>Organization admins have access through {organizationName ?? "the organization"}, and system admins everywhere.</span>
           <Link to="/organization">View organization</Link>
         </div>
-        {(grants.error || error) && <Alert variant="danger" isInline isPlain title={grants.error ?? error} />}
+        {grants.error && <Alert variant="danger" isInline isPlain title={grants.error} />}
         <div className="sindri-panel">
           <Flex className="sindri-permissions-toolbar" gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }}>
             <SearchInput aria-label="Find a user or group" placeholder="Find a user or group…" value={search}
@@ -251,7 +242,7 @@ export function PermissionsView({ scope, organizationName, children }: {
                           <Button variant="plain" aria-label={`Change the role of ${who(g)}`} icon={<PencilAltIcon />}
                             onClick={() => setEditing(g)} />
                         </Tooltip>
-                        <RowMenu g={g} onRemove={() => void remove(g)} />
+                        <RowMenu g={g} onRemove={() => setRemoving(g)} />
                       </Flex>
                     ) : <span className="sindri-muted">–</span>}
                   </Td>
@@ -275,6 +266,14 @@ export function PermissionsView({ scope, organizationName, children }: {
       </div>
       <RolesCard label={label} roles={roles}
         note="Roles add up and are inherited downwards: a role on the organization or team applies here, too, and is changed there." />
+      {removing && (
+        <ConfirmModal title={`Remove the role of ${who(removing)}?`} confirm="Remove access"
+          action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
+          onDone={() => { setRemoving(null); grants.reload(); }}>
+          {who(removing)} loses the {ROLE_LABELS[removing.role]} role on {scope.name}
+          {removing.group_id ? ", for all its members" : ""}. Roles from the organization, team or a group stay.
+        </ConfirmModal>
+      )}
       {editing && (
         <RoleModal roles={roles} grant={editing} onClose={() => setEditing(null)}
           onDone={() => { setEditing(null); grants.reload(); }} />

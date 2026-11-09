@@ -8,6 +8,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialKind } from "../api";
 import { AccessModal } from "../components/Access";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
+import { ConfirmModal } from "../components/ConfirmModal";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
@@ -212,19 +213,9 @@ export function CredentialsPage() {
     : Promise.resolve([])), [org?.id]);
   const [editing, setEditing] = useState<Credential | "new" | null>(null);
   const [access, setAccess] = useState<Credential | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
 
-  async function remove(c: Credential) {
-    if (!window.confirm(`Delete credential ${c.name}?`)) return;
-    setError(null);
-    try {
-      await api.delete(`/credentials/${c.id}`);
-      creds.reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
+  const [deleting, setDeleting] = useState<Credential | null>(null);
 
   return (
     <>
@@ -235,7 +226,7 @@ export function CredentialsPage() {
         </Flex>
       </PageSection>
       <PageSection isFilled>
-        {(creds.error || error) && <Alert variant="danger" isInline title={creds.error ?? error} />}
+        {creds.error && <Alert variant="danger" isInline title={creds.error} />}
         {creds.data && !creds.data.length ? (
           <EmptyState titleText="No credentials yet" headingLevel="h2">
             <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects.</EmptyStateBody>
@@ -265,7 +256,7 @@ export function CredentialsPage() {
                       <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
                         {can(c, "edit") && <Button variant="link" isInline onClick={() => setEditing(c)}>Edit</Button>}
                         <Button variant="link" isInline onClick={() => setAccess(c)}>Access</Button>
-                        {can(c, "edit") && <Button variant="link" isInline isDanger onClick={() => remove(c)}>Delete</Button>}
+                        {can(c, "edit") && <Button variant="link" isInline isDanger onClick={() => setDeleting(c)}>Delete</Button>}
                       </Flex>
                     </Td>
                   </Tr>
@@ -278,6 +269,13 @@ export function CredentialsPage() {
       {editing && (
         <CredentialModal credential={editing === "new" ? undefined : editing} owners={owners}
           onClose={() => setEditing(null)} onDone={creds.reload} />
+      )}
+      {deleting && (
+        <ConfirmModal title={`Delete credential ${deleting.name}?`} confirm="Delete credential"
+          action={() => api.delete(`/credentials/${deleting.id}`)} onClose={() => setDeleting(null)}
+          onDone={() => { setDeleting(null); creds.reload(); }}>
+          Its secrets are deleted with it. While hosts, groups or projects still use it, it can't be deleted.
+        </ConfirmModal>
       )}
       {access && (
         <AccessModal onClose={() => setAccess(null)}
