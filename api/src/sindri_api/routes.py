@@ -2378,42 +2378,62 @@ def _audit_condition(acc: Access):
 MAX_AUDIT_EXPORT = 100_000
 
 
+# The audit activity chart's categories (and the export's): sign-ins, access (grants, group members),
+# running things (launches, syncs, cancels, certificates), and every other change: configuration.
+RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued")
+
+
+def _audit_category():
+    A = m.AuditEntry
+    return case((A.action.startswith("session."), "authentication"),
+                (or_(A.object_type == "grant", A.action.startswith("user_group.member_")), "access"),
+                (A.action.in_(RUN_ACTIONS), "runs"), else_="configuration")
+
+
 class AuditFilter:
-    """The audit log's filters, shared with its export: a period; organization (an id, or "none": entries
-    of no organization, users and sign-ins); actor (a username or the system's reason); action (exact, all of
-    a kind ending in ".", "project.", or all of a verb, "*.deleted"); object_type; object (an object's id: its own entries and
-    those of its parts, an inventory's hosts, a project's grants); q (in the object's and the actor's name
-    and the action)."""
+    """The audit log's filters, shared with its export and activity: a period; organization (ids, or
+    "none": entries of no organization, users and sign-ins; several: any of them); actor (usernames or the
+    system's reasons); action (exact, all of a kind ending in ".", "project.", or all of a verb,
+    "*.deleted"); object_type; result (success, or failed: failed sign-ins); object (an object's id: its own
+    entries and those of its parts, an inventory's hosts, a project's grants); q (in the object's and the
+    actor's name and the action)."""
 
     def __init__(self, start: datetime | None = None, end: datetime | None = None,
-                 organization: Annotated[str | None, Query(max_length=36)] = None,
+                 organization: Annotated[list[str] | None, Query()] = None,
                  actor: Annotated[list[str] | None, Query()] = None,
                  action: Annotated[list[str] | None, Query()] = None,
                  object_type: Annotated[list[str] | None, Query()] = None,
+                 result: Annotated[list[str] | None, Query()] = None,
                  object: Annotated[str | None, Query(max_length=63)] = None,
                  q: Annotated[str | None, Query(max_length=200)] = None) -> None:
-        if organization not in (None, "none"):
+        self.orgs, self.no_org = [], False
+        for o in organization or []:
+            if o == "none":
+                self.no_org = True
+                continue
             try:
-                uuid.UUID(organization)
+                self.orgs.append(uuid.UUID(o))
             except ValueError:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                    f"organization: an id or none, not {organization!r}") from None
-        self.start, self.end, self.organization, self.object = start, end, organization, object
+                                    f"organization: an id or none, not {o!r}") from None
+        if bad := [r for r in result or [] if r not in ("success", "failed")]:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"result: success or failed, not {bad[0]!r}")
+        self.start, self.end, self.object = start, end, object
         self.actor, self.action, self.object_type = actor or [], action or [], object_type or []
+        self.result = set(result or [])
         self.q = (q or "").strip()
 
-    def where(self, acc: Access, with_object_type: bool = True) -> list:
+    def where(self, acc: Access, with_object_type: bool = True, with_actor: bool = True) -> list:
         A = m.AuditEntry
         conds = [_audit_condition(acc)]
         if self.start is not None:
             conds.append(A.time >= self.start)
         if self.end is not None:
             conds.append(A.time < self.end)
-        if self.organization == "none":
-            conds.append(A.organization_id.is_(None))
-        elif self.organization is not None:
-            conds.append(A.organization_id == uuid.UUID(self.organization))
-        if self.actor:
+        if self.orgs or self.no_org:
+            conds.append(or_(*([A.organization_id.in_(self.orgs)] if self.orgs else []),
+                             *([A.organization_id.is_(None)] if self.no_org else [])))
+        if with_actor and self.actor:
             conds.append(A.actor_name.in_(self.actor))
         if self.action:
             conds.append(or_(*(A.action.startswith(a, autoescape=True) if a.endswith(".")
@@ -2421,6 +2441,9 @@ class AuditFilter:
                                else A.action == a for a in self.action)))
         if with_object_type and self.object_type:
             conds.append(A.object_type.in_(self.object_type))
+        if len(self.result) == 1:
+            failed = A.action.endswith(".failed", autoescape=True)
+            conds.append(failed if "failed" in self.result else ~failed)
         if self.object:
             conds.append(or_(A.object_id == self.object, A.parent_id == self.object))
         if self.q:
@@ -2436,15 +2459,36 @@ AuditFilterDep = Annotated[AuditFilter, Depends()]
 @admin.get("/audit", response_model=s.AuditOut)
 def list_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
                limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0):
-    """The audit log, newest first, with the object types of the matching entries (ignoring that filter)
-    as the filter's choices."""
+    """The audit log, newest first, with the filters' choices: the object types and actors of the matching
+    entries (each ignoring its own filter)."""
     A = m.AuditEntry
     conds = f.where(acc)
     total = session.scalar(select(func.count()).select_from(A).where(*conds))
     items = session.scalars(select(A).where(*conds).order_by(A.id.desc()).limit(limit).offset(offset)).all()
     types = session.scalars(select(A.object_type).where(*f.where(acc, with_object_type=False))
                             .group_by(A.object_type).order_by(A.object_type)).all()
-    return {"total": total, "items": items, "object_types": types}
+    actors = session.scalars(select(A.actor_name).where(*f.where(acc, with_actor=False))
+                             .group_by(A.actor_name).order_by(func.count().desc(), A.actor_name).limit(50)).all()
+    return {"total": total, "items": items, "object_types": types, "actors": sorted(actors, key=str.lower)}
+
+
+@admin.get("/audit/activity", response_model=s.AuditActivityOut)
+def audit_activity(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
+                   tz: Annotated[str, Query(max_length=64)] = "UTC"):
+    """The matching entries per day (in tz) and category, for the audit log's chart."""
+    A = m.AuditEntry
+    try:
+        ZoneInfo(tz)
+    except (ValueError, ZoneInfoNotFoundError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "tz: not a time zone") from None
+    day = func.date(func.timezone(tz, A.time)).label("day")
+    category = _audit_category().label("category")
+    rows = session.execute(select(day, category, func.count()).where(*f.where(acc))
+                           .group_by(day, category).order_by(day)).all()
+    days: dict = {}
+    for d, cat, n in rows:
+        days.setdefault(d, {"day": d, "configuration": 0, "access": 0, "authentication": 0, "runs": 0})[cat] = n
+    return {"days": list(days.values())}
 
 
 AUDIT_COLUMNS = ["id", "time", "actor_type", "actor_id", "actor_name", "source", "forwarded_for", "user_agent",
@@ -2492,6 +2536,15 @@ def export_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
 def verify_audit(session: SessionDep, _: AdminUser):
     """Checks the whole hash chain: that no entry was changed, removed or put in between."""
     return audit.verify(session)
+
+
+@admin.get("/audit/{id}", response_model=s.AuditEntryOut)
+def get_audit_entry(id: int, session: SessionDep, acc: AccessDep):
+    """One entry, for a link to it; 404 for entries the user may not read."""
+    entry = session.scalar(select(m.AuditEntry).where(m.AuditEntry.id == id, _audit_condition(acc)))
+    if entry is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "entry not found")
+    return entry
 
 
 # --- internal: worker --------------------------------------------------------------

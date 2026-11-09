@@ -1103,6 +1103,19 @@ class AuditOut(BaseModel):
     total: int
     items: list[AuditEntryOut]
     object_types: list[str]  # filter choices: those of the matching entries, ignoring the object type filter
+    actors: list[str] = []  # filter choices: the matching entries' actors (the 50 most frequent), ignoring that filter
+
+
+class AuditDay(BaseModel):
+    day: date
+    configuration: int
+    access: int
+    authentication: int
+    runs: int
+
+
+class AuditActivityOut(BaseModel):
+    days: list[AuditDay]  # days with entries only
 
 
 class AuditCheckOut(BaseModel):

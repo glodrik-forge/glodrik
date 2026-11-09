@@ -183,6 +183,7 @@ def test_filters_and_export(api, client, admin, tmp_path):
     assert r.headers["content-type"].startswith("text/csv") and len(rows) == 2
     assert json.loads(rows[0]["changes"]) == lines[0]["changes"] and rows[0]["hash"] == lines[0]["hash"]
     assert client.get("/api/audit?organization=nonsense", headers=admin).status_code == 422
+    assert client.get("/api/audit?result=maybe", headers=admin).status_code == 422
 
 
 def test_project_history(api, client, tmp_path):
@@ -211,3 +212,31 @@ def test_own_sign_ins(api, client):
     mine = client.get("/api/me/sign-ins", headers=h).json()["items"]
     assert [e["action"] for e in mine] == ["session.created", "session.failed"]
     assert all(e["object_name"] == f"own-{n}" for e in mine)
+
+
+def test_result_actors_and_activity(api, client, admin, tmp_path):
+    n = uuid.uuid4().hex[:6]
+    org = api.post("/organizations", {"name": f"Activity {n}"})
+    api.post("/teams", {"organization_id": org["id"], "name": "T"})
+    group = api.post("/groups", {"organization_id": org["id"], "name": "ops"})
+    api.post("/grants", {"scope_type": "organization", "scope_id": org["id"], "group_id": group["id"], "role": "viewer"})
+    client.post("/api/session", json={"username": f"intruder-{n}", "password": "guessing away"})
+    # The current organization and, for system admins, what belongs to none.
+    page = api.get(f"/audit?organization={org['id']}&organization=none&limit=500")
+    assert {e["organization_id"] for e in page["items"]} == {org["id"], None}
+    assert "admin" in page["actors"] and f"intruder-{n}" in page["actors"]
+    failed = api.get("/audit?result=failed&limit=500")["items"]
+    assert failed and all(e["action"] == "session.failed" for e in failed)
+    assert all(e["action"] != "session.failed" for e in api.get("/audit?result=success&limit=500")["items"])
+    days = api.get(f"/audit/activity?organization={org['id']}&tz=Europe/Vienna")["days"]
+    assert len(days) == 1
+    assert {k: v for k, v in days[0].items() if k != "day"} == {
+        "configuration": 3, "access": 1, "authentication": 0, "runs": 0}  # organization, team, group; grant
+    assert client.get("/api/audit/activity?tz=Nowhere/Else", headers=admin).status_code == 422
+
+
+def test_one_entry(api, client):
+    newest = api.get("/audit?limit=1")["items"][0]
+    assert api.get(f"/audit/{newest['id']}") == newest
+    api.get("/audit/999999999", expect=404)
+    assert api.get("/audit/verify")["ok"] is True  # not taken for an id
