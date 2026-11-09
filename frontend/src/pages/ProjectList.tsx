@@ -9,20 +9,21 @@ import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
-import { api, can, shortCommit, type Job, type Project } from "../api";
+import { api, can, shortCommit, type Job, type Project, type ProjectStats } from "../api";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
 import { FilterSelect } from "../components/FilterSelect";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { StateCell } from "../components/ProjectStatus";
-import { formatAgo, formatTime } from "../components/format";
+import { formatAgo, formatTime, TIME_ZONE } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } from "../projects";
+import { ChartCard, Legend, ShareBar, statusColors, TimeBars, useChartTokens } from "../charts";
+import { dayList } from "./ProjectStats";
 import "./project-list.css";
 
-const COUNTED: ProjectState[] = ["synced", "syncing", "failed", "never"];
 const REFRESH_MS = 2000;
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
@@ -164,29 +165,11 @@ export function ProjectsPage() {
           </Flex>
         </Flex>
         {all.length > 0 && (
-          <Flex className="sindri-counts" gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }}>
-            {COUNTED.map((s) => (
-              <button key={s} type="button" className={`sindri-count sindri-count-${s}`}
-                aria-pressed={states.length === 1 && states[0] === s}
-                onClick={() => setStates(states.length === 1 && states[0] === s ? [] : [s])}>
-                <span className="sindri-count-number">{counts[s]}</span>
-                <span className="sindri-count-label">{STATE_LABELS[s]}</span>
-              </button>
-            ))}
-            {counts.local > 0 && (
-              <button type="button" className="sindri-count sindri-count-local"
-                aria-pressed={states.length === 1 && states[0] === "local"}
-                onClick={() => setStates(states.length === 1 && states[0] === "local" ? [] : ["local"])}>
-                <span className="sindri-count-number">{counts.local}</span>
-                <span className="sindri-count-label">Local</span>
-              </button>
-            )}
-            <span className="sindri-refresh sindri-muted sindri-small">
-              {busy ? <><span className="sindri-live-dot" aria-hidden /> Refreshing every {REFRESH_MS / 1000} s while syncs run</>
-                : loadedAt && <>As of {new Date(loadedAt).toLocaleTimeString()}
-                  <Button variant="plain" size="sm" aria-label="Refresh" icon={<RedoIcon />} onClick={projects.reload} /></>}
-            </span>
-          </Flex>
+          <ProjectCharts counts={counts} total={all.length} states={states} busy={busy} orgId={org?.id}
+            onState={(st) => setStates(states.length === 1 && states[0] === st ? [] : [st])}
+            refresh={busy ? <><span className="sindri-live-dot" aria-hidden /> Refreshing every {REFRESH_MS / 1000} s while syncs run</>
+              : loadedAt && <>As of {new Date(loadedAt).toLocaleTimeString()}
+                <Button variant="plain" size="sm" aria-label="Refresh" icon={<RedoIcon />} onClick={projects.reload} /></>} />
         )}
       </PageSection>
       <PageSection isFilled>
@@ -309,5 +292,55 @@ export function ProjectsPage() {
       )}
       {keysHelp.dialog}
     </>
+  );
+}
+
+const DAY = 24 * 3600e3;
+
+/** Above the list: the projects by state as one bar, its legend filtering the list; and the syncs of the last 7
+ * days per day by result (GET /api/projects/sync-activity). */
+function ProjectCharts({ counts, total, states, onState, refresh, busy, orgId }: {
+  counts: Record<ProjectState, number>; total: number; states: string[]; onState: (s: ProjectState) => void;
+  refresh: React.ReactNode; busy: boolean; orgId: string | undefined;
+}) {
+  const t = useChartTokens();
+  const colors: Record<ProjectState, string> = { synced: t.success, syncing: t.info, failed: t.danger, never: t.neutral, local: t.teal };
+  const parts = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
+    .filter((st) => st !== "local" || counts.local)
+    .map((st) => ({ key: st, label: STATE_LABELS[st], color: colors[st], value: counts[st] }));
+  // The last 7 days: today and the 6 before, in the viewer's time zone; again once running syncs are done.
+  const [span] = useState(() => {
+    const end = Math.ceil(Date.now() / 60e3) * 60e3;
+    const first = new Date(end - 6 * DAY);
+    first.setHours(0, 0, 0, 0);
+    return { start: first.getTime(), end };
+  });
+  const activity = useLoad((sig) => {
+    const q = new URLSearchParams({ start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString(), tz: TIME_ZONE });
+    if (orgId) q.set("organization", orgId);
+    return api.get<ProjectStats["days"]>(`/projects/sync-activity?${q}`, sig);
+  }, [orgId, busy, span]);
+  const days = useMemo(() => dayList(activity.data, span.start, span.end), [activity.data, span]);
+  const series = (["successful", "failed"] as const).map((k) => ({
+    key: k, label: k, color: statusColors(t)[k]!, data: days.map((d) => d[k]),
+  }));
+  const sum = (k: "successful" | "failed") => days.reduce((n, d) => n + d[k], 0);
+  return (
+    <div className="sindri-stats-row sindri-stats-row-two sindri-project-charts">
+      <ChartCard title="Project sync health" subtitle={<>Current status · {total} project{total === 1 ? "" : "s"}</>}
+        aside={<span className="sindri-refresh sindri-small">{refresh}</span>}>
+        <div className="sindri-health">
+          <ShareBar parts={parts} label="Projects by state" onPartClick={(k) => onState(k as ProjectState)} />
+          <Legend direction="row" label="Projects by state: filter the list" selected={states}
+            items={parts} onSelect={(k) => onState(k as ProjectState)} />
+        </div>
+      </ChartCard>
+      <ChartCard title="Sync activity" aside="Last 7 days"
+        legend={series.map((x) => ({ key: x.key, label: x.label, color: x.color, value: sum(x.key) }))}>
+        {activity.error ? <p className="sindri-muted">{activity.error}</p>
+          : <TimeBars labels={days.map((d) => d.label)} series={series} height={150} showValues
+              label="Syncs per day of the last 7 days, by result" />}
+      </ChartCard>
+    </div>
   );
 }

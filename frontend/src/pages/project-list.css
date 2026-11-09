@@ -1,37 +1,10 @@
 /* The projects list's own look (ProjectList.tsx). The page frame, panel and table header are on every page
    (app.css), the colours in theme.css. */
 
-/* Counts by status: filter buttons with a dot and a visible selected state. */
-.sindri-counts { margin-block-start: 1rem; gap: 0.5rem 1rem; }
-.sindri-count {
-  --sindri-state-color: var(--sindri-neutral);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.4rem 0.25rem;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--sindri-text);
-  font: inherit;
-  cursor: pointer;
-}
-.sindri-count::before {
-  content: "";
-  flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-inline-end: 0.25rem;
-  border-radius: 50%;
-  background: var(--sindri-state-color);
-}
-.sindri-count-synced { --sindri-state-color: var(--sindri-success); }
-.sindri-count-syncing { --sindri-state-color: var(--sindri-info); }
-.sindri-count-failed { --sindri-state-color: var(--sindri-danger); }
-.sindri-count-number { font-weight: 500; font-variant-numeric: tabular-nums; }
-.sindri-count:hover { background: var(--sindri-hover); }
-.sindri-count[aria-pressed="true"] { background: var(--sindri-chip); border-color: var(--sindri-state-color); }
-.sindri-count:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 3px; }
+/* Above the list: sync health and sync activity (ProjectCharts). */
+.sindri-project-charts { margin-block-start: 1rem; }
+.sindri-health { display: grid; gap: 1.25rem; padding-block: 1.25rem 0.5rem; }
+.sindri-project-charts .sindri-refresh { margin-inline-start: 0; }
 
 /* Rows: an icon for git or a directory, the name with the repository's path (a failed sync: app.css). */
 .sindri-projects .pf-v6-c-table__td { vertical-align: middle; }
@@ -54,7 +27,6 @@
 
 @media (max-width: 767px) {
   .sindri-refresh { margin-inline-start: 0; }
-  .sindri-counts { gap: 0.25rem 0.75rem; }
   .sindri-panel > .pf-v6-c-toolbar { padding: 0.75rem; }
   .sindri-project-identity { gap: 0.5rem; }
 }

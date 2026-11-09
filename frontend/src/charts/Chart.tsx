@@ -12,7 +12,7 @@ export type { ECElementEvent };
 export interface ChartTokens {
   text: string; muted: string; border: string; grid: string; surface: string;
   ember: string; info: string; success: string; danger: string; warning: string; neutral: string;
-  purple: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
+  teal: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
 }
 
 function read(): ChartTokens {
@@ -22,7 +22,7 @@ function read(): ChartTokens {
     text: v("--sindri-text"), muted: v("--sindri-muted"), border: v("--sindri-border"), grid: v("--sindri-chart-grid"),
     surface: v("--sindri-surface"), ember: v("--sindri-ember"), info: v("--sindri-info"), success: v("--sindri-success"),
     danger: v("--sindri-danger"), warning: v("--sindri-warning"), neutral: v("--sindri-neutral"),
-    purple: v("--sindri-chart-purple"), darkDanger: v("--sindri-chart-dark-danger"), chip: v("--sindri-chip"),
+    teal: v("--sindri-chart-teal"), darkDanger: v("--sindri-chart-dark-danger"), chip: v("--sindri-chip"),
     tooltipBg: v("--pf-t--global--background--color--inverse--default", "#151515"),
     tooltipText: v("--pf-t--global--text--color--inverse", "#ffffff"),
     font: v("--pf-t--global--font--family--body", "sans-serif"),

@@ -9,8 +9,8 @@ import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import type { AuditEntry } from "../api";
 import { eventChange, eventFailed, eventResource, eventSource, eventTitle, objectLink } from "../audit";
 import "./event-details.css";
+import { TIME_ZONE } from "./format";
 
-const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** An event's result, as the project page's status badge. */
 export function Result({ e }: { e: Pick<AuditEntry, "action"> }) {

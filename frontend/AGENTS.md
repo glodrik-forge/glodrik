@@ -14,6 +14,8 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   `src/theme.css`, for dark (the default) and light. Use the tokens (`--sindri-ember`, `--sindri-muted`,
   `--sindri-border`, `--sindri-row-hover`, `--sindri-badge-*`, `--sindri-chart-*`, …). Never hard-code a colour in a
   component; add a token to both themes instead.
+- **No purple, violet or lilac anywhere** in the project: not as a token, a chart colour, a PatternFly label colour
+  or an icon. The user doesn't want it. For one more distinct colour use teal (`--sindri-chart-teal`).
 - **Orange (ember) marks the one main action** of a page or dialog (a primary button). Everything else is secondary,
   plain or a link. Links are ember.
 - **Fonts:** Inter for text, JetBrains Mono (`.sindri-mono`) for paths, commits, branches, URLs, modules and other
@@ -84,8 +86,11 @@ below. The same on the audit log page and on object pages (History cards).
 
 ## Charts
 
-- Only the chart kit in `src/charts` (Apache ECharts, loaded on demand): `TimeBars`, `Lines`, `HBars`, `Donut`,
-  `Heatmap`, `Sparkline`, in a `ChartCard` (title, legend in a row, link). No other chart library, no embedded
+- Only the chart kit in `src/charts` (Apache ECharts, loaded on demand): `TimeBars` (`showValues` for few bars
+  with small counts), `Lines`, `HBars`, `ShareBar` (parts of a whole as one bar), `Donut`, `Heatmap`, `Sparkline`,
+  in a `ChartCard` (title with an optional subtitle, legend in a row, a link or an aside such as the period).
+- A legend whose items filter the list below (`Legend` with `onSelect`) is the filter's shortcut, not a second
+  filter: it sets the same state as the toolbar's filter, which shows it as a removable label. No other chart library, no embedded
   dashboards (Grafana was removed for exactly this).
 - Colours come from the theme (`useChartTokens`): statuses with `statusColors`, other categories with `categorical`.
 - Data comes from Sindri's API, with its permission checks. Clicking a bar navigates to the matching list

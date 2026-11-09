@@ -26,7 +26,7 @@ import {
 import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { formatDuration, formatTime } from "../components/format";
+import { formatDuration, formatTime, TIME_ZONE } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { branchLabel } from "../projects";
 import { ActivityCharts, dayList } from "./ProjectStats";
@@ -58,7 +58,6 @@ const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
 ];
 
 /** The browser's time zone, for the footer. */
-const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** "Today, 19:06", "Yesterday, 18:42", "3 Nov, 17:00" (with the year if it isn't this one). */
 export function formatStart(iso: string, now = new Date()): string {
@@ -312,7 +311,7 @@ export function JobRunsTab({ p }: { p: Project }) {
   })();
   const stats = useLoad((sig) => (chartQuery ? api.get<ProjectStats>(`/projects/${p.id}/stats?${chartQuery}`, sig)
     : Promise.resolve(undefined)), [p.id, chartQuery]);
-  const chartDays = useMemo(() => (per.chart ? dayList(stats.data, per.chart.start, per.chart.end) : []),
+  const chartDays = useMemo(() => (per.chart ? dayList(stats.data?.days, per.chart.start, per.chart.end) : []),
     [stats.data, per.chart?.start, per.chart?.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

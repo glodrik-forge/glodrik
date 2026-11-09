@@ -1,11 +1,11 @@
 import { Label, LabelGroup } from "@patternfly/react-core";
 import type { Counts, ResultStatus } from "../api";
 
-export const RESULT_LOOK: Record<ResultStatus, { color: "green" | "yellow" | "red" | "purple" | "orangered" | "blue" | "grey"; label: string }> = {
+export const RESULT_LOOK: Record<ResultStatus, { color: "green" | "yellow" | "red" | "teal" | "orangered" | "blue" | "grey"; label: string }> = {
   ok: { color: "green", label: "ok" },
   changed: { color: "yellow", label: "changed" },
   failed: { color: "red", label: "failed" },
-  ignored: { color: "purple", label: "ignored" },
+  ignored: { color: "teal", label: "ignored" },
   unreachable: { color: "orangered", label: "unreachable" },
   skipped: { color: "blue", label: "skipped" },
 };

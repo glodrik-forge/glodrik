@@ -23,10 +23,13 @@ const dot = (color: string) =>
 
 /** Bars over days (or weeks), stacked by series; marks are vertical lines at a bar with a note. A click on a
  * bar gives its series, one elsewhere in its column none: that day as a whole. */
-export function TimeBars({ labels, titles, series, height = 200, onBarClick, marks = [], label, format = String }: {
+export function TimeBars({ labels, titles, series, height = 200, onBarClick, marks = [], label, format = String,
+  showValues = false }: {
   labels: string[]; titles?: string[]; series: Series[]; height?: number; label: string;
   onBarClick?: (index: number, series: string | null) => void; marks?: { index: number; label: string }[];
   format?: (n: number) => string;
+  /** Each part's count inside it, for few bars with small counts (a week of syncs). */
+  showValues?: boolean;
 }) {
   const t = useChartTokens();
   const plotClick = useCallback((pixel: [number, number], chart: { containPixel: (f: object, p: number[]) => boolean;
@@ -35,7 +38,11 @@ export function TimeBars({ labels, titles, series, height = 200, onBarClick, mar
     const i = Math.round(chart.convertFromPixel({ gridIndex: 0 }, pixel)[0]!);
     if (i >= 0 && i < labels.length) onBarClick(i, null);
   }, [onBarClick, labels.length]);
-  const option = useMemo(() => ({
+  const option = useMemo(() => {
+    // Values inside parts only where they fit: about 14 px of the plot's height.
+    const top = Math.max(1, ...labels.map((_, i) => series.reduce((n, s) => n + (s.data[i] ?? 0), 0)));
+    const fits = (v: number) => v / top >= 14 / Math.max(height - 40, 1);
+    return {
     ...baseOption(t),
     grid: { left: 8, right: 8, top: 12, bottom: 4, containLabel: true },
     tooltip: {
@@ -53,6 +60,10 @@ export function TimeBars({ labels, titles, series, height = 200, onBarClick, mar
     series: series.map((s, n) => ({
       type: "bar", name: s.label, stack: "all", data: s.data, barMaxWidth: 64, cursor: onBarClick ? "pointer" : "default",
       itemStyle: { color: s.color }, emphasis: { focus: "none" },
+      ...(showValues ? {
+        label: { show: true, position: "inside", color: "#ffffff", fontFamily: t.font, fontWeight: 600, fontSize: 12,
+                 formatter: (p: { value: number }) => (p.value && fits(p.value) ? format(p.value) : "") },
+      } : {}),
       ...(n === 0 && marks.length ? {
         markLine: {
           symbol: ["none", "none"], silent: true, animation: false,
@@ -61,13 +72,50 @@ export function TimeBars({ labels, titles, series, height = 200, onBarClick, mar
         },
       } : {}),
     })),
-  }), [t, labels, titles, series, marks, onBarClick, format]);
+    };
+  }, [t, labels, titles, series, marks, onBarClick, format, showValues, height]);
   const click = useCallback((e: ECElementEvent) => {
     const key = series.find((s) => s.label === e.seriesName)?.key;
     if (onBarClick && key && e.componentType === "series") onBarClick(e.dataIndex, key);
   }, [series, onBarClick]);
   return <EChart option={option} height={height} label={label} onClick={onBarClick ? click : undefined}
     onPlotClick={onBarClick ? plotClick : undefined} />;
+}
+
+/** Parts of a whole as one bar (projects by state): the parts in order, rounded at the ends. A click gives the
+ * part's key. Nothing to show: an empty track. */
+export function ShareBar({ parts, label, onPartClick, height = 14 }: {
+  parts: { key: string; label: string; color: string; value: number }[]; label: string; height?: number;
+  onPartClick?: (key: string) => void;
+}) {
+  const t = useChartTokens();
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  const option = useMemo(() => {
+    const shown = parts.map((p, i) => ({ ...p, i })).filter((p) => p.value > 0);
+    const r = height / 2;
+    return {
+      ...baseOption(t),
+      grid: { left: 0, right: 0, top: 0, bottom: 0 },
+      tooltip: {
+        ...(baseOption(t).tooltip as object), trigger: "item",
+        formatter: (p: { seriesName: string; value: number; color: string }) =>
+          `${dot(p.color)}${esc(p.seriesName)}: ${p.value} of ${total} (${Math.round((100 * p.value) / total)}%)`,
+      },
+      xAxis: { type: "value", show: false, max: Math.max(total, 1) },
+      yAxis: { type: "category", show: false, data: [label] },
+      series: total ? shown.map((p, n) => ({
+        type: "bar", name: p.label, stack: "all", data: [p.value], barWidth: height,
+        cursor: onPartClick ? "pointer" : "default", emphasis: { focus: "none" },
+        itemStyle: { color: p.color, borderRadius: [n === 0 ? r : 0, n === shown.length - 1 ? r : 0,
+                                                   n === shown.length - 1 ? r : 0, n === 0 ? r : 0] },
+      })) : [{ type: "bar", data: [1], barWidth: height, silent: true, itemStyle: { color: t.chip, borderRadius: r } }],
+    };
+  }, [t, parts, total, label, height, onPartClick]);
+  const click = useCallback((e: ECElementEvent) => {
+    const key = parts.find((p) => p.label === e.seriesName)?.key;
+    if (onPartClick && key) onPartClick(key);
+  }, [parts, onPartClick]);
+  return <EChart option={option} height={height} label={label} onClick={onPartClick ? click : undefined} />;
 }
 
 /** Lines over days, e.g. median and 95th percentile; marks as in TimeBars. */
@@ -229,9 +277,9 @@ export function Sparkline({ values, width = 120, height = 32 }: { values: number
 export function statusColors(t: ChartTokens): Record<string, string> {
   return {
     successful: t.success, failed: t.danger, canceled: t.neutral,
-    ok: t.success, changed: t.warning, ignored: t.purple, unreachable: t.darkDanger, skipped: t.info,
+    ok: t.success, changed: t.warning, ignored: t.teal, unreachable: t.darkDanger, skipped: t.info,
   };
 }
 
 /** Colours for categories without a meaning of their own, in this order. */
-export const categorical = (t: ChartTokens) => [t.ember, t.info, t.neutral, t.purple, t.success, t.warning];
+export const categorical = (t: ChartTokens) => [t.ember, t.info, t.neutral, t.teal, t.success, t.warning];

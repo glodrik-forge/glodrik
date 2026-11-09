@@ -26,6 +26,7 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import "./audit-log.css";
+import { TIME_ZONE } from "../components/format";
 
 const DAY = 864e5;
 const RANGES = [
@@ -36,7 +37,6 @@ const RANGES = [
   { key: "all", label: "All time", ms: 0 },
 ] as const;
 type RangeKey = (typeof RANGES)[number]["key"];
-const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** The action filter's choices and the API's action values they stand for. */
 const KINDS: { value: string; label: string; actions: string[] }[] = [
@@ -87,7 +87,7 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
     return weeks;
   }, [activity, start]);
   const t = useChartTokens();
-  const colors: Record<keyof Counts, string> = { configuration: t.ember, access: t.info, authentication: t.neutral, runs: t.purple };
+  const colors: Record<keyof Counts, string> = { configuration: t.ember, access: t.info, authentication: t.neutral, runs: t.teal };
   const series = useMemo(() => CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],
     data: bars.map((b) => b.counts[c.key]) })), [bars, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const totals = CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],

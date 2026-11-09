@@ -28,8 +28,19 @@
 .sindri-chart-card-head .sindri-legend { font-size: 0.85rem; }
 .sindri-chart-card-link { margin-inline-start: auto; color: var(--sindri-link); text-decoration: underline; text-underline-offset: 2px; font-size: 0.9rem; white-space: nowrap; }
 .sindri-chart-card-link:hover { color: var(--sindri-link-hover); }
+.sindri-chart-card-aside { margin-inline-start: auto; align-self: flex-start; color: var(--sindri-muted); font-size: 0.9rem; }
+
+/* Legend items that filter (Legend with onSelect): buttons with a visible pressed state. */
+.sindri-legend-button {
+  display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.2rem 0.4rem; margin: -0.2rem -0.4rem;
+  border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.sindri-legend-button:hover { background: var(--sindri-hover); }
+.sindri-legend-button[aria-pressed="true"] { background: var(--sindri-chip); border-color: var(--sindri-ember); }
+.sindri-legend-button:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; }
 
 /* Charts side by side: three in a row, or a wide and a narrower one. */
 .sindri-stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .sindri-stats-row-wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-@media (max-width: 1100px) { .sindri-stats-row, .sindri-stats-row-wide { grid-template-columns: minmax(0, 1fr); } }
+.sindri-stats-row-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .sindri-stats-row, .sindri-stats-row-wide, .sindri-stats-row-two { grid-template-columns: minmax(0, 1fr); } }

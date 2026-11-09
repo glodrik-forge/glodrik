@@ -42,8 +42,8 @@ function ActivityHeatmap({ counts, tz }: { counts: number[][]; tz: string }) {
 }
 
 /** One entry per local day from start to end (the API counts in the same time zone), gaps as zero. */
-export function dayList(st: ProjectStats | undefined, start: number, end: number): Day[] {
-  const byDay = new Map((st?.days ?? []).map((x) => [x.day, x]));
+export function dayList(days: ProjectStats["days"] | undefined, start: number, end: number): Day[] {
+  const byDay = new Map((days ?? []).map((x) => [x.day, x]));
   const out: Day[] = [];
   const d = new Date(start);
   d.setHours(0, 0, 0, 0);
@@ -88,7 +88,7 @@ export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
   })), [days, colors]);
   const durations = useMemo(() => [
     { key: "median", label: "median", color: t.ember, data: days.map((d) => d.median as number) },
-    { key: "p95", label: "95th percentile", color: t.purple, data: days.map((d) => d.p95 as number) },
+    { key: "p95", label: "95th percentile", color: t.teal, data: days.map((d) => d.p95 as number) },
   ], [days, t]);
   const total = (k: "successful" | "failed" | "canceled") => days.reduce((n, d) => n + d[k], 0);
   return (
@@ -219,7 +219,7 @@ export function ProjectStatsTab({ p }: { p: Project }) {
     : Promise.resolve(undefined)), [p.id, query, valid]);
   const st = stats.data;
 
-  const days = useMemo(() => dayList(st, period.start, period.end), [st, period]);
+  const days = useMemo(() => dayList(st?.days, period.start, period.end), [st, period]);
   const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   const label = range === "custom" ? `${Math.round((period.end - period.start) / DAY)} days`
     : RANGES.find((r) => r.key === range)!.label;
