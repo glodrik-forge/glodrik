@@ -2329,40 +2329,117 @@ def _audit_condition(acc: Access):
     return m.AuditEntry.organization_id.in_(orgs)
 
 
+MAX_AUDIT_EXPORT = 100_000
+
+
+class AuditFilter:
+    """The audit log's filters, shared with its export: a period; organization (an id, or "none": entries
+    of no organization, users and sign-ins); actor (a username or the system's reason); action (exact, all of
+    a kind ending in ".", "project.", or all of a verb, "*.deleted"); object_type; object (an object's id: its own entries and
+    those of its parts, an inventory's hosts, a project's grants); q (in the object's and the actor's name
+    and the action)."""
+
+    def __init__(self, start: datetime | None = None, end: datetime | None = None,
+                 organization: Annotated[str | None, Query(max_length=36)] = None,
+                 actor: Annotated[list[str] | None, Query()] = None,
+                 action: Annotated[list[str] | None, Query()] = None,
+                 object_type: Annotated[list[str] | None, Query()] = None,
+                 object: Annotated[str | None, Query(max_length=63)] = None,
+                 q: Annotated[str | None, Query(max_length=200)] = None) -> None:
+        if organization not in (None, "none"):
+            try:
+                uuid.UUID(organization)
+            except ValueError:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                    f"organization: an id or none, not {organization!r}") from None
+        self.start, self.end, self.organization, self.object = start, end, organization, object
+        self.actor, self.action, self.object_type = actor or [], action or [], object_type or []
+        self.q = (q or "").strip()
+
+    def where(self, acc: Access, with_object_type: bool = True) -> list:
+        A = m.AuditEntry
+        conds = [_audit_condition(acc)]
+        if self.start is not None:
+            conds.append(A.time >= self.start)
+        if self.end is not None:
+            conds.append(A.time < self.end)
+        if self.organization == "none":
+            conds.append(A.organization_id.is_(None))
+        elif self.organization is not None:
+            conds.append(A.organization_id == uuid.UUID(self.organization))
+        if self.actor:
+            conds.append(A.actor_name.in_(self.actor))
+        if self.action:
+            conds.append(or_(*(A.action.startswith(a, autoescape=True) if a.endswith(".")
+                               else A.action.endswith(a[1:], autoescape=True) if a.startswith("*.")
+                               else A.action == a for a in self.action)))
+        if with_object_type and self.object_type:
+            conds.append(A.object_type.in_(self.object_type))
+        if self.object:
+            conds.append(or_(A.object_id == self.object, A.parent_id == self.object))
+        if self.q:
+            pattern = contains(self.q)
+            conds.append(or_(A.object_name.ilike(pattern, escape="\\"), A.actor_name.ilike(pattern, escape="\\"),
+                             A.action.ilike(pattern, escape="\\")))
+        return conds
+
+
+AuditFilterDep = Annotated[AuditFilter, Depends()]
+
+
 @admin.get("/audit", response_model=s.AuditOut)
-def list_audit(session: SessionDep, acc: AccessDep, start: datetime | None = None, end: datetime | None = None,
-               organization: uuid.UUID | None = None, actor: Annotated[str | None, Query(max_length=255)] = None,
-               action: Annotated[str | None, Query(max_length=63)] = None,
-               object_type: Annotated[str | None, Query(max_length=31)] = None,
-               object: Annotated[str | None, Query(max_length=63)] = None,
-               q: Annotated[str | None, Query(max_length=200)] = None,
+def list_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
                limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0):
-    """The audit log, newest first. action: exact, or all of a kind ending in "." ("project.");
-    object: an object's id, its own entries and those of its parts (an inventory's hosts, a project's
-    grants); actor: a username or the system's reason; q: in the object's and the actor's name and the action."""
+    """The audit log, newest first, with the object types of the matching entries (ignoring that filter)
+    as the filter's choices."""
     A = m.AuditEntry
-    conds = [_audit_condition(acc)]
-    if start is not None:
-        conds.append(A.time >= start)
-    if end is not None:
-        conds.append(A.time < end)
-    if organization is not None:
-        conds.append(A.organization_id == organization)
-    if actor:
-        conds.append(A.actor_name == actor)
-    if action:
-        conds.append(A.action.startswith(action, autoescape=True) if action.endswith(".") else A.action == action)
-    if object_type:
-        conds.append(A.object_type == object_type)
-    if object:
-        conds.append(or_(A.object_id == object, A.parent_id == object))
-    if q and q.strip():
-        pattern = contains(q.strip())
-        conds.append(or_(A.object_name.ilike(pattern, escape="\\"), A.actor_name.ilike(pattern, escape="\\"),
-                         A.action.ilike(pattern, escape="\\")))
+    conds = f.where(acc)
     total = session.scalar(select(func.count()).select_from(A).where(*conds))
     items = session.scalars(select(A).where(*conds).order_by(A.id.desc()).limit(limit).offset(offset)).all()
-    return {"total": total, "items": items}
+    types = session.scalars(select(A.object_type).where(*f.where(acc, with_object_type=False))
+                            .group_by(A.object_type).order_by(A.object_type)).all()
+    return {"total": total, "items": items, "object_types": types}
+
+
+AUDIT_COLUMNS = ["id", "time", "actor_type", "actor_id", "actor_name", "source", "forwarded_for", "user_agent",
+                 "request_id", "action", "object_type", "object_id", "object_name", "parent_type", "parent_id",
+                 "organization_id", "team_id", "changes", "prev_hash", "hash"]
+
+
+def _audit_row(e: m.AuditEntry) -> dict:
+    return {"id": e.id, "time": e.time.isoformat(), "actor_type": e.actor_type,
+            "actor_id": str(e.actor_id) if e.actor_id else None, "actor_name": e.actor_name, "source": e.source,
+            "forwarded_for": e.forwarded_for, "user_agent": e.user_agent, "request_id": e.request_id,
+            "action": e.action, "object_type": e.object_type, "object_id": e.object_id,
+            "object_name": e.object_name, "parent_type": e.parent_type, "parent_id": e.parent_id,
+            "organization_id": str(e.organization_id) if e.organization_id else None,
+            "team_id": str(e.team_id) if e.team_id else None, "changes": e.changes,
+            "prev_hash": e.prev_hash, "hash": e.hash}
+
+
+@admin.get("/audit/export")
+def export_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
+                 format: Annotated[str, Query(pattern="^(csv|jsonl)$")] = "csv"):
+    """The matching entries, newest first (at most MAX_AUDIT_EXPORT): JSON lines with every field, as
+    SIEMs read them, or CSV with the changes as JSON in one column. Both keep the hashes, so a copy can be
+    checked against the chain."""
+    A = m.AuditEntry
+    rows = (_audit_row(e) for e in session.scalars(
+        select(A).where(*f.where(acc)).order_by(A.id.desc()).limit(MAX_AUDIT_EXPORT)
+        .execution_options(yield_per=1000)))
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    if format == "jsonl":
+        body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows)
+        return Response(body, media_type="application/x-ndjson; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="audit-{stamp}.jsonl"'})
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(AUDIT_COLUMNS)
+    for r in rows:
+        w.writerow([json.dumps(r[k], ensure_ascii=False, sort_keys=True) if isinstance(r[k], dict) else
+                    ("" if r[k] is None else r[k]) for k in AUDIT_COLUMNS])
+    return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="audit-{stamp}.csv"'})
 
 
 @admin.get("/audit/verify", response_model=s.AuditCheckOut)

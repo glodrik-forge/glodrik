@@ -3,6 +3,8 @@ hash-chained, and who may read it."""
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import uuid
 
@@ -157,3 +159,27 @@ def test_hash_chain_shows_tampering(api, settings):
         tamper(target["actor_name"])
         engine.dispose()
     assert api.get("/audit/verify")["ok"] is True
+
+
+def test_filters_and_export(api, client, admin, tmp_path):
+    n = uuid.uuid4().hex[:6]
+    p = api.post("/projects", {"name": f"exported-{n}", "path": str(tmp_path)})
+    api.patch(f"/projects/{p['id']}", {"description": "changed"})
+    # Several actions, or all of a kind; entries without an organization (sign-ins) on their own.
+    both = entries(api, object=p["id"], action="project.created&action=project.updated")
+    assert [e["action"] for e in both] == ["project.updated", "project.created"]
+    assert len(entries(api, object=p["id"], action="project.")) == 2
+    assert [e["action"] for e in entries(api, object=p["id"], action="*.updated")] == ["project.updated"]
+    system_level = api.get("/audit?organization=none&limit=500")
+    assert system_level["items"] and all(e["organization_id"] is None for e in system_level["items"])
+    assert "project" in api.get(f"/audit?object_type=user&q=exported-{n}")["object_types"]
+    r = client.get(f"/api/audit/export?format=jsonl&object={p['id']}", headers=admin)
+    lines = [json.loads(x) for x in r.text.splitlines()]
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    assert [x["action"] for x in lines] == ["project.updated", "project.created"]
+    assert lines[0]["changes"] == {"description": {"old": "", "new": "changed"}} and len(lines[0]["hash"]) == 64
+    r = client.get(f"/api/audit/export?object={p['id']}", headers=admin)
+    rows = list(csv.DictReader(io.StringIO(r.text)))
+    assert r.headers["content-type"].startswith("text/csv") and len(rows) == 2
+    assert json.loads(rows[0]["changes"]) == lines[0]["changes"] and rows[0]["hash"] == lines[0]["hash"]
+    assert client.get("/api/audit?organization=nonsense", headers=admin).status_code == 422

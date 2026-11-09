@@ -1100,6 +1100,7 @@ class AuditEntryOut(Out):
 class AuditOut(BaseModel):
     total: int
     items: list[AuditEntryOut]
+    object_types: list[str]  # filter choices: those of the matching entries, ignoring the object type filter
 
 
 class AuditCheckOut(BaseModel):
