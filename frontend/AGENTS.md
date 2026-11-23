@@ -119,5 +119,5 @@ npm run build        # tsc --noEmit and the production build
 ```
 
 Not `npx tsc -b`: it writes `.js` files next to the sources, and Vite then serves those instead. The system tests in
-`../sindri-deploy/tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
+`../deploy/tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
 clicks. Look at the result in a browser, in both themes, next to an existing page with the same pattern.

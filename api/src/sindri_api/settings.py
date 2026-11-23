@@ -1,4 +1,4 @@
-"""Settings from the environment. `sindri-deploy/dev/dev.py env` prints them for development."""
+"""Settings from the environment. `deploy/dev/dev.py env` prints them for development."""
 
 from __future__ import annotations
 

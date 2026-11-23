@@ -3,8 +3,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // In development, Vite serves the UI and forwards /api to the API process
-// (SINDRI_API_URL, default http://127.0.0.1:8000, see sindri-deploy's
-// dev/dev.py). In the container, nginx does the same.
+// (SINDRI_API_URL, default http://127.0.0.1:8000, see
+// deploy/dev/dev.py). In the container, nginx does the same.
 const API = process.env.SINDRI_API_URL ?? "http://127.0.0.1:8000";
 
 export default defineConfig({

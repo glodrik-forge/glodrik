@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
-WORKER_SRC = Path(__file__).resolve().parents[2] / "sindri-worker" / "src"
+WORKER_SRC = Path(__file__).resolve().parents[2] / "worker" / "src"
 
 
 def uid() -> str:
@@ -191,7 +191,7 @@ def test_launch_and_spec(api, setup, client, worker, admin):
     assert backend["children"] == ["targets"] and backend["gateway"] == dmz["name"] and backend["priority"] == 5
 
 
-@pytest.mark.skipif(not WORKER_SRC.exists(), reason="sindri-worker not checked out next to sindri-api")
+@pytest.mark.skipif(not WORKER_SRC.exists(), reason="worker/ not checked out next to api/")
 def test_spec_accepted_by_worker(api, setup, client, worker):
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()

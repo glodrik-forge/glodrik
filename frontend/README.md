@@ -6,7 +6,7 @@ The Sindri UI: React, TypeScript and PatternFly 6, built with Vite. In the conta
 
 ## Development
 
-Needs Node.js 26 (`dnf install nodejs26 nodejs26-npm`) and the API running on the host (see `../sindri-deploy`, "Development services").
+Needs Node.js 26 (`dnf install nodejs26 nodejs26-npm`) and the API running on the host (see `../deploy`, "Development services").
 
 ```
 npm install
@@ -19,7 +19,7 @@ The sign-in page is split: a dark panel with the logo and an illustration (inlin
 
 What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users are managed by system admins. Statistics are Sindri's own charts with data from the API, so they follow the same permissions. The organization switcher in the masthead picks the organization the pages show (remembered in the browser); system admins create organizations there.
 
-The browser tests (Playwright) are in `../sindri-deploy/tests/system/test_ui.py`. They run this repo's container image against a test API.
+The browser tests (Playwright) are in `../deploy/tests/system/test_ui.py`. They run this repo's container image against a test API.
 
 ## Theme
 

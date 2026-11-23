@@ -154,7 +154,7 @@ def test_relaunching_a_sync_syncs_again(api, git, client, worker):
     assert again["kind"] == "project_sync" and again["id"] != job["id"]
 
 
-@pytest.mark.skipif(not WORKER_SRC.exists(), reason="sindri-worker not checked out next to sindri-api")
+@pytest.mark.skipif(not WORKER_SRC.exists(), reason="worker/ not checked out next to api/")
 def test_specs_accepted_by_worker(api, git, client, worker):
     p = git["project"]
     sync = api.post(f"/projects/{p['id']}/sync", {})

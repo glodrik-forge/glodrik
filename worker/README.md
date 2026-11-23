@@ -28,7 +28,7 @@ The acceptance tests against real VMs are in `sindri-deploy`.
 ## Serving
 
 ```
-set -a; . ~/.local/state/sindri-dev/env; set +a     # from sindri-deploy/dev/dev.py
+set -a; . ~/.local/state/sindri-dev/env; set +a     # from deploy/dev/dev.py
 SINDRI_DEV_CA=~/.local/state/sindri-lab/ca/user_ca .venv/bin/python -m sindri_worker serve
 ```
 

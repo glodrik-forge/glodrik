@@ -9,7 +9,7 @@ Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey fo
 The API runs as a process on the host. PostgreSQL and Valkey run as rootless containers from `sindri-deploy`:
 
 ```
-../sindri-deploy/dev/dev.py up
+../deploy/dev/dev.py up
 set -a; . ~/.local/state/sindri-dev/env; set +a
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
