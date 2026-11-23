@@ -1,0 +1,13 @@
+[project]
+name = "sindri-broker"
+version = "0.1.0"
+description = "Sindri connection broker: authenticated SSH master connections for one job"
+requires-python = ">=3.15"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

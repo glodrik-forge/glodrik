@@ -1,0 +1,17 @@
+# Sindri connection broker: holds a job's SSH credentials and master connections.
+FROM quay.io/hummingbird/python:3.15-builder
+
+USER 0
+RUN dnf -y --setopt=install_weak_deps=0 install openssh-clients util-linux-core \
+ && dnf clean all \
+ && echo 'sindri:x:65532:65532:Sindri broker:/tmp:/usr/sbin/nologin' >> /etc/passwd \
+ && echo 'sindri:x:65532:' >> /etc/group
+COPY rootfs/ /
+COPY src/ /opt/sindri-broker/
+RUN chmod 0755 /usr/local/libexec/sindri-askpass
+
+ENV PYTHONPATH=/opt/sindri-broker PYTHONUNBUFFERED=1
+USER 65532:65532
+# Hummingbird's container user. The worker maps it and the EE's user to the
+# same host UID, because an OpenSSH master only accepts clients with its own UID.
+ENTRYPOINT ["python3", "-m", "sindri_broker"]
