@@ -423,6 +423,8 @@ class InventoryOut(OwnerOut):
     id: uuid.UUID
     name: str
     description: str
+    host_count: int = 0
+    group_count: int = 0
 
 
 class HostIn(In):

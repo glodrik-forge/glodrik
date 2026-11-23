@@ -965,10 +965,23 @@ def delete_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 # --- inventories, hosts, groups ------------------------------------------------------
 
 
+def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
+    """Sets host_count and group_count on each inventory."""
+    ids = [i.id for i in invs]
+    hosts = dict(session.execute(select(m.Host.inventory_id, func.count()).where(m.Host.inventory_id.in_(ids))
+                                 .group_by(m.Host.inventory_id)).all()) if ids else {}
+    groups = dict(session.execute(select(m.Group.inventory_id, func.count()).where(m.Group.inventory_id.in_(ids))
+                                  .group_by(m.Group.inventory_id)).all()) if ids else {}
+    for i in invs:
+        i.host_count, i.group_count = hosts.get(i.id, 0), groups.get(i.id, 0)
+    return invs
+
+
 @admin.get("/inventories", response_model=list[s.InventoryOut])
 def list_inventories(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
                      team: uuid.UUID | None = None):
-    return _list_owned(session, acc, "inventory", organization, team)
+    """With each inventory's number of hosts and groups."""
+    return _counted(session, _list_owned(session, acc, "inventory", organization, team))
 
 
 @admin.post("/inventories", response_model=s.InventoryOut, status_code=201)
@@ -981,7 +994,7 @@ def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
 
 @admin.get("/inventories/{id}", response_model=s.InventoryOut)
 def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return _owned(session, acc, "inventory", id, VIEW)
+    return _counted(session, [_owned(session, acc, "inventory", id, VIEW)])[0]
 
 
 @admin.patch("/inventories/{id}", response_model=s.InventoryOut)

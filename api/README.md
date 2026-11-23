@@ -131,6 +131,7 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `GET /api/jobs/{id}/events?after=N` | admin | Stored events after counter N. Filters: `host`, `status` (repeatable), `task` (part of the name). Filtered output keeps the headers of matching tasks, the play headers and the recap. |
 | `GET /api/jobs/{id}/events/stream` | admin | Server-sent events: each stored event (`job_event`, id = counter), then `end` with status and rc. Resumes after `Last-Event-ID`. Same filters. |
 | `GET /api/jobs/{id}/hosts`, `GET /api/jobs/{id}/tasks` | admin | Results per host and per task; live while the job runs |
+| `GET /api/inventories`, `GET /api/inventories/{id}` | admin | With `host_count` and `group_count` |
 | `GET /api/inventories/{id}/hosts/{id}/jobs` | admin | The host's jobs, newest first, with its results in each |
 | `GET /api/topology` | system admin | Every component and its state: API instances (heartbeats in Valkey, with their threads), PostgreSQL, Valkey (with queue lengths), workers with their copies |
 | `GET /api/workers`, `PATCH /api/workers/{id}`, `POST /api/workers/{id}/resync`, `DELETE /api/workers/{id}` | system admin | Workers with their copies; `enabled` (disabled: no new jobs), self-healing (`self_heal`, `self_heal_minutes`); a resync makes a copying worker copy everything again; forgetting a worker that's gone |

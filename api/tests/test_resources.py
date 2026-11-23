@@ -211,3 +211,12 @@ def test_job_survives_template_deletion(api, setup, client, worker):
     out = api.get(f"/jobs/{job['id']}")
     assert out["template_id"] is None and out["template_name"] == setup["template"]["name"]
     assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).status_code == 409
+
+
+def test_inventories_count_hosts_and_groups(api, setup):
+    inv = setup["inv"]
+    assert api.get(f"/inventories/{inv['id']}")["host_count"] == 3
+    listed = next(i for i in api.get(f"/inventories?organization={inv['organization_id']}") if i["id"] == inv["id"])
+    assert (listed["host_count"], listed["group_count"]) == (3, 2)
+    empty = api.post("/inventories", {"name": f"empty-{uid()}"})
+    assert (empty["host_count"], empty["group_count"]) == (0, 0)
