@@ -1,0 +1,123 @@
+# sindri-worker
+
+Takes a job spec and runs it. It works out which hosts the job may reach, starts a connection broker and the execution environment (EE) as two rootless containers, runs the playbook and collects the job events. The EE never receives an SSH key or password. See the architecture (docs: design/architecture.md) and Credentials and gateways (docs: design/credentials-and-jump-hosts.md).
+
+**Status:** roadmap step 3 done. `serve` takes jobs from the Valkey queue, fetches their spec from the API and streams their events back. `run` still runs one spec file, for tests and debugging.
+
+## Usage
+
+```
+python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
+SINDRI_DEV_CA=/path/to/user_ca .venv/bin/python -m sindri_worker run spec.json --events events.jsonl
+.venv/bin/python -m sindri_worker render spec.json /tmp/eedir   # EE directory only, no secrets
+.venv/bin/pytest
+```
+
+`run` exits with the playbook's return code.
+
+| Setting | Meaning |
+|---|---|
+| `SINDRI_DEV_CA` | CA private key that signs the job's gateway certificate. Later the API signs. |
+| `SINDRI_BROKER_IMAGE` | Default `localhost/sindri-broker:latest` |
+| `SINDRI_JOB_ROOT` | Default `$XDG_RUNTIME_DIR/sindri/jobs`, a tmpfs |
+| `SINDRI_EE_UID` | The EE's UID, default 1000. The broker runs as 65532; both map to the worker's own user. |
+| `SINDRI_PODMAN` | Default `podman` |
+
+The acceptance tests against real VMs are in `sindri-deploy`.
+
+## Serving
+
+```
+set -a; . ~/.local/state/sindri-dev/env; set +a     # from sindri-deploy/dev/dev.py
+SINDRI_DEV_CA=~/.local/state/sindri-lab/ca/user_ca .venv/bin/python -m sindri_worker serve
+```
+
+For each job, the worker:
+1. Tells the API it started it. The API refuses if the job isn't pending any more.
+2. Fetches the spec and runs the job. Once it knows the hosts in scope, before the playbook starts, it reports them (`PUT /api/internal/jobs/{id}/scope`), so the job runs list shows how many are done; a failed report is only logged.
+3. Masks each ansible-runner event and writes it to the Valkey event stream as soon as ansible-runner writes it.
+4. Reports status, rc, EE digest, scope and the number of events sent.
+5. Acknowledges the queue entry.
+
+After a crash, it first looks at the entries it had read but not acknowledged; the API refuses to start those jobs again. On SIGTERM it finishes the current job, then exits.
+
+| Setting | Meaning |
+|---|---|
+| `SINDRI_API_URL`, `SINDRI_WORKER_TOKEN` | The API and the worker's token |
+| `SINDRI_VALKEY_URL`, `SINDRI_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's |
+| `SINDRI_WORKER_NAME` | Default the hostname. The API knows the worker, its copies and its queue by this name, so it should stay the same across restarts; set it for several workers on one machine |
+| `SINDRI_SYNC_EE` | EE for project syncs and for extracting commits; needs `git` and `ssh` |
+| `SINDRI_PROJECT_CACHE` | The worker's clones of git projects, default `~/.local/share/sindri/projects` |
+| `SINDRI_WORKER_JOBS` | `all` (default), `syncs` or `playbooks`: which queues the worker takes jobs from |
+| `SINDRI_PROJECT_SOURCE` | On a worker taking syncs: where other workers copy its clones from, a path or `ssh://[user@]host[:port][/path]` (with rrsync, `/` is its directory) |
+| `SINDRI_PROJECT_SSH_KEY` | On workers copying clones: the SSH private key for the source |
+| `SINDRI_PROJECT_PULL_TIMEOUT` | Seconds one copy may take, default 600 |
+| `SINDRI_PROJECT_CLEANUP_INTERVAL` | Seconds between cleanups of the project cache, default 3600 (the first five minutes after start); 0 turns it off |
+
+Gateway certificates come from the API (`POST /api/internal/jobs/{id}/certificate`), so the worker never holds the CA. `SINDRI_DEV_CA` is only for `run`.
+
+Plays with `hosts: localhost` run in the EE and need no connection, so `localhost` isn't part of the scope. A job that uses no gateway needs no certificate.
+
+## Git projects
+
+`src/sindri_worker/projects.py`, see docs: design/projects.md. A spec of kind `project_sync` runs Sindri's own sync playbook ([`src/sindri_worker/playbooks/sync.yml`](src/sindri_worker/playbooks/sync.yml), `ansible.builtin.git`, clean under ansible-lint's production profile) in `SINDRI_SYNC_EE` with only that project's clone mounted; nothing from the repository runs. The source control credential goes to the sync's tmpfs job directory and reaches git through an askpass script ([`src/sindri_worker/scripts/askpass.sh`](src/sindri_worker/scripts/askpass.sh), clean under shellcheck), so it never lands in the clone's configuration; a key's passphrase is removed from the copy there, because the git module doesn't let ssh ask. A sync fetches the spec's branch, or the remote's default branch (`git ls-remote --symref`; the git module's `HEAD` would follow whatever an earlier sync of a template's branch checked out). Every synced commit gets `refs/sindri/<commit>`, and so does every submodule commit in the submodule's clone. Submodules are always fetched at their pinned commits; with track submodules, `git submodule update --remote` moves them to their branch. The sync reports each submodule's path, commit and clone, and jobs extract each one at its recorded commit. The project's proxy (with the proxy credential's login) and CAs (added to the EE's bundle by the playbook) reach git and git-lfs as `GIT_CONFIG_*` environment variables, so nothing lands in the clone's configuration. `GIT_LFS_SKIP_SMUDGE=1` keeps checkouts and `git archive` from downloading LFS files; with Git LFS on, the sync runs `git lfs fetch` for the commit and in every submodule for its commit (files missing on the server are a warning, not an error, and the EE needs `git-lfs`), and the extraction replaces pointer files by their content from the clone (a submodule's from its own clone), checking SHA-256 and size; files it doesn't have stay pointer files, and the job reports them as a warning. A failed sync reports a short reason from git's messages (`projects.sync_failure_reason`: fixed phrases such as "Authentication failed (publickey)", never output text). With install requirements on, the sync installs `collections/requirements.yml` and `roles/requirements.yml` with `ansible-galaxy` (the organization's servers as `ANSIBLE_GALAXY_SERVER_LIST`, through the project's proxy and CAs) into a directory beside the clone, and commits them on top of the synced commit as `.sindri/` with a temporary index (`git commit-tree`); the clone's branch, index and working tree stay as they are. It reports that content commit; jobs extract it instead of the synced commit, and get `.sindri/collections` and `.sindri/roles` first in `ANSIBLE_COLLECTIONS_PATH` and `ANSIBLE_ROLES_PATH`. Worker processes on one machine share the clones: a sync locks its project (`<project>.lock` next to the clones), extracting a commit only keeps syncs out. A sync or job past its timeout (from the spec) has its containers stopped and is reported `failed`, "timed out after N s". A canceled one (the API sets `<prefix>:cancel:<job>`, checked every second) has them stopped the same way and is reported `canceled`; a sync first removes git lock files a stopped sync may have left in the clone. The worker then reports the commit and what it offers ([`src/sindri_worker/catalog.py`](src/sindri_worker/catalog.py)): the playbooks (YAML files whose top level is a list of plays, outside `roles/`, `collections/`, `group_vars/`, `host_vars/` and hidden directories) with the first play's name, the roles in `roles/` directories, vendored collections, and the roles and collections installed from the requirements files with their versions, read from the install directory before the worker removes it. Texts are shortened, lists capped, links not followed. A playbook job of a git project gets exactly its recorded commit: `git archive` runs in the sync EE without network, and the worker unpacks it with tarfile's `data` filter, so links out of the project, absolute paths and device files are refused. Once an hour (`SINDRI_PROJECT_CLEANUP_INTERVAL`), the worker removes clones of projects the API no longer lists; a worker that syncs also asks the API per project, under the project's lock, which commits to keep, drops the other `refs/sindri` refs (in submodules' clones too), expires reflogs and runs `git gc`, and removes LFS objects no remaining commit references (`git lfs ls-files --all`). That runs in the sync EE without network ([`src/sindri_worker/scripts/prune.sh`](src/sindri_worker/scripts/prune.sh), clean under shellcheck). A project whose sync the API still sees as pending or running is skipped.
+
+## How a job runs
+
+1. **EE directory:** project (copied, or a git project's commit), inventory, SSH config and settings. It contains no secrets.
+2. **Scope:** `ansible-playbook --list-hosts` runs in the job's EE without network, plus the `delegate_hosts` declared in the spec. Only these hosts get a connection.
+3. **Become passwords** of hosts in scope go into the EE's inventory. That's accepted, as in AAP; passwordless sudo is recommended.
+4. **Broker directory:** SSH config, keys and passwords of the hosts in scope, and a new key for the gateways. The worker gets that key's certificate signed. Its key ID lists exactly the addresses of the hosts in scope.
+5. **Broker:** container `sindri-job-<id>-broker`, rootless, as UID 65532. It opens the masters; the worker waits for `status.json` to report ready.
+6. **EE:** container `sindri-job-<id>-ee`, as UID 1000, in the broker's network namespace, with the shared directory mounted read-only. An OpenSSH master only serves its own kernel UID, so each container gets its own user namespace (`--userns=keep-id`) mapping its user to the worker's user. A podman pod can't do that, because its containers share one user namespace. Broker and EE share an SELinux level, but no PID namespace or file systems. `ansible-runner` runs in the EE. `ssh` only reuses the broker's masters; for other hosts, `sindri-no-master` reports why they can't be reached.
+7. **Masking:** before an event leaves the worker, every secret of the job's credentials is replaced by `$masked$` in its output and event data. That includes JSON- and repr-escaped, base64 and URL-encoded forms, and each line of a private key. Event name, counter, uuids and timestamps stay as they are. Error messages and the stdout of `run` are masked too. See `mask.py`.
+8. **Cleanup:** both containers and both directories are removed.
+
+## Job spec v1
+
+The JSON contract between the API and the worker.
+
+```json
+{
+  "version": 1,
+  "job_id": "job-123",
+  "ee_image": "quay.io/ansible/awx-ee:latest",
+  "project_dir": "/path/to/project",
+  "playbook": "site.yml",
+  "limit": "webservers",
+  "delegate_hosts": ["mgmt01"],
+  "extra_vars": {},
+  "credentials": {
+    "deploy": {"kind": "ssh", "username": "deploy", "ssh_private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\n..."},
+    "ops":    {"kind": "ssh", "username": "ops", "password": "...", "become_password": "..."}
+  },
+  "gateways": {
+    "dmz": {"address": "192.168.130.10", "port": 2222, "gateway": null}
+  },
+  "inventory": {
+    "hosts":  {"app01": {"address": "10.1.2.3", "credential": "ops", "gateway": "dmz", "vars": {}}},
+    "groups": {"web": {"hosts": ["app01"], "children": [], "vars": {}, "priority": 10,
+                       "credential": "deploy", "gateway": "dmz"}}
+  }
+}
+```
+
+- **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups.
+- **`delegate_hosts`:** hosts the play delegates to that its plays don't match. Without them, delegated tasks fail with "not in this job's scope".
+- **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`.
+- **Host keys aren't checked,** as in AAP. The spec carries none.
+- **Gateways can chain** through their own `gateway`.
+
+## EE requirements
+
+`ansible-runner` and `ssh`, which every AAP EE has. `sshpass` and `setsid` are no longer needed in the EE. The EE's user is UID 1000 in AAP EEs; set `SINDRI_EE_UID` if an EE differs.
+
+### Several workers
+
+See docs: design/projects.md, "Several workers", and design/workers.md. Every worker registers with the API and sends a heartbeat every 15 s; the API assigns it jobs on `<prefix>:worker:<name>` and refuses to let it start others. A worker taking only playbooks copies every project at start, reports each copy (`copying`, `ok`, `failed`); a copy failing all attempts takes it down in the API. It copies everything again when an admin requests a resync, and every few minutes while down if self-healing is on. One worker takes syncs (`SINDRI_WORKER_JOBS=syncs` or `all`) and sets `SINDRI_PROJECT_SOURCE`; the others take playbooks (`SINDRI_WORKER_JOBS=playbooks`) and copy its clones with `rsync -a --delete` (rsync on both machines): right after each sync (they follow `<prefix>:synced`), and at job start if the job's commit is missing (three attempts, `SINDRI_PROJECT_PULL_TIMEOUT` each; the job waits). Over SSH, give the copying workers a key and restrict it on the sync worker to reading the clones:
+
+```
+command="rrsync -ro /home/sindri/.local/share/sindri/projects",restrict ssh-ed25519 AAAA... sindri-copy
+```
+
+rrsync comes with rsync (`/usr/bin/rrsync` on Debian; on Fedora and RHEL `python3 /usr/share/doc/rsync/support/rrsync`). The source is then `ssh://sindri@infra01/`. Host keys aren't checked.

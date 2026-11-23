@@ -1,0 +1,557 @@
+"""Job spec v1: the contract between the API and the worker.
+
+The spec arrives as JSON. This module validates it and works out, for each
+host, which credential and gateway apply. Rendering files is in jobdir.py.
+
+Resolution follows Ansible's own group merge order, so a credential or
+gateway set on groups wins the same way a group variable would:
+
+    groups sorted by (depth, priority, name), later wins; the host itself wins last.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+SPEC_VERSION = 1
+
+# Names end up in SSH config Host lines, file names and inventory keys.
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
+GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+# Addresses go into the SSH config verbatim.
+ADDRESS_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
+
+# Connection settings Sindri controls. Allowing them in user variables would
+# bypass the generated SSH config or leak around the credential store.
+RESERVED_VARS = frozenset({
+    "ansible_host", "ansible_ssh_host",
+    "ansible_port", "ansible_ssh_port",
+    "ansible_user", "ansible_ssh_user", "ansible_remote_user",
+    "ansible_password", "ansible_ssh_pass", "ansible_ssh_password",
+    "ansible_private_key_file", "ansible_ssh_private_key_file",
+    "ansible_ssh_common_args", "ansible_ssh_args", "ansible_ssh_extra_args",
+    "ansible_sftp_extra_args", "ansible_scp_extra_args",
+    "ansible_ssh_executable", "ansible_connection",
+    "ansible_become_password", "ansible_become_pass", "ansible_sudo_pass",
+    "ansible_group_priority",  # set through the group's "priority" field
+})
+
+RESERVED_GATEWAY_PREFIX = "sindri-gw-"
+
+
+class SpecError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Credential:
+    name: str
+    username: str
+    ssh_private_key: str | None = None
+    password: str | None = None
+    become_password: str | None = None
+
+    def secrets(self) -> list[str]:
+        return [s for s in (self.ssh_private_key, self.password, self.become_password) if s]
+
+
+@dataclass(frozen=True)
+class Gateway:
+    """A Sindri gateway. The broker logs in with a per-job certificate."""
+    name: str
+    address: str
+    port: int
+    gateway: str | None  # reached through another gateway
+
+
+@dataclass
+class Host:
+    name: str
+    address: str
+    port: int
+    vars: dict
+    credential: str | None = None
+    gateway: str | None = None
+
+
+@dataclass
+class Group:
+    name: str
+    hosts: list[str]
+    children: list[str]
+    vars: dict
+    priority: int | None
+    credential: str | None
+    gateway: str | None
+
+
+@dataclass
+class JobSpec:
+    """A playbook job. The project is a local directory (project_dir) or a git project's commit
+    (project_id and project_revision, see projects.py)."""
+    job_id: str
+    ee_image: str
+    project_dir: str | None
+    playbook: str
+    limit: str | None
+    credentials: dict[str, Credential]
+    gateways: dict[str, Gateway]
+    hosts: dict[str, Host]
+    groups: dict[str, Group]
+    delegate_hosts: list[str] = field(default_factory=list)
+    extra_vars: dict = field(default_factory=dict)
+    project_id: str | None = None
+    project_revision: str | None = None
+    project_submodules: list[Submodule] = field(default_factory=list)
+    project_lfs: bool = False
+    # Where to copy the project's clone from if this worker lacks the commit (see projects.pull).
+    project_source: str | None = None
+    # The sync's content commit (project_revision plus installed collections and roles), extracted instead.
+    project_content_revision: str | None = None
+    timeout: int = 0  # seconds from the start; 0: none
+
+    def secrets(self) -> list[str]:
+        return [s for c in self.credentials.values() for s in c.secrets()]
+
+
+@dataclass(frozen=True)
+class Submodule:
+    """A submodule as synced: its path in the repository, its commit, and its clone in the worker's clone
+    of the repository (module, relative to its .git directory: modules/<name>[/modules/<name>...])."""
+    path: str
+    commit: str
+    module: str
+
+
+@dataclass(frozen=True)
+class GalaxyServer:
+    """A Galaxy or Automation Hub server from the organization's list, in order."""
+    url: str
+    auth_url: str | None = None
+    token: str | None = None
+
+
+@dataclass(frozen=True)
+class Proxy:
+    """The sync's HTTP(S) proxy, with the login of the project's proxy credential."""
+    url: str
+    username: str | None = None
+    password: str | None = None
+
+
+@dataclass(frozen=True)
+class ScmCredential:
+    """A source control credential: password or token for HTTPS, or an SSH key."""
+    username: str | None = None
+    password: str | None = None
+    ssh_private_key: str | None = None
+    ssh_key_passphrase: str | None = None
+
+    def secrets(self) -> list[str]:
+        return [s for s in (self.password, self.ssh_private_key, self.ssh_key_passphrase) if s]
+
+
+@dataclass
+class SyncSpec:
+    """A project sync (kind "project_sync")."""
+    job_id: str
+    project_id: str
+    url: str
+    branch: str | None
+    credential: ScmCredential | None
+    track_submodules: bool = False
+    lfs: bool = False
+    proxy: Proxy | None = None
+    ca_certificates: str | None = None
+    timeout: int = 0  # seconds; 0: none
+    install_requirements: bool = False
+    galaxy: list[GalaxyServer] = field(default_factory=list)
+
+    def secrets(self) -> list[str]:
+        out = self.credential.secrets() if self.credential else []
+        if self.proxy is not None and self.proxy.password:
+            out.append(self.proxy.password)
+        out += [g.token for g in self.galaxy if g.token]
+        return out
+
+
+# --- parsing -----------------------------------------------------------------
+
+
+def _name(value, what: str, pattern: re.Pattern = NAME_RE) -> str:
+    if not isinstance(value, str) or not pattern.match(value):
+        raise SpecError(f"invalid {what} name: {value!r}")
+    return value
+
+
+def _str(d: dict, key: str, where: str, required: bool = True) -> str | None:
+    value = d.get(key)
+    if value is None:
+        if required:
+            raise SpecError(f"{where}: {key} is required")
+        return None
+    if not isinstance(value, str) or not value:
+        raise SpecError(f"{where}: {key} must be a non-empty string")
+    return value
+
+
+def _port(d: dict, where: str) -> int:
+    port = d.get("port", 22)
+    if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+        raise SpecError(f"{where}: invalid port {port!r}")
+    return port
+
+
+def _address(d: dict, where: str) -> str:
+    addr = _str(d, "address", where)
+    if not ADDRESS_RE.match(addr):
+        raise SpecError(f"{where}: invalid address {addr!r}")
+    return addr
+
+
+def _vars(d: dict, where: str) -> dict:
+    v = d.get("vars", {})
+    if not isinstance(v, dict):
+        raise SpecError(f"{where}: vars must be a mapping")
+    reserved = sorted(RESERVED_VARS & v.keys())
+    if reserved:
+        raise SpecError(f"{where}: variables managed by Sindri can't be set: {', '.join(reserved)}")
+    return v
+
+
+# git URLs: https, http, ssh, or scp-like user@host:path. Never an option ("-...") or another transport.
+URL_RE = re.compile(r"^(https?://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$")
+REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
+HTTP_URL_RE = re.compile(r"^https?://[^\s]{1,300}$")
+
+
+def parse_any(data: dict) -> JobSpec | SyncSpec:
+    if isinstance(data, dict) and data.get("kind") == "project_sync":
+        return parse_sync(data)
+    return parse(data)
+
+
+def parse_sync(data: dict) -> SyncSpec:
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+    job_id = _name(data.get("job_id"), "job_id")
+    p = data.get("project")
+    if not isinstance(p, dict):
+        raise SpecError("project is required")
+    project_id = _str(p, "id", "project")
+    if not UUID_RE.match(project_id):
+        raise SpecError(f"project: invalid id {project_id!r}")
+    url = _str(p, "url", "project")
+    if not URL_RE.match(url):
+        raise SpecError(f"project: unsupported git URL {url!r}")
+    branch = _str(p, "branch", "project", required=False)
+    if branch is not None and not REF_RE.match(branch):
+        raise SpecError(f"project: invalid branch {branch!r}")
+    cred = None
+    if (c := p.get("credential")) is not None:
+        where = "project credential"
+        if not isinstance(c, dict) or c.get("kind") != "scm":
+            raise SpecError(f"{where}: must be a source control credential")
+        cred = ScmCredential(
+            username=_str(c, "username", where, required=False),
+            password=_str(c, "password", where, required=False),
+            ssh_private_key=_str(c, "ssh_private_key", where, required=False),
+            ssh_key_passphrase=_str(c, "ssh_key_passphrase", where, required=False),
+        )
+        if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
+            raise SpecError(f"{where}: ssh_private_key is not a private key")
+    proxy = None
+    if (px := p.get("proxy")) is not None:
+        where = "project proxy"
+        if not isinstance(px, dict):
+            raise SpecError(f"{where}: must be an object")
+        proxy = Proxy(url=_str(px, "url", where), username=_str(px, "username", where, required=False),
+                      password=_str(px, "password", where, required=False))
+        if not PROXY_URL_RE.match(proxy.url):
+            raise SpecError(f"{where}: invalid URL {proxy.url!r}")
+        if (proxy.username is None) != (proxy.password is None) or (proxy.username and ":" in proxy.username):
+            raise SpecError(f"{where}: a login needs a username (without ':') and a password")
+    cas = _str(p, "ca_certificates", "project", required=False)
+    if cas is not None and (len(cas) > 262144 or "-----BEGIN CERTIFICATE-----" not in cas):
+        raise SpecError("project: ca_certificates must be PEM certificates")
+    galaxy = []
+    servers = p.get("galaxy") or []
+    if not isinstance(servers, list) or len(servers) > 20:
+        raise SpecError("project: galaxy must be a list of at most 20 servers")
+    for i, g in enumerate(servers):
+        where = f"project galaxy[{i}]"
+        if not isinstance(g, dict):
+            raise SpecError(f"{where}: must be an object")
+        server = GalaxyServer(url=_str(g, "url", where), auth_url=_str(g, "auth_url", where, required=False),
+                              token=_str(g, "token", where, required=False))
+        for u in (server.url, server.auth_url):
+            if u is not None and not HTTP_URL_RE.match(u):
+                raise SpecError(f"{where}: invalid URL {u!r}")
+        galaxy.append(server)
+    return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred,
+                    track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
+                    proxy=proxy, ca_certificates=cas, timeout=_timeout(data),
+                    install_requirements=_bool(p, "install_requirements", "project"), galaxy=galaxy)
+
+
+def _revision(value) -> str | None:
+    if value is not None and (not isinstance(value, str) or not REVISION_RE.match(value)):
+        raise SpecError(f"spec: invalid project_content_revision {value!r}")
+    return value
+
+
+def _timeout(data: dict) -> int:
+    value = data.get("timeout", 0)
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 604800:
+        raise SpecError(f"spec: invalid timeout {value!r}")
+    return value
+
+
+SOURCE_RE = re.compile(r"^(/[^\s]*|ssh://([A-Za-z0-9._-]+@)?[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\s]*)?)$")
+
+
+def project_source(value) -> str | None:
+    """A path, or ssh://[user@]host[:port][/path]; no '..'."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 1024 or not SOURCE_RE.match(value) or ".." in value.split("/"):
+        raise SpecError(f"spec: invalid project_source {value!r}")
+    return value
+
+
+def _bool(d: dict, key: str, where: str) -> bool:
+    value = d.get(key, False)
+    if not isinstance(value, bool):
+        raise SpecError(f"{where}: {key} must be true or false")
+    return value
+
+
+def submodule_path(value, what: str) -> str:
+    """A relative path without '.', '..' or empty parts."""
+    if (not isinstance(value, str) or not value or len(value) > 1024 or value.startswith("/")
+            or "\\" in value or "\0" in value or any(x in ("", ".", "..") for x in value.split("/"))):
+        raise SpecError(f"{what}: invalid path {value!r}")
+    return value
+
+
+def parse_submodules(value, where: str) -> list[Submodule]:
+    if not isinstance(value, list):
+        raise SpecError(f"{where}: must be a list")
+    out = []
+    for i, sm in enumerate(value):
+        w = f"{where}[{i}]"
+        if not isinstance(sm, dict):
+            raise SpecError(f"{w}: must be an object")
+        commit = sm.get("commit")
+        if not isinstance(commit, str) or not REVISION_RE.match(commit):
+            raise SpecError(f"{w}: invalid commit {commit!r}")
+        module = submodule_path(sm.get("module"), w)
+        if not module.startswith("modules/"):
+            raise SpecError(f"{w}: invalid module {module!r}")
+        out.append(Submodule(path=submodule_path(sm.get("path"), w), commit=commit, module=module))
+    return out
+
+
+def parse(data: dict) -> JobSpec:
+    if not isinstance(data, dict):
+        raise SpecError("spec must be a JSON object")
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+
+    job_id = _name(data.get("job_id"), "job_id")
+
+    credentials = {}
+    for name, c in (data.get("credentials") or {}).items():
+        where = f"credential {_name(name, 'credential')}"
+        if c.get("kind") != "ssh":
+            raise SpecError(f"{where}: unsupported kind {c.get('kind')!r}")
+        cred = Credential(
+            name=name,
+            username=_name(_str(c, "username", where), f"{where} username"),
+            ssh_private_key=_str(c, "ssh_private_key", where, required=False),
+            password=_str(c, "password", where, required=False),
+            become_password=_str(c, "become_password", where, required=False),
+        )
+        if not (cred.ssh_private_key or cred.password):
+            raise SpecError(f"{where}: needs ssh_private_key or password")
+        if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
+            raise SpecError(f"{where}: ssh_private_key is not a private key")
+        credentials[name] = cred
+
+    def cred_ref(value, where: str) -> str | None:
+        if value is not None and value not in credentials:
+            raise SpecError(f"{where}: unknown credential {value!r}")
+        return value
+
+    gateways = {}
+    for name, g in (data.get("gateways") or {}).items():
+        where = f"gateway {_name(name, 'gateway')}"
+        gateways[name] = Gateway(
+            name=name, address=_address(g, where), port=_port(g, where),
+            gateway=g.get("gateway"),
+        )
+
+    def gw_ref(value, where: str) -> str | None:
+        if value is not None and value not in gateways:
+            raise SpecError(f"{where}: unknown gateway {value!r}")
+        return value
+
+    for g in gateways.values():
+        gw_ref(g.gateway, f"gateway {g.name}")
+    _check_gateway_cycles(gateways)
+
+    inv = data.get("inventory") or {}
+    hosts = {}
+    for name, h in (inv.get("hosts") or {}).items():
+        where = f"host {_name(name, 'host')}"
+        if name.startswith(RESERVED_GATEWAY_PREFIX):
+            raise SpecError(f"{where}: names starting with {RESERVED_GATEWAY_PREFIX!r} are reserved")
+        hosts[name] = Host(
+            name=name, address=_address(h, where), port=_port(h, where), vars=_vars(h, where),
+            credential=cred_ref(h.get("credential"), where),
+            gateway=gw_ref(h.get("gateway"), where),
+        )
+
+    groups = {}
+    for name, g in (inv.get("groups") or {}).items():
+        where = f"group {_name(name, 'group', GROUP_RE)}"
+        if name in ("all", "ungrouped"):
+            raise SpecError(f"{where}: reserved group name")
+        priority = g.get("priority")
+        if priority is not None and (not isinstance(priority, int) or isinstance(priority, bool)):
+            raise SpecError(f"{where}: priority must be an integer")
+        for h in g.get("hosts", []):
+            if h not in hosts:
+                raise SpecError(f"{where}: unknown host {h!r}")
+        groups[name] = Group(
+            name=name, hosts=list(g.get("hosts", [])), children=list(g.get("children", [])),
+            vars=_vars(g, where), priority=priority,
+            credential=cred_ref(g.get("credential"), where),
+            gateway=gw_ref(g.get("gateway"), where),
+        )
+    for g in groups.values():
+        for child in g.children:
+            if child not in groups:
+                raise SpecError(f"group {g.name}: unknown child group {child!r}")
+    _group_depths(groups)  # rejects cycles
+
+    project_dir = _str(data, "project_dir", "spec", required=False)
+    project_id = _str(data, "project_id", "spec", required=False)
+    project_revision = _str(data, "project_revision", "spec", required=False)
+    if project_dir is None:
+        if project_id is None or not UUID_RE.match(project_id):
+            raise SpecError("spec: project_dir or a valid project_id is required")
+        if project_revision is None or not REVISION_RE.match(project_revision):
+            raise SpecError(f"spec: invalid project_revision {project_revision!r}")
+    playbook = _str(data, "playbook", "spec")
+    if playbook.startswith("/") or ".." in playbook.split("/"):
+        raise SpecError(f"playbook must be a relative path inside the project: {playbook!r}")
+
+    delegate_hosts = list(data.get("delegate_hosts") or [])
+    for h in delegate_hosts:
+        if h not in hosts:
+            raise SpecError(f"delegate_hosts: unknown host {h!r}")
+
+    extra_vars = data.get("extra_vars") or {}
+    if RESERVED_VARS & extra_vars.keys():
+        raise SpecError("extra_vars can't set variables managed by Sindri")
+
+    return JobSpec(
+        job_id=job_id,
+        ee_image=_str(data, "ee_image", "spec"),
+        project_dir=project_dir,
+        playbook=playbook,
+        limit=_str(data, "limit", "spec", required=False),
+        credentials=credentials,
+        gateways=gateways,
+        hosts=hosts,
+        groups=groups,
+        delegate_hosts=delegate_hosts,
+        extra_vars=extra_vars,
+        project_id=project_id if project_dir is None else None,
+        project_revision=project_revision if project_dir is None else None,
+        project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")
+        if project_dir is None else [],
+        project_lfs=_bool(data, "project_lfs", "spec") if project_dir is None else False,
+        project_source=project_source(data.get("project_source")) if project_dir is None else None,
+        project_content_revision=_revision(data.get("project_content_revision")) if project_dir is None else None,
+        timeout=_timeout(data),
+    )
+
+
+def _check_gateway_cycles(gateways: dict[str, Gateway]) -> None:
+    for start in gateways:
+        seen, cur = set(), start
+        while cur is not None:
+            if cur in seen:
+                raise SpecError(f"gateway chain loops at {cur!r}")
+            seen.add(cur)
+            cur = gateways[cur].gateway
+
+
+def _group_depths(groups: dict[str, Group]) -> dict[str, int]:
+    """Depth below 'all' as Ansible counts it: top-level groups are 1, the deepest path wins."""
+    parents: dict[str, list[str]] = {g: [] for g in groups}
+    for g in groups.values():
+        for child in g.children:
+            parents[child].append(g.name)
+
+    depths: dict[str, int] = {}
+
+    def depth(name: str, path: tuple[str, ...]) -> int:
+        if name in path:
+            raise SpecError(f"group cycle: {' -> '.join(path + (name,))}")
+        if name not in depths:
+            depths[name] = 1 + max((depth(p, path + (name,)) for p in parents[name]), default=0)
+        return depths[name]
+
+    for name in groups:
+        depth(name, ())
+    return depths
+
+
+# --- resolution --------------------------------------------------------------
+
+
+def host_groups(spec: JobSpec, host: str) -> list[Group]:
+    """All groups a host belongs to, directly or through child groups, in Ansible merge order."""
+    direct = {g.name for g in spec.groups.values() if host in g.hosts}
+    parents: dict[str, list[str]] = {g: [] for g in spec.groups}
+    for g in spec.groups.values():
+        for child in g.children:
+            parents[child].append(g.name)
+    member, todo = set(), list(direct)
+    while todo:
+        g = todo.pop()
+        if g not in member:
+            member.add(g)
+            todo.extend(parents[g])
+    depths = _group_depths(spec.groups)
+    groups = [spec.groups[g] for g in member]
+    return sorted(groups, key=lambda g: (depths[g.name], g.priority or 1, g.name))
+
+
+def resolve(spec: JobSpec, host: str) -> tuple[Credential | None, Gateway | None]:
+    """The credential and gateway that apply to a host."""
+    cred = gw = None
+    for g in host_groups(spec, host):
+        cred = g.credential or cred
+        gw = g.gateway or gw
+    h = spec.hosts[host]
+    cred = h.credential or cred
+    gw = h.gateway or gw
+    return (spec.credentials[cred] if cred else None,
+            spec.gateways[gw] if gw else None)
+
+
+def gateway_chain(spec: JobSpec, gw: Gateway | None) -> list[Gateway]:
+    """The gateway and every gateway it is reached through, innermost first."""
+    chain = []
+    while gw is not None:
+        chain.append(gw)
+        gw = spec.gateways[gw.gateway] if gw.gateway else None
+    return chain
