@@ -1,0 +1,22 @@
+# Sindri gateway: an sshd that only forwards TCP for Sindri's connection brokers.
+# Runs as the Hummingbird container user 65532, renamed "sindri": a non-root
+# sshd can only log in its own user, which is the only login there is.
+FROM quay.io/hummingbird/core-runtime:latest-builder
+
+USER 0
+RUN dnf -y --setopt=install_weak_deps=0 install openssh-server \
+ && dnf clean all \
+ && rm -f /etc/ssh/ssh_host_* /etc/ssh/sshd_config.d/* \
+ && echo 'sindri:x:65532:65532:Sindri gateway:/var/empty:/usr/sbin/nologin' >> /etc/passwd \
+ && echo 'sindri:x:65532:' >> /etc/group \
+ && echo 'sindri:*:20000::::::' >> /etc/shadow \
+ && mkdir -p /etc/sindri-gateway /var/empty \
+ && chown 65532:65532 /etc/sindri-gateway
+
+COPY rootfs/ /
+RUN chmod 0755 /usr/local/libexec/sindri-gateway-principals /usr/local/libexec/sindri-gateway-entrypoint \
+ && chmod 0644 /etc/ssh/sshd_config
+
+USER 65532:65532
+EXPOSE 2222
+ENTRYPOINT ["/usr/local/libexec/sindri-gateway-entrypoint"]

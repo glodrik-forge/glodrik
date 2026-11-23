@@ -1,0 +1,21 @@
+#!/bin/sh
+# AuthorizedPrincipalsCommand: $1 = user, $2 = certificate key ID.
+#
+# The key ID is signed by Sindri's CA and has the form
+#   sindri-job=<job id>;open=<addr>:<port>[,<addr>:<port>...]
+# Prints the "sindri" principal restricted to forwarding to exactly those
+# destinations. Prints nothing, which denies the login, for anything else.
+[ "$1" = sindri ] || exit 0
+case "$2" in
+  sindri-job=*\;open=*) ;;
+  *) exit 0 ;;
+esac
+opens=${2#*;open=}
+printf '%s' "$opens" | grep -Eq '^[A-Za-z0-9._-]+:[0-9]+(,[A-Za-z0-9._-]+:[0-9]+)*$' || exit 0
+
+opts="restrict,port-forwarding"
+IFS=,
+for dest in $opens; do
+  opts="$opts,permitopen=\"$dest\""
+done
+printf '%s sindri\n' "$opts"

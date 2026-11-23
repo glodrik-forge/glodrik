@@ -1,0 +1,40 @@
+# Sindri gateway. Only certificate logins as "sindri", and only TCP forwards
+# to the destinations listed in the certificate (see sindri-gateway-principals).
+Port 2222
+HostKey /etc/sindri-gateway/ssh_host_ed25519_key
+PidFile none
+LogLevel VERBOSE
+
+AllowUsers sindri
+PermitRootLogin no
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+AuthorizedKeysFile none
+TrustedUserCAKeys /etc/sindri-gateway/user_ca.pub
+AuthorizedPrincipalsCommand /usr/local/libexec/sindri-gateway-principals %u %i
+AuthorizedPrincipalsCommandUser sindri
+
+# Forwarding to listed destinations only; nothing else.
+AllowTcpForwarding local
+AllowStreamLocalForwarding no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitTTY no
+PermitUserRC no
+GatewayPorts no
+ForceCommand /usr/sbin/nologin
+
+# Many brokers open many connections at job start, all from the controller's
+# address. Per-source penalties (OpenSSH 9.8+) would lock out every job after
+# a few failed logins, and certificate-only logins leave nothing to guess.
+# Restrict the port to Sindri controllers with a firewall instead.
+MaxStartups 200:30:400
+PerSourcePenalties no
+MaxAuthTries 3
+LoginGraceTime 20
+ClientAliveInterval 30
+ClientAliveCountMax 4
