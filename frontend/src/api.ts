@@ -1,0 +1,625 @@
+// Client for the Sindri API. Signing in returns a session token, sent as a
+// bearer token; it's kept in sessionStorage, so it's gone when the tab closes.
+
+const TOKEN_KEY = "sindri.token";
+
+export function getToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* private mode: the token lives only as long as the page */
+  }
+  listeners.forEach((l) => l());
+}
+
+const listeners = new Set<() => void>();
+export function onTokenChange(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export interface User {
+  id: string;
+  username: string;
+  name: string;
+  email: string;
+  is_admin: boolean;
+  disabled: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+/** Signs in; resolves to an error message, or null once signed in. */
+export async function signIn(username: string, password: string): Promise<string | null> {
+  let r: Response;
+  try {
+    r = await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+  } catch {
+    return "The API can't be reached.";
+  }
+  if (r.status === 201) {
+    setToken(((await r.json()) as { token: string }).token);
+    return null;
+  }
+  if (r.status === 401) return "Wrong username or password.";
+  if (r.status === 429) {
+    const minutes = Math.ceil(Number(r.headers.get("Retry-After") ?? 60) / 60);
+    return `Too many failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+  }
+  return `The API answered ${r.status}.`;
+}
+
+/** Ends the session and forgets the token. */
+export async function signOut(): Promise<void> {
+  await fetch("/api/session", { method: "DELETE", headers: { Authorization: `Bearer ${getToken() ?? ""}` } })
+    .catch(() => undefined);
+  setToken(null);
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+// FastAPI answers {"detail": "..."} or, for validation errors, {"detail": [{loc, msg}, ...]}.
+export function errorMessage(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d: { loc?: unknown[]; msg?: string }) => {
+        const field = (d.loc ?? []).filter((p) => p !== "body").join(".");
+        return field ? `${field}: ${d.msg}` : d.msg;
+      })
+      .join("; ");
+  }
+  return `request failed (${status})`;
+}
+
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${getToken() ?? ""}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(`/api${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
+  });
+  if (r.status === 401) setToken(null);
+  if (r.status === 204) return undefined as T;
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new ApiError(r.status, errorMessage(data, r.status));
+  return data as T;
+}
+
+/** Saves what path answers as a file (the API needs the token, so a plain link won't do). */
+export async function download(path: string, filename: string): Promise<void> {
+  const r = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken() ?? ""}` } });
+  if (r.status === 401) setToken(null);
+  if (!r.ok) throw new ApiError(r.status, errorMessage(await r.json().catch(() => null), r.status));
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const api = {
+  get: <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal),
+  post: <T>(path: string, body: unknown) => request<T>("POST", path, body),
+  patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
+  delete: (path: string) => request<void>("DELETE", path),
+};
+
+// --- resources -----------------------------------------------------------------
+
+/** What the signed-in user may do with an object (the API's access.py). */
+export type Capability = "view" | "use" | "run" | "edit" | "admin";
+export const can = (o: { access?: Capability[] } | null | undefined, c: Capability) => !!o?.access?.includes(c);
+
+export interface Organization {
+  id: string;
+  name: string;
+  description: string;
+  /** Galaxy and Automation Hub servers for requirements files, in order: credentials of kind galaxy. */
+  galaxy_credential_ids: string[];
+  access: Capability[];
+}
+
+export interface Team {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+  access: Capability[];
+}
+
+export interface UserGroup {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+  access: Capability[];
+}
+
+export interface Member {
+  user_id: string;
+  username: string;
+  name: string;
+  source: string;
+}
+
+export const ROLES = ["viewer", "use", "operator", "editor", "admin"] as const;
+export type Role = (typeof ROLES)[number];
+export type ScopeType = "organization" | "team" | "folder" | "template" | "credential" | "gateway" | "inventory" | "project";
+
+export interface Grant {
+  id: string;
+  organization_id: string;
+  role: Role;
+  scope_type: ScopeType;
+  scope_id: string;
+  user_id: string | null;
+  username: string | null;
+  group_id: string | null;
+  group_name: string | null;
+  inherited: boolean;
+  /** The user's full name, if set. */
+  user_display_name?: string | null;
+  group_member_count?: number | null;
+  /** The name of the scope the grant is on. */
+  scope_name?: string | null;
+}
+
+/** Credentials, gateways, inventories and projects: a team's, or the organization's if team_id is null. */
+export interface Owned {
+  organization_id: string;
+  team_id: string | null;
+  access?: Capability[];
+}
+
+export interface Folder {
+  id: string;
+  team_id: string;
+  name: string;
+  parent_id: string | null;
+  path: string[];
+  template_count: number;
+  access: Capability[];
+}
+
+/** waiting: for the sync it runs after. */
+export type JobStatus = "waiting" | "pending" | "running" | "successful" | "failed" | "error" | "canceled";
+export const FINISHED: JobStatus[] = ["successful", "failed", "error", "canceled"];
+
+export interface Template {
+  id: string;
+  team_id: string;
+  name: string;
+  description: string;
+  folder_id: string | null;
+  folder_path: string[];
+  project_id: string;
+  playbook: string;
+  /** A branch, tag or commit of its own; every launch syncs it first. */
+  branch: string | null;
+  inventory_id: string;
+  ee_image: string;
+  limit: string | null;
+  delegate_hosts: string[];
+  extra_vars: Record<string, unknown>;
+  /** Seconds a job may run; 0: no limit. */
+  timeout_seconds: number;
+  last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
+  access: Capability[];
+}
+
+export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access">;
+
+export interface Named extends Owned {
+  id: string;
+  name: string;
+}
+
+/** A role or collection of a synced commit: from the repository, or installed from the requirements files. */
+export interface ContentItem {
+  name: string;
+  path: string;
+  source: "repository" | "requirements";
+  version: string | null;
+  description: string | null;
+}
+
+/** What a branch's latest successful sync found (GET /projects/{id}/content?branch=). */
+export interface ProjectContent {
+  branch: string | null;
+  revision: string;
+  content_revision: string | null;
+  synced_at: string;
+  job_id: string;
+  /** name: the first play's name. */
+  playbooks: { path: string; name: string | null }[];
+  roles: ContentItem[];
+  collections: ContentItem[];
+}
+
+export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch";
+
+/** A job's hosts by their worst result; total: the hosts in scope, processed: those with results so far. */
+export interface HostOutcomes {
+  total: number;
+  processed: number;
+  ok: number;
+  changed: number;
+  failed: number;
+  unreachable: number;
+}
+
+/** The job runs list's status filter values (failed includes error, queued pending and waiting). */
+export type RunStatus = "successful" | "failed" | "canceled" | "running" | "queued";
+
+export interface JobRun extends Job {
+  inventory_name: string | null;
+  hosts: HostOutcomes | null;
+}
+
+export interface JobRuns {
+  total: number;
+  items: JobRun[];
+  /** The matching runs per status, ignoring the status filter. */
+  statuses: Record<RunStatus, number>;
+  templates: { id: string; name: string }[];
+  inventories: { id: string; name: string }[];
+}
+
+export interface Job {
+  id: string;
+  /** Shown as #1847: in launch order over all jobs. */
+  number: number;
+  /** playbook, or project_sync (template_name is then the project's name). */
+  kind: "playbook" | "project_sync";
+  /** What started it: a user's launch or sync, a relaunch, a push (webhook), a launch that syncs first. */
+  trigger: JobTrigger;
+  /** The template's playbook at launch. */
+  playbook: string | null;
+  project_id: string | null;
+  /** The commit the job ran, or the one a sync fetched; null for local projects. */
+  project_revision: string | null;
+  /** The branch synced or launched from; null: the remote's default. */
+  project_branch: string | null;
+  /** The submodules' commits the job ran. */
+  project_submodules: Submodule[];
+  /** The content commit the job ran: its commit plus the sync's installed collections and roles. */
+  project_content_revision: string | null;
+  /** Seconds the job may run from its start; 0: no limit. */
+  timeout_seconds: number;
+  /** The worker the API dispatched the job to, and why a pending job has none yet. */
+  assigned_worker: string | null;
+  pending_reason: string | null;
+  /** A running job's cancel was requested; its worker stops it. */
+  cancel_requested_at: string | null;
+  /** Who canceled the job (also before it ran). */
+  canceled_by: string | null;
+  /** From the worker, e.g. LFS files that stayed pointer files. */
+  warnings: string[];
+  /** The sync this job waited for before running. */
+  sync_job_id: string | null;
+  organization_id: string;
+  team_id: string | null;
+  template_id: string | null;
+  template_name: string;
+  inventory_id: string | null;
+  launched_by: string | null;
+  status: JobStatus;
+  limit: string | null;
+  extra_vars: Record<string, unknown>;
+  rc: number | null;
+  ee_digest: string | null;
+  scope: string[];
+  error: string | null;
+  worker: string | null;
+  event_count: number | null;
+  certificate_issued_at: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  summarized_at: string | null;
+  output_deleted_at: string | null;
+}
+
+export interface JobEvent {
+  counter: number;
+  event: string;
+  host: string | null;
+  task: string | null;
+  stdout: string;
+  status: ResultStatus | null;
+  created_at: string;
+}
+
+// --- results and summaries ----------------------------------------------------
+
+/** Task results, as filters and in summaries. */
+export const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
+export type ResultStatus = (typeof RESULTS)[number];
+
+/** As in Ansible's PLAY RECAP: ok includes changed. */
+export interface Counts {
+  ok: number;
+  changed: number;
+  failed: number;
+  ignored: number;
+  unreachable: number;
+  skipped: number;
+}
+
+export interface JobHost extends Counts {
+  host: string;
+  rescued: number;
+  started_at: string | null;
+  finished_at: string | null;
+  duration: number | null;
+}
+
+export interface JobTask extends Counts {
+  play: string | null;
+  task: string | null;
+  task_path: string | null;
+  action: string | null;
+  hosts: number;
+  duration_total: number;
+  duration_max: number;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface HostJob extends JobHost {
+  job: Job;
+}
+
+/** Output filters; the API keeps task headers, play headers and the recap around matches. */
+export interface OutputFilter {
+  host?: string;
+  status?: ResultStatus[];
+  task?: string;
+}
+
+export function filterQuery(f: OutputFilter): string {
+  const q = new URLSearchParams();
+  if (f.host) q.set("host", f.host);
+  for (const s of f.status ?? []) q.append("status", s);
+  if (f.task) q.set("task", f.task);
+  return q.toString();
+}
+
+// --- inventories -------------------------------------------------------------------
+
+export interface Inventory extends Owned {
+  id: string;
+  name: string;
+  description: string;
+  host_count: number;
+  group_count: number;
+}
+
+export interface Host {
+  id: string;
+  name: string;
+  address: string;
+  port: number;
+  vars: Record<string, unknown>;
+  credential_id: string | null;
+  gateway_id: string | null;
+}
+
+// --- credentials and projects --------------------------------------------------------
+
+/** ssh: machine credentials for hosts and groups; scm: source control, for git projects. */
+/** A submodule as synced: its path and commit. */
+export interface Submodule {
+  path: string;
+  commit: string;
+}
+
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy";
+export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
+  ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
+};
+
+/** How many certificates a PEM text holds. */
+export const countCertificates = (pem: string | null) => (pem?.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
+
+/** Secrets are write-only: the API only says which ones are set. */
+export interface Credential extends Owned {
+  id: string;
+  name: string;
+  kind: CredentialKind;
+  username: string;
+  /** A proxy's or Galaxy server's URL. */
+  url: string | null;
+  /** A Galaxy credential's SSO token URL (Automation Hub). */
+  auth_url: string | null;
+  /** A CA credential's certificates (PEM); not secret. */
+  certificates: string | null;
+  has_ssh_private_key: boolean;
+  has_password: boolean;
+  has_become_password: boolean;
+  has_ssh_key_passphrase: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Project extends Owned {
+  id: string;
+  name: string;
+  description: string;
+  kind: "git" | "local";
+  path: string | null;
+  url: string | null;
+  branch: string | null;
+  credential_id: string | null;
+  update_on_launch: boolean;
+  /** A launch reuses a successful sync younger than this. */
+  update_cache_seconds: number;
+  allow_branch_override: boolean;
+  /** Submodules follow their branch instead of the pinned commit. */
+  track_submodules: boolean;
+  lfs: boolean;
+  /** Seconds a sync may run; 0: no limit. */
+  sync_timeout_seconds: number;
+  /** Install collections/requirements.yml and roles/requirements.yml into a content commit. */
+  install_requirements: boolean;
+  /** The last sync's content commit (commit plus installed collections and roles). */
+  content_revision: string | null;
+  /** The sync's HTTP(S) proxy and extra certificate authorities: credentials of kind proxy and ca. */
+  proxy_credential_id: string | null;
+  ca_credential_id: string | null;
+  /** The last sync's submodules. */
+  submodules: Submodule[];
+  /** The last successful sync's commit and the playbooks found in it. */
+  revision: string | null;
+  playbooks: string[];
+  synced_at: string | null;
+  sync_job_id: string | null;
+  sync_status: JobStatus | null;
+  /** The branch of the last successful sync: without a branch set, the repository's default branch. */
+  synced_branch: string | null;
+  /** Why the last sync failed, in short; null after a successful one. */
+  sync_error: string | null;
+  /** While a sync runs: the sync playbook's task it's at, out of the tasks the last successful sync ran
+   * (null: nothing to go by), and the task's name. */
+  sync_step?: SyncStep | null;
+  /** Sync on push: a push to the project's branch syncs it, signed with one of its webhook secrets. */
+  sync_on_push: boolean;
+  webhook_secret_count: number;
+  /** When the latest sync started (while it waits: was requested). */
+  sync_started_at?: string | null;
+}
+
+/** A secret git servers sign push webhooks with; the secret itself only when it's made. */
+export interface WebhookSecret {
+  id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  secret?: string;
+}
+
+export interface Webhooks {
+  /** What git servers call; the host is Sindri's. */
+  path: string;
+  sync_on_push: boolean;
+  secrets: WebhookSecret[];
+}
+
+export interface SyncStep {
+  step: number;
+  steps: number | null;
+  task: string | null;
+}
+
+export const shortCommit = (c: string | null | undefined) => (c ? c.slice(0, 12) : "");
+
+/** The project statistics tab's own figures (GET /projects/{id}/stats); and its charts' data. */
+export interface Compared {
+  current: number | null;
+  previous: number | null;
+}
+
+export interface ProjectStats {
+  start: string;
+  end: string;
+  runs: Compared;
+  successful_percent: Compared;
+  median_duration: Compared;
+  hosts: Compared;
+  /** Days with jobs (in the time zone asked for): runs, how they ended (failed includes error), durations. */
+  days: {
+    day: string; runs: number; median_duration: number | null; p95_duration: number | null;
+    successful: number; failed: number; canceled: number;
+  }[];
+  /** Job starts per weekday (Monday first) and hour, in the time zone asked for. */
+  heatmap: number[][];
+  /** The 8 most run playbooks (null: from before jobs recorded it), with their failures. */
+  playbooks: { playbook: string | null; runs: number; failed: number }[];
+  /** The 8 templates on an inventory with the most failures. */
+  hotspots: { template_id: string | null; template_name: string; inventory_id: string | null; inventory_name: string | null; failed: number }[];
+  /** Syncs in the period that fetched a new commit, oldest first. */
+  commits: { time: string; revision: string; branch: string | null; job_id: string }[];
+  syncs: {
+    count: number;
+    successful_percent: number | null;
+    median_duration: number | null;
+    recent: { id: string; status: JobStatus; created_at: string }[];
+    last_failure: string | null;
+    last_failure_job_id: string | null;
+  };
+  filters: {
+    templates: { id: string; name: string }[];
+    inventories: { id: string; name: string }[];
+    branches: (string | null)[];
+    ee_images: string[];
+  };
+}
+
+/** An entry of the audit log (sindri-api's audit.py). */
+export interface AuditEntry {
+  id: number;
+  time: string;
+  /** user, system (actor_name is the reason, e.g. "push (github)") or anonymous (a failed sign-in) */
+  actor_type: "user" | "system" | "anonymous";
+  actor_id: string | null;
+  actor_name: string;
+  source: string | null;
+  forwarded_for: string | null;
+  user_agent: string | null;
+  request_id: string | null;
+  /** "<object type>.<verb>", e.g. project.updated, session.failed */
+  action: string;
+  object_type: string;
+  object_id: string | null;
+  object_name: string;
+  parent_type: string | null;
+  parent_id: string | null;
+  organization_id: string | null;
+  team_id: string | null;
+  /** created and deleted: the values; updated: {field: {old, new}}; secrets only as "set" or "changed" */
+  changes: Record<string, unknown>;
+}
+
+export interface AuditPage {
+  total: number;
+  items: AuditEntry[];
+  /** Filter choices from the matching entries, each ignoring its own filter. */
+  object_types: string[];
+  actors: string[];
+}
+
+/** Entries per day (in the time zone asked for) and category, days with entries only. */
+export interface AuditActivity {
+  days: { day: string; configuration: number; access: number; authentication: number; runs: number }[];
+}
+
+export interface AuditCheck {
+  ok: boolean;
+  entries: number;
+  broken_at: number | null;
+  reason: string | null;
+}

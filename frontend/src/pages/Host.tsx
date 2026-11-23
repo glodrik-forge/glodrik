@@ -1,0 +1,150 @@
+import { useMemo } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import {
+  Alert, Flex, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
+  DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, EmptyState, EmptyStateBody, PageSection,
+  Title,
+} from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { api, type Host, type HostJob, type Inventory } from "../api";
+import { ResultLabels } from "../components/Results";
+import { StatusLabel } from "../components/StatusLabel";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { formatSeconds, formatTime } from "../components/format";
+import { useLoad } from "../components/useLoad";
+import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
+import { RESULT_LOOK, split } from "../components/Results";
+
+const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
+const SHOWN_RUNS = 50;
+
+/** The host's last runs (oldest first): its results in each, and how long it took; a bar opens that job
+ * with only this host's output. */
+function HostCharts({ host, rows }: { host: string; rows: HostJob[] }) {
+  const navigate = useNavigate();
+  const t = useChartTokens();
+  const colors = statusColors(t);
+  const runs = useMemo(() => rows.slice(0, SHOWN_RUNS).reverse(), [rows]);
+  const labels = runs.map((r) => new Date(r.job.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+  const titles = runs.map((r) => `#${r.job.number} ${r.job.template_name}, ${formatTime(r.job.created_at)}`);
+  const results = useMemo(() => RESULTS.map((k) => ({
+    key: k, label: RESULT_LOOK[k].label, color: colors[k]!, data: runs.map((r) => split(r)[k]),
+  })).filter((x) => x.data.some((n) => n > 0)), [runs, colors]);
+  const durations = useMemo(() => [{ key: "duration", label: "duration", color: t.ember, data: runs.map((r) => r.duration as number) }],
+    [runs, t]);
+  const open = (i: number) => {
+    const r = runs[i];
+    if (r) navigate(`/jobs/${r.job.id}?host=${encodeURIComponent(host)}`);
+  };
+  const title = `Last ${runs.length} run${runs.length === 1 ? "" : "s"}`;
+  return (
+    <div className="sindri-stats-row sindri-stats-row-wide">
+      <ChartCard title={`Results · ${title}`} legend={results.map((x) => ({ key: x.key, label: x.label, color: x.color }))}>
+        <TimeBars label="Task results on this host per run; select a run for its output" labels={labels} titles={titles}
+          series={results} height={190} onBarClick={(i) => open(i)} />
+      </ChartCard>
+      <ChartCard title={`Duration · ${title}`}>
+        <Lines label="This host's duration per run" labels={labels} titles={titles} series={durations} height={190}
+          format={(n) => formatSeconds(n)} />
+      </ChartCard>
+    </div>
+  );
+}
+
+/** A host and every job it took part in. Each job opens with only this host's output. */
+export function HostPage() {
+  const { inv = "", id = "" } = useParams();
+  const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
+  const host = useLoad((s) => api.get<Host>(`/inventories/${inv}/hosts/${id}`, s), [inv, id]);
+  const jobs = useLoad((s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs`, s), [inv, id]);
+  const h = host.data;
+  const rows = jobs.data ?? [];
+  const paging = usePaging(rows);
+  const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
+  const error = inventory.error ?? host.error ?? jobs.error;
+  return (
+    <>
+      <PageSection>
+        <Breadcrumb>
+          <BreadcrumbItem><Link to="/inventories">Inventories</Link></BreadcrumbItem>
+          <BreadcrumbItem><Link to={`/inventories/${inv}`}>{inventory.data?.name ?? "…"}</Link></BreadcrumbItem>
+          <BreadcrumbItem isActive>{h?.name ?? "…"}</BreadcrumbItem>
+        </Breadcrumb>
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
+          <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
+        </Flex>
+      </PageSection>
+      <PageSection>
+        {error && <Alert variant="danger" isInline title={error} />}
+        {h && (
+          <Card isPlain>
+            <CardBody>
+              <DescriptionList isHorizontal isCompact columnModifier={{ lg: "2Col" }}>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>Address</DescriptionListTerm>
+                  <DescriptionListDescription className="sindri-mono">{h.address}:{h.port}</DescriptionListDescription>
+                </DescriptionListGroup>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>Jobs</DescriptionListTerm>
+                  <DescriptionListDescription>
+                    {rows.length}{withFailures ? `, ${withFailures} with failures` : ""}
+                  </DescriptionListDescription>
+                </DescriptionListGroup>
+                {Object.keys(h.vars).length > 0 && (
+                  <DescriptionListGroup>
+                    <DescriptionListTerm>Variables</DescriptionListTerm>
+                    <DescriptionListDescription>
+                      <CodeBlock><CodeBlockCode>{JSON.stringify(h.vars, null, 2)}</CodeBlockCode></CodeBlock>
+                    </DescriptionListDescription>
+                  </DescriptionListGroup>
+                )}
+              </DescriptionList>
+            </CardBody>
+          </Card>
+        )}
+      </PageSection>
+      {h && rows.length > 0 && (
+        <PageSection>
+          <HostCharts host={h.name} rows={rows} />
+        </PageSection>
+      )}
+      <PageSection isFilled>
+        <Title headingLevel="h2" size="lg">Jobs</Title>
+        {jobs.data && !rows.length ? (
+          <EmptyState titleText="No jobs yet" headingLevel="h3">
+            <EmptyStateBody>
+              Jobs show up here a few seconds after they finish. Delegated tasks count for the host they run for, as in
+              Ansible's recap.
+            </EmptyStateBody>
+          </EmptyState>
+        ) : (
+          <div className="sindri-panel">
+            <Table aria-label="Jobs of this host" variant="compact">
+              <Thead>
+                <Tr><Th>Job</Th><Th>Status</Th><Th>Created</Th><Th modifier="wrap">Results on this host</Th>
+                  <Th modifier="fitContent">Duration</Th></Tr>
+              </Thead>
+              <Tbody>
+                {paging.shown.map((r) => (
+                  <Tr key={r.job.id}>
+                    <Td dataLabel="Job">
+                      <Link to={`/jobs/${r.job.id}?host=${encodeURIComponent(r.host)}`}>{r.job.template_name}</Link>
+                    </Td>
+                    <Td dataLabel="Status"><StatusLabel status={r.job.status} /></Td>
+                    <Td dataLabel="Created">{formatTime(r.job.created_at)}</Td>
+                    <Td dataLabel="Results on this host"><ResultLabels counts={r} /></Td>
+                    <Td dataLabel="Duration" className="sindri-number">{formatSeconds(r.duration)}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
+        )}
+        {rows.length > 0 && (
+          <TableFooter {...paging.footer} noun={["job", "jobs"]}
+            notes={rows.length >= 100 ? "The newest 100 jobs of this host" : undefined} />
+        )}
+      </PageSection>
+    </>
+  );
+}

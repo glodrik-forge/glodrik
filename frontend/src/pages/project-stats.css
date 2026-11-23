@@ -1,0 +1,36 @@
+/* The project's statistics tab (ProjectStats.tsx): Sindri's figures and charts (src/charts). */
+
+.sindri-stats { display: flex; flex-direction: column; gap: 0.75rem; }
+.sindri-stats-filters .pf-v6-c-menu-toggle { min-width: 11rem; }
+.sindri-stats-period { margin-inline-start: auto; font-size: 0.95rem; }
+
+.sindri-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 1100px) { .sindri-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sindri-kpi { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.4rem 1rem; min-width: 0; }
+.sindri-kpi-main { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.sindri-kpi-title { font-weight: 600; }
+.sindri-kpi-value { font-size: 2rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sindri-kpi-note { font-size: 0.9rem; color: var(--sindri-muted); }
+.sindri-kpi-good { color: var(--sindri-success); }
+.sindri-kpi-bad { color: var(--sindri-danger); }
+
+.sindri-chart { overflow: hidden; }
+
+.sindri-sync-health {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem;
+  padding: 0.9rem 1.25rem;
+}
+.sindri-sync-health > span + span:not(.sindri-sync-ticks) { padding-inline-start: 1.25rem; border-inline-start: 1px solid var(--sindri-border); }
+.sindri-sync-health-title { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 1.1rem; font-weight: 600; }
+.sindri-sync-ticks { display: inline-flex; gap: 3px; flex: 1; min-width: 8rem; }
+.sindri-tick { display: inline-block; width: 4px; height: 1.2rem; border-radius: 1px; background: var(--sindri-neutral); }
+.sindri-tick-successful { background: var(--sindri-success); }
+.sindri-tick-failed, .sindri-tick-error { background: var(--sindri-danger); }
+.sindri-tick-running, .sindri-tick-pending, .sindri-tick-waiting { background: var(--sindri-info); }
+.sindri-tick:hover { outline: 2px solid var(--sindri-ember); }
+.sindri-sync-health-link { margin-inline-start: auto; }
+
+.pf-v6-c-form-control.sindri-date { width: 10.5rem; flex: none; }
+
+/* The weekday and hour heatmap: the kit's Heatmap in a panel. */
+.sindri-heatmap { padding: 0.9rem 1.1rem; display: flex; flex-direction: column; gap: 0.15rem; }

@@ -1,0 +1,75 @@
+/* The project's job runs tab (JobRuns.tsx). Charts share the statistics tab's frames (project-stats.css);
+   the panel, table header and failed rows are on every page (app.css). */
+
+.sindri-runs { display: flex; flex-direction: column; gap: 0.75rem; }
+
+/* "Live updates": a quiet toggle with a pulsing dot (grey while paused). */
+.sindri-live {
+  display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.5rem;
+  border: 0; border-radius: 4px; background: transparent; color: var(--sindri-text); font: inherit; cursor: pointer;
+}
+.sindri-live:hover { background: var(--sindri-hover); }
+.sindri-live:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; }
+.sindri-live-dot.sindri-live-off { background: var(--sindri-neutral); animation: none; }
+
+.sindri-runs-table .pf-v6-c-table__td { vertical-align: middle; }
+.sindri-runs-table {
+  --pf-v6-c-table--cell--PaddingBlockStart: 0.35rem;
+  --pf-v6-c-table--cell--PaddingBlockEnd: 0.35rem;
+}
+.sindri-run-name > a { color: var(--sindri-link); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.sindri-run-name > a:hover { color: var(--sindri-link-hover); }
+
+/* Status: icon and word in the state's colour. */
+.sindri-run-status { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 500; white-space: nowrap; }
+.sindri-run-status > svg { flex: none; width: 1.1em; height: 1.1em; }
+.sindri-run-status .pf-v6-c-spinner { --pf-v6-c-spinner--Color: var(--sindri-info); --pf-v6-c-spinner--diameter: 1.1em; }
+.sindri-run-status-success { color: var(--sindri-success); }
+.sindri-run-status-info { color: var(--sindri-info); }
+.sindri-run-status-danger { color: var(--sindri-danger); }
+.sindri-run-status-warning { color: var(--sindri-warning); }
+.sindri-run-status-neutral { color: var(--sindri-muted); }
+
+/* Host outcomes: counts, then a bar of ok, changed, failed and unreachable against all hosts in scope. */
+.sindri-hosts { min-width: 12rem; max-width: 17rem; }
+.sindri-hosts-bar {
+  display: flex; height: 6px; margin-block: 0.3rem 0.15rem; border-radius: 3px; overflow: hidden;
+  background: var(--sindri-chip);
+}
+.sindri-hosts-bar > span { flex: none; }
+.sindri-hosts-ok { background: var(--sindri-success); }
+.sindri-hosts-changed { background: var(--sindri-ember); }
+.sindri-hosts-failed { background: var(--sindri-danger); }
+.sindri-hosts-unreachable { background: var(--sindri-neutral); }
+.sindri-tiny { font-size: 0.75rem; }
+.sindri-runs .sindri-danger-text { color: var(--sindri-danger); }
+
+.sindri-trigger { display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+.sindri-trigger > svg { flex: none; color: var(--sindri-muted); }
+
+.sindri-run-actions .pf-v6-c-button.pf-m-small { padding: 0.35rem 0.5rem; }
+.sindri-run-stop { color: var(--sindri-ember); border-color: var(--sindri-ember); }
+.sindri-run-stop .pf-v6-c-button__icon { color: var(--sindri-ember); }
+
+
+.sindri-runs-table .sindri-run-name,
+.sindri-runs-table .sindri-run-started,
+.sindri-runs-table .sindri-hosts { line-height: 1.3; }
+
+@media (max-width: 767px) {
+  .sindri-runs .pf-v6-c-toolbar__content-section,
+  .sindri-runs .pf-v6-c-toolbar__group { flex-wrap: wrap; }
+  .sindri-runs .pf-v6-c-toolbar__group { max-width: 100%; }
+  .sindri-runs .pf-v6-c-toolbar__item { margin-inline-start: 0; }
+}
+@container pf-v6-contain-table (max-width: calc(48rem - 1px)) {
+  .sindri-runs .sindri-runs-table.pf-v6-c-table .pf-v6-c-table__tr { grid-template-columns: minmax(0, 1fr); }
+  .sindri-runs .sindri-runs-table.pf-v6-c-table .pf-v6-c-table__check,
+  .sindri-runs .sindri-runs-table.pf-v6-c-table .pf-v6-c-table__action {
+    grid-column: 1;
+    grid-row: auto;
+    width: auto;
+    margin-inline: 0;
+  }
+  .sindri-runs .sindri-runs-table.pf-v6-c-table .sindri-hosts { min-width: 0; }
+}

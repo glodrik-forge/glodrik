@@ -1,0 +1,11 @@
+/* A project's state (ProjectStatus.tsx): in the projects list and on the project page. */
+
+/* Status: an icon and a word in the state's colour; a canceled last sync noted below. */
+.sindri-project-status { display: inline-flex; align-items: center; gap: 0.65rem; color: var(--sindri-neutral); white-space: nowrap; }
+.sindri-project-status > svg { flex: none; font-size: 1.2rem; }
+.sindri-project-status-synced { color: var(--sindri-success); }
+.sindri-project-status-syncing { color: var(--sindri-info); }
+.sindri-project-status-failed { color: var(--sindri-danger); }
+.sindri-project-status-link { text-decoration: none; }
+.sindri-project-status-link:hover .sindri-project-status { text-decoration: underline; text-underline-offset: 3px; }
+.sindri-project-status-note { padding-inline-start: 1.85rem; }
