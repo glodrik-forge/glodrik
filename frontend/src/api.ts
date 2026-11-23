@@ -414,6 +414,8 @@ export interface Inventory extends Owned {
   id: string;
   name: string;
   description: string;
+  host_count: number;
+  group_count: number;
 }
 
 export interface Host {

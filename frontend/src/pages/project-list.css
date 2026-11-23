@@ -3,7 +3,6 @@
 
 /* Above the list: sync health and sync activity (ProjectCharts). */
 .sindri-project-charts { margin-block-start: 1rem; }
-.sindri-health { display: grid; gap: 1.25rem; padding-block: 1.25rem 0.5rem; }
 .sindri-project-charts .sindri-refresh { margin-inline-start: 0; }
 
 /* Rows: an icon for git or a directory, the name with the repository's path (a failed sync: app.css). */

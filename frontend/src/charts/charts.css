@@ -30,6 +30,9 @@
 .sindri-chart-card-link:hover { color: var(--sindri-link-hover); }
 .sindri-chart-card-aside { margin-inline-start: auto; align-self: flex-start; color: var(--sindri-muted); font-size: 0.9rem; }
 
+/* A ShareBar with its legend below (projects by state, hosts per inventory). */
+.sindri-share { display: grid; gap: 1.25rem; padding-block: 1.25rem 0.5rem; }
+
 /* Legend items that filter (Legend with onSelect): buttons with a visible pressed state. */
 .sindri-legend-button {
   display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.2rem 0.4rem; margin: -0.2rem -0.4rem;

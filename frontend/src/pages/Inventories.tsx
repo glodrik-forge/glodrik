@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
-  Alert, Breadcrumb, BreadcrumbItem, Button, EmptyState, Flex, EmptyStateBody, PageSection, SearchInput, Title, Toolbar,
+  Alert, Breadcrumb, BreadcrumbItem, Button, Flex, PageSection, SearchInput, Title, Toolbar,
   ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -9,47 +9,7 @@ import { api, can, type Host, type Inventory } from "../api";
 import { useLoad } from "../components/useLoad";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal } from "../components/Access";
-import { useOrg } from "../org";
 import { useOwners } from "../owners";
-
-export function InventoriesPage() {
-  const { current: org } = useOrg();
-  const inventories = useLoad((s) => (org ? api.get<Inventory[]>(`/inventories?organization=${org.id}`, s)
-    : Promise.resolve([])), [org?.id]);
-  const owners = useOwners();
-  const paging = usePaging(inventories.data ?? []);
-  return (
-    <>
-      <PageSection>
-        <Title headingLevel="h1">Inventories</Title>
-      </PageSection>
-      <PageSection isFilled>
-        {inventories.error && <Alert variant="danger" isInline title={inventories.error} />}
-        {inventories.data && !inventories.data.length ? (
-          <EmptyState titleText="No inventories yet" headingLevel="h2">
-            <EmptyStateBody>Inventories are created through the API for now.</EmptyStateBody>
-          </EmptyState>
-        ) : (
-          <div className="sindri-panel">
-            <Table aria-label="Inventories" variant="compact">
-              <Thead><Tr><Th>Name</Th><Th>Owner</Th><Th>Description</Th></Tr></Thead>
-              <Tbody>
-                {paging.shown.map((i) => (
-                  <Tr key={i.id}>
-                    <Td dataLabel="Name"><Link to={`/inventories/${i.id}`}>{i.name}</Link></Td>
-                    <Td dataLabel="Owner">{owners.ownerLabel(i)}</Td>
-                    <Td dataLabel="Description">{i.description}</Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
-          </div>
-        )}
-        {!!inventories.data?.length && <TableFooter {...paging.footer} noun={["inventory", "inventories"]} />}
-      </PageSection>
-    </>
-  );
-}
 
 export function InventoryPage() {
   const { id = "" } = useParams();

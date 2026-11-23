@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
-  Alert, Button, Checkbox, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem,
+  Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption,
   InputGroup, InputGroupItem, InputGroupText, PageSection, Popover, TextArea, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import { api, can, shortCommit, type Credential, type Job, type Project, type Template } from "../api";
+import { Helper, Section } from "../components/FormCard";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { ProjectStatus } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
@@ -16,23 +17,6 @@ import { branchLabel } from "../projects";
 import "./project-form.css";
 
 const MAX_SECONDS = 86400;
-
-function Helper({ children }: { children: React.ReactNode }) {
-  return <FormHelperText><HelperText><HelperTextItem>{children}</HelperTextItem></HelperText></FormHelperText>;
-}
-
-/** A form card: a titled section of the page. */
-function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="sindri-panel sindri-form-card" aria-label={title}>
-      <header className="sindri-form-card-head">
-        <Title headingLevel="h2" size="xl">{title}</Title>
-        {aside && <span className="sindri-muted sindri-small">{aside}</span>}
-      </header>
-      {children}
-    </section>
-  );
-}
 
 /** Seconds, with the unit after the field. */
 function Seconds({ id, value, onChange, valid, disabled }: {

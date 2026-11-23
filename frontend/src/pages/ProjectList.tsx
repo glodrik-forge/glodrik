@@ -152,7 +152,10 @@ export function ProjectsPage() {
       <PageSection>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
           <div>
-            <Title headingLevel="h1">Projects</Title>
+            <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
+              <Title headingLevel="h1">Projects</Title>
+              {projects.data && <span className="sindri-count-chip" aria-label={`${all.length} projects`}>{all.length}</span>}
+            </Flex>
             <p className="sindri-muted">Git repositories and local directories with playbooks, roles and collections.</p>
           </div>
           <Flex gap={{ default: "gapSm" }}>
@@ -329,7 +332,7 @@ function ProjectCharts({ counts, total, states, onState, refresh, busy, orgId }:
     <div className="sindri-stats-row sindri-stats-row-two sindri-project-charts">
       <ChartCard title="Project sync health" subtitle={<>Current status · {total} project{total === 1 ? "" : "s"}</>}
         aside={<span className="sindri-refresh sindri-small">{refresh}</span>}>
-        <div className="sindri-health">
+        <div className="sindri-share">
           <ShareBar parts={parts} label="Projects by state" onPartClick={(k) => onState(k as ProjectState)} />
           <Legend direction="row" label="Projects by state: filter the list" selected={states}
             items={parts} onSelect={(k) => onState(k as ProjectState)} />

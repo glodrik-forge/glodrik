@@ -28,7 +28,9 @@ import { Login } from "./pages/Login";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
-import { InventoriesPage, InventoryPage } from "./pages/Inventories";
+import { InventoryPage } from "./pages/Inventories";
+import { InventoryFormPage } from "./pages/InventoryForm";
+import { InventoriesPage } from "./pages/InventoryList";
 import { HostPage } from "./pages/Host";
 import { ProjectsPage } from "./pages/ProjectList";
 import { ProjectPage } from "./pages/ProjectDetail";
@@ -242,6 +244,8 @@ function Shell({ me }: { me: User }) {
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:id" element={<JobPage />} />
         <Route path="/inventories" element={<InventoriesPage />} />
+        <Route path="/inventories/new" element={<InventoryFormPage />} />
+        <Route path="/inventories/:id/edit" element={<InventoryFormPage />} />
         <Route path="/inventories/:id" element={<InventoryPage />} />
         <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
         <Route path="/projects" element={<ProjectsPage />} />
