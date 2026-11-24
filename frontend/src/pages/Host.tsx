@@ -8,6 +8,7 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, type Group, type Host, type HostJob, type Inventory } from "../api";
+import { hostGroups } from "../groups";
 import { Origin } from "./InventoryTabs";
 import { VarsView } from "../components/VarsField";
 import { ResultLabels } from "../components/Results";
@@ -63,7 +64,7 @@ export function HostPage() {
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
   const navigate = useNavigate();
   const h = host.data;
-  const inGroups = h ? (groups.data ?? []).filter((g) => g.hosts.includes(h.name)).map((g) => g.name) : [];
+  const inGroups = useMemo(() => (h ? hostGroups(h.name, groups.data ?? []) : []), [h, groups.data]);
   const rows = jobs.data ?? [];
   const paging = usePaging(rows);
   const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
@@ -99,8 +100,27 @@ export function HostPage() {
                 </DescriptionListGroup>
                 <DescriptionListGroup>
                   <DescriptionListTerm>Groups</DescriptionListTerm>
-                  <DescriptionListDescription className="glodrik-mono">
-                    {inGroups.length ? inGroups.join(", ") : <span className="glodrik-muted">none</span>}
+                  <DescriptionListDescription>
+                    {inGroups.length ? (
+                      <>
+                        <span className="glodrik-tags">
+                          {inGroups.map((x) => (
+                            <span key={x.group.id} className="glodrik-tag glodrik-mono"
+                              title={x.via ? `Through its child group ${x.via}` : undefined}>
+                              {x.group.name}
+                              {x.group.priority !== null && <span className="glodrik-muted"> · priority {x.group.priority}</span>}
+                              {x.via && <span className="glodrik-muted"> · via {x.via}</span>}
+                            </span>
+                          ))}
+                        </span>
+                        {inGroups.length > 1 && (
+                          <div className="glodrik-muted pf-v6-u-font-size-sm pf-v6-u-mt-xs">
+                            In the order their variables apply: a later group wins. Child groups come after their
+                            parents; on one level, the higher priority, then the name.
+                          </div>
+                        )}
+                      </>
+                    ) : <span className="glodrik-muted">none</span>}
                   </DescriptionListDescription>
                 </DescriptionListGroup>
                 <DescriptionListGroup>

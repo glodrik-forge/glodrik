@@ -43,6 +43,8 @@ function useReserved(): Set<string> {
   return names;
 }
 
+const PRIORITY = "ansible_group_priority";
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Checks text as the field does. */
@@ -69,7 +71,8 @@ export function checkVars(text: string, names: Set<string> = reserved): VarsChec
     const name = isScalar(item.key) ? String(item.key.value) : "";
     if (names.has(name)) {
       return { vars: null, warnings: [], error: at(lineOf(item.key && isScalar(item.key) ? item.key.range?.[0] : undefined), undefined,
-        `${name} is set by Glodrik through credentials and gateways: remove it.`) };
+        name === PRIORITY ? `${name} is a group's Priority field: set it there, not as a variable.`
+          : `${name} is set by Glodrik through credentials and gateways: remove it.`) };
     }
   }
   const warnings: VarsProblem[] = [];

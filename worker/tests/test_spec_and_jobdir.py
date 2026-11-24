@@ -67,6 +67,18 @@ def test_group_priority_wins_at_same_depth():
     assert cred.name == "prio-cred"
 
 
+def test_group_priority_zero_loses_to_default():
+    # zzz has priority 0, mmm the default 1: mmm comes later and wins although zzz sorts last by name.
+    def mutate(d):
+        groups = d["inventory"]["groups"]
+        groups["zzz"] = {"hosts": ["a"], "credential": "prio-cred", "priority": 0}
+        groups["mmm"] = {"hosts": ["a"], "credential": "group-cred"}
+        groups.pop("aaa_prio")
+        groups["child"].pop("credential")
+    cred, _ = resolve(spec(mutate), "a")
+    assert cred.name == "group-cred"
+
+
 def test_host_settings_win():
     cred, jump = resolve(spec(), "b")
     assert cred.name == "host-cred"

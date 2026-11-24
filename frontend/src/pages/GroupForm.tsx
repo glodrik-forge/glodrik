@@ -116,8 +116,8 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
                 </FormGroup>
                 <FormGroup label="Priority" fieldId="g-priority">
                   <TextInput id="g-priority" type="number" value={form.priority} onChange={set("priority")}
-                    isDisabled={sourced} validated={priorityOk ? "default" : "error"} />
-                  <Helper>Between groups of the same depth, the higher priority's variables win (ansible_group_priority).</Helper>
+                    isDisabled={sourced} validated={priorityOk ? "default" : "error"} placeholder="1" />
+                  <Helper>ansible_group_priority: between groups of one level, the higher priority's variables win. Empty: 1, Ansible's default.</Helper>
                 </FormGroup>
               </div>
             </Section>
@@ -155,8 +155,9 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
             <section className="glodrik-panel glodrik-form-card" aria-label="Groups">
               <Title headingLevel="h2" size="xl">Groups</Title>
               <p className="glodrik-form-note">
-                Templates and limits target groups by name. A host gets the variables of every group it's in,
-                the inventory's first, then parents before children, then the host's own.
+                Templates and limits target groups by name. A host gets the variables of every group it's in:
+                the inventory's first, then parents before children, groups of one level by priority (the higher
+                wins), then the host's own. The host's page shows its groups in that order.
               </p>
             </section>
           </aside>

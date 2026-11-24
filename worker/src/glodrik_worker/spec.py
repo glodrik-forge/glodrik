@@ -629,7 +629,8 @@ def host_groups(spec: JobSpec, host: str) -> list[Group]:
             todo.extend(parents[g])
     depths = _group_depths(spec.groups)
     groups = [spec.groups[g] for g in member]
-    return sorted(groups, key=lambda g: (depths[g.name], g.priority or 1, g.name))
+    # Ansible's own order (Group.priority defaults to 1); 0 and negative priorities sort before the default.
+    return sorted(groups, key=lambda g: (depths[g.name], 1 if g.priority is None else g.priority, g.name))
 
 
 def resolve(spec: JobSpec, host: str) -> tuple[Credential | None, Gateway | None]:

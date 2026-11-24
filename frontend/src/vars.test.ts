@@ -29,6 +29,8 @@ describe("variables in forms", () => {
     expect(c.vars).toBeNull();
     expect(c.error).toMatchObject({ line: 2, message: expect.stringContaining("ansible_user is set by Glodrik") });
     expect(checkVars("nested:\n  ansible_user: x", reserved).vars).not.toBeNull(); // only top-level names
+    expect(checkVars("ansible_group_priority: 10", new Set(["ansible_group_priority"])).error)
+      .toMatchObject({ message: expect.stringContaining("Priority field") });
   });
 
   it("warn about values that don't mean what Ansible users expect", () => {
