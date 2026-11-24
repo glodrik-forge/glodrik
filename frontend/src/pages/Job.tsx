@@ -391,7 +391,10 @@ export function JobPage() {
             </Alert>
           )}
           {j?.status === "pending" && j.pending_reason && (
-            <Alert variant="info" isInline title="Waiting for a worker">{j.pending_reason}</Alert>
+            <Alert variant="info" isInline title="Waiting for a worker">
+              {j.pending_reason}
+              {j.no_worker_since && <> · since {formatTime(j.no_worker_since)}. It ends with an error if no worker can take it in time.</>}
+            </Alert>
           )}
           {canceling && j && <CancelModal job={j} onClose={() => setCanceling(false)} onDone={refresh} />}
           {j?.status === "running" && j.cancel_requested_at && (

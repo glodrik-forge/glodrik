@@ -320,6 +320,8 @@ export interface Job {
   /** The worker the API dispatched the job to, and why a pending job has none yet. */
   assigned_worker: string | null;
   pending_reason: string | null;
+  /** Since when no worker could take it; it ends with an error after the dispatcher's limit (an hour by default). */
+  no_worker_since?: string | null;
   /** A running job's cancel was requested; its worker stops it. */
   cancel_requested_at: string | null;
   /** Who canceled the job (also before it ran). */

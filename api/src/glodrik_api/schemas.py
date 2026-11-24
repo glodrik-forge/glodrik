@@ -859,6 +859,7 @@ class JobOut(Out):
     timeout_seconds: int
     assigned_worker: str | None
     pending_reason: str | None
+    no_worker_since: datetime | None = None  # while no worker can take it; it ends after the dispatcher's limit
     cancel_requested_at: datetime | None
     canceled_by: str | None
     warnings: list[str]

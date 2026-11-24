@@ -67,7 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
     app.state.keys = Keys(settings.valkey_prefix)
     app.state.dispatcher = Dispatcher(app.state.sessions, app.state.valkey, app.state.keys,
-                                      settings.worker_offline_seconds)
+                                      settings.worker_offline_seconds, settings.no_worker_timeout_seconds)
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):

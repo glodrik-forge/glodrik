@@ -23,8 +23,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select, tuple_
 
+from . import lifecycle, queue
 from . import models as m
-from . import queue
 
 log = logging.getLogger("glodrik.dispatch")
 
@@ -64,11 +64,15 @@ def has_commit(session, worker: m.Worker, project_id, revision: str, cache: dict
 BATCH = 200
 
 
-def dispatch(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetime | None = None) -> int:
+def dispatch(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetime | None = None,
+             no_worker_seconds: float = 0) -> int:
     """Assigns what it can; returns how many jobs it assigned. Every pending job without a live worker is looked
-    at, oldest first, in batches: jobs no worker can take (yet) keep their reason and don't hold up newer ones."""
+    at, oldest first, in batches: jobs no worker can take (yet) keep their reason and don't hold up newer ones.
+    With no_worker_seconds, a job no worker could take for that long ends with an error saying why (the app's
+    dispatcher thread passes GLODRIK_NO_WORKER_TIMEOUT_SECONDS; dispatches right after a request don't end jobs)."""
     now = now or datetime.now(UTC)
     total = 0
+    limit = timedelta(seconds=no_worker_seconds) if no_worker_seconds > 0 else None
     with sessions() as session:
         live = live_workers(session, offline_seconds, now)
         names = [w.name for w in live]
@@ -92,9 +96,14 @@ def dispatch(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetim
                 break
             after = (jobs[-1].created_at, jobs[-1].id)
             assigned = _assign(session, jobs, live, load, cache, last_sync_worker, now)
+            ended = [_end(session, job, now, limit) for job in jobs
+                     if limit and job.assigned_worker not in names and job.no_worker_since is not None
+                     and now - job.no_worker_since >= limit]
             session.commit()
             for name, job_id in assigned:
                 queue.assign(v, keys, name, job_id)
+            for done in ended:
+                lifecycle.publish(v, keys, done)
             total += len(assigned)
             if len(jobs) < BATCH:
                 break
@@ -125,28 +134,46 @@ def _assign(session, jobs: list[m.Job], live: list[m.Worker], load: dict[str, in
                 reason = f"no online worker has commit {job.project_revision[:12]} of the project yet"
         if not candidates:
             job.pending_reason = reason
+            job.no_worker_since = job.no_worker_since or now
             continue
         worker = min(candidates, key=lambda w: (load[w.name], w.name))
         load[worker.name] += 1
         job.assigned_worker, job.assigned_at, job.pending_reason = worker.name, now, None
+        job.no_worker_since = None
         assigned.append((worker.name, str(job.id)))
     return assigned
+
+
+def _wait(seconds: float) -> str:
+    """How long a job waited, for its error: 1 h, 90 min, 45 s."""
+    if seconds >= 3600 and seconds % 3600 == 0:
+        return f"{int(seconds // 3600)} h"
+    return f"{int(seconds // 60)} min" if seconds >= 60 else f"{int(seconds)} s"
+
+
+def _end(session, job: m.Job, now: datetime, limit: timedelta) -> lifecycle.Finished:
+    """A job no worker could take within the limit: an error naming why, as a timed-out job gets (a sync's
+    waiting jobs fail with it)."""
+    reason = job.pending_reason or "no eligible worker"
+    return lifecycle.finish(session, job, "error",
+                            error=f"no worker could take it within {_wait(limit.total_seconds())}: {reason}")
 
 
 class Dispatcher(threading.Thread):
     """dispatch() every few seconds, and at once after wake()."""
 
-    def __init__(self, sessions, v, keys: queue.Keys, offline_seconds: float, interval: float = 3.0) -> None:
+    def __init__(self, sessions, v, keys: queue.Keys, offline_seconds: float, no_worker_seconds: float = 0,
+                 interval: float = 3.0) -> None:
         super().__init__(name="glodrik-dispatcher", daemon=True)
         self.sessions, self.v, self.keys = sessions, v, keys
-        self.offline_seconds, self.interval = offline_seconds, interval
+        self.offline_seconds, self.no_worker_seconds, self.interval = offline_seconds, no_worker_seconds, interval
         self.stopping, self.woken = threading.Event(), threading.Event()
 
     def run(self) -> None:
         while not self.stopping.is_set():
             self.woken.clear()
             try:
-                dispatch(self.sessions, self.v, self.keys, self.offline_seconds)
+                dispatch(self.sessions, self.v, self.keys, self.offline_seconds, no_worker_seconds=self.no_worker_seconds)
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("dispatch failed, retrying")
             self.woken.wait(self.interval)

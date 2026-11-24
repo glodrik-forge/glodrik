@@ -553,6 +553,9 @@ class Job(Base):
     assigned_worker: Mapped[str | None] = mapped_column(String(127), index=True)
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pending_reason: Mapped[str | None] = mapped_column(Text)
+    # Since when dispatch has found no eligible worker for it (None while it has one); the dispatcher ends it after
+    # GLODRIK_NO_WORKER_TIMEOUT_SECONDS.
+    no_worker_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Cancelling (routes.cancel_job): a running job's cancel is requested, its worker stops it and reports
     # "canceled"; canceled_by also on jobs canceled before they ran.
     cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

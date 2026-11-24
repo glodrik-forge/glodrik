@@ -279,3 +279,50 @@ def test_jobs_no_worker_can_take_dont_hold_up_newer_ones(api, client, worker, se
             for i in stuck:
                 s.get(m.Job, i).status = "canceled"
             s.commit()
+
+
+def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup):
+    """A job no worker could take for GLODRIK_NO_WORKER_TIMEOUT_SECONDS ends with an error naming why; the clock
+    starts when dispatch first finds no worker for it, and stops once one takes it."""
+    from glodrik_api import dispatch, models as m
+    sessions = client.app.state.sessions
+    st = client.app.state
+    org_id = uuid.UUID(setup["inv"]["organization_id"])
+    with sessions() as s:
+        old, new = (m.Job(id=uuid.uuid4(), template_name="stuck", organization_id=org_id, project_revision="e" * 40,
+                          status="pending") for _ in range(2))
+        s.add_all([old, new])
+        s.commit()
+        old_id, new_id = old.id, new.id
+    run = lambda: dispatch.dispatch(sessions, st.valkey, st.keys, st.settings.worker_offline_seconds,  # noqa: E731
+                                    no_worker_seconds=3600)
+    run()
+    first = api.get(f"/jobs/{old_id}")
+    assert first["status"] == "pending" and first["no_worker_since"] and "commit eeeeeeeeeeee" in first["pending_reason"]
+    with sessions() as s:
+        s.get(m.Job, old_id).no_worker_since = datetime.now(UTC) - timedelta(hours=2)
+        s.commit()
+    run()
+    ended = api.get(f"/jobs/{old_id}")
+    assert ended["status"] == "error" and ended["finished_at"]
+    assert ended["error"] == ("no worker could take it within 1 h: "
+                              "no online worker has commit eeeeeeeeeeee of the project yet")
+    assert api.get(f"/jobs/{new_id}")["status"] == "pending"  # its hour isn't up
+    # Without a limit (dispatches right after a request), nothing ends.
+    with sessions() as s:
+        s.get(m.Job, new_id).no_worker_since = datetime.now(UTC) - timedelta(hours=2)
+        s.commit()
+    dispatch.dispatch(sessions, st.valkey, st.keys, st.settings.worker_offline_seconds)
+    assert api.get(f"/jobs/{new_id}")["status"] == "pending"
+    with sessions() as s:
+        s.get(m.Job, new_id).status = "canceled"
+        s.commit()
+    # A job a worker takes has no clock running.
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    assert job["assigned_worker"] and job["no_worker_since"] is None
+
+
+def test_no_worker_timeout_setting(monkeypatch):
+    from glodrik_api.settings import Settings
+    monkeypatch.setenv("GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "900")
+    assert Settings.from_env().no_worker_timeout_seconds == 900

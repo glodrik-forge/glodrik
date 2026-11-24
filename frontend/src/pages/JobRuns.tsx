@@ -104,7 +104,10 @@ function StartedCell({ j, now }: { j: Job; now: number }) {
       : FINISHED.includes(j.status) ? "Didn't start" : "Waiting for a worker";
     return (
       <div>
-        <div>{j.pending_reason ? <Tooltip content={j.pending_reason}><span tabIndex={0}>{what}</span></Tooltip> : what}</div>
+        <div>{j.pending_reason
+          ? <Tooltip content={<>{j.pending_reason}{j.no_worker_since ? `, since ${formatTime(j.no_worker_since)}` : ""}</>}>
+              <span tabIndex={0}>{what}</span></Tooltip>
+          : what}</div>
         <div className="glodrik-muted glodrik-small">queued {formatStart(j.created_at)}</div>
       </div>
     );
