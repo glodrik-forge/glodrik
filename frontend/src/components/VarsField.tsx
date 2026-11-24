@@ -116,9 +116,11 @@ function Where({ p }: { p: VarsProblem }) {
   );
 }
 
-export function VarsField({ id, value, onChange, disabled, rows = 6, help, placeholder = "ntp_server: pool.ntp.org" }: {
+export function VarsField({ id, value, onChange, disabled, rows = 6, help, placeholder = "ntp_server: pool.ntp.org", label = "Variables" }: {
   id: string; value: string; onChange: (v: string) => void; disabled?: boolean; rows?: number; help?: React.ReactNode;
   placeholder?: string;
+  /** The field's accessible name (it sits under a card's title, not a label). */
+  label?: string;
 }) {
   const names = useReserved();
   const check = disabled ? null : checkVars(value, names);
@@ -127,7 +129,7 @@ export function VarsField({ id, value, onChange, disabled, rows = 6, help, place
     <>
       <TextArea id={id} value={value} onChange={(_e, v) => onChange(v)} rows={rows} isDisabled={disabled}
         className="glodrik-mono" placeholder={placeholder} validated={check?.error ? "error" : check?.warnings.length ? "warning" : "default"}
-        resizeOrientation="vertical" spellCheck={false} aria-describedby={`${id}-check`} />
+        resizeOrientation="vertical" spellCheck={false} aria-label={label} aria-describedby={`${id}-check`} />
       <FormHelperText>
         <HelperText id={`${id}-check`} isLiveRegion>
           {check?.error && <HelperTextItem variant="error"><Where p={check.error} /></HelperTextItem>}

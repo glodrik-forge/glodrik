@@ -67,3 +67,8 @@
 
 /* The variables field's check (components/VarsField.tsx): the line it's about, as typed. */
 .glodrik-vars-line { display: block; white-space: pre; overflow-x: auto; }
+
+/* The object as it is now, beside its form (template). */
+.glodrik-form-current { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; margin: 0.75rem 0; }
+.glodrik-form-current dt { color: var(--glodrik-muted); }
+.glodrik-form-current dd { margin: 0; }

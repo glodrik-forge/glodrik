@@ -19,7 +19,6 @@ import { useOwners } from "../owners";
 import { AccessModal } from "../components/Access";
 import { buildTree, locationLabel, type FolderNode } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
-import { TemplateModal } from "./TemplateModal";
 
 const TOP = "top";
 const TEAM = "team:";
@@ -27,8 +26,7 @@ const TEAM = "team:";
 type Dialog =
   | { kind: "newFolder" }
   | { kind: "renameFolder" | "moveFolder" | "deleteFolder"; folder: Folder }
-  | { kind: "newTemplate" }
-  | { kind: "editTemplate" | "moveTemplate" | "deleteTemplate" | "templateAccess"; template: Template }
+  | { kind: "moveTemplate" | "deleteTemplate" | "templateAccess"; template: Template }
   | { kind: "folderAccess"; folder: Folder }
   | { kind: "teamAccess"; teamId: string };
 
@@ -161,7 +159,7 @@ export function TemplatesPage() {
   const templateActions = (t: Template) => [
     { title: "Access", onClick: () => setDialog({ kind: "templateAccess", template: t }) },
     ...(can(t, "edit") ? [
-      { title: "Edit", onClick: () => setDialog({ kind: "editTemplate", template: t }) },
+      { title: "Edit", onClick: () => navigate(`/templates/${t.id}/edit`) },
       { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
     ] : []),
     ...(can(t, "edit") ? [
@@ -213,7 +211,7 @@ export function TemplatesPage() {
                 {teamId && !query && canCreate && (
                   <ToolbarGroup>
                     <ToolbarItem>
-                      <Button variant="primary" onClick={() => setDialog({ kind: "newTemplate" })}>New template</Button>
+                      <Button variant="primary" onClick={() => navigate(`/templates/new?${new URLSearchParams({ team: teamId, ...(folder ? { folder: folder.id } : {}) })}`)}>New template</Button>
                     </ToolbarItem>
                     <ToolbarItem>
                       <Button variant="secondary" onClick={() => setDialog({ kind: "newFolder" })}>New folder</Button>
@@ -396,13 +394,6 @@ export function TemplatesPage() {
         <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
           scope={{ type: "template", id: dialog.template.id, name: dialog.template.name, organizationId: org.id,
             canAdmin: can(dialog.template, "admin") }} />
-      )}
-      {dialog?.kind === "newTemplate" && (
-        <TemplateModal folders={allFolders} owners={owners} location={teamId ? { team_id: teamId, folder_id: folder?.id ?? null } : null}
-          onClose={() => setDialog(null)} onDone={reload} />
-      )}
-      {dialog?.kind === "editTemplate" && (
-        <TemplateModal folders={allFolders} owners={owners} template={dialog.template} onClose={() => setDialog(null)} onDone={reload} />
       )}
     </>
   );

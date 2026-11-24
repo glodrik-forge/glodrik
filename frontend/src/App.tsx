@@ -26,6 +26,7 @@ import { AuditLogPage } from "./pages/AuditLog";
 import { SignInsModal } from "./components/SignIns";
 import { Login } from "./pages/Login";
 import { TemplatePage } from "./pages/Template";
+import { TemplateFormPage } from "./pages/TemplateForm";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
@@ -245,7 +246,9 @@ function Shell({ me }: { me: User }) {
       <Routes>
         <Route path="/" element={<Navigate to="/templates" replace />} />
         <Route path="/templates" element={<TemplatesPage />} />
+        <Route path="/templates/new" element={<TemplateFormPage />} />
         <Route path="/templates/:id" element={<TemplatePage />} />
+        <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:id" element={<JobPage />} />
         <Route path="/inventories" element={<InventoriesPage />} />

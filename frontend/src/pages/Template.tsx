@@ -25,7 +25,6 @@ import { branchLabel } from "../projects";
 import { locationLabel } from "../tree";
 import { DeleteModal, MoveModal } from "./FolderModals";
 import { JobRunsTab } from "./JobRuns";
-import { TemplateModal } from "./TemplateModal";
 import "./project-detail.css";
 
 const TABS = ["details", "permissions", "jobs"] as const;
@@ -81,7 +80,7 @@ export function TemplatePage() {
   const organizationId = t ? owners.team(t.team_id)?.organization_id : undefined;
   const folders = useLoad((s) => (organizationId ? api.get<Folder[]>(`/folders?organization=${organizationId}`, s)
     : Promise.resolve([])), [organizationId]);
-  const [dialog, setDialog] = useState<"edit" | "move" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"move" | "delete" | null>(null);
   const [menu, setMenu] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const me = useContext(MeContext);
@@ -89,7 +88,7 @@ export function TemplatePage() {
   const mayAudit = !!t && (!!me?.is_admin || can(orgs.find((o) => o.id === organizationId), "admin"));
   const auditLink = t && mayAudit
     ? `/audit?${new URLSearchParams({ object: t.id, object_name: t.name, range: "all" })}` : null;
-  const edit = t && can(t, "edit") ? () => setDialog("edit") : undefined;
+  const edit = t && can(t, "edit") ? () => navigate(`/templates/${t.id}/edit`) : undefined;
   // While its last job runs, the header follows it.
   const running = !!t?.last_job && !FINISHED.includes(t.last_job.status);
   useEffect(() => {
@@ -191,10 +190,6 @@ export function TemplatePage() {
           )}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
         </PageSection>
-      )}
-      {dialog === "edit" && t && (
-        <TemplateModal folders={folders.data ?? []} owners={owners} template={t} onClose={() => setDialog(null)}
-          onDone={() => { setDialog(null); template.reload(); }} />
       )}
       {dialog === "move" && t && (
         <MoveModal what={{ template: t }} folders={folders.data ?? []} owners={owners} onClose={() => setDialog(null)}
