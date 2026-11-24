@@ -34,3 +34,19 @@ def decrypt(key: bytes, credential_id: uuid.UUID, blob: bytes) -> dict[str, str]
         raise ValueError("unknown credential encryption version")
     nonce, ct = blob[1:13], blob[13:]
     return json.loads(AESGCM(key).decrypt(nonce, ct, _aad(credential_id)))
+
+
+def _job_aad(job_id: uuid.UUID) -> bytes:
+    return b"glodrik-job-vars:" + job_id.bytes
+
+
+def encrypt_vars(key: bytes, job_id: uuid.UUID, values: dict[str, str]) -> bytes:
+    """A job's secret survey answers; the job's id is the associated data."""
+    nonce = os.urandom(12)
+    return VERSION + nonce + AESGCM(key).encrypt(nonce, json.dumps(values).encode(), _job_aad(job_id))
+
+
+def decrypt_vars(key: bytes, job_id: uuid.UUID, blob: bytes) -> dict[str, str]:
+    if blob[:1] != VERSION:
+        raise ValueError("unknown encryption version")
+    return json.loads(AESGCM(key).decrypt(blob[1:13], blob[13:], _job_aad(job_id)))

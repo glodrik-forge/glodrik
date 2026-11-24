@@ -1,0 +1,101 @@
+{
+  "conditions": [
+    {"when": "platform == \"aws\"", "values": {"platform": "aws"}, "result": true},
+    {"when": "platform == 'aws'", "values": {"platform": "vmware"}, "result": false},
+    {"when": "platform != \"aws\"", "values": {}, "result": true},
+    {"when": "platform == \"aws\"", "values": {}, "result": false},
+    {"when": "size in [\"m\", \"l\"]", "values": {"size": "l"}, "result": true},
+    {"when": "size not in [\"m\", \"l\"]", "values": {"size": "l"}, "result": false},
+    {"when": "\"ssd\" in disks", "values": {"disks": ["hdd", "ssd"]}, "result": true},
+    {"when": "\"prod\" in name", "values": {"name": "web-prod-1"}, "result": true},
+    {"when": "count > 2 and count <= 10", "values": {"count": 5}, "result": true},
+    {"when": "count > 2", "values": {"count": "5"}, "result": false},
+    {"when": "count >= -1", "values": {"count": -1}, "result": true},
+    {"when": "ratio == 1", "values": {"ratio": 1.0}, "result": true},
+    {"when": "flag == 1", "values": {"flag": true}, "result": false},
+    {"when": "backup", "values": {"backup": true}, "result": true},
+    {"when": "not backup", "values": {}, "result": true},
+    {"when": "not backup or days > 7", "values": {"backup": true, "days": 8}, "result": true},
+    {"when": "a or b and c", "values": {"a": false, "b": true, "c": false}, "result": false},
+    {"when": "(a or b) and c", "values": {"a": true, "b": false, "c": true}, "result": true},
+    {"when": "region is defined", "values": {"region": "eu"}, "result": true},
+    {"when": "region is not defined", "values": {}, "result": true},
+    {"when": "name == \"it\\'s\"", "values": {"name": "it's"}, "result": true},
+    {"when": "disks == [\"a\", \"b\"]", "values": {"disks": ["a", "b"]}, "result": true},
+    {"when": "name", "values": {"name": ""}, "result": false},
+    {"when": "x == none", "values": {"x": null}, "result": true},
+    {"when": "b == True", "values": {"b": true}, "result": true},
+    {"when": "name < \"m\"", "values": {"name": "alpha"}, "result": true}
+  ],
+  "invalid_conditions": [
+    "", "platform ==", "platform = \"aws\"", "(a", "a b", "\"x\" is defined", "a && b", "- \"x\"", "[1, 2"
+  ],
+  "answers": [
+    {
+      "name": "the chosen platform decides the next page and the dependent choices",
+      "survey": {"pages": [
+        {"title": "Platform", "questions": [
+          {"variable": "platform", "type": "choice", "required": true, "choices": ["aws", "vmware"]}]},
+        {"title": "AWS", "when": "platform == \"aws\"", "questions": [
+          {"variable": "region", "type": "choice", "required": true, "default": "eu-central-1",
+           "choices": ["eu-central-1", "us-east-1"]},
+          {"variable": "size", "type": "choice", "choices": [
+            {"value": "t3.small", "when": "region == \"eu-central-1\""}, "m5.large"]}]},
+        {"title": "VMware", "when": "platform == \"vmware\"", "questions": [
+          {"variable": "datastore", "required": true},
+          {"variable": "cpus", "type": "integer", "default": 2, "min": 1, "max": 16}]}
+      ]},
+      "cases": [
+        {"answers": {"platform": "aws", "datastore": "ds1"}, "values": {"platform": "aws", "region": "eu-central-1"}, "secrets": {}},
+        {"answers": {"platform": "aws", "region": "us-east-1", "size": "t3.small"}, "problems": ["size"]},
+        {"answers": {"platform": "aws", "region": "us-east-1", "size": "m5.large"}, "values": {"platform": "aws", "region": "us-east-1", "size": "m5.large"}, "secrets": {}},
+        {"answers": {"platform": "vmware"}, "problems": ["datastore"]},
+        {"answers": {"platform": "vmware", "datastore": "ds1", "cpus": "4"}, "values": {"platform": "vmware", "datastore": "ds1", "cpus": 4}, "secrets": {}},
+        {"answers": {"platform": "vmware", "datastore": "ds1", "cpus": 32}, "problems": ["cpus"]},
+        {"answers": {"platform": "azure"}, "problems": ["platform"]},
+        {"answers": {}, "problems": ["platform"]}
+      ]
+    },
+    {
+      "name": "types, empty answers, secrets and validation",
+      "survey": {"questions": [
+        {"variable": "name", "pattern": "[a-z][a-z0-9-]*", "min": 3, "max": 20, "required": true},
+        {"variable": "notes", "type": "textarea"},
+        {"variable": "backup", "type": "boolean"},
+        {"variable": "days", "type": "integer", "when": "backup", "required": true, "min": 1},
+        {"variable": "ratio", "type": "float", "default": 0.5},
+        {"variable": "disks", "type": "multichoice", "choices": ["ssd", "hdd", "nvme"], "min": 1, "max": 2},
+        {"variable": "root_password", "type": "password", "min": 8}
+      ]},
+      "cases": [
+        {"answers": {"name": "web-1", "notes": "", "disks": ["ssd"], "root_password": "s3cret-pw"},
+         "values": {"name": "web-1", "backup": false, "ratio": 0.5, "disks": ["ssd"]}, "secrets": {"root_password": "s3cret-pw"}},
+        {"answers": {"name": "Web 1"}, "problems": ["name"]},
+        {"answers": {"name": "ab"}, "problems": ["name"]},
+        {"answers": {"name": "web\nx"}, "problems": ["name"]},
+        {"answers": {"name": "web", "backup": true}, "problems": ["days"]},
+        {"answers": {"name": "web", "backup": true, "days": 3, "ratio": null}, "values": {"name": "web", "backup": true, "days": 3}, "secrets": {}},
+        {"answers": {"name": "web", "days": 3}, "values": {"name": "web", "backup": false, "ratio": 0.5}, "secrets": {}},
+        {"answers": {"name": "web", "disks": ["ssd", "hdd", "nvme"]}, "problems": ["disks"]},
+        {"answers": {"name": "web", "disks": ["ssd", "ssd"]}, "problems": ["disks"]},
+        {"answers": {"name": "web", "disks": ["floppy"]}, "problems": ["disks"]},
+        {"answers": {"name": "web", "root_password": "short"}, "problems": ["root_password"]},
+        {"answers": {"name": "web", "backup": "yes"}, "problems": ["backup"]},
+        {"answers": {"name": "web", "ratio": "1.5x"}, "problems": ["ratio"]}
+      ]
+    },
+    {
+      "name": "the same variable on alternative pages",
+      "survey": {"pages": [
+        {"questions": [{"variable": "kind", "type": "choice", "choices": ["small", "big"], "default": "small"}]},
+        {"when": "kind == \"small\"", "questions": [{"variable": "size", "type": "choice", "choices": ["s", "m"], "default": "s"}]},
+        {"when": "kind == \"big\"", "questions": [{"variable": "size", "type": "choice", "choices": ["l", "xl"], "default": "l"}]}
+      ]},
+      "cases": [
+        {"answers": {}, "values": {"kind": "small", "size": "s"}, "secrets": {}},
+        {"answers": {"kind": "big"}, "values": {"kind": "big", "size": "l"}, "secrets": {}},
+        {"answers": {"kind": "big", "size": "s"}, "problems": ["size"]}
+      ]
+    }
+  ]
+}

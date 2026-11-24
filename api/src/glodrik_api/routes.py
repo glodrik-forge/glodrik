@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
+from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
@@ -2287,7 +2288,9 @@ def _templates_in(session, acc, folder: str | None, recursive: bool, q: str | No
 def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
     """Needs edit on the folder (or the team at its top level) and use on the project and inventory."""
     folder = ref(session, m.Folder, body.folder_id, "folder_id")
-    t = m.Template(**{**body.model_dump(), "team_id": _place(session, body.team_id, folder, "folder_id")})
+    t = m.Template(**{**body.model_dump(exclude={"survey", "survey_source"}),
+                      "team_id": _place(session, body.team_id, folder, "folder_id")})
+    _set_survey(t, body, body.model_fields_set)
     _need_place(acc, t.team_id, t.folder_id, EDIT)
     _check_template(session, acc, t)
     session.add(t)
@@ -2337,10 +2340,42 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         if (team_id, folder.id if folder else None) != (t.team_id, t.folder_id):
             _need_place(acc, team_id, folder.id if folder else None, EDIT)  # edit where it goes
         t.team_id, t.folder_id = team_id, folder.id if folder else None
-    apply(t, body, skip=("folder_id", "team_id"))
+    apply(t, body, skip=("folder_id", "team_id", "survey", "survey_source"))
+    _set_survey(t, body, fields)
     _check_template(session, acc, t, old)
     commit(session)
     return _templates_out(session, acc, [t])[0]
+
+
+def _survey_problems(e: survey_mod.SurveyError) -> list[dict]:
+    return [{"path": p, "message": msg} for p, msg in e.problems]
+
+
+def _set_survey(t: m.Template, body, fields: set[str]) -> None:
+    """The survey in its normal form (or none), and its YAML only together with it."""
+    if "survey" in fields:
+        if body.survey is None:
+            t.survey = None
+        else:
+            try:
+                t.survey = survey_mod.check(body.survey)
+            except survey_mod.SurveyError as e:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"survey: {e}") from None
+        t.survey_source = body.survey_source if t.survey is not None else None
+    elif "survey_source" in fields:
+        if t.survey is None and body.survey_source:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "survey_source: only with a survey")
+        t.survey_source = body.survey_source
+
+
+@admin.post("/surveys/check", response_model=s.SurveyCheckOut)
+def check_survey(body: s.SurveyCheckIn):
+    """A survey definition in its normal form, or its problems with their paths: for the template form's
+    editor and preview."""
+    try:
+        return {"survey": survey_mod.check(body.survey), "problems": []}
+    except survey_mod.SurveyError as e:
+        return {"survey": None, "problems": _survey_problems(e)}
 
 
 @admin.delete("/templates/{id}", status_code=204)
@@ -2354,13 +2389,26 @@ def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Reques
     """Creates a pending job and dispatches it to a worker. Needs run on the template, nothing on the
     inventory, project and credentials behind it."""
     t = _template(session, acc, id, RUN)
+    answers, secrets = {}, {}
+    if t.survey is not None:
+        # The survey's checks would mean little if extra variables could override its answers.
+        if body.extra_vars and EDIT not in acc.template(t):
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                "the template has a survey: extra variables at launch need edit on the template")
+        try:
+            answers, secrets = survey_mod.answer(t.survey, body.survey)
+        except survey_mod.SurveyError as e:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"survey: {e}") from None
+    elif body.survey:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "survey: the template has no survey")
+    extra_vars = {k: v for k, v in {**t.extra_vars, **body.extra_vars, **answers}.items() if k not in secrets}
     return _start(session, request, found.user, t, limit=body.limit if body.limit is not None else t.limit,
-                  extra_vars={**t.extra_vars, **body.extra_vars})
+                  extra_vars=extra_vars, secrets=secrets)
 
 
 def _start(session, request: Request, user: m.User, t: m.Template, limit: str | None, extra_vars: dict,
            revision: str | None = None, branch: str | None = None, submodules: list | None = None,
-           content: str | None = None, trigger: str = "manual") -> m.Job:
+           content: str | None = None, trigger: str = "manual", secrets: dict[str, str] | None = None) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
@@ -2398,6 +2446,9 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
                 status="waiting" if waits else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
                 playbook=t.playbook, ee_image=t.ee_image, trigger=trigger, strict_scope=t.strict_scope)
+    if secrets:
+        job.secret_vars = crypto.encrypt_vars(request.app.state.settings.secret_key, job.id, secrets)
+        job.secret_var_names = sorted(secrets)
     session.add(job)
     session.flush()
     if inventory_syncs:
@@ -2452,8 +2503,10 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "the template uses another project now: launch again with the latest commit")
         revision = job.project_revision
+    secrets = (crypto.decrypt_vars(request.app.state.settings.secret_key, job.id, job.secret_vars)
+               if job.secret_vars else None)
     return _start(session, request, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
-                  revision=revision, branch=job.project_branch if revision else None,
+                  secrets=secrets, revision=revision, branch=job.project_branch if revision else None,
                   submodules=job.project_submodules if revision else None,
                   content=job.project_content_revision if revision else None, trigger="relaunch")
 

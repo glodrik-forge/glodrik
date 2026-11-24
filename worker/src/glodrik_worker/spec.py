@@ -110,6 +110,8 @@ class JobSpec:
     inventory_vars: dict = field(default_factory=dict)
     delegate_hosts: list[str] = field(default_factory=list)
     extra_vars: dict = field(default_factory=dict)
+    # Secret survey answers: extra variables too, and masked in the output like credentials' secrets.
+    secret_vars: dict = field(default_factory=dict)
     project_id: str | None = None
     project_revision: str | None = None
     project_submodules: list[Submodule] = field(default_factory=list)
@@ -128,7 +130,7 @@ class JobSpec:
     scope: str = "inventory"
 
     def secrets(self) -> list[str]:
-        return [s for c in self.credentials.values() for s in c.secrets()]
+        return [s for c in self.credentials.values() for s in c.secrets()] + list(self.secret_vars.values())
 
 
 @dataclass(frozen=True)
@@ -579,6 +581,11 @@ def parse(data: dict) -> JobSpec:
     extra_vars = data.get("extra_vars") or {}
     if RESERVED_VARS & extra_vars.keys():
         raise SpecError("extra_vars can't set variables managed by Glodrik")
+    secret_vars = data.get("secret_vars") or {}
+    if not isinstance(secret_vars, dict) or not all(isinstance(v, str) for v in secret_vars.values()):
+        raise SpecError("secret_vars: a map of strings")
+    if RESERVED_VARS & secret_vars.keys():
+        raise SpecError("secret_vars can't set variables managed by Glodrik")
 
     return JobSpec(
         job_id=job_id,
@@ -593,6 +600,7 @@ def parse(data: dict) -> JobSpec:
         inventory_vars=inventory_vars,
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
+        secret_vars=secret_vars,
         project_id=project_id if project_dir is None else None,
         project_revision=project_revision if project_dir is None else None,
         project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")

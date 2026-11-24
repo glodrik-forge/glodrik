@@ -1,6 +1,7 @@
 // Creating and editing a template: a page of its own (/templates/new?team=&folder=, /templates/{id}/edit), like
 // the other object forms (AGENTS.md, "Page frame"). Projects and inventories come from the team's organization.
 import { useState } from "react";
+import { stringify } from "yaml";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Checkbox, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem, PageSection,
@@ -13,6 +14,7 @@ import {
 import { Helper, Seconds, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
+import { SurveyField, useSurveyCheck } from "../components/SurveyField";
 import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
 import { StatusLabel } from "../components/StatusLabel";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
@@ -106,6 +108,10 @@ function TemplateForm({ template, location, folders, owners }: {
     timeout: String(template?.timeout_seconds ?? 0),
   });
   const [delegates, setDelegates] = useState<string[]>(template?.delegate_hosts ?? []);
+  // The YAML the survey was saved from; a survey set through the API alone is shown as the API has it.
+  const [surveyText, setSurveyText] = useState(() => template?.survey_source
+    ?? (template?.survey ? stringify(template.survey) : ""));
+  const survey = useSurveyCheck(surveyText);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
@@ -141,7 +147,7 @@ function TemplateForm({ template, location, folders, owners }: {
 
   const extraVars = parseVars(form.extra_vars);
   const valid = !!place && !!form.name.trim() && !!form.project_id && !!form.inventory_id && !!form.playbook.trim()
-    && !!form.ee_image.trim() && extraVars !== null && timeoutValid;
+    && !!form.ee_image.trim() && extraVars !== null && timeoutValid && (survey.state === "ok" || survey.state === "empty");
   const back = template ? `/templates/${template.id}`
     : place ? placeUrl(place, showTeams) : "/templates";
 
@@ -154,6 +160,7 @@ function TemplateForm({ template, location, folders, owners }: {
       credential_id: form.credential_id || null, strict_scope: form.strict_scope,
       ee_image: form.ee_image.trim(), limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
+      survey: survey.state === "ok" ? survey.data : null, survey_source: survey.state === "ok" ? surveyText : null,
     };
     setBusy(true);
     setError(null);
@@ -323,6 +330,12 @@ function TemplateForm({ template, location, folders, owners }: {
               <VarsField id="t-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
                 placeholder={'version: "1.2"'}
                 help="For every job; they win over the inventory's and the playbook's. Not secret: shown to everyone who can see the template." />
+            </Section>
+
+            <Section title="Survey">
+              <FormGroup label="Questions at launch" fieldId="t-survey">
+                <SurveyField id="t-survey" value={surveyText} onChange={setSurveyText} check={survey} name={form.name.trim()} />
+              </FormGroup>
             </Section>
           </div>
           <aside className="glodrik-form-side">

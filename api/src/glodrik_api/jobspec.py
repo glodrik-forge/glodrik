@@ -247,6 +247,8 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         "limit": job.limit,
         "delegate_hosts": list(t.delegate_hosts),
         "extra_vars": job.extra_vars,
+        # Secret survey answers: extra variables too, masked in the output.
+        "secret_vars": crypto.decrypt_vars(secret_key, job.id, job.secret_vars) if job.secret_vars else {},
         "credentials": spec_creds,
         "default_credential": default_name,
         "scope": "strict" if job.strict_scope else "inventory",

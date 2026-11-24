@@ -247,7 +247,7 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     _write(eedir / "bin" / "glodrik-ssh", SSH_WRAPPER, 0o700)
     for method in BECOME_METHODS:
         _write(eedir / "plugins" / "become" / f"{method}.py", BECOME_PLUGIN.format(name=method))
-    _write(eedir / "env" / "extravars", json.dumps(spec.extra_vars))
+    _write(eedir / "env" / "extravars", json.dumps({**spec.extra_vars, **spec.secret_vars}))
     _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project")}))
 
 

@@ -111,6 +111,7 @@ def _playbook(v: str) -> str:
 Name = Annotated[str, AfterValidator(_match(NAME_RE, "name"))]
 HostName = Annotated[str, AfterValidator(_host_name)]
 HostPattern = Annotated[str, AfterValidator(_host_pattern)]
+SurveySource = Annotated[str, Field(max_length=100_000)]
 GroupName = Annotated[str, AfterValidator(_group_name)]
 Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
 Port = Annotated[int, Field(ge=1, le=65535)]
@@ -812,6 +813,9 @@ class TemplateIn(In):
     delegate_hosts: list[HostPattern] = []
     strict_scope: bool = False
     extra_vars: Vars = {}
+    # A dynamic survey (survey.check checks it) and the YAML it was made from, for editing.
+    survey: dict[str, Any] | None = None
+    survey_source: SurveySource | None = None
     timeout_seconds: JobTimeout = 0
 
 
@@ -832,6 +836,8 @@ class TemplatePatch(Patch):
     delegate_hosts: list[HostPattern] | None = None
     strict_scope: bool | None = None
     extra_vars: Vars | None = None
+    survey: dict[str, Any] | None = None  # null: no survey
+    survey_source: SurveySource | None = None
     timeout_seconds: JobTimeout | None = None
 
 
@@ -861,15 +867,34 @@ class TemplateOut(Out):
     delegate_hosts: list[str]
     strict_scope: bool = False
     extra_vars: dict[str, Any]
+    survey: dict[str, Any] | None = None
+    survey_source: str | None = None
     timeout_seconds: int
+
+
+class SurveyCheckIn(In):
+    survey: Any
+
+
+class SurveyProblem(BaseModel):
+    path: str  # pages[1].questions[0].when, or a variable for answers
+    message: str
+
+
+class SurveyCheckOut(BaseModel):
+    """The survey in its normal form, or what's wrong with it."""
+    survey: dict[str, Any] | None
+    problems: list[SurveyProblem]
 
 
 # --- jobs ----------------------------------------------------------------------
 
 
 class LaunchIn(In):
+    """survey: the answers if the template has a survey; then extra_vars need edit on the template."""
     limit: str | None = None
     extra_vars: Vars = {}
+    survey: dict[str, Any] = {}
 
 
 class RelaunchIn(In):
@@ -915,6 +940,7 @@ class JobOut(Out):
     status: str
     limit: str | None
     extra_vars: dict[str, Any]
+    secret_var_names: list[str] = []  # secret survey answers, not in extra_vars
     rc: int | None
     ee_digest: str | None
     scope: list[str]

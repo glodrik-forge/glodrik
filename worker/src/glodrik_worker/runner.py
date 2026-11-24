@@ -358,7 +358,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
     label = _label()
     warnings: list[str] = []
     try:
-        # 1. EE directory without secrets, then the scope from the EE itself.
+        # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the scope from the EE itself.
         fill = None
         if spec.project_dir is None:
             def fill(dest: Path) -> None:

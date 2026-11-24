@@ -10,13 +10,14 @@ import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-ico
 import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
-import { api, can, FINISHED, type Folder, type Job, type Named, type Project, type Template } from "../api";
+import { api, can, FINISHED, type Folder, type Named, type Project, type Template } from "../api";
 import { CredentialsCard } from "../components/CredentialsCard";
 import { Card, Row } from "../components/DetailCard";
 import { History } from "../components/History";
 import { PermissionsView } from "../components/Permissions";
 import { StatusLabel } from "../components/StatusLabel";
 import { VarsView } from "../components/VarsField";
+import { SurveyWizard, useLaunch } from "../components/SurveyWizard";
 import { formatAgo, formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
@@ -107,16 +108,8 @@ export function TemplatePage() {
     return () => clearInterval(timer);
   }, [running, template.reload]);
 
-  async function launch() {
-    if (!t) return;
-    setLaunchError(null);
-    try {
-      const job = await api.post<Job>(`/templates/${t.id}/launch`, {});
-      navigate(`/jobs/${job.id}`);
-    } catch (e) {
-      setLaunchError(e instanceof Error ? e.message : String(e));
-    }
-  }
+  const launcher = useLaunch((_t, message) => setLaunchError(message));
+  const launch = () => { if (t) { setLaunchError(null); launcher.launch(t); } };
 
   return (
     <>
@@ -141,7 +134,7 @@ export function TemplatePage() {
             </div>
             <div className="glodrik-project-actions">
               <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-                {can(t, "run") && <Button icon={<PlayIcon />} onClick={() => void launch()}>Launch</Button>}
+                {can(t, "run") && <Button icon={<PlayIcon />} onClick={launch}>Launch</Button>}
                 {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit template</Button>}
                 {can(t, "edit") && (
                   <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
@@ -181,6 +174,7 @@ export function TemplatePage() {
               <div className="glodrik-card-grid">
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
                 {organizationId && <CredentialsCard t={t} organizationId={organizationId} owners={owners} onEdit={edit} />}
+                <SurveyCard t={t} onEdit={edit} />
                 <Card title="Extra variables" onEdit={edit}>
                   <Row term="For">every job, winning over the inventory's and the playbook's variables</Row>
                   <Row term="Variables">
@@ -204,6 +198,7 @@ export function TemplatePage() {
           {tab === "stats" && <StatsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
         </PageSection>
       )}
+      {launcher.dialog}
       {dialog === "move" && t && (
         <MoveModal what={{ templates: [t] }} folders={folders.data ?? []} owners={owners} onClose={() => setDialog(null)}
           onDone={() => { setDialog(null); template.reload(); }} />
@@ -213,5 +208,35 @@ export function TemplatePage() {
           onDone={() => navigate(placeUrl(t, showTeams))} />
       )}
     </>
+  );
+}
+
+/** The template's survey: its pages with their conditions, and the preview of the launch wizard. */
+function SurveyCard({ t, onEdit }: { t: Template; onEdit?: () => void }) {
+  const [preview, setPreview] = useState(false);
+  const pages = t.survey?.pages ?? [];
+  return (
+    <Card title="Survey" onEdit={onEdit} after={t.survey && (
+      <Button variant="secondary" size="sm" onClick={() => setPreview(true)}>Preview the launch</Button>
+    )}>
+      {!t.survey ? <Row term="Questions"><span className="glodrik-muted">None: jobs start at once</span></Row> : (
+        <>
+          <Row term="Pages">
+            {pages.map((p, i) => (
+              <div key={i}>
+                {p.title} <span className="glodrik-muted glodrik-small">
+                  {p.questions.length} question{p.questions.length === 1 ? "" : "s"}
+                </span>
+                {p.when && <> <span className="glodrik-muted glodrik-small">if</span> <span className="glodrik-mono glodrik-small">{p.when}</span></>}
+              </div>
+            ))}
+          </Row>
+          <Row term="Variables">
+            <span className="glodrik-mono">{[...new Set(pages.flatMap((p) => p.questions.map((q) => q.variable)))].join(", ")}</span>
+          </Row>
+          {preview && <SurveyWizard survey={t.survey} title={t.name} onClose={() => setPreview(false)} />}
+        </>
+      )}
+    </Card>
   );
 }

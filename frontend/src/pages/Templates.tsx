@@ -15,11 +15,12 @@ import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import { api, can, FINISHED, type Folder, type Job, type Named, type Template } from "../api";
+import { api, can, FINISHED, type Folder, type Named, type Template } from "../api";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { AccessModal } from "../components/Access";
 import { ActivityCard } from "../components/ActivityCard";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { useLaunch } from "../components/SurveyWizard";
 import { FilterSelect } from "../components/FilterSelect";
 import { FolderTree, ShowFoldersButton, useTreeHidden } from "../components/FolderTree";
 import { RowMenu, type RowMenuItem } from "../components/RowMenu";
@@ -164,15 +165,8 @@ export function TemplatesPage() {
   };
   const reload = () => { folders.reload(); templates.reload(); setSelected(new Set()); };
 
-  async function launch(t: Template) {
-    setLaunchError(null);
-    try {
-      const job = await api.post<Job>(`/templates/${t.id}/launch`, {});
-      navigate(`/jobs/${job.id}`);
-    } catch (e) {
-      setLaunchError(`${t.name}: ${e instanceof Error ? e.message : e}`);
-    }
-  }
+  const launcher = useLaunch((t, message) => setLaunchError(`${t.name}: ${message}`));
+  const launch = (t: Template) => { setLaunchError(null); launcher.launch(t); };
   const templateActions = (t: Template): RowMenuItem[] => [
     ...(can(t, "edit") ? [
       { label: "Edit", onClick: () => navigate(`/templates/${t.id}/edit`) },
@@ -194,7 +188,7 @@ export function TemplatesPage() {
   const keysHelp = useListKeys({
     table: "table.glodrik-templates", search: "input[aria-label='Search templates']", onNew: newTemplate,
     actions: {
-      l: (i) => { const t = rows[i]; if (t && can(t, "run")) void launch(t); },
+      l: (i) => { const t = rows[i]; if (t && can(t, "run")) launch(t); },
       e: (i) => { const t = rows[i]; if (t && can(t, "edit")) navigate(`/templates/${t.id}/edit`); },
       x: (i) => { const t = rows[i]; if (t) toggle(t.id, !selected.has(t.id)); },
     },
@@ -377,7 +371,7 @@ export function TemplatesPage() {
                               <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
                                 {can(t, "run") && (
                                   <Tooltip content="Launch">
-                                    <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => void launch(t)}
+                                    <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => launch(t)}
                                       aria-label={`Launch ${t.name}`} />
                                   </Tooltip>
                                 )}
@@ -416,6 +410,7 @@ export function TemplatesPage() {
       {dialog?.kind === "moveTemplates" && (
         <MoveModal what={{ templates: dialog.templates }} folders={allFolders} owners={owners} onClose={() => setDialog(null)} onDone={reload} />
       )}
+      {launcher.dialog}
       {dialog?.kind === "deleteTemplates" && (
         <ConfirmModal title={dialog.templates.length === 1 ? `Delete template ${dialog.templates[0]!.name}?` : `Delete ${dialog.templates.length} templates?`}
           confirm="Delete" onClose={() => setDialog(null)} onDone={() => { setDialog(null); reload(); }}

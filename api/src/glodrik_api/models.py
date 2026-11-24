@@ -496,6 +496,10 @@ class Template(Base):
     # and hosts added at run time get connections on demand (docs: design/credentials-and-jump-hosts.md).
     strict_scope: Mapped[bool] = mapped_column(default=False, server_default=false())
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    # A dynamic survey (docs: design/surveys.md), normalized by survey.check, and the YAML the form made it
+    # from (for editing only; null if it was set without one).
+    survey: Mapped[dict | None] = mapped_column(Json)
+    survey_source: Mapped[str | None] = mapped_column(Text)
     timeout_seconds: Mapped[int] = mapped_column(default=0)  # 0: none; jobs of many hours are normal
     created_at: Mapped[datetime] = _created()
 
@@ -559,6 +563,10 @@ class Job(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     limit: Mapped[str | None] = mapped_column(Text)
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    # Secret survey answers (password questions), encrypted with the job's id (crypto.encrypt_vars), and
+    # their names to show; they're not in extra_vars, and the worker masks them in the output.
+    secret_vars: Mapped[bytes | None] = mapped_column(LargeBinary)
+    secret_var_names: Mapped[list] = mapped_column(Json, default=list)
     rc: Mapped[int | None] = mapped_column(Integer)
     ee_digest: Mapped[str | None] = mapped_column(Text)
     scope: Mapped[list] = mapped_column(Json, default=list)

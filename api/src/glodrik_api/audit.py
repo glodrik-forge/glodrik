@@ -72,7 +72,7 @@ SPECS: dict[type, Spec] = {
     m.WebhookSecret: Spec("webhook_secret", ignore=frozenset({"last_used_at", "created_by"}),
                           secret=frozenset({"secret"}), parent=("project", "project_id")),
     m.Folder: Spec("folder"),
-    m.Template: Spec("template", parent=("project", "project_id")),
+    m.Template: Spec("template", parent=("project", "project_id"), ignore=frozenset({"survey_source"})),
     m.Worker: Spec("worker", ignore=frozenset({
         "role", "source", "version", "running", "down_reason", "registered_at", "last_seen_at"}),
         users_only=True),
@@ -271,7 +271,8 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
             r = Record("job.relaunched" if job.trigger == "relaunch" else "template.launched", "template",
                        str(job.template_id), job.template_name,
                        {k: _value(v) for k, v in (("trigger", job.trigger), ("limit", job.limit),
-                                                  ("extra_vars", job.extra_vars), ("revision", job.project_revision),
+                                                  ("extra_vars", job.extra_vars),
+                                                  ("secret_vars", job.secret_var_names), ("revision", job.project_revision),
                                                   ("branch", job.project_branch)) if v not in (None, {}, "")},
                        parent_type="project", parent_id=str(job.project_id) if job.project_id else None)
     elif get_history(job, "canceled_by").added and job.canceled_by:

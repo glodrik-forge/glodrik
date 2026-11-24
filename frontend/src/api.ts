@@ -1,5 +1,7 @@
 // Client for the Glodrik API. Signing in returns a session token, sent as a
 // bearer token; it's kept in sessionStorage, so it's gone when the tab closes.
+import type { Survey } from "./survey";
+
 
 const TOKEN_KEY = "glodrik.token";
 
@@ -121,7 +123,7 @@ export async function download(path: string, filename: string): Promise<void> {
 
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal),
-  post: <T>(path: string, body: unknown) => request<T>("POST", path, body),
+  post: <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>("POST", path, body, signal),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   delete: (path: string) => request<void>("DELETE", path),
@@ -232,13 +234,16 @@ export interface Template {
   /** Only the hosts its plays match and delegate_hosts; otherwise every inventory host and hosts added at run time. */
   strict_scope: boolean;
   extra_vars: Record<string, unknown>;
+  /** A dynamic survey, in the API's normal form, and the YAML it was made from. */
+  survey: Survey | null;
+  survey_source: string | null;
   /** Seconds a job may run; 0: no limit. */
   timeout_seconds: number;
   last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
   access: Capability[];
 }
 
-export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access">;
+export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access" | "survey"> & { survey: unknown };
 
 export interface Named extends Owned {
   id: string;
@@ -357,6 +362,8 @@ export interface Job {
   status: JobStatus;
   limit: string | null;
   extra_vars: Record<string, unknown>;
+  /** Secret survey answers: their names; not in extra_vars. */
+  secret_var_names: string[];
   rc: number | null;
   ee_digest: string | null;
   scope: string[];

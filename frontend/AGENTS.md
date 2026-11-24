@@ -79,10 +79,14 @@ only layout and padding.
 - No "unsaved changes" or "pending changes" texts.
 - Form pieces (`src/components`): `Section` and `Helper` (FormCard), `Seconds` for durations, `VarsField` for
   variables (YAML, everywhere, checked as it's typed: errors by line in plain words, warnings for YAML 1.1
-  surprises, Glodrik's reserved names; `VarsView` to show them), `PickList` for choosing several things (credentials, groups, members),
+  surprises, Glodrik's reserved names; `VarsView` to show them), `SurveyField` for a template's survey (YAML checked by the
+  API as it's typed, problems by line, a preview), `PickList` for choosing several things (credentials, groups, members, and typed
+  entries with `custom`),
   with rows a source put there locked, `MachineCredentialSelect` for a machine credential (hosts, groups, templates,
   defaults). Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
   `after`.
+- **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
+  wizard with one. The same wizard is the survey's preview.
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent changes from the object's
   `/history` endpoint, below Details and Permissions), `JobRunsTab` (Job runs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",

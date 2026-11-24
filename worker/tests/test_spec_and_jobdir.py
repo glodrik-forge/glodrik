@@ -372,3 +372,16 @@ def test_certifier_signs_one_destination_per_request(tmp_path):
     assert signed == [("job-1", ["10.9.9.9:22"], "fresh"), ("job-1", ["10.9.9.8:22"], "refused")]
     assert (broker / "ssh/runtime/1-cert.pub").read_text() == "cert"
     assert "strict scope" in (broker / "certreq/2.error").read_text()
+
+
+def test_secret_survey_answers(tmp_path):
+    """Extra variables in the EE like the others, and masked in the output like credentials' secrets."""
+    s = spec(lambda d: d.update(project_dir=str(project(tmp_path)), extra_vars={"name": "web"},
+                                secret_vars={"root_password": "s3cret-pw"}))
+    assert "s3cret-pw" in s.secrets()
+    out = tmp_path / "ee"
+    jobdir.render_ee(s, out)
+    assert json.loads((out / "env/extravars").read_text()) == {"name": "web", "root_password": "s3cret-pw"}
+    for bad in ({"ansible_password": "x"}, {"a": 1}):
+        with pytest.raises(SpecError, match="secret_vars"):
+            spec(lambda d: d.update(secret_vars=bad))

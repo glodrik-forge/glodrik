@@ -18,6 +18,8 @@ import {
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { ResultLabels, RESULT_LOOK, split, sum } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
+import { VarsView } from "../components/VarsField";
+import { SECRET } from "../survey";
 import { formatDuration, formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { streamEvents } from "../sse";
@@ -497,6 +499,21 @@ export function JobPage() {
                         <DescriptionListTerm>Limit</DescriptionListTerm>
                         <DescriptionListDescription>{j.limit || "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
+                      {j.kind === "playbook" && (
+                        <DescriptionListGroup>
+                          <DescriptionListTerm>Extra variables</DescriptionListTerm>
+                          <DescriptionListDescription>
+                            {Object.keys(j.extra_vars).length || j.secret_var_names.length
+                              ? <VarsView vars={{ ...j.extra_vars, ...Object.fromEntries(j.secret_var_names.map((n) => [n, SECRET])) }} />
+                              : "–"}
+                            {j.secret_var_names.length > 0 && (
+                              <div className="glodrik-muted glodrik-small">
+                                {j.secret_var_names.join(", ")}: secret survey answer{j.secret_var_names.length === 1 ? "" : "s"}, masked in the output
+                              </div>
+                            )}
+                          </DescriptionListDescription>
+                        </DescriptionListGroup>
+                      )}
                       <DescriptionListGroup>
                         <DescriptionListTerm>Return code</DescriptionListTerm>
                         <DescriptionListDescription>{j.rc ?? "–"}</DescriptionListDescription>
