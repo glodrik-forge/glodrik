@@ -505,7 +505,7 @@ export interface InventorySource {
   position: number;
   project_id: string;
   path: string;
-  /** null: the worker's sync EE. */
+  /** null: the worker's management EE. */
   ee_image: string | null;
   credential_ids: string[];
   proxy_credential_id: string | null;

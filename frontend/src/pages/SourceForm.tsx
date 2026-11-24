@@ -209,9 +209,9 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
               <div className="glodrik-form-grid">
                 <FormGroup label="Execution environment" fieldId="s-ee" className="glodrik-form-wide">
                   <TextInput id="s-ee" value={form.ee_image} onChange={set("ee_image")} className="glodrik-mono"
-                    placeholder="The workers' sync EE" />
+                    placeholder="Glodrik's management EE" />
                   <Helper>
-                    An image with the plugin's Python libraries, if the sync EE lacks them. Collections can also come
+                    An image with the plugin's Python libraries, if the management EE lacks them. Collections can also come
                     from the project's collections/requirements.yml.
                   </Helper>
                 </FormGroup>

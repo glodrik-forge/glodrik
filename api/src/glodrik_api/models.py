@@ -321,7 +321,7 @@ class InventorySource(Base):
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
     project: Mapped[Project] = relationship()
     path: Mapped[str] = mapped_column(Text)
-    ee_image: Mapped[str | None] = mapped_column(Text)  # None: the worker's GLODRIK_SYNC_EE
+    ee_image: Mapped[str | None] = mapped_column(Text)  # None: the worker's GLODRIK_MANAGEMENT_EE
     credentials: Mapped[list[Credential]] = relationship(secondary=inventory_source_credentials,
                                                          order_by="Credential.name")
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")

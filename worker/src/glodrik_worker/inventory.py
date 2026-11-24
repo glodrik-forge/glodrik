@@ -1,7 +1,7 @@
 """Inventory source syncs (docs: design/inventory-sources.md).
 
 A sync runs Glodrik's own playbook (playbooks/inventory.yml) with ansible-runner in the source's EE
-(GLODRIK_SYNC_EE unless the source names another), with network but without a broker: it talks to APIs,
+(GLODRIK_MANAGEMENT_EE unless the source names another), with network but without a broker: it talks to APIs,
 not hosts. The playbook runs `ansible-inventory -i <path> --list --export` in the project's commit. That
 runs code from the repository (inventory scripts, plugins of the project's own), as a playbook job of the
 same project would.
@@ -82,7 +82,7 @@ class InventorySyncResult:
 
 
 def ee_image(spec: InventorySyncSpec) -> str:
-    return spec.ee_image or projects.sync_ee()
+    return spec.ee_image or projects.management_ee()
 
 
 def environment(spec: InventorySyncSpec, project: Path) -> dict[str, str]:

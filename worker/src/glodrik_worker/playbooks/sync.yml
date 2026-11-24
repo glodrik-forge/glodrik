@@ -1,5 +1,5 @@
 ---
-# Glodrik's project sync, run in the sync EE (projects.py). Variables come from the job's extra vars;
+# Glodrik's project sync, run in the management EE (projects.py). Variables come from the job's extra vars;
 # /cache is the project's directory in the worker's project cache, /runner/secrets, /runner/files and
 # /runner/bin are in the job's tmpfs directory. The proxy and the CA bundle reach git and git-lfs
 # through GIT_CONFIG_* in the environment, and LFS files are never downloaded during a checkout
@@ -145,7 +145,7 @@
 
     - name: Require git-lfs
       ansible.builtin.fail:
-        msg: Git LFS is on for this project, but the sync EE (GLODRIK_SYNC_EE) has no git-lfs.
+        msg: Git LFS is on for this project, but the management EE (GLODRIK_MANAGEMENT_EE) has no git-lfs.
       when: (glodrik_lfs | default(false)) and glodrik_lfs_version.rc != 0
 
     # Files missing on the LFS server (removed big files that old commits still point to) don't fail
@@ -209,7 +209,7 @@
 
     - name: Install requirements
       when: (glodrik_install_requirements | default(false)) and
-            (glodrik_requirements.collections or glodrik_requirements.roles)
+            (glodrik_requirements.collections | length > 0 or glodrik_requirements.roles | length > 0)
       block:
         - name: Start from an empty install directory
           ansible.builtin.file:

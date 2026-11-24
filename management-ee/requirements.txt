@@ -1,0 +1,8 @@
+# Python packages of the management EE, pinned; their dependencies resolve from PyPI at build time.
+# ansible: ansible-core with the community collections, among them netbox.netbox for netbox sources.
+ansible==15.0.0
+ansible-runner==2.4.3
+# PID 1 under the entrypoint, as in ansible-builder's EEs.
+dumb-init==1.2.5.post1
+# netbox.netbox's modules and lookups.
+pynetbox==7.9.0

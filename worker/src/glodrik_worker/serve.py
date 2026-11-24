@@ -15,7 +15,7 @@ Settings: GLODRIK_API_URL, GLODRIK_WORKER_TOKEN, GLODRIK_VALKEY_URL,
 GLODRIK_VALKEY_PREFIX (default "glodrik"), GLODRIK_WORKER_NAME (default the
 hostname; set it for several workers on one machine), GLODRIK_WORKER_JOBS
 ("all", "syncs" or "playbooks", default "all"), plus the runner's container settings and, for git projects,
-GLODRIK_SYNC_EE, GLODRIK_PROJECT_CACHE, GLODRIK_PROJECT_SOURCE,
+GLODRIK_MANAGEMENT_EE, GLODRIK_PROJECT_CACHE, GLODRIK_PROJECT_SOURCE,
 GLODRIK_PROJECT_SSH_KEY and GLODRIK_PROJECT_PULL_TIMEOUT (projects.py). Gateway
 certificates come from the API; GLODRIK_DEV_CA is only for `run`.
 

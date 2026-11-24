@@ -570,7 +570,7 @@ class InventorySourceIn(In):
     description: Description = ""
     project_id: uuid.UUID
     path: Playbook  # a relative path inside the project: a file, a directory or a plugin configuration
-    ee_image: str | None = Field(default=None, min_length=1)  # None: the worker's sync EE
+    ee_image: str | None = Field(default=None, min_length=1)  # None: the worker's management EE
     credential_ids: list[uuid.UUID] = Field(default=[], max_length=20)
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None

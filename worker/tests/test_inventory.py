@@ -43,7 +43,7 @@ def test_bad_specs_rejected(bad):
 
 
 def test_render_keeps_secrets_to_the_task(tmp_path, monkeypatch):
-    monkeypatch.setenv("GLODRIK_SYNC_EE", "localhost/sync-ee:latest")
+    monkeypatch.setenv("GLODRIK_MANAGEMENT_EE", "localhost/sync-ee:latest")
     s = parse_any(spec(proxy={"url": "http://proxy:3128"}, ca_certificates=PEM))
 
     def fill(dest):
@@ -83,7 +83,7 @@ def test_local_project_and_default_ee(tmp_path, monkeypatch):
     assert s.project_dir == str(project)
     inventory.render(s, tmp_path / "ee", lambda dest: None)
     assert (tmp_path / "ee" / "project" / "hosts.ini").read_text() == "web1\n"
-    monkeypatch.setenv("GLODRIK_SYNC_EE", "localhost/sync-ee:latest")
+    monkeypatch.setenv("GLODRIK_MANAGEMENT_EE", "localhost/sync-ee:latest")
     assert inventory.ee_image(s) == "localhost/sync-ee:latest"
 
 

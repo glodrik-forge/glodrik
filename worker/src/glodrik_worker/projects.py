@@ -5,18 +5,18 @@ The worker keeps one full clone per project in its project cache:
     <cache>/<project id>/repo     clone; refs/glodrik/<commit> for every synced commit
 
 A sync runs Glodrik's own playbook (playbooks/sync.yml, ansible.builtin.git) in the
-sync EE, with the cache directory of that one project mounted. No code from
+management EE, with the cache directory of that one project mounted. No code from
 the repository runs. The source control credential is written to the sync's
 tmpfs job directory and reaches git through an askpass script, so it never
 ends up in the clone's configuration. An SSH key with a passphrase is
 decrypted there first, because the git module doesn't let ssh ask.
 
-A playbook job gets exactly its commit with `git archive`, run in the sync EE
+A playbook job gets exactly its commit with `git archive`, run in the management EE
 without network and with the clone mounted read-only. The archive is unpacked
 with tarfile's "data" filter: no absolute paths, nothing outside the project,
 no device files.
 
-Settings: GLODRIK_SYNC_EE (needs git and ssh), GLODRIK_PROJECT_CACHE (default
+Settings: GLODRIK_MANAGEMENT_EE (needs git and ssh), GLODRIK_PROJECT_CACHE (default
 ~/.local/share/glodrik/projects).
 """
 
@@ -49,8 +49,8 @@ REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 CACHE_MOUNT = "/cache"  # playbooks/sync.yml uses it as is
 SYNC_PLAYBOOK = "glodrik-sync.yml"  # in the job's project directory
 SYNC_YML = resources.files(__package__).joinpath("playbooks", "sync.yml")  # the playbook itself
-ASKPASS = resources.files(__package__).joinpath("scripts", "askpass.sh")  # GIT_ASKPASS in the sync EE
-PRUNE = resources.files(__package__).joinpath("scripts", "prune.sh")  # cleanup of a clone, in the sync EE
+ASKPASS = resources.files(__package__).joinpath("scripts", "askpass.sh")  # GIT_ASKPASS in the management EE
+PRUNE = resources.files(__package__).joinpath("scripts", "prune.sh")  # cleanup of a clone, in the management EE
 
 # Directories that hold no playbooks of their own.
 SKIP_DIRS = {"roles", "collections", "group_vars", "host_vars", "tasks", "handlers", "vars", "defaults",
@@ -77,11 +77,13 @@ def podman() -> str:
     return os.environ.get("GLODRIK_PODMAN", "podman")
 
 
-def sync_ee() -> str:
-    ee = os.environ.get("GLODRIK_SYNC_EE")
-    if not ee:
-        raise ProjectError("GLODRIK_SYNC_EE is not set: the worker can't sync or use git projects")
-    return ee
+# Glodrik's management EE (management-ee/ in the repository), tagged like the broker image until releases
+# publish both.
+DEFAULT_MANAGEMENT_EE = "localhost/glodrik-management-ee:latest"
+
+
+def management_ee() -> str:
+    return os.environ.get("GLODRIK_MANAGEMENT_EE") or DEFAULT_MANAGEMENT_EE
 
 
 def cache_root() -> Path:
@@ -191,7 +193,7 @@ def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> list[
     return [podman(), "run", "--rm", "--name", f"glodrik-job-{spec.job_id}-sync", "--pull=never",
             "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}",
             "-v", f"{eedir}:/runner:Z", "-v", f"{cache}:{CACHE_MOUNT}:z",
-            sync_ee(), "ansible-runner", "run", "/runner", "--ident", spec.job_id,
+            management_ee(), "ansible-runner", "run", "/runner", "--ident", spec.job_id,
             "--playbook", SYNC_PLAYBOOK]
 
 
@@ -283,7 +285,7 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     shutil.rmtree(cache / ".install", ignore_errors=True)  # listed above; the content commit has it
     ok = status == "successful"
     return SyncResult(rc=rc, status=status, events=follower.events, revision=revision if ok else None,
-                      playbooks=playbooks, ee_digest=image_digest(sync_ee()), submodules=submodules or [],
+                      playbooks=playbooks, ee_digest=image_digest(management_ee()), submodules=submodules or [],
                       content=content if ok else None, error=error, catalog=found if ok else None,
                       branch=branch if ok else None)
 
@@ -306,7 +308,7 @@ FAILURE_REASONS = [
                 r"\b404\b", re.I), "Repository not found"),
     (re.compile(r"Remote branch .* not found|couldn't find remote ref|did not match any|"
                 r"Unable to find .* in remote|unknown revision", re.I), "Branch not found"),
-    (re.compile(r"has no git-lfs"), "The sync EE has no git-lfs"),
+    (re.compile(r"has no git-lfs"), "The management EE has no git-lfs"),
 ]
 REASON_BY_TASK = [("Install collections", "Installing collections failed"),
                   ("Install roles", "Installing roles failed")]
@@ -440,7 +442,7 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
     # network, retrying for minutes). Pointer files pass through; fill_lfs puts the content in.
     cmd = [podman(), "run", "--rm", "-i", "--network", "none", "--pull=never",
            "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}", "--env", "GIT_LFS_SKIP_SMUDGE=1",
-           "-v", f"{cache}:{CACHE_MOUNT}:ro,z", sync_ee(),
+           "-v", f"{cache}:{CACHE_MOUNT}:ro,z", management_ee(),
            "git", "-c", "safe.directory=*", f"--git-dir={gitdir}",
            "archive", "--format=tar", f"{commit}^{{commit}}"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -565,11 +567,11 @@ def glodrik_refs(gitdir: Path) -> set[str]:
 
 
 def ee_command(cache: Path, ee_uid: int, argv: list[str]) -> list[str]:
-    """argv in the sync EE without network, with the project's directory at /cache."""
+    """argv in the management EE without network, with the project's directory at /cache."""
     return [podman(), "run", "--rm", "-i", "--network", "none", "--pull=never",
             "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}",
             "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=*",
-            "-v", f"{cache}:{CACHE_MOUNT}:z", sync_ee(), *argv]
+            "-v", f"{cache}:{CACHE_MOUNT}:z", management_ee(), *argv]
 
 
 def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, timeout: int = 3600) -> Pruned:

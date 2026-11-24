@@ -249,7 +249,7 @@ def fetch_commit(spec: JobSpec | InventorySyncSpec, dest: Path, on_copy: Callabl
 def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
              on_event: Callable[[dict], None] | None = None,
              canceled: Callable[[], bool] | None = None) -> projects.SyncResult:
-    """A project sync: no broker, the sync EE with network and the project's clone."""
+    """A project sync: no broker, the management EE with network and the project's clone."""
     root = job_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     jobdir = root / spec.job_id

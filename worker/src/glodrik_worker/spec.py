@@ -183,7 +183,7 @@ class SyncSpec:
 @dataclass
 class InventorySyncSpec:
     """An inventory source's sync (kind "inventory_sync", docs: design/inventory-sources.md): ansible-inventory
-    on path in the project's commit (or a local project's directory), in ee_image (None: GLODRIK_SYNC_EE),
+    on path in the project's commit (or a local project's directory), in ee_image (None: GLODRIK_MANAGEMENT_EE),
     with the source credentials' variables and files, the proxy and the extra CAs."""
     job_id: str
     ee_image: str | None

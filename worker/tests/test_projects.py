@@ -358,7 +358,7 @@ def _git(cwd, *args, **kw) -> str:
 
 
 def _local_ee(monkeypatch, cache_dir, lfs_out=""):
-    """Runs the sync EE's commands on this machine, with /cache being the project's directory."""
+    """Runs the management EE's commands on this machine, with /cache being the project's directory."""
     def fake(cache, ee_uid, argv):
         if "lfs" in argv:
             return ["printf", "%s", lfs_out]
@@ -518,7 +518,7 @@ def test_stopper_cancel_and_timeout(monkeypatch, tmp_path):
     ("ssh: connect to host git port 22: Connection refused", "Connection failed"),
     ("remote: Repository not found.", "Repository not found"),
     ("fatal: couldn't find remote ref feature", "Branch not found"),
-    ("Git LFS is on for this project, but the sync EE (GLODRIK_SYNC_EE) has no git-lfs.", "The sync EE has no git-lfs"),
+    ("Git LFS is on for this project, but the management EE (GLODRIK_MANAGEMENT_EE) has no git-lfs.", "The management EE has no git-lfs"),
 ])
 def test_sync_failure_reasons(text, reason):
     events = [{"event": "runner_on_ok", "event_data": {"task": "Fine", "res": {"msg": "Connection refused"}}},

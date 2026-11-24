@@ -157,7 +157,7 @@ function SettingsCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
       </Row>
       <Row term="Certificate authorities">
         {p.ca_credential_id ? (ca.data ? `${ca.data.name} (${countCertificates(ca.data.certificates)})`
-          : <span className="glodrik-muted">not visible to you</span>) : <span className="glodrik-muted">the sync EE's</span>}
+          : <span className="glodrik-muted">not visible to you</span>) : <span className="glodrik-muted">the management EE's</span>}
       </Row>
       <Row term="Sync on push">
         <OnOff on={p.sync_on_push}>{p.sync_on_push ? "On" : "Off"}</OnOff>

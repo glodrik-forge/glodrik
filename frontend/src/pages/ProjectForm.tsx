@@ -227,10 +227,10 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                   </FormGroup>
                   <FormGroup label="Certificate authorities" fieldId="p-cas" className="glodrik-form-wide">
                     <FormSelect id="p-cas" value={form.ca_credential_id} onChange={set("ca_credential_id")}>
-                      <FormSelectOption value="" label="None: the sync EE's" />
+                      <FormSelectOption value="" label="None: the management EE's" />
                       {cas.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${owners.ownerLabel(c)})`} />)}
                     </FormSelect>
-                    <Helper>For git servers with a private CA; added to the sync EE's.</Helper>
+                    <Helper>For git servers with a private CA; added to the management EE's.</Helper>
                   </FormGroup>
                   <div className="glodrik-form-wide glodrik-form-checks glodrik-form-checks-row" role="group" aria-label="Repository options">
                     <Checkbox id="p-branch-override" label="Allow branch override" isChecked={flags.allow_branch_override}
@@ -240,7 +240,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                       description="Follow their branch instead of the pinned commit."
                       onChange={flag("track_submodules")} />
                     <Checkbox id="p-lfs" label="Git LFS" isChecked={flags.lfs}
-                      description="Fetch LFS files; the sync EE needs git-lfs."
+                      description="Fetch LFS files; the management EE has git-lfs."
                       onChange={flag("lfs")} />
                   </div>
                 </div>

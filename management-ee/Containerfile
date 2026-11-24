@@ -1,0 +1,55 @@
+# Glodrik's management EE: runs project syncs, commit extraction and inventory syncs.
+#
+# Configured as ansible-builder configures AAP's EEs (entrypoint, command, user, home, /runner, label), so
+# it runs like any EE in Glodrik, AAP and AWX, and existing EEs and this one are interchangeable there.
+#
+# Built like Hummingbird's own images: the builder installs packages into a copy of the runtime image's
+# root (dnf --installroot), so the result has no package manager or compiler, and its rpm database
+# lists everything in it.
+ARG BASE=quay.io/hummingbird/python:3.15
+
+FROM ${BASE} AS runtime
+
+FROM ${BASE}-builder AS build
+USER 0
+COPY --from=runtime / /rootfs
+# sh for ansible-runner and the shell module, git and git-lfs for syncs, ssh and ssh-keygen for git over SSH.
+# git-lfs's install script only runs "git lfs install --system", which needs /dev/null in the root:
+# the gitconfig below has what it writes, so checkouts and archives go through the LFS filter.
+RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 install \
+      bash coreutils-single findutils grep sed tar gzip git-core openssh-clients \
+ && dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 --setopt=tsflags=noscripts \
+      install git-lfs \
+ && dnf --installroot=/rootfs clean all \
+ && rm -rf /rootfs/var/cache/* /rootfs/var/log/dnf*
+COPY rootfs/ /rootfs/
+COPY requirements.txt /tmp/requirements.txt
+# Hummingbird ships ca-certificates-bundle, not ca-certificates, so the CA file OpenSSL and Python name
+# (/etc/pki/tls/cert.pem) is missing; the links are those ca-certificates has. The syncs add a project's
+# CAs to that file.
+RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
+      -r /tmp/requirements.txt \
+ && ln -s python3.15 /rootfs/usr/bin/python3 \
+ && ln -s /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /rootfs/etc/pki/tls/cert.pem \
+ && ln -s /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /rootfs/etc/pki/tls/certs/ca-bundle.crt \
+ && echo 'runner:x:1000:1000:runner User:/home/runner:/bin/bash' >> /rootfs/etc/passwd \
+ && echo 'runner:x:1000:' >> /rootfs/etc/group \
+ && mkdir -p /rootfs/runner /rootfs/home/runner/.ansible /rootfs/usr/share/ansible/collections \
+ && chown -R 1000:1000 /rootfs/runner /rootfs/home/runner \
+ && chmod 2775 /rootfs/runner \
+ && chmod 0775 /rootfs/home/runner /rootfs/home/runner/.ansible
+
+FROM scratch
+COPY --from=build /rootfs /
+LABEL ansible-execution-environment="true" \
+      org.opencontainers.image.title="glodrik-management-ee" \
+      org.opencontainers.image.description="Glodrik's management EE: git, git-lfs, ssh, Ansible and the plugins of Glodrik's typed credentials"
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    HOME=/home/runner \
+    LANG=C.UTF-8 \
+    ANSIBLE_COLLECTIONS_PATH=/usr/share/ansible/collections
+WORKDIR /runner
+VOLUME /runner
+USER 1000:1000
+ENTRYPOINT ["entrypoint"]
+CMD ["ansible-runner", "run", "/runner"]

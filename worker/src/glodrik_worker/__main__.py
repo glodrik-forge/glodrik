@@ -10,7 +10,7 @@ removes everything again. Its exit code is the playbook's. `render` only
 writes the EE directory, for debugging.
 
 Settings: GLODRIK_DEV_CA (CA key that signs gateway certificates),
-GLODRIK_BROKER_IMAGE, GLODRIK_JOB_ROOT, GLODRIK_PODMAN, GLODRIK_EE_UID, GLODRIK_SYNC_EE and
+GLODRIK_BROKER_IMAGE, GLODRIK_JOB_ROOT, GLODRIK_PODMAN, GLODRIK_EE_UID, GLODRIK_MANAGEMENT_EE and
 GLODRIK_PROJECT_CACHE (git projects). A spec of kind "project_sync" syncs a project.
 """
 
