@@ -299,6 +299,11 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 .glodrik-row-action { text-align: end; white-space: nowrap; }
 .glodrik-row-action > .pf-v6-l-flex { justify-content: flex-end; }
 
+/* The templates of a folder: names and values on one line, shortened, so the actions stay in the panel. */
+.glodrik-templates .glodrik-ellipsis { display: block; max-width: 18rem; }
+.glodrik-templates td[data-label="Playbook and inventory"] .glodrik-ellipsis { max-width: 16rem; }
+.glodrik-scroll-x { overflow-x: auto; }
+
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */
 .glodrik-sync-progress { margin-top: var(--pf-t--global--spacer--xs); padding-inline-start: 1.85rem; max-width: 15rem; }
 .glodrik-projects .glodrik-ellipsis { max-width: 22rem; }

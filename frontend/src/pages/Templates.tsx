@@ -2,15 +2,19 @@ import { useContext, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   Alert, Breadcrumb, BreadcrumbItem, Button, Card, CardBody, EmptyState, EmptyStateBody, Flex, FlexItem, PageSection,
-  SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, TreeView, type TreeViewDataItem,
+  SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip, TreeView, type TreeViewDataItem,
 } from "@patternfly/react-core";
-import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import FolderOpenIcon from "@patternfly/react-icons/dist/esm/icons/folder-open-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import { api, can, type Folder, type Job, type Template } from "../api";
+import { api, can, type Folder, type Job, type Named, type Template } from "../api";
+import { RowMenu, type RowMenuItem } from "../components/RowMenu";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { useListKeys } from "../components/useListKeys";
+import { formatAgo, formatTime } from "../components/format";
 import { StatusLabel } from "../components/StatusLabel";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
@@ -21,6 +25,7 @@ import { buildTree, locationLabel, type FolderNode } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 
 const TOP = "top";
+type Entry = { kind: "folder"; folder: Folder } | { kind: "template"; t: Template };
 const TEAM = "team:";
 
 type Dialog =
@@ -74,6 +79,11 @@ export function TemplatesPage() {
   const topLevel = useLoad((signal) => (org ? api.get<Template[]>(`/templates?folder=top&${inOrg}`, signal)
     : Promise.resolve([])), [inOrg]);
   const allFolders = folders.data ?? [];
+  // The names of the projects and inventories the templates use (those the user can see).
+  const projects = useLoad((signal) => (org ? api.get<Named[]>(`/projects?${inOrg}`, signal) : Promise.resolve([])), [inOrg]);
+  const inventories = useLoad((signal) => (org ? api.get<Named[]>(`/inventories?${inOrg}`, signal) : Promise.resolve([])), [inOrg]);
+  const projectNames = useMemo(() => new Map((projects.data ?? []).map((x) => [x.id, x.name])), [projects.data]);
+  const inventoryNames = useMemo(() => new Map((inventories.data ?? []).map((x) => [x.id, x.name])), [inventories.data]);
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
   const folder = folderParam ? byId.get(folderParam) ?? null : null;
   const teamId = folder?.team_id ?? (folderParam ? null : teamParam);
@@ -147,25 +157,21 @@ export function TemplatesPage() {
   for (let f = folder; f; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) ancestors.unshift(f);
 
   // Actions follow the user's access; what they can't do isn't offered.
-  const folderActions = (f: Folder) => [
-    { title: "Access", onClick: () => setDialog({ kind: "folderAccess", folder: f }) },
+  const folderActions = (f: Folder): RowMenuItem[] => [
+    { label: "Access", onClick: () => setDialog({ kind: "folderAccess", folder: f }) },
     ...(can(f, "edit") ? [
-      { title: "Rename", onClick: () => setDialog({ kind: "renameFolder", folder: f }) },
-      { title: "Move", onClick: () => setDialog({ kind: "moveFolder", folder: f }) },
-      { isSeparator: true },
-      { title: "Delete", onClick: () => setDialog({ kind: "deleteFolder", folder: f }) },
+      { label: "Rename", onClick: () => setDialog({ kind: "renameFolder", folder: f }) },
+      { label: "Move", onClick: () => setDialog({ kind: "moveFolder", folder: f }) },
+      { label: "Delete", danger: true, onClick: () => setDialog({ kind: "deleteFolder", folder: f }) },
     ] : []),
   ];
-  const templateActions = (t: Template) => [
-    { title: "Access", onClick: () => setDialog({ kind: "templateAccess", template: t }) },
+  const templateActions = (t: Template): RowMenuItem[] => [
     ...(can(t, "edit") ? [
-      { title: "Edit", onClick: () => navigate(`/templates/${t.id}/edit`) },
-      { title: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
+      { label: "Edit", onClick: () => navigate(`/templates/${t.id}/edit`) },
+      { label: "Move", onClick: () => setDialog({ kind: "moveTemplate", template: t }) },
     ] : []),
-    ...(can(t, "edit") ? [
-      { isSeparator: true },
-      { title: "Delete", onClick: () => setDialog({ kind: "deleteTemplate", template: t }) },
-    ] : []),
+    { label: "Access", onClick: () => setDialog({ kind: "templateAccess", template: t }) },
+    ...(can(t, "edit") ? [{ label: "Delete", danger: true, onClick: () => setDialog({ kind: "deleteTemplate", template: t }) }] : []),
   ];
   // Names for "inherited from" in Access: the organization, its teams and the folders.
   const scopeNames: Record<string, string> = {
@@ -179,6 +185,24 @@ export function TemplatesPage() {
   const rows = templates.data ?? [];
   const shownFolders = query ? [] : subfolders;
   const empty = templates.data && !rows.length && !shownFolders.length;
+  // Folders first, then templates, paged together.
+  const entries: Entry[] = useMemo(() => [
+    ...shownFolders.map((f): Entry => ({ kind: "folder", folder: f })),
+    ...rows.map((t): Entry => ({ kind: "template", t })),
+  ], [shownFolders, rows]);
+  const paging = usePaging(entries, `${current}|${query}`);
+  const newTemplate = teamId && !query && canCreate
+    ? () => navigate(`/templates/new?${new URLSearchParams({ team: teamId, ...(folder ? { folder: folder.id } : {}) })}`)
+    : undefined;
+  const keysHelp = useListKeys({
+    table: "table.glodrik-templates", search: "input[aria-label='Search all templates']", onNew: newTemplate,
+    actions: {
+      l: (i) => { const e = paging.shown[i]; if (e?.kind === "template" && can(e.t, "run")) void launch(e.t); },
+      e: (i) => { const e = paging.shown[i]; if (e?.kind === "template" && can(e.t, "edit")) navigate(`/templates/${e.t.id}/edit`); },
+    },
+    help: [{ keys: ["l"], label: "Launch the template" }, { keys: ["e"], label: "Edit the template" },
+      ...(newTemplate ? [{ keys: ["n"], label: "New template" }] : [])],
+  });
 
   return (
     <>
@@ -211,7 +235,7 @@ export function TemplatesPage() {
                 {teamId && !query && canCreate && (
                   <ToolbarGroup>
                     <ToolbarItem>
-                      <Button variant="primary" onClick={() => navigate(`/templates/new?${new URLSearchParams({ team: teamId, ...(folder ? { folder: folder.id } : {}) })}`)}>New template</Button>
+                      <Button variant="primary" onClick={newTemplate}>New template</Button>
                     </ToolbarItem>
                     <ToolbarItem>
                       <Button variant="secondary" onClick={() => setDialog({ kind: "newFolder" })}>New folder</Button>
@@ -296,69 +320,98 @@ export function TemplatesPage() {
                 </EmptyStateBody>
               </EmptyState>
             ) : (
-              <div className="glodrik-panel">
-                <Table aria-label="Folders and templates" variant="compact">
-                  <Thead>
-                    <Tr>
-                      <Th>Name</Th>
-                      {query && <Th>Folder</Th>}
-                      <Th>Playbook</Th>
-                      <Th>Last job</Th>
-                      <Th screenReaderText="Launch" />
-                      <Th screenReaderText="Actions" />
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {shownFolders.map((f) => (
-                      <Tr key={f.id}>
-                        <Td dataLabel="Name">
-                          <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                            <FolderIcon />
-                            <Button variant="link" isInline onClick={() => open(f.id)}>{f.name}</Button>
-                          </Flex>
-                        </Td>
-                        <Td dataLabel="Playbook" colSpan={2}>
-                          {(() => {
-                            const n = totals.get(f.id) ?? 0;
-                            return `${n} template${n === 1 ? "" : "s"}`;
-                          })()}
-                        </Td>
-                        <Td />
-                        <Td isActionCell><ActionsColumn items={folderActions(f)} /></Td>
+              <>
+                <div className="glodrik-panel glodrik-scroll-x">
+                  <Table aria-label="Folders and templates" variant="compact" className="glodrik-templates">
+                    <Thead>
+                      <Tr>
+                        <Th>Name</Th>
+                        <Th modifier="wrap">Playbook and inventory</Th>
+                        <Th modifier="nowrap">Last job</Th>
+                        <Th screenReaderText="Actions" />
                       </Tr>
-                    ))}
-                    {rows.map((t) => (
-                      <Tr key={t.id}>
-                        <Td dataLabel="Name"><Link to={`/templates/${t.id}`}>{t.name}</Link></Td>
-                        {query && (
-                          <Td dataLabel="Folder">
-                            <Button variant="link" isInline onClick={() => open(t.folder_id ?? TEAM + t.team_id)}>
-                              {locationLabel(owners.teamLabel(t.team_id), t.folder_path)}
-                            </Button>
+                    </Thead>
+                    <Tbody>
+                      {paging.shown.map((e) => (e.kind === "folder" ? (
+                        <Tr key={e.folder.id}>
+                          <Td dataLabel="Name">
+                            <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
+                              <FolderIcon />
+                              <Button variant="link" isInline data-row-focus onClick={() => open(e.folder.id)}>{e.folder.name}</Button>
+                            </Flex>
                           </Td>
-                        )}
-                        <Td dataLabel="Playbook" className="glodrik-mono">{t.playbook}</Td>
-                        <Td dataLabel="Last job">
-                          {t.last_job ? <StatusLabel status={t.last_job.status}
-                            onClick={() => navigate(`/jobs/${t.last_job!.id}`)} /> : "never run"}
-                        </Td>
-                        <Td isActionCell>
-                          {can(t, "run") && (
-                            <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => launch(t)}
-                              aria-label={`Launch ${t.name}`}>Launch</Button>
-                          )}
-                        </Td>
-                        <Td isActionCell><ActionsColumn items={templateActions(t)} /></Td>
-                      </Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              </div>
+                          <Td dataLabel="Contents" colSpan={2} className="glodrik-muted">
+                            {(() => {
+                              const n = totals.get(e.folder.id) ?? 0;
+                              return `${n} template${n === 1 ? "" : "s"}`;
+                            })()}
+                          </Td>
+                          <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                            <Flex justifyContent={{ default: "justifyContentFlexEnd" }}>
+                              <RowMenu name={e.folder.name} items={folderActions(e.folder)} />
+                            </Flex>
+                          </Td>
+                        </Tr>
+                      ) : (
+                        <Tr key={e.t.id} className={e.t.last_job && ["failed", "error"].includes(e.t.last_job.status) ? "glodrik-row-failed" : undefined}>
+                          <Td dataLabel="Name">
+                            <div className="glodrik-template-name">
+                              <Link to={`/templates/${e.t.id}`} className="glodrik-strong glodrik-ellipsis" title={e.t.name}>{e.t.name}</Link>
+                              {e.t.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{e.t.description}</div>}
+                              {query && (
+                                <div className="glodrik-small">
+                                  <Button variant="link" isInline onClick={() => open(e.t.folder_id ?? TEAM + e.t.team_id)}>
+                                    {locationLabel(owners.teamLabel(e.t.team_id), e.t.folder_path)}
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          </Td>
+                          <Td dataLabel="Playbook and inventory"
+                            title={`Project ${projectNames.get(e.t.project_id) ?? "(not visible to you)"}, inventory ${inventoryNames.get(e.t.inventory_id) ?? "(not visible to you)"}`}>
+                            <div className="glodrik-mono glodrik-ellipsis">{e.t.playbook}{e.t.branch && <> @ {e.t.branch}</>}</div>
+                            <div className="glodrik-muted glodrik-small glodrik-ellipsis">
+                              on {inventoryNames.get(e.t.inventory_id) ?? "an inventory not visible to you"}
+                            </div>
+                          </Td>
+                          <Td dataLabel="Last job" modifier="nowrap">
+                            {e.t.last_job ? (
+                              <>
+                                <StatusLabel status={e.t.last_job.status} onClick={() => navigate(`/jobs/${e.t.last_job!.id}`)} />
+                                <div>
+                                  <Tooltip content={formatTime(e.t.last_job.created_at)}>
+                                    <span tabIndex={0} className="glodrik-muted glodrik-small">{formatAgo(e.t.last_job.created_at)}</span>
+                                  </Tooltip>
+                                </div>
+                              </>
+                            ) : <span className="glodrik-muted">not launched yet</span>}
+                          </Td>
+                          <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                            <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+                              {can(e.t, "run") && (
+                                <Tooltip content="Launch">
+                                  <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => void launch(e.t)}
+                                    aria-label={`Launch ${e.t.name}`} />
+                                </Tooltip>
+                              )}
+                              <RowMenu name={e.t.name} items={templateActions(e.t)} />
+                            </Flex>
+                          </Td>
+                        </Tr>
+                      )))}
+                    </Tbody>
+                  </Table>
+                </div>
+                <TableFooter {...paging.footer} noun={["entry", "entries"]}
+                  notes={<>{shownFolders.length > 0 && <>{shownFolders.length} folder{shownFolders.length === 1 ? "" : "s"}, </>}
+                    {rows.length} template{rows.length === 1 ? "" : "s"} · {keysHelp.hint}</>} />
+              </>
             )}
           </FlexItem>
         </Flex>
       </PageSection>
 
+      {keysHelp.dialog}
       {dialog?.kind === "newFolder" && (
         <FolderModal parent={folder} teamId={teamId} owners={owners} onClose={() => setDialog(null)} onDone={reload} />
       )}

@@ -112,6 +112,8 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 - **Keyboard:** every list takes `useListKeys`: `j`/`k` or arrows to move, `Enter` to open, `/` to search, `?` for
   help, plus its own keys (`s` sync, `x` select, `n` new). Its hint goes into the footer's notes.
 - **Counts** beside a title or in a tab: `.glodrik-count-chip`.
+- **Narrow places** (a list beside a tree): shorten values to one line (`.glodrik-ellipsis`) and combine columns before
+  the actions leave the panel; `.glodrik-scroll-x` on the panel is the last resort, never the page scrolling sideways.
 
 ## Details beside the list
 
