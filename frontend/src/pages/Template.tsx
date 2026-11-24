@@ -1,0 +1,209 @@
+// A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
+// and the tabs Details, Permissions and Job runs (in the URL, ?tab=).
+import { useContext, useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText, Title,
+  Tooltip,
+} from "@patternfly/react-core";
+import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
+import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
+import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
+import { api, can, FINISHED, type Folder, type Job, type Named, type Project, type Template } from "../api";
+import { Card, Row } from "../components/DetailCard";
+import { History } from "../components/History";
+import { PermissionsView } from "../components/Permissions";
+import { StatusLabel } from "../components/StatusLabel";
+import { VarsView } from "../components/VarsField";
+import { formatAgo, formatSeconds, formatTime } from "../components/format";
+import { useLoad } from "../components/useLoad";
+import { MeContext } from "../me";
+import { useOrg } from "../org";
+import { useOwners } from "../owners";
+import { branchLabel } from "../projects";
+import { locationLabel } from "../tree";
+import { DeleteModal, MoveModal } from "./FolderModals";
+import { JobRunsTab } from "./JobRuns";
+import { TemplateModal } from "./TemplateModal";
+import "./project-detail.css";
+
+const TABS = ["details", "permissions", "jobs"] as const;
+type TabKey = (typeof TABS)[number];
+const REFRESH_MS = 2000;
+
+/** Where the template is in the tree, as the tree's URL. */
+const placeUrl = (t: Template) => (t.folder_id ? `/templates?folder=${t.folder_id}` : `/templates?team=${t.team_id}`);
+
+function JobCard({ t, project, inventory, onEdit }: {
+  t: Template; project: Project | null | undefined; inventory: Named | null | undefined; onEdit?: () => void;
+}) {
+  const none = (text: string) => <span className="glodrik-muted">{text}</span>;
+  return (
+    <Card title="Job" onEdit={onEdit}>
+      <Row term="Project">
+        {project ? <Link to={`/projects/${project.id}`}>{project.name}</Link> : project === null ? none("not visible to you") : "…"}
+      </Row>
+      <Row term="Branch">
+        {t.branch ? <><span className="glodrik-chip glodrik-mono">{t.branch}</span> <span className="glodrik-muted glodrik-small">its own: every launch syncs it first</span></>
+          : project?.kind === "git" ? <><span className="glodrik-mono">{branchLabel(project)}</span> <span className="glodrik-muted glodrik-small">the project's</span></>
+            : project ? none("none: a local directory") : none("the project's")}
+      </Row>
+      <Row term="Playbook"><span className="glodrik-mono">{t.playbook}</span></Row>
+      <Row term="Inventory">
+        {inventory ? <Link to={`/inventories/${inventory.id}`}>{inventory.name}</Link> : inventory === null ? none("not visible to you") : "…"}
+      </Row>
+      <Row term="Limit">{t.limit ? <span className="glodrik-mono">{t.limit}</span> : none("all hosts of the inventory")}</Row>
+      <Row term="Delegate hosts">
+        {t.delegate_hosts.length
+          ? <span className="glodrik-tags">{t.delegate_hosts.map((h) => <span key={h} className="glodrik-tag glodrik-mono">{h}</span>)}</span>
+          : none("none")}
+      </Row>
+      <Row term="Execution environment"><span className="glodrik-mono glodrik-break">{t.ee_image}</span></Row>
+      <Row term="Timeout">{t.timeout_seconds ? formatSeconds(t.timeout_seconds) : none("no limit")}</Row>
+    </Card>
+  );
+}
+
+export function TemplatePage() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const owners = useOwners();
+  const [params, setParams] = useSearchParams();
+  const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? params.get("tab") as TabKey : "details";
+  const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
+  const template = useLoad((s) => api.get<Template>(`/templates/${id}`, s), [id]);
+  const t = template.data;
+  const project = useLoad((s) => (t ? api.get<Project>(`/projects/${t.project_id}`, s).catch(() => null) : Promise.resolve(undefined)),
+    [t?.project_id]);
+  const inventory = useLoad((s) => (t ? api.get<Named>(`/inventories/${t.inventory_id}`, s).catch(() => null) : Promise.resolve(undefined)),
+    [t?.inventory_id]);
+  const organizationId = t ? owners.team(t.team_id)?.organization_id : undefined;
+  const folders = useLoad((s) => (organizationId ? api.get<Folder[]>(`/folders?organization=${organizationId}`, s)
+    : Promise.resolve([])), [organizationId]);
+  const [dialog, setDialog] = useState<"edit" | "move" | "delete" | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const me = useContext(MeContext);
+  const { orgs } = useOrg();
+  const mayAudit = !!t && (!!me?.is_admin || can(orgs.find((o) => o.id === organizationId), "admin"));
+  const auditLink = t && mayAudit
+    ? `/audit?${new URLSearchParams({ object: t.id, object_name: t.name, range: "all" })}` : null;
+  const edit = t && can(t, "edit") ? () => setDialog("edit") : undefined;
+  // While its last job runs, the header follows it.
+  const running = !!t?.last_job && !FINISHED.includes(t.last_job.status);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(template.reload, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [running, template.reload]);
+
+  async function launch() {
+    if (!t) return;
+    setLaunchError(null);
+    try {
+      const job = await api.post<Job>(`/templates/${t.id}/launch`, {});
+      navigate(`/jobs/${job.id}`);
+    } catch (e) {
+      setLaunchError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <>
+      <PageSection className="glodrik-project-detail-head">
+        <Link to={t ? placeUrl(t) : "/templates"} className="glodrik-back"><ArrowLeftIcon /> Templates</Link>
+        {(template.error || launchError) && (
+          <Alert variant="danger" isInline title={template.error ?? `Launch failed: ${launchError}`} className="pf-v6-u-my-sm" />
+        )}
+        {t && (
+          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+            <div className="glodrik-project-title">
+              <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
+                <Title headingLevel="h1">{t.name}</Title>
+                {t.last_job && <StatusLabel status={t.last_job.status} onClick={() => navigate(`/jobs/${t.last_job!.id}`)} />}
+              </Flex>
+              {t.description && <p className="glodrik-project-description">{t.description}</p>}
+              <div className="glodrik-muted glodrik-project-path">
+                <Link to={placeUrl(t)}>{locationLabel(owners.teamLabel(t.team_id), t.folder_path)}</Link>
+                {" / "}<span className="glodrik-mono">{t.playbook}</span>
+              </div>
+            </div>
+            <div className="glodrik-project-actions">
+              <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+                {can(t, "run") && <Button icon={<PlayIcon />} onClick={() => void launch()}>Launch</Button>}
+                {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit template</Button>}
+                {can(t, "edit") && (
+                  <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                    toggle={(ref) => (
+                      <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
+                    )}>
+                    <DropdownList>
+                      <DropdownItem onClick={() => { setMenu(false); setDialog("move"); }}>Move template</DropdownItem>
+                      <DropdownItem isDanger onClick={() => { setMenu(false); setDialog("delete"); }}>Delete template</DropdownItem>
+                    </DropdownList>
+                  </Dropdown>
+                )}
+              </Flex>
+              <div className="glodrik-muted glodrik-project-last">
+                {t.last_job ? (
+                  <>Last launched <Tooltip content={formatTime(t.last_job.created_at)}><span tabIndex={0}>{formatAgo(t.last_job.created_at)}</span></Tooltip>
+                    {" · "}<Link to={`/jobs/${t.last_job.id}`}>see the job</Link></>
+                ) : "Not launched yet"}
+              </div>
+            </div>
+          </Flex>
+        )}
+        {t && (
+          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Template" className="glodrik-project-tabs">
+            <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
+            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
+            <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
+          </Tabs>
+        )}
+      </PageSection>
+      {t && (
+        <PageSection isFilled>
+          {tab === "details" && (
+            <>
+              <div className="glodrik-card-grid">
+                <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
+                <Card title="Extra variables" onEdit={edit}>
+                  <Row term="For">every job, winning over the inventory's and the playbook's variables</Row>
+                  <Row term="Variables">
+                    {Object.keys(t.extra_vars).length ? <VarsView vars={t.extra_vars} /> : <span className="glodrik-muted">None</span>}
+                  </Row>
+                </Card>
+              </div>
+              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink}
+                note="All changes, launches and access changes are recorded in the audit log." />
+            </>
+          )}
+          {tab === "permissions" && organizationId && (
+            <>
+              <PermissionsView organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}
+                scope={{ type: "template", id: t.id, name: t.name, organizationId, canAdmin: can(t, "admin") }} />
+              <History title="Recent access changes" owner="template" path={`/templates/${t.id}/history?access=true`}
+                auditLink={auditLink} note="All permission changes are recorded in the audit log." />
+            </>
+          )}
+          {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
+        </PageSection>
+      )}
+      {dialog === "edit" && t && (
+        <TemplateModal folders={folders.data ?? []} owners={owners} template={t} onClose={() => setDialog(null)}
+          onDone={() => { setDialog(null); template.reload(); }} />
+      )}
+      {dialog === "move" && t && (
+        <MoveModal what={{ template: t }} folders={folders.data ?? []} owners={owners} onClose={() => setDialog(null)}
+          onDone={() => { setDialog(null); template.reload(); }} />
+      )}
+      {dialog === "delete" && t && (
+        <DeleteModal kind="template" name={t.name} path={`/templates/${t.id}`} onClose={() => setDialog(null)}
+          onDone={() => navigate(placeUrl(t))} />
+      )}
+    </>
+  );
+}

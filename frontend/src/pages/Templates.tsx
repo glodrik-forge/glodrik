@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   Alert, Breadcrumb, BreadcrumbItem, Button, Card, CardBody, EmptyState, EmptyStateBody, Flex, FlexItem, PageSection,
   SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, TreeView, type TreeViewDataItem,
@@ -331,7 +331,7 @@ export function TemplatesPage() {
                     ))}
                     {rows.map((t) => (
                       <Tr key={t.id}>
-                        <Td dataLabel="Name">{t.name}</Td>
+                        <Td dataLabel="Name"><Link to={`/templates/${t.id}`}>{t.name}</Link></Td>
                         {query && (
                           <Td dataLabel="Folder">
                             <Button variant="link" isInline onClick={() => open(t.folder_id ?? TEAM + t.team_id)}>

@@ -84,6 +84,28 @@ def test_project_stats(api, git, client):
     assert get(api, p, template=str(uuid.uuid4()))["runs"]["current"] == 0
 
 
+def test_template_stats(api, git, client):
+    add_jobs(client, git)
+    p, t = git["project"], git["template"]
+    # Another template's job in the same project counts for the project only.
+    other = api.post("/templates", {"name": f"other-{uid()}", "project_id": p["id"], "playbook": "site.yml",
+                                    "inventory_id": t["inventory_id"], "ee_image": "ee:latest"})
+    with client.app.state.sessions() as session:
+        at = END - timedelta(days=2)
+        session.add(m.Job(id=uuid.uuid4(), kind="playbook", project_id=p["id"], organization_id=p["organization_id"],
+                          team_id=p["team_id"], template_id=other["id"], template_name=other["name"], status="successful",
+                          playbook="site.yml", created_at=at, started_at=at, finished_at=at + timedelta(seconds=5)))
+        session.commit()
+    q = f"start={START.isoformat().replace('+', '%2B')}&end={END.isoformat().replace('+', '%2B')}"
+    st = api.get(f"/templates/{t['id']}/stats?{q}")
+    assert st["runs"] == {"current": 5, "previous": 2}
+    assert [x["id"] for x in st["filters"]["templates"]] == [t["id"]]
+    assert [c["revision"] for c in st["commits"]] == ["bbb"] and st["syncs"]["count"] == 3
+    assert get(api, p)["runs"]["current"] == 6
+    assert api.get(f"/templates/{t['id']}/stats?{q}&branch=feature")["runs"]["current"] == 1
+    api.get(f"/templates/{uuid.uuid4()}/stats?{q}", expect=404)
+
+
 def test_project_stats_checks_the_period(api, git):
     p = git["project"]
     api.get(f"/projects/{p['id']}/stats?start=2026-11-08T00:00:00Z&end=2026-11-01T00:00:00Z", expect=422)

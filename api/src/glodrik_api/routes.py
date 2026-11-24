@@ -1689,6 +1689,27 @@ def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: dat
     and hour; the most run playbooks and the templates and inventories that fail most; new commits; and the
     health of its syncs. branch "default": jobs without a branch."""
     project = _owned(session, acc, "project", id, VIEW)
+    return _stats(session, [m.Job.project_id == project.id], project, start, end, template, inventory, branch, ee, tz)
+
+
+@admin.get("/templates/{id}/stats", response_model=s.ProjectStatsOut)
+def template_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
+                   inventory: uuid.UUID | None = None, branch: str | None = None, ee: str | None = None,
+                   tz: str = "UTC"):
+    """The template's statistics, as the project's: its jobs (with any project it used), and the new commits
+    and sync health of its project now (of its own branch, if it has one, unless branch is given)."""
+    t = _template(session, acc, id, VIEW)
+    project = session.get(m.Project, t.project_id)
+    syncs_branch = branch if branch is not None else (t.branch or None)
+    return _stats(session, [m.Job.template_id == t.id], project, start, end, None, inventory, branch, ee, tz,
+                  syncs_branch=syncs_branch)
+
+
+def _stats(session, own: list, project: m.Project, start: datetime, end: datetime, template: uuid.UUID | None,
+           inventory: uuid.UUID | None, branch: str | None, ee: str | None, tz: str,
+           syncs_branch: str | None = None) -> s.ProjectStatsOut:
+    """Statistics of the playbook jobs matching own (and the filters), with project's commits and syncs."""
+    syncs_branch = branch if syncs_branch is None else syncs_branch
     try:
         ZoneInfo(tz)
     except (ValueError, ZoneInfoNotFoundError):
@@ -1703,7 +1724,7 @@ def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: dat
     finished = J.status.in_(("successful", "failed", "error"))
 
     def jobs(lo: datetime, hi: datetime):
-        conds = [J.kind == "playbook", J.project_id == project.id, J.created_at >= lo, J.created_at < hi]
+        conds = [J.kind == "playbook", *own, J.created_at >= lo, J.created_at < hi]
         if template is not None:
             conds.append(J.template_id == template)
         if inventory is not None:
@@ -1751,7 +1772,8 @@ def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: dat
     previous = func.lag(J.project_revision).over(partition_by=J.project_branch, order_by=J.created_at).label("previous")
     synced = select(J.id, J.created_at, J.project_revision, J.project_branch, previous).where(
         J.kind == "project_sync", J.project_id == project.id, J.status == "successful", J.project_revision.is_not(None),
-        *([J.project_branch.is_(None) if branch == "default" else J.project_branch == branch] if branch is not None else [])
+        *([J.project_branch.is_(None) if syncs_branch == "default" else J.project_branch == syncs_branch]
+          if syncs_branch is not None else [])
     ).subquery()
     commits = [s.NewCommit(time=c, revision=r, branch=b, job_id=i) for i, c, r, b in session.execute(
         select(synced.c.id, synced.c.created_at, synced.c.project_revision, synced.c.project_branch)
@@ -1774,7 +1796,7 @@ def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: dat
     failed = session.execute(select(J.id, J.error).where(*sync_conds, J.status.in_(("failed", "error")))
                              .order_by(J.created_at.desc()).limit(1)).first()
 
-    period = [J.kind == "playbook", J.project_id == project.id, J.created_at >= start, J.created_at < end]
+    period = [J.kind == "playbook", *own, J.created_at >= start, J.created_at < end]
     names = lambda model, col: [s.Named(id=i, name=n) for i, n in session.execute(  # noqa: E731
         select(model.id, model.name).where(model.id.in_(select(col).where(*period).distinct())).order_by(model.name))]
     return s.ProjectStatsOut(
@@ -2247,6 +2269,20 @@ def _template(session, acc, id: uuid.UUID, cap: str) -> m.Template:
 @admin.get("/templates/{id}", response_model=s.TemplateOut)
 def get_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _templates_out(session, acc, [_template(session, acc, id, VIEW)])[0]
+
+
+@admin.get("/templates/{id}/history", response_model=s.AuditOut)
+def template_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+                     limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The template's entries in the audit log, newest first: its changes, launches and relaunches, and its
+    access (access: only that). For everyone who sees the template."""
+    _template(session, acc, id, VIEW)
+    A = m.AuditEntry
+    grants = and_(A.parent_type == "template", A.parent_id == str(id), A.object_type == "grant")
+    cond = grants if access else or_(and_(A.object_type == "template", A.object_id == str(id)), grants)
+    total = session.scalar(select(func.count()).select_from(A).where(cond))
+    items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit).offset(offset)).all()
+    return {"total": total, "items": items, "object_types": []}
 
 
 @admin.patch("/templates/{id}", response_model=s.TemplateOut)

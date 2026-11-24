@@ -21,7 +21,7 @@ import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import {
   api, download, FINISHED, type HostOutcomes, type Job, type JobRun, type JobRuns, type JobStatus, type ProjectStats, type JobTrigger,
-  type Project, type RunStatus,
+  type Project, type RunStatus, type Template,
 } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
@@ -191,11 +191,20 @@ const SPAN_PARAMS = { from: null, to: null };
 
 /** The project's job runs: its syncs and the jobs that ran it, with charts, filters and paging. Filters live
  * in the URL, so a filtered list can be linked to. */
-export function JobRunsTab({ p }: { p: Project }) {
+/** Whose runs the tab lists: a project's (its syncs and the jobs that ran it), or a template's jobs. */
+export type RunsScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project };
+
+export function JobRunsTab({ scope }: { scope: RunsScope }) {
+  const p = scope.project;
+  const own = scope.kind === "project" ? scope.project : scope.template;
+  const base: Record<string, string> = scope.kind === "project" ? { project: scope.project.id } : { template: scope.template.id };
+  const statsPath = scope.kind === "project" ? `/projects/${own.id}/stats` : `/templates/${own.id}/stats`;
+  const defaultBranch = scope.kind === "template" && scope.template.branch ? scope.template.branch : p ? branchLabel(p) : "";
   const [params, setParams] = useSearchParams();
   const range = (RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "30d") as RangeKey;
   const status = listParam(params, "status");
-  const template = listParam(params, "template");
+  // A template's own tab has no template filter.
+  const template = scope.kind === "project" ? listParam(params, "template") : [];
   const inventory = listParam(params, "inventory");
   const trigger = listParam(params, "trigger");
   const sort = SORTS.find((s) => s.key === params.get("sort"))?.key ?? "newest";
@@ -234,7 +243,7 @@ export function JobRunsTab({ p }: { p: Project }) {
   const span = urlSpan(params);
   const per = period(range, now, span);
   const query = useMemo(() => {
-    const qs = new URLSearchParams({ project: p.id, sort });
+    const qs = new URLSearchParams({ ...base, sort });
     if (per.start) qs.set("start", per.start);
     if (per.end) qs.set("end", per.end);
     for (const [k, vs] of [["status", status], ["template", template], ["inventory", inventory], ["trigger", trigger]] as const) {
@@ -242,7 +251,7 @@ export function JobRunsTab({ p }: { p: Project }) {
     }
     if (q) qs.set("q", q);
     return qs;
-  }, [p.id, sort, per.start, per.end, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [own.id, sort, per.start, per.end, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
   const pageQuery = `${query}&limit=${perPage}&offset=${(page - 1) * perPage}`;
   const runs = useLoad((s) => api.get<JobRuns>(`/job-runs?${pageQuery}`, s), [pageQuery]);
   const data = runs.data;
@@ -281,7 +290,7 @@ export function JobRunsTab({ p }: { p: Project }) {
   const exportCsv = (ids?: string[]) => act(async () => {
     const qs = new URLSearchParams(query);
     for (const id of ids ?? []) qs.append("id", id);
-    await download(`/job-runs/export?${qs}`, `job-runs-${p.name.replace(/[^\w.-]+/g, "-")}.csv`);
+    await download(`/job-runs/export?${qs}`, `job-runs-${own.name.replace(/[^\w.-]+/g, "-")}.csv`);
   });
 
   const chosen = items.filter((j) => selected.has(j.id));
@@ -300,7 +309,7 @@ export function JobRunsTab({ p }: { p: Project }) {
 
   const templateOptions = [
     ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
-    ...(p.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : []),
+    ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : []),
   ];
   const inventoryOptions = (data?.inventories ?? []).map((i) => ({ value: i.id, label: i.name }));
   const statusOptions = STATUS_OPTIONS.map((o) => ({ ...o, label: data ? `${o.label} (${data.statuses[o.value]})` : o.label }));
@@ -314,8 +323,8 @@ export function JobRunsTab({ p }: { p: Project }) {
     if (one(inventory)) qs.set("inventory", one(inventory)!);
     return qs.toString();
   })();
-  const stats = useLoad((sig) => (chartQuery ? api.get<ProjectStats>(`/projects/${p.id}/stats?${chartQuery}`, sig)
-    : Promise.resolve(undefined)), [p.id, chartQuery]);
+  const stats = useLoad((sig) => (chartQuery ? api.get<ProjectStats>(`${statsPath}?${chartQuery}`, sig)
+    : Promise.resolve(undefined)), [statsPath, chartQuery]);
   const chartDays = useMemo(() => (per.chart ? dayList(stats.data?.days, per.chart.start, per.chart.end) : []),
     [stats.data, per.chart?.start, per.chart?.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -328,7 +337,9 @@ export function JobRunsTab({ p }: { p: Project }) {
             <Title headingLevel="h2" size="xl">Job runs</Title>
             {data && <span className="glodrik-count-chip" aria-label={`${data.total} job runs`}>{data.total}</span>}
           </Flex>
-          <p className="glodrik-muted">Syncs of this project and the jobs of templates using it.</p>
+          <p className="glodrik-muted">
+            {scope.kind === "project" ? "Syncs of this project and the jobs of templates using it." : "Every job of this template."}
+          </p>
         </div>
         <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
           <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={span ? null : range} popperProps={{ position: "end" }}
@@ -368,7 +379,9 @@ export function JobRunsTab({ p }: { p: Project }) {
             </ToolbarItem>
             <ToolbarGroup variant="filter-group">
               <FilterSelect category="Status" options={statusOptions} chosen={status} onChange={(v) => update({ status: v })} />
-              <FilterSelect category="Template" options={templateOptions} chosen={template} onChange={(v) => update({ template: v })} />
+              {scope.kind === "project" && (
+                <FilterSelect category="Template" options={templateOptions} chosen={template} onChange={(v) => update({ template: v })} />
+              )}
               {inventoryOptions.length > 0 && (
                 <FilterSelect category="Inventory" options={inventoryOptions} chosen={inventory} onChange={(v) => update({ inventory: v })} />
               )}
@@ -420,7 +433,7 @@ export function JobRunsTab({ p }: { p: Project }) {
           </Thead>
           <Tbody>
             {items.map((j, i) => (
-              <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={branchLabel(p)} selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)}
+              <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={defaultBranch} selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)}
                 onRelaunch={relaunch} onCancel={cancel} />
             ))}
           </Tbody>

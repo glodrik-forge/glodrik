@@ -530,7 +530,7 @@ export function JobPage() {
                         <DescriptionListTerm>Template</DescriptionListTerm>
                         <DescriptionListDescription>
                           {template.data ? (
-                            <Link to={template.data.folder_id ? `/templates?folder=${template.data.folder_id}` : "/templates"}>
+                            <Link to={`/templates/${template.data.id}`}>
                               {pathLabel([...template.data.folder_path, template.data.name])}
                             </Link>
                           ) : j.template_id ? j.template_name : `${j.template_name} (deleted)`}

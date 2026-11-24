@@ -491,7 +491,7 @@ function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose: () =>
           <p>{using.length === 1 ? "A template uses" : `${using.length} templates use`} this project. Point
             {using.length === 1 ? " it" : " them"} at another project or delete {using.length === 1 ? "it" : "them"} first:</p>
           <ul className="glodrik-confirm-list">
-            {using.map((t) => <li key={t.id}><Link to={`/templates?q=${encodeURIComponent(t.name)}`}>{t.name}</Link></li>)}
+            {using.map((t) => <li key={t.id}><Link to={`/templates/${t.id}`}>{t.name}</Link></li>)}
           </ul>
         </>
       ) : (
@@ -619,7 +619,7 @@ export function ProjectPage() {
             <History title="Recent access changes" owner="project" path={`/projects/${p.id}/history?access=true`}
               auditLink={auditLink} note="All permission changes are recorded in the audit log." />
           </>}
-          {tab === "jobs" && <JobRunsTab p={p} />}
+          {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} />}
           {tab === "stats" && <ProjectStatsTab p={p} />}
         </PageSection>
       )}

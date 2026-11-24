@@ -43,7 +43,7 @@ function CurrentProject({ p }: { p: Project }) {
             <Popover aria-label="Templates using this project" headerContent="Templates using this project"
               bodyContent={(
                 <ul className="glodrik-form-templates">
-                  {list.map((t) => <li key={t.id}><Link to={`/templates?q=${encodeURIComponent(t.name)}`}>{t.name}</Link>
+                  {list.map((t) => <li key={t.id}><Link to={`/templates/${t.id}`}>{t.name}</Link>
                     <span className="glodrik-muted"> · {t.playbook}</span></li>)}
                 </ul>
               )}>

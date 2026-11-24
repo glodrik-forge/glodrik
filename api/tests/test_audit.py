@@ -204,6 +204,23 @@ def test_project_history(api, client, tmp_path):
     assert client.get(f"/api/projects/{p['id']}/history", headers=h).status_code == 404
 
 
+def test_template_history(api, client, setup):
+    n = uuid.uuid4().hex[:6]
+    t = api.post("/templates", {"name": f"history-{n}", "playbook": "site.yml", "project_id": setup["project"]["id"],
+                                "inventory_id": setup["inv"]["id"], "ee_image": "ee:latest"})
+    u = api.post("/users", {"username": f"tviewer-{n}", "password": PASSWORD})
+    api.post("/grants", {"scope_type": "template", "scope_id": t["id"], "user_id": u["id"], "role": "viewer"})
+    api.patch(f"/templates/{t['id']}", {"description": "later"})
+    history = api.get(f"/templates/{t['id']}/history")
+    assert [e["action"] for e in history["items"]] == ["template.updated", "grant.created", "template.created"]
+    assert [e["action"] for e in api.get(f"/templates/{t['id']}/history?access=true")["items"]] == ["grant.created"]
+    h = sign_in(client, f"tviewer-{n}", PASSWORD)
+    assert client.get(f"/api/templates/{t['id']}/history", headers=h).json()["total"] == 3
+    other = api.post("/users", {"username": f"tstranger-{n}", "password": PASSWORD})
+    h = sign_in(client, other["username"], PASSWORD)
+    assert client.get(f"/api/templates/{t['id']}/history", headers=h).status_code == 404
+
+
 def test_own_sign_ins(api, client):
     n = uuid.uuid4().hex[:6]
     api.post("/users", {"username": f"own-{n}", "password": PASSWORD})
