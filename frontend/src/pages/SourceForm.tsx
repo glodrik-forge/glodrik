@@ -5,12 +5,12 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption, PageSection, TextArea, TextInput, Title,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
   api, can, CREDENTIAL_KINDS, type Capability, type Credential, type Inventory, type InventorySource, type Job, type Project,
 } from "../api";
 import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
+import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 
@@ -42,7 +42,6 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
     proxy_credential_id: source?.proxy_credential_id ?? "", ca_credential_id: source?.ca_credential_id ?? "",
   });
   const [credentialIds, setCredentialIds] = useState<string[]>(source?.credential_ids ?? []);
-  const [adding, setAdding] = useState("");
   const [flags, setFlags] = useState({
     sync_after_project: source?.sync_after_project ?? false, update_on_launch: source?.update_on_launch ?? false,
   });
@@ -155,37 +154,17 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
                 NetBox and Environment credentials give the plugin its URL, tokens and files. They reach the
                 ansible-inventory run only, and their values are masked in its output.
               </p>
-              {credentialIds.length > 0 && (
-                <Table aria-label="Credentials of the source" variant="compact">
-                  <Thead><Tr><Th>Credential</Th><Th>Type</Th><Th screenReaderText="Actions" /></Tr></Thead>
-                  <Tbody>
-                    {credentialIds.map((cid) => {
-                      const c = byId[cid];
-                      return (
-                        <Tr key={cid}>
-                          <Td dataLabel="Credential">{c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you"}</Td>
-                          <Td dataLabel="Type">{c ? CREDENTIAL_KINDS[c.kind] : "–"}</Td>
-                          <Td isActionCell className="glodrik-row-action">
-                            <Button variant="link" isInline isDanger
-                              onClick={() => setCredentialIds((ids) => ids.filter((x) => x !== cid))}>Remove</Button>
-                          </Td>
-                        </Tr>
-                      );
-                    })}
-                  </Tbody>
-                </Table>
-              )}
+              <PickList id="s-add-credential" label="Credentials" columns={["Credential", "Type"]}
+                items={credentialIds.map((cid) => {
+                  const c = byId[cid];
+                  return { id: cid, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                    detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
+                })}
+                options={addable.map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
+                onAdd={(v) => setCredentialIds((ids) => [...ids, v])}
+                onRemove={(v) => setCredentialIds((ids) => ids.filter((x) => x !== v))}
+                help="Two credentials can't set the same variable." />
               <div className="glodrik-form-grid">
-                <FormGroup label="Add a credential" fieldId="s-add-credential">
-                  <FormSelect id="s-add-credential" value={adding}
-                    onChange={(_e, v) => { if (v) setCredentialIds((ids) => [...ids, v]); setAdding(""); }}>
-                    <FormSelectOption value="" label={addable.length ? "Choose a credential" : "None left to add"} isPlaceholder />
-                    {addable.map((c) => (
-                      <FormSelectOption key={c.id} value={c.id} label={`${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`} />
-                    ))}
-                  </FormSelect>
-                  <Helper>Two credentials can't set the same variable.</Helper>
-                </FormGroup>
                 <FormGroup label="Proxy" fieldId="s-proxy">
                   <FormSelect id="s-proxy" value={form.proxy_credential_id} onChange={set("proxy_credential_id")}>
                     <FormSelectOption value="" label="None: the plugin connects directly" />

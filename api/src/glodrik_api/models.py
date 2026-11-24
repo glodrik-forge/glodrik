@@ -214,6 +214,8 @@ class Inventory(Owned, Base):
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(63))
     description: Mapped[str] = mapped_column(Text, default="")
+    # Its own variables for "all": the hand-made layer, before the sources' group_vars/all.
+    vars: Mapped[dict] = mapped_column(Json, default=dict)
     hosts: Mapped[list[Host]] = relationship(back_populates="inventory", cascade="all, delete-orphan",
                                              passive_deletes=True)
     groups: Mapped[list[Group]] = relationship(back_populates="inventory", cascade="all, delete-orphan",

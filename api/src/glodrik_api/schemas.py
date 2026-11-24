@@ -449,11 +449,13 @@ class GatewayOut(OwnerOut):
 class InventoryIn(OwnerIn, In):
     name: Name
     description: str = ""
+    vars: Vars = {}  # the hand-made layer for "all"
 
 
 class InventoryPatch(OwnerPatch, Patch):
     name: Name | None = None
     description: str | None = None
+    vars: Vars | None = None
 
 
 class SourceSummary(BaseModel):
@@ -470,7 +472,8 @@ class SourceSummary(BaseModel):
 
 
 class InventoryOut(OwnerOut):
-    """manual_host_count: the hosts made by hand (also those sources report too); sources: in their order."""
+    """manual_host_count: the hosts made by hand (also those sources report too); sources: in their order;
+    vars: its own variables for "all", vars_in_effect: merged with its sources' (GET of one inventory)."""
     id: uuid.UUID
     name: str
     description: str
@@ -478,6 +481,8 @@ class InventoryOut(OwnerOut):
     group_count: int = 0
     manual_host_count: int = 0
     sources: list[SourceSummary] = []
+    vars: dict[str, Any] = {}  # its own, hand-made
+    vars_in_effect: dict[str, Any] | None = None  # with the sources' layers; only for one inventory
 
 
 class HostIn(In):

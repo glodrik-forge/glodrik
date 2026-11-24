@@ -60,3 +60,7 @@
 
 /* The tooltip wraps the button in a display: contents element, so no child combinator. */
 .glodrik-form-with-button .pf-v6-c-button { padding-block: 0.2rem; padding-inline: 0.5rem; }
+
+/* Several pick lists in one card (components/PickList.tsx). */
+.glodrik-picklist { display: flex; flex-direction: column; gap: 0.5rem; }
+.glodrik-picklist + .glodrik-picklist { margin-block-start: 1.25rem; }

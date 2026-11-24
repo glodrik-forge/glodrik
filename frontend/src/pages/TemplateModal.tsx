@@ -1,11 +1,12 @@
 import { useState } from "react";
 import {
   Alert, Button, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, Grid, GridItem, HelperText,
-  HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader, TextArea, TextInput,
+  HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader, TextInput,
 } from "@patternfly/react-core";
 import {
   api, can, type Folder, type ProjectContent, type Named, type Project, type Template, type TemplateInput,
 } from "../api";
+import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import type { Owners } from "../owners";
@@ -39,7 +40,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
     ee_image: template?.ee_image ?? DEFAULT_EE,
     limit: template?.limit ?? "",
     delegate_hosts: (template?.delegate_hosts ?? []).join(", "),
-    extra_vars: template && Object.keys(template.extra_vars).length ? JSON.stringify(template.extra_vars, null, 2) : "",
+    extra_vars: varsText(template?.extra_vars),
     timeout: String(template?.timeout_seconds ?? 0),
   });
   const timeoutValid = /^\d+$/.test(form.timeout) && Number(form.timeout) <= 604800;
@@ -66,13 +67,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
   const notInBranch = branch && branchSync.data && form.playbook.trim()
     && !branchSync.data.playbooks.includes(form.playbook.trim());
 
-  let extraVars: Record<string, unknown> | null = {};
-  try {
-    const parsed = form.extra_vars.trim() ? JSON.parse(form.extra_vars) : {};
-    extraVars = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    extraVars = null;
-  }
+  const extraVars = parseVars(form.extra_vars);
   const valid = place && form.name.trim() && form.project_id && form.inventory_id && form.playbook.trim()
     && form.ee_image.trim() && extraVars !== null && timeoutValid;
 
@@ -218,9 +213,8 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
             </GridItem>
             <GridItem span={12}>
               <FormGroup label="Extra variables" fieldId="t-vars">
-                <TextArea id="t-vars" value={form.extra_vars} onChange={set("extra_vars")} rows={4}
-                  className="glodrik-mono" placeholder='{"version": "1.2"}' validated={extraVars === null ? "error" : "default"} />
-                <Helper>{extraVars === null ? "Must be a JSON object" : "JSON. Not secret: shown to everyone who can see the template."}</Helper>
+                <VarsField id="t-vars" value={form.extra_vars} onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
+                  rows={4} placeholder='{"version": "1.2"}' help="JSON. Not secret: shown to everyone who can see the template." />
               </FormGroup>
             </GridItem>
           </Grid>

@@ -28,6 +28,7 @@ import { CanceledNote, ProjectStatus, SyncProgress } from "../components/Project
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { Card, Row } from "../components/DetailCard";
 import { History } from "../components/History";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
@@ -53,25 +54,6 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         }} />
     </Tooltip>
   );
-}
-
-/** A card: a title with an optional Edit, and rows of term and value. */
-function Card({ title, onEdit, children, className = "" }: {
-  title: string; onEdit?: () => void; children: React.ReactNode; className?: string;
-}) {
-  return (
-    <section className={`glodrik-panel glodrik-card ${className}`} aria-label={title}>
-      <header className="glodrik-card-head">
-        <Title headingLevel="h2" size="lg">{title}</Title>
-        {onEdit && <Button variant="link" size="sm" icon={<PencilAltIcon />} onClick={onEdit}>Edit</Button>}
-      </header>
-      <dl className="glodrik-card-rows">{children}</dl>
-    </section>
-  );
-}
-
-function Row({ term, children }: { term: string; children: React.ReactNode }) {
-  return <><dt>{term}</dt><dd>{children}</dd></>;
 }
 
 function OnOff({ on, children }: { on: boolean; children?: React.ReactNode }) {

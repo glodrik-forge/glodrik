@@ -3,11 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Divider, EmptyState, EmptyStateBody, Flex, MenuToggle,
+  Alert, Button, EmptyState, EmptyStateBody, Flex,
   PageSection, SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
@@ -16,6 +15,7 @@ import { api, can, type Inventory } from "../api";
 import { categorical, ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { AccessModal } from "../components/Access";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { RowMenu } from "../components/RowMenu";
 import { FilterSelect } from "../components/FilterSelect";
 import { SyncStatus } from "../components/ProjectStatus";
 import { SyncActivity } from "../components/SyncActivity";
@@ -246,8 +246,11 @@ export function InventoriesPage() {
                                 onClick={() => void sync([inv], true)}>Retry</Button>
                             : <Button variant="secondary" size="sm" icon={<SyncIcon />} isDisabled={busy || state === "syncing"}
                                 onClick={() => void sync([inv])}>Sync</Button>)}
-                          <RowMenu inv={inv} onEdit={() => navigate(`/inventories/${inv.id}/edit`)}
-                            onAccess={() => setAccess(inv)} onDelete={() => setDeleting(inv)} />
+                          <RowMenu name={inv.name} items={[
+                            can(inv, "edit") && { label: "Edit", onClick: () => navigate(`/inventories/${inv.id}/edit`) },
+                            { label: "Access", onClick: () => setAccess(inv) },
+                            can(inv, "edit") && { label: "Delete", onClick: () => setDeleting(inv), danger: true },
+                          ]} />
                         </Flex>
                       </Td>
                     </Tr>
@@ -278,27 +281,6 @@ export function InventoriesPage() {
       )}
       {keysHelp.dialog}
     </>
-  );
-}
-
-/** The row's "…": edit, access and delete, as far as the user may. */
-function RowMenu({ inv, onEdit, onAccess, onDelete }: {
-  inv: Inventory; onEdit: () => void; onAccess: () => void; onDelete: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
-      toggle={(ref) => (
-        <MenuToggle ref={ref} variant="plain" aria-label={`Actions for ${inv.name}`} isExpanded={open}
-          onClick={() => setOpen((o) => !o)}><EllipsisHIcon /></MenuToggle>
-      )}>
-      <DropdownList>
-        {can(inv, "edit") && <DropdownItem onClick={() => { setOpen(false); onEdit(); }}>Edit</DropdownItem>}
-        <DropdownItem onClick={() => { setOpen(false); onAccess(); }}>Access</DropdownItem>
-        {can(inv, "edit") && <Divider component="li" />}
-        {can(inv, "edit") && <DropdownItem isDanger onClick={() => { setOpen(false); onDelete(); }}>Delete</DropdownItem>}
-      </DropdownList>
-    </Dropdown>
   );
 }
 

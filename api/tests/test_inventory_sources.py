@@ -551,3 +551,19 @@ def test_inventories_list_shows_sources(api, inv, client, worker):
     from urllib.parse import urlencode
     days = api.get(f"/inventories/sync-activity?{urlencode(q)}")
     assert sum(d["failed"] for d in days) >= 1 and sum(d["runs"] for d in days) >= 1
+
+
+def test_inventory_vars_come_first(api, inv, db, client, worker):
+    api.patch(f"/inventories/{inv['id']}", {"vars": {"dns": "10.0.0.1", "ntp": "pool.ntp.org"}})
+    api.patch(f"/inventories/{inv['id']}", {"vars": {"ansible_user": "root"}}, expect=422)
+    out = api.get(f"/inventories/{inv['id']}")
+    assert out["vars"] == out["vars_in_effect"] == {"dns": "10.0.0.1", "ntp": "pool.ntp.org"}
+    src = add_source(api, inv, "netbox")
+    sync(db, src["id"], export({"web1": {}}, all_vars={"dns": "10.0.0.53"}))
+    out = api.get(f"/inventories/{inv['id']}")
+    assert out["vars"]["dns"] == "10.0.0.1" and out["vars_in_effect"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}
+    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
+                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+    job = api.post(f"/templates/{template['id']}/launch", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["inventory"]["vars"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}

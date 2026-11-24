@@ -433,6 +433,9 @@ export interface Inventory extends Owned {
   manual_host_count: number;
   /** Its sources in their order, as the inventories list shows them. */
   sources: SourceSummary[];
+  /** Its own variables for "all", the hand-made layer; vars_in_effect: with its sources' (one inventory only). */
+  vars: Record<string, unknown>;
+  vars_in_effect?: Record<string, unknown> | null;
 }
 
 /** An inventory source in the inventories list; sync_started_at: when its latest sync started. */
@@ -444,6 +447,32 @@ export interface SourceSummary {
   sync_job_id: string | null;
   synced_at: string | null;
   sync_started_at: string | null;
+}
+
+/** A jump host jobs reach hosts through (docs: design/credentials-and-jump-hosts.md). */
+export interface Gateway extends Owned {
+  id: string;
+  name: string;
+  address: string;
+  port: number;
+  via_id: string | null;
+}
+
+/** A group of an inventory. hosts and children: from every claim; sourced_*: those a source put there, which
+ * can't be removed by hand. manual and sources as for hosts. */
+export interface Group {
+  id: string;
+  name: string;
+  hosts: string[];
+  children: string[];
+  vars: Record<string, unknown>;
+  priority: number | null;
+  credential_id: string | null;
+  gateway_id: string | null;
+  manual: boolean;
+  sources: SourceRef[];
+  sourced_hosts: string[];
+  sourced_children: string[];
 }
 
 /** A source reporting a host or group. */

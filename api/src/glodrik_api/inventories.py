@@ -129,8 +129,10 @@ def effective_groups(session: Session, groups: list[m.Group]) -> dict[uuid.UUID,
 
 
 def inventory_vars(session: Session, inventory_id: uuid.UUID) -> dict[str, Any]:
-    """The variables for "all": the sources' group_vars/all, in source order."""
-    merged: dict[str, Any] = {}
+    """The variables for "all": the inventory's own (hand-made) first, then the sources' group_vars/all, in
+    source order."""
+    inv = session.get(m.Inventory, inventory_id)
+    merged: dict[str, Any] = dict(inv.vars or {}) if inv is not None else {}
     for s in ordered_sources(session, inventory_id):
         merged.update(s.all_vars or {})
     return merged

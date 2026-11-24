@@ -90,8 +90,8 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
               <Title headingLevel="h2" size="xl">{inventory ? "Hosts and groups" : "After creating"}</Title>
               <p className="glodrik-form-note">
                 {inventory
-                  ? `It holds ${inventory.host_count} host${inventory.host_count === 1 ? "" : "s"} in ${inventory.group_count} group${inventory.group_count === 1 ? "" : "s"}; they don't change here.`
-                  : "Add hosts and groups through the API for now; inventory sources that fill it from a project come next."}
+                  ? `It holds ${inventory.host_count} host${inventory.host_count === 1 ? "" : "s"} in ${inventory.group_count} group${inventory.group_count === 1 ? "" : "s"}; they change on its page.`
+                  : "Add hosts and groups by hand on its page, or let sources fill it from a project."}
               </p>
             </section>
           </aside>

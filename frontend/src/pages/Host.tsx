@@ -1,12 +1,14 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
-  Alert, Flex, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
+  Alert, Button, Flex, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
   DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, EmptyState, EmptyStateBody, PageSection,
   Title,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, type Host, type HostJob, type Inventory } from "../api";
+import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { api, can, type Group, type Host, type HostJob, type Inventory } from "../api";
+import { Origin } from "./InventoryTabs";
 import { ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -57,7 +59,10 @@ export function HostPage() {
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
   const host = useLoad((s) => api.get<Host>(`/inventories/${inv}/hosts/${id}`, s), [inv, id]);
   const jobs = useLoad((s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs`, s), [inv, id]);
+  const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
+  const navigate = useNavigate();
   const h = host.data;
+  const inGroups = h ? (groups.data ?? []).filter((g) => g.hosts.includes(h.name)).map((g) => g.name) : [];
   const rows = jobs.data ?? [];
   const paging = usePaging(rows);
   const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
@@ -72,6 +77,9 @@ export function HostPage() {
         </Breadcrumb>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
           <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
+          {h && can(inventory.data, "edit") && (
+            <Button icon={<PencilAltIcon />} onClick={() => navigate(`/inventories/${inv}/hosts/${h.id}/edit`)}>Edit host</Button>
+          )}
         </Flex>
       </PageSection>
       <PageSection>
@@ -83,6 +91,16 @@ export function HostPage() {
                 <DescriptionListGroup>
                   <DescriptionListTerm>Address</DescriptionListTerm>
                   <DescriptionListDescription className="glodrik-mono">{h.address}:{h.port}</DescriptionListDescription>
+                </DescriptionListGroup>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>From</DescriptionListTerm>
+                  <DescriptionListDescription><Origin manual={h.manual} sources={h.sources} /></DescriptionListDescription>
+                </DescriptionListGroup>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>Groups</DescriptionListTerm>
+                  <DescriptionListDescription className="glodrik-mono">
+                    {inGroups.length ? inGroups.join(", ") : <span className="glodrik-muted">none</span>}
+                  </DescriptionListDescription>
                 </DescriptionListGroup>
                 <DescriptionListGroup>
                   <DescriptionListTerm>Jobs</DescriptionListTerm>

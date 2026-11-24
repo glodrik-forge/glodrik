@@ -3,16 +3,16 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, MenuToggle, Toolbar,
+  Alert, Button, EmptyState, EmptyStateBody, Flex, Toolbar,
   ToolbarContent, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { api, can, shortCommit, type Inventory, type InventorySource, type Project } from "../api";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { RowMenu } from "../components/RowMenu";
 import { SyncStateCell } from "../components/ProjectStatus";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime } from "../components/format";
@@ -146,9 +146,12 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
                           : <Button variant="secondary" size="sm" icon={<SyncIcon />} isDisabled={state === "syncing"}
                               onClick={() => void sync(x)}>Sync</Button>)}
                         {mayEdit && (
-                          <RowMenu name={x.name} first={i === 0} last={i === rows.length - 1}
-                            onEdit={() => navigate(`${base}/${x.id}/edit`)} onUp={() => void move(i, -1)}
-                            onDown={() => void move(i, 1)} onRemove={() => setRemoving(x)} />
+                          <RowMenu name={x.name} items={[
+                            { label: "Edit", onClick: () => navigate(`${base}/${x.id}/edit`) },
+                            { label: "Move up", onClick: () => void move(i, -1), disabled: i === 0 && "It's first" },
+                            { label: "Move down", onClick: () => void move(i, 1), disabled: i === rows.length - 1 && "It's last" },
+                            { label: "Remove", onClick: () => setRemoving(x), danger: true },
+                          ]} />
                         )}
                       </Flex>
                     </Td>
@@ -172,27 +175,5 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
       )}
       {keysHelp.dialog}
     </>
-  );
-}
-
-/** The row's "…": edit, order, remove. */
-function RowMenu({ name, first, last, onEdit, onUp, onDown, onRemove }: {
-  name: string; first: boolean; last: boolean; onEdit: () => void; onUp: () => void; onDown: () => void; onRemove: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const pick = (f: () => void) => () => { setOpen(false); f(); };
-  return (
-    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
-      toggle={(ref) => (
-        <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label={`More actions for ${name}`}
-          isExpanded={open} onClick={() => setOpen((o) => !o)}><EllipsisHIcon /></MenuToggle>
-      )}>
-      <DropdownList>
-        <DropdownItem onClick={pick(onEdit)}>Edit</DropdownItem>
-        <DropdownItem isDisabled={first} onClick={pick(onUp)}>Move up</DropdownItem>
-        <DropdownItem isDisabled={last} onClick={pick(onDown)}>Move down</DropdownItem>
-        <DropdownItem isDanger onClick={pick(onRemove)}>Remove</DropdownItem>
-      </DropdownList>
-    </Dropdown>
   );
 }

@@ -77,6 +77,9 @@ only layout and padding.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions in `.glodrik-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
 - No "unsaved changes" or "pending changes" texts.
+- Form pieces (`src/components`): `Section` and `Helper` (FormCard), `Seconds` for durations, `VarsField` for
+  variables (JSON for now, everywhere), `PickList` for choosing several things (credentials, groups, members),
+  with rows a source put there locked. Object pages show details in `Card` and `Row` (DetailCard).
 
 ## Tables
 
@@ -90,8 +93,9 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
 - **Rows that open something** end with a chevron (`AngleRightIcon`, muted, accent on hover and when chosen). The
   first column holds the link or button that opens it.
-- **Row actions:** one visible action at most (Sync, Relaunch), the rest in a "…" menu (`EllipsisHIcon`, not
-  the vertical kebab). Old pages that still use `ActionsColumn` move to "…" with their new look.
+- **Row actions:** one visible action at most (Sync, Relaunch), the rest in a "…" menu: `RowMenu`
+  (`src/components/RowMenu.tsx`), with dangerous items last and unavailable ones disabled with their reason. Old
+  pages that still use `ActionsColumn` move to it.
 - **Selection:** checkboxes in the first column, bulk actions appear in the toolbar once something is selected.
 - **Footer: always `TableFooter`** (`src/components/TableFooter.tsx`), below the panel. Left: the count ("27 job
   runs") and notes about the list (time zone, what a row opens, the keyboard hint). Right: PatternFly's compact

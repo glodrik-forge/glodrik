@@ -1053,7 +1053,9 @@ def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
 
 @admin.get("/inventories/{id}", response_model=s.InventoryOut)
 def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return _counted(session, [_owned(session, acc, "inventory", id, VIEW)])[0]
+    inv = _counted(session, [_owned(session, acc, "inventory", id, VIEW)])[0]
+    inv.vars_in_effect = inventories.inventory_vars(session, inv.id)
+    return inv
 
 
 @admin.patch("/inventories/{id}", response_model=s.InventoryOut)
