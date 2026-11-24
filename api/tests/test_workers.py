@@ -166,7 +166,9 @@ def test_offline_workers_lose_their_pending_jobs(api, client, worker, copier, se
     api.patch(f"/workers/{w['id']}", {"enabled": True})
     st = client.app.state
     dispatch.dispatch(sessions, st.valkey, st.keys, st.settings.worker_offline_seconds)
-    assert api.get(f"/jobs/{job['id']}")["assigned_worker"] == "w"
+    # The app's own dispatcher (woken by the patch) may hold the job for a pass that saw no worker yet; this call
+    # then skips it (locked rows are skipped), and the next pass assigns it.
+    assert wait_for(api, job["id"], lambda j: j["assigned_worker"] == "w")["assigned_worker"] == "w"
     assert not next(x for x in api.get("/workers") if x["name"] == copier["name"])["online"]
 
 
@@ -246,3 +248,34 @@ def test_retention(api, client, worker, admin, git_project, setup):
     api.delete(f"/projects/{p['id']}")
     assert p["id"] not in {x["project_id"] for x in plan()["projects"]}
     assert client.get("/api/internal/workers/w/retention", headers=admin).status_code == 403
+
+
+def test_jobs_no_worker_can_take_dont_hold_up_newer_ones(api, client, worker, setup, monkeypatch):
+    """Dispatch looks at every waiting job, in batches: a backlog of jobs for a commit no worker has, older than a
+    job a worker can take, doesn't keep that job waiting."""
+    from glodrik_api import dispatch, models as m
+    monkeypatch.setattr(dispatch, "BATCH", 3)
+    org_id = setup["inv"]["organization_id"]
+    sessions = client.app.state.sessions
+    stuck = []
+    with sessions() as s:
+        for _ in range(7):
+            job = m.Job(id=uuid.uuid4(), template_name="stuck", organization_id=uuid.UUID(org_id),
+                        project_revision="f" * 40, status="pending",
+                        created_at=datetime.now(UTC) - timedelta(hours=1))
+            s.add(job)
+            stuck.append(job.id)
+        s.commit()
+    try:
+        job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+        st = client.app.state
+        dispatch.dispatch(sessions, st.valkey, st.keys, st.settings.worker_offline_seconds)
+        assert api.get(f"/jobs/{job['id']}")["assigned_worker"] == "w"
+        with sessions() as s:
+            reasons = {s.get(m.Job, i).pending_reason for i in stuck}
+        assert reasons == {"no online worker has commit ffffffffffff of the project yet"}
+    finally:
+        with sessions() as s:
+            for i in stuck:
+                s.get(m.Job, i).status = "canceled"
+            s.commit()
