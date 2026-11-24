@@ -26,12 +26,31 @@ from .summaries import derive
 log = logging.getLogger("glodrik.events")
 
 
+def _no_nul(value):
+    """value with NUL characters and lone surrogates (binary output Python decoded) replaced: PostgreSQL
+    stores them neither in text nor in JSON, and one in an event (a playbook printing a binary file) would
+    fail the whole batch."""
+    if isinstance(value, str):
+        if "\x00" in value:
+            value = value.replace("\x00", "\ufffd")
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            value = value.encode("utf-8", "replace").decode("utf-8")
+        return value
+    if isinstance(value, dict):
+        return {_no_nul(k): _no_nul(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_no_nul(v) for v in value]
+    return value
+
+
 def rows_from_entries(entries) -> list[dict]:
     rows = []
     for _id, fields in entries:
         try:
             job_id = uuid.UUID(fields[b"job_id"].decode())
-            ev = json.loads(fields[b"event"])
+            ev = _no_nul(json.loads(fields[b"event"]))
             data = ev.get("event_data") or {}
             rows.append({
                 "job_id": job_id,

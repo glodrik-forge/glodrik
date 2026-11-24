@@ -70,6 +70,14 @@ def test_events_stored_once(job, api, valkey_client, settings):
     assert api.get(f"/jobs/{job['id']}/events?after=1")[0]["counter"] == 2
 
 
+def test_events_with_nul_characters_stored(job, api, valkey_client, settings):
+    """PostgreSQL can't store NUL: a playbook printing a binary file must not lose its batch of events."""
+    send_events(valkey_client, settings, job["id"], [event(1, stdout="before\x00after"), event(2, stdout="bin\udccb")])
+    stored = wait_for(lambda: (e := api.get(f"/jobs/{job['id']}/events")) and len(e) == 2 and e)
+    assert stored[0]["stdout"] == "before\ufffdafter"
+    assert stored[1]["stdout"] == "bin?"  # a lone surrogate from binary output
+
+
 def test_live_stream(job, client, admin, worker, valkey_client, settings):
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     send_events(valkey_client, settings, job["id"], [event(1), event(2, stdout="done")])

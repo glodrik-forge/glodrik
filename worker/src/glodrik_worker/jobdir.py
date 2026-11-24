@@ -7,9 +7,10 @@ EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
     ssh/config            ssh may only reuse the broker's masters
     bin/glodrik-ssh       Ansible's ssh: asks the broker for the host's master first
     bin/glodrik-no-master  explains why a host can't be reached
+    plugins/become/       Glodrik's sudo and su: the become password from the broker
     env/envvars, env/extravars
 
-It contains no SSH key and no SSH password.
+It contains no SSH key, no SSH password and no become password.
 
 Broker directory, mounted at /broker in the broker only:
 
@@ -17,6 +18,7 @@ Broker directory, mounted at /broker in the broker only:
                           added at run time get their credential
     ssh/config            one Host entry per host in scope and per gateway
     ssh/keys/<cred>       private keys, mode 0600
+    pw/<cred>.become      become passwords, mode 0600, for the become plugins
     ssh/gateway, ssh/gateway-cert.pub   the job's gateway key and certificate
     pw/<cred>             SSH passwords, mode 0600
 
@@ -121,6 +123,68 @@ if host and not os.path.exists("{SHARED_ROOT}/m/" + host) and os.path.exists("{S
 os.execv(SSH, [SSH, *args])
 """
 
+# Glodrik's become plugins (docs: design/credentials-and-jump-hosts.md, Become passwords): Ansible's sudo and
+# su, which ask the broker for the host's become password when the task has none of its own. Short names in
+# a configured plugin path win over the built-in ones for become_method sudo and su. Their options are
+# Ansible's (read from Ansible's own plugin at load time, so any ansible-core works) plus the host's name,
+# address, port and groups, as the ssh wrapper sends them.
+BECOME_PLUGIN = f"""# Glodrik's {{name}} become plugin: Ansible's, with the become password from Glodrik's connection broker.
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import socket
+
+import yaml
+
+import ansible.plugins.become
+
+# Ansible loads this file as ansible.plugins.become.{{name}}, in place of its own: load that from its file.
+_spec = importlib.util.spec_from_file_location(
+    "glodrik_builtin_become_{{name}}", os.path.join(os.path.dirname(ansible.plugins.become.__file__), "{{name}}.py"))
+_builtin = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_builtin)
+_Base = _builtin.BecomeModule
+
+_doc = yaml.safe_load(_builtin.DOCUMENTATION)
+_doc["options"].update({{{{
+    "glodrik_host": {{{{"description": "The host's inventory name.", "vars": [{{{{"name": "inventory_hostname"}}}}]}}}},
+    "glodrik_address": {{{{"description": "Its ansible_host, for hosts added at run time.", "vars": [{{{{"name": "ansible_host"}}}}]}}}},
+    "glodrik_port": {{{{"description": "Its port.", "type": "int", "vars": [{{{{"name": "ansible_port"}}}}]}}}},
+    "glodrik_groups": {{{{"description": "Its groups.", "type": "list", "vars": [{{{{"name": "group_names"}}}}]}}}},
+}}}})
+DOCUMENTATION = yaml.safe_dump(_doc)
+
+
+def _become_password(host, address, port, groups):
+    # ssh names the host (and its master) by ansible_host if set, like the wrapper's request.
+    name = address or host
+    req = {{{{"host": name, "address": name, "port": port or 22, "groups": groups or [], "become": True}}}}
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(600)
+            s.connect("{SHARED_ROOT}/broker.sock")
+            s.sendall(json.dumps(req).encode() + b"\\n")
+            answer = json.loads(s.makefile().readline() or "{{{{}}}}")
+    except (OSError, ValueError):
+        return None
+    return answer.get("become_password") if answer.get("ok") else None
+
+
+class BecomeModule(_Base):
+    name = "{{name}}"
+
+    def build_become_command(self, cmd, shell):
+        if cmd and not self.get_option("become_pass"):
+            password = _become_password(self.get_option("glodrik_host"), self.get_option("glodrik_address"),
+                                        self.get_option("glodrik_port"), self.get_option("glodrik_groups"))
+            if password:
+                self.set_option("become_pass", password)
+        return super().build_become_command(cmd, shell)
+"""
+BECOME_METHODS = ("sudo", "su")
+
 EE_ENVVARS = {
     # Ansible's own ControlPersist and ControlPath must not apply: ssh only
     # reuses the broker's masters. Without ControlPersist Ansible adds no
@@ -129,20 +193,14 @@ EE_ENVVARS = {
     # reset_connection stops a master; the broker reopens it and these
     # retries (0s, 1s, 3s backoff) wait for it.
     "ANSIBLE_SSH_RETRIES": "3",
+    "ANSIBLE_BECOME_PLUGINS": f"{EE_ROOT}/plugins/become",
 }
 
 
-def inventory(spec: JobSpec, scope: set[str] | None = None) -> dict:
-    """The EE's inventory. Become passwords only for hosts in scope; never SSH secrets. Every host's ssh is
-    Glodrik's wrapper, told the host's groups (for hosts added at run time)."""
-    hosts = {}
-    for name in sorted(spec.hosts):
-        hvars = dict(spec.hosts[name].vars)
-        if scope is not None and name in scope:
-            cred, _ = resolve(spec, name)
-            if cred is not None and cred.become_password:
-                hvars["ansible_become_password"] = cred.become_password
-        hosts[name] = hvars
+def inventory(spec: JobSpec) -> dict:
+    """The EE's inventory, without secrets: become passwords come from the broker through Glodrik's become
+    plugins. Every host's ssh is Glodrik's wrapper, told the host's groups (for hosts added at run time)."""
+    hosts = {name: dict(spec.hosts[name].vars) for name in sorted(spec.hosts)}
 
     groups = {}
     for name in sorted(spec.groups):
@@ -168,11 +226,11 @@ def inventory(spec: JobSpec, scope: set[str] | None = None) -> dict:
 
 
 def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] | None = None) -> None:
-    """EE directory without any secrets. The inventory is rewritten by write_scoped_inventory.
+    """EE directory without any secrets.
 
     fill_project(dest) provides a git project's commit; a local project is copied."""
     eedir.mkdir(mode=0o700)
-    for sub in ("inventory", "ssh", "env", "bin"):
+    for sub in ("inventory", "ssh", "env", "bin", "plugins", "plugins/become"):
         (eedir / sub).mkdir(mode=0o700)
     if spec.project_dir is not None:
         shutil.copytree(spec.project_dir, eedir / "project", symlinks=True)
@@ -187,6 +245,8 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     _write(eedir / "ssh" / "config", EE_SSH_CONFIG)
     _write(eedir / "bin" / "glodrik-no-master", NO_MASTER, 0o700)
     _write(eedir / "bin" / "glodrik-ssh", SSH_WRAPPER, 0o700)
+    for method in BECOME_METHODS:
+        _write(eedir / "plugins" / "become" / f"{method}.py", BECOME_PLUGIN.format(name=method))
     _write(eedir / "env" / "extravars", json.dumps(spec.extra_vars))
     _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project")}))
 
@@ -205,12 +265,6 @@ def content_paths(project: Path) -> dict[str, str]:
     if (project / CONTENT_DIR / "roles").is_dir():
         env["ANSIBLE_ROLES_PATH"] = f"{EE_ROOT}/project/{CONTENT_DIR}/roles:{DEFAULT_ROLES}"
     return env
-
-
-def write_scoped_inventory(spec: JobSpec, eedir: Path, scope: set[str]) -> None:
-    path = eedir / "inventory" / "hosts.json"
-    path.unlink()
-    _write(path, json.dumps(inventory(spec, scope), indent=2))
 
 
 # --- broker ------------------------------------------------------------------
@@ -321,7 +375,8 @@ def runtime_config(spec: JobSpec) -> dict:
     for name in sorted(names):
         c = spec.credentials[name]
         creds[name] = {"options": [o.replace(" ", "=", 1) for o in _login_options(c)],
-                       **({"password_file": f"{BROKER_ROOT}/pw/{name}"} if c.password else {})}
+                       **({"password_file": f"{BROKER_ROOT}/pw/{name}"} if c.password else {}),
+                       **({"become_file": f"{BROKER_ROOT}/pw/{name}.become"} if c.become_password else {})}
     return {"groups": groups, "credentials": creds, "default_credential": spec.default_credential,
             "reserved_prefixes": [RESERVED_GATEWAY_PREFIX]}
 
@@ -346,6 +401,8 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[
             _write(brokerdir / "ssh" / "keys" / cred.name, key if key.endswith("\n") else key + "\n")
         if cred.password:
             _write(brokerdir / "pw" / cred.name, cred.password)
+        if cred.become_password:
+            _write(brokerdir / "pw" / f"{cred.name}.become", cred.become_password)
         written.add(cred.name)
 
     hosts: dict[str, dict] = {}
@@ -356,6 +413,8 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[
             store(cred)
             if cred.password:
                 entry["password_file"] = f"{BROKER_ROOT}/pw/{cred.name}"
+            if cred.become_password:
+                entry["become_file"] = f"{BROKER_ROOT}/pw/{cred.name}.become"
         hosts[name] = entry
 
     runtime = None

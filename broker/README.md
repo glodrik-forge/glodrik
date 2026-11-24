@@ -12,7 +12,7 @@ The worker mounts `/broker` with:
 |---|---|
 | `broker.json` | `{"ssh_config": "...", "scope": "inventory" \| "strict", "hosts": {"<host>": {"password_file": "..."}}, "prewarm": [...], "runtime": {...}}` |
 | `ssh/config` | One entry per inventory host in scope and per gateway |
-| `ssh/keys/`, `pw/` | Keys and passwords of the hosts in scope, their groups and the job's default |
+| `ssh/keys/`, `pw/` | Keys, passwords and become passwords of the hosts in scope, their groups and the job's default |
 | `ssh/gateway`, `ssh/gateway-cert.pub` | The job's gateway key and certificate |
 
 `hosts` are the inventory hosts the job may reach (every inventory host, or with strict scope the planned ones); `prewarm` opens at once; `runtime` (not with strict scope) holds the groups with their place in Ansible's merge order, ancestors, credential and gateway, and the credentials' ssh options, for hosts the playbook adds with `add_host`.
@@ -31,6 +31,7 @@ The broker writes to `/cp`, which the EE mounts read-only:
 
 - **`ready`** turns true once the request socket listens. The planned hosts' masters open meanwhile; the EE's wrapper waits for each host's master anyway.
 - **Hosts added at run time** get the credential of the last of their groups (and the groups' ancestors) in Ansible's order that has one, else the job's default. Behind a gateway they're refused for now: the job's certificate only names the inventory's addresses.
+- **Become passwords:** Glodrik's `sudo` and `su` become plugins in the EE send the same request with `"become": true` and get the become password of the host's credential (`pw/<credential>.become`) with the answer, once the host is connected; never for hosts outside the scope.
 - **At most 20 logins at once** (`GLODRIK_BROKER_MAX_CONNECTING`).
 - **Reconnects:** a master that exits, or that a client stops with `ssh -O stop` (as Ansible's `reset_connection` does), is reopened. A failed host is answered with its reason and tried again on a later request, after a backoff of up to 30 s.
 - **Passwords** go to `ssh` through `SSH_ASKPASS` (`glodrik-askpass`), with no `sshpass` and no pty.

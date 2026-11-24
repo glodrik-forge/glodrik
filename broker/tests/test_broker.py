@@ -187,3 +187,23 @@ def test_strict_scope_refuses_others(env):
     finally:
         b.stopping = True
         t.join(10)
+
+
+def test_become_password_only_with_a_connection(env):
+    """Glodrik's become plugins get the host credential's become password once the host is connected; a host
+    whose credential has none gets null, a host outside the scope nothing."""
+    mod, tmp, shared = env
+    (tmp / "bpw").write_text("sudo-secret")
+    runtime = {**RUNTIME, "credentials": {**RUNTIME["credentials"],
+                                         "deploy": {**RUNTIME["credentials"]["deploy"], "become_file": str(tmp / "bpw")}}}
+    b, t = start(mod, tmp, {"good": {"become_file": str(tmp / "bpw")}, "nobecome": {}}, prewarm=[], runtime=runtime)
+    try:
+        assert ask(shared, "good", become=True) == {"ok": True, "become_password": "sudo-secret"}
+        assert ask(shared, "good") == {"ok": True}  # the ssh wrapper's request: no password
+        assert ask(shared, "nobecome", become=True) == {"ok": True, "become_password": None}
+        assert ask(shared, "fresh", address="10.9.9.9", groups=["web"], become=True) == {
+            "ok": True, "become_password": "sudo-secret"}  # its group's credential
+        assert "error" in ask(shared, "bad", become=True)
+    finally:
+        b.stopping = True
+        t.join(10)

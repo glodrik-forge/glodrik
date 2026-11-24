@@ -38,7 +38,7 @@ from . import scope as scope_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .mask import Masker
 from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
-                     render_broker, render_ee, write_scoped_inventory)
+                     render_broker, render_ee)
 from .spec import InventorySyncSpec, JobSpec, SyncSpec
 
 log = logging.getLogger("glodrik.worker")
@@ -320,7 +320,6 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         # connect on demand (every inventory host, unless the template has strict scope).
         planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
         in_scope = scope_mod.allowed(spec, planned)
-        write_scoped_inventory(spec, eedir, in_scope)
         if on_scope:
             on_scope(sorted(planned))
 

@@ -185,22 +185,29 @@ def test_gateway_destinations():
 
 def test_ee_inventory_has_no_ssh_secrets():
     s = spec()
-    inv = jobdir.inventory(s, scope=SCOPE)["all"]
+    inv = jobdir.inventory(s)["all"]
     assert inv["vars"] == {"ansible_ssh_common_args": "-F /runner/ssh/config",
                            # connections on demand: Glodrik's ssh, told the host's groups
                            "ansible_ssh_executable": "/runner/bin/glodrik-ssh",
                            "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}"}
     assert inv["hosts"]["a"] == {}
-    assert inv["hosts"]["b"] == {"ansible_become_password": "bpw"}  # accepted, as in AAP
-    assert "pw" not in json.dumps(inv).replace("bpw", "")
+    assert inv["hosts"]["b"] == {}  # its become password comes from the broker, through the become plugins
+    assert "pw" not in json.dumps(inv)
     assert inv["children"]["aaa_prio"]["vars"] == {"ansible_group_priority": 10}
     assert inv["children"]["parent"]["children"] == {"child": None}
 
 
-def test_become_password_only_for_hosts_in_scope():
-    inv = jobdir.inventory(spec(), scope={"a"})["all"]
-    assert inv["hosts"]["b"] == {}
-    assert jobdir.inventory(spec())["all"]["hosts"]["b"] == {}
+def test_become_plugins(tmp_path):
+    """Glodrik's sudo and su, in a plugin path Ansible is told about; they hold no secret."""
+    s = spec(lambda d: d.update(project_dir=str(project(tmp_path))))
+    out = tmp_path / "ee"
+    jobdir.render_ee(s, out)
+    for method in ("sudo", "su"):
+        src = (out / "plugins/become" / f"{method}.py").read_text()
+        compile(src, method, "exec")
+        assert f'"{method}.py"' in src and f'name = "{method}"' in src
+    env = json.loads((out / "env/envvars").read_text())
+    assert env["ANSIBLE_BECOME_PLUGINS"] == "/runner/plugins/become"
 
 
 def project(tmp_path):
@@ -231,7 +238,8 @@ def test_render_broker(tmp_path):
     for p in ["ssh/config", "broker.json", "pw/host-cred"]:
         assert stat.S_IMODE((out / p).stat().st_mode) == 0o600, p
     cfg = json.loads((out / "broker.json").read_text())
-    assert cfg["hosts"] == {"b": {"password_file": "/broker/pw/host-cred"}}
+    assert cfg["hosts"] == {"b": {"password_file": "/broker/pw/host-cred", "become_file": "/broker/pw/host-cred.become"}}
+    assert (out / "pw/host-cred.become").read_text() == "bpw"
     assert cfg["scope"] == "strict" and cfg["runtime"] is None and cfg["prewarm"] == ["b"]
 
 

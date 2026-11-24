@@ -26,6 +26,9 @@ Output, in the shared directory (/cp, read-only for the EE):
                    {"host": "<ssh's %n>", "address": "...", "port": 22, "groups": [...]}
                    answered once the master is up or has failed:
                    {"ok": true} or {"error": "why"}
+                   Glodrik's sudo and su become plugins add "become": true and get the
+                   become password of the host's credential with the answer:
+                   {"ok": true, "become_password": "..." or null}
     m/<host>       control socket of the host's master
     err/<host>     why the last connection attempt failed
     hosts          the inventory hosts the job may reach, one per line
@@ -77,6 +80,7 @@ def log(msg: str) -> None:
 class Master:
     host: str
     password_file: str | None = None
+    become_file: str | None = None
     # ssh options for a runtime host (address, port, login); inventory hosts have theirs in ssh_config.
     options: list[str] = field(default_factory=list)
     proc: subprocess.Popen | None = None
@@ -87,7 +91,8 @@ class Master:
     failures: int = 0
     next_try: float = 0.0
     wanted: bool = True  # start (again) when its turn comes; a failed master waits for the next request
-    waiters: list[socket.socket] = field(default_factory=list)
+    # Requests waiting for the master, and whether each asked for the become password.
+    waiters: list[tuple[socket.socket, bool]] = field(default_factory=list)
     log_file: Path = field(init=False)
 
     def __post_init__(self) -> None:
@@ -137,7 +142,7 @@ class Runtime:
         if cred is None:
             raise RequestError("no credential: none of its groups has one, and the job has no default")
         c = self.credentials[cred]
-        return Master(host, c.get("password_file"),
+        return Master(host, c.get("password_file"), c.get("become_file"),
                       [f"HostName={address}", f"Port={port}", *c["options"]])
 
 
@@ -150,7 +155,8 @@ class Broker:
         self.masters: dict[str, Master] = {}
         for host in config.get("prewarm", list(self.allowed)):
             if host in self.allowed:
-                self.masters[host] = Master(host, self.allowed[host].get("password_file"))
+                self.masters[host] = Master(host, self.allowed[host].get("password_file"),
+                                            self.allowed[host].get("become_file"))
         self.stopping = False
         self._last_status: dict | None = None
         self.selector = selectors.DefaultSelector()
@@ -244,6 +250,7 @@ class Broker:
             if not isinstance(host, str):
                 raise ValueError
             m = self.master_for(host, req)
+            become = req.get("become") is True
         except RequestError as e:
             self.reply(sock, {"error": str(e)})
             return
@@ -251,20 +258,34 @@ class Broker:
             self.reply(sock, {"error": "malformed request"})
             return
         if m.up and m.socket.exists():
-            self.reply(sock, {"ok": True})
+            self.reply(sock, self.ok(m, become))
             return
         if m.state == "failed" and time.monotonic() < m.next_try:
             self.reply(sock, {"error": self._error(m)})
             return
         m.wanted = True
-        m.waiters.append(sock)
+        m.waiters.append((sock, become))
+
+    @staticmethod
+    def ok(m: Master, become: bool) -> dict:
+        """The answer once the master is up; with the become password if asked (only for a host the job has a
+        connection to, so it only gets the passwords of hosts it actually becomes on)."""
+        if not become:
+            return {"ok": True}
+        password = None
+        if m.become_file:
+            try:
+                password = Path(m.become_file).read_text()
+            except OSError:
+                password = None
+        return {"ok": True, "become_password": password}
 
     def master_for(self, host: str, req: dict) -> Master:
         """The master for a requested host, made on first request."""
         if host in self.masters:
             return self.masters[host]
         if host in self.allowed:
-            m = Master(host, self.allowed[host].get("password_file"))
+            m = Master(host, self.allowed[host].get("password_file"), self.allowed[host].get("become_file"))
         elif self.runtime is None:
             raise RequestError("not in this job's scope" + (" (strict scope)" if self.strict else ""))
         else:
@@ -277,8 +298,9 @@ class Broker:
         return m
 
     def answer(self, m: Master, result: dict) -> None:
-        for sock in m.waiters:
-            self.reply(sock, result)
+        """Answers the waiting requests: result, or with result {"ok": True} each its own (become password)."""
+        for sock, become in m.waiters:
+            self.reply(sock, self.ok(m, become) if result.get("ok") else result)
         m.waiters = []
 
     @staticmethod
