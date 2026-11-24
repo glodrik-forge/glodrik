@@ -82,8 +82,8 @@ only layout and padding.
   surprises, Glodrik's reserved names; `VarsView` to show them), `PickList` for choosing several things (credentials, groups, members),
   with rows a source put there locked. Object pages show details in `Card` and `Row` (DetailCard).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent changes from the object's
-  `/history` endpoint, below Details and Permissions), `JobRunsTab` (Job runs) with a scope: a project's runs or a
-  template's.
+  `/history` endpoint, below Details and Permissions), `JobRunsTab` (Job runs) and `StatsTab` (Statistics), both with a
+  scope: a project's runs or a template's.
 
 ## Tables
 

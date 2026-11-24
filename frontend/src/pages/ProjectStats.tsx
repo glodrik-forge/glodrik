@@ -2,12 +2,13 @@ import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Alert, Flex, TextInput, Title, ToggleGroup, ToggleGroupItem, Tooltip } from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
-import { api, type Compared, type Project, type ProjectStats } from "../api";
+import { api, type Compared, type ProjectStats } from "../api";
 import { ChartCard, Heatmap, HBars, Lines, Sparkline, statusColors, TimeBars, useChartTokens } from "../charts";
 import { ChoiceFilter } from "../components/Permissions";
 import { formatSeconds } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import "./project-stats.css";
+import type { RunsScope } from "./JobRuns";
 
 type Range = "24h" | "7d" | "30d" | "custom";
 const RANGES: { key: Range; label: string; ms: number }[] = [
@@ -107,9 +108,10 @@ export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
 
 /** The tab's charts, Glodrik's own (src/charts): bars and lines over the period's days with new commits marked,
  * playbooks and failure hotspots; a bar opens its job runs on the Job runs tab. */
-function ProjectCharts({ p, st, days, period, template, inventory }: {
-  p: Project; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string; inventory: string;
+function ProjectCharts({ scope, st, days, period, template, inventory }: {
+  scope: RunsScope; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string; inventory: string;
 }) {
+  const page = scope.kind === "project" ? `/projects/${scope.project.id}` : `/templates/${scope.template.id}`;
   const navigate = useNavigate();
   const t = useChartTokens();
   const colors = statusColors(t);
@@ -119,8 +121,8 @@ function ProjectCharts({ p, st, days, period, template, inventory }: {
     if (template !== "all") q.set("template", template);
     if (inventory !== "all") q.set("inventory", inventory);
     for (const [k, v] of Object.entries(more)) q.set(k, v);
-    return `/projects/${p.id}?${q}`;
-  }, [p.id, template, inventory]);
+    return `${page}?${q}`;
+  }, [page, template, inventory]);
   const playbooks = st?.playbooks ?? [];
   const usage = useMemo(() => [
     { key: "other", label: "other runs", color: t.accent, data: playbooks.map((x) => x.runs - x.failed) },
@@ -144,13 +146,15 @@ function ProjectCharts({ p, st, days, period, template, inventory }: {
         </ChartCard>
         <ChartCard title="Failure hotspots" link={{ to: runs(period.start, period.end, { status: "failed" }), label: "Inspect failures" }}>
           {hotspots.length ? (
-            <HBars label="Failed jobs per template and inventory; select a bar for them"
-              categories={hotspots.map((h) => `${h.template_name} / ${h.inventory_name ?? "(inventory gone)"}`)} series={failures}
+            <HBars label={scope.kind === "project" ? "Failed jobs per template and inventory; select a bar for them"
+              : "Failed jobs per inventory; select a bar for them"}
+              categories={hotspots.map((h) => (scope.kind === "project" ? `${h.template_name} / ` : "") + (h.inventory_name ?? "(inventory gone)"))}
+              series={failures}
               onBarClick={(i) => {
                 const h = hotspots[i];
                 if (!h) return;
                 const more: Record<string, string> = { status: "failed" };
-                if (h.template_id) more.template = h.template_id;
+                if (h.template_id && scope.kind === "project") more.template = h.template_id;
                 if (h.inventory_id) more.inventory = h.inventory_id;
                 navigate(runs(period.start, period.end, more));
               }} />
@@ -187,7 +191,10 @@ function Kpi({ title, value, compared, delta, better, trend }: {
 
 const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
 
-export function ProjectStatsTab({ p }: { p: Project }) {
+/** The Statistics tab of a project, or of a template (its jobs, with its project's commits and syncs). */
+export function StatsTab({ scope }: { scope: RunsScope }) {
+  const p = scope.project;
+  const statsPath = scope.kind === "project" ? `/projects/${scope.project.id}/stats` : `/templates/${scope.template.id}/stats`;
   const [range, setRange] = useState<Range>("30d");
   const [custom, setCustom] = useState(() => ({ from: isoDate(new Date(Date.now() - 30 * DAY)), to: isoDate(new Date()) }));
   const [template, setTemplate] = useState("all");
@@ -215,8 +222,8 @@ export function ProjectStatsTab({ p }: { p: Project }) {
   if (ee !== "all") params.set("ee", ee);
   params.set("tz", timeZone());
   const query = params.toString();
-  const stats = useLoad((s) => (valid ? api.get<ProjectStats>(`/projects/${p.id}/stats?${query}`, s)
-    : Promise.resolve(undefined)), [p.id, query, valid]);
+  const stats = useLoad((s) => (valid ? api.get<ProjectStats>(`${statsPath}?${query}`, s)
+    : Promise.resolve(undefined)), [statsPath, query, valid]);
   const st = stats.data;
 
   const days = useMemo(() => dayList(st?.days, period.start, period.end), [st, period]);
@@ -226,7 +233,7 @@ export function ProjectStatsTab({ p }: { p: Project }) {
   const option = (all: string, list: { value: string; label: string }[], chosen: string) =>
     [{ value: "all", label: all }, ...list, ...(chosen !== "all" && !list.some((o) => o.value === chosen)
       ? [{ value: chosen, label: chosen }] : [])];
-  const branchName = (b: string | null) => b ?? `${p.synced_branch ?? "default branch"} (default)`;
+  const branchName = (b: string | null) => b ?? `${p?.synced_branch ?? "default branch"} (default)`;
   const sy = st?.syncs;
 
   return (
@@ -234,8 +241,11 @@ export function ProjectStatsTab({ p }: { p: Project }) {
       <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
         flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
         <div>
-          <Title headingLevel="h2" size="xl">Project statistics</Title>
-          <p className="glodrik-muted">Job runs of this project and the health of its syncs.</p>
+          <Title headingLevel="h2" size="xl">{scope.kind === "project" ? "Project statistics" : "Template statistics"}</Title>
+          <p className="glodrik-muted">
+            {scope.kind === "project" ? "Job runs of this project and the health of its syncs."
+              : "Jobs of this template, with its project's new commits and the health of its syncs."}
+          </p>
         </div>
         <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
           <ToggleGroup aria-label="Period">
@@ -249,8 +259,10 @@ export function ProjectStatsTab({ p }: { p: Project }) {
 
       <Flex className="glodrik-stats-filters" gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}
         flexWrap={{ default: "wrap" }}>
-        <ChoiceFilter label="Template" value={template} onChange={setTemplate}
-          options={option("All", (st?.filters.templates ?? []).map((t) => ({ value: t.id, label: t.name })), template)} />
+        {scope.kind === "project" && (
+          <ChoiceFilter label="Template" value={template} onChange={setTemplate}
+            options={option("All", (st?.filters.templates ?? []).map((t) => ({ value: t.id, label: t.name })), template)} />
+        )}
         <ChoiceFilter label="Inventory" value={inventory} onChange={setInventory}
           options={option("All", (st?.filters.inventories ?? []).map((i) => ({ value: i.id, label: i.name })), inventory)} />
         <ChoiceFilter label="Branch" value={branch} onChange={setBranch}
@@ -289,9 +301,9 @@ export function ProjectStatsTab({ p }: { p: Project }) {
           delta={(c, pv) => `${signed(c - pv)} host${Math.abs(c - pv) === 1 ? "" : "s"}`} />
       </div>
 
-      {valid && <ProjectCharts p={p} st={st} days={days} period={period} template={template} inventory={inventory} />}
+      {valid && <ProjectCharts scope={scope} st={st} days={days} period={period} template={template} inventory={inventory} />}
 
-      {p.kind === "git" && sy && (
+      {p?.kind === "git" && sy && (
         <section className="glodrik-panel glodrik-sync-health" aria-label="Repository sync health">
           <span className="glodrik-sync-health-title"><CodeBranchIcon /> Repository sync health</span>
           <span><strong>{sy.count}</strong> sync{sy.count === 1 ? "" : "s"}</span>
@@ -311,7 +323,8 @@ export function ProjectStatsTab({ p }: { p: Project }) {
               Last failure: {sy.last_failure_job_id ? <Link to={`/jobs/${sy.last_failure_job_id}`}>{sy.last_failure}</Link> : sy.last_failure}
             </span>
           )}
-          <Link to="?tab=jobs&template=sync" className="glodrik-sync-health-link">View sync history</Link>
+          <Link to={scope.kind === "project" ? "?tab=jobs&template=sync" : `/projects/${p.id}?tab=jobs&template=sync`}
+            className="glodrik-sync-health-link">View sync history</Link>
         </section>
       )}
     </div>

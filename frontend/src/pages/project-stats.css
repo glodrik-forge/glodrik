@@ -9,7 +9,7 @@
 .glodrik-kpi { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.4rem 1rem; min-width: 0; }
 .glodrik-kpi-main { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
 .glodrik-kpi-title { font-weight: 600; }
-.glodrik-kpi-value { font-size: 2rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.glodrik-kpi-value { white-space: nowrap; font-size: 2rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .glodrik-kpi-note { font-size: 0.9rem; color: var(--glodrik-muted); }
 .glodrik-kpi-good { color: var(--glodrik-success); }
 .glodrik-kpi-bad { color: var(--glodrik-danger); }

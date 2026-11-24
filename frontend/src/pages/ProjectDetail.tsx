@@ -23,7 +23,7 @@ import {
 import { PermissionsView } from "../components/Permissions";
 import { DEFAULT_PER_PAGE, TableFooter } from "../components/TableFooter";
 import { JobRunsTab } from "./JobRuns";
-import { ProjectStatsTab } from "./ProjectStats";
+import { StatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -620,7 +620,7 @@ export function ProjectPage() {
               auditLink={auditLink} note="All permission changes are recorded in the audit log." />
           </>}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} />}
-          {tab === "stats" && <ProjectStatsTab p={p} />}
+          {tab === "stats" && <StatsTab scope={{ kind: "project", project: p }} />}
         </PageSection>
       )}
       {deleting && p && <DeleteProjectModal p={p} onClose={() => setDeleting(false)} onDone={() => navigate("/projects")} />}

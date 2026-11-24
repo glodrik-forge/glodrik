@@ -1,5 +1,5 @@
 // A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
-// and the tabs Details, Permissions and Job runs (in the URL, ?tab=).
+// and the tabs Details, Permissions, Job runs and Statistics (in the URL, ?tab=).
 import { useContext, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
@@ -25,9 +25,10 @@ import { branchLabel } from "../projects";
 import { locationLabel } from "../tree";
 import { DeleteModal, MoveModal } from "./FolderModals";
 import { JobRunsTab } from "./JobRuns";
+import { StatsTab } from "./ProjectStats";
 import "./project-detail.css";
 
-const TABS = ["details", "permissions", "jobs"] as const;
+const TABS = ["details", "permissions", "jobs", "stats"] as const;
 type TabKey = (typeof TABS)[number];
 const REFRESH_MS = 2000;
 
@@ -160,6 +161,7 @@ export function TemplatePage() {
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
+            <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
       </PageSection>
@@ -189,6 +191,7 @@ export function TemplatePage() {
             </>
           )}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
+          {tab === "stats" && <StatsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
         </PageSection>
       )}
       {dialog === "move" && t && (
