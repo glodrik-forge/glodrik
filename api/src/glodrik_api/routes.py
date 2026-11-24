@@ -22,7 +22,8 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session
 
-from . import audit, auth, certs, crypto, dispatch, jobspec, lifecycle, retention, summaries, topology, webhooks
+from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
+               webhooks)
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -1032,10 +1033,28 @@ def _check_refs(session, acc, inv: m.Inventory, body, current=None) -> None:
                 current=current.gateway_id if current else None)
 
 
+def _source_refs(session, ids: list[uuid.UUID]) -> list[s.SourceRef]:
+    names = dict(session.execute(select(m.InventorySource.id, m.InventorySource.name)
+                                 .where(m.InventorySource.id.in_(ids))).all()) if ids else {}
+    return [s.SourceRef(id=i, name=names[i]) for i in ids if i in names]
+
+
+def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
+    """As in effect, from every layer (inventories.effective_hosts)."""
+    eff = inventories.effective_hosts(session, hosts)
+    return [s.HostOut(id=h.id, name=h.name, address=eff[h.id].address, port=eff[h.id].port, vars=eff[h.id].vars,
+                      credential_id=h.credential_id, gateway_id=h.gateway_id, manual=h.manual,
+                      sources=_source_refs(session, eff[h.id].sources)) for h in hosts]
+
+
+SOURCED_ONLY = "comes from an inventory source: only credential_id and gateway_id can change"
+
+
 @admin.get("/inventories/{inv_id}/hosts", response_model=list[s.HostOut])
 def list_hosts(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
     _owned(session, acc, "inventory", inv_id, VIEW)
-    return session.scalars(select(m.Host).where(m.Host.inventory_id == inv_id).order_by(m.Host.name)).all()
+    return _hosts_out(session, list(session.scalars(
+        select(m.Host).where(m.Host.inventory_id == inv_id).order_by(m.Host.name))))
 
 
 @admin.post("/inventories/{inv_id}/hosts", response_model=s.HostOut, status_code=201)
@@ -1045,21 +1064,23 @@ def create_host(inv_id: uuid.UUID, body: s.HostIn, session: SessionDep, acc: Acc
     host = m.Host(inventory_id=inv_id, **body.model_dump())
     session.add(host)
     commit(session)
-    return host
+    return _hosts_out(session, [host])[0]
 
 
 @admin.get("/inventories/{inv_id}/hosts/{id}", response_model=s.HostOut)
 def get_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
+    return _hosts_out(session, [_in_inventory(session, acc, m.Host, inv_id, id, VIEW)])[0]
 
 
 @admin.patch("/inventories/{inv_id}/hosts/{id}", response_model=s.HostOut)
 def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: SessionDep, acc: AccessDep):
     host = _in_inventory(session, acc, m.Host, inv_id, id, EDIT)
+    if host.claims and body.model_fields_set - {"credential_id", "gateway_id"}:
+        raise HTTPException(status.HTTP_409_CONFLICT, SOURCED_ONLY)
     _check_refs(session, acc, host.inventory, body, current=host)
     apply(host, body)
     commit(session)
-    return host
+    return _hosts_out(session, [host])[0]
 
 
 @admin.get("/inventories/{inv_id}/hosts/{id}/jobs", response_model=list[s.HostJobOut])
@@ -1081,32 +1102,56 @@ def host_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Access
 
 @admin.delete("/inventories/{inv_id}/hosts/{id}", status_code=204)
 def delete_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return delete(session, _in_inventory(session, acc, m.Host, inv_id, id, EDIT))
+    """Hand-made hosts only: a source would bring its hosts back with the next sync."""
+    host = _in_inventory(session, acc, m.Host, inv_id, id, EDIT)
+    if host.claims:
+        raise HTTPException(status.HTTP_409_CONFLICT, "comes from an inventory source: remove it there")
+    return delete(session, host)
 
 
-def _group_out(g: m.Group) -> s.GroupOut:
-    return s.GroupOut(id=g.id, name=g.name, hosts=sorted(h.name for h in g.hosts),
-                      children=sorted(c.name for c in g.children), vars=g.vars, priority=g.priority,
-                      credential_id=g.credential_id, gateway_id=g.gateway_id)
+def _groups_out(session, groups: list[m.Group]) -> list[s.GroupOut]:
+    eff = inventories.effective_groups(session, groups)
+    out = []
+    for g in groups:
+        sourced_hosts, sourced_children = inventories.sourced_members(session, g.id)
+        out.append(s.GroupOut(
+            id=g.id, name=g.name, hosts=sorted(h.name for h in g.hosts), children=sorted(c.name for c in g.children),
+            vars=eff[g.id].vars, priority=eff[g.id].priority, credential_id=g.credential_id,
+            gateway_id=g.gateway_id, manual=g.manual, sources=_source_refs(session, eff[g.id].sources),
+            sourced_hosts=sorted(h.name for h in g.hosts if h.id in sourced_hosts),
+            sourced_children=sorted(c.name for c in g.children if c.id in sourced_children)))
+    return out
 
 
 def _set_members(session, group: m.Group, body) -> None:
+    """The hand-made memberships and nestings. Those sources put there stay, whatever the body says."""
     inv_id = group.inventory_id
+    sourced_hosts, sourced_children = inventories.sourced_members(session, group.id) if group.id else (set(), set())
     if body.hosts is not None and ("hosts" in body.model_fields_set or isinstance(body, s.In)):
         hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv_id,
                                                      m.Host.name.in_(body.hosts))).all()
         missing = set(body.hosts) - {h.name for h in hosts}
         if missing:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"hosts: unknown {sorted(missing)}")
-        group.hosts = list(hosts)
+        keep = [h for h in group.hosts if h.id in sourced_hosts and h not in hosts]
+        group.hosts = list(hosts) + keep
+        session.flush()
+        manual = [h.id for h in hosts]
+        session.execute(update(m.group_hosts).where(m.group_hosts.c.group_id == group.id)
+                        .values(manual=m.group_hosts.c.host_id.in_(manual) if manual else false()))
     if body.children is not None and ("children" in body.model_fields_set or isinstance(body, s.In)):
         children = session.scalars(select(m.Group).where(m.Group.inventory_id == inv_id,
                                                          m.Group.name.in_(body.children))).all()
         missing = set(body.children) - {c.name for c in children}
         if missing:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"children: unknown {sorted(missing)}")
-        group.children = list(children)
+        keep = [c for c in group.children if c.id in sourced_children and c not in children]
+        group.children = list(children) + keep
         _check_group_cycles(group)
+        session.flush()
+        manual = [c.id for c in children]
+        session.execute(update(m.group_children).where(m.group_children.c.parent_id == group.id)
+                        .values(manual=m.group_children.c.child_id.in_(manual) if manual else false()))
 
 
 def _check_group_cycles(group: m.Group) -> None:
@@ -1121,8 +1166,8 @@ def _check_group_cycles(group: m.Group) -> None:
 @admin.get("/inventories/{inv_id}/groups", response_model=list[s.GroupOut])
 def list_groups(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
     _owned(session, acc, "inventory", inv_id, VIEW)
-    groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inv_id).order_by(m.Group.name))
-    return [_group_out(g) for g in groups]
+    return _groups_out(session, list(session.scalars(
+        select(m.Group).where(m.Group.inventory_id == inv_id).order_by(m.Group.name))))
 
 
 @admin.post("/inventories/{inv_id}/groups", response_model=s.GroupOut, status_code=201)
@@ -1134,27 +1179,154 @@ def create_group(inv_id: uuid.UUID, body: s.GroupIn, session: SessionDep, acc: A
     session.add(group)
     _set_members(session, group, body)
     commit(session)
-    return _group_out(group)
+    return _groups_out(session, [group])[0]
 
 
 @admin.get("/inventories/{inv_id}/groups/{id}", response_model=s.GroupOut)
 def get_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return _group_out(_in_inventory(session, acc, m.Group, inv_id, id, VIEW))
+    return _groups_out(session, [_in_inventory(session, acc, m.Group, inv_id, id, VIEW)])[0]
 
 
 @admin.patch("/inventories/{inv_id}/groups/{id}", response_model=s.GroupOut)
 def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: SessionDep, acc: AccessDep):
+    """On a group a source reports, the hand-made memberships, credential_id and gateway_id can change."""
     group = _in_inventory(session, acc, m.Group, inv_id, id, EDIT)
+    if group.claims and body.model_fields_set - {"credential_id", "gateway_id", "hosts", "children"}:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "comes from an inventory source: only its hand-made hosts and children, "
+                            "credential_id and gateway_id can change")
     _check_refs(session, acc, group.inventory, body, current=group)
     apply(group, body, skip=("hosts", "children"))
     _set_members(session, group, body)
     commit(session)
-    return _group_out(group)
+    return _groups_out(session, [group])[0]
 
 
 @admin.delete("/inventories/{inv_id}/groups/{id}", status_code=204)
 def delete_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return delete(session, _in_inventory(session, acc, m.Group, inv_id, id, EDIT))
+    group = _in_inventory(session, acc, m.Group, inv_id, id, EDIT)
+    if group.claims:
+        raise HTTPException(status.HTTP_409_CONFLICT, "comes from an inventory source: remove it there")
+    return delete(session, group)
+
+
+# --- inventory sources (docs: design/inventory-sources.md) ----------------------------
+
+
+def _sources_out(session, sources: list[m.InventorySource]) -> list[s.InventorySourceOut]:
+    ids = [x.id for x in sources]
+    counts = dict(session.execute(select(m.HostSource.source_id, func.count()).where(m.HostSource.source_id.in_(ids))
+                                  .group_by(m.HostSource.source_id)).all()) if ids else {}
+    return [s.InventorySourceOut(
+        **{f: getattr(x, f) for f in s.InventorySourceOut.model_fields
+           if f not in ("credential_ids", "host_count", "exclusive_host_count")},
+        credential_ids=[c.id for c in x.credentials], host_count=counts.get(x.id, 0),
+        exclusive_host_count=inventories.exclusive_hosts(session, x.id)) for x in sources]
+
+
+def _source(session, acc, inv_id: uuid.UUID, id: uuid.UUID, cap: str) -> m.InventorySource:
+    """A source of the inventory; it counts as the inventory."""
+    _owned(session, acc, "inventory", inv_id, cap)
+    src = session.get(m.InventorySource, id)
+    if src is None or src.inventory_id != inv_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "inventory source not found")
+    return src
+
+
+def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, old: dict) -> None:
+    """The project and credentials: in the inventory's organization, with use on them (keeping what's there
+    needs none); credentials of the kinds a source takes."""
+    def refuse(detail: str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
+
+    with session.no_autoflush:
+        use_ref(session, acc, "project", src.project_id, "project_id", inv.organization_id,
+                current=old.get("project_id"))
+        proxy = use_ref(session, acc, "credential", src.proxy_credential_id, "proxy_credential_id",
+                        inv.organization_id, current=old.get("proxy_credential_id"))
+        ca = use_ref(session, acc, "credential", src.ca_credential_id, "ca_credential_id", inv.organization_id,
+                     current=old.get("ca_credential_id"))
+    if proxy is not None and proxy.kind != "proxy":
+        refuse("proxy_credential_id: not a proxy credential")
+    if ca is not None and ca.kind != "ca":
+        refuse("ca_credential_id: not a CA credential")
+    if body.credential_ids is not None and ("credential_ids" in body.model_fields_set or isinstance(body, s.In)):
+        if len(set(body.credential_ids)) != len(body.credential_ids):
+            refuse("credential_ids: each credential once")
+        creds = []
+        with session.no_autoflush:
+            for cid in body.credential_ids:
+                c = use_ref(session, acc, "credential", cid, "credential_ids", inv.organization_id,
+                            current=cid if cid in old.get("credential_ids", ()) else None)
+                if c.kind not in s.SOURCE_CREDENTIAL_KINDS:
+                    refuse(f"credential_ids: {c.name} isn't an {' or '.join(s.SOURCE_CREDENTIAL_KINDS)} credential")
+                creds.append(c)
+        src.credentials = creds
+
+
+@admin.get("/inventories/{inv_id}/sources", response_model=list[s.InventorySourceOut])
+def list_sources(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """In their order: later sources' variables win."""
+    _owned(session, acc, "inventory", inv_id, VIEW)
+    return _sources_out(session, inventories.ordered_sources(session, inv_id))
+
+
+@admin.post("/inventories/{inv_id}/sources", response_model=s.InventorySourceOut, status_code=201)
+def create_source(inv_id: uuid.UUID, body: s.InventorySourceIn, session: SessionDep, acc: AccessDep):
+    """Added after the others. It holds nothing until it syncs."""
+    inv = _owned(session, acc, "inventory", inv_id, EDIT)
+    last = session.scalar(select(func.max(m.InventorySource.position))
+                          .where(m.InventorySource.inventory_id == inv_id))
+    src = m.InventorySource(id=uuid.uuid4(), inventory_id=inv_id, position=(last or 0) + 1,
+                            **body.model_dump(exclude={"credential_ids"}))
+    _check_source(session, acc, inv, src, body, {})
+    session.add(src)
+    commit(session)
+    return _sources_out(session, [src])[0]
+
+
+@admin.get("/inventories/{inv_id}/sources/{id}", response_model=s.InventorySourceOut)
+def get_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _sources_out(session, [_source(session, acc, inv_id, id, VIEW)])[0]
+
+
+@admin.patch("/inventories/{inv_id}/sources/{id}", response_model=s.InventorySourceOut)
+def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch, session: SessionDep,
+                  acc: AccessDep):
+    """A new project or path takes effect with the next sync; what it holds stays until then."""
+    src = _source(session, acc, inv_id, id, EDIT)
+    old = {"project_id": src.project_id, "proxy_credential_id": src.proxy_credential_id,
+           "ca_credential_id": src.ca_credential_id, "credential_ids": {c.id for c in src.credentials}}
+    for f in ("name", "project_id", "path"):
+        if f in body.model_fields_set and getattr(body, f) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{f}: can't be empty")
+    apply(src, body, skip=("credential_ids",))
+    _check_source(session, acc, src.inventory, src, body, old)
+    commit(session)
+    return _sources_out(session, [src])[0]
+
+
+@admin.post("/inventories/{inv_id}/sources/order", response_model=list[s.InventorySourceOut])
+def order_sources(inv_id: uuid.UUID, body: s.SourceOrderIn, session: SessionDep, acc: AccessDep):
+    """Sets the order; later sources' variables win, from the next launch on."""
+    _owned(session, acc, "inventory", inv_id, EDIT)
+    sources = inventories.ordered_sources(session, inv_id)
+    if sorted(body.ids) != sorted(x.id for x in sources):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "ids: every source of the inventory, once")
+    by_id = {x.id: x for x in sources}
+    for i, sid in enumerate(body.ids, start=1):
+        by_id[sid].position = i
+    commit(session)
+    return _sources_out(session, inventories.ordered_sources(session, inv_id))
+
+
+@admin.delete("/inventories/{inv_id}/sources/{id}", status_code=204)
+def delete_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Its hosts and groups go too, unless another source or a hand-made entry holds them
+    (exclusive_host_count says how many hosts)."""
+    src = _source(session, acc, inv_id, id, EDIT)
+    inventories.remove(session, src)
+    return delete(session, src)
 
 
 # --- projects --------------------------------------------------------------------

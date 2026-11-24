@@ -1,0 +1,258 @@
+"""Inventory sources: their claims, layers in source order, read-only sourced entries (docs:
+design/inventory-sources.md). Syncs are applied directly here, as the API will apply a sync job's result."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from glodrik_api import inventories, models as m
+from test_resources import api, uid  # noqa: F401  (fixture)
+
+
+@pytest.fixture
+def db(database_url):
+    engine = create_engine(database_url)
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+@pytest.fixture
+def inv(api, tmp_path):
+    (tmp_path / "site.yml").write_text("- hosts: all\n")
+    project = api.post("/projects", {"name": f"proj-{uid()}", "path": str(tmp_path)})
+    inventory = api.post("/inventories", {"name": f"inv-{uid()}"})
+    return dict(id=inventory["id"], project=project)
+
+
+def add_source(api, inv, name, path="hosts.yml", expect=201, **kw):
+    return api.post(f"/inventories/{inv['id']}/sources",
+                    {"name": name, "project_id": inv["project"]["id"], "path": path, **kw}, expect=expect)
+
+
+def sync(db, source_id, data):
+    src = db.get(m.InventorySource, uuid.UUID(source_id))
+    changes = inventories.apply(db, src, data)
+    db.commit()
+    return changes
+
+
+def export(hosts: dict, groups: dict | None = None, all_vars: dict | None = None) -> dict:
+    """What ansible-inventory --list --export prints."""
+    groups = groups or {}
+    out = {"_meta": {"hostvars": hosts}, "all": {"children": ["ungrouped", *groups]}}
+    if all_vars:
+        out["all"]["vars"] = all_vars
+    grouped = {h for g in groups.values() for h in g.get("hosts", [])}
+    out["ungrouped"] = {"hosts": [h for h in hosts if h not in grouped]}
+    out.update(groups)
+    return out
+
+
+def hosts_by_name(api, inv):
+    return {h["name"]: h for h in api.get(f"/inventories/{inv['id']}/hosts")}
+
+
+def groups_by_name(api, inv):
+    return {g["name"]: g for g in api.get(f"/inventories/{inv['id']}/groups")}
+
+
+NETBOX = export(
+    {"web1.example.com": {"ansible_host": "10.0.0.11", "ansible_port": 2222, "role": "web",
+                          "ansible_user": "root", "ansible_connection": "local"},
+     "db1.example.com": {"ansible_host": "10.0.0.21", "role": "db"}},
+    {"site_vienna-dc1": {"hosts": ["web1.example.com", "db1.example.com"], "children": ["web"],
+                         "vars": {"ntp": "10.0.0.1", "ansible_group_priority": 3}},
+     "web": {"hosts": ["web1.example.com"]}},
+    all_vars={"dns": "10.0.0.53"})
+
+
+def test_sync_adds_hosts_and_groups(api, inv, db):
+    src = add_source(api, inv, "netbox")
+    changes = sync(db, src["id"], NETBOX)
+    assert (changes.hosts_added, changes.groups_added) == (2, 2)
+    assert any("ansible_connection, ansible_user" in w for w in changes.warnings)
+
+    hosts = hosts_by_name(api, inv)
+    web = hosts["web1.example.com"]
+    assert (web["address"], web["port"], web["vars"]) == ("10.0.0.11", 2222, {"role": "web"})
+    assert web["manual"] is False and [s["name"] for s in web["sources"]] == ["netbox"]
+    groups = groups_by_name(api, inv)
+    dc = groups["site_vienna-dc1"]
+    assert dc["priority"] == 3 and dc["vars"] == {"ntp": "10.0.0.1"} and dc["children"] == ["web"]
+    assert dc["sourced_hosts"] == ["db1.example.com", "web1.example.com"]
+
+    out = api.get(f"/inventories/{inv['id']}/sources/{src['id']}")
+    assert out["host_count"] == 2 and out["exclusive_host_count"] == 2
+
+    # The same result again changes nothing.
+    again = sync(db, src["id"], NETBOX)
+    assert (again.hosts_added, again.hosts_changed, again.hosts_removed, again.groups_changed) == (0, 0, 0, 0)
+
+
+def test_sync_removes_what_it_no_longer_reports(api, inv, db):
+    src = add_source(api, inv, "netbox")
+    sync(db, src["id"], NETBOX)
+    changes = sync(db, src["id"], export({"db1.example.com": {"ansible_host": "10.0.0.22"}}))
+    assert (changes.hosts_removed, changes.hosts_changed, changes.groups_removed) == (1, 1, 2)
+    hosts = hosts_by_name(api, inv)
+    assert list(hosts) == ["db1.example.com"] and hosts["db1.example.com"]["address"] == "10.0.0.22"
+    assert groups_by_name(api, inv) == {}
+
+
+def test_hand_made_hosts_stay(api, inv, db):
+    api.post(f"/inventories/{inv['id']}/hosts", {"name": "db1.example.com", "address": "192.0.2.1",
+                                                 "vars": {"role": "old", "owner": "ops"}})
+    src = add_source(api, inv, "netbox")
+    sync(db, src["id"], NETBOX)
+    db1 = hosts_by_name(api, inv)["db1.example.com"]
+    # The hand-made layer first, the source above it.
+    assert db1["manual"] is True and db1["address"] == "10.0.0.21"
+    assert db1["vars"] == {"role": "db", "owner": "ops"}
+
+    sync(db, src["id"], export({}))
+    db1 = hosts_by_name(api, inv)["db1.example.com"]
+    assert db1["address"] == "192.0.2.1" and db1["vars"] == {"role": "old", "owner": "ops"} and db1["sources"] == []
+
+
+def test_later_sources_win_and_order_can_change(api, inv, db):
+    a = add_source(api, inv, "a")
+    b = add_source(api, inv, "b")
+    sync(db, a["id"], export({"h1": {"color": "red", "size": 1}}, all_vars={"x": "a"}))
+    sync(db, b["id"], export({"h1": {"color": "blue"}}, all_vars={"x": "b"}))
+    h1 = hosts_by_name(api, inv)["h1"]
+    assert h1["vars"] == {"color": "blue", "size": 1} and [s["name"] for s in h1["sources"]] == ["a", "b"]
+
+    api.post(f"/inventories/{inv['id']}/sources/order", {"ids": [b["id"], a["id"]]}, expect=200)
+    assert hosts_by_name(api, inv)["h1"]["vars"] == {"color": "red", "size": 1}
+    assert inventories.inventory_vars(db, uuid.UUID(inv["id"])) == {"x": "a"}
+    api.post(f"/inventories/{inv['id']}/sources/order", {"ids": [a["id"]]}, expect=422)
+
+    # A host both report stays while either does.
+    sync(db, a["id"], export({}))
+    h1 = hosts_by_name(api, inv)["h1"]
+    assert h1["vars"] == {"color": "blue"} and [s["name"] for s in h1["sources"]] == ["b"]
+
+
+def test_sourced_entries_are_read_only(api, inv, db):
+    cred = api.post("/credentials", {"name": f"deploy-{uid()}", "username": "deploy", "password": "pw"})
+    src = add_source(api, inv, "netbox")
+    sync(db, src["id"], NETBOX)
+    i = inv["id"]
+    web = hosts_by_name(api, inv)["web1.example.com"]
+    api.patch(f"/inventories/{i}/hosts/{web['id']}", {"vars": {"role": "x"}}, expect=409)
+    api.patch(f"/inventories/{i}/hosts/{web['id']}", {"address": "10.9.9.9"}, expect=409)
+    out = api.patch(f"/inventories/{i}/hosts/{web['id']}", {"credential_id": cred["id"]})
+    assert out["credential_id"] == cred["id"]
+    api.delete(f"/inventories/{i}/hosts/{web['id']}", expect=409)
+
+    dc = groups_by_name(api, inv)["site_vienna-dc1"]
+    api.patch(f"/inventories/{i}/groups/{dc['id']}", {"vars": {}}, expect=409)
+    api.delete(f"/inventories/{i}/groups/{dc['id']}", expect=409)
+
+    # Glodrik's own fields survive the next sync.
+    sync(db, src["id"], NETBOX)
+    assert hosts_by_name(api, inv)["web1.example.com"]["credential_id"] == cred["id"]
+
+
+def test_hand_made_memberships_beside_sourced_ones(api, inv, db):
+    src = add_source(api, inv, "netbox")
+    sync(db, src["id"], NETBOX)
+    i = inv["id"]
+    api.post(f"/inventories/{i}/hosts", {"name": "extra", "address": "192.0.2.9"})
+    # A hand-made group holding a sourced host.
+    wave = api.post(f"/inventories/{i}/groups", {"name": "patch_wave_1", "hosts": ["web1.example.com"]})
+    assert wave["hosts"] == ["web1.example.com"] and wave["sourced_hosts"] == []
+    # A hand-made host in a sourced group; the sourced members stay whatever the body says.
+    dc = groups_by_name(api, inv)["site_vienna-dc1"]
+    out = api.patch(f"/inventories/{i}/groups/{dc['id']}", {"hosts": ["extra"]})
+    assert out["hosts"] == ["db1.example.com", "extra", "web1.example.com"]
+
+    # The source dropping a host it shares with a hand-made membership keeps the membership.
+    sync(db, src["id"], export({"web1.example.com": {}, "db1.example.com": {}},
+                               {"site_vienna-dc1": {"hosts": ["db1.example.com"]}}))
+    dc = groups_by_name(api, inv)["site_vienna-dc1"]
+    assert dc["hosts"] == ["db1.example.com", "extra"] and dc["sourced_hosts"] == ["db1.example.com"]
+    out = api.patch(f"/inventories/{i}/groups/{dc['id']}", {"hosts": []})
+    assert out["hosts"] == ["db1.example.com"]
+    assert groups_by_name(api, inv)["patch_wave_1"]["hosts"] == ["web1.example.com"]
+
+
+def test_names_glodrik_cant_use_are_left_out(api, inv, db):
+    src = add_source(api, inv, "files")
+    long = "a" * 60 + ".very-long-subdomain.example.com"
+    changes = sync(db, src["id"], export(
+        {long: {}, "bad name": {}, "glodrik-gw-x": {}, "h2": {"ansible_port": "nope"}},
+        {"has space": {"hosts": [long]}}))
+    assert set(hosts_by_name(api, inv)) == {long, "h2"}
+    assert hosts_by_name(api, inv)["h2"]["port"] == 22
+    assert sum("left out" in w for w in changes.warnings) == 3
+    assert any("ignored port" in w for w in changes.warnings)
+
+
+def test_a_cycle_changes_nothing(api, inv, db):
+    src = add_source(api, inv, "files")
+    sync(db, src["id"], export({"h1": {}}, {"a": {"hosts": ["h1"], "children": ["b"]}, "b": {}}))
+    i = inv["id"]
+    b = groups_by_name(api, inv)["b"]
+    api.patch(f"/inventories/{i}/groups/{b['id']}", {"children": []})  # nothing hand-made yet
+    other = add_source(api, inv, "other")
+    with pytest.raises(inventories.SyncError, match="contain each other"):
+        sync(db, other["id"], export({}, {"b": {"children": ["a"]}, "a": {}}))
+    db.rollback()
+    assert groups_by_name(api, inv)["a"]["children"] == ["b"] and groups_by_name(api, inv)["b"]["children"] == []
+
+
+def test_removing_a_source_removes_what_only_it_holds(api, inv, db):
+    a = add_source(api, inv, "a")
+    b = add_source(api, inv, "b")
+    sync(db, a["id"], export({"h1": {}, "h2": {}}))
+    sync(db, b["id"], export({"h2": {}}))
+    assert api.get(f"/inventories/{inv['id']}/sources/{a['id']}")["exclusive_host_count"] == 1
+    api.delete(f"/inventories/{inv['id']}/sources/{a['id']}")
+    assert list(hosts_by_name(api, inv)) == ["h2"]
+    assert [x["name"] for x in api.get(f"/inventories/{inv['id']}/sources")] == ["b"]
+
+
+def test_source_validation(api, inv):
+    add_source(api, inv, "ok", path="inventory/netbox_inventory.yml")
+    add_source(api, inv, "ok", expect=409)
+    add_source(api, inv, "up", path="../outside.yml", expect=422)
+    add_source(api, inv, "abs", path="/etc/hosts", expect=422)
+    ssh = api.post("/credentials", {"name": f"ssh-{uid()}", "username": "u", "password": "pw"})
+    add_source(api, inv, "creds", credential_ids=[ssh["id"]], expect=422)
+    add_source(api, inv, "proxy", proxy_credential_id=ssh["id"], expect=422)
+    src = api.get(f"/inventories/{inv['id']}/sources")[0]
+    out = api.patch(f"/inventories/{inv['id']}/sources/{src['id']}",
+                    {"update_on_launch": True, "update_cache_seconds": 600, "sync_after_project": True})
+    assert out["update_on_launch"] and out["update_cache_seconds"] == 600 and out["sync_after_project"]
+    api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"path": None}, expect=422)
+
+
+def test_launch_gets_the_layers(api, inv, db, client, worker):
+    src = add_source(api, inv, "netbox")
+    sync(db, src["id"], NETBOX)
+    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
+                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+    job = api.post(f"/templates/{template['id']}/launch", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    web = spec["inventory"]["hosts"]["web1.example.com"]
+    assert (web["address"], web["port"], web["vars"]) == ("10.0.0.11", 2222, {"role": "web"})
+    assert spec["inventory"]["groups"]["site_vienna-dc1"]["priority"] == 3
+    assert spec["inventory"]["vars"] == {"dns": "10.0.0.53"}
+
+    from test_resources import WORKER_SRC
+    import sys
+    sys.path.insert(0, str(WORKER_SRC))
+    try:
+        from glodrik_worker.spec import parse
+        from glodrik_worker.jobdir import inventory
+    finally:
+        sys.path.remove(str(WORKER_SRC))
+    rendered = inventory(parse(spec))
+    assert rendered["all"]["vars"]["dns"] == "10.0.0.53"
+    assert rendered["all"]["children"]["site_vienna-dc1"]["vars"]["ansible_group_priority"] == 3

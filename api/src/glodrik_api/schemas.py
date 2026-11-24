@@ -19,7 +19,10 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
-GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+# Hosts: FQDNs as inventory sources report them. Groups: "-" as in NetBox's slugs; Ansible allows it.
+# Same as glodrik-worker's spec.py.
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$")
+GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,254}$")
 ADDRESS_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
 
 # Connection settings Glodrik controls; same list as glodrik-worker's spec.py.
@@ -47,7 +50,7 @@ def _match(pattern: re.Pattern, what: str):
 
 
 def _host_name(v: str) -> str:
-    _match(NAME_RE, "name")(v)
+    _match(HOST_RE, "name")(v)
     if v.startswith(RESERVED_HOST_PREFIX):
         raise ValueError(f"names starting with {RESERVED_HOST_PREFIX!r} are reserved")
     return v
@@ -445,7 +448,15 @@ class HostPatch(Patch):
     gateway_id: uuid.UUID | None = None
 
 
+class SourceRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
 class HostOut(Out):
+    """Address, port and vars as in effect, from all layers (docs: design/inventory-sources.md). manual: made
+    by hand; sources: the sources reporting it, in order. While a source reports it, only credential_id and
+    gateway_id can change."""
     id: uuid.UUID
     name: str
     address: str
@@ -453,6 +464,8 @@ class HostOut(Out):
     vars: dict[str, Any]
     credential_id: uuid.UUID | None
     gateway_id: uuid.UUID | None
+    manual: bool = True
+    sources: list[SourceRef] = []
 
 
 class GroupIn(In):
@@ -476,6 +489,8 @@ class GroupPatch(Patch):
 
 
 class GroupOut(Out):
+    """hosts and children: from every claim. sourced_hosts and sourced_children: those a source put there,
+    which can't be removed by hand. vars and priority as for hosts."""
     id: uuid.UUID
     name: str
     hosts: list[str]
@@ -484,6 +499,77 @@ class GroupOut(Out):
     priority: int | None
     credential_id: uuid.UUID | None
     gateway_id: uuid.UUID | None
+    manual: bool = True
+    sources: list[SourceRef] = []
+    sourced_hosts: list[str] = []
+    sourced_children: list[str] = []
+
+
+# --- inventory sources ---------------------------------------------------------
+
+SOURCE_CREDENTIAL_KINDS = ("environment", "netbox")
+
+
+class InventorySourceIn(In):
+    name: Name
+    description: Description = ""
+    project_id: uuid.UUID
+    path: Playbook  # a relative path inside the project: a file, a directory or a plugin configuration
+    ee_image: str | None = Field(default=None, min_length=1)  # None: the worker's sync EE
+    credential_ids: list[uuid.UUID] = Field(default=[], max_length=20)
+    proxy_credential_id: uuid.UUID | None = None
+    ca_credential_id: uuid.UUID | None = None
+    sync_after_project: bool = False
+    update_on_launch: bool = False
+    update_cache_seconds: int = Field(default=0, ge=0, le=86400 * 7)
+    timeout_seconds: int = Field(default=300, ge=0, le=86400)
+
+
+class InventorySourcePatch(Patch):
+    name: Name | None = None
+    description: Description | None = None
+    project_id: uuid.UUID | None = None
+    path: Playbook | None = None
+    ee_image: str | None = Field(default=None, min_length=1)
+    credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
+    proxy_credential_id: uuid.UUID | None = None
+    ca_credential_id: uuid.UUID | None = None
+    sync_after_project: bool | None = None
+    update_on_launch: bool | None = None
+    update_cache_seconds: int | None = Field(default=None, ge=0, le=86400 * 7)
+    timeout_seconds: int | None = Field(default=None, ge=0, le=86400)
+
+
+class InventorySourceOut(Out):
+    """host_count: hosts it reports; exclusive_host_count: those only it holds, which removing it deletes."""
+    id: uuid.UUID
+    inventory_id: uuid.UUID
+    name: str
+    description: str
+    position: int
+    project_id: uuid.UUID
+    path: str
+    ee_image: str | None
+    credential_ids: list[uuid.UUID]
+    proxy_credential_id: uuid.UUID | None
+    ca_credential_id: uuid.UUID | None
+    sync_after_project: bool
+    update_on_launch: bool
+    update_cache_seconds: int
+    timeout_seconds: int
+    revision: str | None
+    synced_at: datetime | None
+    sync_job_id: uuid.UUID | None
+    sync_status: str | None
+    sync_error: str | None
+    host_count: int = 0
+    exclusive_host_count: int = 0
+    created_at: datetime
+
+
+class SourceOrderIn(In):
+    """The inventory's sources in their new order: every one, once."""
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
 
 
 # --- projects ----------------------------------------------------

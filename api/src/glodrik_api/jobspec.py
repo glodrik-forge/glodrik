@@ -11,7 +11,7 @@ import uuid
 
 from sqlalchemy import select
 
-from . import crypto
+from . import crypto, inventories
 from . import models as m
 
 SPEC_VERSION = 1
@@ -111,14 +111,18 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
             g = g.via
         return name
 
+    # Variables, address, port and priority as in effect, from every layer (docs: design/inventory-sources.md).
+    hosts_in_effect = inventories.effective_hosts(session, list(hosts))
+    groups_in_effect = inventories.effective_groups(session, list(groups))
     spec_hosts = {
-        h.name: {"address": h.address, "port": h.port, "vars": h.vars,
+        h.name: {"address": hosts_in_effect[h.id].address, "port": hosts_in_effect[h.id].port,
+                 "vars": hosts_in_effect[h.id].vars,
                  "credential": use_cred(h.credential), "gateway": use_gateway(h.gateway)}
         for h in hosts
     }
     spec_groups = {
         g.name: {"hosts": sorted(h.name for h in g.hosts), "children": sorted(c.name for c in g.children),
-                 "vars": g.vars, "priority": g.priority,
+                 "vars": groups_in_effect[g.id].vars, "priority": groups_in_effect[g.id].priority,
                  "credential": use_cred(g.credential), "gateway": use_gateway(g.gateway)}
         for g in groups
     }
@@ -161,5 +165,5 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
             name: {"address": g.address, "port": g.port, "gateway": g.via.name if g.via else None}
             for name, g in gateways.items()
         },
-        "inventory": {"hosts": spec_hosts, "groups": spec_groups},
+        "inventory": {"hosts": spec_hosts, "groups": spec_groups, "vars": inventories.inventory_vars(session, inv.id)},
     }

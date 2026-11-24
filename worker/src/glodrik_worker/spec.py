@@ -18,7 +18,9 @@ SPEC_VERSION = 1
 
 # Names end up in SSH config Host lines, file names and inventory keys.
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
-GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+# Hosts: FQDNs as inventory sources report them. Groups: "-" as in NetBox's slugs; Ansible allows it.
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$")
+GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,254}$")
 # Addresses go into the SSH config verbatim.
 ADDRESS_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
 
@@ -99,6 +101,8 @@ class JobSpec:
     gateways: dict[str, Gateway]
     hosts: dict[str, Host]
     groups: dict[str, Group]
+    # The inventory's own variables, for "all" (inventory sources' group_vars/all).
+    inventory_vars: dict = field(default_factory=dict)
     delegate_hosts: list[str] = field(default_factory=list)
     extra_vars: dict = field(default_factory=dict)
     project_id: str | None = None
@@ -407,7 +411,7 @@ def parse(data: dict) -> JobSpec:
     inv = data.get("inventory") or {}
     hosts = {}
     for name, h in (inv.get("hosts") or {}).items():
-        where = f"host {_name(name, 'host')}"
+        where = f"host {_name(name, 'host', HOST_RE)}"
         if name.startswith(RESERVED_GATEWAY_PREFIX):
             raise SpecError(f"{where}: names starting with {RESERVED_GATEWAY_PREFIX!r} are reserved")
         hosts[name] = Host(
@@ -438,6 +442,7 @@ def parse(data: dict) -> JobSpec:
             if child not in groups:
                 raise SpecError(f"group {g.name}: unknown child group {child!r}")
     _group_depths(groups)  # rejects cycles
+    inventory_vars = _vars(inv, "inventory")
 
     project_dir = _str(data, "project_dir", "spec", required=False)
     project_id = _str(data, "project_id", "spec", required=False)
@@ -470,6 +475,7 @@ def parse(data: dict) -> JobSpec:
         gateways=gateways,
         hosts=hosts,
         groups=groups,
+        inventory_vars=inventory_vars,
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
         project_id=project_id if project_dir is None else None,

@@ -5,7 +5,7 @@ import type { AuditEntry } from "./api";
 export const OBJECT_TYPES: Record<string, string> = {
   organization: "Organization", team: "Team", user_group: "Group", grant: "Access", user: "User",
   credential: "Credential", gateway: "Gateway", inventory: "Inventory", host: "Host",
-  inventory_group: "Inventory group", project: "Project", webhook_secret: "Webhook secret", folder: "Folder",
+  inventory_group: "Inventory group", inventory_source: "Inventory source", project: "Project", webhook_secret: "Webhook secret", folder: "Folder",
   template: "Template", worker: "Worker", job: "Job",
 };
 export const typeLabel = (t: string) => OBJECT_TYPES[t] ?? t;
@@ -32,6 +32,7 @@ export function objectLink(e: AuditEntry): string | null {
     case "inventory": return `/inventories/${e.object_id}`;
     case "host": return e.parent_id ? `/inventories/${e.parent_id}/hosts/${e.object_id}` : null;
     case "inventory_group": return e.parent_id ? `/inventories/${e.parent_id}` : null;
+    case "inventory_source": return e.parent_id ? `/inventories/${e.parent_id}` : null;
     case "job": return `/jobs/${e.object_id}`;
     case "webhook_secret": return e.parent_id ? `/projects/${e.parent_id}?tab=permissions` : null;
     case "grant": return e.parent_type === "project" && e.parent_id ? `/projects/${e.parent_id}?tab=permissions` : null;

@@ -21,8 +21,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (JSON, BigInteger, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer,
-                        LargeBinary, String, Table, Text, UniqueConstraint, func, text)
+from sqlalchemy import (JSON, BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer,
+                        LargeBinary, String, Table, Text, UniqueConstraint, func, text, true)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -217,29 +217,58 @@ class Inventory(Owned, Base):
     created_at: Mapped[datetime] = _created()
 
 
+# Memberships and nestings as they are, from every claim together (docs: design/inventory-sources.md):
+# manual is the hand-made claim; group_host_sources and group_child_sources hold the sources' claims. A row
+# exists while it has any claim (inventories.py keeps that true).
 group_hosts = Table(
     "group_hosts", Base.metadata,
     Column("group_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("host_id", ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True),
+    Column("manual", Boolean, nullable=False, server_default=true()),
 )
 
 group_children = Table(
     "group_children", Base.metadata,
     Column("parent_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("child_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("manual", Boolean, nullable=False, server_default=true()),
+)
+
+group_host_sources = Table(
+    "group_host_sources", Base.metadata,
+    Column("group_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("host_id", ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True),
+    Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+group_child_sources = Table(
+    "group_child_sources", Base.metadata,
+    Column("parent_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("child_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+inventory_source_credentials = Table(
+    "inventory_source_credentials", Base.metadata,
+    Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True),
+    Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 
 
 class Host(Base):
+    """A host. manual: made by hand (the hand-made claim); address, port and vars are that claim's, the
+    first layer. A source's claim is a HostSource; a host without any claim is deleted."""
     __tablename__ = "hosts"
     __table_args__ = (UniqueConstraint("inventory_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
     inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False, ondelete="CASCADE")
     inventory: Mapped[Inventory] = relationship(back_populates="hosts")
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(253))
+    manual: Mapped[bool] = mapped_column(default=True, server_default=true())
     address: Mapped[str] = mapped_column(String(253))
     port: Mapped[int] = mapped_column(Integer, default=22)
     vars: Mapped[dict] = mapped_column(Json, default=dict)
+    claims: Mapped[list[HostSource]] = relationship(viewonly=True)
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     credential: Mapped[Credential | None] = relationship()
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
@@ -248,12 +277,15 @@ class Host(Base):
 
 
 class Group(Base):
+    """A group; manual, vars and priority as for hosts. hosts and children are the memberships of every claim
+    together; changing them here changes the hand-made claim (routes._set_members)."""
     __tablename__ = "groups"
     __table_args__ = (UniqueConstraint("inventory_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
     inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False, ondelete="CASCADE")
     inventory: Mapped[Inventory] = relationship(back_populates="groups")
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(255))
+    manual: Mapped[bool] = mapped_column(default=True, server_default=true())
     vars: Mapped[dict] = mapped_column(Json, default=dict)
     priority: Mapped[int | None] = mapped_column(Integer)
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
@@ -266,6 +298,68 @@ class Group(Base):
         primaryjoin=lambda: Group.id == group_children.c.parent_id,
         secondaryjoin=lambda: Group.id == group_children.c.child_id,
     )
+    claims: Mapped[list[GroupSource]] = relationship(viewonly=True)
+
+
+class InventorySource(Base):
+    """Where an inventory's hosts and groups come from: ansible-inventory on a path in a project
+    (docs: design/inventory-sources.md). position orders the sources; later ones' variables win."""
+    __tablename__ = "inventory_sources"
+    __table_args__ = (UniqueConstraint("inventory_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False, ondelete="CASCADE")
+    inventory: Mapped[Inventory] = relationship()
+    name: Mapped[str] = mapped_column(String(63))
+    description: Mapped[str] = mapped_column(Text, default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
+    project: Mapped[Project] = relationship()
+    path: Mapped[str] = mapped_column(Text)
+    ee_image: Mapped[str | None] = mapped_column(Text)  # None: the worker's GLODRIK_SYNC_EE
+    credentials: Mapped[list[Credential]] = relationship(secondary=inventory_source_credentials,
+                                                         order_by="Credential.name")
+    proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
+    ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    ca_credential: Mapped[Credential | None] = relationship(foreign_keys=[ca_credential_id])
+    sync_after_project: Mapped[bool] = mapped_column(default=False)
+    update_on_launch: Mapped[bool] = mapped_column(default=False)
+    update_cache_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    timeout_seconds: Mapped[int] = mapped_column(Integer, default=300)  # 0: none
+    # The source's variables for "all" (group_vars/all), a layer like its hosts' and groups'.
+    all_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    # The last successful sync: the project commit it read and when; the latest sync whatever its result.
+    revision: Mapped[str | None] = mapped_column(String(64))
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_inventory_sources_sync_job_id"))
+    sync_status: Mapped[str | None] = mapped_column(String(20))
+    sync_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+
+
+class HostSource(Base):
+    """A source's claim on a host, with its layer: variables, and address and port if it set them
+    (ansible_host, ansible_port)."""
+    __tablename__ = "host_sources"
+    host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sources.id", ondelete="CASCADE"),
+                                                 primary_key=True, index=True)
+    source: Mapped[InventorySource] = relationship(lazy="joined")
+    vars: Mapped[dict] = mapped_column(Json, default=dict)
+    address: Mapped[str | None] = mapped_column(String(253))
+    port: Mapped[int | None] = mapped_column(Integer)
+
+
+class GroupSource(Base):
+    """A source's claim on a group, with its variables and priority (ansible_group_priority)."""
+    __tablename__ = "group_sources"
+    group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sources.id", ondelete="CASCADE"),
+                                                 primary_key=True, index=True)
+    source: Mapped[InventorySource] = relationship(lazy="joined")
+    vars: Mapped[dict] = mapped_column(Json, default=dict)
+    priority: Mapped[int | None] = mapped_column(Integer)
 
 
 class Project(Owned, Base):

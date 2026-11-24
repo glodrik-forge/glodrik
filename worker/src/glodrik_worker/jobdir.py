@@ -115,7 +115,7 @@ def inventory(spec: JobSpec, scope: set[str] | None = None) -> dict:
 
     return {
         "all": {
-            "vars": {"ansible_ssh_common_args": f"-F {EE_ROOT}/ssh/config"},
+            "vars": {**spec.inventory_vars, "ansible_ssh_common_args": f"-F {EE_ROOT}/ssh/config"},
             "hosts": hosts,
             "children": groups,
         }
