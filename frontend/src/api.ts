@@ -431,6 +431,9 @@ export interface Inventory extends Owned {
   group_count: number;
 }
 
+/** A source reporting a host or group. */
+export interface SourceRef { id: string; name: string }
+
 export interface Host {
   id: string;
   name: string;
@@ -439,6 +442,42 @@ export interface Host {
   vars: Record<string, unknown>;
   credential_id: string | null;
   gateway_id: string | null;
+  /** Made by hand (also when sources report it too). */
+  manual: boolean;
+  /** The sources reporting it, in their order; while any does, only credential and gateway change. */
+  sources: SourceRef[];
+}
+
+/** An inventory source: ansible-inventory on a path in a project (docs: design/inventory-sources.md). Its
+ * permissions are the inventory's: edit to change it, use to sync it. */
+export interface InventorySource {
+  id: string;
+  inventory_id: string;
+  name: string;
+  description: string;
+  /** Its place in the order: later sources' variables win. */
+  position: number;
+  project_id: string;
+  path: string;
+  /** null: the worker's sync EE. */
+  ee_image: string | null;
+  credential_ids: string[];
+  proxy_credential_id: string | null;
+  ca_credential_id: string | null;
+  sync_after_project: boolean;
+  update_on_launch: boolean;
+  update_cache_seconds: number;
+  timeout_seconds: number;
+  /** The project commit its last successful sync read, and when that was. */
+  revision: string | null;
+  synced_at: string | null;
+  sync_job_id: string | null;
+  sync_status: JobStatus | null;
+  sync_error: string | null;
+  sync_step?: SyncStep | null;
+  /** Hosts it reports, and those only it holds (removing it deletes them). */
+  host_count: number;
+  exclusive_host_count: number;
 }
 
 // --- credentials and projects --------------------------------------------------------

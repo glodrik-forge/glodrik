@@ -1251,9 +1251,12 @@ def _sources_out(session, sources: list[m.InventorySource]) -> list[s.InventoryS
                                   .group_by(m.HostSource.source_id)).all()) if ids else {}
     return [s.InventorySourceOut(
         **{f: getattr(x, f) for f in s.InventorySourceOut.model_fields
-           if f not in ("credential_ids", "host_count", "exclusive_host_count")},
+           if f not in ("credential_ids", "host_count", "exclusive_host_count", "sync_step")},
         credential_ids=[c.id for c in x.credentials], host_count=counts.get(x.id, 0),
-        exclusive_host_count=inventories.exclusive_hosts(session, x.id)) for x in sources]
+        exclusive_host_count=inventories.exclusive_hosts(session, x.id),
+        sync_step=_sync_step(session, x.sync_job_id, m.Job.kind == "inventory_sync",
+                             m.Job.inventory_source_id == x.id)
+        if x.sync_status == "running" and x.sync_job_id else None) for x in sources]
 
 
 def _source(session, acc, inv_id: uuid.UUID, id: uuid.UUID, cap: str) -> m.InventorySource:
@@ -1426,21 +1429,24 @@ def _sync_steps(session, projects: list[m.Project]) -> list[m.Project]:
     tasks the project's last successful sync started. Git reports no overall progress, so none is made
     up: steps is None when there's no earlier sync whose events are still kept."""
     for p in projects:
-        if p.sync_status != "running" or p.sync_job_id is None:
-            continue
-        current = session.execute(
-            select(m.JobEvent.task).where(m.JobEvent.job_id == p.sync_job_id, m.JobEvent.event == TASK_START)
-            .order_by(m.JobEvent.counter.desc()).limit(1)).first()
-        if current is None:
-            continue  # before its first task
-        before = session.scalar(select(m.Job.id).where(
-            m.Job.kind == "project_sync", m.Job.project_id == p.id, m.Job.status == "successful")
-            .order_by(m.Job.finished_at.desc()).limit(1))
-        steps = _task_starts(session, before) if before else 0
-        step = _task_starts(session, p.sync_job_id)
-        p.sync_step = s.SyncStep(step=min(step, steps) if steps else step, steps=steps or None,
-                                 task=current.task)
+        if p.sync_status == "running" and p.sync_job_id is not None:
+            p.sync_step = _sync_step(session, p.sync_job_id, m.Job.kind == "project_sync", m.Job.project_id == p.id)
     return projects
+
+
+def _sync_step(session, job_id: uuid.UUID, *earlier) -> s.SyncStep | None:
+    """A running sync's step (see _sync_steps), out of the tasks of the latest successful job matching
+    earlier; None before its first task."""
+    current = session.execute(
+        select(m.JobEvent.task).where(m.JobEvent.job_id == job_id, m.JobEvent.event == TASK_START)
+        .order_by(m.JobEvent.counter.desc()).limit(1)).first()
+    if current is None:
+        return None
+    before = session.scalar(select(m.Job.id).where(*earlier, m.Job.status == "successful")
+                            .order_by(m.Job.finished_at.desc()).limit(1))
+    steps = _task_starts(session, before) if before else 0
+    step = _task_starts(session, job_id)
+    return s.SyncStep(step=min(step, steps) if steps else step, steps=steps or None, task=current.task)
 
 
 # A project's history: changes of it, its syncs, its access and webhook secrets (not the launches of

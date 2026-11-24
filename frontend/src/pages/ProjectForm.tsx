@@ -2,12 +2,12 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
   Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption,
-  InputGroup, InputGroupItem, InputGroupText, PageSection, Popover, TextArea, TextInput, Title, Tooltip,
+  PageSection, Popover, TextArea, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import { api, can, shortCommit, type Credential, type Job, type Project, type Template } from "../api";
-import { Helper, Section } from "../components/FormCard";
+import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { ProjectStatus } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
@@ -16,22 +16,6 @@ import { useOwners, type Owners } from "../owners";
 import { branchLabel } from "../projects";
 import "./project-form.css";
 
-const MAX_SECONDS = 86400;
-
-/** Seconds, with the unit after the field. */
-function Seconds({ id, value, onChange, valid, disabled }: {
-  id: string; value: string; onChange: (v: string) => void; valid: boolean; disabled?: boolean;
-}) {
-  return (
-    <InputGroup className="glodrik-input-unit">
-      <InputGroupItem isFill>
-        <TextInput id={id} type="number" min={0} max={MAX_SECONDS} value={value} isDisabled={disabled}
-          validated={valid ? "default" : "error"} onChange={(_e, v) => onChange(v)} />
-      </InputGroupItem>
-      <InputGroupText>seconds</InputGroupText>
-    </InputGroup>
-  );
-}
 
 /** The project as it is now, beside the form: status, last sync and the templates using it. */
 function CurrentProject({ p }: { p: Project }) {

@@ -422,6 +422,12 @@ def _sync_project(api, client, worker, project, revision):
     return job
 
 
+def _cancel(api, *jobs):
+    """Jobs of commits no test worker has stay pending, and dispatch looks at the oldest 200 pending jobs only."""
+    for j in jobs:
+        api.post(f"/jobs/{j['id']}/cancel", {}, expect=200)
+
+
 def _source_syncs(api, inv, src):
     rows = api.get(f"/jobs?template=sync&inventory={inv['id']}")
     rows = rows["items"] if isinstance(rows, dict) else rows
@@ -456,6 +462,7 @@ def test_sync_after_the_project(api, inv, client, worker):
     third = api.get(f"/jobs/{out['sync_job_id']}")
     assert third["id"] not in (first["id"], second["id"])
     assert (third["trigger"], third["project_revision"], third["status"]) == ("project", C2, "pending")
+    _cancel(api, third)  # no worker has C2: it would stay pending for the rest of the session
 
 
 def test_update_on_launch(api, inv, client, worker):
@@ -522,3 +529,4 @@ def test_update_on_launch_with_a_project_sync(api, inv, client, worker):
     again = api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})
     assert again["status"] == "pending" and again["inventory_sync_ids"] == []
     assert api.get(f"/inventories/{inv['id']}/sources/{src['id']}")["sync_job_id"] == inv_sync["id"]
+    _cancel(api, done, again)

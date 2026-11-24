@@ -598,6 +598,7 @@ class InventorySourceOut(Out):
     sync_error: str | None
     host_count: int = 0
     exclusive_host_count: int = 0
+    sync_step: SyncStep | None = None  # while its sync runs, as for projects
     created_at: datetime
 
 
