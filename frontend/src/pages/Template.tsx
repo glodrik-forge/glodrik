@@ -58,6 +58,10 @@ function JobCard({ t, project, inventory, onEdit }: {
         {inventory ? <Link to={`/inventories/${inventory.id}`}>{inventory.name}</Link> : inventory === null ? none("not visible to you") : "…"}
       </Row>
       <Row term="Limit">{t.limit ? <span className="glodrik-mono">{t.limit}</span> : none("all hosts of the inventory")}</Row>
+      <Row term="Scope">
+        {t.strict_scope ? <>strict <span className="glodrik-muted glodrik-small">only the hosts the plays match and the delegate hosts</span></>
+          : <>the inventory <span className="glodrik-muted glodrik-small">and hosts added at run time, connected when first used</span></>}
+      </Row>
       <Row term="Delegate hosts">
         {t.delegate_hosts.length
           ? <span className="glodrik-tags">{t.delegate_hosts.map((h) => <span key={h} className="glodrik-tag glodrik-mono">{h}</span>)}</span>

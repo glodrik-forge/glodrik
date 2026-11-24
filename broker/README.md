@@ -1,8 +1,8 @@
 # glodrik-broker
 
-Runs next to a job's execution environment (EE), which joins the broker's network namespace, and holds the job's SSH credentials. For every host in the job's scope, it keeps one authenticated OpenSSH master connection. Ansible in the EE only reuses those connections, so the EE never gets an SSH key or password.
+Runs next to a job's execution environment (EE), which joins the broker's network namespace, and holds the job's SSH credentials. It opens one authenticated OpenSSH master connection per host when the EE first needs it (connections on demand). Ansible in the EE only reuses those connections, so the EE never gets an SSH key or password.
 
-See Credentials and gateways (docs: design/credentials-and-jump-hosts.md) for the design. The worker starts and removes the broker; it's not run by hand.
+See Credentials and gateways (docs: design/credentials-and-jump-hosts.md, Scope) for the design. The worker starts and removes the broker; it's not run by hand.
 
 ## Input and output
 
@@ -10,26 +10,31 @@ The worker mounts `/broker` with:
 
 | Path | Contents |
 |---|---|
-| `broker.json` | `{"ssh_config": "...", "hosts": {"<host>": {"password_file": "..."}}}` |
-| `ssh/config` | One entry per host in scope and per gateway |
-| `ssh/keys/`, `pw/` | Keys and passwords of the hosts in scope |
+| `broker.json` | `{"ssh_config": "...", "scope": "inventory" \| "strict", "hosts": {"<host>": {"password_file": "..."}}, "prewarm": [...], "runtime": {...}}` |
+| `ssh/config` | One entry per inventory host in scope and per gateway |
+| `ssh/keys/`, `pw/` | Keys and passwords of the hosts in scope, their groups and the job's default |
 | `ssh/gateway`, `ssh/gateway-cert.pub` | The job's gateway key and certificate |
+
+`hosts` are the inventory hosts the job may reach (every inventory host, or with strict scope the planned ones); `prewarm` opens at once; `runtime` (not with strict scope) holds the groups with their place in Ansible's merge order, ancestors, credential and gateway, and the credentials' ssh options, for hosts the playbook adds with `add_host`.
 
 The broker writes to `/cp`, which the EE mounts read-only:
 
 | Path | Contents |
 |---|---|
+| `broker.sock` | Requests from the EE's ssh wrapper: one JSON line `{"host", "address", "port", "groups"}`, answered `{"ok": true}` once the master is up or `{"error": "..."}` |
 | `m/<host>` | Control socket of the host's master |
 | `err/<host>` | Why the last connection attempt failed |
-| `hosts` | The hosts in scope |
+| `hosts` | The inventory hosts in scope |
 | `status.json` | `{"ready": bool, "hosts": {"<host>": "up" \| "connecting" \| "failed"}}` |
 
 ## Behaviour
 
-- **`ready`** turns true once every host has been tried. Failed hosts don't block the job; Ansible reports them as unreachable with the broker's reason.
-- **Reconnects:** a master that exits, or that a client stops with `ssh -O stop` (as Ansible's `reset_connection` does), is reopened. Failed hosts are retried with backoff up to 30 s.
+- **`ready`** turns true once the request socket listens. The planned hosts' masters open meanwhile; the EE's wrapper waits for each host's master anyway.
+- **Hosts added at run time** get the credential of the last of their groups (and the groups' ancestors) in Ansible's order that has one, else the job's default. Behind a gateway they're refused for now: the job's certificate only names the inventory's addresses.
+- **At most 20 logins at once** (`GLODRIK_BROKER_MAX_CONNECTING`).
+- **Reconnects:** a master that exits, or that a client stops with `ssh -O stop` (as Ansible's `reset_connection` does), is reopened. A failed host is answered with its reason and tried again on a later request, after a backoff of up to 30 s.
 - **Passwords** go to `ssh` through `SSH_ASKPASS` (`glodrik-askpass`), with no `sshpass` and no pty.
-- **UID:** the broker runs as 65532, Hummingbird's container user. An OpenSSH master only accepts clients with its own kernel UID, so the worker maps the broker's 65532 and the EE's 1000 to the same host user with `--userns=keep-id` per container.
+- **UID:** the broker runs as 65532, Hummingbird's container user. An OpenSSH master only accepts clients with its own kernel UID, so the worker maps the broker's 65532 and the EE's 1000 to the same host user with `--userns=keep-id` per container. The same goes for the request socket.
 
 ## Tests
 

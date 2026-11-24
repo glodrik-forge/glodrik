@@ -787,6 +787,7 @@ class TemplateIn(In):
     ee_image: str = Field(min_length=1)
     limit: str | None = None
     delegate_hosts: list[HostName] = []
+    strict_scope: bool = False
     extra_vars: Vars = {}
     timeout_seconds: JobTimeout = 0
 
@@ -806,6 +807,7 @@ class TemplatePatch(Patch):
     ee_image: str | None = None
     limit: str | None = None
     delegate_hosts: list[HostName] | None = None
+    strict_scope: bool | None = None
     extra_vars: Vars | None = None
     timeout_seconds: JobTimeout | None = None
 
@@ -834,6 +836,7 @@ class TemplateOut(Out):
     ee_image: str
     limit: str | None
     delegate_hosts: list[str]
+    strict_scope: bool = False
     extra_vars: dict[str, Any]
     timeout_seconds: int
 
@@ -867,6 +870,7 @@ class JobOut(Out):
     project_submodules: list[Submodule]
     project_content_revision: str | None
     timeout_seconds: int
+    strict_scope: bool | None = None  # a playbook job's scope: true only the planned hosts
     assigned_worker: str | None
     pending_reason: str | None
     no_worker_since: datetime | None = None  # while no worker can take it; it ends after the dispatcher's limit

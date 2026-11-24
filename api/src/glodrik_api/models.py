@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (JSON, BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer,
-                        LargeBinary, String, Table, Text, UniqueConstraint, func, text, true)
+                        LargeBinary, String, Table, Text, UniqueConstraint, false, func, text, true)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -489,9 +489,12 @@ class Template(Base):
     credential: Mapped[Credential | None] = relationship()
     ee_image: Mapped[str] = mapped_column(Text)
     limit: Mapped[str | None] = mapped_column(Text)
-    # Host names in the inventory the playbook delegates to without its plays
-    # matching them. Only these and the matched hosts get connections.
+    # Host names in the inventory the playbook delegates to without its plays matching them. With strict
+    # scope only these and the matched hosts get connections; otherwise they're opened at once.
     delegate_hosts: Mapped[list] = mapped_column(Json, default=list)
+    # Only the matched hosts and delegate_hosts, none added at run time; otherwise every host of the inventory
+    # and hosts added at run time get connections on demand (docs: design/credentials-and-jump-hosts.md).
+    strict_scope: Mapped[bool] = mapped_column(default=False, server_default=false())
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
     timeout_seconds: Mapped[int] = mapped_column(default=0)  # 0: none; jobs of many hours are normal
     created_at: Mapped[datetime] = _created()
@@ -531,6 +534,8 @@ class Job(Base):
     project_source: Mapped[str | None] = mapped_column(String(1024))
     # Seconds from the start the worker (and failing that, the API) allows; 0: none.
     timeout_seconds: Mapped[int] = mapped_column(default=0, server_default="0")
+    # A playbook job's scope: its template's strict_scope at launch (true for jobs from before the choice).
+    strict_scope: Mapped[bool | None] = mapped_column()
     # A playbook job's sync before it runs (update on launch, a template branch); the job is "waiting"
     # until that and its inventory syncs (job_inventory_syncs) finish.
     sync_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")

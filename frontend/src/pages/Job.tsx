@@ -477,9 +477,16 @@ export function JobPage() {
                         </DescriptionListGroup>
                       )}
                       <DescriptionListGroup>
-                        <DescriptionListTerm>Hosts in scope</DescriptionListTerm>
+                        <DescriptionListTerm>{j.strict_scope === false ? "Planned hosts" : "Hosts in scope"}</DescriptionListTerm>
                         <DescriptionListDescription>{j.scope.length ? j.scope.join(", ") : "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
+                      {j.kind === "playbook" && j.strict_scope != null && (
+                        <DescriptionListGroup>
+                          <DescriptionListTerm>Scope</DescriptionListTerm>
+                          <DescriptionListDescription>{j.strict_scope ? "strict: only the planned hosts"
+                            : "the inventory and hosts added at run time, connected on demand"}</DescriptionListDescription>
+                        </DescriptionListGroup>
+                      )}
                       {j.timeout_seconds > 0 && (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Timeout</DescriptionListTerm>

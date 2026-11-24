@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem, PageSection,
+  Alert, Button, Checkbox, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem, PageSection,
   TextInput, Title,
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
@@ -98,6 +98,7 @@ function TemplateForm({ template, location, folders, owners }: {
     branch: template?.branch ?? "",
     inventory_id: template?.inventory_id ?? "",
     credential_id: template?.credential_id ?? "",
+    strict_scope: template?.strict_scope ?? false,
     ee_image: template?.ee_image ?? DEFAULT_EE,
     limit: template?.limit ?? "",
     extra_vars: varsText(template?.extra_vars),
@@ -144,7 +145,7 @@ function TemplateForm({ template, location, folders, owners }: {
     const body: TemplateInput = {
       name: form.name.trim(), description: form.description.trim(), team_id: place!.team_id, folder_id: place!.folder_id,
       project_id: form.project_id, playbook: form.playbook.trim(), branch: branch || null, inventory_id: form.inventory_id,
-      credential_id: form.credential_id || null,
+      credential_id: form.credential_id || null, strict_scope: form.strict_scope,
       ee_image: form.ee_image.trim(), limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
     };
@@ -273,6 +274,13 @@ function TemplateForm({ template, location, folders, owners }: {
                     none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None: hosts without one can't be reached"} isDisabled={!place} />
                   <Helper>For hosts without a credential of their own or from their groups; it doesn't win over those.</Helper>
                 </FormGroup>
+                <div className="glodrik-form-wide glodrik-form-checks" role="group" aria-label="Scope">
+                  <Checkbox id="t-strict" label="Strict scope" isChecked={form.strict_scope}
+                    description={form.strict_scope
+                      ? "Only the hosts the plays match after the limit and the delegate hosts below; no hosts added at run time."
+                      : "Off: jobs reach every host of the inventory and hosts the playbook adds with add_host, connecting when first used."}
+                    onChange={(_e, on) => setForm((f) => ({ ...f, strict_scope: on }))} />
+                </div>
                 <div className="glodrik-form-wide">
                   <PickList id="t-delegate" label="Delegate hosts"
                     columns={hosts.data && delegates.some((h) => !hostNames.has(h)) ? ["Host", "Note"] : ["Host"]}
@@ -282,7 +290,9 @@ function TemplateForm({ template, location, folders, owners }: {
                     onAdd={(v) => setDelegates((xs) => [...xs, v])}
                     onRemove={(v) => setDelegates((xs) => xs.filter((x) => x !== v))}
                     disabled={!form.inventory_id}
-                    help="Inventory hosts the playbook delegates to without its plays targeting them. Only these and the targeted hosts get a connection." />
+                    help={form.strict_scope
+                      ? "Inventory hosts the playbook delegates to without its plays targeting them. With strict scope only these and the targeted hosts get a connection."
+                      : "Optional without strict scope: their connections open at the start instead of when first used."} />
                 </div>
               </div>
             </Section>

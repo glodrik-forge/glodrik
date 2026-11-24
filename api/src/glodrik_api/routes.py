@@ -2398,7 +2398,7 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
                 sync_job_id=sync.id if sync else None,
                 status="waiting" if waits else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
-                playbook=t.playbook, ee_image=t.ee_image, trigger=trigger)
+                playbook=t.playbook, ee_image=t.ee_image, trigger=trigger, strict_scope=t.strict_scope)
     session.add(job)
     session.flush()
     if inventory_syncs:

@@ -5,6 +5,7 @@ EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
     project/              copy of the project, or a git project's commit (projects.py)
     inventory/hosts.json  groups, variables, become passwords of hosts in scope
     ssh/config            ssh may only reuse the broker's masters
+    bin/glodrik-ssh       Ansible's ssh: asks the broker for the host's master first
     bin/glodrik-no-master  explains why a host can't be reached
     env/envvars, env/extravars
 
@@ -12,14 +13,20 @@ It contains no SSH key and no SSH password.
 
 Broker directory, mounted at /broker in the broker only:
 
-    broker.json           hosts in scope, password file per host
+    broker.json           hosts in scope, password file per host, which to open at once, and how hosts
+                          added at run time get their credential
     ssh/config            one Host entry per host in scope and per gateway
     ssh/keys/<cred>       private keys, mode 0600
     ssh/gateway, ssh/gateway-cert.pub   the job's gateway key and certificate
     pw/<cred>             SSH passwords, mode 0600
 
 Shared directory, written by the broker and mounted read-only at /cp in the EE:
-m/<host> control sockets, err/<host>, hosts, status.json.
+broker.sock for the EE's requests, m/<host> control sockets, err/<host>, hosts, status.json.
+
+Connections on demand (docs: design/credentials-and-jump-hosts.md, Scope): Ansible's ssh executable in the
+EE is glodrik-ssh. It works out the host as ssh does (ssh -G), asks the broker for its master and waits for
+it, then runs ssh, which reuses the master. Hosts added at run time pass their groups along (a templated
+ssh argument the wrapper removes), so the broker can give them their groups' credential.
 
 All credential handling is in this module and broker.py.
 """
@@ -32,7 +39,8 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from .spec import RESERVED_GATEWAY_PREFIX, Gateway, JobSpec, gateway_chain, resolve
+from .spec import (RESERVED_GATEWAY_PREFIX, Credential, Gateway, JobSpec, gateway_chain, group_ancestors,
+                   group_order, resolve)
 
 EE_ROOT = "/runner"
 BROKER_ROOT = "/broker"
@@ -79,6 +87,40 @@ fi
 exit 255
 """
 
+# Ansible's ssh executable in the EE. Python, as every EE has it for Ansible.
+SSH_WRAPPER = f"""#!/usr/bin/env python3
+# Glodrik: ask the connection broker for the host's master connection, wait for it, then run ssh, which only
+# reuses masters (docs: design/credentials-and-jump-hosts.md). --glodrik-groups= is ours and removed.
+import json, os, shutil, socket, subprocess, sys
+
+SSH = "/usr/bin/ssh" if os.path.exists("/usr/bin/ssh") else shutil.which("ssh") or "ssh"
+args, groups = [], None
+for a in sys.argv[1:]:
+    if a.startswith("--glodrik-groups="):
+        groups = [g for g in a.split("=", 1)[1].split(",") if g]
+    else:
+        args.append(a)
+conf = {{}}
+for line in subprocess.run([SSH, "-G", *args], capture_output=True, text=True).stdout.splitlines():
+    key, _, value = line.partition(" ")
+    conf.setdefault(key, value)
+host = conf.get("host")
+if host and not os.path.exists("{SHARED_ROOT}/m/" + host) and os.path.exists("{SHARED_ROOT}/broker.sock"):
+    req = {{"host": host, "address": conf.get("hostname", host), "port": int(conf.get("port") or 22), "groups": groups}}
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(600)
+            s.connect("{SHARED_ROOT}/broker.sock")
+            s.sendall(json.dumps(req).encode() + b"\\n")
+            answer = json.loads(s.makefile().readline() or "{{}}")
+    except (OSError, ValueError) as e:
+        answer = {{"error": "the connection broker didn't answer: %s" % e}}
+    if not answer.get("ok"):
+        print("glodrik: no connection to %s: %s" % (host, answer.get("error", "unknown")), file=sys.stderr)
+        sys.exit(255)
+os.execv(SSH, [SSH, *args])
+"""
+
 EE_ENVVARS = {
     # Ansible's own ControlPersist and ControlPath must not apply: ssh only
     # reuses the broker's masters. Without ControlPersist Ansible adds no
@@ -91,7 +133,8 @@ EE_ENVVARS = {
 
 
 def inventory(spec: JobSpec, scope: set[str] | None = None) -> dict:
-    """The EE's inventory. Become passwords only for hosts in scope; never SSH secrets."""
+    """The EE's inventory. Become passwords only for hosts in scope; never SSH secrets. Every host's ssh is
+    Glodrik's wrapper, told the host's groups (for hosts added at run time)."""
     hosts = {}
     for name in sorted(spec.hosts):
         hvars = dict(spec.hosts[name].vars)
@@ -115,7 +158,9 @@ def inventory(spec: JobSpec, scope: set[str] | None = None) -> dict:
 
     return {
         "all": {
-            "vars": {**spec.inventory_vars, "ansible_ssh_common_args": f"-F {EE_ROOT}/ssh/config"},
+            "vars": {**spec.inventory_vars, "ansible_ssh_common_args": f"-F {EE_ROOT}/ssh/config",
+                     "ansible_ssh_executable": f"{EE_ROOT}/bin/glodrik-ssh",
+                     "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}"},
             "hosts": hosts,
             "children": groups,
         }
@@ -141,6 +186,7 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     _write(eedir / "inventory" / "hosts.json", json.dumps(inventory(spec), indent=2))
     _write(eedir / "ssh" / "config", EE_SSH_CONFIG)
     _write(eedir / "bin" / "glodrik-no-master", NO_MASTER, 0o700)
+    _write(eedir / "bin" / "glodrik-ssh", SSH_WRAPPER, 0o700)
     _write(eedir / "env" / "extravars", json.dumps(spec.extra_vars))
     _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project")}))
 
@@ -197,6 +243,19 @@ def gateway_destinations(spec: JobSpec, scope: set[str]) -> list[str]:
     return sorted(dests)
 
 
+def _login_options(cred: Credential) -> list[str]:
+    """ssh options for logging in with a credential (its password goes through askpass)."""
+    out = [f"User {cred.username}"]
+    if cred.ssh_private_key:
+        out.append(f"IdentityFile {_key_path(cred.name)}")
+    if cred.password:
+        out.append("PreferredAuthentications publickey,password,keyboard-interactive"
+                   if cred.ssh_private_key else "PreferredAuthentications password,keyboard-interactive")
+    else:
+        out += ["PasswordAuthentication no", "KbdInteractiveAuthentication no"]
+    return out
+
+
 def broker_ssh_config(spec: JobSpec, scope: set[str]) -> str:
     lines: list[str] = []
 
@@ -212,15 +271,7 @@ def broker_ssh_config(spec: JobSpec, scope: set[str]) -> str:
         cred, gw = resolve(spec, name)
         lines += [f"Host {name}", f"  HostName {h.address}", f"  Port {h.port}"]
         if cred is not None:
-            lines.append(f"  User {cred.username}")
-            if cred.ssh_private_key:
-                lines.append(f"  IdentityFile {_key_path(cred.name)}")
-            if cred.password:
-                lines.append("  PreferredAuthentications publickey,password,keyboard-interactive"
-                             if cred.ssh_private_key else
-                             "  PreferredAuthentications password,keyboard-interactive")
-            else:
-                lines += ["  PasswordAuthentication no", "  KbdInteractiveAuthentication no"]
+            lines += [f"  {opt}" for opt in _login_options(cred)]
         proxy(gw)
         lines.append("")
 
@@ -258,8 +309,26 @@ def broker_ssh_config(spec: JobSpec, scope: set[str]) -> str:
     return "\n".join(lines)
 
 
-def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str]) -> Path:
-    """Broker directory with credentials for hosts in scope only.
+def runtime_config(spec: JobSpec) -> dict:
+    """How the broker resolves a host added at run time: the groups (each with its place in Ansible's merge
+    order, its ancestors, credential and gateway), and the credentials they and the job's default use."""
+    order, ancestors = group_order(spec), group_ancestors(spec)
+    groups = {name: {"order": list(order[name]), "ancestors": ancestors[name], "credential": g.credential,
+                     "gateway": g.gateway} for name, g in spec.groups.items()}
+    names = {g.credential for g in spec.groups.values() if g.credential} | (
+        {spec.default_credential} if spec.default_credential else set())
+    creds = {}
+    for name in sorted(names):
+        c = spec.credentials[name]
+        creds[name] = {"options": [o.replace(" ", "=", 1) for o in _login_options(c)],
+                       **({"password_file": f"{BROKER_ROOT}/pw/{name}"} if c.password else {})}
+    return {"groups": groups, "credentials": creds, "default_credential": spec.default_credential,
+            "reserved_prefixes": [RESERVED_GATEWAY_PREFIX]}
+
+
+def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[str] | None = None) -> Path:
+    """Broker directory with credentials for hosts in scope only, and with the inventory scope those hosts
+    added at run time may get (their groups' and the job's default). prewarm: opened at once (default: all).
 
     Returns the path of the gateway public key, which still has to be signed.
     """
@@ -267,25 +336,40 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str]) -> Path:
     for sub in ("ssh", "ssh/keys", "pw", "log"):
         (brokerdir / sub).mkdir(mode=0o700)
 
-    hosts: dict[str, dict] = {}
     written: set[str] = set()
+
+    def store(cred: Credential) -> None:
+        if cred.name in written:
+            return
+        if cred.ssh_private_key:
+            key = cred.ssh_private_key
+            _write(brokerdir / "ssh" / "keys" / cred.name, key if key.endswith("\n") else key + "\n")
+        if cred.password:
+            _write(brokerdir / "pw" / cred.name, cred.password)
+        written.add(cred.name)
+
+    hosts: dict[str, dict] = {}
     for name in sorted(scope):
         cred, _ = resolve(spec, name)
         entry: dict = {}
         if cred is not None:
-            if cred.ssh_private_key and cred.name not in written:
-                key = cred.ssh_private_key
-                _write(brokerdir / "ssh" / "keys" / cred.name, key if key.endswith("\n") else key + "\n")
+            store(cred)
             if cred.password:
-                if cred.name not in written:
-                    _write(brokerdir / "pw" / cred.name, cred.password)
                 entry["password_file"] = f"{BROKER_ROOT}/pw/{cred.name}"
-            written.add(cred.name)
         hosts[name] = entry
+
+    runtime = None
+    if spec.scope == "inventory":
+        runtime = runtime_config(spec)
+        for name in runtime["credentials"]:
+            store(spec.credentials[name])
 
     _write(brokerdir / "ssh" / "config", broker_ssh_config(spec, scope))
     _write(brokerdir / "broker.json", json.dumps({
         "ssh_config": f"{BROKER_ROOT}/ssh/config",
+        "scope": spec.scope,
         "hosts": hosts,
+        "prewarm": sorted(scope if prewarm is None else prewarm & scope),
+        "runtime": runtime,
     }, indent=2))
     return brokerdir / "ssh" / "gateway.pub"

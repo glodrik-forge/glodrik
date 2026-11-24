@@ -229,6 +229,8 @@ export interface Template {
   ee_image: string;
   limit: string | null;
   delegate_hosts: string[];
+  /** Only the hosts its plays match and delegate_hosts; otherwise every inventory host and hosts added at run time. */
+  strict_scope: boolean;
   extra_vars: Record<string, unknown>;
   /** Seconds a job may run; 0: no limit. */
   timeout_seconds: number;
@@ -326,6 +328,8 @@ export interface Job {
   project_content_revision: string | null;
   /** Seconds the job may run from its start; 0: no limit. */
   timeout_seconds: number;
+  /** A playbook job's scope: true only the planned hosts; false every inventory host and hosts added at run time. */
+  strict_scope?: boolean | null;
   /** The worker the API dispatched the job to, and why a pending job has none yet. */
   assigned_worker: string | null;
   pending_reason: string | null;

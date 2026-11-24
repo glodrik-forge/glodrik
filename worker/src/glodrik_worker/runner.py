@@ -316,14 +316,17 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
             def fill(dest: Path) -> None:
                 fetch_commit(spec, dest, on_copy, warnings)
         render_ee(spec, eedir, fill)
-        in_scope = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
+        # The planned hosts (matched and declared) are recorded and opened at once; the others in scope
+        # connect on demand (every inventory host, unless the template has strict scope).
+        planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
+        in_scope = scope_mod.allowed(spec, planned)
         write_scoped_inventory(spec, eedir, in_scope)
         if on_scope:
-            on_scope(sorted(in_scope))
+            on_scope(sorted(planned))
 
         # 2. Broker directory with the credentials of hosts in scope, and the
         #    gateway certificate allowing exactly their addresses.
-        gw_pub = render_broker(spec, brokerdir, in_scope)
+        gw_pub = render_broker(spec, brokerdir, in_scope, prewarm=planned)
         if gateways_in_use(spec, in_scope):
             new_key_pair(gw_pub.with_suffix(""))
             cert = (issuer or issuer_from_env()).sign(gw_pub, spec.job_id,
@@ -343,7 +346,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
         stopper = Stopper(ee, spec.timeout, canceled, started=started)
         if stopper.asked():  # canceled while the project was extracted or the broker started
-            return JobResult(rc=1, status="canceled", events=[], ee_digest=None, scope=sorted(in_scope),
+            return JobResult(rc=1, status="canceled", events=[], ee_digest=None, scope=sorted(planned),
                              broker_status=broker_status, warnings=warnings)
         proc = subprocess.Popen(
             [podman(), "run", "--rm", "--name", ee, "--pull=never",
@@ -374,8 +377,12 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         status = status_file.read_text().strip() if status_file.exists() else "error"
         rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
         status, rc = stopper.status(status, rc)
+        try:  # the connections as they ended up, opened at once or on demand
+            broker_status = json.loads((shared / "status.json").read_text())
+        except (OSError, ValueError):
+            pass
         return JobResult(rc=rc, status=status, events=follower.events,
-                         ee_digest=image_digest(spec.ee_image), scope=sorted(in_scope),
+                         ee_digest=image_digest(spec.ee_image), scope=sorted(planned),
                          broker_status=broker_status, error=stopper.error(spec.timeout), warnings=warnings)
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", ee, broker], capture_output=True)

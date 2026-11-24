@@ -1,33 +1,49 @@
 """Glodrik connection broker.
 
 Runs next to a job's execution environment (EE) and holds the job's SSH
-credentials. For every host in the job's scope it keeps one authenticated
-OpenSSH master connection, with its control socket in a directory shared with
-the EE. Ansible in the EE only reuses these connections, so the EE never needs
-an SSH key or password.
+credentials. It opens an authenticated OpenSSH master connection per host when
+the EE first needs one (connections on demand), with its control socket in a
+directory shared with the EE. Ansible in the EE only reuses these connections,
+so the EE never needs an SSH key or password.
 
 Input, /broker/broker.json:
 
     {"ssh_config": "/broker/ssh/config",
-     "hosts": {"target9": {}, "delegate": {"password_file": "/broker/pw/ops"}}}
+     "scope": "inventory",                  # or "strict"
+     "hosts": {"target9": {}, "delegate": {"password_file": "/broker/pw/ops"}},
+     "prewarm": ["target9"],
+     "runtime": {...}}                      # hosts added at run time, see Runtime
+
+"hosts" are the inventory hosts the job may reach: every host of the
+inventory, or with strict scope only the hosts the plays match and the
+declared delegates. They have an entry in ssh_config. "prewarm" are opened at
+once, the others on request. "runtime" (not with strict scope) says how hosts
+the playbook adds with add_host get their credential.
 
 Output, in the shared directory (/cp, read-only for the EE):
 
+    broker.sock    requests from the EE's ssh wrapper, one JSON line each:
+                   {"host": "<ssh's %n>", "address": "...", "port": 22, "groups": [...]}
+                   answered once the master is up or has failed:
+                   {"ok": true} or {"error": "why"}
     m/<host>       control socket of the host's master
     err/<host>     why the last connection attempt failed
-    hosts          the hosts in scope, one per line
+    hosts          the inventory hosts the job may reach, one per line
     status.json    {"ready": bool, "hosts": {"<host>": "up" | "connecting" | "failed"}}
 
-"ready" turns true once every host has been tried at least once. Masters that
-die or are stopped (ssh -O stop, as Ansible's reset_connection does) are
-reopened. Failed hosts are retried with backoff.
+"ready" turns true once the request socket listens. Masters that die or are
+stopped (ssh -O stop, as Ansible's reset_connection does) are reopened. A
+failed host is tried again on the next request, after a backoff.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
+import selectors
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -40,9 +56,17 @@ LOGS = Path(os.environ.get("GLODRIK_BROKER_LOGS", "/broker/log"))
 ASKPASS = os.environ.get("GLODRIK_ASKPASS", "/usr/local/libexec/glodrik-askpass")
 SSH = os.environ.get("GLODRIK_SSH", "ssh")
 
-POLL = 0.2
+POLL = 0.1
 CONNECT_TIMEOUT = 30.0
 MAX_BACKOFF = 30.0
+# Logins running at once: a playbook touching many new hosts at once shouldn't flood a gateway.
+MAX_CONNECTING = int(os.environ.get("GLODRIK_BROKER_MAX_CONNECTING", "20"))
+MAX_REQUEST = 8192
+
+# A runtime host's name as ssh's %n and its address: what Ansible can pass, nothing a shell or ssh config
+# would read as more than a name.
+NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,252}$")
+ADDRESS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,252}$")
 
 
 def log(msg: str) -> None:
@@ -53,6 +77,8 @@ def log(msg: str) -> None:
 class Master:
     host: str
     password_file: str | None = None
+    # ssh options for a runtime host (address, port, login); inventory hosts have theirs in ssh_config.
+    options: list[str] = field(default_factory=list)
     proc: subprocess.Popen | None = None
     started: float = 0.0
     up: bool = False
@@ -60,6 +86,8 @@ class Master:
     attempted: bool = False
     failures: int = 0
     next_try: float = 0.0
+    wanted: bool = True  # start (again) when its turn comes; a failed master waits for the next request
+    waiters: list[socket.socket] = field(default_factory=list)
     log_file: Path = field(init=False)
 
     def __post_init__(self) -> None:
@@ -70,15 +98,64 @@ class Master:
         return SHARED / "m" / self.host
 
 
+class RequestError(Exception):
+    pass
+
+
+class Runtime:
+    """How a host the playbook added at run time gets its credential: from the groups add_host put it in and
+    their parents, in Ansible's merge order (the worker sends each group's ancestors and sort key), else the
+    job's default credential. Gateways aren't supported for them yet: the job's gateway certificate only names
+    addresses known at the start."""
+
+    def __init__(self, config: dict) -> None:
+        self.groups: dict[str, dict] = config.get("groups") or {}
+        self.credentials: dict[str, dict] = config.get("credentials") or {}
+        self.default: str | None = config.get("default_credential")
+        self.reserved: list[str] = config.get("reserved_prefixes") or []
+
+    def master(self, host: str, address: str, port: int, groups: list[str]) -> Master:
+        if not NAME_RE.match(host) or any(host.startswith(p) for p in self.reserved):
+            raise RequestError(f"{host!r} can't be a host's name")
+        if not ADDRESS_RE.match(address):
+            raise RequestError(f"{address!r} isn't an address")
+        if not 0 < port < 65536:
+            raise RequestError(f"{port!r} isn't a port")
+        member: set[str] = set()
+        for g in groups:
+            if g in self.groups:
+                member.add(g)
+                member.update(self.groups[g]["ancestors"])
+        cred = gateway = None
+        for g in sorted(member, key=lambda name: self.groups[name]["order"]):
+            cred = self.groups[g].get("credential") or cred
+            gateway = self.groups[g].get("gateway") or gateway
+        cred = cred or self.default
+        if gateway is not None:
+            raise RequestError(f"its groups put it behind the gateway {gateway}, and hosts added at run time "
+                               "can't use gateways yet")
+        if cred is None:
+            raise RequestError("no credential: none of its groups has one, and the job has no default")
+        c = self.credentials[cred]
+        return Master(host, c.get("password_file"),
+                      [f"HostName={address}", f"Port={port}", *c["options"]])
+
+
 class Broker:
     def __init__(self, config: dict) -> None:
         self.ssh_config = config["ssh_config"]
-        self.masters = {
-            host: Master(host, (opts or {}).get("password_file"))
-            for host, opts in config["hosts"].items()
-        }
+        self.strict = config.get("scope") == "strict"
+        self.allowed: dict[str, dict] = {h: (opts or {}) for h, opts in config["hosts"].items()}
+        self.runtime = Runtime(config["runtime"]) if config.get("runtime") and not self.strict else None
+        self.masters: dict[str, Master] = {}
+        for host in config.get("prewarm", list(self.allowed)):
+            if host in self.allowed:
+                self.masters[host] = Master(host, self.allowed[host].get("password_file"))
         self.stopping = False
         self._last_status: dict | None = None
+        self.selector = selectors.DefaultSelector()
+        self.listener: socket.socket | None = None
+        self.buffers: dict[socket.socket, bytes] = {}
 
     # --- shared directory -----------------------------------------------------
 
@@ -86,7 +163,15 @@ class Broker:
         for sub in ("m", "err"):
             (SHARED / sub).mkdir(parents=True, exist_ok=True)
         LOGS.mkdir(parents=True, exist_ok=True)
-        self._write(SHARED / "hosts", "".join(f"{h}\n" for h in sorted(self.masters)))
+        self._write(SHARED / "hosts", "".join(f"{h}\n" for h in sorted(self.allowed)))
+        path = SHARED / "broker.sock"
+        path.unlink(missing_ok=True)
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(str(path))
+        os.chmod(path, 0o600)  # the EE's user is the broker's kernel user (keep-id)
+        self.listener.listen(64)
+        self.listener.setblocking(False)
+        self.selector.register(self.listener, selectors.EVENT_READ)
         self.write_status()
 
     @staticmethod
@@ -97,12 +182,111 @@ class Broker:
 
     def write_status(self) -> None:
         status = {
-            "ready": all(m.attempted for m in self.masters.values()),
+            "ready": self.listener is not None,
             "hosts": {h: m.state for h, m in sorted(self.masters.items())},
         }
         if status != self._last_status:
             self._write(SHARED / "status.json", json.dumps(status))
             self._last_status = status
+
+    # --- requests -------------------------------------------------------------
+
+    def serve(self, timeout: float) -> None:
+        for key, _ in self.selector.select(timeout):
+            sock = key.fileobj
+            if sock is self.listener:
+                try:
+                    conn, _ = self.listener.accept()
+                except BlockingIOError:
+                    continue
+                conn.setblocking(False)
+                self.buffers[conn] = b""
+                self.selector.register(conn, selectors.EVENT_READ)
+                continue
+            try:
+                data = sock.recv(4096)
+            except (BlockingIOError, InterruptedError):
+                continue
+            except OSError:
+                data = b""
+            if not data:
+                self.close(sock)
+                continue
+            self.buffers[sock] += data
+            if b"\n" in self.buffers[sock]:
+                line = self.buffers.pop(sock).split(b"\n", 1)[0]
+                self.selector.unregister(sock)
+                self.handle(sock, line)
+            elif len(self.buffers[sock]) > MAX_REQUEST:
+                self.reply(sock, {"error": "request too long"})
+
+    def close(self, sock: socket.socket) -> None:
+        self.buffers.pop(sock, None)
+        try:
+            self.selector.unregister(sock)
+        except (KeyError, ValueError):
+            pass
+        sock.close()
+
+    def reply(self, sock: socket.socket, answer: dict) -> None:
+        try:
+            sock.setblocking(True)
+            sock.settimeout(2)
+            sock.sendall(json.dumps(answer).encode() + b"\n")
+        except OSError:
+            pass
+        self.close(sock)
+
+    def handle(self, sock: socket.socket, line: bytes) -> None:
+        try:
+            req = json.loads(line)
+            host = req["host"]
+            if not isinstance(host, str):
+                raise ValueError
+            m = self.master_for(host, req)
+        except RequestError as e:
+            self.reply(sock, {"error": str(e)})
+            return
+        except (ValueError, KeyError, TypeError):
+            self.reply(sock, {"error": "malformed request"})
+            return
+        if m.up and m.socket.exists():
+            self.reply(sock, {"ok": True})
+            return
+        if m.state == "failed" and time.monotonic() < m.next_try:
+            self.reply(sock, {"error": self._error(m)})
+            return
+        m.wanted = True
+        m.waiters.append(sock)
+
+    def master_for(self, host: str, req: dict) -> Master:
+        """The master for a requested host, made on first request."""
+        if host in self.masters:
+            return self.masters[host]
+        if host in self.allowed:
+            m = Master(host, self.allowed[host].get("password_file"))
+        elif self.runtime is None:
+            raise RequestError("not in this job's scope" + (" (strict scope)" if self.strict else ""))
+        else:
+            groups = req.get("groups") or []
+            if not isinstance(groups, list) or not all(isinstance(g, str) for g in groups):
+                raise ValueError
+            m = self.runtime.master(host, str(req.get("address") or host), int(req.get("port") or 22), groups)
+            log(f"{host}: added at run time ({req.get('address')}, groups {', '.join(groups) or 'none'})")
+        self.masters[host] = m
+        return m
+
+    def answer(self, m: Master, result: dict) -> None:
+        for sock in m.waiters:
+            self.reply(sock, result)
+        m.waiters = []
+
+    @staticmethod
+    def _error(m: Master) -> str:
+        try:
+            return (SHARED / "err" / m.host).read_text().strip()
+        except OSError:
+            return "connection failed"
 
     # --- masters --------------------------------------------------------------
 
@@ -119,7 +303,8 @@ class Broker:
             "-o", "ControlPersist=no",
             "-o", "ServerAliveInterval=30",
             "-o", "LogLevel=ERROR",
-            m.host,
+            *[x for opt in m.options for x in ("-o", opt)],
+            "--", m.host,
         ]
         with m.log_file.open("w") as err:
             m.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -143,14 +328,19 @@ class Broker:
         m.failures += 1
         m.attempted = True
         m.state = "failed"
+        m.wanted = False
         m.next_try = time.monotonic() + min(MAX_BACKOFF, 2 ** (m.failures - 1))
         self._write(SHARED / "err" / m.host, reason + "\n")
-        log(f"{m.host}: failed ({reason}), retry in {m.next_try - time.monotonic():.0f}s")
+        log(f"{m.host}: failed ({reason})")
+        self.answer(m, {"error": reason})
+
+    def connecting(self) -> int:
+        return sum(1 for m in self.masters.values() if m.proc is not None and not m.up)
 
     def check(self, m: Master) -> None:
         now = time.monotonic()
         if m.proc is None:
-            if now >= m.next_try:
+            if m.wanted and now >= m.next_try and self.connecting() < MAX_CONNECTING:
                 self.start(m)
             return
 
@@ -163,6 +353,7 @@ class Broker:
                 m.up, m.attempted, m.failures, m.state = True, True, 0, "up"
                 (SHARED / "err" / m.host).unlink(missing_ok=True)
                 log(f"{m.host}: up")
+                self.answer(m, {"ok": True})
         elif alive and m.up:
             # The socket is gone but ssh still runs: a client sent -O stop.
             log(f"{m.host}: master stopped by a client, reconnecting")
@@ -191,14 +382,18 @@ class Broker:
 
     def run(self) -> None:
         self.prepare_shared()
-        log(f"{len(self.masters)} hosts in scope")
+        log(f"{len(self.allowed)} inventory hosts allowed, {len(self.masters)} opened at once"
+            + (", strict scope" if self.strict else ", hosts added at run time allowed" if self.runtime else ""))
         while not self.stopping:
-            for m in self.masters.values():
+            self.serve(POLL)
+            for m in list(self.masters.values()):
                 self.check(m)
             self.write_status()
-            time.sleep(POLL)
         for m in self.masters.values():
+            self.answer(m, {"error": "the job is ending"})
             self.stop(m)
+        if self.listener is not None:
+            self.listener.close()
         log("stopped")
 
 

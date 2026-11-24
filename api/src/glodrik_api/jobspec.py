@@ -239,6 +239,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         "extra_vars": job.extra_vars,
         "credentials": spec_creds,
         "default_credential": default_name,
+        "scope": "strict" if job.strict_scope else "inventory",
         "default_credential_from": default_from,
         "gateways": {
             name: {"address": g.address, "port": g.port, "gateway": g.via.name if g.via else None}

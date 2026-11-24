@@ -55,8 +55,8 @@ def env(tmp_path, monkeypatch):
     return broker_mod, tmp_path, shared
 
 
-def start(broker_mod, tmp_path, hosts):
-    b = broker_mod.Broker({"ssh_config": str(tmp_path / "cfg"), "hosts": hosts})
+def start(broker_mod, tmp_path, hosts, **config):
+    b = broker_mod.Broker({"ssh_config": str(tmp_path / "cfg"), "hosts": hosts, **config})
     t = threading.Thread(target=b.run, daemon=True)
     t.start()
     return b, t
@@ -82,9 +82,8 @@ def test_up_failed_and_ready(env):
     mod, tmp, shared = env
     b, t = start(mod, tmp, {"good": {}, "bad": {}, "pw": {"password_file": str(tmp / "pw")}})
     try:
-        assert wait_for(lambda: status(shared).get("ready"))
-        st = status(shared)["hosts"]
-        assert st == {"bad": "failed", "good": "up", "pw": "up"}
+        assert wait_for(lambda: status(shared).get("ready"))  # listening; the masters open meanwhile
+        assert wait_for(lambda: status(shared)["hosts"] == {"bad": "failed", "good": "up", "pw": "up"})
         assert (shared / "m" / "good").exists()
         assert "Host key verification failed" in (shared / "err" / "bad").read_text()
         assert (shared / "hosts").read_text() == "bad\ngood\npw\n"
@@ -113,9 +112,78 @@ def test_wrong_password_reported(env):
     (tmp / "pw").write_text("wrong")
     b, t = start(mod, tmp, {"pw": {"password_file": str(tmp / "pw")}})
     try:
-        assert wait_for(lambda: status(shared).get("ready"))
-        assert status(shared)["hosts"]["pw"] == "failed"
+        assert wait_for(lambda: status(shared).get("hosts", {}).get("pw") == "failed")
         assert "Permission denied" in (shared / "err" / "pw").read_text()
+    finally:
+        b.stopping = True
+        t.join(10)
+
+
+def ask(shared, host, **req):
+    """What the EE's ssh wrapper does: one request, one answer."""
+    assert wait_for(lambda: status(shared).get("ready"))
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(15)
+        s.connect(str(shared / "broker.sock"))
+        s.sendall(json.dumps({"host": host, **req}).encode() + b"\n")
+        return json.loads(s.makefile().readline())
+
+
+RUNTIME = {
+    "groups": {
+        "new_linux": {"order": [1, 1, "new_linux"], "ancestors": [], "credential": "deploy"},
+        "web": {"order": [2, 1, "web"], "ancestors": ["new_linux"], "credential": None},
+        "dmz": {"order": [1, 1, "dmz"], "ancestors": [], "gateway": "outer"},
+    },
+    "credentials": {"deploy": {"options": ["User=deploy", "IdentityFile=/broker/ssh/keys/deploy"]},
+                    "fallback": {"options": ["User=fallback"]}},
+    "default_credential": "fallback",
+    "reserved_prefixes": ["glodrik-gw-"],
+}
+
+
+def test_connections_on_demand(env):
+    """Only prewarmed hosts open at once; others when the EE asks, and the answer waits for the master."""
+    mod, tmp, shared = env
+    b, t = start(mod, tmp, {"good": {}, "later": {}, "bad": {}}, prewarm=["good"])
+    try:
+        assert wait_for(lambda: status(shared).get("hosts") == {"good": "up"})
+        assert not (shared / "m" / "later").exists()
+        assert ask(shared, "later") == {"ok": True}
+        assert (shared / "m" / "later").exists()
+        assert ask(shared, "good") == {"ok": True}
+        assert "Host key verification failed" in ask(shared, "bad")["error"]
+        assert "Host key verification failed" in ask(shared, "bad")["error"]  # in its backoff: at once
+        assert ask(shared, "nope", address="10.9.9.9") == {"error": "not in this job's scope"}  # no runtime hosts
+    finally:
+        b.stopping = True
+        t.join(10)
+
+
+def test_runtime_hosts_get_their_groups_credential(env):
+    mod, tmp, shared = env
+    b, t = start(mod, tmp, {"good": {}}, prewarm=[], runtime=RUNTIME)
+    try:
+        assert ask(shared, "fresh", address="10.9.9.9", port=2222, groups=["web"]) == {"ok": True}
+        opts = b.masters["fresh"].options
+        assert opts[:2] == ["HostName=10.9.9.9", "Port=2222"] and "User=deploy" in opts  # from web's parent
+        assert ask(shared, "other", address="10.9.9.8", groups=["unknown"]) == {"ok": True}
+        assert "User=fallback" in b.masters["other"].options  # the job's default
+        assert "gateway outer" in ask(shared, "behind", address="10.9.9.7", groups=["dmz"])["error"]
+        assert "can't be a host's name" in ask(shared, "glodrik-gw-x", address="10.9.9.6")["error"]
+        assert "isn't an address" in ask(shared, "evil", address="-oProxyCommand=sh")["error"]
+        assert ask(shared, "x", nonsense=True, groups="web") == {"error": "malformed request"}
+    finally:
+        b.stopping = True
+        t.join(10)
+
+
+def test_strict_scope_refuses_others(env):
+    mod, tmp, shared = env
+    b, t = start(mod, tmp, {"good": {}}, scope="strict", runtime=RUNTIME)
+    try:
+        assert ask(shared, "good") == {"ok": True}
+        assert ask(shared, "fresh", address="10.9.9.9", groups=["web"]) == {"error": "not in this job's scope (strict scope)"}
     finally:
         b.stopping = True
         t.join(10)

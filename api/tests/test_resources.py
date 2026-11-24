@@ -189,6 +189,7 @@ def test_launch_and_spec(api, setup, client, worker, admin):
     assert spec["gateways"][outer["name"]]["gateway"] is None
     assert spec["inventory"]["hosts"]["delegate"]["credential"] == ops["id"]
     assert spec["default_credential"] is None and spec["default_credential_from"] is None
+    assert spec["scope"] == "inventory" and job["strict_scope"] is False  # connections on demand by default
     backend = spec["inventory"]["groups"]["backend"]
     assert backend["children"] == ["targets"] and backend["gateway"] == dmz["name"] and backend["priority"] == 5
 
@@ -205,6 +206,17 @@ def test_spec_accepted_by_worker(api, setup, client, worker):
     parsed = parse(spec)
     cred, gw = resolve(parsed, "target9")
     assert cred.name == setup["deploy"]["id"] and gw.name == setup["dmz"]["name"]
+
+
+def test_strict_scope(api, setup, client, worker):
+    """A template's strict scope goes to its jobs: only the matched hosts and declared delegates."""
+    t = setup["template"]
+    assert api.patch(f"/templates/{t['id']}", {"strict_scope": True})["strict_scope"] is True
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    assert job["strict_scope"] is True
+    assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["scope"] == "strict"
+    api.patch(f"/templates/{t['id']}", {"strict_scope": False})
+    assert api.get(f"/jobs/{job['id']}")["strict_scope"] is True  # what it ran with
 
 
 def test_default_credentials(api, setup, client, worker):

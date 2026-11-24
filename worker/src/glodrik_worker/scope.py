@@ -1,12 +1,14 @@
-"""Which hosts a job may connect to.
+"""Which hosts a job may connect to (docs: design/credentials-and-jump-hosts.md, Scope).
 
-The scope is every host the playbook's plays match after the limit, as
-`ansible-playbook --list-hosts` reports it in the job's own EE, plus the
-delegation targets declared on the template. Only these hosts get a broker
-connection and, if they need one, a become password in the EE.
+The planned hosts are every host the playbook's plays match after the limit,
+as `ansible-playbook --list-hosts` reports it in the job's own EE, plus the
+delegation targets declared on the template. The broker opens their
+connections at once; the job records them.
 
-Hosts added at run time with add_host, and delegate_to targets that aren't
-declared, get no connection.
+The scope, the hosts that may get a connection and a become password: by
+default every host of the inventory, plus hosts added at run time with
+add_host (the broker resolves those itself). With strict scope only the
+planned hosts.
 """
 
 from __future__ import annotations
@@ -30,6 +32,11 @@ def parse_list_hosts(output: str) -> set[str]:
         else:
             collecting = False
     return hosts
+
+
+def allowed(spec: JobSpec, planned: set[str]) -> set[str]:
+    """The inventory hosts that may get a connection."""
+    return set(planned) if spec.scope == "strict" else set(spec.hosts)
 
 
 def compute(spec: JobSpec, list_hosts_cmd: list[str]) -> set[str]:

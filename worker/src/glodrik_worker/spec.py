@@ -118,6 +118,9 @@ class JobSpec:
     # organization's default (default_credential_from says which).
     default_credential: str | None = None
     default_credential_from: str | None = None
+    # "inventory": every host of the inventory and hosts added at run time, connected on demand; "strict":
+    # only the hosts the plays match after the limit and the declared delegates.
+    scope: str = "inventory"
 
     def secrets(self) -> list[str]:
         return [s for c in self.credentials.values() for s in c.secrets()]
@@ -556,6 +559,10 @@ def parse(data: dict) -> JobSpec:
     if (default_from is None) != (default_credential is None) or default_from not in (None, *DEFAULT_FROM):
         raise SpecError(f"default_credential_from: one of {list(DEFAULT_FROM)} with default_credential")
 
+    scope = data.get("scope", "inventory")
+    if scope not in SCOPES:
+        raise SpecError(f"scope: one of {list(SCOPES)}, not {scope!r}")
+
     delegate_hosts = list(data.get("delegate_hosts") or [])
     for h in delegate_hosts:
         if h not in hosts:
@@ -588,8 +595,11 @@ def parse(data: dict) -> JobSpec:
         timeout=_timeout(data),
         default_credential=default_credential,
         default_credential_from=default_from,
+        scope=scope,
     )
 
+
+SCOPES = ("inventory", "strict")
 
 # Where a job's default credential comes from.
 DEFAULT_FROM = ("template", "team", "organization")
@@ -646,6 +656,30 @@ def host_groups(spec: JobSpec, host: str) -> list[Group]:
     groups = [spec.groups[g] for g in member]
     # Ansible's own order (Group.priority defaults to 1); 0 and negative priorities sort before the default.
     return sorted(groups, key=lambda g: (depths[g.name], 1 if g.priority is None else g.priority, g.name))
+
+
+def group_ancestors(spec: JobSpec) -> dict[str, list[str]]:
+    """Each group's parents, their parents and so on: the groups a host in it is in as well."""
+    parents: dict[str, list[str]] = {g: [] for g in spec.groups}
+    for g in spec.groups.values():
+        for child in g.children:
+            parents[child].append(g.name)
+    out = {}
+    for name in spec.groups:
+        seen, todo = set(), list(parents[name])
+        while todo:
+            p = todo.pop()
+            if p not in seen:
+                seen.add(p)
+                todo.extend(parents[p])
+        out[name] = sorted(seen)
+    return out
+
+
+def group_order(spec: JobSpec) -> dict[str, tuple[int, int, str]]:
+    """Each group's place in Ansible's merge order (later wins): depth, priority (1 if unset), name."""
+    depths = _group_depths(spec.groups)
+    return {g.name: (depths[g.name], 1 if g.priority is None else g.priority, g.name) for g in spec.groups.values()}
 
 
 def resolve(spec: JobSpec, host: str) -> tuple[Credential | None, Gateway | None]:

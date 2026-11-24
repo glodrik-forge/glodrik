@@ -186,7 +186,10 @@ def test_gateway_destinations():
 def test_ee_inventory_has_no_ssh_secrets():
     s = spec()
     inv = jobdir.inventory(s, scope=SCOPE)["all"]
-    assert inv["vars"] == {"ansible_ssh_common_args": "-F /runner/ssh/config"}
+    assert inv["vars"] == {"ansible_ssh_common_args": "-F /runner/ssh/config",
+                           # connections on demand: Glodrik's ssh, told the host's groups
+                           "ansible_ssh_executable": "/runner/bin/glodrik-ssh",
+                           "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}"}
     assert inv["hosts"]["a"] == {}
     assert inv["hosts"]["b"] == {"ansible_become_password": "bpw"}  # accepted, as in AAP
     assert "pw" not in json.dumps(inv).replace("bpw", "")
@@ -219,7 +222,7 @@ def test_render_ee_has_no_secrets(tmp_path):
 
 
 def test_render_broker(tmp_path):
-    s = spec()
+    s = spec(lambda d: d.update(scope="strict"))
     out = tmp_path / "broker"
     pub = jobdir.render_broker(s, out, {"b"})
     assert pub == out / "ssh/gateway.pub"
@@ -229,6 +232,41 @@ def test_render_broker(tmp_path):
         assert stat.S_IMODE((out / p).stat().st_mode) == 0o600, p
     cfg = json.loads((out / "broker.json").read_text())
     assert cfg["hosts"] == {"b": {"password_file": "/broker/pw/host-cred"}}
+    assert cfg["scope"] == "strict" and cfg["runtime"] is None and cfg["prewarm"] == ["b"]
+
+
+def test_render_broker_for_hosts_added_at_run_time(tmp_path):
+    """Inventory scope: the groups' credentials and the default go to the broker too, with what it needs to
+    resolve a runtime host as the worker would; only the planned hosts open at once."""
+    def mutate(d):
+        d["credentials"]["tpl-cred"] = {"kind": "ssh", "username": "t", "password": "tpw"}
+        d["default_credential"], d["default_credential_from"] = "tpl-cred", "template"
+    s = spec(mutate)
+    out = tmp_path / "broker"
+    jobdir.render_broker(s, out, set(s.hosts), prewarm={"a"})
+    cfg = json.loads((out / "broker.json").read_text())
+    assert cfg["scope"] == "inventory" and cfg["prewarm"] == ["a"] and set(cfg["hosts"]) == {"a", "b"}
+    rt = cfg["runtime"]
+    assert rt["groups"]["child"] == {"order": [2, 1, "child"], "ancestors": ["parent"], "credential": "child-cred",
+                                     "gateway": None}
+    assert rt["groups"]["aaa_prio"]["order"] == [1, 10, "aaa_prio"]
+    assert rt["default_credential"] == "tpl-cred"
+    assert rt["credentials"]["tpl-cred"] == {"options": ["User=t", "PreferredAuthentications=password,keyboard-interactive"],
+                                             "password_file": "/broker/pw/tpl-cred"}
+    assert "IdentityFile=/broker/ssh/keys/group-cred" in rt["credentials"]["group-cred"]["options"]
+    assert (out / "pw/tpl-cred").read_text() == "tpw" and (out / "ssh/keys/group-cred").exists()
+
+
+def test_scope_modes():
+    from glodrik_worker.scope import allowed
+    assert allowed(spec(), {"a"}) == {"a", "b"}  # every inventory host
+    assert allowed(spec(lambda d: d.update(scope="strict")), {"a"}) == {"a"}
+    with pytest.raises(SpecError):
+        spec(lambda d: d.update(scope="loose"))
+
+
+def test_ssh_wrapper_compiles():
+    compile(jobdir.SSH_WRAPPER, "glodrik-ssh", "exec")
 
 
 def test_parse_list_hosts():
