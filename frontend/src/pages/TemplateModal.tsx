@@ -214,7 +214,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
             <GridItem span={12}>
               <FormGroup label="Extra variables" fieldId="t-vars">
                 <VarsField id="t-vars" value={form.extra_vars} onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
-                  rows={4} placeholder='{"version": "1.2"}' help="JSON. Not secret: shown to everyone who can see the template." />
+                  rows={4} placeholder={'version: "1.2"'} help="YAML. Not secret: shown to everyone who can see the template." />
               </FormGroup>
             </GridItem>
           </Grid>

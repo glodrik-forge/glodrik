@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
-  Alert, Button, Flex, Breadcrumb, BreadcrumbItem, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList,
+  Alert, Button, Flex, Breadcrumb, BreadcrumbItem, Card, CardBody, DescriptionList,
   DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, EmptyState, EmptyStateBody, PageSection,
   Title,
 } from "@patternfly/react-core";
@@ -9,6 +9,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, type Group, type Host, type HostJob, type Inventory } from "../api";
 import { Origin } from "./InventoryTabs";
+import { VarsView } from "../components/VarsField";
 import { ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -112,7 +113,7 @@ export function HostPage() {
                   <DescriptionListGroup>
                     <DescriptionListTerm>Variables</DescriptionListTerm>
                     <DescriptionListDescription>
-                      <CodeBlock><CodeBlockCode>{JSON.stringify(h.vars, null, 2)}</CodeBlockCode></CodeBlock>
+                      <VarsView vars={h.vars} />
                     </DescriptionListDescription>
                   </DescriptionListGroup>
                 )}

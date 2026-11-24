@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Alert, Button, CodeBlock, CodeBlockCode, EmptyState, EmptyStateBody, Form, Modal, ModalBody, ModalFooter,
+  Alert, Button, EmptyState, EmptyStateBody, Form, Modal, ModalBody, ModalFooter,
   ModalHeader, SearchInput, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -15,7 +15,7 @@ import { Card, Row } from "../components/DetailCard";
 import { RowMenu } from "../components/RowMenu";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { parseVars, VarsField, varsText } from "../components/VarsField";
+import { parseVars, VarsField, varsText, VarsView } from "../components/VarsField";
 
 const SOURCED = "It comes from a source: remove it there";
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -213,7 +213,7 @@ export function VariablesTab({ inventory, onChange }: { inventory: Inventory; on
       <Card title="Its own variables" onEdit={can(inventory, "edit") ? () => setEditing(true) : undefined}>
         <Row term="For">every host, before its groups' and its own</Row>
         <Row term="Variables">
-          {Object.keys(own).length ? <CodeBlock><CodeBlockCode>{JSON.stringify(own, null, 2)}</CodeBlockCode></CodeBlock>
+          {Object.keys(own).length ? <VarsView vars={own} />
             : <span className="glodrik-muted">None</span>}
         </Row>
       </Card>
@@ -221,7 +221,7 @@ export function VariablesTab({ inventory, onChange }: { inventory: Inventory; on
         <Row term="Layers">its own first, then each source's group_vars/all in source order, later ones winning</Row>
         <Row term="Variables">
           {!differs ? <span className="glodrik-muted">The same: no source sets any.</span>
-            : <CodeBlock><CodeBlockCode>{JSON.stringify(effect, null, 2)}</CodeBlockCode></CodeBlock>}
+            : <VarsView vars={effect} />}
         </Row>
       </Card>
       {editing && <VarsModal inventory={inventory} onClose={() => setEditing(false)} onDone={() => { setEditing(false); onChange(); }} />}
@@ -254,7 +254,7 @@ function VarsModal({ inventory, onClose, onDone }: { inventory: Inventory; onClo
         {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-sm" />}
         <Form id="vars-form" onSubmit={save}>
           <VarsField id="inv-vars" value={text} onChange={setText} rows={12}
-            help="JSON. For every host; groups', hosts' and the sources' variables win. Not secret." />
+            help="YAML. For every host; groups', hosts' and the sources' variables win. Not secret." />
         </Form>
       </ModalBody>
       <ModalFooter>
