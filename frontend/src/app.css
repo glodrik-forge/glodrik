@@ -299,13 +299,18 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 /* The templates of a folder: names and values on one line, shortened, so the actions stay in the panel. */
 /* The templates list: fixed columns sharing the width, every value on one line, shortened, so the actions
    stay in the panel even beside the tree. */
-.glodrik-templates { table-layout: fixed; }
-.glodrik-templates .glodrik-col-select { width: 3rem; }
-.glodrik-templates .glodrik-col-actions { width: 6.5rem; }
-.glodrik-templates .glodrik-ellipsis { display: block; max-width: 100%; }
+/* Tables in narrow places (beside a tree): fixed columns, values cut to one line. */
+.glodrik-fixed-table { table-layout: fixed; }
+.glodrik-fixed-table .glodrik-col-select { width: 3rem; }
+/* PatternFly sizes an action header by its cell variables (fit content), so they set the width. */
+.glodrik-fixed-table .glodrik-col-actions { --glodrik-col: 6.5rem; }
+.glodrik-fixed-table .glodrik-col-actions, .glodrik-fixed-table .glodrik-col-run-status, .glodrik-fixed-table .glodrik-col-hosts {
+  width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
+}
+.glodrik-fixed-table .glodrik-ellipsis { display: block; max-width: 100%; }
+.glodrik-fixed-table td[data-label]:not([data-label="Actions"]) { overflow: hidden; }
 .glodrik-templates td[data-label="Folder"] .pf-v6-c-button { white-space: nowrap; max-width: 100%; overflow: hidden; }
 .glodrik-templates td[data-label="Folder"] .pf-v6-c-button__text { overflow: hidden; text-overflow: ellipsis; }
-.glodrik-templates td[data-label]:not([data-label="Actions"]) { overflow: hidden; }
 
 /* A list beside the tree of teams and folders (FolderTree): the tree can be hidden, giving the list the width;
    on narrow screens the tree goes above the list. */

@@ -280,6 +280,9 @@ export interface JobRun extends Job {
   hosts: HostOutcomes | null;
 }
 
+/** How many job runs are at a team's top level (folder_id null) or in a folder (GET /job-runs/places). */
+export interface JobPlaceCount { team_id: string | null; folder_id: string | null; count: number }
+
 export interface JobRuns {
   total: number;
   items: JobRun[];

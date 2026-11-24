@@ -1523,9 +1523,10 @@ def projects_sync_activity(session: SessionDep, acc: AccessDep, start: datetime,
                           tz=tz)
 
 
-def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str) -> list[s.DayFigures]:
-    """The jobs matching conds created between start and end, per day in tz, by how they ended. Days
-    without any are left out."""
+def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str,
+                   durations: bool = False) -> list[s.DayFigures]:
+    """The jobs matching conds created between start and end, per day in tz, by how they ended (and with
+    durations, the median and 95th percentile of the finished ones). Days without any are left out."""
     try:
         ZoneInfo(tz)
     except (ValueError, ZoneInfoNotFoundError):
@@ -1537,13 +1538,17 @@ def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str) -> 
                             f"start before end, at most {MAX_STATS_DAYS} days apart")
     J = m.Job
     day = func.date(func.timezone(tz, J.created_at))
+    took, done = func.extract("epoch", J.finished_at - J.started_at), J.finished_at.is_not(None)
+    timing = [func.percentile_cont(0.5).within_group(took).filter(done),
+              func.percentile_cont(0.95).within_group(took).filter(done)] if durations else []
     rows = session.execute(
         select(day, func.count(), func.count().filter(J.status == "successful"),
-               func.count().filter(J.status.in_(("failed", "error"))), func.count().filter(J.status == "canceled"))
+               func.count().filter(J.status.in_(("failed", "error"))), func.count().filter(J.status == "canceled"),
+               *timing)
         .where(*conds, J.created_at >= start, J.created_at < end)
         .group_by(day).order_by(day))
-    return [s.DayFigures(day=d, runs=n, median_duration=None, successful=ok, failed=bad, canceled=gone)
-            for d, n, ok, bad, gone in rows]
+    return [s.DayFigures(day=d, runs=n, median_duration=(rest or [None])[0], p95_duration=rest[1] if rest else None,
+                         successful=ok, failed=bad, canceled=gone) for d, n, ok, bad, gone, *rest in rows]
 
 
 def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
@@ -2476,10 +2481,15 @@ MAX_EXPORT = 10000
 
 class RunFilter:
     """The job runs list's filters, shared with its CSV export: project (its syncs and the jobs that ran it),
-    a period of creation, status (RUN_STATUSES), template ("sync": project syncs), inventory, trigger, q
-    (the template, playbook, who launched it or #number), id (just those jobs)."""
+    a place (team, folder "top" or an id, recursive: as for the templates list), a period of creation, status
+    (RUN_STATUSES), template ("sync": project syncs), inventory, trigger, q (the template, playbook, who
+    launched it or #number), id (just those jobs). A job's place is its template's now; syncs and jobs whose
+    template is gone are at their team's top level. resolve() before where() when there's a folder."""
 
     def __init__(self, project: uuid.UUID | None = None, organization: uuid.UUID | None = None,
+                 team: uuid.UUID | None = None,
+                 folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
+                 recursive: bool = True,
                  start: datetime | None = None, end: datetime | None = None,
                  status: Annotated[list[str] | None, Query()] = None,
                  template: Annotated[list[str] | None, Query()] = None,
@@ -2502,12 +2512,41 @@ class RunFilter:
         self.status, self.trigger, self.q, self.ids, self.sort = status, trigger, (q or "").strip(), id, sort
         self.templates, self.syncs = templates, "sync" in (template or [])
         self.inventory = inventory
+        self.team, self.folder, self.recursive = team, folder, recursive
+        self.folder_ids: set[uuid.UUID] | None = None
 
-    def where(self, acc, with_status: bool = True) -> list:
+    def resolve(self, session, acc) -> RunFilter:
+        """Checks the folder and takes its subfolders (if recursive)."""
+        if self.folder is not None and self.folder != "top":
+            try:
+                fid = uuid.UUID(self.folder)
+            except ValueError:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, 'folder: "top" or a folder id') from None
+            get_or_404(session, m.Folder, fid)
+            need(acc.folder(fid), VIEW, "folder")
+            self.folder_ids = _subtree(_folders(session), fid) if self.recursive else {fid}
+        return self
+
+    def place(self) -> RunFilter:
+        """The same filter without the status, template, inventory, trigger and search: what the place holds."""
+        out = RunFilter(project=self.project, organization=self.organization, team=self.team, folder=self.folder,
+                        recursive=self.recursive, start=self.start, end=self.end)
+        out.folder_ids = self.folder_ids
+        return out
+
+    def where(self, acc, with_status: bool = True, with_place: bool = True) -> list:
         J = m.Job
         conds = [acc.job_condition()]
         if self.project is not None:
             conds.append(J.project_id == self.project)
+        if with_place and self.team is not None:
+            conds.append(func.coalesce(_job_template(m.Template.team_id), J.team_id) == self.team)
+        if with_place and self.folder is not None:
+            if self.folder != "top":
+                assert self.folder_ids is not None, "resolve() first"
+                conds.append(_job_template(m.Template.folder_id).in_(self.folder_ids))
+            elif not self.recursive:
+                conds.append(_job_template(m.Template.folder_id).is_(None))
         if self.organization is not None:
             conds.append(J.organization_id == self.organization)
         if self.start is not None:
@@ -2543,6 +2582,11 @@ class RunFilter:
 
 
 RunFilterDep = Annotated[RunFilter, Depends()]
+
+
+def _job_template(column):
+    """A column of the job's template as it is now (null for syncs and jobs whose template is gone)."""
+    return select(column).where(m.Template.id == m.Job.template_id).correlate(m.Job).scalar_subquery()
 
 
 def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes]:
@@ -2592,14 +2636,14 @@ def job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep,
     """Job runs the user can see, filtered (RunFilter), a page at a time, with their host outcomes, how many
     match per status, and the templates and inventories to filter by."""
     J = m.Job
-    conds = f.where(acc)
+    conds = f.resolve(session, acc).where(acc)
     total = session.scalar(select(func.count()).select_from(J).where(*conds))
     jobs = session.scalars(select(J).where(*conds).order_by(*f.order()).limit(limit).offset(offset)).all()
     by_status = dict(session.execute(select(J.status, func.count()).where(*f.where(acc, with_status=False))
                                      .group_by(J.status)).all())
     statuses = {k: sum(by_status.get(x, 0) for x in v) for k, v in RUN_STATUSES.items()}
     # Choices: what ran in the scope and period, whatever the other filters.
-    scope = RunFilter(project=f.project, organization=f.organization, start=f.start, end=f.end).where(acc)
+    scope = f.place().where(acc)
     names = lambda model, col: [s.Named(id=i, name=n) for i, n in session.execute(  # noqa: E731
         select(model.id, model.name).where(model.id.in_(select(col).where(*scope).distinct())).order_by(model.name))]
     return s.JobRunsOut(total=total, items=_runs(session, jobs), statuses=statuses,
@@ -2609,7 +2653,7 @@ def job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep,
 @admin.get("/job-runs/export")
 def export_job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep):
     """The matching job runs as CSV (at most MAX_EXPORT, in the list's order)."""
-    jobs = session.scalars(select(m.Job).where(*f.where(acc)).order_by(*f.order()).limit(MAX_EXPORT)).all()
+    jobs = session.scalars(select(m.Job).where(*f.resolve(session, acc).where(acc)).order_by(*f.order()).limit(MAX_EXPORT)).all()
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(["number", "id", "kind", "template", "playbook", "status", "inventory", "trigger", "launched_by",
@@ -2625,6 +2669,26 @@ def export_job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep):
                     *([h.total, h.ok, h.changed, h.failed, h.unreachable] if h else [""] * 5)])
     return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="job-runs.csv"'})
+
+
+@admin.get("/job-runs/activity", response_model=list[s.DayFigures])
+def job_runs_activity(session: SessionDep, acc: AccessDep, f: RunFilterDep, start: datetime, end: datetime,
+                      tz: str = "UTC"):
+    """The matching job runs (RunFilter, but the period) between start and end, per day in tz: how they ended
+    and the durations of the finished ones."""
+    conds = f.resolve(session, acc).where(acc)
+    return _sync_activity(session, *conds, start=start, end=end, tz=tz, durations=True)
+
+
+@admin.get("/job-runs/places", response_model=list[s.JobPlaceCount])
+def job_runs_places(session: SessionDep, acc: AccessDep, f: RunFilterDep):
+    """How many of the matching job runs (RunFilter, but the place) are in each team's top level and each
+    folder, by their templates' places now; jobs of no team (an organization's syncs) have none."""
+    J, T = m.Job, m.Template
+    team = func.coalesce(T.team_id, J.team_id)
+    rows = session.execute(select(team, T.folder_id, func.count()).select_from(J).outerjoin(T, T.id == J.template_id)
+                           .where(*f.where(acc, with_place=False)).group_by(team, T.folder_id))
+    return [s.JobPlaceCount(team_id=t, folder_id=fo, count=n) for t, fo, n in rows]
 
 
 def _job(session, acc, id: uuid.UUID) -> m.Job:

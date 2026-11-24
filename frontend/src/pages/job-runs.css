@@ -44,6 +44,14 @@
 .glodrik-tiny { font-size: 0.75rem; }
 .glodrik-runs .glodrik-danger-text { color: var(--glodrik-danger); }
 
+/* Beside the Jobs page's tree: inventory and trigger go under the run's name. */
+.glodrik-fixed-table .glodrik-hosts { min-width: 0; }
+.glodrik-runs-table.glodrik-fixed-table .glodrik-col-actions { --glodrik-col: 7rem; }
+.glodrik-runs-table.glodrik-fixed-table .glodrik-col-run-status { --glodrik-col: 11rem; }
+.glodrik-runs-table.glodrik-fixed-table .glodrik-col-hosts { --glodrik-col: 10.5rem; }
+.glodrik-run-more { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.glodrik-run-more > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .glodrik-trigger { display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
 .glodrik-trigger > svg { flex: none; color: var(--glodrik-muted); }
 

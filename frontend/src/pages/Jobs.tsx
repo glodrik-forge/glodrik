@@ -1,80 +1,128 @@
-import { useEffect } from "react";
-import { Link } from "react-router";
-import { Alert, EmptyState, EmptyStateBody, PageSection, Title } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, FINISHED, shortCommit, type Job } from "../api";
-import { StatusLabel } from "../components/StatusLabel";
-import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatDuration, formatTime } from "../components/format";
+// The Jobs page: the tree of teams and folders (src/components/FolderTree.tsx) beside the job runs of the chosen
+// place (JobRunsTab), as on the templates page. A job is where its template is now; syncs and jobs whose template
+// is gone are at their team's top level, an organization's own syncs only under "All jobs". The place and the
+// subfolder switch are in the URL (?team= or ?folder=, ?sub=0), with the list's filters; the tree counts the runs
+// of the list's period.
+import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
+import { Alert, Breadcrumb, BreadcrumbItem, Flex, PageSection, Switch, Title } from "@patternfly/react-core";
+import { api, type Folder, type JobPlaceCount } from "../api";
+import { FolderTree, ShowFoldersButton, useTreeHidden } from "../components/FolderTree";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
+import { placeCounts, TEAM, TOP } from "../tree";
+import { JobRunsTab, runsPeriod } from "./JobRuns";
+
+/** The list's own parameters that a new place keeps: the period and the filters (not the search or the page). */
+const KEEP = ["range", "from", "to", "status", "template", "inventory", "trigger", "sort", "rows", "sub"];
 
 export function JobsPage() {
+  const [params, setParams] = useSearchParams();
   const { current: org } = useOrg();
-  const jobs = useLoad((s) => (org ? api.get<Job[]>(`/jobs?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const owners = useOwners();
   const showTeams = useTeamsShown();
-  const all = jobs.data ?? [];
-  const paging = usePaging(all);
-  const busy = all.some((j) => !FINISHED.includes(j.status));
-  // Refresh while jobs are pending or running.
-  useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(jobs.reload, 3000);
-    return () => clearInterval(t);
-  }, [busy, jobs.reload]);
+  const [hidden, setHidden] = useTreeHidden();
+  const folders = useLoad((s) => (org ? api.get<Folder[]>(`/folders?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  const allFolders = useMemo(() => folders.data ?? [], [folders.data]);
+  const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
+
+  // The place: a folder, a team, or everything; without teams shown and subfolders, the root is the top levels.
+  const folder = params.get("folder") ? byId.get(params.get("folder")!) ?? null : null;
+  const teamId = folder?.team_id ?? params.get("team");
+  const place = folder ? folder.id : teamId ? TEAM + teamId : TOP;
+  const sub = params.get("sub") !== "0";
+  const everything = place === TOP && (showTeams || sub);
+  const go = (p: string) => {
+    const next = new URLSearchParams();
+    for (const k of KEEP) for (const v of params.getAll(k)) next.append(k, v);
+    if (p.startsWith(TEAM)) next.set("team", p.slice(TEAM.length));
+    else if (p !== TOP) next.set("folder", p);
+    setParams(next);
+  };
+  const setSub = (on: boolean) => setParams((old) => {
+    const next = new URLSearchParams(old);
+    if (on) next.delete("sub"); else next.set("sub", "0");
+    next.delete("page");
+    return next;
+  }, { replace: true });
+
+  const runParams: Record<string, string> = {
+    ...(org ? { organization: org.id } : {}),
+    ...(folder ? { folder: folder.id, recursive: String(sub) }
+      : teamId ? { team: teamId, ...(sub ? {} : { folder: "top", recursive: "false" }) }
+        : everything ? {} : { folder: "top", recursive: "false" }),
+  };
+
+  // The tree's counts: the runs of the list's period in each place.
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((n) => n + 1), []);
+  const minute = Math.floor(Date.now() / 60e3) * 60e3;
+  const per = runsPeriod(params, minute);
+  const countQuery = new URLSearchParams({ ...(org ? { organization: org.id } : {}),
+    ...(per.start ? { start: per.start } : {}), ...(per.end ? { end: per.end } : {}) }).toString();
+  const places = useLoad((s) => (org ? api.get<JobPlaceCount[]>(`/job-runs/places?${countQuery}`, s) : Promise.resolve([])),
+    [countQuery, tick]);
+  const counts = useMemo(() => placeCounts(places.data ?? [], byId), [places.data, byId]);
+
+  const ancestors: Folder[] = [];
+  for (let f = folder; f; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) ancestors.unshift(f);
+  const scopeName = folder ? folder.name : teamId ? owners.teamLabel(teamId) : "All jobs";
+  const describe = place === TOP && showTeams ? "Every job, sync and inventory sync of the organization."
+    : place === TOP ? (sub ? "Every job; those of templates in folders included." : "Only jobs of templates in no folder, and syncs.")
+      : sub ? `Jobs of the templates in this ${folder ? "folder and its subfolders" : "team"}, now.`
+        : `Only jobs of the templates in this ${folder ? "folder" : "team's top level"}, without subfolders.`;
+
+  const head = (total: number | undefined) => (
+    <div className="glodrik-browse-head">
+      {hidden && <ShowFoldersButton onShow={() => setHidden(false)} />}
+      {place !== TOP && (
+        <Breadcrumb>
+          <BreadcrumbItem to="#" onClick={(e) => { e.preventDefault(); go(TOP); }}>All jobs</BreadcrumbItem>
+          {teamId && (showTeams || !folder) && (
+            <BreadcrumbItem to="#" isActive={!folder} onClick={(e) => { e.preventDefault(); go(TEAM + teamId); }}>
+              {owners.teamLabel(teamId)}
+            </BreadcrumbItem>
+          )}
+          {ancestors.map((f) => (
+            <BreadcrumbItem key={f.id} to="#" isActive={f.id === folder?.id} onClick={(e) => { e.preventDefault(); go(f.id); }}>
+              {f.name}
+            </BreadcrumbItem>
+          ))}
+        </Breadcrumb>
+      )}
+      <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
+        <Title headingLevel="h2" size="xl">{scopeName}</Title>
+        {total !== undefined && <span className="glodrik-count-chip">{total} job run{total === 1 ? "" : "s"}</span>}
+      </Flex>
+      <p className="glodrik-muted glodrik-small">{describe}</p>
+    </div>
+  );
 
   return (
     <>
       <PageSection>
         <Title headingLevel="h1">Jobs</Title>
+        <p className="glodrik-muted">Every run, by where its template is filed.</p>
       </PageSection>
       <PageSection isFilled>
-        {jobs.error && <Alert variant="danger" isInline title={jobs.error} />}
-        {jobs.data && !jobs.data.length ? (
-          <EmptyState titleText="No jobs yet" headingLevel="h2">
-            <EmptyStateBody>Launch a template to run a job.</EmptyStateBody>
-          </EmptyState>
-        ) : (
-          <div className="glodrik-panel">
-            <Table aria-label="Jobs" variant="compact">
-              <Thead>
-                <Tr>
-                  <Th>Template or project</Th>
-                  {showTeams && <Th>Team</Th>}
-                  <Th>Status</Th>
-                  <Th>Created</Th>
-                  <Th>Launched by</Th>
-                  <Th>Duration</Th>
-                  <Th>Hosts</Th>
-                  <Th>Commit</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {paging.shown.map((j) => (
-                  <Tr key={j.id}>
-                    <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link>
-                      {j.kind === "project_sync" && <span className="glodrik-muted"> (sync)</span>}
-                      {j.kind === "inventory_sync" && <span className="glodrik-muted"> (inventory sync)</span>}</Td>
-                    {showTeams && <Td dataLabel="Team">{owners.teamLabel(j.team_id)}</Td>}
-                    <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
-                    <Td dataLabel="Created">{formatTime(j.created_at)}</Td>
-                    <Td dataLabel="Launched by">{j.launched_by ?? ""}</Td>
-                    <Td dataLabel="Duration">{formatDuration(j.started_at, j.finished_at)}</Td>
-                    <Td dataLabel="Hosts">{j.scope.length || ""}</Td>
-                    <Td dataLabel="Commit" className="glodrik-mono">{shortCommit(j.project_revision)}</Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
+        {(folders.error || owners.error) && <Alert variant="danger" isInline title={folders.error ?? owners.error} />}
+        <div className={hidden ? "glodrik-browse glodrik-browse-wide" : "glodrik-browse"}>
+          {!hidden && (
+            <FolderTree rootLabel="All jobs" folders={allFolders} counts={counts} selected={place} onSelect={go}
+              teams={owners.teams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
+          )}
+          <div className="glodrik-browse-main">
+            {org && (
+              <JobRunsTab key={`${place}|${sub}`} scope={{ kind: "place", key: `${place}|${sub}`, params: runParams }}
+                head={head} onRefresh={refresh}
+                toolbar={(place !== TOP || !showTeams) && (
+                  <Switch id="jobs-sub" label="Include subfolders" isChecked={sub} onChange={(_e, on) => setSub(on)} />
+                )} />
+            )}
           </div>
-        )}
-        {all.length > 0 && (
-          <TableFooter {...paging.footer} noun={["job", "jobs"]}
-            notes={all.length >= 200 ? "The newest 200 jobs; older ones are on their projects' Job runs tab" : undefined} />
-        )}
+        </div>
       </PageSection>
     </>
   );

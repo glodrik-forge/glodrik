@@ -57,7 +57,7 @@ export const TOP = "top";
 export const TEAM = "team:";
 
 /** What scopes need of a template (or anything else filed in folders). */
-export interface Filed { team_id: string; folder_id: string | null }
+export interface Filed { team_id: string | null; folder_id: string | null }
 
 /** Whether item is in the place; with sub, also in its subfolders. An item in a folder the user can't see
  * counts as at its team's top level, as the tree shows such folders. TOP without sub is every team's top level
@@ -74,12 +74,15 @@ export function inPlace(item: Filed, place: string, folders: Map<string, Folder>
   return false;
 }
 
-/** How many items each place holds, subfolders included: TOP, every team ("team:<id>") and every folder. */
-export function placeCounts(items: Filed[], folders: Map<string, Folder>): Map<string, number> {
-  const out = new Map<string, number>([[TOP, items.length]]);
-  const add = (k: string) => out.set(k, (out.get(k) ?? 0) + 1);
+/** How many items each place holds, subfolders included: TOP, every team ("team:<id>") and every folder. An
+ * item may stand for several (count), as the job runs' places do. */
+export function placeCounts(items: (Filed & { count?: number })[], folders: Map<string, Folder>): Map<string, number> {
+  const out = new Map<string, number>([[TOP, 0]]);
   for (const it of items) {
-    add(TEAM + it.team_id);
+    const n = it.count ?? 1;
+    const add = (k: string) => out.set(k, (out.get(k) ?? 0) + n);
+    add(TOP);
+    if (it.team_id) add(TEAM + it.team_id);
     for (let f = it.folder_id ? folders.get(it.folder_id) : undefined; f; f = f.parent_id ? folders.get(f.parent_id) : undefined) add(f.id);
   }
   return out;

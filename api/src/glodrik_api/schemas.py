@@ -1018,6 +1018,13 @@ class Compared(BaseModel):
     previous: float | None
 
 
+class JobPlaceCount(BaseModel):
+    """How many job runs are at a team's top level (folder_id null) or in a folder, by their templates' places."""
+    team_id: uuid.UUID | None
+    folder_id: uuid.UUID | None
+    count: int
+
+
 class DayFigures(BaseModel):
     """One day (in the time zone asked for) of the period: its job runs and how they ended (failed includes
     error; running and pending ones are only in runs), and durations of the finished ones."""

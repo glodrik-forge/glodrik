@@ -8,7 +8,7 @@ import { ChoiceFilter } from "../components/Permissions";
 import { formatSeconds } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import "./project-stats.css";
-import type { RunsScope } from "./JobRuns";
+import type { ObjectScope } from "./JobRuns";
 
 type Range = "24h" | "7d" | "30d" | "custom";
 const RANGES: { key: Range; label: string; ms: number }[] = [
@@ -109,7 +109,7 @@ export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
 /** The tab's charts, Glodrik's own (src/charts): bars and lines over the period's days with new commits marked,
  * playbooks and failure hotspots; a bar opens its job runs on the Job runs tab. */
 function ProjectCharts({ scope, st, days, period, template, inventory }: {
-  scope: RunsScope; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string; inventory: string;
+  scope: ObjectScope; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string; inventory: string;
 }) {
   const page = scope.kind === "project" ? `/projects/${scope.project.id}` : `/templates/${scope.template.id}`;
   const navigate = useNavigate();
@@ -192,7 +192,7 @@ function Kpi({ title, value, compared, delta, better, trend }: {
 const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
 
 /** The Statistics tab of a project, or of a template (its jobs, with its project's commits and syncs). */
-export function StatsTab({ scope }: { scope: RunsScope }) {
+export function StatsTab({ scope }: { scope: ObjectScope }) {
   const p = scope.project;
   const statsPath = scope.kind === "project" ? `/projects/${scope.project.id}/stats` : `/templates/${scope.template.id}/stats`;
   const [range, setRange] = useState<Range>("30d");

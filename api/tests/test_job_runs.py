@@ -117,3 +117,36 @@ def test_running_job_reports_its_scope(api, git, client, worker):
     assert item["hosts"] == {"total": 3, "processed": 0, "ok": 0, "changed": 0, "failed": 0, "unreachable": 0}
     r = client.put(f"/api/internal/jobs/{uuid.uuid4()}/scope", json={"hosts": []}, headers=worker)
     assert r.status_code == 404
+
+
+def test_job_runs_by_place(api, git, client):
+    """A job is where its template is now; syncs are at their team's top level."""
+    ids = add_jobs(client, git)
+    p, t = git["project"], git["template"]
+    top = api.post("/folders", {"name": f"jobs-{uid()}", "team_id": p["team_id"]})
+    sub = api.post("/folders", {"name": "nightly", "parent_id": top["id"]})
+    api.patch(f"/templates/{t['id']}", {"folder_id": sub["id"], "team_id": p["team_id"]})
+    playbooks = {ids[k] for k in ("ok", "bad", "again", "queued", "old")}
+    found = lambda **kw: {j["id"] for j in runs(api, p, limit=100, **kw)["items"]}  # noqa: E731
+
+    assert found(team=p["team_id"]) == playbooks | {ids["push"]}
+    assert found(team=p["team_id"], folder="top", recursive="false") == {ids["push"]}
+    assert found(folder="top", recursive="false") == {ids["push"]}  # every team's top level
+    assert found(folder=top["id"]) == playbooks
+    assert found(folder=top["id"], recursive="false") == set()
+    assert found(folder=sub["id"], status="failed") == {ids["bad"]}
+    assert runs(api, p, folder=sub["id"], status="failed")["statuses"]["successful"] == 2  # the place's, unfiltered
+    api.get(f"/job-runs?project={p['id']}&folder=nope", expect=422)
+    api.get(f"/job-runs?project={p['id']}&folder={uuid.uuid4()}", expect=404)
+
+    # The tree's counts: by team and folder, whatever place is asked for.
+    places = api.get(f"/job-runs/places?project={p['id']}&folder={top['id']}")
+    assert {(x["folder_id"], x["count"]) for x in places} == {(sub["id"], 5), (None, 1)}
+    assert {x["team_id"] for x in places} == {p["team_id"]}
+
+    # The charts: per day, with durations of the finished ones.
+    start, end = (NOW - timedelta(days=1)).isoformat(), (NOW + timedelta(minutes=1)).isoformat()
+    days = api.get(f"/job-runs/activity?project={p['id']}&folder={sub['id']}&start={start.replace('+', '%2B')}"
+                   f"&end={end.replace('+', '%2B')}")
+    assert sum(d["runs"] for d in days) == 4 and sum(d["failed"] for d in days) == 1
+    assert any(d["median_duration"] for d in days)

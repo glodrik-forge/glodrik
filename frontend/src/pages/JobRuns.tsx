@@ -189,22 +189,39 @@ function spanLabel(span: NonNullable<ReturnType<typeof urlSpan>>): string {
 const listParam = (params: URLSearchParams, key: string) => params.getAll(key).filter((v) => v && v !== "all");
 const SPAN_PARAMS = { from: null, to: null };
 
-/** The project's job runs: its syncs and the jobs that ran it, with charts, filters and paging. Filters live
- * in the URL, so a filtered list can be linked to. */
-/** Whose runs the tab lists: a project's (its syncs and the jobs that ran it), or a template's jobs. */
-export type RunsScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project };
+/** The period the URL chooses for a job runs list (?range=, or ?from= and ?to= from a chart's bar), as the list
+ * and its charts use it. now is rounded to the minute. */
+export function runsPeriod(params: URLSearchParams, now: number) {
+  const range = (RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "30d") as RangeKey;
+  const span = urlSpan(params);
+  return { range, span, ...period(range, now, span) };
+}
 
-export function JobRunsTab({ scope }: { scope: RunsScope }) {
-  const p = scope.project;
-  const own = scope.kind === "project" ? scope.project : scope.template;
-  const base: Record<string, string> = scope.kind === "project" ? { project: scope.project.id } : { template: scope.template.id };
-  const statsPath = scope.kind === "project" ? `/projects/${own.id}/stats` : `/templates/${own.id}/stats`;
+/** Whose runs the list shows: a project's (its syncs and the jobs that ran it), a template's jobs, or a place's
+ * of the Jobs page (params: organization and the place, see GET /job-runs; key names it). */
+export type RunsScope = ObjectScope | { kind: "place"; key: string; params: Record<string, string> };
+/** A project or a template: the scopes with object pages, statistics included. */
+export type ObjectScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project };
+
+/** The job runs of a scope, with charts, filters and paging. Filters live in the URL, so a filtered list can be
+ * linked to. A place's list takes its heading (head, with the number of runs) and an extra toolbar item from the
+ * page, and tells it when it refreshes (onRefresh). */
+export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
+  scope: RunsScope; head?: (total: number | undefined) => React.ReactNode; toolbar?: React.ReactNode; onRefresh?: () => void;
+}) {
+  const p = scope.kind === "place" ? undefined : scope.project;
+  const key = scope.kind === "project" ? scope.project.id : scope.kind === "template" ? scope.template.id : scope.key;
+  const fileName = scope.kind === "project" ? scope.project.name : scope.kind === "template" ? scope.template.name : "jobs";
+  const base: Record<string, string> = scope.kind === "project" ? { project: scope.project.id }
+    : scope.kind === "template" ? { template: scope.template.id } : scope.params;
+  const statsPath = scope.kind === "project" ? `/projects/${key}/stats` : scope.kind === "template" ? `/templates/${key}/stats` : null;
   const defaultBranch = scope.kind === "template" && scope.template.branch ? scope.template.branch : p ? branchLabel(p) : "";
   const [params, setParams] = useSearchParams();
-  const range = (RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "30d") as RangeKey;
   const status = listParam(params, "status");
   // A template's own tab has no template filter.
-  const template = scope.kind === "project" ? listParam(params, "template") : [];
+  const template = scope.kind !== "template" ? listParam(params, "template") : [];
+  // Beside a tree, inventory and trigger go under the run's name (AGENTS.md, "Narrow places").
+  const narrow = scope.kind === "place";
   const inventory = listParam(params, "inventory");
   const trigger = listParam(params, "trigger");
   const sort = SORTS.find((s) => s.key === params.get("sort"))?.key ?? "newest";
@@ -240,8 +257,7 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  const span = urlSpan(params);
-  const per = period(range, now, span);
+  const { range, span, ...per } = runsPeriod(params, now);
   const query = useMemo(() => {
     const qs = new URLSearchParams({ ...base, sort });
     if (per.start) qs.set("start", per.start);
@@ -251,7 +267,7 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
     }
     if (q) qs.set("q", q);
     return qs;
-  }, [own.id, sort, per.start, per.end, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, JSON.stringify(base), sort, per.start, per.end, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
   const pageQuery = `${query}&limit=${perPage}&offset=${(page - 1) * perPage}`;
   const runs = useLoad((s) => api.get<JobRuns>(`/job-runs?${pageQuery}`, s), [pageQuery]);
   const data = runs.data;
@@ -265,9 +281,10 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
       if (document.hidden) return;
       setNow(Math.floor(Date.now() / 60e3) * 60e3);
       runs.reload();
+      onRefresh?.();
     }, LIVE_MS);
     return () => clearInterval(t);
-  }, [live, runs.reload]);
+  }, [live, runs.reload, onRefresh]);
   // Elapsed times of running jobs tick every second.
   useEffect(() => {
     if (!busy) return;
@@ -290,7 +307,7 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
   const exportCsv = (ids?: string[]) => act(async () => {
     const qs = new URLSearchParams(query);
     for (const id of ids ?? []) qs.append("id", id);
-    await download(`/job-runs/export?${qs}`, `job-runs-${own.name.replace(/[^\w.-]+/g, "-")}.csv`);
+    await download(`/job-runs/export?${qs}`, `job-runs-${fileName.replace(/[^\w.-]+/g, "-")}.csv`);
   });
 
   const chosen = items.filter((j) => selected.has(j.id));
@@ -309,7 +326,7 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
 
   const templateOptions = [
     ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
-    ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : []),
+    ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : scope.kind === "place" ? [{ value: "sync", label: "Syncs" }] : []),
   ];
   const inventoryOptions = (data?.inventories ?? []).map((i) => ({ value: i.id, label: i.name }));
   const statusOptions = STATUS_OPTIONS.map((o) => ({ ...o, label: data ? `${o.label} (${data.statuses[o.value]})` : o.label }));
@@ -321,10 +338,18 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
                                      tz: TIME_ZONE });
     if (one(template)) qs.set("template", one(template)!);
     if (one(inventory)) qs.set("inventory", one(inventory)!);
+    // A place's charts: the runs of the list (but the period), without commits.
+    if (!statsPath) {
+      for (const [k, v] of Object.entries(base)) qs.set(k, v);
+      for (const [k, vs] of [["status", status], ["trigger", trigger]] as const) for (const v of vs) qs.append(k, v);
+      if (q) qs.set("q", q);
+    }
     return qs.toString();
   })();
-  const stats = useLoad((sig) => (chartQuery ? api.get<ProjectStats>(`${statsPath}?${chartQuery}`, sig)
-    : Promise.resolve(undefined)), [statsPath, chartQuery]);
+  const stats = useLoad((sig): Promise<Pick<ProjectStats, "days" | "commits"> | undefined> => (!chartQuery ? Promise.resolve(undefined)
+    : statsPath ? api.get<ProjectStats>(`${statsPath}?${chartQuery}`, sig)
+      : api.get<ProjectStats["days"]>(`/job-runs/activity?${chartQuery}`, sig).then((days) => ({ days, commits: [] }))),
+  [statsPath, chartQuery]);
   const chartDays = useMemo(() => (per.chart ? dayList(stats.data?.days, per.chart.start, per.chart.end) : []),
     [stats.data, per.chart?.start, per.chart?.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -332,15 +357,17 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
     <div className="glodrik-runs">
       <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
         flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-        <div>
-          <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
-            <Title headingLevel="h2" size="xl">Job runs</Title>
-            {data && <span className="glodrik-count-chip" aria-label={`${data.total} job runs`}>{data.total}</span>}
-          </Flex>
-          <p className="glodrik-muted">
-            {scope.kind === "project" ? "Syncs of this project and the jobs of templates using it." : "Every job of this template."}
-          </p>
-        </div>
+        {head ? head(data?.total) : (
+          <div>
+            <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
+              <Title headingLevel="h2" size="xl">Job runs</Title>
+              {data && <span className="glodrik-count-chip" aria-label={`${data.total} job runs`}>{data.total}</span>}
+            </Flex>
+            <p className="glodrik-muted">
+              {scope.kind === "project" ? "Syncs of this project and the jobs of templates using it." : "Every job of this template."}
+            </p>
+          </div>
+        )}
         <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
           <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={span ? null : range} popperProps={{ position: "end" }}
             onSelect={(_e, v) => { update({ range: v === "30d" ? null : String(v), ...SPAN_PARAMS }); setRangeOpen(false); }}
@@ -379,7 +406,7 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
             </ToolbarItem>
             <ToolbarGroup variant="filter-group">
               <FilterSelect category="Status" options={statusOptions} chosen={status} onChange={(v) => update({ status: v })} />
-              {scope.kind === "project" && (
+              {scope.kind !== "template" && (
                 <FilterSelect category="Template" options={templateOptions} chosen={template} onChange={(v) => update({ template: v })} />
               )}
               {inventoryOptions.length > 0 && (
@@ -404,7 +431,9 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
                 )}
               </ToolbarGroup>
             )}
-            <ToolbarItem align={{ default: "alignEnd" }}>
+            <ToolbarGroup align={{ default: "alignEnd" }} alignItems="center">
+            {toolbar && <ToolbarItem>{toolbar}</ToolbarItem>}
+            <ToolbarItem>
               <Select isOpen={sortOpen} onOpenChange={setSortOpen} selected={sort} popperProps={{ position: "end" }}
                 onSelect={(_e, v) => { update({ sort: v === "newest" ? null : String(v) }); setSortOpen(false); }}
                 toggle={(ref) => (
@@ -415,25 +444,26 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
                 <SelectList>{SORTS.map((s) => <SelectOption key={s.key} value={s.key}>{s.label}</SelectOption>)}</SelectList>
               </Select>
             </ToolbarItem>
+            </ToolbarGroup>
           </ToolbarContent>
         </Toolbar>
-        <Table aria-label="Job runs" variant="compact" className="glodrik-runs-table">
+        <Table aria-label="Job runs" variant="compact" className={narrow ? "glodrik-runs-table glodrik-fixed-table" : "glodrik-runs-table"}>
           <Thead>
             <Tr>
               <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(items.map((j) => j.id)) : new Set()) }}
-                aria-label="Select all on this page" />
-              <Th modifier="wrap">Job run</Th>
-              <Th modifier="wrap">Status</Th>
-              <Th modifier="wrap">Inventory</Th>
-              <Th modifier="wrap">Started / duration</Th>
-              <Th modifier="wrap">Host outcomes</Th>
-              <Th modifier="wrap">Trigger</Th>
-              <Th screenReaderText="Actions" />
+                aria-label="Select all on this page" className="glodrik-col-select" />
+              <Th modifier="wrap">{narrow ? "Job run / inventory" : "Job run"}</Th>
+              <Th modifier="wrap" className={narrow ? "glodrik-col-run-status" : undefined}>{narrow ? "Status / started" : "Status"}</Th>
+              {!narrow && <Th modifier="wrap">Inventory</Th>}
+              {!narrow && <Th modifier="wrap">Started / duration</Th>}
+              <Th modifier="wrap" className={narrow ? "glodrik-col-hosts" : undefined}>Host outcomes</Th>
+              {!narrow && <Th modifier="wrap">Trigger</Th>}
+              <Th screenReaderText="Actions" className="glodrik-col-actions" />
             </Tr>
           </Thead>
           <Tbody>
             {items.map((j, i) => (
-              <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={defaultBranch} selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)}
+              <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={defaultBranch} named={scope.kind !== "project"} narrow={narrow} selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)}
                 onRelaunch={relaunch} onCancel={cancel} />
             ))}
           </Tbody>
@@ -460,7 +490,11 @@ export function JobRunsTab({ scope }: { scope: RunsScope }) {
   );
 }
 
-function RunRow({ j, index, now, defaultBranch, selected, onSelect, onRelaunch, onCancel }: {
+function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelect, onRelaunch, onCancel }: {
+  /** Name the project of a sync (outside the project's own list). */
+  named: boolean;
+  /** Inventory and trigger under the name, values cut to a line. */
+  narrow: boolean;
   j: JobRun; index: number; now: number; defaultBranch: string; selected: boolean; onSelect: (on: boolean) => void;
   onRelaunch: (j: Job, revision?: "same" | "latest") => void; onCancel: (j: Job) => void;
 }) {
@@ -470,23 +504,37 @@ function RunRow({ j, index, now, defaultBranch, selected, onSelect, onRelaunch, 
   const sync = j.kind !== "playbook";
   const failed = j.status === "failed" || j.status === "error";
   const detail = sync ? j.project_branch ?? defaultBranch : j.playbook;
-  const name = j.kind === "project_sync" ? "Project sync" : j.kind === "inventory_sync" ? `Inventory sync ${j.template_name}`
+  const name = j.kind === "project_sync" ? (named ? `Project sync ${j.template_name}` : "Project sync") : j.kind === "inventory_sync" ? `Inventory sync ${j.template_name}`
     : j.template_name;
   return (
     <Tr className={failed ? "glodrik-row-failed" : undefined}>
       <Td select={{ rowIndex: index, isSelected: selected, onSelect: (_e, on) => onSelect(on) }} />
       <Td dataLabel="Job run">
         <div className="glodrik-run-name">
-          <Link to={`/jobs/${j.id}`}>{name}</Link>
-          <div className="glodrik-muted glodrik-small">#{j.number}{detail && <> · {detail}</>}</div>
+          <Link to={`/jobs/${j.id}`} className={narrow ? "glodrik-ellipsis" : undefined} title={narrow ? name : undefined}>{name}</Link>
+          <div className={narrow ? "glodrik-muted glodrik-small glodrik-ellipsis" : "glodrik-muted glodrik-small"}>
+            #{j.number}{detail && <> · {detail}</>}
+          </div>
+          {narrow && (
+            <div className="glodrik-run-more glodrik-small">
+              <span title={j.inventory_name ?? undefined}>{j.inventory_name ?? <span className="glodrik-muted">no inventory</span>}</span>
+              <TriggerCell j={j} />
+            </div>
+          )}
         </div>
       </Td>
-      <Td dataLabel="Status"><RunStatusCell j={j} /></Td>
-      <Td dataLabel="Inventory">{j.inventory_name ?? <span className="glodrik-muted">—</span>}</Td>
-      <Td dataLabel="Started / duration" className="glodrik-run-started"><StartedCell j={j} now={now} /></Td>
+      {narrow ? (
+        <Td dataLabel="Status / started" className="glodrik-run-started"><RunStatusCell j={j} /><StartedCell j={j} now={now} /></Td>
+      ) : (
+        <>
+          <Td dataLabel="Status"><RunStatusCell j={j} /></Td>
+          <Td dataLabel="Inventory">{j.inventory_name ?? <span className="glodrik-muted">—</span>}</Td>
+          <Td dataLabel="Started / duration" className="glodrik-run-started"><StartedCell j={j} now={now} /></Td>
+        </>
+      )}
       <Td dataLabel="Host outcomes"><HostsCell h={j.hosts} running={j.status === "running"} /></Td>
-      <Td dataLabel="Trigger"><TriggerCell j={j} /></Td>
-      <Td isActionCell className="glodrik-row-action glodrik-run-actions">
+      {!narrow && <Td dataLabel="Trigger"><TriggerCell j={j} /></Td>}
+      <Td dataLabel="Actions" isActionCell className="glodrik-row-action glodrik-run-actions">
         <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
           {j.status === "running" ? (
             <Tooltip content={j.cancel_requested_at ? "Canceling" : "Stop"}>

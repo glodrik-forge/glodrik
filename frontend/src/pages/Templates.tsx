@@ -328,7 +328,7 @@ export function TemplatesPage() {
                   </EmptyState>
                 ) : (
                   <div className="glodrik-scroll-x">
-                    <Table aria-label="Templates" variant="compact" className="glodrik-templates">
+                    <Table aria-label="Templates" variant="compact" className="glodrik-templates glodrik-fixed-table">
                       <Thead>
                         <Tr>
                           <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(rows.map((t) => t.id)) : new Set()) }}

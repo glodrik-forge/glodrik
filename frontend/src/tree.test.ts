@@ -72,4 +72,9 @@ describe("places", () => {
     const c = placeCounts(items, map);
     expect([c.get(TOP), c.get(TEAM + "t"), c.get(TEAM + "u"), c.get("a"), c.get("a1"), c.get("b")]).toEqual([5, 4, 1, 2, 1, undefined]);
   });
+
+  it("counts items that stand for several, and those of no team only at the top", () => {
+    const c = placeCounts([{ team_id: "t", folder_id: "a1x", count: 3 }, { team_id: null, folder_id: null, count: 2 }], map);
+    expect([c.get(TOP), c.get(TEAM + "t"), c.get("a"), c.get("a1")]).toEqual([5, 3, 3, 3]);
+  });
 });

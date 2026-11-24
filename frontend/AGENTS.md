@@ -83,7 +83,8 @@ only layout and padding.
   with rows a source put there locked. Object pages show details in `Card` and `Row` (DetailCard).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent changes from the object's
   `/history` endpoint, below Details and Permissions), `JobRunsTab` (Job runs) and `StatsTab` (Statistics), both with a
-  scope: a project's runs or a template's.
+  scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
+  with the page's heading and toolbar item, and narrow columns beside the tree).
 
 ## Tables
 
@@ -113,7 +114,7 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 - **Keyboard:** every list takes `useListKeys`: `j`/`k` or arrows to move, `Enter` to open, `/` to search, `?` for
   help, plus its own keys (`s` sync, `x` select, `n` new). Its hint goes into the footer's notes.
 - **Counts** beside a title or in a tab: `.glodrik-count-chip`.
-- **Lists of things filed in folders** (templates, later jobs) sit beside `FolderTree`
+- **Lists of things filed in folders** (templates, jobs) sit beside `FolderTree`
   (`src/components/FolderTree.tsx`): everything at the top, then teams and their folders with counts that include
   subfolders, "Find folder…", and "Hide folders" (remembered per browser; `ShowFoldersButton` brings it back). A
   place shows what's in it including subfolders, with an "Include subfolders" switch; folders appear only in the
@@ -123,6 +124,8 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   it; pickers (`LocationSelect`) keep the team when there's more than one, as it decides who sees what's there.
 - **Narrow places** (a list beside a tree): shorten values to one line (`.glodrik-ellipsis`) and combine columns before
   the actions leave the panel; `.glodrik-scroll-x` on the panel is the last resort, never the page scrolling sideways.
+  Such tables take `.glodrik-fixed-table`: fixed columns, `.glodrik-col-select` and `.glodrik-col-actions` (sized by
+  PatternFly's cell variables, see app.css), the main column taking the rest.
 
 ## Details beside the list
 
