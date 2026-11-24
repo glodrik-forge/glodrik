@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -146,6 +147,39 @@ def test_unknown_references_rejected():
         spec(lambda d: d["inventory"]["groups"]["child"].update(gateway="nope"))
     with pytest.raises(SpecError, match="delegate_hosts"):
         spec(lambda d: d.update(delegate_hosts=["nope"]))
+    for bad in ["a,b", "a b", "", "-x"]:
+        with pytest.raises(SpecError, match="not a host pattern"):
+            spec(lambda d: d.update(delegate_hosts=[bad]))
+
+
+def test_delegate_patterns():
+    """Known host names need no Ansible; groups and patterns are resolved by `ansible --list-hosts`, joined
+    like a play's hosts and without the limit."""
+    from glodrik_worker import scope
+    from glodrik_worker.runner import delegates_cmd
+    assert scope.delegate_pattern(spec()) is None
+    assert delegates_cmd(spec(), Path("/x")) is None
+    s = spec(lambda d: d.update(delegate_hosts=["child", "b*", "~^a$", "!c", "all:&child"], limit="a"))
+    assert scope.delegate_pattern(s) == "child,b*,~^a$,!c,all:&child"
+    cmd = delegates_cmd(s, Path("/x"))
+    assert cmd[-3:] == ["--list-hosts", "--", "child,b*,~^a$,!c,all:&child"] and "--limit" not in cmd
+
+
+def test_delegates_resolved_by_ansible(tmp_path):
+    from glodrik_worker import scope
+    s = spec(lambda d: d.update(delegate_hosts=["b*"]))
+    plays = tmp_path / "plays.sh"
+    plays.write_text("#!/bin/sh\nprintf '  play #1 (a): x\\n    pattern: [a]\\n    hosts (1):\\n      a\\n'\n")
+    found = tmp_path / "found.sh"
+    found.write_text("#!/bin/sh\nprintf '  hosts (2):\\n    b\\n    localhost\\n'\n")
+    none = tmp_path / "none.sh"
+    none.write_text("#!/bin/sh\nprintf '  hosts (0):\\n'\n")
+    for f in (plays, found, none):
+        f.chmod(0o755)
+    assert scope.compute(s, [str(plays)], [str(found)]) == {"a", "b"}
+    warnings: list[str] = []
+    assert scope.compute(s, [str(plays)], [str(none)], warnings) == {"a"}
+    assert "match no host" in warnings[0]
 
 
 SCOPE = {"a", "b"}

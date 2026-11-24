@@ -63,6 +63,28 @@ def _group_name(v: str) -> str:
     return v
 
 
+# Characters that make a delegate entry an Ansible host pattern rather than a host or group name.
+PATTERN_CHARS = frozenset("*?[]~!&:")
+
+
+def _host_pattern(v: str) -> str:
+    """One Ansible host pattern for delegate_hosts: a host or group name, a wildcard, ~regex, or with
+    ! / & as in a play's hosts. No commas (the entries are joined with them) and no whitespace."""
+    if not v or len(v) > 255 or "," in v or v.startswith("-") or any(c.isspace() or ord(c) < 32 for c in v):
+        raise ValueError(f"invalid host pattern: {v!r}")
+    if v.startswith("~"):
+        try:
+            re.compile(v[1:])
+        except re.error as e:
+            raise ValueError(f"invalid regular expression in {v!r}: {e}") from None
+    return v
+
+
+def plain_names(patterns: list[str]) -> set[str]:
+    """The entries without pattern characters: they must name a host or group of the inventory."""
+    return {p for p in patterns if not (set(p) & PATTERN_CHARS)}
+
+
 def _vars(v: dict[str, Any]) -> dict[str, Any]:
     reserved = sorted(RESERVED_VARS & v.keys())
     if reserved:
@@ -88,6 +110,7 @@ def _playbook(v: str) -> str:
 
 Name = Annotated[str, AfterValidator(_match(NAME_RE, "name"))]
 HostName = Annotated[str, AfterValidator(_host_name)]
+HostPattern = Annotated[str, AfterValidator(_host_pattern)]
 GroupName = Annotated[str, AfterValidator(_group_name)]
 Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
 Port = Annotated[int, Field(ge=1, le=65535)]
@@ -786,7 +809,7 @@ class TemplateIn(In):
     credential_id: uuid.UUID | None = None
     ee_image: str = Field(min_length=1)
     limit: str | None = None
-    delegate_hosts: list[HostName] = []
+    delegate_hosts: list[HostPattern] = []
     strict_scope: bool = False
     extra_vars: Vars = {}
     timeout_seconds: JobTimeout = 0
@@ -806,7 +829,7 @@ class TemplatePatch(Patch):
     credential_id: uuid.UUID | None = None
     ee_image: str | None = None
     limit: str | None = None
-    delegate_hosts: list[HostName] | None = None
+    delegate_hosts: list[HostPattern] | None = None
     strict_scope: bool | None = None
     extra_vars: Vars | None = None
     timeout_seconds: JobTimeout | None = None

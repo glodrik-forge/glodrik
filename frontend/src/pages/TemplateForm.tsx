@@ -8,11 +8,12 @@ import {
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
-  api, can, type Credential, type Folder, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
+  api, can, type Credential, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
 import { Helper, Seconds, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
+import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
 import { StatusLabel } from "../components/StatusLabel";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { formatAgo, formatTime } from "../components/format";
@@ -131,7 +132,12 @@ function TemplateForm({ template, location, folders, owners }: {
 
   const hosts = useLoad((s) => (form.inventory_id ? api.get<Host[]>(`/inventories/${form.inventory_id}/hosts`, s).catch(() => [])
     : Promise.resolve([])), [form.inventory_id]);
+  const groups = useLoad((s) => (form.inventory_id ? api.get<Group[]>(`/inventories/${form.inventory_id}/groups`, s).catch(() => [])
+    : Promise.resolve([])), [form.inventory_id]);
   const hostNames = new Set((hosts.data ?? []).map((h) => h.name));
+  const groupNames = new Set((groups.data ?? []).map((g) => g.name));
+  const delegateKind = (d: string) => (isHostPattern(d) ? "pattern" : hostNames.has(d) ? "host"
+    : groupNames.has(d) || IMPLICIT_GROUPS.includes(d) ? "group" : hosts.data && groups.data ? "not in the inventory" : undefined);
 
   const extraVars = parseVars(form.extra_vars);
   const valid = !!place && !!form.name.trim() && !!form.project_id && !!form.inventory_id && !!form.playbook.trim()
@@ -283,16 +289,19 @@ function TemplateForm({ template, location, folders, owners }: {
                 </div>
                 <div className="glodrik-form-wide">
                   <PickList id="t-delegate" label="Delegate hosts"
-                    columns={hosts.data && delegates.some((h) => !hostNames.has(h)) ? ["Host", "Note"] : ["Host"]}
-                    items={delegates.map((h) => ({ id: h, label: h,
-                      detail: hosts.data && !hostNames.has(h) ? "not in the inventory" : undefined }))}
-                    options={(hosts.data ?? []).filter((h) => !delegates.includes(h.name)).map((h) => ({ id: h.name, label: h.name }))}
+                    columns={["Host, group or pattern", "Kind"]}
+                    items={delegates.map((d) => ({ id: d, label: d, detail: delegateKind(d) }))}
+                    options={[
+                      ...(hosts.data ?? []).filter((h) => !delegates.includes(h.name)).map((h) => ({ id: h.name, label: h.name })),
+                      ...(groups.data ?? []).filter((g) => !delegates.includes(g.name)).map((g) => ({ id: g.name, label: `group ${g.name}` })),
+                    ]}
+                    custom={{ label: "Or a host pattern", placeholder: "web*, ~^db\\d+$, backend:&dc1, !old", check: checkHostPattern }}
                     onAdd={(v) => setDelegates((xs) => [...xs, v])}
                     onRemove={(v) => setDelegates((xs) => xs.filter((x) => x !== v))}
                     disabled={!form.inventory_id}
                     help={form.strict_scope
-                      ? "Inventory hosts the playbook delegates to without its plays targeting them. With strict scope only these and the targeted hosts get a connection."
-                      : "Optional without strict scope: their connections open at the start instead of when first used."} />
+                      ? "Hosts the playbook delegates to without its plays targeting them: names, groups or Ansible patterns, read together like a play's hosts and without the limit. With strict scope only these and the targeted hosts get a connection."
+                      : "Optional without strict scope: their connections open at the start instead of when first used. Names, groups or Ansible patterns, like a play's hosts."} />
                 </div>
               </div>
             </Section>

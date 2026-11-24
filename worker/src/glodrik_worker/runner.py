@@ -138,16 +138,29 @@ def _label() -> str:
     return f"label=level:s0:c{a},c{b}"
 
 
-def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
-    cmd = [
+def _in_ee(spec: JobSpec, eedir: Path) -> list[str]:
+    return [
         podman(), "run", "--rm", "--network", "none", "--pull=never", "--userns", EE_USERNS,
-        "-v", f"{eedir}:{EE_ROOT}:Z", "-w", f"{EE_ROOT}/project",
-        spec.ee_image, "ansible-playbook", "--list-hosts",
+        "-v", f"{eedir}:{EE_ROOT}:Z", "-w", f"{EE_ROOT}/project", spec.ee_image,
+    ]
+
+
+def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
+    cmd = _in_ee(spec, eedir) + [
+        "ansible-playbook", "--list-hosts",
         "-i", f"{EE_ROOT}/inventory/hosts.json", "-e", f"@{EE_ROOT}/env/extravars",
     ]
     if spec.limit:
         cmd += ["--limit", spec.limit]
     return cmd + [spec.playbook]
+
+
+def delegates_cmd(spec: JobSpec, eedir: Path) -> list[str] | None:
+    """`ansible --list-hosts` for the template's delegate patterns (without the limit), if any needs it."""
+    pattern = scope_mod.delegate_pattern(spec)
+    if pattern is None:
+        return None
+    return _in_ee(spec, eedir) + ["ansible", "-i", f"{EE_ROOT}/inventory/hosts.json", "--list-hosts", "--", pattern]
 
 
 def image_digest(image: str) -> str | None:
@@ -353,7 +366,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         render_ee(spec, eedir, fill)
         # The planned hosts (matched and declared) are recorded and opened at once; the others in scope
         # connect on demand (every inventory host, unless the template has strict scope).
-        planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
+        planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir), delegates_cmd(spec, eedir), warnings)
         in_scope = scope_mod.allowed(spec, planned)
         if on_scope:
             on_scope(sorted(planned))

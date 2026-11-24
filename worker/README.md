@@ -69,7 +69,7 @@ Plays with `hosts: localhost` run in the EE and need no connection, so `localhos
 ## How a job runs
 
 1. **EE directory:** project (copied, or a git project's commit), inventory, SSH config and settings. It contains no secrets.
-2. **Scope:** `ansible-playbook --list-hosts` runs in the job's EE without network, plus the `delegate_hosts` declared in the spec. Only these hosts get a connection.
+2. **Scope:** `ansible-playbook --list-hosts` runs in the job's EE without network, plus the `delegate_hosts` declared in the spec (resolved with `ansible --list-hosts` there if they are patterns). These hosts' connections open at once; with strict scope only they get one, otherwise every inventory host and hosts added at run time connect on demand.
 3. **Become passwords** of hosts in scope go into the EE's inventory. That's accepted, as in AAP; passwordless sudo is recommended.
 4. **Broker directory:** SSH config, keys and passwords of the hosts in scope, and a new key for the gateways. The worker gets that key's certificate signed. Its key ID lists exactly the addresses of the hosts in scope.
 5. **Broker:** container `glodrik-job-<id>-broker`, rootless, as UID 65532. It opens the masters; the worker waits for `status.json` to report ready.
@@ -107,7 +107,7 @@ The JSON contract between the API and the worker.
 ```
 
 - **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups.
-- **`delegate_hosts`:** hosts the play delegates to that its plays don't match. Without them, delegated tasks fail with "not in this job's scope".
+- **`delegate_hosts`:** Ansible host patterns (names, groups, wildcards, `~regex`, `!`, `&`) for hosts the play delegates to that its plays don't match; the limit doesn't apply to them. With strict scope, delegated tasks to other hosts fail with "not in this job's scope".
 - **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`.
 - **Host keys aren't checked,** as in AAP. The spec carries none.
 - **Gateways can chain** through their own `gateway`.

@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from . import crypto, inventories
 from . import models as m
+from .schemas import plain_names
 
 SPEC_VERSION = 1
 
@@ -158,6 +159,17 @@ def default_credential(t: m.Template) -> tuple[m.Credential | None, str | None]:
     return None, None
 
 
+def unknown_delegates(session, t: m.Template) -> list[str]:
+    """The template's delegate entries that are plain names (not patterns) but name no host or group of
+    its inventory. Patterns are resolved by Ansible in the job's EE."""
+    plain = plain_names(t.delegate_hosts)
+    if not plain:
+        return []
+    names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == t.inventory_id)))
+    names |= set(session.scalars(select(m.Group.name).where(m.Group.inventory_id == t.inventory_id)))
+    return sorted(plain - names - {"all", "ungrouped", "localhost"})
+
+
 def build(session, job: m.Job, secret_key: bytes) -> dict:
     if job.kind == "project_sync":
         return build_sync(session, job, secret_key)
@@ -170,10 +182,8 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
     hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv.id)).all()
     groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inv.id)).all()
 
-    host_names = {h.name for h in hosts}
-    missing = set(t.delegate_hosts) - host_names
-    if missing:
-        raise SpecError(f"delegate_hosts not in the inventory: {sorted(missing)}")
+    if missing := unknown_delegates(session, t):
+        raise SpecError(f"delegate_hosts: no host or group of the inventory: {missing}")
 
     creds: dict[str, m.Credential] = {}
     gateways: dict[str, m.Gateway] = {}

@@ -2220,11 +2220,9 @@ def _check_template_refs(session, t: m.Template) -> None:
             and t.playbook not in project.playbooks):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "playbook: not found in the project's last sync")
-    names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == t.inventory_id)))
-    missing = set(t.delegate_hosts) - names
-    if missing:
+    if missing := jobspec.unknown_delegates(session, t):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"delegate_hosts: not in the inventory: {sorted(missing)}")
+                            f"delegate_hosts: no host or group of the inventory: {missing}")
 
 
 @admin.get("/templates", response_model=list[s.TemplateOut])

@@ -46,6 +46,11 @@ class SpecError(ValueError):
     pass
 
 
+# Characters that make a delegate entry an Ansible host pattern rather than a host or group name.
+PATTERN_CHARS = frozenset("*?[]~!&:")
+IMPLICIT = {"all", "ungrouped", "localhost"}
+
+
 @dataclass(frozen=True)
 class Credential:
     name: str
@@ -563,10 +568,13 @@ def parse(data: dict) -> JobSpec:
     if scope not in SCOPES:
         raise SpecError(f"scope: one of {list(SCOPES)}, not {scope!r}")
 
+    # Ansible host patterns (scope.delegate_pattern); a plain name must be a host or group of the inventory.
     delegate_hosts = list(data.get("delegate_hosts") or [])
     for h in delegate_hosts:
-        if h not in hosts:
-            raise SpecError(f"delegate_hosts: unknown host {h!r}")
+        if not isinstance(h, str) or not h or "," in h or any(c.isspace() for c in h) or h.startswith("-"):
+            raise SpecError(f"delegate_hosts: not a host pattern: {h!r}")
+        if not (set(h) & PATTERN_CHARS) and h not in hosts.keys() | groups.keys() | IMPLICIT:
+            raise SpecError(f"delegate_hosts: unknown host or group {h!r}")
 
     extra_vars = data.get("extra_vars") or {}
     if RESERVED_VARS & extra_vars.keys():

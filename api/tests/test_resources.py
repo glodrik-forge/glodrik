@@ -143,6 +143,15 @@ def test_unknown_references_rejected(api, setup):
     api.patch(f"/templates/{setup['template']['id']}", {"delegate_hosts": ["nope"]}, expect=422)
 
 
+def test_delegate_hosts_are_patterns(api, setup):
+    """Names of hosts or groups, or Ansible patterns (resolved in the job's EE); plain names must exist."""
+    t = setup["template"]["id"]
+    ok = ["delegate", "backend", "all", "deleg*", "~^del", "targets:&backend", "!target8"]
+    assert api.patch(f"/templates/{t}", {"delegate_hosts": ok})["delegate_hosts"] == ok
+    for bad in ["nogroup", "a,b", "a b", "~(", "-x", ""]:
+        api.patch(f"/templates/{t}", {"delegate_hosts": [bad]}, expect=422)
+
+
 def test_group_cycle_rejected(api, setup):
     i = setup["inv"]["id"]
     targets = next(g for g in api.get(f"/inventories/{i}/groups") if g["name"] == "targets")
