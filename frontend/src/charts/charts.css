@@ -1,49 +1,49 @@
-/* Sindri's charts (src/charts): the legend, the donut's middle, the heatmap's scale. */
-.sindri-legend { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.45rem 1rem; color: var(--sindri-text); font-size: 0.9rem; }
-.sindri-legend-column { flex-direction: column; }
-.sindri-legend-row { flex-wrap: wrap; }
-.sindri-legend li { display: flex; align-items: center; gap: 0.55rem; }
-.sindri-legend-swatch { flex: none; width: 0.8rem; height: 0.8rem; border-radius: 2px; }
-.sindri-legend-value { color: var(--sindri-muted); }
-.sindri-legend-total { margin-block-start: 0.35rem; padding-block-start: 0.55rem; border-block-start: 1px solid var(--sindri-border); font-weight: 600; }
+/* Glodrik's charts (src/charts): the legend, the donut's middle, the heatmap's scale. */
+.glodrik-legend { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.45rem 1rem; color: var(--glodrik-text); font-size: 0.9rem; }
+.glodrik-legend-column { flex-direction: column; }
+.glodrik-legend-row { flex-wrap: wrap; }
+.glodrik-legend li { display: flex; align-items: center; gap: 0.55rem; }
+.glodrik-legend-swatch { flex: none; width: 0.8rem; height: 0.8rem; border-radius: 2px; }
+.glodrik-legend-value { color: var(--glodrik-muted); }
+.glodrik-legend-total { margin-block-start: 0.35rem; padding-block-start: 0.55rem; border-block-start: 1px solid var(--glodrik-border); font-weight: 600; }
 
-.sindri-donut { display: flex; align-items: center; gap: 1.25rem; }
-.sindri-donut-ring { position: relative; flex: none; }
-.sindri-donut-center {
+.glodrik-donut { display: flex; align-items: center; gap: 1.25rem; }
+.glodrik-donut-ring { position: relative; flex: none; }
+.glodrik-donut-center {
   position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none;
 }
-.sindri-donut-center strong { font-size: 1.6rem; line-height: 1.1; color: var(--sindri-text); }
-.sindri-donut-center span { color: var(--sindri-muted); font-size: 0.85rem; }
+.glodrik-donut-center strong { font-size: 1.6rem; line-height: 1.1; color: var(--glodrik-text); }
+.glodrik-donut-center span { color: var(--glodrik-muted); font-size: 0.85rem; }
 
-.sindri-heatmap-kit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; }
-.sindri-heatmap-scale { display: grid; justify-items: center; gap: 0.3rem; color: var(--sindri-muted); font-size: 0.8rem; }
-.sindri-heatmap-ramp { width: 0.6rem; height: 6rem; border-radius: 2px; background: linear-gradient(var(--sindri-ember), var(--sindri-chip)); }
+.glodrik-heatmap-kit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; }
+.glodrik-heatmap-scale { display: grid; justify-items: center; gap: 0.3rem; color: var(--glodrik-muted); font-size: 0.8rem; }
+.glodrik-heatmap-ramp { width: 0.6rem; height: 6rem; border-radius: 2px; background: linear-gradient(var(--glodrik-ember), var(--glodrik-chip)); }
 
-.sindri-sparkline { flex: 0 1 auto; min-width: 0; }
-.sindri-legend li { white-space: nowrap; }
+.glodrik-sparkline { flex: 0 1 auto; min-width: 0; }
+.glodrik-legend li { white-space: nowrap; }
 
 /* A chart in a panel (ChartCard): title, legend and link in one row above it. */
-.sindri-chart-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem 1.1rem; min-width: 0; }
-.sindri-chart-card-head { display: flex; align-items: center; gap: 0.5rem 1.25rem; flex-wrap: wrap; }
-.sindri-chart-card-head .sindri-legend { font-size: 0.85rem; }
-.sindri-chart-card-link { margin-inline-start: auto; color: var(--sindri-link); text-decoration: underline; text-underline-offset: 2px; font-size: 0.9rem; white-space: nowrap; }
-.sindri-chart-card-link:hover { color: var(--sindri-link-hover); }
-.sindri-chart-card-aside { margin-inline-start: auto; align-self: flex-start; color: var(--sindri-muted); font-size: 0.9rem; }
+.glodrik-chart-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem 1.1rem; min-width: 0; }
+.glodrik-chart-card-head { display: flex; align-items: center; gap: 0.5rem 1.25rem; flex-wrap: wrap; }
+.glodrik-chart-card-head .glodrik-legend { font-size: 0.85rem; }
+.glodrik-chart-card-link { margin-inline-start: auto; color: var(--glodrik-link); text-decoration: underline; text-underline-offset: 2px; font-size: 0.9rem; white-space: nowrap; }
+.glodrik-chart-card-link:hover { color: var(--glodrik-link-hover); }
+.glodrik-chart-card-aside { margin-inline-start: auto; align-self: flex-start; color: var(--glodrik-muted); font-size: 0.9rem; }
 
 /* A ShareBar with its legend below (projects by state, hosts per inventory). */
-.sindri-share { display: grid; gap: 1.25rem; padding-block: 1.25rem 0.5rem; }
+.glodrik-share { display: grid; gap: 1.25rem; padding-block: 1.25rem 0.5rem; }
 
 /* Legend items that filter (Legend with onSelect): buttons with a visible pressed state. */
-.sindri-legend-button {
+.glodrik-legend-button {
   display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.2rem 0.4rem; margin: -0.2rem -0.4rem;
   border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
-.sindri-legend-button:hover { background: var(--sindri-hover); }
-.sindri-legend-button[aria-pressed="true"] { background: var(--sindri-chip); border-color: var(--sindri-ember); }
-.sindri-legend-button:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: 2px; }
+.glodrik-legend-button:hover { background: var(--glodrik-hover); }
+.glodrik-legend-button[aria-pressed="true"] { background: var(--glodrik-chip); border-color: var(--glodrik-ember); }
+.glodrik-legend-button:focus-visible { outline: 2px solid var(--glodrik-ember); outline-offset: 2px; }
 
 /* Charts side by side: three in a row, or a wide and a narrower one. */
-.sindri-stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.sindri-stats-row-wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-.sindri-stats-row-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 1100px) { .sindri-stats-row, .sindri-stats-row-wide, .sindri-stats-row-two { grid-template-columns: minmax(0, 1fr); } }
+.glodrik-stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.glodrik-stats-row-wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.glodrik-stats-row-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .glodrik-stats-row, .glodrik-stats-row-wide, .glodrik-stats-row-two { grid-template-columns: minmax(0, 1fr); } }

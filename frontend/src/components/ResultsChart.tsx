@@ -11,7 +11,7 @@ export default function ResultsChart({ hosts, onSelect }: { hosts: JobHost[]; on
   const total = parts.reduce((n, p) => n + p.value, 0);
   if (!total) return null;
   return (
-    <div className="sindri-results-chart">
+    <div className="glodrik-results-chart">
       <Donut parts={parts} title={String(total)} subtitle="results" label="Task results over all hosts; select a result to filter the output"
         onClick={(s) => onSelect(s as ResultStatus)} size={170} />
     </div>

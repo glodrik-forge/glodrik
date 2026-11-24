@@ -151,10 +151,10 @@ function HostsTable({ hosts, onShow }: { hosts: JobHost[]; onShow: (host: string
   const rows = [...hosts].sort((a, b) => (b.failed + b.unreachable) - (a.failed + a.unreachable)
     || a.host.localeCompare(b.host, undefined, { numeric: true }));
   const paging = usePaging(rows);
-  if (!rows.length) return <p className="sindri-muted">No host results yet.</p>;
+  if (!rows.length) return <p className="glodrik-muted">No host results yet.</p>;
   return (
     <>
-      <div className="sindri-panel">
+      <div className="glodrik-panel">
         <Table aria-label="Hosts" variant="compact">
           <Thead>
             <Tr><Th>Host</Th><Th>Results</Th><Th modifier="fitContent">Rescued</Th><Th modifier="fitContent">Duration</Th>
@@ -165,8 +165,8 @@ function HostsTable({ hosts, onShow }: { hosts: JobHost[]; onShow: (host: string
               <Tr key={h.host}>
                 <Td dataLabel="Host">{h.host}</Td>
                 <Td dataLabel="Results"><ResultLabels counts={h} /></Td>
-                <Td dataLabel="Rescued" className="sindri-number">{h.rescued || ""}</Td>
-                <Td dataLabel="Duration" className="sindri-number">{formatSeconds(h.duration)}</Td>
+                <Td dataLabel="Rescued" className="glodrik-number">{h.rescued || ""}</Td>
+                <Td dataLabel="Duration" className="glodrik-number">{formatSeconds(h.duration)}</Td>
                 <Td isActionCell modifier="nowrap">
                   <Button variant="link" isInline onClick={() => onShow(h.host)}>Show output</Button>
                 </Td>
@@ -182,11 +182,11 @@ function HostsTable({ hosts, onShow }: { hosts: JobHost[]; onShow: (host: string
 
 function TasksTable({ tasks, onShow }: { tasks: JobTask[]; onShow: (task: string) => void }) {
   const paging = usePaging(tasks);
-  if (!tasks.length) return <p className="sindri-muted">No task results yet.</p>;
+  if (!tasks.length) return <p className="glodrik-muted">No task results yet.</p>;
   const slowest = Math.max(...tasks.map((t) => t.duration_max));
   return (
     <>
-      <div className="sindri-panel">
+      <div className="glodrik-panel">
         <Table aria-label="Tasks" variant="compact">
           <Thead>
             <Tr><Th>Task</Th><Th>Module</Th><Th>Where</Th><Th modifier="fitContent">Hosts</Th><Th modifier="wrap">Results</Th>
@@ -195,16 +195,16 @@ function TasksTable({ tasks, onShow }: { tasks: JobTask[]; onShow: (task: string
           <Tbody>
             {paging.shown.map((t, i) => (
               <Tr key={`${t.task_path}-${t.task}-${i}`}>
-                <Td dataLabel="Task">{t.task}<div className="sindri-muted">{t.play}</div></Td>
-                <Td dataLabel="Module" className="sindri-mono">{t.action}</Td>
-                <Td dataLabel="Where" className="sindri-mono">{t.task_path}</Td>
-                <Td dataLabel="Hosts" className="sindri-number">{t.hosts}</Td>
+                <Td dataLabel="Task">{t.task}<div className="glodrik-muted">{t.play}</div></Td>
+                <Td dataLabel="Module" className="glodrik-mono">{t.action}</Td>
+                <Td dataLabel="Where" className="glodrik-mono">{t.task_path}</Td>
+                <Td dataLabel="Hosts" className="glodrik-number">{t.hosts}</Td>
                 <Td dataLabel="Results"><ResultLabels counts={t} /></Td>
-                <Td dataLabel="Slowest host" className="sindri-number">
+                <Td dataLabel="Slowest host" className="glodrik-number">
                   {formatSeconds(t.duration_max)}
-                  {t.duration_max === slowest && tasks.length > 1 ? <span className="sindri-muted"> (slowest)</span> : null}
+                  {t.duration_max === slowest && tasks.length > 1 ? <span className="glodrik-muted"> (slowest)</span> : null}
                 </Td>
-                <Td dataLabel="All hosts" className="sindri-number">{formatSeconds(t.duration_total)}</Td>
+                <Td dataLabel="All hosts" className="glodrik-number">{formatSeconds(t.duration_total)}</Td>
                 <Td isActionCell modifier="nowrap">
                   {t.task && <Button variant="link" isInline onClick={() => onShow(t.task!)}>Show output</Button>}
                 </Td>
@@ -337,7 +337,7 @@ export function JobPage() {
         <PageSection>
           <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
             <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-              <Title headingLevel="h1">{j ? j.template_name : "Job"}{j && <span className="sindri-muted"> #{j.number}</span>}</Title>
+              <Title headingLevel="h1">{j ? j.template_name : "Job"}{j && <span className="glodrik-muted"> #{j.number}</span>}</Title>
               {j && <StatusLabel status={j.status} />}
             </Flex>
             <Flex gap={{ default: "gapSm" }}>
@@ -411,7 +411,7 @@ export function JobPage() {
                       {j.project_branch && (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Branch</DescriptionListTerm>
-                          <DescriptionListDescription className="sindri-mono">{j.project_branch}</DescriptionListDescription>
+                          <DescriptionListDescription className="glodrik-mono">{j.project_branch}</DescriptionListDescription>
                         </DescriptionListGroup>
                       )}
                       {j.sync_job_id && (
@@ -425,10 +425,10 @@ export function JobPage() {
                       {j.project_revision && (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Commit</DescriptionListTerm>
-                          <DescriptionListDescription className="sindri-mono">
+                          <DescriptionListDescription className="glodrik-mono">
                             <span title={j.project_revision}>{shortCommit(j.project_revision)}</span>
                             {j.project_content_revision && (
-                              <span className="sindri-muted" title={j.project_content_revision}>
+                              <span className="glodrik-muted" title={j.project_content_revision}>
                                 {" "}+ collections and roles ({shortCommit(j.project_content_revision)})
                               </span>
                             )}
@@ -439,7 +439,7 @@ export function JobPage() {
                       {j.project_submodules.length > 0 && (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Submodules</DescriptionListTerm>
-                          <DescriptionListDescription className="sindri-mono">
+                          <DescriptionListDescription className="glodrik-mono">
                             {j.project_submodules.map((sm) => (
                               <div key={sm.path}>{sm.path} <span title={sm.commit}>{shortCommit(sm.commit)}</span></div>
                             ))}
@@ -470,7 +470,7 @@ export function JobPage() {
                       </DescriptionListGroup>
                       <DescriptionListGroup>
                         <DescriptionListTerm>EE digest</DescriptionListTerm>
-                        <DescriptionListDescription className="sindri-mono">{j.ee_digest ?? "–"}</DescriptionListDescription>
+                        <DescriptionListDescription className="glodrik-mono">{j.ee_digest ?? "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
                       {j.kind === "project_sync" ? (
                         <DescriptionListGroup>

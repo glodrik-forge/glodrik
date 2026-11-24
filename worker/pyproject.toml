@@ -1,7 +1,7 @@
 [project]
-name = "sindri-worker"
+name = "glodrik-worker"
 version = "0.1.0"
-description = "Sindri worker: renders job specs and runs them in execution environments"
+description = "Glodrik worker: renders job specs and runs them in execution environments"
 requires-python = ">=3.15"
 dependencies = ["valkey>=6.2", "pyyaml>=6"]
 
@@ -16,7 +16,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-sindri_worker = ["playbooks/*.yml", "scripts/*.sh"]
+glodrik_worker = ["playbooks/*.yml", "scripts/*.sh"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

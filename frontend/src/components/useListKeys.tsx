@@ -80,7 +80,7 @@ export function useListKeys({ table, search, onNew, actions = {}, help = [] }: {
   const all = [...COMMON.filter((k) => k.keys[0] !== "/" || search), ...help];
   // A small pointer to the keys under the list, opening the same help.
   const hint = (
-    <button type="button" className="sindri-keys-hint" onClick={() => setHelpOpen(true)}>
+    <button type="button" className="glodrik-keys-hint" onClick={() => setHelpOpen(true)}>
       Press <kbd>?</kbd> for keyboard keys
     </button>
   );
@@ -88,7 +88,7 @@ export function useListKeys({ table, search, onNew, actions = {}, help = [] }: {
     <Modal isOpen onClose={() => setHelpOpen(false)} variant="small" aria-labelledby="keys-title">
       <ModalHeader title="Keyboard" labelId="keys-title" />
       <ModalBody>
-        <dl className="sindri-keys">
+        <dl className="glodrik-keys">
           {all.map((k) => (
             <div key={k.label}>
               <dt>{k.keys.map((key, i) => <span key={key}>{i > 0 && " or "}<kbd>{key}</kbd></span>)}</dt>
@@ -96,7 +96,7 @@ export function useListKeys({ table, search, onNew, actions = {}, help = [] }: {
             </div>
           ))}
         </dl>
-        <p className="sindri-muted sindri-small">Keys don't apply while you type in a field or a dialog is open.</p>
+        <p className="glodrik-muted glodrik-small">Keys don't apply while you type in a field or a dialog is open.</p>
       </ModalBody>
     </Modal>
   ) : null;

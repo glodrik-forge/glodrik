@@ -164,7 +164,7 @@ def test_specs_accepted_by_worker(api, git, client, worker):
     job_spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     sys.path.insert(0, str(WORKER_SRC))
     try:
-        from sindri_worker.spec import JobSpec, SyncSpec, parse_any
+        from glodrik_worker.spec import JobSpec, SyncSpec, parse_any
     finally:
         sys.path.remove(str(WORKER_SRC))
     s = parse_any(sync_spec)
@@ -420,7 +420,7 @@ def _stream_ids(v, key: str, job_id: str) -> bool:
 
 
 def test_syncs_are_dispatched_and_announced(api, git, client, worker, settings, valkey_client):
-    from sindri_api.queue import Keys
+    from glodrik_api.queue import Keys
     keys = Keys(settings.valkey_prefix)
     t, p = git["template"], git["project"]
     sync = api.post(f"/projects/{p['id']}/sync", {})
@@ -431,23 +431,23 @@ def test_syncs_are_dispatched_and_announced(api, git, client, worker, settings, 
     bad = {"status": "successful", "project_revision": C1, "project_source": "relative/path"}
     assert client.post(f"/api/internal/jobs/{sync['id']}/finish", json=bad, headers=worker).status_code == 422
     r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
-                    json={**bad, "playbooks": ["site.yml"], "project_source": "ssh://sindri@infra01:2222/projects"})
+                    json={**bad, "playbooks": ["site.yml"], "project_source": "ssh://glodrik@infra01:2222/projects"})
     assert r.status_code == 200, r.text
     announced = [f for _, f in valkey_client.xrange(keys.synced)]
     assert {b"project_id": p["id"].encode(), b"revision": C1.encode(),
-            b"source": b"ssh://sindri@infra01:2222/projects"} in announced
+            b"source": b"ssh://glodrik@infra01:2222/projects"} in announced
 
     job = api.post(f"/templates/{t['id']}/launch", {})
     assert _stream_ids(valkey_client, keys.worker("w"), job["id"]) and job["timeout_seconds"] == 0
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
-    assert spec["project_source"] == "ssh://sindri@infra01:2222/projects" and spec["timeout"] == 0
+    assert spec["project_source"] == "ssh://glodrik@infra01:2222/projects" and spec["timeout"] == 0
 
 
 def test_timeouts(api, git, client, worker, settings, valkey_client):
     from datetime import UTC, datetime, timedelta
 
-    from sindri_api import lifecycle
-    from sindri_api.queue import Keys
+    from glodrik_api import lifecycle
+    from glodrik_api.queue import Keys
     t, p = git["template"], git["project"]
     api.patch(f"/projects/{p['id']}", {"sync_timeout_seconds": 60, "update_on_launch": True})
     api.patch(f"/templates/{t['id']}", {"timeout_seconds": 36000})
@@ -609,9 +609,9 @@ def test_sync_error_on_the_project(api, git, client, worker):
 CATALOG = {"playbooks": [{"path": "site.yml", "name": "Apply the complete Linux baseline"}],
            "roles": [{"name": "baseline", "path": "roles/baseline", "source": "repository", "version": None,
                       "description": "Linux baseline"},
-                     {"name": "myrole", "path": ".sindri/roles/myrole", "source": "requirements", "version": "v2.1",
+                     {"name": "myrole", "path": ".glodrik/roles/myrole", "source": "requirements", "version": "v2.1",
                       "description": None}],
-           "collections": [{"name": "ansible.posix", "path": ".sindri/collections/ansible_collections/ansible/posix",
+           "collections": [{"name": "ansible.posix", "path": ".glodrik/collections/ansible_collections/ansible/posix",
                             "source": "requirements", "version": "1.6.2", "description": "POSIX"}]}
 
 

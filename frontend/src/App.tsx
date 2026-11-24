@@ -74,11 +74,11 @@ function UserMenu({ me }: { me: User }) {
       <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "start", direction: "up" }}
         toggle={(ref) => (
           <MenuToggle ref={ref} variant="plain" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Account"
-            className="sindri-user" isFullWidth>
-            <span className="sindri-avatar" aria-hidden="true">{initials}</span>
-            <span className="sindri-user-text">
-              <span className="sindri-user-name">{name}</span>
-              <span className="sindri-user-role">{me.is_admin ? "System admin" : me.username}</span>
+            className="glodrik-user" isFullWidth>
+            <span className="glodrik-avatar" aria-hidden="true">{initials}</span>
+            <span className="glodrik-user-text">
+              <span className="glodrik-user-name">{name}</span>
+              <span className="glodrik-user-role">{me.is_admin ? "System admin" : me.username}</span>
             </span>
           </MenuToggle>
         )}>
@@ -116,7 +116,7 @@ function OrgSwitcher({ me }: { me: User }) {
       <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ width: "trigger" }}
         toggle={(ref) => (
           <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)} aria-label="Organization"
-            icon={<BuildingIcon />} isFullWidth className="sindri-org-toggle">
+            icon={<BuildingIcon />} isFullWidth className="glodrik-org-toggle">
             {current?.name ?? "No organization"}
           </MenuToggle>
         )}>
@@ -188,15 +188,15 @@ function Shell({ me }: { me: User }) {
   ];
 
   const brand = (
-    <Link to="/" className="sindri-brand">
+    <Link to="/" className="glodrik-brand">
       <LogoMark size={30} />
-      <span>sindri</span>
+      <span>glodrik</span>
     </Link>
   );
 
   // The masthead only holds the menu button and the brand on small screens; on wide ones the sidebar has both.
   const masthead = (
-    <Masthead className="sindri-masthead">
+    <Masthead className="glodrik-masthead">
       <MastheadMain>
         <MastheadToggle>
           <PageToggleButton isHamburgerButton aria-label="Navigation" />
@@ -207,9 +207,9 @@ function Shell({ me }: { me: User }) {
   );
 
   const sidebar = (
-    <PageSidebar className="sindri-sidebar">
-      <PageSidebarBody className="sindri-sidebar-top">
-        <div className="sindri-sidebar-brand">{brand}</div>
+    <PageSidebar className="glodrik-sidebar">
+      <PageSidebarBody className="glodrik-sidebar-top">
+        <div className="glodrik-sidebar-brand">{brand}</div>
         <OrgSwitcher me={me} />
       </PageSidebarBody>
       <PageSidebarBody isFilled>
@@ -230,14 +230,14 @@ function Shell({ me }: { me: User }) {
           })}
         </Nav>
       </PageSidebarBody>
-      <PageSidebarBody className="sindri-sidebar-bottom">
+      <PageSidebarBody className="glodrik-sidebar-bottom">
         <UserMenu me={me} />
       </PageSidebarBody>
     </PageSidebar>
   );
 
   return (
-    <Page masthead={masthead} sidebar={sidebar} isManagedSidebar className="sindri-page">
+    <Page masthead={masthead} sidebar={sidebar} isManagedSidebar className="glodrik-page">
       <Routes>
         <Route path="/" element={<Navigate to="/templates" replace />} />
         <Route path="/templates" element={<TemplatesPage />} />

@@ -17,10 +17,10 @@ const LOOK: Record<JobStatus, { tone: Tone; icon: React.ReactNode }> = {
   canceled: { tone: "neutral", icon: <BanIcon /> },
 };
 
-/** A job's status as a compact badge (app.css .sindri-badge); with onClick a button. */
+/** A job's status as a compact badge (app.css .glodrik-badge); with onClick a button. */
 export function StatusLabel({ status, onClick }: { status: JobStatus; onClick?: () => void }) {
   const look = LOOK[status] ?? LOOK.pending;
-  const className = `sindri-badge sindri-badge-compact sindri-badge-${look.tone}`;
+  const className = `glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone}`;
   return onClick
     ? <button type="button" className={className} onClick={onClick}>{look.icon}{status}</button>
     : <span className={className}>{look.icon}{status}</span>;

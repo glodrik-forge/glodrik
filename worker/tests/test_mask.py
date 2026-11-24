@@ -2,8 +2,8 @@ import base64
 import json
 from urllib.parse import quote
 
-from sindri_worker.mask import MASK, Masker
-from sindri_worker.runner import EventFollower
+from glodrik_worker.mask import MASK, Masker
+from glodrik_worker.runner import EventFollower
 
 PW = 'b3c0me/p@ss "x"'
 KEY = ("-----BEGIN OPENSSH PRIVATE KEY-----\n"

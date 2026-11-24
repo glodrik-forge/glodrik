@@ -4,10 +4,10 @@ Revision ID: 7c1f4b9e2d58
 Revises: 2e8b5d71a6c9
 
 Grafana's users can send any SQL to their data source, so the boundary is in
-PostgreSQL: each Sindri organization gets a login role (grafana.py creates it,
+PostgreSQL: each Glodrik organization gets a login role (grafana.py creates it,
 listed in grafana_orgs), and every stats view only returns rows of the
 organizations mapped to the role running the query. Members of
-sindri_stats_all (NOLOGIN, created here) see everything: that's Grafana's
+glodrik_stats_all (NOLOGIN, created here) see everything: that's Grafana's
 main organization, for system admins. Views run with their owner's rights,
 but current_user is still the querying role, and the mapping table can't be
 read by the stats roles.
@@ -23,7 +23,7 @@ branch_labels = None
 depends_on = None
 
 VISIBLE = """({col} IN (SELECT g.organization_id FROM public.grafana_orgs g WHERE g.role_name = current_user)
-       OR pg_has_role(current_user, 'sindri_stats_all', 'MEMBER'))"""
+       OR pg_has_role(current_user, 'glodrik_stats_all', 'MEMBER'))"""
 
 VIEWS = """
 CREATE OR REPLACE VIEW stats.folders AS
@@ -89,8 +89,8 @@ CREATE OR REPLACE VIEW stats.teams AS SELECT id, organization_id, name FROM team
 
 def upgrade() -> None:
     op.execute("""DO $$ BEGIN
-        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sindri_stats_all') THEN
-            CREATE ROLE sindri_stats_all NOLOGIN;
+        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'glodrik_stats_all') THEN
+            CREATE ROLE glodrik_stats_all NOLOGIN;
         END IF;
     END $$""")
     op.create_table(

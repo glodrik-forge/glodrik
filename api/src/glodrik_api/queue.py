@@ -1,0 +1,82 @@
+"""Job queues and event stream in Valkey.
+
+- <prefix>:worker:<name>: the jobs the API assigned to that worker ({"job_id": ...},
+  see dispatch.py). The worker reads it as the consumer group "workers" and
+  acknowledges an entry when the job is done, so a job of a crashed worker
+  stays pending in the group.
+- <prefix>:synced: successful syncs ({"project_id", "revision", "source"}).
+  Every worker that copies reads all of it (no group) and copies the
+  project's clone from the source.
+- <prefix>:events: job events from workers ({"job_id", "event"}). The API
+  reads it as the consumer group "store" and writes the events to
+  PostgreSQL. With several API instances, each event is stored once.
+- <prefix>:cancel:<job id>: set when a running job is to be canceled; its
+  worker checks for it every second and stops the job.
+- <prefix>:api:<instance>: each API instance's heartbeat (a hash that
+  expires), for the topology view.
+
+The prefix (GLODRIK_VALKEY_PREFIX, default "glodrik") keeps test runs apart
+from a development instance on the same Valkey.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import valkey
+
+JOB_GROUP = "workers"
+EVENT_GROUP = "store"
+EVENTS_MAXLEN = 1_000_000  # approximate trim; events are in PostgreSQL by then
+
+
+@dataclass(frozen=True)
+class Keys:
+    prefix: str = "glodrik"
+
+    def worker(self, name: str) -> str:
+        return f"{self.prefix}:worker:{name}"
+
+    @property
+    def synced(self) -> str:
+        return f"{self.prefix}:synced"
+
+    @property
+    def events(self) -> str:
+        return f"{self.prefix}:events"
+
+    def cancel(self, job_id: str) -> str:
+        return f"{self.prefix}:cancel:{job_id}"
+
+    def api(self, instance: str) -> str:
+        return f"{self.prefix}:api:{instance}"
+
+    def login_failures(self, username: str) -> str:
+        return f"{self.prefix}:login-failures:{username}"
+
+
+def ensure_groups(v: valkey.Valkey, keys: Keys) -> None:
+    try:
+        v.xgroup_create(keys.events, EVENT_GROUP, id="0", mkstream=True)
+    except valkey.ResponseError as e:
+        if "BUSYGROUP" not in str(e):
+            raise
+
+
+def assign(v: valkey.Valkey, keys: Keys, worker: str, job_id: str) -> None:
+    v.xadd(keys.worker(worker), {"job_id": job_id})
+
+
+SYNCED_MAXLEN = 10_000  # workers only need the recent ones; a missing commit is copied at job start
+
+
+def announce_sync(v: valkey.Valkey, keys: Keys, synced: dict) -> None:
+    v.xadd(keys.synced, synced, maxlen=SYNCED_MAXLEN, approximate=True)
+
+
+CANCEL_TTL = 86400  # longer than a worker needs to notice; the key is only a signal
+
+
+def request_cancel(v: valkey.Valkey, keys: Keys, job_id: str) -> None:
+    """Tells the job's worker to stop it: it checks <prefix>:cancel:<job id> while the job runs."""
+    v.set(keys.cancel(job_id), "1", ex=CANCEL_TTL)

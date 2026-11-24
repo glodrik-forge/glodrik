@@ -1,4 +1,4 @@
-// Words for the audit log's entries (sindri-api's audit.py): the audit log page, an object's history and
+// Words for the audit log's entries (glodrik-api's audit.py): the audit log page, an object's history and
 // the user's own sign-ins use them.
 import type { AuditEntry } from "./api";
 
@@ -24,7 +24,7 @@ export function actionLabel(action: string): string {
   return VERBS[verb] ?? verb.replace(/_/g, " ");
 }
 
-/** Where an entry's object is shown in Sindri, if it still has a page. */
+/** Where an entry's object is shown in Glodrik, if it still has a page. */
 export function objectLink(e: AuditEntry): string | null {
   if (!e.object_id || e.action.endsWith(".deleted")) return null;
   switch (e.object_type) {
@@ -151,9 +151,9 @@ export function clientName(ua: string | null): string {
   return `${name} ${browser[2]}${os ? ` on ${os}` : ""}`;
 }
 
-/** "Web UI (Chrome 156 on Linux)", "API (curl/8.21.0)" or "Sindri": where a request came from. */
+/** "Web UI (Chrome 156 on Linux)", "API (curl/8.21.0)" or "Glodrik": where a request came from. */
 export function eventSource(e: Pick<AuditEntry, "user_agent" | "actor_type">): string {
-  if (!e.user_agent) return e.actor_type === "system" ? "Sindri" : "–";
+  if (!e.user_agent) return e.actor_type === "system" ? "Glodrik" : "–";
   return /Mozilla\//.test(e.user_agent) ? `Web UI (${clientName(e.user_agent)})` : `API (${clientName(e.user_agent)})`;
 }
 

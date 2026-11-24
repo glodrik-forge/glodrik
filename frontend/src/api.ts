@@ -1,7 +1,7 @@
-// Client for the Sindri API. Signing in returns a session token, sent as a
+// Client for the Glodrik API. Signing in returns a session token, sent as a
 // bearer token; it's kept in sessionStorage, so it's gone when the tab closes.
 
-const TOKEN_KEY = "sindri.token";
+const TOKEN_KEY = "glodrik.token";
 
 export function getToken(): string | null {
   try {
@@ -523,7 +523,7 @@ export interface WebhookSecret {
 }
 
 export interface Webhooks {
-  /** What git servers call; the host is Sindri's. */
+  /** What git servers call; the host is Glodrik's. */
   path: string;
   sync_on_push: boolean;
   secrets: WebhookSecret[];
@@ -579,7 +579,7 @@ export interface ProjectStats {
   };
 }
 
-/** An entry of the audit log (sindri-api's audit.py). */
+/** An entry of the audit log (glodrik-api's audit.py). */
 export interface AuditEntry {
   id: number;
   time: string;

@@ -124,7 +124,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
           </FormGroup>
           {kind === "proxy" && (
             <FormGroup label="Proxy URL" isRequired fieldId="c-url">
-              <TextInput id="c-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="sindri-mono"
+              <TextInput id="c-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="glodrik-mono"
                 placeholder="http://proxy.example.com:3128" validated={!url || urlValid ? "default" : "error"} />
               <FormHelperText><HelperText><HelperTextItem>http:// or https://, a host and a port; the login goes below.</HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
@@ -132,11 +132,11 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
           {kind === "galaxy" && (
             <>
               <FormGroup label="Server URL" isRequired fieldId="c-galaxy-url">
-                <TextInput id="c-galaxy-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="sindri-mono"
+                <TextInput id="c-galaxy-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="glodrik-mono"
                   placeholder="https://console.redhat.com/api/automation-hub/content/published/" />
               </FormGroup>
               <FormGroup label="Auth URL" fieldId="c-auth-url">
-                <TextInput id="c-auth-url" value={authUrl} onChange={(_e, v) => setAuthUrl(v)} className="sindri-mono"
+                <TextInput id="c-auth-url" value={authUrl} onChange={(_e, v) => setAuthUrl(v)} className="glodrik-mono"
                   placeholder="only for Automation Hub's SSO" />
               </FormGroup>
             </>
@@ -144,10 +144,10 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
           {kind === "ca" && (
             <FormGroup label="Certificates" isRequired fieldId="c-certificates">
               <TextArea id="c-certificates" value={certificates} onChange={(_e, v) => setCertificates(v)} rows={8}
-                className="sindri-mono" placeholder="-----BEGIN CERTIFICATE-----" autoComplete="off" />
+                className="glodrik-mono" placeholder="-----BEGIN CERTIFICATE-----" autoComplete="off" />
               <FormHelperText><HelperText><HelperTextItem>
                 PEM; paste them or{" "}
-                <label className="sindri-link-label">
+                <label className="glodrik-link-label">
                   add files
                   <input type="file" accept=".pem,.crt,.cer,.ca-bundle,text/plain" multiple hidden
                     aria-label="Add certificate files" onChange={(e) => void upload(e.target.files)} />
@@ -174,7 +174,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
             return (
               <FormGroup key={f} label={kind === "galaxy" && f === "password" ? "Token" : SECRETS[f]} fieldId={`c-${f}`}>
                 {f === "ssh_private_key" ? (
-                  <TextArea id={`c-${f}`} value={secrets[f] ?? ""} rows={4} className="sindri-mono" autoComplete="off"
+                  <TextArea id={`c-${f}`} value={secrets[f] ?? ""} rows={4} className="glodrik-mono" autoComplete="off"
                     placeholder={stored ? "••••••••" : "-----BEGIN OPENSSH PRIVATE KEY-----"}
                     onChange={(_e, v) => setSecrets((s) => ({ ...s, [f]: v }))} />
                 ) : (
@@ -234,7 +234,7 @@ export function CredentialsPage() {
             <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects.</EmptyStateBody>
           </EmptyState>
         ) : (
-          <div className="sindri-panel">
+          <div className="glodrik-panel">
             <Table aria-label="Credentials" variant="compact">
               <Thead><Tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th>Details</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
@@ -243,7 +243,7 @@ export function CredentialsPage() {
                     <Td dataLabel="Name">{c.name}</Td>
                     <Td dataLabel="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Td>
                     <Td dataLabel="Owner">{owners.ownerLabel(c)}</Td>
-                    <Td dataLabel="Details" className={c.kind === "proxy" || c.kind === "galaxy" ? "sindri-mono" : undefined}>
+                    <Td dataLabel="Details" className={c.kind === "proxy" || c.kind === "galaxy" ? "glodrik-mono" : undefined}>
                       {c.kind === "proxy" || c.kind === "galaxy" ? `${c.url}${c.username ? ` (${c.username})` : ""}`
                         : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)` : c.username || "–"}
                     </Td>

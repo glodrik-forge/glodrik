@@ -1,7 +1,6 @@
 # Glodrik
 
 An automation platform for Ansible: projects, inventories, templates and jobs, with a web UI and an API.
-Still being renamed from its working name Sindri, so the code and images say `sindri` for now.
 
 One directory per container, each with its own README, Containerfile and tests:
 

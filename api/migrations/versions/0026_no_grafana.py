@@ -3,10 +3,10 @@
 Revision ID: 4a9c2e7f1d36
 Revises: 8b6e2d4a1c73
 
-Sindri draws its charts itself from the API (docs: design/jobs-and-insights.md, "Charts: Sindri's own"),
-so the per-organization stats roles of the Grafana sync, their mapping (grafana_orgs) and sindri_stats_all
+Glodrik draws its charts itself from the API (docs: design/jobs-and-insights.md, "Charts: Glodrik's own"),
+so the per-organization stats roles of the Grafana sync, their mapping (grafana_orgs) and glodrik_stats_all
 go. The stats views stay as a read-only interface for an operator's own tools: a login role made a member
-of sindri_stats reads all of them, for every organization. The views are recreated whole, with every
+of glodrik_stats reads all of them, for every organization. The views are recreated whole, with every
 column added since 0009, as their current definition in one place.
 """
 
@@ -20,7 +20,7 @@ branch_labels = None
 depends_on = None
 
 FILTERED = """({col} IN (SELECT g.organization_id FROM public.grafana_orgs g WHERE g.role_name = current_user)
-       OR pg_has_role(current_user, 'sindri_stats_all', 'MEMBER'))"""
+       OR pg_has_role(current_user, 'glodrik_stats_all', 'MEMBER'))"""
 
 VIEWS = """
 CREATE VIEW stats.organizations AS SELECT id, name FROM organizations o WHERE {o};
@@ -82,7 +82,7 @@ SELECT e.job_id, e.counter, e.host, e.task, e.action, e.status, e.started, e.end
 FROM job_events e JOIN jobs j ON j.id = e.job_id
 WHERE e.status IS NOT NULL AND e.event NOT LIKE 'runner_item_on_%' AND {j} AND j.kind = 'playbook';
 
-GRANT SELECT ON ALL TABLES IN SCHEMA stats TO sindri_stats;
+GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats;
 """
 
 DROP = """DROP VIEW stats.task_results, stats.job_modules, stats.job_tasks, stats.job_hosts, stats.jobs,
@@ -104,13 +104,13 @@ def upgrade() -> None:
         END LOOP;
     END $$""")
     op.drop_table('grafana_orgs')
-    op.execute("DROP ROLE IF EXISTS sindri_stats_all")
+    op.execute("DROP ROLE IF EXISTS glodrik_stats_all")
 
 
 def downgrade() -> None:
     op.execute("""DO $$ BEGIN
-        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sindri_stats_all') THEN
-            CREATE ROLE sindri_stats_all NOLOGIN;
+        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'glodrik_stats_all') THEN
+            CREATE ROLE glodrik_stats_all NOLOGIN;
         END IF;
     END $$""")
     op.create_table(

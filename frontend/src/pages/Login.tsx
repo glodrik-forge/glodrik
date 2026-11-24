@@ -16,7 +16,7 @@ const SOURCE_URL = "https://github.com/glodrik-forge/glodrik";
 /** Angular knotwork in the dark panel's corners. */
 function Knot({ className }: { className: string }) {
   return (
-    <svg className={`sindri-knot ${className}`} viewBox="0 0 200 200" aria-hidden="true">
+    <svg className={`glodrik-knot ${className}`} viewBox="0 0 200 200" aria-hidden="true">
       <path d="M0 40L60 100 0 160M30 10l90 90-90 90M70 0l100 100L70 200" />
       <path d="M120 40l60 60-60 60M100 100l40-40 40 40-40 40z" />
     </svg>
@@ -43,24 +43,24 @@ export function Login() {
   }
 
   return (
-    <div className="sindri-login">
-      <section className="sindri-login-hero" aria-label="Sindri">
-        <Knot className="sindri-knot-top" />
-        <Knot className="sindri-knot-bottom" />
+    <div className="glodrik-login">
+      <section className="glodrik-login-hero" aria-label="Glodrik">
+        <Knot className="glodrik-knot-top" />
+        <Knot className="glodrik-knot-bottom" />
         <Logo />
-        <div className="sindri-login-claim">
+        <div className="glodrik-login-claim">
           <h1>Great automation.<br />Forged together.</h1>
           <p>One place to run, manage, and scale your automation.</p>
         </div>
         <ForgeArt />
-        <p className="sindri-login-hero-foot">Built in the open. Ready for your infrastructure.</p>
+        <p className="glodrik-login-hero-foot">Built in the open. Ready for your infrastructure.</p>
       </section>
 
-      <main className="sindri-login-panel">
-        <div className="sindri-login-form">
-          <div className="sindri-login-compact-brand"><LogoMark size={40} /><span>sindri</span></div>
-          <h2>Welcome to Sindri</h2>
-          <p className="sindri-login-subtitle">Sign in to your account</p>
+      <main className="glodrik-login-panel">
+        <div className="glodrik-login-form">
+          <div className="glodrik-login-compact-brand"><LogoMark size={40} /><span>glodrik</span></div>
+          <h2>Welcome to Glodrik</h2>
+          <p className="glodrik-login-subtitle">Sign in to your account</p>
           <Form onSubmit={submit}>
             {error && <Alert variant="danger" isInline isPlain title={error} />}
             <FormGroup label="Username" fieldId="username">
@@ -84,12 +84,12 @@ export function Login() {
               Sign in
             </Button>
           </Form>
-          <Divider className="sindri-login-divider" />
-          <p className="sindri-login-help">Need access? Contact your administrator.</p>
+          <Divider className="glodrik-login-divider" />
+          <p className="glodrik-login-help">Need access? Contact your administrator.</p>
         </div>
-        <footer className="sindri-login-foot">
-          <span>Sindri · Open source automation</span>
-          <span className="sindri-login-links">
+        <footer className="glodrik-login-foot">
+          <span>Glodrik · Open source automation</span>
+          <span className="glodrik-login-links">
             <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">Documentation <ExternalLinkAltIcon /></a>
             <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code <ExternalLinkAltIcon /></a>
           </span>

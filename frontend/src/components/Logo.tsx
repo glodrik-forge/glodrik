@@ -1,11 +1,11 @@
 import { useId } from "react";
 
-/** Sindri's mark: an anvil with a hammer above it. */
+/** Glodrik's mark: an anvil with a hammer above it. */
 export function LogoMark({ size = 64 }: { size?: number }) {
   // Unique per instance: a gradient defined in a hidden copy wouldn't render in a visible one.
   const fill = useId();
   return (
-    <svg className="sindri-logo-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    <svg className="glodrik-logo-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
         <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#ffb071" />
@@ -25,15 +25,15 @@ export function LogoMark({ size = 64 }: { size?: number }) {
   );
 }
 
-/** The mark with "sindri" and its tagline, for dark backgrounds. */
+/** The mark with "glodrik" and its tagline, for dark backgrounds. */
 export function Logo() {
   return (
-    <div className="sindri-logo">
+    <div className="glodrik-logo">
       <LogoMark size={76} />
-      <span className="sindri-logo-divider" />
-      <span className="sindri-logo-text">
-        <span className="sindri-logo-name">sindri</span>
-        <span className="sindri-logo-tagline">Open source automation</span>
+      <span className="glodrik-logo-divider" />
+      <span className="glodrik-logo-text">
+        <span className="glodrik-logo-name">glodrik</span>
+        <span className="glodrik-logo-tagline">Open source automation</span>
       </span>
     </div>
   );

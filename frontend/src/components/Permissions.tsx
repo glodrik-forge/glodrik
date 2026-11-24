@@ -37,7 +37,7 @@ const SCOPE_LABELS: Record<ScopeType, string> = {
 const who = (g: Grant) => g.group_name ?? g.user_display_name ?? g.username ?? "?";
 
 function RoleTag({ role }: { role: Role }) {
-  return <span className="sindri-role">{ROLE_LABELS[role]}</span>;
+  return <span className="glodrik-role">{ROLE_LABELS[role]}</span>;
 }
 
 function Principal({ g }: { g: Grant }) {
@@ -47,11 +47,11 @@ function Principal({ g }: { g: Grant }) {
   return (
     <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
       {g.group_id
-        ? <span className="sindri-principal-icon" aria-hidden><UsersIcon /></span>
-        : <span className="sindri-avatar" aria-hidden>{initials(who(g))}</span>}
+        ? <span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+        : <span className="glodrik-avatar" aria-hidden>{initials(who(g))}</span>}
       <div>
-        <div className="sindri-strong">{who(g)}</div>
-        <div className="sindri-muted sindri-small">{sub}</div>
+        <div className="glodrik-strong">{who(g)}</div>
+        <div className="glodrik-muted glodrik-small">{sub}</div>
       </div>
     </Flex>
   );
@@ -181,7 +181,7 @@ export function PermissionsView({ scope, organizationName, children }: {
     const text = <>{SCOPE_LABELS[g.scope_type]}{name}</>;
     return (
       <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
-        <LockIcon className="sindri-muted" />
+        <LockIcon className="glodrik-muted" />
         {g.scope_type === "organization" ? <Link to="/organization">{text}</Link> : <span>{text}</span>}
       </Flex>
     );
@@ -196,23 +196,23 @@ export function PermissionsView({ scope, organizationName, children }: {
   }
 
   return (
-    <div className="sindri-permissions">
-      <div className="sindri-permissions-main">
+    <div className="glodrik-permissions">
+      <div className="glodrik-permissions-main">
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
           <div>
             <Title headingLevel="h2" size="xl">{label} access</Title>
-            <p className="sindri-muted">Who can see, use and manage this {label.toLowerCase()}.</p>
+            <p className="glodrik-muted">Who can see, use and manage this {label.toLowerCase()}.</p>
           </div>
           {scope.canAdmin && <Button icon={<PlusIcon />} onClick={() => setGranting(true)}>Grant access</Button>}
         </Flex>
-        <div className="sindri-panel sindri-permissions-banner">
+        <div className="glodrik-panel glodrik-permissions-banner">
           <ShieldIcon />
           <span>Organization admins have access through {organizationName ?? "the organization"}, and system admins everywhere.</span>
           <Link to="/organization">View organization</Link>
         </div>
         {grants.error && <Alert variant="danger" isInline isPlain title={grants.error} />}
-        <div className="sindri-panel">
-          <Flex className="sindri-permissions-toolbar" gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }}>
+        <div className="glodrik-panel">
+          <Flex className="glodrik-permissions-toolbar" gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }}>
             <SearchInput aria-label="Find a user or group" placeholder="Find a user or group…" value={search}
               onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ flex: 1, minWidth: "14rem" }} />
             <ChoiceFilter label="Type" value={type} onChange={setType}
@@ -222,18 +222,18 @@ export function PermissionsView({ scope, organizationName, children }: {
                 .filter((r) => roles.some((x) => x.role === r) || grants.data?.some((g) => g.role === r))
                 .map((r) => ({ value: r, label: ROLE_LABELS[r] }))]} />
           </Flex>
-          <Table aria-label={`Access to ${scope.name}`} variant="compact" className="sindri-permissions-table">
-            <Thead><Tr><Th width={40}>Principal</Th><Th>Role</Th><Th>Access source</Th><Th modifier="fitContent" className="sindri-row-action">Actions</Th></Tr></Thead>
+          <Table aria-label={`Access to ${scope.name}`} variant="compact" className="glodrik-permissions-table">
+            <Thead><Tr><Th width={40}>Principal</Th><Th>Role</Th><Th>Access source</Th><Th modifier="fitContent" className="glodrik-row-action">Actions</Th></Tr></Thead>
             <Tbody>
               {shown.map((g) => (
                 <Tr key={g.id}>
                   <Td dataLabel="Principal"><Principal g={g} /></Td>
                   <Td dataLabel="Role"><RoleTag role={g.role} /></Td>
                   <Td dataLabel="Access source">{source(g)}</Td>
-                  <Td dataLabel="Actions" className="sindri-row-action">
+                  <Td dataLabel="Actions" className="glodrik-row-action">
                     {g.inherited ? (
                       <Tooltip content={`Changed on the ${SCOPE_LABELS[g.scope_type].toLowerCase()}`}>
-                        <span className="sindri-muted" tabIndex={0}>Inherited</span>
+                        <span className="glodrik-muted" tabIndex={0}>Inherited</span>
                       </Tooltip>
                     ) : scope.canAdmin ? (
                       <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
@@ -243,14 +243,14 @@ export function PermissionsView({ scope, organizationName, children }: {
                         </Tooltip>
                         <RowMenu g={g} onRemove={() => setRemoving(g)} />
                       </Flex>
-                    ) : <span className="sindri-muted">–</span>}
+                    ) : <span className="glodrik-muted">–</span>}
                   </Td>
                 </Tr>
               ))}
             </Tbody>
           </Table>
           {grants.data && !rows.length && (
-            <p className="sindri-muted sindri-empty-row">
+            <p className="glodrik-muted glodrik-empty-row">
               {total ? "Nobody matches." : "Nobody has a role here yet, apart from organization and system admins."}
             </p>
           )}

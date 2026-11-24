@@ -1,11 +1,11 @@
-# Sindri gateway. Only certificate logins as "sindri", and only TCP forwards
-# to the destinations listed in the certificate (see sindri-gateway-principals).
+# Glodrik gateway. Only certificate logins as "glodrik", and only TCP forwards
+# to the destinations listed in the certificate (see glodrik-gateway-principals).
 Port 2222
-HostKey /etc/sindri-gateway/ssh_host_ed25519_key
+HostKey /etc/glodrik-gateway/ssh_host_ed25519_key
 PidFile none
 LogLevel VERBOSE
 
-AllowUsers sindri
+AllowUsers glodrik
 PermitRootLogin no
 AuthenticationMethods publickey
 PubkeyAuthentication yes
@@ -13,9 +13,9 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 UsePAM no
 AuthorizedKeysFile none
-TrustedUserCAKeys /etc/sindri-gateway/user_ca.pub
-AuthorizedPrincipalsCommand /usr/local/libexec/sindri-gateway-principals %u %i
-AuthorizedPrincipalsCommandUser sindri
+TrustedUserCAKeys /etc/glodrik-gateway/user_ca.pub
+AuthorizedPrincipalsCommand /usr/local/libexec/glodrik-gateway-principals %u %i
+AuthorizedPrincipalsCommandUser glodrik
 
 # Forwarding to listed destinations only; nothing else.
 AllowTcpForwarding local
@@ -31,7 +31,7 @@ ForceCommand /usr/sbin/nologin
 # Many brokers open many connections at job start, all from the controller's
 # address. Per-source penalties (OpenSSH 9.8+) would lock out every job after
 # a few failed logins, and certificate-only logins leave nothing to guess.
-# Restrict the port to Sindri controllers with a firewall instead.
+# Restrict the port to Glodrik controllers with a firewall instead.
 MaxStartups 200:30:400
 PerSourcePenalties no
 MaxAuthTries 3

@@ -10,17 +10,17 @@ export function ChartCard({ title, subtitle, link, aside, legend, children, clas
   children: React.ReactNode;
 }) {
   return (
-    <section className={`sindri-panel sindri-chart-card ${className}`} aria-label={title}>
-      <header className="sindri-chart-card-head">
+    <section className={`glodrik-panel glodrik-chart-card ${className}`} aria-label={title}>
+      <header className="glodrik-chart-card-head">
         {subtitle ? (
           <div>
             <Title headingLevel="h3" size="md">{title}</Title>
-            <div className="sindri-muted sindri-small">{subtitle}</div>
+            <div className="glodrik-muted glodrik-small">{subtitle}</div>
           </div>
         ) : <Title headingLevel="h3" size="md">{title}</Title>}
         {legend && legend.length > 0 && <Legend items={legend} direction="row" label={`${title}: legend`} />}
-        {link && <Link to={link.to} className="sindri-chart-card-link">{link.label}</Link>}
-        {aside && <div className="sindri-chart-card-aside">{aside}</div>}
+        {link && <Link to={link.to} className="glodrik-chart-card-link">{link.label}</Link>}
+        {aside && <div className="glodrik-chart-card-aside">{aside}</div>}
       </header>
       {children}
     </section>

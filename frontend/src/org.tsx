@@ -13,7 +13,7 @@ export interface OrgState {
   loaded: boolean;
 }
 
-const KEY = "sindri.organization";
+const KEY = "glodrik.organization";
 const remembered = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 
 export const OrgContext = createContext<OrgState>({

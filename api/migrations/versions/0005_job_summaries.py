@@ -3,10 +3,10 @@
 Revision ID: 8c2e5f0a91d7
 Revises: 3f1c9a7d2b40
 
-The stats schema holds read-only views for Grafana. The role sindri_stats
+The stats schema holds read-only views for Grafana. The role glodrik_stats
 (NOLOGIN) may read them and nothing else; the views run with their owner's
 rights, so it needs no access to the tables. A login role for Grafana is
-created by the deployment and made a member of sindri_stats. Creating the
+created by the deployment and made a member of glodrik_stats. Creating the
 role needs CREATEROLE. Later migrations that add views grant SELECT again.
 """
 
@@ -81,12 +81,12 @@ FROM job_events e JOIN jobs j ON j.id = e.job_id
 WHERE e.status IS NOT NULL AND e.event NOT LIKE 'runner_item_on_%';
 
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sindri_stats') THEN
-        CREATE ROLE sindri_stats NOLOGIN;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'glodrik_stats') THEN
+        CREATE ROLE glodrik_stats NOLOGIN;
     END IF;
 END $$;
-GRANT USAGE ON SCHEMA stats TO sindri_stats;
-GRANT SELECT ON ALL TABLES IN SCHEMA stats TO sindri_stats;
+GRANT USAGE ON SCHEMA stats TO glodrik_stats;
+GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats;
 """
 
 BACKFILL = """

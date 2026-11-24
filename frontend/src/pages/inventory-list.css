@@ -1,10 +1,10 @@
 /* The inventories list (InventoryList.tsx). Panel, table header, rows and footer are on every page (app.css). */
-.sindri-inventory-charts { margin-block-start: 1rem; }
-.sindri-inventories .pf-v6-c-table__td { vertical-align: middle; }
-.sindri-inventories {
+.glodrik-inventory-charts { margin-block-start: 1rem; }
+.glodrik-inventories .pf-v6-c-table__td { vertical-align: middle; }
+.glodrik-inventories {
   --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem;
   --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem;
 }
-.sindri-inventory-name { min-width: 0; }
-.sindri-inventory-name > a { color: var(--sindri-link); font-size: 1rem; text-decoration: none; }
-.sindri-inventory-name > a:hover { color: var(--sindri-link-hover); text-decoration: underline; }
+.glodrik-inventory-name { min-width: 0; }
+.glodrik-inventory-name > a { color: var(--glodrik-link); font-size: 1rem; text-decoration: none; }
+.glodrik-inventory-name > a:hover { color: var(--glodrik-link-hover); text-decoration: underline; }

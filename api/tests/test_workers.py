@@ -13,7 +13,7 @@ from conftest import sign_in
 from test_projects import C1, C2, finish_sync
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 
-SOURCE = "ssh://sindri@infra01/"
+SOURCE = "ssh://glodrik@infra01/"
 
 
 def beat(client, worker, name, role="playbooks", **extra) -> dict:
@@ -154,7 +154,7 @@ def test_failed_copy_down_resync_self_heal(api, client, worker, copier, git_proj
 
 def test_offline_workers_lose_their_pending_jobs(api, client, worker, copier, setup):
     """A local project's job can go anywhere; when its worker goes offline before starting it, it's reassigned."""
-    from sindri_api import dispatch, models as m
+    from glodrik_api import dispatch, models as m
     w = next(x for x in api.get("/workers") if x["name"] == "w")
     api.patch(f"/workers/{w['id']}", {"enabled": False})
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})
@@ -174,7 +174,7 @@ def test_topology(api, client, worker, copier):
     topo = api.get("/topology")
     assert topo["database"]["status"] == "ok" and topo["database"]["details"]["version"]
     assert topo["valkey"]["status"] == "ok" and "w" in topo["valkey"]["details"]["worker_queues"]
-    assert any(a["status"] == "ok" and "sindri-dispatcher" in a["details"]["threads"] for a in topo["api"])
+    assert any(a["status"] == "ok" and "glodrik-dispatcher" in a["details"]["threads"] for a in topo["api"])
     assert {copier["name"], "w"} <= {x["name"] for x in topo["workers"]}
 
 
@@ -194,7 +194,7 @@ def test_missing_on_the_source_keeps_the_worker_online(api, client, worker, copi
 def test_retention(api, client, worker, admin, git_project, setup):
     """Workers keep the project's commits, each branch's latest sync and recent jobs' commits; deleted and
     local projects aren't listed (docs: design/projects.md, "Cleanup and retention")."""
-    from sindri_api import models as m
+    from glodrik_api import models as m
     p, t = git_project["project"], git_project["template"]
     old, branch_old, recent, content, sub = "a" * 40, "b" * 40, "c" * 40, "d" * 40, "e" * 40
     first = sync_from_source(api, client, worker, p["id"], revision=old)

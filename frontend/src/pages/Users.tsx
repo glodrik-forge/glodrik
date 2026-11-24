@@ -77,14 +77,14 @@ export function UsersPage() {
     <>
       <PageSection>
         <Title headingLevel="h1">Users</Title>
-        <Content component="p" className="sindri-muted">
+        <Content component="p" className="glodrik-muted">
           System admins can do everything in every organization and manage users. Everyone else gets access
           through grants on organizations, teams, folders and objects.
         </Content>
       </PageSection>
       <PageSection isFilled>
         {(users.error || error) && <Alert variant="danger" isInline title={users.error ?? error} />}
-        <div className="sindri-panel">
+        <div className="glodrik-panel">
           <Toolbar>
             <ToolbarContent>
               <ToolbarItem>
@@ -100,7 +100,7 @@ export function UsersPage() {
               {paging.shown.map((u) => (
                 <Tr key={u.id}>
                   <Td dataLabel="Username">
-                    {u.username}{u.id === me?.id && <span className="sindri-muted"> (you)</span>}
+                    {u.username}{u.id === me?.id && <span className="glodrik-muted"> (you)</span>}
                     {u.disabled && <> <Label isCompact color="grey">Disabled</Label></>}
                   </Td>
                   <Td dataLabel="Name">{u.name}</Td>

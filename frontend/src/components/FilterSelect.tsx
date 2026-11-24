@@ -19,7 +19,7 @@ export function FilterSelect({ category, options, chosen, onChange }: {
         }}
         toggle={(ref) => (
           <MenuToggle ref={ref} onClick={() => setOpen((o) => !o)} isExpanded={open}
-            badge={chosen.length ? <span className="sindri-filter-count">{chosen.length}</span> : undefined}>
+            badge={chosen.length ? <span className="glodrik-filter-count">{chosen.length}</span> : undefined}>
             {category}
           </MenuToggle>
         )}>

@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select, text, update
 
-from sindri_api import models as m
-from sindri_api import summaries
+from glodrik_api import models as m
+from glodrik_api import summaries
 from test_jobs import send_events, wait_for
 from test_resources import api, setup  # noqa: F401 - fixtures
 
@@ -203,7 +203,7 @@ def test_stats_role_reads_only_views(run, client, worker):
     finish(client, worker, run)
     summarize_all(client.app.state.sessions)
     with client.app.state.engine.connect() as c:
-        c.execute(text("SET ROLE sindri_stats"))
+        c.execute(text("SET ROLE glodrik_stats"))
         rows = c.execute(text("SELECT host, ok FROM stats.job_hosts WHERE job_id = :j ORDER BY host"),
                          {"j": run["id"]}).all()
         assert [tuple(r) for r in rows] == [("web1", 2), ("web2", 1)]
@@ -216,4 +216,4 @@ def test_stats_role_reads_only_views(run, client, worker):
             with pytest.raises(Exception, match="permission denied"):
                 c.execute(text(f"SELECT 1 FROM public.{table} LIMIT 1"))
             c.rollback()
-            c.execute(text("SET ROLE sindri_stats"))
+            c.execute(text("SET ROLE glodrik_stats"))

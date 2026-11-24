@@ -2,45 +2,45 @@
    (app.css), the colours in theme.css. */
 
 /* Above the list: sync health and sync activity (ProjectCharts). */
-.sindri-project-charts { margin-block-start: 1rem; }
-.sindri-project-charts .sindri-refresh { margin-inline-start: 0; }
+.glodrik-project-charts { margin-block-start: 1rem; }
+.glodrik-project-charts .glodrik-refresh { margin-inline-start: 0; }
 
 /* Rows: an icon for git or a directory, the name with the repository's path (a failed sync: app.css). */
-.sindri-projects .pf-v6-c-table__td { vertical-align: middle; }
-.sindri-projects {
+.glodrik-projects .pf-v6-c-table__td { vertical-align: middle; }
+.glodrik-projects {
   --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem;
   --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem;
 }
-.sindri-project-identity { display: flex; align-items: center; gap: 1rem; }
-.sindri-project-icon { flex: none; color: var(--sindri-muted); font-size: 1.5rem; }
-.sindri-project-name { min-width: 0; }
-.sindri-project-name > a { color: var(--sindri-link); font-size: 1rem; text-decoration: none; }
-.sindri-project-name > a:hover { color: var(--sindri-link-hover); text-decoration: underline; }
-.sindri-projects .sindri-danger-text { color: var(--sindri-danger); }
-.sindri-project-revision { display: inline-flex; align-items: center; gap: 0.65rem; }
-.sindri-project-revision > svg { color: var(--sindri-muted); }
-.sindri-project-branch { padding: 0.125rem 0.5rem; border-radius: 4px; background: var(--sindri-chip); }
+.glodrik-project-identity { display: flex; align-items: center; gap: 1rem; }
+.glodrik-project-icon { flex: none; color: var(--glodrik-muted); font-size: 1.5rem; }
+.glodrik-project-name { min-width: 0; }
+.glodrik-project-name > a { color: var(--glodrik-link); font-size: 1rem; text-decoration: none; }
+.glodrik-project-name > a:hover { color: var(--glodrik-link-hover); text-decoration: underline; }
+.glodrik-projects .glodrik-danger-text { color: var(--glodrik-danger); }
+.glodrik-project-revision { display: inline-flex; align-items: center; gap: 0.65rem; }
+.glodrik-project-revision > svg { color: var(--glodrik-muted); }
+.glodrik-project-branch { padding: 0.125rem 0.5rem; border-radius: 4px; background: var(--glodrik-chip); }
 
-.sindri-projects .sindri-sync-progress { max-width: 13rem; }
-.sindri-projects .sindri-bar { height: 5px; }
+.glodrik-projects .glodrik-sync-progress { max-width: 13rem; }
+.glodrik-projects .glodrik-bar { height: 5px; }
 
 @media (max-width: 767px) {
-  .sindri-refresh { margin-inline-start: 0; }
-  .sindri-panel > .pf-v6-c-toolbar { padding: 0.75rem; }
-  .sindri-project-identity { gap: 0.5rem; }
+  .glodrik-refresh { margin-inline-start: 0; }
+  .glodrik-panel > .pf-v6-c-toolbar { padding: 0.75rem; }
+  .glodrik-project-identity { gap: 0.5rem; }
 }
 
 /* Keep selection and the action in the stacked row on phones. PatternFly otherwise reserves a second grid
    column for them, squeezing the project name. */
 @container pf-v6-contain-table (max-width: calc(48rem - 1px)) {
-  .sindri-projects .sindri-project-row { grid-template-columns: minmax(0, 1fr); }
-  .sindri-projects .sindri-project-row > .pf-v6-c-table__check,
-  .sindri-projects .sindri-project-row > .pf-v6-c-table__action {
+  .glodrik-projects .glodrik-project-row { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-projects .glodrik-project-row > .pf-v6-c-table__check,
+  .glodrik-projects .glodrik-project-row > .pf-v6-c-table__action {
     grid-column: 1;
     grid-row: auto;
     width: auto;
     margin-inline: 0;
     text-align: start;
   }
-  .sindri-project-revision { flex-wrap: wrap; }
+  .glodrik-project-revision { flex-wrap: wrap; }
 }

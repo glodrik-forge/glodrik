@@ -60,12 +60,12 @@ function Card({ title, onEdit, children, className = "" }: {
   title: string; onEdit?: () => void; children: React.ReactNode; className?: string;
 }) {
   return (
-    <section className={`sindri-panel sindri-card ${className}`} aria-label={title}>
-      <header className="sindri-card-head">
+    <section className={`glodrik-panel glodrik-card ${className}`} aria-label={title}>
+      <header className="glodrik-card-head">
         <Title headingLevel="h2" size="lg">{title}</Title>
         {onEdit && <Button variant="link" size="sm" icon={<PencilAltIcon />} onClick={onEdit}>Edit</Button>}
       </header>
-      <dl className="sindri-card-rows">{children}</dl>
+      <dl className="glodrik-card-rows">{children}</dl>
     </section>
   );
 }
@@ -76,8 +76,8 @@ function Row({ term, children }: { term: string; children: React.ReactNode }) {
 
 function OnOff({ on, children }: { on: boolean; children?: React.ReactNode }) {
   return on
-    ? <span className="sindri-on"><CheckIcon /> {children ?? "Enabled"}</span>
-    : <span className="sindri-off"><MinusCircleIcon /> {children ?? "Disabled"}</span>;
+    ? <span className="glodrik-on"><CheckIcon /> {children ?? "Enabled"}</span>
+    : <span className="glodrik-off"><MinusCircleIcon /> {children ?? "Disabled"}</span>;
 }
 
 function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
@@ -89,7 +89,7 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
       <Card title="Source" onEdit={onEdit}>
         <Row term="Type">Local directory</Row>
         <Row term="Path on the worker">
-          <span className="sindri-mono">{p.path}</span>{p.path && <CopyButton text={p.path} label="path" />}
+          <span className="glodrik-mono">{p.path}</span>{p.path && <CopyButton text={p.path} label="path" />}
         </Row>
       </Card>
     );
@@ -98,7 +98,7 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   return (
     <Card title="Source control" onEdit={onEdit}>
       <Row term="Repository">
-        <span className="sindri-mono sindri-break">{p.url}</span>
+        <span className="glodrik-mono glodrik-break">{p.url}</span>
         {p.url && <CopyButton text={p.url} label="repository URL" />}
         {web && (
           <Tooltip content="Open the repository">
@@ -110,33 +110,33 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
       <Row term="Type">Git</Row>
       <Row term="Branch">
         {p.branch || p.synced_branch
-          ? <span className="sindri-chip sindri-mono">{branchLabel(p)}</span>
-          : <span className="sindri-muted">the repository's default branch</span>}
-        {!p.branch && p.synced_branch && <span className="sindri-muted sindri-small"> (the repository's default)</span>}
+          ? <span className="glodrik-chip glodrik-mono">{branchLabel(p)}</span>
+          : <span className="glodrik-muted">the repository's default branch</span>}
+        {!p.branch && p.synced_branch && <span className="glodrik-muted glodrik-small"> (the repository's default)</span>}
       </Row>
       <Row term="Revision">
         {p.revision ? (
           <>
-            <span className="sindri-mono" title={p.revision}>{shortCommit(p.revision).slice(0, 8)}</span>
+            <span className="glodrik-mono" title={p.revision}>{shortCommit(p.revision).slice(0, 8)}</span>
             <CopyButton text={p.revision} label="commit" />
             {p.content_revision && (
-              <span className="sindri-muted sindri-small">
-                with requirements <span className="sindri-mono" title={p.content_revision}>{shortCommit(p.content_revision).slice(0, 8)}</span>
+              <span className="glodrik-muted glodrik-small">
+                with requirements <span className="glodrik-mono" title={p.content_revision}>{shortCommit(p.content_revision).slice(0, 8)}</span>
               </span>
             )}
           </>
-        ) : <span className="sindri-muted">not synced yet</span>}
+        ) : <span className="glodrik-muted">not synced yet</span>}
       </Row>
       <Row term="Source credential">
-        {p.credential_id ? (credential.data?.name ?? <span className="sindri-muted">not visible to you</span>)
-          : <span className="sindri-muted">none</span>}
+        {p.credential_id ? (credential.data?.name ?? <span className="glodrik-muted">not visible to you</span>)
+          : <span className="glodrik-muted">none</span>}
       </Row>
       {p.submodules.length > 0 && (
         <Row term="Submodules">
-          <ul className="sindri-plain-list">
+          <ul className="glodrik-plain-list">
             {p.submodules.map((sm) => (
-              <li key={sm.path}><span className="sindri-mono">{sm.path}</span>{" "}
-                <span className="sindri-mono sindri-muted" title={sm.commit}>{shortCommit(sm.commit).slice(0, 8)}</span></li>
+              <li key={sm.path}><span className="glodrik-mono">{sm.path}</span>{" "}
+                <span className="glodrik-mono glodrik-muted" title={sm.commit}>{shortCommit(sm.commit).slice(0, 8)}</span></li>
             ))}
           </ul>
         </Row>
@@ -145,7 +145,7 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   );
 }
 
-/** Sindri's sync options. Sync on push is set in the edit form; its secrets are on the Permissions tab. */
+/** Glodrik's sync options. Sync on push is set in the edit form; its secrets are on the Permissions tab. */
 function SettingsCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   const owners = useOwners();
   const load = (id: string | null) => (s: AbortSignal) => (id
@@ -162,7 +162,7 @@ function SettingsCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
       <Row term="Update on launch">
         <OnOff on={p.update_on_launch} />
         {p.update_on_launch && p.update_cache_seconds > 0 &&
-          <span className="sindri-muted sindri-small">reuses syncs younger than {p.update_cache_seconds} s</span>}
+          <span className="glodrik-muted glodrik-small">reuses syncs younger than {p.update_cache_seconds} s</span>}
       </Row>
       <Row term="Branch per template"><OnOff on={p.allow_branch_override}>{p.allow_branch_override ? "Allowed" : "Not allowed"}</OnOff></Row>
       <Row term="Submodules">{p.track_submodules ? "Follow their branch" : "At the pinned commit"}</Row>
@@ -170,18 +170,18 @@ function SettingsCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
       <Row term="Install requirements"><OnOff on={p.install_requirements} /></Row>
       <Row term="Sync timeout">{p.sync_timeout_seconds ? `${p.sync_timeout_seconds} seconds` : "none"}</Row>
       <Row term="Proxy">
-        {p.proxy_credential_id ? (proxy.data ? <span className="sindri-mono">{proxy.data.name}: {proxy.data.url}</span>
-          : <span className="sindri-muted">not visible to you</span>) : <span className="sindri-muted">none</span>}
+        {p.proxy_credential_id ? (proxy.data ? <span className="glodrik-mono">{proxy.data.name}: {proxy.data.url}</span>
+          : <span className="glodrik-muted">not visible to you</span>) : <span className="glodrik-muted">none</span>}
       </Row>
       <Row term="Certificate authorities">
         {p.ca_credential_id ? (ca.data ? `${ca.data.name} (${countCertificates(ca.data.certificates)})`
-          : <span className="sindri-muted">not visible to you</span>) : <span className="sindri-muted">the sync EE's</span>}
+          : <span className="glodrik-muted">not visible to you</span>) : <span className="glodrik-muted">the sync EE's</span>}
       </Row>
       <Row term="Sync on push">
         <OnOff on={p.sync_on_push}>{p.sync_on_push ? "On" : "Off"}</OnOff>
         {p.sync_on_push && (p.webhook_secret_count
-          ? <Link to="?tab=permissions" className="sindri-small">{p.webhook_secret_count} webhook secret{p.webhook_secret_count === 1 ? "" : "s"}</Link>
-          : <Link to="?tab=permissions" className="sindri-small sindri-warning-text">no webhook secret yet: pushes are refused</Link>)}
+          ? <Link to="?tab=permissions" className="glodrik-small">{p.webhook_secret_count} webhook secret{p.webhook_secret_count === 1 ? "" : "s"}</Link>
+          : <Link to="?tab=permissions" className="glodrik-small glodrik-warning-text">no webhook secret yet: pushes are refused</Link>)}
       </Row>
     </Card>
   );
@@ -200,16 +200,16 @@ function ContentCard({ p }: { p: Project }) {
   const c = content.data;
   if (c === undefined) return null; // loading
   const head = (sub: React.ReactNode) => (
-    <header className="sindri-card-head sindri-card-head-tall">
+    <header className="glodrik-card-head glodrik-card-head-tall">
       <div>
         <Title headingLevel="h2" size="lg">Automation content</Title>
-        <div className="sindri-muted sindri-small">{sub}</div>
+        <div className="glodrik-muted glodrik-small">{sub}</div>
       </div>
     </header>
   );
   if (!c) {
     return (
-      <section className="sindri-panel sindri-card" aria-label="Automation content">
+      <section className="glodrik-panel glodrik-card" aria-label="Automation content">
         {head(p.revision ? "The last sync didn't list its content: sync the project to see its playbooks, roles and collections."
           : "Sync the project to see its playbooks, roles and collections.")}
       </section>
@@ -223,23 +223,23 @@ function ContentCard({ p }: { p: Project }) {
   const noun = tab === "playbooks" ? "playbook" : tab === "roles" ? "role" : "collection";
   const from = (page - 1) * perPage;
   return (
-    <section className="sindri-panel sindri-card" aria-label="Automation content">
-      {head(<>From the synced repository · revision <span className="sindri-mono" title={c.revision}>{shortCommit(c.revision).slice(0, 8)}</span>
-        {c.content_revision && <>, with requirements <span className="sindri-mono">{shortCommit(c.content_revision).slice(0, 8)}</span></>}
+    <section className="glodrik-panel glodrik-card" aria-label="Automation content">
+      {head(<>From the synced repository · revision <span className="glodrik-mono" title={c.revision}>{shortCommit(c.revision).slice(0, 8)}</span>
+        {c.content_revision && <>, with requirements <span className="glodrik-mono">{shortCommit(c.content_revision).slice(0, 8)}</span></>}
         {" · "}{formatAgo(c.synced_at)}</>)}
-      <div className="sindri-card-body">
+      <div className="glodrik-card-body">
         <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as typeof tab)} aria-label="Automation content">
           {(["playbooks", "roles", "collections"] as const).map((k) => (
             <Tab key={k} eventKey={k} title={<TabTitleText>{k[0].toUpperCase() + k.slice(1)}{" "}
-              <span className="sindri-count-chip">{c[k].length}</span></TabTitleText>} />
+              <span className="glodrik-count-chip">{c[k].length}</span></TabTitleText>} />
           ))}
         </Tabs>
-        <Flex className="sindri-content-filter" justifyContent={{ default: "justifyContentSpaceBetween" }}
+        <Flex className="glodrik-content-filter" justifyContent={{ default: "justifyContentSpaceBetween" }}
           alignItems={{ default: "alignItemsCenter" }}>
           <SearchInput style={{ maxWidth: "26rem", flex: 1 }} aria-label={`Find a ${noun}`} placeholder={`Find a ${noun}…`}
             value={filter} onChange={(_e, v) => setFilter(v)} onClear={() => setFilter("")} />
         </Flex>
-        <div className="sindri-panel">
+        <div className="glodrik-panel">
           {tab === "playbooks" ? (
             <Table aria-label="Playbooks" variant="compact">
               <Thead><Tr><Th width={25}>Playbook</Th><Th width={30}>Path</Th><Th>Description</Th><Th screenReaderText="View" /></Tr></Thead>
@@ -248,11 +248,11 @@ function ContentCard({ p }: { p: Project }) {
                   const href = fileUrl(p.url, c.revision, pb.path);
                   return (
                     <Tr key={pb.path}>
-                      <Td dataLabel="Playbook" className="sindri-mono sindri-strong">
-                        <FileIcon className="sindri-file-icon" /> {pb.path.split("/").pop()}
+                      <Td dataLabel="Playbook" className="glodrik-mono glodrik-strong">
+                        <FileIcon className="glodrik-file-icon" /> {pb.path.split("/").pop()}
                       </Td>
-                      <Td dataLabel="Path" className="sindri-mono">{pb.path}</Td>
-                      <Td dataLabel="Description">{pb.name ?? <span className="sindri-muted">–</span>}</Td>
+                      <Td dataLabel="Path" className="glodrik-mono">{pb.path}</Td>
+                      <Td dataLabel="Description">{pb.name ?? <span className="glodrik-muted">–</span>}</Td>
                       <Td dataLabel="View" isActionCell>
                         {href && (
                           <Button component="a" href={href} target="_blank" rel="noopener noreferrer" variant="link"
@@ -270,25 +270,25 @@ function ContentCard({ p }: { p: Project }) {
               <Tbody>
                 {items.slice(from, from + perPage).map((i) => (
                   <Tr key={`${i.source}:${i.path}`}>
-                    <Td dataLabel="Name" className="sindri-mono sindri-strong">
+                    <Td dataLabel="Name" className="glodrik-mono glodrik-strong">
                       {i.name}
                       {tab === "roles" && i.source === "repository" && i.path !== `roles/${i.name}` &&
-                        <div className="sindri-muted sindri-small">{i.path}</div>}
+                        <div className="glodrik-muted glodrik-small">{i.path}</div>}
                     </Td>
-                    <Td dataLabel="Version" className="sindri-mono">{i.version ?? "–"}</Td>
+                    <Td dataLabel="Version" className="glodrik-mono">{i.version ?? "–"}</Td>
                     <Td dataLabel="Source">{i.source === "repository" ? "repository" : "requirements file"}</Td>
-                    <Td dataLabel="Description">{i.description ?? <span className="sindri-muted">–</span>}</Td>
+                    <Td dataLabel="Description">{i.description ?? <span className="glodrik-muted">–</span>}</Td>
                   </Tr>
                 ))}
               </Tbody>
             </Table>
           )}
-          {total === 0 && <p className="sindri-muted sindri-empty-row">{q ? "Nothing matches." : "None in this commit."}</p>}
+          {total === 0 && <p className="glodrik-muted glodrik-empty-row">{q ? "Nothing matches." : "None in this commit."}</p>}
         </div>
         <TableFooter total={total} page={page} perPage={perPage} onPage={setPage} onPerPage={setPerPage}
           noun={[noun, `${noun}s`]} />
-        <div className="sindri-content-note sindri-small">
-          <span className="sindri-muted"><InfoCircleIcon /> Content of the last successful sync.</span>
+        <div className="glodrik-content-note glodrik-small">
+          <span className="glodrik-muted"><InfoCircleIcon /> Content of the last successful sync.</span>
           {/* The other tabs' counts: the open tab's is in the footer above. */}
           {(["playbooks", "roles", "collections"] as const).filter((k) => k !== tab).map((k) => (
             <span key={k}><strong>{k[0].toUpperCase() + k.slice(1)}:</strong> {c[k].length}</span>
@@ -328,9 +328,9 @@ function NewSecretModal({ p, url, onClose, onMade }: {
       <ModalBody>
         {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
         {made?.secret ? (
-          <dl className="sindri-card-rows sindri-card-rows-flat">
-            <Row term="Payload URL"><span className="sindri-mono sindri-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
-            <Row term="Secret"><span className="sindri-mono sindri-break">{made.secret}</span><CopyButton text={made.secret} label="secret" /></Row>
+          <dl className="glodrik-card-rows glodrik-card-rows-flat">
+            <Row term="Payload URL"><span className="glodrik-mono glodrik-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
+            <Row term="Secret"><span className="glodrik-mono glodrik-break">{made.secret}</span><CopyButton text={made.secret} label="secret" /></Row>
             <Row term="Content type">application/json</Row>
           </dl>
         ) : (
@@ -419,44 +419,44 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   const url = h ? `${window.location.origin}${h.path}` : "";
   const [removing, setRemoving] = useState<WebhookSecret | null>(null);
   return (
-    <section className="sindri-panel sindri-card sindri-webhooks" aria-label="Webhook secrets">
-      <header className="sindri-card-head sindri-card-head-tall">
+    <section className="glodrik-panel glodrik-card glodrik-webhooks" aria-label="Webhook secrets">
+      <header className="glodrik-card-head glodrik-card-head-tall">
         <div>
           <Title headingLevel="h2" size="lg">Webhook secrets</Title>
-          <div className="sindri-muted sindri-small">
+          <div className="glodrik-muted glodrik-small">
             For sync on push: a git server that signs its push webhooks with one of these may start syncs of this
             project. Several are allowed, to replace one without a gap and for mirrors.
           </div>
         </div>
         {admin && h && <Button icon={<PlusIcon />} onClick={() => setCreating(true)}>New secret</Button>}
       </header>
-      <div className="sindri-card-body">
+      <div className="glodrik-card-body">
         {hooks.error && <Alert variant="danger" isInline isPlain title={hooks.error} />}
         {h && !h.sync_on_push && (
           <Alert variant="info" isInline isPlain className="pf-v6-u-mb-sm"
             title="Sync on push is off: pushes are refused. Turn it on with Edit project." />
         )}
         {h && (
-          <dl className="sindri-card-rows sindri-card-rows-flat">
-            <Row term="Payload URL"><span className="sindri-mono sindri-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
+          <dl className="glodrik-card-rows glodrik-card-rows-flat">
+            <Row term="Payload URL"><span className="glodrik-mono glodrik-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
             <Row term="Content type">application/json</Row>
           </dl>
         )}
         {h && (h.secrets.length ? (
-          <div className="sindri-panel">
+          <div className="glodrik-panel">
             <Table aria-label="Webhook secrets" variant="compact">
-              <Thead><Tr><Th>Name</Th><Th modifier="nowrap">Made by</Th><Th>Made</Th><Th modifier="nowrap">Last used</Th><Th modifier="fitContent" className="sindri-row-action">Actions</Th></Tr></Thead>
+              <Thead><Tr><Th>Name</Th><Th modifier="nowrap">Made by</Th><Th>Made</Th><Th modifier="nowrap">Last used</Th><Th modifier="fitContent" className="glodrik-row-action">Actions</Th></Tr></Thead>
               <Tbody>
                 {h.secrets.map((w) => (
                   <Tr key={w.id}>
-                    <Td dataLabel="Name" className="sindri-mono sindri-strong">{w.name}</Td>
-                    <Td dataLabel="Made by">{w.created_by ?? <span className="sindri-muted">–</span>}</Td>
+                    <Td dataLabel="Name" className="glodrik-mono glodrik-strong">{w.name}</Td>
+                    <Td dataLabel="Made by">{w.created_by ?? <span className="glodrik-muted">–</span>}</Td>
                     <Td dataLabel="Made"><Tooltip content={formatTime(w.created_at)}><span tabIndex={0}>{formatAgo(w.created_at)}</span></Tooltip></Td>
                     <Td dataLabel="Last used">
                       {w.last_used_at ? <Tooltip content={formatTime(w.last_used_at)}><span tabIndex={0}>{formatAgo(w.last_used_at)}</span></Tooltip>
-                        : <span className="sindri-muted">never</span>}
+                        : <span className="glodrik-muted">never</span>}
                     </Td>
-                    <Td dataLabel="Actions" className="sindri-row-action">
+                    <Td dataLabel="Actions" className="glodrik-row-action">
                       {admin ? (
                         <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
                           <Tooltip content="Rename">
@@ -465,15 +465,15 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
                           </Tooltip>
                           <SecretMenu w={w} onRemove={() => setRemoving(w)} />
                         </Flex>
-                      ) : <span className="sindri-muted">–</span>}
+                      ) : <span className="glodrik-muted">–</span>}
                     </Td>
                   </Tr>
                 ))}
               </Tbody>
             </Table>
           </div>
-        ) : <p className="sindri-muted">No webhook secrets yet{h.sync_on_push ? ": pushes are refused until one is made." : "."}</p>)}
-        {!admin && <p className="sindri-muted sindri-small pf-v6-u-mt-sm">Admins of the project make and remove webhook secrets.</p>}
+        ) : <p className="glodrik-muted">No webhook secrets yet{h.sync_on_push ? ": pushes are refused until one is made." : "."}</p>)}
+        {!admin && <p className="glodrik-muted glodrik-small pf-v6-u-mt-sm">Admins of the project make and remove webhook secrets.</p>}
       </div>
       {renaming && (
         <RenameSecretModal p={p} secret={renaming} onClose={() => setRenaming(null)}
@@ -508,7 +508,7 @@ function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose: () =>
         <>
           <p>{using.length === 1 ? "A template uses" : `${using.length} templates use`} this project. Point
             {using.length === 1 ? " it" : " them"} at another project or delete {using.length === 1 ? "it" : "them"} first:</p>
-          <ul className="sindri-confirm-list">
+          <ul className="glodrik-confirm-list">
             {using.map((t) => <li key={t.id}><Link to={`/templates?q=${encodeURIComponent(t.name)}`}>{t.name}</Link></li>)}
           </ul>
         </>
@@ -549,8 +549,8 @@ export function ProjectPage() {
 
   return (
     <>
-      <PageSection className="sindri-project-detail-head">
-        <Link to="/projects" className="sindri-back"><ArrowLeftIcon /> Projects</Link>
+      <PageSection className="glodrik-project-detail-head">
+        <Link to="/projects" className="glodrik-back"><ArrowLeftIcon /> Projects</Link>
         {(project.error || syncError) && (
           <Alert variant="danger" isInline title={project.error ?? syncError} className="pf-v6-u-my-sm" />
         )}
@@ -558,21 +558,21 @@ export function ProjectPage() {
         {p && (
           <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
             flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-            <div className="sindri-project-title">
+            <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <Title headingLevel="h1">{p.name}</Title>
-                {p.sync_job_id ? <Link to={`/jobs/${p.sync_job_id}`} className="sindri-project-status-link"><ProjectStatus p={p} badge /></Link>
+                {p.sync_job_id ? <Link to={`/jobs/${p.sync_job_id}`} className="glodrik-project-status-link"><ProjectStatus p={p} badge /></Link>
                   : <ProjectStatus p={p} badge />}
               </Flex>
-              {p.description && <p className="sindri-project-description">{p.description}</p>}
-              <div className="sindri-muted sindri-project-path">
+              {p.description && <p className="glodrik-project-description">{p.description}</p>}
+              <div className="glodrik-muted glodrik-project-path">
                 {owners.ownerLabel(p)} / <span>{p.kind === "git" ? repoPath(p.url) : p.path}</span>
               </div>
               {state === "failed" && p.sync_error && (
-                <div className="sindri-project-error">{p.sync_error} · <Link to={`/jobs/${p.sync_job_id}`}>see the sync</Link></div>
+                <div className="glodrik-project-error">{p.sync_error} · <Link to={`/jobs/${p.sync_job_id}`}>see the sync</Link></div>
               )}
             </div>
-            <div className="sindri-project-actions">
+            <div className="glodrik-project-actions">
               <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
                 {p.kind === "git" && can(p, "use") && (
                   <Button variant="secondary" icon={<SyncIcon />} isDisabled={state === "syncing"} onClick={() => void sync(p)}>
@@ -584,7 +584,7 @@ export function ProjectPage() {
                 {can(p, "edit") && (
                   <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
                     toggle={(ref) => (
-                      <MenuToggle ref={ref} variant="plain" className="sindri-kebab" aria-label="More actions" isExpanded={menu}
+                      <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
                         onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
                     )}>
                     <DropdownList>
@@ -594,10 +594,10 @@ export function ProjectPage() {
                 )}
               </Flex>
               {p.kind === "git" && (
-                <div className="sindri-muted sindri-project-last">
+                <div className="glodrik-muted glodrik-project-last">
                   {p.synced_at ? <>Last synced <Tooltip content={formatTime(p.synced_at)}><span tabIndex={0}>{formatAgo(p.synced_at)}</span></Tooltip></>
                     : "Not synced yet"}
-                  {p.revision && <> · <span className="sindri-mono">{branchLabel(p)} @ {shortCommit(p.revision).slice(0, 8)}</span></>}
+                  {p.revision && <> · <span className="glodrik-mono">{branchLabel(p)} @ {shortCommit(p.revision).slice(0, 8)}</span></>}
                 </div>
               )}
               {state === "syncing" && <SyncProgress p={p} />}
@@ -606,7 +606,7 @@ export function ProjectPage() {
           </Flex>
         )}
         {p && (
-          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Project" className="sindri-project-tabs">
+          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Project" className="glodrik-project-tabs">
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
@@ -618,7 +618,7 @@ export function ProjectPage() {
         <PageSection isFilled>
           {tab === "details" && (
             <>
-              <div className="sindri-card-grid">
+              <div className="glodrik-card-grid">
                 <SourceCard p={p} onEdit={edit} />
                 <SettingsCard p={p} onEdit={edit} />
               </div>

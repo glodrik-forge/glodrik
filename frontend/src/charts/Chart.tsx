@@ -1,6 +1,6 @@
-// The chart kit's base (docs: design/jobs-and-insights.md, "Charts: Sindri's own"): Apache ECharts, module by
+// The chart kit's base (docs: design/jobs-and-insights.md, "Charts: Glodrik's own"): Apache ECharts, module by
 // module and loaded on demand (echarts.ts), drawn on canvas with a theme from theme.css, so dark and light
-// follow the app. Legends are Sindri's own HTML (Legend.tsx), the same beside every chart; tooltips look like
+// follow the app. Legends are Glodrik's own HTML (Legend.tsx), the same beside every chart; tooltips look like
 // PatternFly's.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ECElementEvent, ECharts, EChartsCoreOption } from "echarts/core";
@@ -19,10 +19,10 @@ function read(): ChartTokens {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string, fallback = "") => css.getPropertyValue(name).trim() || fallback;
   return {
-    text: v("--sindri-text"), muted: v("--sindri-muted"), border: v("--sindri-border"), grid: v("--sindri-chart-grid"),
-    surface: v("--sindri-surface"), ember: v("--sindri-ember"), info: v("--sindri-info"), success: v("--sindri-success"),
-    danger: v("--sindri-danger"), warning: v("--sindri-warning"), neutral: v("--sindri-neutral"),
-    teal: v("--sindri-chart-teal"), darkDanger: v("--sindri-chart-dark-danger"), chip: v("--sindri-chip"),
+    text: v("--glodrik-text"), muted: v("--glodrik-muted"), border: v("--glodrik-border"), grid: v("--glodrik-chart-grid"),
+    surface: v("--glodrik-surface"), ember: v("--glodrik-ember"), info: v("--glodrik-info"), success: v("--glodrik-success"),
+    danger: v("--glodrik-danger"), warning: v("--glodrik-warning"), neutral: v("--glodrik-neutral"),
+    teal: v("--glodrik-chart-teal"), darkDanger: v("--glodrik-chart-dark-danger"), chip: v("--glodrik-chip"),
     tooltipBg: v("--pf-t--global--background--color--inverse--default", "#151515"),
     tooltipText: v("--pf-t--global--text--color--inverse", "#ffffff"),
     font: v("--pf-t--global--font--family--body", "sans-serif"),
@@ -49,7 +49,7 @@ export function baseOption(t: ChartTokens): EChartsCoreOption {
   };
 }
 
-/** An axis in Sindri's colours. */
+/** An axis in Glodrik's colours. */
 export function axis(t: ChartTokens, extra: Record<string, unknown> = {}) {
   return {
     axisLine: { lineStyle: { color: t.border } }, axisTick: { show: false },

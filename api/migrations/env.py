@@ -1,14 +1,14 @@
-"""Alembic environment. The URL comes from the caller or SINDRI_DATABASE_URL."""
+"""Alembic environment. The URL comes from the caller or GLODRIK_DATABASE_URL."""
 
 import os
 
 from alembic import context
 from sqlalchemy import create_engine
 
-from sindri_api.models import Base
+from glodrik_api.models import Base
 
 config = context.config
-url = config.attributes.get("url") or os.environ["SINDRI_DATABASE_URL"]
+url = config.attributes.get("url") or os.environ["GLODRIK_DATABASE_URL"]
 
 engine = create_engine(url)
 with engine.connect() as connection:

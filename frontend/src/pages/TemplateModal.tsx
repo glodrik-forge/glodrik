@@ -174,7 +174,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
             {branchField && (
               <GridItem span={12}>
                 <FormGroup label="Branch, tag or commit" fieldId="t-branch">
-                  <TextInput id="t-branch" value={form.branch} onChange={set("branch")} className="sindri-mono"
+                  <TextInput id="t-branch" value={form.branch} onChange={set("branch")} className="glodrik-mono"
                     placeholder={`the project's: ${project?.branch || "the repository's default branch"}`}
                     validated={project?.allow_branch_override || !form.branch ? "default" : "error"} />
                   <Helper>{project?.allow_branch_override
@@ -219,7 +219,7 @@ export function TemplateModal({ template, location, folders, owners, onClose, on
             <GridItem span={12}>
               <FormGroup label="Extra variables" fieldId="t-vars">
                 <TextArea id="t-vars" value={form.extra_vars} onChange={set("extra_vars")} rows={4}
-                  className="sindri-mono" placeholder='{"version": "1.2"}' validated={extraVars === null ? "error" : "default"} />
+                  className="glodrik-mono" placeholder='{"version": "1.2"}' validated={extraVars === null ? "error" : "default"} />
                 <Helper>{extraVars === null ? "Must be a JSON object" : "JSON. Not secret: shown to everyone who can see the template."}</Helper>
               </FormGroup>
             </GridItem>

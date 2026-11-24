@@ -1,0 +1,72 @@
+"""python -m glodrik_api [--port 8000]: run the API for development.
+
+python -m glodrik_api ensure-admin <username>: create that user as an admin, or
+make an existing one an enabled admin, with the password from
+GLODRIK_ADMIN_PASSWORD or asked for on the terminal. Changing an existing user
+ends their sessions; an admin that's already set up this way stays untouched.
+For the first admin, and to get back in when no admin can sign in.
+"""
+
+import argparse
+import getpass
+import os
+import sys
+import uuid
+
+
+def ensure_admin(username: str) -> None:
+    from pydantic import TypeAdapter, ValidationError
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from . import auth, models as m, schemas as s
+    from .settings import Settings
+
+    password = os.environ.get("GLODRIK_ADMIN_PASSWORD") or getpass.getpass(f"Password for {username}: ")
+    try:
+        username = TypeAdapter(s.Username).validate_python(username)
+        TypeAdapter(s.Password).validate_python(password)
+    except ValidationError as e:
+        sys.exit(f"ensure-admin: {e.errors()[0]['msg']} (passwords need {s.MIN_PASSWORD} characters)")
+    if password.lower() == username:
+        sys.exit("ensure-admin: the password must not be the username")
+
+    engine = create_engine(Settings.from_env().database_url)
+    try:
+        with Session(engine) as db:
+            user = db.scalar(select(m.User).where(m.User.username == username))
+            if user is None:
+                user = m.User(id=uuid.uuid4(), username=username, name="", email="", password_hash="")
+                db.add(user)
+                print(f"created admin {username}")
+            elif user.is_admin and not user.disabled and auth.check_password(user, password):
+                db.commit()  # check_password may have upgraded the hash
+                print(f"admin {username} is already set up")
+                return
+            else:
+                auth.end_user_sessions(db, user.id)
+                print(f"updated admin {username}")
+            user.password_hash = auth.hash_password(password)
+            user.is_admin, user.disabled = True, False
+            db.commit()
+    finally:
+        engine.dispose()
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="glodrik_api")
+    sub = p.add_subparsers(dest="command")
+    a = sub.add_parser("ensure-admin", help="create or reset an admin")
+    a.add_argument("username")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    args = p.parse_args()
+    if args.command == "ensure-admin":
+        ensure_admin(args.username)
+        return
+    import uvicorn
+    uvicorn.run("glodrik_api.app:create_app", factory=True, host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

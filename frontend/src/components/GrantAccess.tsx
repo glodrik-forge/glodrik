@@ -51,8 +51,8 @@ function Picker<T>({ label, placeholder, search, keyOf, render, onPick }: {
   }
   const listId = `${label.replace(/\W+/g, "-").toLowerCase()}-matches`;
   return (
-    <div className="sindri-picker" ref={box}>
-      <div className="sindri-picker-row">
+    <div className="glodrik-picker" ref={box}>
+      <div className="glodrik-picker-row">
         <SearchInput aria-label={label} placeholder={placeholder} value={q} aria-controls={listId}
           onChange={(_e, v) => { setQ(v); setOpen(true); }} onClear={() => { setQ(""); setOpen(false); }}
           onFocus={() => setOpen(true)}
@@ -65,14 +65,14 @@ function Picker<T>({ label, placeholder, search, keyOf, render, onPick }: {
         <Button variant="secondary" isDisabled={!q.trim() || !found.length} onClick={() => pick(found[active])}>Add</Button>
       </div>
       {open && (found.length > 0 || (q.trim() && !error)) && (
-        <ul className="sindri-picker-menu" id={listId} role="listbox" aria-label="Matches">
+        <ul className="glodrik-picker-menu" id={listId} role="listbox" aria-label="Matches">
           {found.map((t, i) => (
             <li key={keyOf(t)} role="option" aria-selected={i === active}>
-              <button type="button" className={i === active ? "sindri-picker-active" : undefined}
+              <button type="button" className={i === active ? "glodrik-picker-active" : undefined}
                 onMouseEnter={() => setActive(i)} onClick={() => pick(t)}>{render(t)}</button>
             </li>
           ))}
-          {!found.length && <li className="sindri-muted sindri-picker-none">No match</li>}
+          {!found.length && <li className="glodrik-muted glodrik-picker-none">No match</li>}
         </ul>
       )}
       {error && <Alert variant="danger" isInline isPlain title={error} />}
@@ -84,7 +84,7 @@ function RoleSelect({ id, roles, value, onChange, label }: {
   id: string; roles: { role: Role }[]; value: Role; onChange: (r: Role) => void; label: string;
 }) {
   return (
-    <FormSelect id={id} value={value} aria-label={label} onChange={(_e, v) => onChange(v as Role)} className="sindri-role-select">
+    <FormSelect id={id} value={value} aria-label={label} onChange={(_e, v) => onChange(v as Role)} className="glodrik-role-select">
       {roles.map((r) => <FormSelectOption key={r.role} value={r.role} label={ROLE_LABELS[r.role]} />)}
     </FormSelect>
   );
@@ -140,50 +140,50 @@ export function GrantAccessView({ scope, roles, grants, organizationName, backLa
 
   return (
     <>
-      <div className="sindri-permissions sindri-grant-page">
-        <div className="sindri-permissions-main">
+      <div className="glodrik-permissions glodrik-grant-page">
+        <div className="glodrik-permissions-main">
           <div>
-            <Button variant="link" isInline icon={<ArrowLeftIcon />} onClick={onBack} className="sindri-back">{backLabel}</Button>
+            <Button variant="link" isInline icon={<ArrowLeftIcon />} onClick={onBack} className="glodrik-back">{backLabel}</Button>
             <Title headingLevel="h2" size="2xl">Grant access</Title>
-            <p className="sindri-muted">Add users and groups and choose their {label} roles.</p>
+            <p className="glodrik-muted">Add users and groups and choose their {label} roles.</p>
           </div>
-          <div className="sindri-panel sindri-permissions-banner">
+          <div className="glodrik-panel glodrik-permissions-banner">
             <ShieldIcon />
             <span>Organization admins already have access through {organizationName ?? "the organization"}, and system admins everywhere.</span>
             <Link to="/organization">View organization</Link>
           </div>
           {error && <Alert variant="danger" isInline title={error} />}
-          <section className="sindri-panel sindri-grant-card" aria-label="New assignments">
+          <section className="glodrik-panel glodrik-grant-card" aria-label="New assignments">
             <Title headingLevel="h3" size="xl">New assignments</Title>
 
-            <div className="sindri-grant-section">
-              <Title headingLevel="h4" size="lg" className="sindri-grant-section-title">
-                <UserIcon /> Users <span className="sindri-count-chip">{users.length}</span>
+            <div className="glodrik-grant-section">
+              <Title headingLevel="h4" size="lg" className="glodrik-grant-section-title">
+                <UserIcon /> Users <span className="glodrik-count-chip">{users.length}</span>
               </Title>
               <Picker<UserBrief> label="Find a user" placeholder="Search users by name or username…" search={searchUsers}
                 keyOf={(u) => u.id}
-                render={(u) => <><span className="sindri-avatar" aria-hidden>{initials(u.name || u.username)}</span>
-                  <span><span className="sindri-strong">{u.name || u.username}</span>
-                    {u.name && <span className="sindri-muted"> · {u.username}</span>}</span></>}
+                render={(u) => <><span className="glodrik-avatar" aria-hidden>{initials(u.name || u.username)}</span>
+                  <span><span className="glodrik-strong">{u.name || u.username}</span>
+                    {u.name && <span className="glodrik-muted"> · {u.username}</span>}</span></>}
                 onPick={(u) => setUsers((l) => [...l, { item: u, role: first }])} />
               {users.length > 0 && (
-                <Table aria-label="Users to add" variant="compact" className="sindri-grant-table">
+                <Table aria-label="Users to add" variant="compact" className="glodrik-grant-table">
                   <Thead><Tr><Th>User</Th><Th width={30}>{scope.type === "project" ? "Project role" : "Role"}</Th><Th modifier="fitContent">Remove</Th></Tr></Thead>
                   <Tbody>
                     {users.map((u, i) => (
                       <Tr key={u.item.id}>
                         <Td dataLabel="User">
-                          <span className="sindri-grant-who">
-                            <span className="sindri-avatar" aria-hidden>{initials(u.item.name || u.item.username)}</span>
-                            <span><span className="sindri-strong">{u.item.name || u.item.username}</span>
-                              {u.item.name && <span className="sindri-muted sindri-small sindri-block">{u.item.username}</span>}</span>
+                          <span className="glodrik-grant-who">
+                            <span className="glodrik-avatar" aria-hidden>{initials(u.item.name || u.item.username)}</span>
+                            <span><span className="glodrik-strong">{u.item.name || u.item.username}</span>
+                              {u.item.name && <span className="glodrik-muted glodrik-small glodrik-block">{u.item.username}</span>}</span>
                           </span>
                         </Td>
                         <Td dataLabel="Role">
                           <RoleSelect id={`grant-user-${i}`} roles={roles} value={u.role} label={`Role of ${u.item.username}`}
                             onChange={(r) => setUsers((l) => l.map((x) => (x === u ? { ...x, role: r } : x)))} />
                         </Td>
-                        <Td dataLabel="Remove" className="sindri-row-action">
+                        <Td dataLabel="Remove" className="glodrik-row-action">
                           <Button variant="plain" aria-label={`Remove ${u.item.username}`} icon={<TimesIcon />}
                             onClick={() => setUsers((l) => l.filter((x) => x !== u))} />
                         </Td>
@@ -194,28 +194,28 @@ export function GrantAccessView({ scope, roles, grants, organizationName, backLa
               )}
             </div>
 
-            <div className="sindri-grant-section">
-              <Title headingLevel="h4" size="lg" className="sindri-grant-section-title">
-                <UsersIcon /> Groups <span className="sindri-count-chip">{groups.length}</span>
+            <div className="glodrik-grant-section">
+              <Title headingLevel="h4" size="lg" className="glodrik-grant-section-title">
+                <UsersIcon /> Groups <span className="glodrik-count-chip">{groups.length}</span>
               </Title>
               <Picker<Group> label="Find a group" placeholder="Search groups…" search={searchGroups} keyOf={(g) => g.id}
-                render={(g) => <><span className="sindri-principal-icon" aria-hidden><UsersIcon /></span>
-                  <span><span className="sindri-strong">{g.name}</span>
-                    {g.member_count != null && <span className="sindri-muted"> · {plural(g.member_count, "member")}</span>}</span></>}
+                render={(g) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+                  <span><span className="glodrik-strong">{g.name}</span>
+                    {g.member_count != null && <span className="glodrik-muted"> · {plural(g.member_count, "member")}</span>}</span></>}
                 onPick={(g) => setGroups((l) => [...l, { item: g, role: first }])} />
               {allGroups.error && <Alert variant="danger" isInline isPlain title={allGroups.error} />}
               {groups.length > 0 && (
-                <Table aria-label="Groups to add" variant="compact" className="sindri-grant-table">
+                <Table aria-label="Groups to add" variant="compact" className="glodrik-grant-table">
                   <Thead><Tr><Th>Group</Th><Th width={30}>{scope.type === "project" ? "Project role" : "Role"}</Th><Th modifier="fitContent">Remove</Th></Tr></Thead>
                   <Tbody>
                     {groups.map((g, i) => (
                       <Tr key={g.item.id}>
                         <Td dataLabel="Group">
-                          <span className="sindri-grant-who">
-                            <span className="sindri-principal-icon sindri-group-icon" aria-hidden><UsersIcon /></span>
-                            <span><span className="sindri-strong">{g.item.name}</span>
+                          <span className="glodrik-grant-who">
+                            <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+                            <span><span className="glodrik-strong">{g.item.name}</span>
                               {g.item.member_count != null && (
-                                <span className="sindri-muted sindri-small sindri-block">{plural(g.item.member_count, "member")}</span>
+                                <span className="glodrik-muted glodrik-small glodrik-block">{plural(g.item.member_count, "member")}</span>
                               )}</span>
                           </span>
                         </Td>
@@ -223,7 +223,7 @@ export function GrantAccessView({ scope, roles, grants, organizationName, backLa
                           <RoleSelect id={`grant-group-${i}`} roles={roles} value={g.role} label={`Role of ${g.item.name}`}
                             onChange={(r) => setGroups((l) => l.map((x) => (x === g ? { ...x, role: r } : x)))} />
                         </Td>
-                        <Td dataLabel="Remove" className="sindri-row-action">
+                        <Td dataLabel="Remove" className="glodrik-row-action">
                           <Button variant="plain" aria-label={`Remove ${g.item.name}`} icon={<TimesIcon />}
                             onClick={() => setGroups((l) => l.filter((x) => x !== g))} />
                         </Td>
@@ -234,19 +234,19 @@ export function GrantAccessView({ scope, roles, grants, organizationName, backLa
               )}
             </div>
 
-            <p className="sindri-muted sindri-small sindri-grant-note">
+            <p className="glodrik-muted glodrik-small glodrik-grant-note">
               <InfoCircleIcon /> Only new, direct {label} assignments are added; change existing ones in the access list.
             </p>
           </section>
-          <p className="sindri-grant-summary">
+          <p className="glodrik-grant-summary">
             {plural(count, "new assignment")}
-            {count > 0 && <span className="sindri-muted"> · {plural(users.length, "user")} · {plural(groups.length, "group")}</span>}
+            {count > 0 && <span className="glodrik-muted"> · {plural(users.length, "user")} · {plural(groups.length, "group")}</span>}
           </p>
         </div>
         <RolesCard label={scope.type === "project" ? "Project" : "Roles"} roles={roles}
           note="Group roles apply to all current and future members." />
       </div>
-      <div className="sindri-form-footer">
+      <div className="glodrik-form-footer">
         <Button variant="secondary" onClick={onBack} isDisabled={busy}>Cancel</Button>
         <Button onClick={() => void grant()} isLoading={busy} isDisabled={busy || !count}>Grant access</Button>
       </div>
@@ -257,17 +257,17 @@ export function GrantAccessView({ scope, roles, grants, organizationName, backLa
 /** The roles that mean something on the type, from least to most. */
 export function RolesCard({ label, roles, note }: { label: string; roles: { role: Role; help: string }[]; note: string }) {
   return (
-    <aside className="sindri-panel sindri-roles-card" aria-label={`${label} roles`}>
+    <aside className="glodrik-panel glodrik-roles-card" aria-label={`${label} roles`}>
       <Title headingLevel="h2" size="lg">{label} roles</Title>
-      <ol className="sindri-role-ladder">
+      <ol className="glodrik-role-ladder">
         {roles.map((r) => (
           <li key={r.role}>
-            <span className="sindri-role">{ROLE_LABELS[r.role]}</span>
+            <span className="glodrik-role">{ROLE_LABELS[r.role]}</span>
             <span>{r.help}</span>
           </li>
         ))}
       </ol>
-      <p className="sindri-muted sindri-small">{note}</p>
+      <p className="glodrik-muted glodrik-small">{note}</p>
     </aside>
   );
 }

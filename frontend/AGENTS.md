@@ -1,4 +1,4 @@
-# AGENTS.md: Sindri's UI guidelines
+# AGENTS.md: Glodrik's UI guidelines
 
 Rules for anyone, human or agent, changing this UI. They come from the user's mockups and corrections. The most
 important one: **one way for one thing**. Before adding UI, find the page that already does the same thing and reuse
@@ -6,22 +6,22 @@ its component or class. If two pages do the same thing differently, that's a bug
 an existing one side by side, in dark and light, before calling it done.
 
 The background (why PatternFly, the mockups, what's built) is in the docs repo: `design/ui-cli-and-tui.md`, charts in
-`design/jobs-and-insights.md` ("Charts: Sindri's own").
+`design/jobs-and-insights.md` ("Charts: Glodrik's own").
 
 ## Foundations
 
-- **PatternFly 6 with Sindri's theme.** Colours, fonts, radius and spacing are PatternFly tokens overridden in
-  `src/theme.css`, for dark (the default) and light. Use the tokens (`--sindri-ember`, `--sindri-muted`,
-  `--sindri-border`, `--sindri-row-hover`, `--sindri-badge-*`, `--sindri-chart-*`, …). Never hard-code a colour in a
+- **PatternFly 6 with Glodrik's theme.** Colours, fonts, radius and spacing are PatternFly tokens overridden in
+  `src/theme.css`, for dark (the default) and light. Use the tokens (`--glodrik-ember`, `--glodrik-muted`,
+  `--glodrik-border`, `--glodrik-row-hover`, `--glodrik-badge-*`, `--glodrik-chart-*`, …). Never hard-code a colour in a
   component; add a token to both themes instead.
 - **No purple, violet or lilac anywhere** in the project: not as a token, a chart colour, a PatternFly label colour
-  or an icon. The user doesn't want it. For one more distinct colour use teal (`--sindri-chart-teal`).
+  or an icon. The user doesn't want it. For one more distinct colour use teal (`--glodrik-chart-teal`).
 - **Orange (ember) marks the one main action** of a page or dialog (a primary button). Everything else is secondary,
   plain or a link. Links are ember.
-- **Fonts:** Inter for text, JetBrains Mono (`.sindri-mono`) for paths, commits, branches, URLs, modules and other
-  machine text. Numbers in tables right-aligned with `.sindri-number`.
+- **Fonts:** Inter for text, JetBrains Mono (`.glodrik-mono`) for paths, commits, branches, URLs, modules and other
+  machine text. Numbers in tables right-aligned with `.glodrik-number`.
 - **Contrast** is WCAG AA (4.5:1) in both themes.
-- **Text helpers:** `.sindri-muted`, `.sindri-small`, `.sindri-strong`, `.sindri-ellipsis`.
+- **Text helpers:** `.glodrik-muted`, `.glodrik-small`, `.glodrik-strong`, `.glodrik-ellipsis`.
 
 ## Page frame
 
@@ -32,19 +32,19 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 - The object's "…" menu (horizontal ellipsis, `EllipsisHIcon`) holds only rarely used or dangerous actions. On a
   project it holds only Delete.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
-  actions in `.sindri-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
+  actions in `.glodrik-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
 - No "unsaved changes" or "pending changes" texts.
 
 ## Tables
 
-A list is a **panel** (`.sindri-panel`): one bordered surface with the toolbar on top and the table below.
+A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar on top and the table below.
 
 - **Toolbar:** search first (`SearchInput`, "Find a …"), then filters as `FilterSelect` (multiple choice, the choices
   as removable labels), sort at the end. Filters, search, sort and page live in the URL when the API pages the
   list. With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
 - **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
-- **Rows:** hover is `--sindri-row-hover` (orange tint, from the panel CSS, don't override it). A failed row is
-  `.sindri-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
+- **Rows:** hover is `--glodrik-row-hover` (orange tint, from the panel CSS, don't override it). A failed row is
+  `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
 - **Rows that open something** end with a chevron (`AngleRightIcon`, muted, ember on hover and when chosen). The
   first column holds the link or button that opens it.
 - **Row actions:** one visible action at most (Sync, Relaunch), the rest in a "…" menu (`EllipsisHIcon`, not
@@ -60,18 +60,18 @@ A list is a **panel** (`.sindri-panel`): one bordered surface with the toolbar o
     grant access pickers, recent sign-ins, the topology's components).
 - **Keyboard:** every list takes `useListKeys`: `j`/`k` or arrows to move, `Enter` to open, `/` to search, `?` for
   help, plus its own keys (`s` sync, `x` select, `n` new). Its hint goes into the footer's notes.
-- **Counts** beside a title or in a tab: `.sindri-count-chip`.
+- **Counts** beside a title or in a tab: `.glodrik-count-chip`.
 
 ## Details beside the list
 
 Choosing a row that has details (an audit event, a history entry) opens them **beside the list**, not in a dialog,
-a drawer or below: `.sindri-audit-split` with `EventDetails`. The chosen row is tinted and outlined in ember, its
+a drawer or below: `.glodrik-audit-split` with `EventDetails`. The chosen row is tinted and outlined in ember, its
 chevron is ember. The URL names the chosen entry (`?event=`), so it can be linked. On narrow screens the details go
 below. The same on the audit log page and on object pages (History cards).
 
 ## Status and badges
 
-- A status is a **filled badge** (`.sindri-badge` + `-success`, `-info`, `-danger`, `-neutral`, `-compact` in
+- A status is a **filled badge** (`.glodrik-badge` + `-success`, `-info`, `-danger`, `-neutral`, `-compact` in
   tables) with its icon: `StatusLabel` for jobs, `ProjectStatus` for projects, `Result` for audit events. One look
   for every status anywhere; don't use PatternFly `Label` colours for states.
 - Roles are outlined tags (Permissions), not badges.
@@ -93,7 +93,7 @@ below. The same on the audit log page and on object pages (History cards).
   filter: it sets the same state as the toolbar's filter, which shows it as a removable label. No other chart library, no embedded
   dashboards (Grafana was removed for exactly this).
 - Colours come from the theme (`useChartTokens`): statuses with `statusColors`, other categories with `categorical`.
-- Data comes from Sindri's API, with its permission checks. Clicking a bar navigates to the matching list
+- Data comes from Glodrik's API, with its permission checks. Clicking a bar navigates to the matching list
   (job runs filtered by day and status); a click elsewhere in a day's column opens that day.
 - Every chart has a label (`label`) for screen readers, and the legend shows totals where they help.
 

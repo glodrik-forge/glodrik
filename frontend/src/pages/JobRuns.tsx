@@ -88,7 +88,7 @@ function RunStatusCell({ j }: { j: Job }) {
   const look = STATUS_LOOK[j.status] ?? STATUS_LOOK.pending;
   const cancelling = j.status === "running" && j.cancel_requested_at;
   const body = (
-    <span className={`sindri-run-status sindri-run-status-${look.tone}`}>
+    <span className={`glodrik-run-status glodrik-run-status-${look.tone}`}>
       {look.icon}{cancelling ? "Canceling" : look.label}
     </span>
   );
@@ -104,7 +104,7 @@ function StartedCell({ j, now }: { j: Job; now: number }) {
     return (
       <div>
         <div>{j.pending_reason ? <Tooltip content={j.pending_reason}><span tabIndex={0}>{what}</span></Tooltip> : what}</div>
-        <div className="sindri-muted sindri-small">queued {formatStart(j.created_at)}</div>
+        <div className="glodrik-muted glodrik-small">queued {formatStart(j.created_at)}</div>
       </div>
     );
   }
@@ -112,28 +112,28 @@ function StartedCell({ j, now }: { j: Job; now: number }) {
   return (
     <div>
       <Tooltip content={formatTime(j.started_at)}><span tabIndex={0}>{formatStart(j.started_at)}</span></Tooltip>
-      <div className="sindri-muted sindri-small">{j.finished_at ? took : `${took} elapsed`}</div>
+      <div className="glodrik-muted glodrik-small">{j.finished_at ? took : `${took} elapsed`}</div>
     </div>
   );
 }
 
 /** Hosts by worst result: a line of counts and a bar; while it runs, how many are done. */
 export function HostsCell({ h, running }: { h: HostOutcomes | null; running: boolean }) {
-  if (!h || (!h.total && !h.processed)) return <span className="sindri-muted">—</span>;
+  if (!h || (!h.total && !h.processed)) return <span className="glodrik-muted">—</span>;
   const total = Math.max(h.total, h.processed, 1);
   const parts: [keyof HostOutcomes, number][] = [["ok", h.ok], ["changed", h.changed], ["failed", h.failed],
     ["unreachable", h.unreachable]];
   const text = `${h.ok} ok · ${h.changed} changed`;
   const problems = [h.failed && `${h.failed} failed`, h.unreachable && `${h.unreachable} unreachable`].filter(Boolean);
   return (
-    <div className="sindri-hosts">
-      <div className="sindri-small">{text}</div>
-      <div className="sindri-hosts-bar" role="img"
+    <div className="glodrik-hosts">
+      <div className="glodrik-small">{text}</div>
+      <div className="glodrik-hosts-bar" role="img"
         aria-label={[text, ...problems, ...(running ? [`${h.processed} of ${h.total} hosts processed`] : [])].join(", ")}>
-        {parts.map(([k, n]) => n > 0 && <span key={k} className={`sindri-hosts-${k}`} style={{ width: `${(100 * n) / total}%` }} />)}
+        {parts.map(([k, n]) => n > 0 && <span key={k} className={`glodrik-hosts-${k}`} style={{ width: `${(100 * n) / total}%` }} />)}
       </div>
-      {running && h.total > 0 && <div className="sindri-muted sindri-tiny">{h.processed} / {h.total} hosts processed</div>}
-      {problems.length > 0 && <div className="sindri-danger-text sindri-tiny">{problems.join(" · ")}</div>}
+      {running && h.total > 0 && <div className="glodrik-muted glodrik-tiny">{h.processed} / {h.total} hosts processed</div>}
+      {problems.length > 0 && <div className="glodrik-danger-text glodrik-tiny">{problems.join(" · ")}</div>}
     </div>
   );
 }
@@ -149,7 +149,7 @@ function TriggerCell({ j }: { j: Job }) {
   const t = look[j.trigger] ?? look.manual;
   return (
     <Tooltip content={t.help}>
-      <span className="sindri-trigger" tabIndex={0}>{t.icon}<span>{t.label}</span></span>
+      <span className="glodrik-trigger" tabIndex={0}>{t.icon}<span>{t.label}</span></span>
     </Tooltip>
   );
 }
@@ -288,7 +288,7 @@ export function JobRunsTab({ p }: { p: Project }) {
     setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
 
   const keysHelp = useListKeys({
-    table: "table.sindri-runs-table", search: "input[aria-label='Find a job run']",
+    table: "table.glodrik-runs-table", search: "input[aria-label='Find a job run']",
     actions: { x: (i) => { const j = items[i]; if (j) toggle(j.id, !selected.has(j.id)); } },
     help: [{ keys: ["x"], label: "Select or unselect the run" }],
   });
@@ -315,15 +315,15 @@ export function JobRunsTab({ p }: { p: Project }) {
     [stats.data, per.chart?.start, per.chart?.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="sindri-runs">
+    <div className="glodrik-runs">
       <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
         flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
         <div>
           <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
             <Title headingLevel="h2" size="xl">Job runs</Title>
-            {data && <span className="sindri-count-chip" aria-label={`${data.total} job runs`}>{data.total}</span>}
+            {data && <span className="glodrik-count-chip" aria-label={`${data.total} job runs`}>{data.total}</span>}
           </Flex>
-          <p className="sindri-muted">Syncs of this project and the jobs of templates using it.</p>
+          <p className="glodrik-muted">Syncs of this project and the jobs of templates using it.</p>
         </div>
         <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
           <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={span ? null : range} popperProps={{ position: "end" }}
@@ -338,9 +338,9 @@ export function JobRunsTab({ p }: { p: Project }) {
           <Button variant="secondary" icon={<DownloadIcon />} onClick={() => void exportCsv()} isDisabled={!data?.total}>
             Export
           </Button>
-          <button type="button" className="sindri-live" aria-pressed={live} onClick={() => setLive((l) => !l)}
+          <button type="button" className="glodrik-live" aria-pressed={live} onClick={() => setLive((l) => !l)}
             title={live ? `Refreshing every ${LIVE_MS / 1000} s: click to pause` : "Paused: click to refresh live"}>
-            <span className={live ? "sindri-live-dot" : "sindri-live-dot sindri-live-off"} aria-hidden />
+            <span className={live ? "glodrik-live-dot" : "glodrik-live-dot glodrik-live-off"} aria-hidden />
             {live ? "Live updates" : "Paused"}
           </button>
         </Flex>
@@ -354,7 +354,7 @@ export function JobRunsTab({ p }: { p: Project }) {
 
       {(runs.error || error) && <Alert variant="danger" isInline isPlain title={runs.error ?? error} />}
 
-      <div className="sindri-panel">
+      <div className="glodrik-panel">
         <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
           <ToolbarContent>
             <ToolbarItem>
@@ -399,7 +399,7 @@ export function JobRunsTab({ p }: { p: Project }) {
             </ToolbarItem>
           </ToolbarContent>
         </Toolbar>
-        <Table aria-label="Job runs" variant="compact" className="sindri-runs-table">
+        <Table aria-label="Job runs" variant="compact" className="glodrik-runs-table">
           <Thead>
             <Tr>
               <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(items.map((j) => j.id)) : new Set()) }}
@@ -453,24 +453,24 @@ function RunRow({ j, index, now, defaultBranch, selected, onSelect, onRelaunch, 
   const failed = j.status === "failed" || j.status === "error";
   const detail = sync ? j.project_branch ?? defaultBranch : j.playbook;
   return (
-    <Tr className={failed ? "sindri-row-failed" : undefined}>
+    <Tr className={failed ? "glodrik-row-failed" : undefined}>
       <Td select={{ rowIndex: index, isSelected: selected, onSelect: (_e, on) => onSelect(on) }} />
       <Td dataLabel="Job run">
-        <div className="sindri-run-name">
+        <div className="glodrik-run-name">
           <Link to={`/jobs/${j.id}`}>{sync ? "Project sync" : j.template_name}</Link>
-          <div className="sindri-muted sindri-small">#{j.number}{detail && <> · {detail}</>}</div>
+          <div className="glodrik-muted glodrik-small">#{j.number}{detail && <> · {detail}</>}</div>
         </div>
       </Td>
       <Td dataLabel="Status"><RunStatusCell j={j} /></Td>
-      <Td dataLabel="Inventory">{j.inventory_name ?? <span className="sindri-muted">—</span>}</Td>
-      <Td dataLabel="Started / duration" className="sindri-run-started"><StartedCell j={j} now={now} /></Td>
+      <Td dataLabel="Inventory">{j.inventory_name ?? <span className="glodrik-muted">—</span>}</Td>
+      <Td dataLabel="Started / duration" className="glodrik-run-started"><StartedCell j={j} now={now} /></Td>
       <Td dataLabel="Host outcomes"><HostsCell h={j.hosts} running={j.status === "running"} /></Td>
       <Td dataLabel="Trigger"><TriggerCell j={j} /></Td>
-      <Td isActionCell className="sindri-row-action sindri-run-actions">
+      <Td isActionCell className="glodrik-row-action glodrik-run-actions">
         <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
           {j.status === "running" ? (
             <Tooltip content={j.cancel_requested_at ? "Canceling" : "Stop"}>
-              <Button variant="secondary" size="sm" className="sindri-run-stop" aria-label={`Stop #${j.number}`}
+              <Button variant="secondary" size="sm" className="glodrik-run-stop" aria-label={`Stop #${j.number}`}
                 icon={<StopIcon />} isDisabled={!!j.cancel_requested_at} onClick={() => onCancel(j)} />
             </Tooltip>
           ) : !done ? (

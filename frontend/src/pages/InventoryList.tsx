@@ -50,7 +50,7 @@ export function InventoriesPage() {
   const clearFilters = () => { setSearch(""); setOwnerFilter([]); };
 
   const keysHelp = useListKeys({
-    table: "table.sindri-inventories", search: "input[aria-label='Find an inventory']",
+    table: "table.glodrik-inventories", search: "input[aria-label='Find an inventory']",
     onNew: mayCreate ? () => navigate("/inventories/new") : undefined,
     actions: { e: (i) => { const inv = rows[i]; if (inv && can(inv, "edit")) navigate(`/inventories/${inv.id}/edit`); } },
     help: [{ keys: ["e"], label: "Edit the inventory" }, ...(mayCreate ? [{ keys: ["n"], label: "New inventory" }] : [])],
@@ -63,9 +63,9 @@ export function InventoriesPage() {
           <div>
             <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
               <Title headingLevel="h1">Inventories</Title>
-              {inventories.data && <span className="sindri-count-chip" aria-label={`${all.length} inventories`}>{all.length}</span>}
+              {inventories.data && <span className="glodrik-count-chip" aria-label={`${all.length} inventories`}>{all.length}</span>}
             </Flex>
-            <p className="sindri-muted">The hosts and groups your automation targets.</p>
+            <p className="glodrik-muted">The hosts and groups your automation targets.</p>
           </div>
           {mayCreate && <Button icon={<PlusIcon />} onClick={() => navigate("/inventories/new")}>New inventory</Button>}
         </Flex>
@@ -79,7 +79,7 @@ export function InventoriesPage() {
             {mayCreate && <Button onClick={() => navigate("/inventories/new")}>New inventory</Button>}
           </EmptyState>
         ) : (
-          <div className="sindri-panel">
+          <div className="glodrik-panel">
             <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
               <ToolbarContent>
                 <ToolbarItem>
@@ -93,12 +93,12 @@ export function InventoriesPage() {
                 )}
               </ToolbarContent>
             </Toolbar>
-            <Table aria-label="Inventories" className="sindri-inventories">
+            <Table aria-label="Inventories" className="glodrik-inventories">
               <Thead>
                 <Tr>
                   <Th width={50}>Inventory</Th>
-                  <Th modifier="nowrap" className="sindri-number">Hosts</Th>
-                  <Th modifier="nowrap" className="sindri-number">Groups</Th>
+                  <Th modifier="nowrap" className="glodrik-number">Hosts</Th>
+                  <Th modifier="nowrap" className="glodrik-number">Groups</Th>
                   <Th modifier="nowrap">Owner</Th>
                   <Th screenReaderText="Actions" />
                 </Tr>
@@ -107,17 +107,17 @@ export function InventoriesPage() {
                 {rows.map((inv) => (
                   <Tr key={inv.id}>
                     <Td dataLabel="Inventory">
-                      <div className="sindri-inventory-name">
-                        <Link to={`/inventories/${inv.id}`} className="sindri-strong">{inv.name}</Link>
-                        {inv.description && <div className="sindri-muted sindri-small sindri-ellipsis">{inv.description}</div>}
+                      <div className="glodrik-inventory-name">
+                        <Link to={`/inventories/${inv.id}`} className="glodrik-strong">{inv.name}</Link>
+                        {inv.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{inv.description}</div>}
                       </div>
                     </Td>
-                    <Td dataLabel="Hosts" className="sindri-number">
+                    <Td dataLabel="Hosts" className="glodrik-number">
                       <Link to={`/inventories/${inv.id}`} aria-label={`${inv.host_count} hosts of ${inv.name}`}>{inv.host_count}</Link>
                     </Td>
-                    <Td dataLabel="Groups" className="sindri-number">{inv.group_count}</Td>
+                    <Td dataLabel="Groups" className="glodrik-number">{inv.group_count}</Td>
                     <Td dataLabel="Owner" modifier="nowrap">{owners.ownerLabel(inv)}</Td>
-                    <Td dataLabel="Actions" isActionCell className="sindri-row-action">
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                       <RowMenu inv={inv} onEdit={() => navigate(`/inventories/${inv.id}/edit`)}
                         onAccess={() => setAccess(inv)} onDelete={() => setDeleting(inv)} />
                     </Td>
@@ -196,14 +196,14 @@ function Coverage({ inventories }: { inventories: Inventory[] }) {
   }, [inventories, t]);
   const open = (key: string) => { if (key !== "other") navigate(`/inventories/${key}`); };
   return (
-    <div className="sindri-inventory-charts">
+    <div className="glodrik-inventory-charts">
       <ChartCard title="Inventory coverage"
         subtitle={<>{total} host entr{total === 1 ? "y" : "ies"} across {inventories.length} inventor{inventories.length === 1 ? "y" : "ies"}</>}>
-        <div className="sindri-share">
+        <div className="glodrik-share">
           <ShareBar parts={parts} label="Host entries per inventory" onPartClick={open} />
           {parts.length > 0
             ? <Legend direction="row" label="Host entries per inventory" items={parts.map((p) => ({ ...p, value: p.value }))} />
-            : <span className="sindri-muted sindri-small">No hosts yet.</span>}
+            : <span className="glodrik-muted glodrik-small">No hosts yet.</span>}
         </div>
       </ChartCard>
     </div>

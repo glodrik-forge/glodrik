@@ -26,7 +26,7 @@ FAKE_SSH = textwrap.dedent("""\
     if host == "bad":
         print("Host key verification failed.", file=sys.stderr)
         sys.exit(255)
-    if host == "pw" and open(os.environ["SINDRI_PASSWORD_FILE"]).read() != "secret":
+    if host == "pw" and open(os.environ["GLODRIK_PASSWORD_FILE"]).read() != "secret":
         print("Permission denied (password).", file=sys.stderr)
         sys.exit(255)
     s = socket.socket(socket.AF_UNIX)
@@ -45,11 +45,11 @@ def env(tmp_path, monkeypatch):
     fake.write_text(FAKE_SSH.format(python=sys.executable))
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
     shared, logs = tmp_path / "cp", tmp_path / "log"
-    monkeypatch.setenv("SINDRI_SSH", str(fake))
-    monkeypatch.setenv("SINDRI_BROKER_SHARED", str(shared))
-    monkeypatch.setenv("SINDRI_BROKER_LOGS", str(logs))
+    monkeypatch.setenv("GLODRIK_SSH", str(fake))
+    monkeypatch.setenv("GLODRIK_BROKER_SHARED", str(shared))
+    monkeypatch.setenv("GLODRIK_BROKER_LOGS", str(logs))
     import importlib
-    import sindri_broker.__main__ as broker_mod
+    import glodrik_broker.__main__ as broker_mod
     importlib.reload(broker_mod)
     (tmp_path / "pw").write_text("secret")
     return broker_mod, tmp_path, shared

@@ -20,11 +20,11 @@ export function SignInsModal({ onClose }: { onClose: () => void }) {
             {(log.data?.items ?? []).map((e) => {
               const failed = e.action === "session.failed";
               return (
-                <Tr key={e.id} className={failed ? "sindri-row-failed" : undefined}>
+                <Tr key={e.id} className={failed ? "glodrik-row-failed" : undefined}>
                   <Td dataLabel="Time">{formatTime(e.time)}</Td>
                   <Td dataLabel="What">
                     {actionLabel(e.action)}
-                    {failed && typeof e.changes.reason === "string" && <div className="sindri-muted sindri-small">{e.changes.reason}</div>}
+                    {failed && typeof e.changes.reason === "string" && <div className="glodrik-muted glodrik-small">{e.changes.reason}</div>}
                   </Td>
                   <Td dataLabel="From">{e.forwarded_for?.split(",")[0]?.trim() || e.source || "–"}</Td>
                   <Td dataLabel="Client"><span title={e.user_agent ?? undefined}>{clientName(e.user_agent)}</span></Td>

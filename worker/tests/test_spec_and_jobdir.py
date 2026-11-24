@@ -8,8 +8,8 @@ import stat
 
 import pytest
 
-from sindri_worker import jobdir
-from sindri_worker.spec import SpecError, parse, resolve
+from glodrik_worker import jobdir
+from glodrik_worker.spec import SpecError, parse, resolve
 
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
 
@@ -127,22 +127,22 @@ def test_broker_ssh_config():
     assert "HostName 10.2.0.1" in a and "User c" in a
     assert "IdentityFile /broker/ssh/keys/child-cred" in a
     assert "PasswordAuthentication no" in a
-    assert "-W '[%h]:%p' sindri-gw-inner" in a
+    assert "-W '[%h]:%p' glodrik-gw-inner" in a
     b = blocks["Host b"]
     assert "User h" in b and "IdentityFile" not in b
     assert "PreferredAuthentications password,keyboard-interactive" in b
-    inner = blocks["Host sindri-gw-inner"]
-    assert "CertificateFile /broker/ssh/gateway-cert.pub" in inner and "sindri-gw-outer" in inner
+    inner = blocks["Host glodrik-gw-inner"]
+    assert "CertificateFile /broker/ssh/gateway-cert.pub" in inner and "glodrik-gw-outer" in inner
     assert "PasswordAuthentication no" in inner
-    assert "ProxyCommand" not in blocks["Host sindri-gw-outer"]
-    assert cfg.index("Host *") > cfg.index("Host sindri-gw-outer")
+    assert "ProxyCommand" not in blocks["Host glodrik-gw-outer"]
+    assert cfg.index("Host *") > cfg.index("Host glodrik-gw-outer")
     assert "StrictHostKeyChecking no" in cfg and "UserKnownHostsFile /dev/null" in cfg
 
 
 def test_broker_config_only_covers_scope():
     cfg = jobdir.broker_ssh_config(spec(), {"b"})
     assert "Host a" not in cfg
-    assert "sindri-gw-inner" not in cfg  # only a uses the inner gateway
+    assert "glodrik-gw-inner" not in cfg  # only a uses the inner gateway
 
 
 def test_gateway_destinations():
@@ -200,7 +200,7 @@ def test_render_broker(tmp_path):
 
 
 def test_parse_list_hosts():
-    from sindri_worker.scope import parse_list_hosts
+    from glodrik_worker.scope import parse_list_hosts
     out = """
 playbook: site.yml
 
@@ -219,5 +219,5 @@ playbook: site.yml
 
 
 def test_key_id():
-    from sindri_worker.issuer import key_id
-    assert key_id("j1", ["10.0.0.1:22", "10.0.0.2:22"]) == "sindri-job=j1;open=10.0.0.1:22,10.0.0.2:22"
+    from glodrik_worker.issuer import key_id
+    assert key_id("j1", ["10.0.0.1:22", "10.0.0.2:22"]) == "glodrik-job=j1;open=10.0.0.1:22,10.0.0.2:22"

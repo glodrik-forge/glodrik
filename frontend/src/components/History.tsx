@@ -18,13 +18,13 @@ function Entry({ e, owner, selected, onSelect }: {
   const sentence = historySentence(e, owner).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>));
   return (
     <li>
-      <button type="button" className="sindri-history-row" aria-pressed={selected} onClick={() => onSelect(e)}>
-        <span className={`sindri-history-dot sindri-history-${historyTone(e)}`} aria-hidden />
-        <span className="sindri-history-text">{sentence}</span>
-        <span className="sindri-history-meta">
+      <button type="button" className="glodrik-history-row" aria-pressed={selected} onClick={() => onSelect(e)}>
+        <span className={`glodrik-history-dot glodrik-history-${historyTone(e)}`} aria-hidden />
+        <span className="glodrik-history-text">{sentence}</span>
+        <span className="glodrik-history-meta">
           {e.actor_name} · <Tooltip content={formatTime(e.time)}><span>{formatStart(e.time)}</span></Tooltip>
         </span>
-        <AngleRightIcon className="sindri-history-chevron" aria-hidden />
+        <AngleRightIcon className="glodrik-history-chevron" aria-hidden />
       </button>
     </li>
   );
@@ -44,25 +44,25 @@ export function History({ title, path, owner, auditLink, note }: {
   const items = log.data?.items ?? [];
   const more = (log.data?.total ?? 0) > items.length;
   return (
-    <div className={`sindri-history-wrap${selected ? " sindri-history-split" : ""}`}>
+    <div className={`glodrik-history-wrap${selected ? " glodrik-history-split" : ""}`}>
       <div>
-      <section className="sindri-panel sindri-history" aria-label={title}>
-        <header className="sindri-history-head">
+      <section className="glodrik-panel glodrik-history" aria-label={title}>
+        <header className="glodrik-history-head">
           <Title headingLevel="h2" size="lg">{title}</Title>
-          {auditLink && <Link to={auditLink} className="sindri-history-link">View audit log</Link>}
+          {auditLink && <Link to={auditLink} className="glodrik-history-link">View audit log</Link>}
         </header>
-        {log.error && <Alert variant="danger" isInline isPlain title={log.error} className="sindri-history-empty" />}
-        {log.data && !items.length && <p className="sindri-history-empty sindri-muted">Nothing recorded yet.</p>}
-        <ol className="sindri-history-list">
+        {log.error && <Alert variant="danger" isInline isPlain title={log.error} className="glodrik-history-empty" />}
+        {log.data && !items.length && <p className="glodrik-history-empty glodrik-muted">Nothing recorded yet.</p>}
+        <ol className="glodrik-history-list">
           {items.map((e) => <Entry key={e.id} e={e} owner={owner} selected={e.id === selected?.id} onSelect={onSelect} />)}
         </ol>
         {more && !auditLink && (
-          <div className="sindri-history-more">
+          <div className="glodrik-history-more">
             <Button variant="link" isInline onClick={() => setLimit((l) => l + PAGE * 2)}>Show more</Button>
           </div>
         )}
       </section>
-      <p className="sindri-history-note sindri-muted sindri-small">{note}</p>
+      <p className="glodrik-history-note glodrik-muted glodrik-small">{note}</p>
       </div>
       {selected && <EventDetails e={selected} onClose={() => setSelected(null)} />}
     </div>

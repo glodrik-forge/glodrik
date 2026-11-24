@@ -1,5 +1,5 @@
 """The stats views (migration 0026): a read-only interface for an operator's own tools. A login role made a
-member of sindri_stats reads every view, for every organization, and nothing else."""
+member of glodrik_stats reads every view, for every organization, and nothing else."""
 
 from __future__ import annotations
 
@@ -18,10 +18,10 @@ PASSWORD = "x" * 20
 
 @pytest.fixture
 def reader(client):
-    """A login role in sindri_stats, as an operator would make one for their BI tool."""
-    name = f"sindri_test_reader_{uuid.uuid4().hex[:8]}"
+    """A login role in glodrik_stats, as an operator would make one for their BI tool."""
+    name = f"glodrik_test_reader_{uuid.uuid4().hex[:8]}"
     with client.app.state.engine.begin() as c:
-        c.execute(text(f"CREATE ROLE {name} LOGIN PASSWORD '{PASSWORD}' IN ROLE sindri_stats"))
+        c.execute(text(f"CREATE ROLE {name} LOGIN PASSWORD '{PASSWORD}' IN ROLE glodrik_stats"))
     yield name
     with client.app.state.engine.begin() as c:
         c.execute(text(f"DROP ROLE {name}"))

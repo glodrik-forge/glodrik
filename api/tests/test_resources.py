@@ -130,7 +130,7 @@ def test_reserved_vars_rejected(api, setup, var):
     api.post(f"/inventories/{i}/hosts", {"name": f"h{uid()}", "address": "10.9.9.9", "vars": {var: "x"}}, expect=422)
 
 
-@pytest.mark.parametrize("name", ["a b", "*", "sindri-gw-x", "-oProxyCommand=x"])
+@pytest.mark.parametrize("name", ["a b", "*", "glodrik-gw-x", "-oProxyCommand=x"])
 def test_bad_host_names_rejected(api, setup, name):
     api.post(f"/inventories/{setup['inv']['id']}/hosts", {"name": name, "address": "10.9.9.9"}, expect=422)
 
@@ -197,7 +197,7 @@ def test_spec_accepted_by_worker(api, setup, client, worker):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     sys.path.insert(0, str(WORKER_SRC))
     try:
-        from sindri_worker.spec import parse, resolve
+        from glodrik_worker.spec import parse, resolve
     finally:
         sys.path.remove(str(WORKER_SRC))
     parsed = parse(spec)

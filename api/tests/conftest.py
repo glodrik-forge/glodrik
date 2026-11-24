@@ -17,11 +17,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from sindri_api.app import create_app
-from sindri_api.settings import Settings
+from glodrik_api.app import create_app
+from glodrik_api.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
-DEV_ENV = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "sindri-dev" / "env"
+DEV_ENV = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "glodrik-dev" / "env"
 
 
 def dev_env() -> dict[str, str]:
@@ -32,8 +32,8 @@ def dev_env() -> dict[str, str]:
 
 @pytest.fixture(scope="session")
 def database_url() -> str:
-    base = make_url(dev_env()["SINDRI_DATABASE_URL"])
-    name = f"sindri_test_{uuid.uuid4().hex[:8]}"
+    base = make_url(dev_env()["GLODRIK_DATABASE_URL"])
+    name = f"glodrik_test_{uuid.uuid4().hex[:8]}"
     admin = create_engine(base, isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
         c.execute(text(f'CREATE DATABASE "{name}"'))
@@ -51,13 +51,13 @@ def database_url() -> str:
 def settings(database_url, monkeypatch_session) -> Settings:
     for k, v in dev_env().items():
         monkeypatch_session.setenv(k, v)
-    monkeypatch_session.setenv("SINDRI_DATABASE_URL", database_url)
+    monkeypatch_session.setenv("GLODRIK_DATABASE_URL", database_url)
     # Own queue and event stream, apart from a dev instance on the same Valkey.
-    monkeypatch_session.setenv("SINDRI_VALKEY_PREFIX", f"sindri-test-{uuid.uuid4().hex[:8]}")
+    monkeypatch_session.setenv("GLODRIK_VALKEY_PREFIX", f"glodrik-test-{uuid.uuid4().hex[:8]}")
     # Tests summarize and expire jobs themselves, without a background thread racing them.
-    monkeypatch_session.setenv("SINDRI_MAINTENANCE_INTERVAL", "0")
+    monkeypatch_session.setenv("GLODRIK_MAINTENANCE_INTERVAL", "0")
     # The test worker "w" (below) heartbeats once and stays online for the whole session.
-    monkeypatch_session.setenv("SINDRI_WORKER_OFFLINE_SECONDS", "86400")
+    monkeypatch_session.setenv("GLODRIK_WORKER_OFFLINE_SECONDS", "86400")
     return Settings.from_env()
 
 
@@ -88,9 +88,9 @@ ADMIN_PASSWORD = "admin-password-for-tests"
 
 @pytest.fixture(scope="session")
 def admin_user(client, database_url) -> dict:
-    """An admin, created in the database as `python -m sindri_api ensure-admin` does."""
+    """An admin, created in the database as `python -m glodrik_api ensure-admin` does."""
     from sqlalchemy.orm import Session
-    from sindri_api import auth, models as m
+    from glodrik_api import auth, models as m
     engine = create_engine(database_url)
     with Session(engine) as db:
         user = m.User(id=uuid.uuid4(), username="admin", name="Admin", email="",

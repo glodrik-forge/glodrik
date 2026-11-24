@@ -25,7 +25,7 @@ export function sum<T extends Counts>(rows: T[]): Counts {
 /** The non-zero results as compact labels, e.g. "ok 5  changed 2  failed 1". */
 export function ResultLabels({ counts }: { counts: Counts }) {
   const parts = Object.entries(split(counts)).filter(([, n]) => n > 0) as [ResultStatus, number][];
-  if (!parts.length) return <span className="sindri-muted">no results</span>;
+  if (!parts.length) return <span className="glodrik-muted">no results</span>;
   return (
     <LabelGroup numLabels={6}>
       {parts.map(([s, n]) => <Label key={s} color={RESULT_LOOK[s].color} isCompact>{RESULT_LOOK[s].label} {n}</Label>)}

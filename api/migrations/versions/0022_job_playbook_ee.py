@@ -18,7 +18,7 @@ branch_labels = None
 depends_on = None
 
 VISIBLE = """(j.organization_id IN (SELECT g.organization_id FROM public.grafana_orgs g WHERE g.role_name = current_user)
-       OR pg_has_role(current_user, 'sindri_stats_all', 'MEMBER'))"""
+       OR pg_has_role(current_user, 'glodrik_stats_all', 'MEMBER'))"""
 
 VIEW = f"""
 CREATE OR REPLACE VIEW stats.jobs AS
@@ -40,12 +40,12 @@ def upgrade() -> None:
     op.execute("UPDATE jobs j SET playbook = t.playbook, ee_image = t.ee_image FROM templates t "
                "WHERE j.template_id = t.id AND j.kind = 'playbook'")
     op.execute(VIEW.format(extra=",\n       j.playbook, j.ee_image"))
-    op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO sindri_stats")
+    op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats")
 
 
 def downgrade() -> None:
     op.execute("DROP VIEW stats.jobs")
     op.execute(VIEW.format(extra=""))
-    op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO sindri_stats")
+    op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats")
     op.drop_column('jobs', 'ee_image')
     op.drop_column('jobs', 'playbook')

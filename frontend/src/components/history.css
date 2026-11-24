@@ -1,35 +1,35 @@
 /* An object's recent entries in the audit log (History.tsx): one line each, as in the access mockup. */
-.sindri-history-wrap { margin-block-start: 1rem; }
-.sindri-history-head {
+.glodrik-history-wrap { margin-block-start: 1rem; }
+.glodrik-history-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
-  padding: 0.9rem 1.1rem; border-block-end: 1px solid var(--sindri-border);
+  padding: 0.9rem 1.1rem; border-block-end: 1px solid var(--glodrik-border);
 }
-.sindri-history-link { color: var(--sindri-link); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
-.sindri-history-link:hover { color: var(--sindri-link-hover); }
-.sindri-history-empty { margin: 0; padding: 0.75rem 1.1rem; }
-.sindri-history-list { list-style: none; margin: 0; padding: 0; }
-.sindri-history-list > li + li { border-block-start: 1px solid var(--sindri-border); }
-.sindri-history-row {
+.glodrik-history-link { color: var(--glodrik-link); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.glodrik-history-link:hover { color: var(--glodrik-link-hover); }
+.glodrik-history-empty { margin: 0; padding: 0.75rem 1.1rem; }
+.glodrik-history-list { list-style: none; margin: 0; padding: 0; }
+.glodrik-history-list > li + li { border-block-start: 1px solid var(--glodrik-border); }
+.glodrik-history-row {
   display: flex; align-items: center; gap: 0.85rem; width: 100%; padding: 0.6rem 1.1rem;
   border: 0; background: none; color: inherit; font: inherit; text-align: start;
 }
-.sindri-history-row { cursor: pointer; }
-button.sindri-history-row:hover { background: var(--sindri-row-hover); }
-button.sindri-history-row:focus-visible { outline: 2px solid var(--sindri-ember); outline-offset: -2px; }
-.sindri-history-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--sindri-neutral); }
-.sindri-history-added { background: var(--sindri-ember); }
-.sindri-history-removed { background: var(--sindri-danger); }
-.sindri-history-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.sindri-history-text strong { font-weight: 600; }
-.sindri-history-meta { flex: none; color: var(--sindri-muted); font-size: 0.875rem; white-space: nowrap; }
-.sindri-history-chevron { flex: none; color: var(--sindri-muted); }
+.glodrik-history-row { cursor: pointer; }
+button.glodrik-history-row:hover { background: var(--glodrik-row-hover); }
+button.glodrik-history-row:focus-visible { outline: 2px solid var(--glodrik-ember); outline-offset: -2px; }
+.glodrik-history-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--glodrik-neutral); }
+.glodrik-history-added { background: var(--glodrik-ember); }
+.glodrik-history-removed { background: var(--glodrik-danger); }
+.glodrik-history-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.glodrik-history-text strong { font-weight: 600; }
+.glodrik-history-meta { flex: none; color: var(--glodrik-muted); font-size: 0.875rem; white-space: nowrap; }
+.glodrik-history-chevron { flex: none; color: var(--glodrik-muted); }
 /* Chosen: as the audit log page's chosen row. */
-.sindri-history-row[aria-pressed="true"] { background: color-mix(in srgb, var(--sindri-ember) 12%, transparent);
-  box-shadow: inset 0 0 0 1px var(--sindri-ember); }
-.sindri-history-more { padding: 0.5rem 1.1rem 0.75rem; border-block-start: 1px solid var(--sindri-border); }
-.sindri-history-note { margin: 0.6rem 0 0 0.25rem; }
+.glodrik-history-row[aria-pressed="true"] { background: color-mix(in srgb, var(--glodrik-ember) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glodrik-ember); }
+.glodrik-history-more { padding: 0.5rem 1.1rem 0.75rem; border-block-start: 1px solid var(--glodrik-border); }
+.glodrik-history-note { margin: 0.6rem 0 0 0.25rem; }
 
 /* An entry in full beside the list, as on the audit log page. */
-.sindri-history-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
-@media (max-width: 1150px) { .sindri-history-split { grid-template-columns: minmax(0, 1fr); } }
-.sindri-history-row:hover .sindri-history-chevron, .sindri-history-row[aria-pressed="true"] .sindri-history-chevron { color: var(--sindri-ember); }
+.glodrik-history-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
+@media (max-width: 1150px) { .glodrik-history-split { grid-template-columns: minmax(0, 1fr); } }
+.glodrik-history-row:hover .glodrik-history-chevron, .glodrik-history-row[aria-pressed="true"] .glodrik-history-chevron { color: var(--glodrik-ember); }

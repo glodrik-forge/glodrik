@@ -11,8 +11,8 @@ from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session
 
 from conftest import ADMIN_PASSWORD, sign_in
-from sindri_api import auth
-from sindri_api import models as m
+from glodrik_api import auth
+from glodrik_api import models as m
 
 PASSWORD = "correct horse battery"
 
@@ -264,8 +264,8 @@ def test_another_admin_can_demote(client, make_user):
 
 
 def test_ensure_admin(client, admin, monkeypatch, capsys):
-    from sindri_api.__main__ import ensure_admin
-    monkeypatch.setenv("SINDRI_ADMIN_PASSWORD", "first admin pass")
+    from glodrik_api.__main__ import ensure_admin
+    monkeypatch.setenv("GLODRIK_ADMIN_PASSWORD", "first admin pass")
     ensure_admin("Judy")
     assert "created admin judy" in capsys.readouterr().out
     headers = sign_in(client, "judy", "first admin pass")
@@ -276,7 +276,7 @@ def test_ensure_admin(client, admin, monkeypatch, capsys):
     assert client.get("/api/me", headers=headers).status_code == 200
 
     client.patch(f"/api/users/{judy['id']}", json={"is_admin": False, "disabled": True}, headers=admin)
-    monkeypatch.setenv("SINDRI_ADMIN_PASSWORD", "second admin pass")
+    monkeypatch.setenv("GLODRIK_ADMIN_PASSWORD", "second admin pass")
     ensure_admin("judy")
     assert "updated admin judy" in capsys.readouterr().out
     assert client.get("/api/me", headers=headers).status_code == 401
@@ -284,6 +284,6 @@ def test_ensure_admin(client, admin, monkeypatch, capsys):
     assert me["is_admin"] and not me["disabled"]
     client.delete(f"/api/users/{judy['id']}", headers=admin)
 
-    monkeypatch.setenv("SINDRI_ADMIN_PASSWORD", "short")
+    monkeypatch.setenv("GLODRIK_ADMIN_PASSWORD", "short")
     with pytest.raises(SystemExit):
         ensure_admin("kim")

@@ -1,0 +1,56 @@
+"""Gateway certificates, signed with Glodrik's SSH user CA (GLODRIK_CA_KEY).
+
+A job's broker logs in to gateways with its own key and a short-lived
+certificate. The key ID lists the destinations the gateway may forward to:
+
+    glodrik-job=<job id>;open=<addr>:<port>,...
+
+The gateway turns that list into permitopen rules (see glodrik-gateway).
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.serialization import SSHCertificateBuilder, SSHCertificateType
+
+PRINCIPAL = "glodrik"
+SKEW = timedelta(minutes=5)
+
+
+class CertError(ValueError):
+    pass
+
+
+def key_id(job_id: str, destinations: list[str]) -> str:
+    return f"glodrik-job={job_id};open={','.join(destinations)}"
+
+
+def load_ca(path: Path):
+    return serialization.load_ssh_private_key(path.read_bytes(), password=None)
+
+
+def sign(ca, public_key: str, job_id: str, destinations: list[str], validity: timedelta) -> str:
+    try:
+        key = serialization.load_ssh_public_key(public_key.strip().encode())
+    except (ValueError, TypeError, UnsupportedAlgorithm) as e:
+        raise CertError(f"invalid public key: {e}") from None
+    now = datetime.now(UTC)
+    cert = (
+        SSHCertificateBuilder()
+        .public_key(key)
+        .serial(secrets.randbits(64))
+        .type(SSHCertificateType.USER)
+        .key_id(key_id(job_id, destinations).encode())
+        .valid_principals([PRINCIPAL.encode()])
+        .valid_after(int((now - SKEW).timestamp()))
+        .valid_before(int((now + validity).timestamp()))
+        # ssh-keygen adds this by default; without it sshd refuses all forwarding.
+        .add_extension(b"permit-port-forwarding", b"")
+        .sign(ca)
+    )
+    return cert.public_bytes().decode() + "\n"

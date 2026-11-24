@@ -51,7 +51,7 @@ FROM jobs j;
 
 CREATE VIEW stats.organizations AS SELECT id, name FROM organizations;
 CREATE VIEW stats.teams AS SELECT id, organization_id, name FROM teams;
-GRANT SELECT ON stats.organizations, stats.teams TO sindri_stats;
+GRANT SELECT ON stats.organizations, stats.teams TO glodrik_stats;
 """
 
 
@@ -142,7 +142,7 @@ def downgrade() -> None:
                j.output_deleted_at IS NOT NULL AS output_deleted,
                j.launched_by
         FROM jobs j;
-        GRANT SELECT ON stats.folders, stats.inventories, stats.templates, stats.jobs TO sindri_stats;
+        GRANT SELECT ON stats.folders, stats.inventories, stats.templates, stats.jobs TO glodrik_stats;
     """)
     for table in ('jobs', 'folders', 'templates', *OWNED):
         if table in ('folders', 'templates'):

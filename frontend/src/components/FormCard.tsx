@@ -10,10 +10,10 @@ export function Helper({ children }: { children: React.ReactNode }) {
 /** A form card: a titled section of the page. */
 export function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="sindri-panel sindri-form-card" aria-label={title}>
-      <header className="sindri-form-card-head">
+    <section className="glodrik-panel glodrik-form-card" aria-label={title}>
+      <header className="glodrik-form-card-head">
         <Title headingLevel="h2" size="xl">{title}</Title>
-        {aside && <span className="sindri-muted sindri-small">{aside}</span>}
+        {aside && <span className="glodrik-muted glodrik-small">{aside}</span>}
       </header>
       {children}
     </section>

@@ -89,7 +89,7 @@ function Diagram({ t }: { t: Topology }) {
   }
   const center = (b: Box) => ({ x: b.x + W / 2, y: b.y + H / 2 });
   return (
-    <svg viewBox={`0 0 ${width} ${240 + H + 20}`} role="img" aria-label="Topology diagram" className="sindri-topology">
+    <svg viewBox={`0 0 ${width} ${240 + H + 20}`} role="img" aria-label="Topology diagram" className="glodrik-topology">
       {lines.map((l, i) => {
         const a = center(l.from), b = center(l.to);
         if (l.dashed) {
@@ -105,8 +105,8 @@ function Diagram({ t }: { t: Topology }) {
           <rect x={b.x} y={b.y} width={W} height={H} rx={8} fill="var(--pf-t--global--background--color--primary--default)"
             stroke={COLOR[b.health]} strokeWidth={2} />
           <circle cx={b.x + 14} cy={b.y + 18} r={5} fill={COLOR[b.health]} />
-          <text x={b.x + 26} y={b.y + 22} className="sindri-topology-title">{b.title.length > 20 ? `${b.title.slice(0, 19)}…` : b.title}</text>
-          <text x={b.x + 14} y={b.y + 42} className="sindri-topology-sub">{b.sub.length > 26 ? `${b.sub.slice(0, 25)}…` : b.sub}</text>
+          <text x={b.x + 26} y={b.y + 22} className="glodrik-topology-title">{b.title.length > 20 ? `${b.title.slice(0, 19)}…` : b.title}</text>
+          <text x={b.x + 14} y={b.y + 42} className="glodrik-topology-sub">{b.sub.length > 26 ? `${b.sub.slice(0, 25)}…` : b.sub}</text>
         </g>
       ))}
     </svg>
@@ -161,7 +161,7 @@ function WorkerActions({ w, onDone, onError }: { w: Worker; onDone: () => void; 
         <ConfirmModal title={`Remove worker ${w.name}?`} confirm="Remove worker"
           action={() => api.delete(`/workers/${w.id}`)} onClose={() => setForgetting(false)}
           onDone={() => { setForgetting(false); onDone(); }}>
-          It's offline. Sindri forgets it; it registers again if it comes back.
+          It's offline. Glodrik forgets it; it registers again if it comes back.
         </ConfirmModal>
       )}
     </Flex>
@@ -177,7 +177,7 @@ function SelfHeal({ w, onDone, onError }: { w: Worker; onDone: () => void; onErr
       onError(e instanceof Error ? e.message : String(e));
     }
   }
-  if (w.role !== "playbooks") return <span className="sindri-muted">–</span>;
+  if (w.role !== "playbooks") return <span className="glodrik-muted">–</span>;
   return (
     <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
       <Switch id={`heal-${w.id}`} aria-label={`Self-healing for ${w.name}`} isChecked={w.self_heal}
@@ -207,8 +207,8 @@ export function TopologyPage() {
     <>
       <PageSection>
         <Title headingLevel="h1">Topology</Title>
-        <Content component="p" className="sindri-muted">
-          Every component of this Sindri and its state, refreshed every 5 seconds. Dashed lines: workers copying the sync worker's projects.
+        <Content component="p" className="glodrik-muted">
+          Every component of this Glodrik and its state, refreshed every 5 seconds. Dashed lines: workers copying the sync worker's projects.
         </Content>
       </PageSection>
       <PageSection>
@@ -218,7 +218,7 @@ export function TopologyPage() {
       {t && (
         <PageSection>
           <Title headingLevel="h2">Components</Title>
-          <div className="sindri-panel">
+          <div className="glodrik-panel">
             <Table aria-label="Components" variant="compact">
               <Thead><Tr><Th>Component</Th><Th>State</Th><Th>Details</Th></Tr></Thead>
               <Tbody>
@@ -237,8 +237,8 @@ export function TopologyPage() {
       {t && (
         <PageSection isFilled>
           <Title headingLevel="h2">Workers</Title>
-          {!t.workers.length ? <p className="sindri-muted">No worker has registered yet.</p> : (
-            <div className="sindri-panel">
+          {!t.workers.length ? <p className="glodrik-muted">No worker has registered yet.</p> : (
+            <div className="glodrik-panel">
               <Table aria-label="Workers" variant="compact">
                 <Thead>
                   <Tr>
@@ -258,14 +258,14 @@ export function TopologyPage() {
                         } : undefined} />
                         <Td dataLabel="Worker">
                           {w.name}
-                          {w.source && <div className="sindri-muted sindri-mono">source {w.source}</div>}
+                          {w.source && <div className="glodrik-muted glodrik-mono">source {w.source}</div>}
                         </Td>
                         <Td dataLabel="Takes">{ROLE[w.role]}</Td>
                         <Td dataLabel="State">
                           <Label isCompact color={LABEL[workerHealth(w)]}>{workerStatus(w)}</Label>
-                          {w.down_reason && w.state === "down" && <div className="sindri-muted">{w.down_reason}</div>}
+                          {w.down_reason && w.state === "down" && <div className="glodrik-muted">{w.down_reason}</div>}
                           {w.role === "playbooks" && (
-                            <div className="sindri-muted">{w.copies.length} copies{failed ? `, ${failed} failed` : ""}</div>
+                            <div className="glodrik-muted">{w.copies.length} copies{failed ? `, ${failed} failed` : ""}</div>
                           )}
                         </Td>
                         <Td dataLabel="Last heartbeat">{formatTime(w.last_seen_at)}</Td>
@@ -291,7 +291,7 @@ export function TopologyPage() {
                                           </Label>
                                         </Td>
                                         <Td dataLabel="As of">{c.as_of ? formatTime(c.as_of) : "–"}</Td>
-                                        <Td dataLabel="Source" className="sindri-mono">{c.source ?? "–"}</Td>
+                                        <Td dataLabel="Source" className="glodrik-mono">{c.source ?? "–"}</Td>
                                         <Td dataLabel="Error">{c.error ?? ""}</Td>
                                       </Tr>
                                     </Fragment>

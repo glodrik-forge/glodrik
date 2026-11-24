@@ -4,7 +4,7 @@ Revision ID: 5b7d3e19c4a2
 Revises: 8c2e5f0a91d7
 
 Replaces the static admin token. The first admin is created with
-`python -m sindri_api ensure-admin`. stats.jobs gains launched_by.
+`python -m glodrik_api ensure-admin`. stats.jobs gains launched_by.
 """
 
 from alembic import op
@@ -66,7 +66,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute('DROP VIEW stats.jobs')  # dropping a column needs a new view
     op.execute(VIEW.replace('OR REPLACE ', '').format(extra=''))
-    op.execute('GRANT SELECT ON stats.jobs TO sindri_stats')
+    op.execute('GRANT SELECT ON stats.jobs TO glodrik_stats')
     op.drop_constraint('jobs_launched_by_id_fkey', 'jobs', type_='foreignkey')
     op.drop_index(op.f('ix_jobs_launched_by_id'), table_name='jobs')
     op.drop_column('jobs', 'launched_by')

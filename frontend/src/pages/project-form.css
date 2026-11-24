@@ -1,62 +1,62 @@
 /* The project's create and edit page (ProjectForm.tsx): form cards on the left, the project as it is on the
    right, the actions in a bar at the bottom. */
 
-.sindri-form-page-head .pf-v6-c-title { margin-block-start: 0.25rem; }
-.sindri-form-page-body { padding-block-end: 5rem; } /* room above the footer bar */
+.glodrik-form-page-head .pf-v6-c-title { margin-block-start: 0.25rem; }
+.glodrik-form-page-body { padding-block-end: 5rem; } /* room above the footer bar */
 
-.pf-v6-c-form.sindri-form-layout {
+.pf-v6-c-form.glodrik-form-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(17rem, 24rem);
   gap: 1rem;
   align-items: start;
 }
-@media (max-width: 1100px) { .pf-v6-c-form.sindri-form-layout { grid-template-columns: minmax(0, 1fr); } }
-.sindri-form-main, .sindri-form-side { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-.sindri-form-side { position: sticky; top: 1rem; }
-@media (max-width: 1100px) { .sindri-form-side { position: static; } }
+@media (max-width: 1100px) { .pf-v6-c-form.glodrik-form-layout { grid-template-columns: minmax(0, 1fr); } }
+.glodrik-form-main, .glodrik-form-side { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.glodrik-form-side { position: sticky; top: 1rem; }
+@media (max-width: 1100px) { .glodrik-form-side { position: static; } }
 
-.sindri-form-card { padding: 0.75rem 1.25rem 1rem; }
-.sindri-form-card-head {
+.glodrik-form-card { padding: 0.75rem 1.25rem 1rem; }
+.glodrik-form-card-head {
   min-height: 1.75rem;
   display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-block-end: 0.5rem;
 }
-.sindri-required { color: var(--pf-t--global--text--color--status--danger--default, var(--sindri-danger)); }
+.glodrik-required { color: var(--pf-t--global--text--color--status--danger--default, var(--glodrik-danger)); }
 
-.sindri-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1.5rem; }
-.sindri-form-grid-source { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-.sindri-form-wide { grid-column: 1 / -1; }
+.glodrik-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1.5rem; }
+.glodrik-form-grid-source { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.glodrik-form-wide { grid-column: 1 / -1; }
 @media (max-width: 767px) {
-  .sindri-form-grid, .sindri-form-grid-source { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-form-grid, .glodrik-form-grid-source { grid-template-columns: minmax(0, 1fr); }
 }
-.sindri-form-with-button { display: flex; gap: 0.5rem; }
-.sindri-form-with-button > .pf-v6-c-form-control { flex: 1; min-width: 0; }
+.glodrik-form-with-button { display: flex; gap: 0.5rem; }
+.glodrik-form-with-button > .pf-v6-c-form-control { flex: 1; min-width: 0; }
 
-.sindri-form-checks { display: flex; flex-direction: column; gap: 0.65rem; }
-.sindri-form-checks-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1.5rem; }
-@media (max-width: 767px) { .sindri-form-checks-row { grid-template-columns: minmax(0, 1fr); } }
-.sindri-form-checks-row > .pf-v6-c-check { align-content: start; } /* a taller neighbour mustn't stretch the label row */
-.sindri-form-checks .pf-v6-c-check__description { margin-block-start: 0; }
+.glodrik-form-checks { display: flex; flex-direction: column; gap: 0.65rem; }
+.glodrik-form-checks-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1.5rem; }
+@media (max-width: 767px) { .glodrik-form-checks-row { grid-template-columns: minmax(0, 1fr); } }
+.glodrik-form-checks-row > .pf-v6-c-check { align-content: start; } /* a taller neighbour mustn't stretch the label row */
+.glodrik-form-checks .pf-v6-c-check__description { margin-block-start: 0; }
 
-.sindri-form-sync { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; }
-.sindri-form-sync-side {
+.glodrik-form-sync { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; }
+.glodrik-form-sync-side {
   display: flex; flex-direction: column; gap: 1rem;
-  padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--sindri-border);
+  padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--glodrik-border);
 }
 @media (max-width: 767px) {
-  .sindri-form-sync { grid-template-columns: minmax(0, 1fr); }
-  .sindri-form-sync-side { padding-inline-start: 0; border-inline-start: 0; }
+  .glodrik-form-sync { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-form-sync-side { padding-inline-start: 0; border-inline-start: 0; }
 }
 
 /* The project as it is: rows of term and value, values to the right. */
-.sindri-form-facts {
+.glodrik-form-facts {
   display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0;
 }
-.sindri-form-facts > dt, .sindri-form-facts > dd {
-  padding-block: 0.4rem; border-block-end: 1px solid var(--sindri-border);
+.glodrik-form-facts > dt, .glodrik-form-facts > dd {
+  padding-block: 0.4rem; border-block-end: 1px solid var(--glodrik-border);
 }
-.sindri-form-facts > dd { margin: 0; display: flex; justify-content: flex-end; gap: 1rem; text-align: end; }
-.sindri-form-note { margin-block-start: 0.75rem; line-height: 1.5; }
-.sindri-form-templates { margin: 0; padding-inline-start: 1rem; list-style: disc; }
+.glodrik-form-facts > dd { margin: 0; display: flex; justify-content: flex-end; gap: 1rem; text-align: end; }
+.glodrik-form-note { margin-block-start: 0.75rem; line-height: 1.5; }
+.glodrik-form-templates { margin: 0; padding-inline-start: 1rem; list-style: disc; }
 
 /* The tooltip wraps the button in a display: contents element, so no child combinator. */
-.sindri-form-with-button .pf-v6-c-button { padding-block: 0.2rem; padding-inline: 0.5rem; }
+.glodrik-form-with-button .pf-v6-c-button { padding-block: 0.2rem; padding-inline: 0.5rem; }

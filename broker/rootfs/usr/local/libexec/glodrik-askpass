@@ -1,0 +1,4 @@
+#!/bin/sh
+# SSH_ASKPASS helper: answers ssh's password prompt from the file the broker
+# names for this one connection. Runs only inside the broker container.
+exec cat "$GLODRIK_PASSWORD_FILE"

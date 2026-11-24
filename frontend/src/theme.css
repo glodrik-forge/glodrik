@@ -1,5 +1,5 @@
-/* Sindri's theme on top of PatternFly 6 (docs: design/ui-cli-and-tui.md, "Theme and pages"): PatternFly's
-   components and accessibility, Sindri's look. Only semantic tokens are overridden, so components follow.
+/* Glodrik's theme on top of PatternFly 6 (docs: design/ui-cli-and-tui.md, "Theme and pages"): PatternFly's
+   components and accessibility, Glodrik's look. Only semantic tokens are overridden, so components follow.
    Dark is the default (class pf-v6-theme-dark on <html>, set by theme.ts); light is kept.
 
    Contrast (WCAG AA, 4.5:1 for text): light brand #b84f15 on white 4.9:1, white on it 4.9:1; dark links
@@ -16,153 +16,153 @@
   --pf-t--global--border--radius--action--plain--default: var(--pf-t--global--border--radius--small);
   --pf-t--global--border--radius--control--default: var(--pf-t--global--border--radius--small);
 
-  /* Ember: Sindri's orange, light theme. */
-  --sindri-ember-50: #fdf1e9;
-  --sindri-ember-100: #fbe0cc;
-  --sindri-ember: #b84f15;
-  --sindri-ember-hover: #9c4211;
-  --sindri-ember-clicked: #82370e;
-  --sindri-on-ember: #ffffff;
-  --sindri-link: #a8480f;
-  --sindri-link-hover: #82370e;
+  /* Ember: Glodrik's orange, light theme. */
+  --glodrik-ember-50: #fdf1e9;
+  --glodrik-ember-100: #fbe0cc;
+  --glodrik-ember: #b84f15;
+  --glodrik-ember-hover: #9c4211;
+  --glodrik-ember-clicked: #82370e;
+  --glodrik-on-ember: #ffffff;
+  --glodrik-link: #a8480f;
+  --glodrik-link-hover: #82370e;
 
-  --pf-t--global--color--brand--default: var(--sindri-ember);
-  --pf-t--global--color--brand--hover: var(--sindri-ember-hover);
-  --pf-t--global--color--brand--clicked: var(--sindri-ember-clicked);
-  --pf-t--global--color--brand--accent--default: var(--sindri-ember);
-  --pf-t--global--color--brand--accent--hover: var(--sindri-ember-hover);
-  --pf-t--global--color--brand--accent--clicked: var(--sindri-ember-clicked);
-  --pf-t--global--color--brand--subtle--default: var(--sindri-ember-50);
-  --pf-t--global--color--brand--subtle--hover: var(--sindri-ember-100);
-  --pf-t--global--color--brand--subtle--clicked: var(--sindri-ember-100);
-  --pf-t--global--border--color--brand--default: var(--sindri-ember);
-  --pf-t--global--border--color--brand--hover: var(--sindri-ember-hover);
-  --pf-t--global--border--color--brand--clicked: var(--sindri-ember-clicked);
-  --pf-t--global--border--color--brand--accent--default: var(--sindri-ember);
-  --pf-t--global--border--color--brand--accent--hover: var(--sindri-ember-hover);
-  --pf-t--global--border--color--brand--accent--clicked: var(--sindri-ember-clicked);
-  --pf-t--global--border--color--brand--subtle--default: var(--sindri-ember-100);
-  --pf-t--global--border--color--brand--subtle--hover: var(--sindri-ember);
-  --pf-t--global--border--color--brand--subtle--clicked: var(--sindri-ember);
-  --pf-t--global--icon--color--brand--default: var(--sindri-ember);
-  --pf-t--global--icon--color--brand--hover: var(--sindri-ember-hover);
-  --pf-t--global--icon--color--brand--clicked: var(--sindri-ember-clicked);
-  --pf-t--global--icon--color--brand--accent--default: var(--sindri-ember);
-  --pf-t--global--icon--color--brand--accent--hover: var(--sindri-ember-hover);
-  --pf-t--global--icon--color--brand--accent--clicked: var(--sindri-ember-clicked);
-  --pf-t--global--text--color--brand--default: var(--sindri-ember);
-  --pf-t--global--text--color--brand--hover: var(--sindri-ember-hover);
-  --pf-t--global--text--color--brand--clicked: var(--sindri-ember-clicked);
-  --pf-t--global--text--color--on-brand--default: var(--sindri-on-ember);
-  --pf-t--global--text--color--on-brand--hover: var(--sindri-on-ember);
-  --pf-t--global--text--color--on-brand--clicked: var(--sindri-on-ember);
-  --pf-t--global--text--color--on-brand--accent--default: var(--sindri-on-ember);
-  --pf-t--global--text--color--on-brand--accent--hover: var(--sindri-on-ember);
-  --pf-t--global--text--color--on-brand--accent--clicked: var(--sindri-on-ember);
-  --pf-t--global--icon--color--on-brand--default: var(--sindri-on-ember);
-  --pf-t--global--icon--color--on-brand--hover: var(--sindri-on-ember);
-  --pf-t--global--icon--color--on-brand--clicked: var(--sindri-on-ember);
-  --pf-t--global--icon--color--on-brand--accent--default: var(--sindri-on-ember);
-  --pf-t--global--icon--color--on-brand--accent--hover: var(--sindri-on-ember);
-  --pf-t--global--icon--color--on-brand--accent--clicked: var(--sindri-on-ember);
-  --pf-t--global--text--color--link--default: var(--sindri-link);
-  --pf-t--global--text--color--link--hover: var(--sindri-link-hover);
-  --pf-t--global--text--color--link--visited: var(--sindri-link);
+  --pf-t--global--color--brand--default: var(--glodrik-ember);
+  --pf-t--global--color--brand--hover: var(--glodrik-ember-hover);
+  --pf-t--global--color--brand--clicked: var(--glodrik-ember-clicked);
+  --pf-t--global--color--brand--accent--default: var(--glodrik-ember);
+  --pf-t--global--color--brand--accent--hover: var(--glodrik-ember-hover);
+  --pf-t--global--color--brand--accent--clicked: var(--glodrik-ember-clicked);
+  --pf-t--global--color--brand--subtle--default: var(--glodrik-ember-50);
+  --pf-t--global--color--brand--subtle--hover: var(--glodrik-ember-100);
+  --pf-t--global--color--brand--subtle--clicked: var(--glodrik-ember-100);
+  --pf-t--global--border--color--brand--default: var(--glodrik-ember);
+  --pf-t--global--border--color--brand--hover: var(--glodrik-ember-hover);
+  --pf-t--global--border--color--brand--clicked: var(--glodrik-ember-clicked);
+  --pf-t--global--border--color--brand--accent--default: var(--glodrik-ember);
+  --pf-t--global--border--color--brand--accent--hover: var(--glodrik-ember-hover);
+  --pf-t--global--border--color--brand--accent--clicked: var(--glodrik-ember-clicked);
+  --pf-t--global--border--color--brand--subtle--default: var(--glodrik-ember-100);
+  --pf-t--global--border--color--brand--subtle--hover: var(--glodrik-ember);
+  --pf-t--global--border--color--brand--subtle--clicked: var(--glodrik-ember);
+  --pf-t--global--icon--color--brand--default: var(--glodrik-ember);
+  --pf-t--global--icon--color--brand--hover: var(--glodrik-ember-hover);
+  --pf-t--global--icon--color--brand--clicked: var(--glodrik-ember-clicked);
+  --pf-t--global--icon--color--brand--accent--default: var(--glodrik-ember);
+  --pf-t--global--icon--color--brand--accent--hover: var(--glodrik-ember-hover);
+  --pf-t--global--icon--color--brand--accent--clicked: var(--glodrik-ember-clicked);
+  --pf-t--global--text--color--brand--default: var(--glodrik-ember);
+  --pf-t--global--text--color--brand--hover: var(--glodrik-ember-hover);
+  --pf-t--global--text--color--brand--clicked: var(--glodrik-ember-clicked);
+  --pf-t--global--text--color--on-brand--default: var(--glodrik-on-ember);
+  --pf-t--global--text--color--on-brand--hover: var(--glodrik-on-ember);
+  --pf-t--global--text--color--on-brand--clicked: var(--glodrik-on-ember);
+  --pf-t--global--text--color--on-brand--accent--default: var(--glodrik-on-ember);
+  --pf-t--global--text--color--on-brand--accent--hover: var(--glodrik-on-ember);
+  --pf-t--global--text--color--on-brand--accent--clicked: var(--glodrik-on-ember);
+  --pf-t--global--icon--color--on-brand--default: var(--glodrik-on-ember);
+  --pf-t--global--icon--color--on-brand--hover: var(--glodrik-on-ember);
+  --pf-t--global--icon--color--on-brand--clicked: var(--glodrik-on-ember);
+  --pf-t--global--icon--color--on-brand--accent--default: var(--glodrik-on-ember);
+  --pf-t--global--icon--color--on-brand--accent--hover: var(--glodrik-on-ember);
+  --pf-t--global--icon--color--on-brand--accent--clicked: var(--glodrik-on-ember);
+  --pf-t--global--text--color--link--default: var(--glodrik-link);
+  --pf-t--global--text--color--link--hover: var(--glodrik-link-hover);
+  --pf-t--global--text--color--link--visited: var(--glodrik-link);
 
   /* Surfaces, text and states, light (WCAG AA on their backgrounds): the page backdrop, the panels on it
      (tables with their toolbar, cards, dialogs), borders and the state colours of lists. */
-  --sindri-page: #f6f7f7;
-  --sindri-surface: #ffffff;
-  --sindri-border: #d2d6d7;
-  --sindri-control-border: #858d8e;
-  --sindri-text: #202424;
-  --sindri-muted: #586163;
-  --sindri-success: #23752b;
-  --sindri-info: #1768ba;
-  --sindri-danger: #bd3039;
-  --sindri-warning: #9a5b00;
-  --sindri-neutral: #626b6d;
-  --sindri-failed-bg: #fff0f0;
-  --sindri-chip: #edf0f0;
-  --sindri-hover: #f1f4f4;
-  --sindri-row-hover: #fce8d9;
+  --glodrik-page: #f6f7f7;
+  --glodrik-surface: #ffffff;
+  --glodrik-border: #d2d6d7;
+  --glodrik-control-border: #858d8e;
+  --glodrik-text: #202424;
+  --glodrik-muted: #586163;
+  --glodrik-success: #23752b;
+  --glodrik-info: #1768ba;
+  --glodrik-danger: #bd3039;
+  --glodrik-warning: #9a5b00;
+  --glodrik-neutral: #626b6d;
+  --glodrik-failed-bg: #fff0f0;
+  --glodrik-chip: #edf0f0;
+  --glodrik-hover: #f1f4f4;
+  --glodrik-row-hover: #fce8d9;
   /* Charts (src/charts): what the state colours above don't cover. */
-  --sindri-chart-teal: #127a7a;
-  --sindri-chart-dark-danger: #7d1d24;
-  --sindri-chart-grid: #e3e6e7;
-  /* Badges (app.css .sindri-badge): filled, text on its fill 5.4:1 or more. */
-  --sindri-badge-success-bg: #dcefdc;
-  --sindri-badge-success-fg: #1d6a25;
-  --sindri-badge-info-bg: #dbe9f8;
-  --sindri-badge-info-fg: #155da6;
-  --sindri-badge-danger-bg: #fbe1e1;
-  --sindri-badge-danger-fg: #a82730;
-  --sindri-badge-neutral-bg: #e7eaea;
-  --sindri-badge-neutral-fg: #4f5759;
+  --glodrik-chart-teal: #127a7a;
+  --glodrik-chart-dark-danger: #7d1d24;
+  --glodrik-chart-grid: #e3e6e7;
+  /* Badges (app.css .glodrik-badge): filled, text on its fill 5.4:1 or more. */
+  --glodrik-badge-success-bg: #dcefdc;
+  --glodrik-badge-success-fg: #1d6a25;
+  --glodrik-badge-info-bg: #dbe9f8;
+  --glodrik-badge-info-fg: #155da6;
+  --glodrik-badge-danger-bg: #fbe1e1;
+  --glodrik-badge-danger-fg: #a82730;
+  --glodrik-badge-neutral-bg: #e7eaea;
+  --glodrik-badge-neutral-fg: #4f5759;
 
-  --pf-t--global--background--color--primary--default: var(--sindri-surface);
-  --pf-t--global--background--color--secondary--default: var(--sindri-page);
-  --pf-t--global--text--color--regular: var(--sindri-text);
-  --pf-t--global--text--color--subtle: var(--sindri-muted);
-  --pf-t--global--border--color--control--default: var(--sindri-control-border);
+  --pf-t--global--background--color--primary--default: var(--glodrik-surface);
+  --pf-t--global--background--color--secondary--default: var(--glodrik-page);
+  --pf-t--global--text--color--regular: var(--glodrik-text);
+  --pf-t--global--text--color--subtle: var(--glodrik-muted);
+  --pf-t--global--border--color--control--default: var(--glodrik-control-border);
 
-  /* The sidebar: Sindri's own, a shade apart from the page. */
-  --sindri-sidebar-bg: #f6f3f1;
-  --sindri-sidebar-border: #e4ddd8;
-  --sindri-nav-current-bg: var(--sindri-ember-50);
-  --sindri-nav-current-text: var(--sindri-ember);
+  /* The sidebar: Glodrik's own, a shade apart from the page. */
+  --glodrik-sidebar-bg: #f6f3f1;
+  --glodrik-sidebar-border: #e4ddd8;
+  --glodrik-nav-current-bg: var(--glodrik-ember-50);
+  --glodrik-nav-current-text: var(--glodrik-ember);
 }
 
 :root.pf-v6-theme-dark {
-  --sindri-ember-50: #3a2418;
-  --sindri-ember-100: #4d2f1e;
-  --sindri-ember: #f29b5c;
-  --sindri-ember-hover: #f6b07e;
-  --sindri-ember-clicked: #e2843f;
-  --sindri-on-ember: #1b1512;
-  --sindri-link: #f5a46c;
-  --sindri-link-hover: #f8bd93;
+  --glodrik-ember-50: #3a2418;
+  --glodrik-ember-100: #4d2f1e;
+  --glodrik-ember: #f29b5c;
+  --glodrik-ember-hover: #f6b07e;
+  --glodrik-ember-clicked: #e2843f;
+  --glodrik-on-ember: #1b1512;
+  --glodrik-link: #f5a46c;
+  --glodrik-link-hover: #f8bd93;
 
   /* Charcoal: the page backdrop, the panels on it, and menus and dialogs above. The sidebar is a shade
      darker. State colours are brighter than in light, for contrast on charcoal. */
-  --sindri-page: #1b1d1d;
-  --sindri-surface: #222424;
-  --sindri-border: #414545;
-  --sindri-control-border: #737979;
-  --sindri-text: #f0f1f1;
-  --sindri-muted: #b8bcbc;
-  --sindri-success: #58e34d;
-  --sindri-info: #479eff;
-  --sindri-danger: #ff6865;
-  --sindri-warning: #f0b450;
-  --sindri-neutral: #b4b9b9;
-  --sindri-failed-bg: #322425;
-  --sindri-chip: #353838;
-  --sindri-hover: #2b2e2e;
-  --sindri-row-hover: #3b2b20;
-  --sindri-chart-teal: #4fc1c1;
-  --sindri-chart-dark-danger: #c4525a;
-  --sindri-chart-grid: #333737;
-  --sindri-badge-success-bg: #204b25;
-  --sindri-badge-success-fg: #b0efaa;
-  --sindri-badge-info-bg: #1d3a5c;
-  --sindri-badge-info-fg: #b3d4ff;
-  --sindri-badge-danger-bg: #55232a;
-  --sindri-badge-danger-fg: #ffb8b5;
-  --sindri-badge-neutral-bg: #3a3e3e;
-  --sindri-badge-neutral-fg: #d3d7d7;
+  --glodrik-page: #1b1d1d;
+  --glodrik-surface: #222424;
+  --glodrik-border: #414545;
+  --glodrik-control-border: #737979;
+  --glodrik-text: #f0f1f1;
+  --glodrik-muted: #b8bcbc;
+  --glodrik-success: #58e34d;
+  --glodrik-info: #479eff;
+  --glodrik-danger: #ff6865;
+  --glodrik-warning: #f0b450;
+  --glodrik-neutral: #b4b9b9;
+  --glodrik-failed-bg: #322425;
+  --glodrik-chip: #353838;
+  --glodrik-hover: #2b2e2e;
+  --glodrik-row-hover: #3b2b20;
+  --glodrik-chart-teal: #4fc1c1;
+  --glodrik-chart-dark-danger: #c4525a;
+  --glodrik-chart-grid: #333737;
+  --glodrik-badge-success-bg: #204b25;
+  --glodrik-badge-success-fg: #b0efaa;
+  --glodrik-badge-info-bg: #1d3a5c;
+  --glodrik-badge-info-fg: #b3d4ff;
+  --glodrik-badge-danger-bg: #55232a;
+  --glodrik-badge-danger-fg: #ffb8b5;
+  --glodrik-badge-neutral-bg: #3a3e3e;
+  --glodrik-badge-neutral-fg: #d3d7d7;
   --pf-t--global--background--color--floating--default: #2b2e2e;
   /* Repeated: PatternFly's dark tokens would win over the mapping in :root. */
-  --pf-t--global--background--color--primary--default: var(--sindri-surface);
-  --pf-t--global--background--color--secondary--default: var(--sindri-page);
-  --pf-t--global--text--color--regular: var(--sindri-text);
-  --pf-t--global--text--color--subtle: var(--sindri-muted);
-  --pf-t--global--border--color--control--default: var(--sindri-control-border);
+  --pf-t--global--background--color--primary--default: var(--glodrik-surface);
+  --pf-t--global--background--color--secondary--default: var(--glodrik-page);
+  --pf-t--global--text--color--regular: var(--glodrik-text);
+  --pf-t--global--text--color--subtle: var(--glodrik-muted);
+  --pf-t--global--border--color--control--default: var(--glodrik-control-border);
 
-  --sindri-sidebar-bg: #191817;
-  --sindri-sidebar-border: #33302e;
-  --sindri-nav-current-bg: #3a2418;
-  --sindri-nav-current-text: #f6b07e;
+  --glodrik-sidebar-bg: #191817;
+  --glodrik-sidebar-border: #33302e;
+  --glodrik-nav-current-bg: #3a2418;
+  --glodrik-nav-current-text: #f6b07e;
 }
 
 /* Components that don't take the tokens above. ":root" in front: PatternFly's component CSS loads after
@@ -172,7 +172,7 @@
   --pf-v6-c-button--BorderRadius: var(--pf-t--global--border--radius--small);
   /* Secondary buttons neutral, as in the mockups: orange is for the one primary action. */
   --pf-v6-c-button--m-secondary--Color: var(--pf-t--global--text--color--regular);
-  --pf-v6-c-button--m-secondary--BorderColor: var(--sindri-control-border);
+  --pf-v6-c-button--m-secondary--BorderColor: var(--glodrik-control-border);
   --pf-v6-c-button--m-secondary--hover--Color: var(--pf-t--global--text--color--regular);
   --pf-v6-c-button--m-secondary--hover--BorderColor: var(--pf-t--global--border--color--hover);
   --pf-v6-c-button--m-secondary--m-clicked--Color: var(--pf-t--global--text--color--regular);
@@ -185,11 +185,11 @@ body {
 
 /* Selected segmented controls share the primary action's orange in both themes. */
 :root .pf-v6-c-toggle-group {
-  --pf-v6-c-toggle-group__button--m-selected--BackgroundColor: var(--sindri-ember);
-  --pf-v6-c-toggle-group__button--m-selected--Color: var(--sindri-on-ember);
-  --pf-v6-c-toggle-group__icon--m-selected--Color: var(--sindri-on-ember);
-  --pf-v6-c-toggle-group__button--m-selected--before--BorderColor: var(--sindri-ember);
-  --pf-v6-c-toggle-group__button--m-selected--after--BorderColor: var(--sindri-ember);
+  --pf-v6-c-toggle-group__button--m-selected--BackgroundColor: var(--glodrik-ember);
+  --pf-v6-c-toggle-group__button--m-selected--Color: var(--glodrik-on-ember);
+  --pf-v6-c-toggle-group__icon--m-selected--Color: var(--glodrik-on-ember);
+  --pf-v6-c-toggle-group__button--m-selected--before--BorderColor: var(--glodrik-ember);
+  --pf-v6-c-toggle-group__button--m-selected--after--BorderColor: var(--glodrik-ember);
 }
 
 /* Consistent outlined controls and neutral secondary-action icons across pages. */
@@ -200,14 +200,14 @@ body {
   --pf-v6-c-text-input-group--BackgroundColor: transparent;
 }
 :root .pf-v6-c-button.pf-m-secondary .pf-v6-c-button__icon { color: inherit; }
-:root .pf-v6-c-tabs { --pf-v6-c-tabs__item--m-current__link--Color: var(--sindri-link); }
+:root .pf-v6-c-tabs { --pf-v6-c-tabs__item--m-current__link--Color: var(--glodrik-link); }
 :root .pf-v6-c-tabs__item.pf-m-current .pf-v6-c-tabs__link { font-weight: 600; }
 
 /* Form fields share the panel's surface, with a clear outline instead of a gray fill. */
 :root .pf-v6-c-form-control {
-  --pf-v6-c-form-control--BackgroundColor: var(--sindri-surface);
-  --pf-v6-c-form-control--m-disabled--BackgroundColor: var(--sindri-chip);
-  --pf-v6-c-form-control--m-disabled--Color: var(--sindri-muted);
+  --pf-v6-c-form-control--BackgroundColor: var(--glodrik-surface);
+  --pf-v6-c-form-control--m-disabled--BackgroundColor: var(--glodrik-chip);
+  --pf-v6-c-form-control--m-disabled--Color: var(--glodrik-muted);
   --pf-v6-c-form-control--PaddingBlockStart--base: 0.25rem;
   --pf-v6-c-form-control--PaddingBlockEnd--base: 0.25rem;
 }

@@ -1,4 +1,4 @@
-// ECharts with only the modules Sindri's charts use; loaded on demand (Chart.tsx), so pages without charts
+// ECharts with only the modules Glodrik's charts use; loaded on demand (Chart.tsx), so pages without charts
 // don't carry it.
 import * as echarts from "echarts/core";
 import { BarChart, HeatmapChart, LineChart, PieChart } from "echarts/charts";

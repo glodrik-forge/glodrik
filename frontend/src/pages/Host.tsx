@@ -38,7 +38,7 @@ function HostCharts({ host, rows }: { host: string; rows: HostJob[] }) {
   };
   const title = `Last ${runs.length} run${runs.length === 1 ? "" : "s"}`;
   return (
-    <div className="sindri-stats-row sindri-stats-row-wide">
+    <div className="glodrik-stats-row glodrik-stats-row-wide">
       <ChartCard title={`Results · ${title}`} legend={results.map((x) => ({ key: x.key, label: x.label, color: x.color }))}>
         <TimeBars label="Task results on this host per run; select a run for its output" labels={labels} titles={titles}
           series={results} height={190} onBarClick={(i) => open(i)} />
@@ -82,7 +82,7 @@ export function HostPage() {
               <DescriptionList isHorizontal isCompact columnModifier={{ lg: "2Col" }}>
                 <DescriptionListGroup>
                   <DescriptionListTerm>Address</DescriptionListTerm>
-                  <DescriptionListDescription className="sindri-mono">{h.address}:{h.port}</DescriptionListDescription>
+                  <DescriptionListDescription className="glodrik-mono">{h.address}:{h.port}</DescriptionListDescription>
                 </DescriptionListGroup>
                 <DescriptionListGroup>
                   <DescriptionListTerm>Jobs</DescriptionListTerm>
@@ -118,7 +118,7 @@ export function HostPage() {
             </EmptyStateBody>
           </EmptyState>
         ) : (
-          <div className="sindri-panel">
+          <div className="glodrik-panel">
             <Table aria-label="Jobs of this host" variant="compact">
               <Thead>
                 <Tr><Th>Job</Th><Th>Status</Th><Th>Created</Th><Th modifier="wrap">Results on this host</Th>
@@ -133,7 +133,7 @@ export function HostPage() {
                     <Td dataLabel="Status"><StatusLabel status={r.job.status} /></Td>
                     <Td dataLabel="Created">{formatTime(r.job.created_at)}</Td>
                     <Td dataLabel="Results on this host"><ResultLabels counts={r} /></Td>
-                    <Td dataLabel="Duration" className="sindri-number">{formatSeconds(r.duration)}</Td>
+                    <Td dataLabel="Duration" className="glodrik-number">{formatSeconds(r.duration)}</Td>
                   </Tr>
                 ))}
               </Tbody>

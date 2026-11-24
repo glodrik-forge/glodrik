@@ -94,7 +94,7 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
     value: bars.reduce((sum, b) => sum + b.counts[c.key], 0) }));
   const total = totals.reduce((s, c) => s + c.value, 0);
   return (
-    <section className="sindri-panel sindri-audit-chart" aria-label="Audit activity">
+    <section className="glodrik-panel glodrik-audit-chart" aria-label="Audit activity">
       <div>
         <Title headingLevel="h2" size="lg">Audit activity</Title>
         <TimeBars label="Audit events per day and category" labels={bars.map((b) => b.label)}
@@ -118,7 +118,7 @@ function ChainCheck() {
   }
   const r = state.result;
   return (
-    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} className="sindri-audit-check">
+    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} className="glodrik-audit-check">
       {r?.ok && <Label color="green" icon={<CheckCircleIcon />}>Intact · {r.entries.toLocaleString()} entries checked</Label>}
       {r && !r.ok && <Label color="red" icon={<ExclamationTriangleIcon />}>Entry #{r.broken_at} doesn't fit: {r.reason}</Label>}
       {state.error && <Label color="red">{state.error}</Label>}
@@ -134,9 +134,9 @@ function ChainCheck() {
 function ActorCell({ e }: { e: AuditEntry }) {
   const icon = e.actor_type === "user" ? <UserIcon /> : e.actor_type === "system" ? <CogIcon /> : <UserSecretIcon />;
   return (
-    <span className="sindri-audit-actor">
-      <span className="sindri-audit-actor-icon" aria-hidden>{icon}</span>
-      <span><strong>{e.actor_name}</strong><span className="sindri-muted sindri-small">{actorKind(e)}</span></span>
+    <span className="glodrik-audit-actor">
+      <span className="glodrik-audit-actor-icon" aria-hidden>{icon}</span>
+      <span><strong>{e.actor_name}</strong><span className="glodrik-muted glodrik-small">{actorKind(e)}</span></span>
     </span>
   );
 }
@@ -145,7 +145,7 @@ const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, {
   day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
 });
 
-/** The audit log: every change in Sindri, who made it and when, for the organization chosen in the sidebar
+/** The audit log: every change in Glodrik, who made it and when, for the organization chosen in the sidebar
  * (system admins also see users and sign-ins, which belong to none). Organization admins see their
  * organizations' entries. Filters and the entry shown live in the URL. */
 export function AuditLogPage({ me }: { me: User }) {
@@ -230,13 +230,13 @@ export function AuditLogPage({ me }: { me: User }) {
   }
 
   const keysHelp = useListKeys({
-    table: "table.sindri-audit-table", search: "input[aria-label='Find in the audit log']",
+    table: "table.glodrik-audit-table", search: "input[aria-label='Find in the audit log']",
     help: [{ keys: ["Enter"], label: "Show the event's details" }],
   });
 
   const typeOptions = [...new Set([...(data?.object_types ?? []), ...types])].map((t) => ({ value: t, label: typeLabel(t) }));
   const actorOptions = [...new Set([...(data?.actors ?? []), ...actors])].map((a) => ({ value: a, label: a }));
-  const where = current ? current.name : "Sindri";
+  const where = current ? current.name : "Glodrik";
 
   return (
     <>
@@ -245,7 +245,7 @@ export function AuditLogPage({ me }: { me: User }) {
           flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
           <div>
             <Title headingLevel="h1">Audit log</Title>
-            <p className="sindri-muted">Review changes and security events across {where}. Entries can't be changed or removed.</p>
+            <p className="glodrik-muted">Review changes and security events across {where}. Entries can't be changed or removed.</p>
             {me.is_admin && <ChainCheck />}
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
@@ -261,7 +261,7 @@ export function AuditLogPage({ me }: { me: User }) {
             <Dropdown isOpen={exportOpen} onOpenChange={setExportOpen} popperProps={{ position: "end" }}
               onSelect={() => setExportOpen(false)}
               toggle={(ref) => (
-                <MenuToggle ref={ref} variant="secondary" className="sindri-audit-export" isExpanded={exportOpen}
+                <MenuToggle ref={ref} variant="secondary" className="glodrik-audit-export" isExpanded={exportOpen}
                   onClick={() => setExportOpen((o) => !o)} isDisabled={!data?.total} aria-label="More export formats"
                   splitButtonItems={[
                     <MenuToggleAction key="csv" onClick={() => void exportAs("csv")} aria-label="Export CSV">
@@ -276,12 +276,12 @@ export function AuditLogPage({ me }: { me: User }) {
           </Flex>
         </Flex>
       </PageSection>
-      <PageSection isFilled className="sindri-audit">
+      <PageSection isFilled className="glodrik-audit">
         {(log.error || activity.error || error) && (
           <Alert variant="danger" isInline isPlain title={log.error ?? activity.error ?? error} />
         )}
         <ActivityChart activity={activity.data} start={start} />
-        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl" className="sindri-audit-toolbar">
+        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl" className="glodrik-audit-toolbar">
           <ToolbarContent>
             <ToolbarItem>
               <SearchInput aria-label="Find in the audit log" placeholder="Search events…" value={search}
@@ -301,16 +301,16 @@ export function AuditLogPage({ me }: { me: User }) {
             </ToolbarGroup>
           </ToolbarContent>
         </Toolbar>
-        <div className={selected ? "sindri-audit-split" : undefined}>
+        <div className={selected ? "glodrik-audit-split" : undefined}>
           <div>
-            <div className="sindri-panel sindri-audit-list">
-              <Table aria-label="Audit log" variant="compact" className="sindri-audit-table">
+            <div className="glodrik-panel glodrik-audit-list">
+              <Table aria-label="Audit log" variant="compact" className="glodrik-audit-table">
                 <Thead>
                   <Tr>
                     <Th>Time</Th>
                     <Th>Actor</Th>
                     <Th>Action / resource</Th>
-                    <Th className="sindri-audit-result">Result</Th>
+                    <Th className="glodrik-audit-result">Result</Th>
                     <Th screenReaderText="Details" />
                   </Tr>
                 </Thead>
@@ -320,18 +320,18 @@ export function AuditLogPage({ me }: { me: User }) {
                     const chosen = e.id === selected?.id;
                     return (
                       <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => select(e.id)}
-                        className={chosen ? "sindri-audit-selected" : undefined}>
-                        <Td dataLabel="Time" className="sindri-audit-time">{formatWhen(e.time)}</Td>
+                        className={chosen ? "glodrik-audit-selected" : undefined}>
+                        <Td dataLabel="Time" className="glodrik-audit-time">{formatWhen(e.time)}</Td>
                         <Td dataLabel="Actor"><ActorCell e={e} /></Td>
                         <Td dataLabel="Action / resource">
-                          <button type="button" className="sindri-audit-action" data-row-focus aria-pressed={chosen}
+                          <button type="button" className="glodrik-audit-action" data-row-focus aria-pressed={chosen}
                             onClick={(ev) => { ev.stopPropagation(); select(e.id); }}>
                             {eventTitle(e.action)}
                           </button>
-                          <div className="sindri-muted sindri-small">{resource.name} ({resource.type})</div>
+                          <div className="glodrik-muted glodrik-small">{resource.name} ({resource.type})</div>
                         </Td>
-                        <Td dataLabel="Result" className="sindri-audit-result"><Result e={e} /></Td>
-                        <Td className="sindri-audit-open"><AngleRightIcon aria-hidden /></Td>
+                        <Td dataLabel="Result" className="glodrik-audit-result"><Result e={e} /></Td>
+                        <Td className="glodrik-audit-open"><AngleRightIcon aria-hidden /></Td>
                       </Tr>
                     );
                   })}

@@ -33,7 +33,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
 
   return (
     <>
-      <Content component="p" className="sindri-muted">
+      <Content component="p" className="glodrik-muted">
         Syncs install the collections and roles of projects' requirements files from these servers, in this order.
         Without any, ansible-galaxy uses galaxy.ansible.com. Servers are credentials of the type Galaxy.
       </Content>
@@ -48,7 +48,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
                 <Tr key={id}>
                   <Td dataLabel="#">{i + 1}</Td>
                   <Td dataLabel="Credential">{c?.name ?? "not visible to you"}</Td>
-                  <Td dataLabel="URL" className="sindri-mono">{c?.url ?? "–"}</Td>
+                  <Td dataLabel="URL" className="glodrik-mono">{c?.url ?? "–"}</Td>
                   <Td dataLabel="Token">{c ? (c.has_password ? "stored" : "none") : "–"}</Td>
                   <Td isActionCell>
                     {admin && (

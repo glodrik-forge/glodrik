@@ -1,21 +1,21 @@
-# sindri-api
+# glodrik-api
 
-Sindri's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
+Glodrik's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey for the job queue and live events. Only the API touches the database and holds the credential encryption key. See the architecture (docs: design/architecture.md).
 
 **Status:** roadmap step 5: item "insights and dashboards" done; permissions built up to step 3 (organizations, teams, ownership, groups and grants, their UI). Internal users with sessions; job summaries, statistics views, output filters, host history and retention. Data model and CRUD API; launching puts a job on the Valkey queue, workers take it, their events (masked by the worker) are stored and streamed live, and the API signs each job's gateway certificate.
 
 ## Development
 
-The API runs as a process on the host. PostgreSQL and Valkey run as rootless containers from `sindri-deploy`:
+The API runs as a process on the host. PostgreSQL and Valkey run as rootless containers from `glodrik-deploy`:
 
 ```
 ../deploy/dev/dev.py up
-set -a; . ~/.local/state/sindri-dev/env; set +a
+set -a; . ~/.local/state/glodrik-dev/env; set +a
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 .venv/bin/alembic upgrade head
-.venv/bin/python -m sindri_api ensure-admin admin   # password from SINDRI_ADMIN_PASSWORD
-.venv/bin/python -m sindri_api            # http://127.0.0.1:8000/api/docs
+.venv/bin/python -m glodrik_api ensure-admin admin   # password from GLODRIK_ADMIN_PASSWORD
+.venv/bin/python -m glodrik_api            # http://127.0.0.1:8000/api/docs
 .venv/bin/pytest                         # uses its own throwaway database
 ```
 
@@ -23,17 +23,17 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 
 | Variable | Meaning |
 |---|---|
-| `SINDRI_DATABASE_URL` | `postgresql+psycopg://...` |
-| `SINDRI_VALKEY_URL` | `redis://:<password>@host:port/0` |
-| `SINDRI_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
-| `SINDRI_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |
-| `SINDRI_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
-| `SINDRI_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
-| `SINDRI_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `sindri`. Tests use their own. |
-| `SINDRI_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
-| `SINDRI_MAINTENANCE_INTERVAL` | Seconds between summarizing finished jobs, default 5. 0 turns it off (the API tests do that and run it themselves). |
-| `SINDRI_COMMIT_RETENTION_DAYS` | Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync and the project's commit; older ones may go (`retention.py`). Default 90, 0 keeps everything. |
-| `SINDRI_WORKER_OFFLINE_SECONDS` | A worker without a heartbeat for this long is offline: no new jobs, its pending jobs are assigned again; default 60 |
+| `GLODRIK_DATABASE_URL` | `postgresql+psycopg://...` |
+| `GLODRIK_VALKEY_URL` | `redis://:<password>@host:port/0` |
+| `GLODRIK_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
+| `GLODRIK_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |
+| `GLODRIK_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
+| `GLODRIK_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
+| `GLODRIK_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `glodrik`. Tests use their own. |
+| `GLODRIK_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
+| `GLODRIK_MAINTENANCE_INTERVAL` | Seconds between summarizing finished jobs, default 5. 0 turns it off (the API tests do that and run it themselves). |
+| `GLODRIK_COMMIT_RETENTION_DAYS` | Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync and the project's commit; older ones may go (`retention.py`). Default 90, 0 keeps everything. |
+| `GLODRIK_WORKER_OFFLINE_SECONDS` | A worker without a heartbeat for this long is offline: no new jobs, its pending jobs are assigned again; default 60 |
 
 ## Data model
 
@@ -45,7 +45,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | Credentials | Kind `ssh` (machine: username plus SSH key, password and become password), `scm` (source control: password or token, or SSH key with an optional passphrase) `proxy` (an HTTP(S) proxy: `url`, optionally a username with a password), `ca` (certificate authorities: `certificates`, PEM, checked and stored normalized, no secrets) or `galaxy` (a Galaxy or Automation Hub server: `url`, optionally a token as `password` and an `auth_url` for Automation Hub's SSO). `url`, `auth_url` and `certificates` aren't secret and are returned. Usernames of machine credentials are name-like; source control and proxy logins may be e-mail addresses or `DOMAIN\user`. Secrets are encrypted with AES-256-GCM (the row's id is bound as associated data). The API never returns secret values, only `has_ssh_private_key`, `has_password`, `has_become_password` and `has_ssh_key_passphrase`. In a PATCH, `null` clears a secret. |
 | Gateways | Address and port, optionally reached through another gateway (`via_id`) |
 | Inventories | Hosts (address, port, variables, credential, gateway) and groups (hosts and child groups by name, variables, priority, credential, gateway) |
-| Projects | `git` (URL, optional branch, tag or commit, optional source control credential) or `local` (a directory on the worker, for the lab and tests). A git project keeps its last synced commit and the playbooks found in it. Optionally it syncs before every launch (update on launch, with a cache time) and lets templates name a branch of their own, whose launches always sync that branch first without changing the project. Projects install `collections/requirements.yml` and `roles/requirements.yml` by default (`install_requirements`): the sync reports a content commit (the synced commit plus `.sindri/collections` and `.sindri/roles`), kept as `content_revision`, and jobs record and run theirs (`project_content_revision`). Organizations list their Galaxy servers in order (`galaxy_credential_ids`, credentials of kind `galaxy`; organization admins). Further options: track submodules, Git LFS, a proxy (`proxy_credential_id`), extra CAs (`ca_credential_id`) and a sync timeout (`sync_timeout_seconds`, default 300, 0: none). Templates have a job timeout (`timeout_seconds`, default 0: none); jobs record theirs. The API dispatches jobs to workers (`dispatch.py`, docs: design/workers.md): right after launches, finished syncs and copy reports, and every 3 s in a thread. A sync goes to an online worker taking syncs, the one that synced the project last if it can; a playbook job of a git project to an online worker that has its commit (it ran the sync, or its copy from that sync's source started after the sync finished); the one with the fewest jobs gets it, on `<prefix>:worker:<name>`. Without one, the job stays pending with `pending_reason`; a pending job whose worker went offline is assigned again. Every 30 s, a thread fails jobs still running a minute past their timeout (their worker is gone), with what a finished sync does for its project and waiting jobs (`lifecycle.py`). Projects and jobs record the submodule commits synced (`submodules`, `project_submodules`). See docs: design/projects.md. |
+| Projects | `git` (URL, optional branch, tag or commit, optional source control credential) or `local` (a directory on the worker, for the lab and tests). A git project keeps its last synced commit and the playbooks found in it. Optionally it syncs before every launch (update on launch, with a cache time) and lets templates name a branch of their own, whose launches always sync that branch first without changing the project. Projects install `collections/requirements.yml` and `roles/requirements.yml` by default (`install_requirements`): the sync reports a content commit (the synced commit plus `.glodrik/collections` and `.glodrik/roles`), kept as `content_revision`, and jobs record and run theirs (`project_content_revision`). Organizations list their Galaxy servers in order (`galaxy_credential_ids`, credentials of kind `galaxy`; organization admins). Further options: track submodules, Git LFS, a proxy (`proxy_credential_id`), extra CAs (`ca_credential_id`) and a sync timeout (`sync_timeout_seconds`, default 300, 0: none). Templates have a job timeout (`timeout_seconds`, default 0: none); jobs record theirs. The API dispatches jobs to workers (`dispatch.py`, docs: design/workers.md): right after launches, finished syncs and copy reports, and every 3 s in a thread. A sync goes to an online worker taking syncs, the one that synced the project last if it can; a playbook job of a git project to an online worker that has its commit (it ran the sync, or its copy from that sync's source started after the sync finished); the one with the fewest jobs gets it, on `<prefix>:worker:<name>`. Without one, the job stays pending with `pending_reason`; a pending job whose worker went offline is assigned again. Every 30 s, a thread fails jobs still running a minute past their timeout (their worker is gone), with what a finished sync does for its project and waiting jobs (`lifecycle.py`). Projects and jobs record the submodule commits synced (`submodules`, `project_submodules`). See docs: design/projects.md. |
 | Folders | A tree of template folders. Names are free text without `/`, unique among siblings (also at the top level). Only empty folders can be deleted, and a folder can't move into its own subtree. |
 | Templates | Folder (none: top level), project, playbook, inventory, EE image, limit, `delegate_hosts`, extra variables. Names are unique per folder. Responses include `folder_path` and `last_job`. |
 | Jobs | Launched from a template, with optional limit and extra variables. Records who launched it (`launched_by`, kept if the user is deleted). Kept with the template's name if the template is deleted. Records the template's inventory at launch, so a host's history stays right when the template changes. |
@@ -68,20 +68,20 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 
 - **Summarizing:** a background thread in every API instance summarizes finished jobs once all events the worker reported are stored, or two minutes after the job finished if some never arrive. Rows are locked with `SKIP LOCKED`, so several instances never summarize the same job. For a running job, the host and task endpoints compute the same summaries from the stored events.
 - **Counts follow Ansible's recap:** `ok` includes `changed`, and the recap's numbers win where both exist (the recap is the only source for `rescued`). Delegated results count for the host the task runs for, not the delegate.
-- **Retention:** once an hour, the events of summarized jobs older than `SINDRI_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events. Commits in workers' clones have their own retention (`SINDRI_COMMIT_RETENTION_DAYS`, `retention.py`; docs: design/projects.md, "Cleanup and retention").
-- **Statistics views:** the schema `stats` has read-only views for an operator's own tools (Sindri's charts use the API): `organizations`, `teams`, `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `sindri_stats` (no login) can read them, for every organization, and nothing else; make a login role a member of it to use them. The migration creates the role, which needs `CREATEROLE`. Until migration 0026 they were filtered per organization for Grafana.
+- **Retention:** once an hour, the events of summarized jobs older than `GLODRIK_EVENT_RETENTION_DAYS` are deleted and the job gets `output_deleted_at`. Jobs without summaries keep their events. Commits in workers' clones have their own retention (`GLODRIK_COMMIT_RETENTION_DAYS`, `retention.py`; docs: design/projects.md, "Cleanup and retention").
+- **Statistics views:** the schema `stats` has read-only views for an operator's own tools (Glodrik's charts use the API): `organizations`, `teams`, `folders`, `inventories`, `templates`, `jobs`, `job_hosts`, `job_tasks`, `job_modules`, and `task_results` (single results while the events are kept). They contain no output, results, extra variables or secrets. The role `glodrik_stats` (no login) can read them, for every organization, and nothing else; make a login role a member of it to use them. The migration creates the role, which needs `CREATEROLE`. Until migration 0026 they were filtered per organization for Grafana.
 
 ## Users and sessions
 
 `auth.py`. Users are internal, with a username and password; there's no SSO yet.
 
 - **Access:** every user can read their account (`GET /api/me`) and change their password (`PUT /api/me/password`, which needs the current one). Everything else follows their grants (see "Permissions"). System admins (`is_admin`) may do everything and manage users under `/api/users`. They can't remove that from, disable or delete themselves, so there's always one left.
-- **First admin:** `python -m sindri_api ensure-admin <username>` creates that user as an admin, or makes an existing one an enabled admin with a new password (and ends their sessions). The password comes from `SINDRI_ADMIN_PASSWORD` or the terminal. Also the way back in when no admin can sign in. An admin that's already set up with that password stays untouched, so it can run on every start.
+- **First admin:** `python -m glodrik_api ensure-admin <username>` creates that user as an admin, or makes an existing one an enabled admin with a new password (and ends their sessions). The password comes from `GLODRIK_ADMIN_PASSWORD` or the terminal. Also the way back in when no admin can sign in. An admin that's already set up with that password stays untouched, so it can run on every start.
 - **Passwords:** at least 12 characters, not the username. Argon2id (RFC 9106 low-memory profile); old hashes are upgraded when the user signs in.
 - **Signing in:** `POST /api/session` with username and password returns a session token, to send as `Authorization: Bearer`. Usernames are case-insensitive. Wrong password, unknown user and disabled user all get the same 401, and unknown users take as long, so neither the answer nor its timing tells whether a username exists.
 - **Throttling:** after 10 failed sign-ins for a username within 15 minutes, signing in as that user answers 429 (with `Retry-After`) until the 15 minutes are over, even with the right password. This also lets anyone lock out a known username for that long.
 - **Sessions** are rows in PostgreSQL with the token's SHA-256 hash, so a database copy can't be used to sign in. They end after 12 hours, when signing out (`DELETE /api/session`), and all of a user's sessions end when the user is disabled or deleted or their password is set by an admin. Changing your own password ends your other sessions. Expired rows are deleted hourly.
-- **Worker:** the worker's endpoints under `/api/internal` take only `SINDRI_WORKER_TOKEN`; users' endpoints refuse it.
+- **Worker:** the worker's endpoints under `/api/internal` take only `GLODRIK_WORKER_TOKEN`; users' endpoints refuse it.
 
 ## Permissions
 
@@ -96,11 +96,11 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 
 ## Gateway certificates
 
-The API holds Sindri's SSH user CA (`SINDRI_CA_KEY`) and signs each job's gateway key, using `cryptography` rather than `ssh-keygen`. It signs:
+The API holds Glodrik's SSH user CA (`GLODRIK_CA_KEY`) and signs each job's gateway key, using `cryptography` rather than `ssh-keygen`. It signs:
 
 - only while the job is running, and only once per job
 - only for destinations in the job's inventory: its hosts, and gateways reached through another gateway
-- with the key ID `sindri-job=<id>;open=<destinations>`, principal `sindri` and only the `permit-port-forwarding` extension
+- with the key ID `glodrik-job=<id>;open=<destinations>`, principal `glodrik` and only the `permit-port-forwarding` extension
 
 The worker asks only for its scope, which is a subset.
 

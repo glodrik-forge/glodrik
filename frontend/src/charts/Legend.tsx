@@ -6,24 +6,24 @@ export function Legend({ items, total, direction = "column", label = "Legend", o
   onSelect?: (key: string) => void; selected?: string[];
 }) {
   return (
-    <ul className={`sindri-legend sindri-legend-${direction}`} aria-label={label}>
+    <ul className={`glodrik-legend glodrik-legend-${direction}`} aria-label={label}>
       {items.map((i) => {
         const body = (
           <>
-            <span className="sindri-legend-swatch" style={{ background: i.color }} aria-hidden />
-            <span>{i.label}{i.value !== undefined && <span className="sindri-legend-value"> ({i.value})</span>}</span>
+            <span className="glodrik-legend-swatch" style={{ background: i.color }} aria-hidden />
+            <span>{i.label}{i.value !== undefined && <span className="glodrik-legend-value"> ({i.value})</span>}</span>
           </>
         );
         return (
           <li key={i.key}>
             {onSelect ? (
-              <button type="button" className="sindri-legend-button" aria-pressed={selected.includes(i.key)}
+              <button type="button" className="glodrik-legend-button" aria-pressed={selected.includes(i.key)}
                 onClick={() => onSelect(i.key)}>{body}</button>
             ) : body}
           </li>
         );
       })}
-      {total && <li className="sindri-legend-total">{total}</li>}
+      {total && <li className="glodrik-legend-total">{total}</li>}
     </ul>
   );
 }

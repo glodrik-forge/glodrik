@@ -17,7 +17,7 @@ def start(client, worker, job_id, expect=200):
 
 
 def test_cancel_pending_and_running(api, client, worker, setup, settings, valkey_client):
-    from sindri_api.queue import Keys
+    from glodrik_api.queue import Keys
     keys = Keys(settings.valkey_prefix)
     t = setup["template"]
     pending = api.post(f"/templates/{t['id']}/launch", {})
@@ -67,8 +67,8 @@ def test_cancelled_sync_cancels_waiting_jobs(api, client, worker, git):
 
 
 def test_unconfirmed_cancel_is_reaped(api, client, worker, setup, settings, valkey_client):
-    from sindri_api import lifecycle
-    from sindri_api.queue import Keys
+    from glodrik_api import lifecycle
+    from glodrik_api.queue import Keys
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})
     start(client, worker, job["id"])
     api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)

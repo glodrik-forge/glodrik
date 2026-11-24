@@ -14,7 +14,7 @@ def test_me_needs_a_session(client, admin, worker):
 
 def test_settings_reject_weak_worker_token(monkeypatch, settings):
     import pytest
-    from sindri_api.settings import Settings, SettingsError
-    monkeypatch.setenv("SINDRI_WORKER_TOKEN", "short")
+    from glodrik_api.settings import Settings, SettingsError
+    monkeypatch.setenv("GLODRIK_WORKER_TOKEN", "short")
     with pytest.raises(SettingsError):
         Settings.from_env()

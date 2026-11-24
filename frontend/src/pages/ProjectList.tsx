@@ -47,9 +47,9 @@ function SyncAllModal({ projects, onClose, onDone }: {
       <ModalBody>
         Each sync is a job of its own on a worker. Projects you may not sync and those already syncing are
         left out.
-        <ul className="sindri-sync-list">
+        <ul className="glodrik-sync-list">
           {projects.slice(0, 8).map((p) => <li key={p.id}>{p.name}</li>)}
-          {projects.length > 8 && <li className="sindri-muted">and {projects.length - 8} more</li>}
+          {projects.length > 8 && <li className="glodrik-muted">and {projects.length - 8} more</li>}
         </ul>
       </ModalBody>
       <ModalFooter>
@@ -64,7 +64,7 @@ function SyncAllModal({ projects, onClose, onDone }: {
 function LastSyncCell({ p }: { p: Project }) {
   const time = p.sync_started_at ?? p.synced_at;
   return time ? <Tooltip content={`Started ${formatTime(time)}`}><span tabIndex={0}>{formatAgo(time)}</span></Tooltip>
-    : <span className="sindri-muted">–</span>;
+    : <span className="glodrik-muted">–</span>;
 }
 
 export function ProjectsPage() {
@@ -134,7 +134,7 @@ export function ProjectsPage() {
   }
 
   const keysHelp = useListKeys({
-    table: "table.sindri-projects", search: "input[aria-label='Find a project']",
+    table: "table.glodrik-projects", search: "input[aria-label='Find a project']",
     onNew: mayCreate ? () => navigate("/projects/new") : undefined,
     actions: {
       s: (i) => { const p = pageRows[i]; if (p && mayRun(p)) void sync(p); },
@@ -154,9 +154,9 @@ export function ProjectsPage() {
           <div>
             <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
               <Title headingLevel="h1">Projects</Title>
-              {projects.data && <span className="sindri-count-chip" aria-label={`${all.length} projects`}>{all.length}</span>}
+              {projects.data && <span className="glodrik-count-chip" aria-label={`${all.length} projects`}>{all.length}</span>}
             </Flex>
-            <p className="sindri-muted">Git repositories and local directories with playbooks, roles and collections.</p>
+            <p className="glodrik-muted">Git repositories and local directories with playbooks, roles and collections.</p>
           </div>
           <Flex gap={{ default: "gapSm" }}>
             {all.some(mayRun) && (
@@ -170,7 +170,7 @@ export function ProjectsPage() {
         {all.length > 0 && (
           <ProjectCharts counts={counts} total={all.length} states={states} busy={busy} orgId={org?.id}
             onState={(st) => setStates(states.length === 1 && states[0] === st ? [] : [st])}
-            refresh={busy ? <><span className="sindri-live-dot" aria-hidden /> Refreshing every {REFRESH_MS / 1000} s while syncs run</>
+            refresh={busy ? <><span className="glodrik-live-dot" aria-hidden /> Refreshing every {REFRESH_MS / 1000} s while syncs run</>
               : loadedAt && <>As of {new Date(loadedAt).toLocaleTimeString()}
                 <Button variant="plain" size="sm" aria-label="Refresh" icon={<RedoIcon />} onClick={projects.reload} /></>} />
         )}
@@ -182,7 +182,7 @@ export function ProjectsPage() {
             <EmptyStateBody>A project is a git repository with playbooks. Sync it, then use it in templates.</EmptyStateBody>
           </EmptyState>
         ) : (
-          <div className="sindri-panel">
+          <div className="glodrik-panel">
             <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
               <ToolbarContent>
                 <ToolbarItem>
@@ -207,7 +207,7 @@ export function ProjectsPage() {
                 )}
               </ToolbarContent>
             </Toolbar>
-            <Table aria-label="Projects" className="sindri-projects">
+            <Table aria-label="Projects" className="glodrik-projects">
               <Thead>
                 <Tr>
                   <Th screenReaderText="Select" select={{
@@ -225,42 +225,42 @@ export function ProjectsPage() {
                 {pageRows.map((p, i) => {
                   const state = projectState(p);
                   return (
-                    <Tr key={p.id} className={`sindri-project-row${state === "failed" ? " sindri-row-failed" : ""}`}>
+                    <Tr key={p.id} className={`glodrik-project-row${state === "failed" ? " glodrik-row-failed" : ""}`}>
                       <Td select={{ rowIndex: i, isSelected: selected.has(p.id), isDisabled: !mayRun(p),
                         onSelect: (_e, on) => toggle(p.id, on) }} />
                       <Td dataLabel="Project">
-                        <div className="sindri-project-identity">
-                          <span className="sindri-project-icon" aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
-                          <div className="sindri-project-name">
-                            <Link to={`/projects/${p.id}`} className="sindri-strong">{p.name}</Link>
-                            <div className="sindri-muted sindri-small sindri-mono sindri-ellipsis" title={p.url ?? p.path ?? ""}>
+                        <div className="glodrik-project-identity">
+                          <span className="glodrik-project-icon" aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
+                          <div className="glodrik-project-name">
+                            <Link to={`/projects/${p.id}`} className="glodrik-strong">{p.name}</Link>
+                            <div className="glodrik-muted glodrik-small glodrik-mono glodrik-ellipsis" title={p.url ?? p.path ?? ""}>
                               {p.kind === "git" ? repoPath(p.url) : p.path}
                             </div>
-                            {p.description && <div className="sindri-muted sindri-small sindri-ellipsis">{p.description}</div>}
+                            {p.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{p.description}</div>}
                             {state === "failed" && p.sync_error && (
-                              <div className="sindri-danger-text sindri-small sindri-ellipsis" title={p.sync_error}>{p.sync_error}</div>
+                              <div className="glodrik-danger-text glodrik-small glodrik-ellipsis" title={p.sync_error}>{p.sync_error}</div>
                             )}
                           </div>
                         </div>
                       </Td>
                       <Td dataLabel="Branch and commit" modifier="nowrap">
                         {p.kind === "git" ? (
-                          <span className="sindri-project-revision">
+                          <span className="glodrik-project-revision">
                             <CodeBranchIcon aria-hidden="true" />
                             {p.branch || p.synced_branch ? (
-                              <span className="sindri-project-branch sindri-mono"
+                              <span className="glodrik-project-branch glodrik-mono"
                                 title={p.branch ? undefined : "The repository's default branch"}>{branchLabel(p)}</span>
-                            ) : <span className="sindri-muted">default branch</span>}
+                            ) : <span className="glodrik-muted">default branch</span>}
                             {p.revision && <>
-                              <span className="sindri-muted" aria-hidden="true">/</span>
-                              <span className="sindri-mono sindri-muted" title={p.revision}>{shortCommit(p.revision).slice(0, 8)}</span>
+                              <span className="glodrik-muted" aria-hidden="true">/</span>
+                              <span className="glodrik-mono glodrik-muted" title={p.revision}>{shortCommit(p.revision).slice(0, 8)}</span>
                             </>}
                           </span>
-                        ) : <span className="sindri-muted">–</span>}
+                        ) : <span className="glodrik-muted">–</span>}
                       </Td>
                       <Td dataLabel="Last sync" modifier="nowrap"><LastSyncCell p={p} /></Td>
                       <Td dataLabel="Status"><StateCell p={p} /></Td>
-                      <Td dataLabel="Actions" isActionCell className="sindri-row-action">
+                      <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                         {p.kind === "git" && can(p, "use") && (
                           state === "failed"
                             ? <Button variant="secondary" size="sm" icon={<RedoIcon />} onClick={() => void sync(p)}>Retry</Button>
@@ -329,10 +329,10 @@ function ProjectCharts({ counts, total, states, onState, refresh, busy, orgId }:
   }));
   const sum = (k: "successful" | "failed") => days.reduce((n, d) => n + d[k], 0);
   return (
-    <div className="sindri-stats-row sindri-stats-row-two sindri-project-charts">
+    <div className="glodrik-stats-row glodrik-stats-row-two glodrik-project-charts">
       <ChartCard title="Project sync health" subtitle={<>Current status · {total} project{total === 1 ? "" : "s"}</>}
-        aside={<span className="sindri-refresh sindri-small">{refresh}</span>}>
-        <div className="sindri-share">
+        aside={<span className="glodrik-refresh glodrik-small">{refresh}</span>}>
+        <div className="glodrik-share">
           <ShareBar parts={parts} label="Projects by state" onPartClick={(k) => onState(k as ProjectState)} />
           <Legend direction="row" label="Projects by state: filter the list" selected={states}
             items={parts} onSelect={(k) => onState(k as ProjectState)} />
@@ -340,7 +340,7 @@ function ProjectCharts({ counts, total, states, onState, refresh, busy, orgId }:
       </ChartCard>
       <ChartCard title="Sync activity" aside="Last 7 days"
         legend={series.map((x) => ({ key: x.key, label: x.label, color: x.color, value: sum(x.key) }))}>
-        {activity.error ? <p className="sindri-muted">{activity.error}</p>
+        {activity.error ? <p className="glodrik-muted">{activity.error}</p>
           : <TimeBars labels={days.map((d) => d.label)} series={series} height={150} showValues
               label="Syncs per day of the last 7 days, by result" />}
       </ChartCard>

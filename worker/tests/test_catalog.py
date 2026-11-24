@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from sindri_worker import catalog
+from glodrik_worker import catalog
 
 
 def write(path: Path, text: str) -> None:
@@ -30,11 +30,11 @@ def test_scan(tmp_path):
           "namespace: acme\nname: tools\nversion: 0.3.0\ndescription: Vendored tools\n")
     write(repo / "collections" / "ansible_collections" / "acme" / "tools" / "roles" / "inner" / "tasks" / "main.yml", "[]\n")
     write(repo / ".hidden" / "roles" / "secret" / "tasks" / "main.yml", "[]\n")
-    write(inst / ".sindri" / "collections" / "ansible_collections" / "ansible" / "posix" / "MANIFEST.json",
+    write(inst / ".glodrik" / "collections" / "ansible_collections" / "ansible" / "posix" / "MANIFEST.json",
           json.dumps({"collection_info": {"namespace": "ansible", "name": "posix", "version": "1.6.2",
                                           "description": "POSIX " + "x" * 400}}))
-    write(inst / ".sindri" / "roles" / "myrole" / "tasks" / "main.yml", "[]\n")
-    write(inst / ".sindri" / "roles" / "myrole" / "meta" / ".galaxy_install_info", "version: v2.1\n")
+    write(inst / ".glodrik" / "roles" / "myrole" / "tasks" / "main.yml", "[]\n")
+    write(inst / ".glodrik" / "roles" / "myrole" / "meta" / ".galaxy_install_info", "version: v2.1\n")
 
     got = catalog.scan(repo, inst)
     names = {p["path"]: p["name"] for p in got["playbooks"]}

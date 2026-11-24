@@ -33,9 +33,9 @@ function ActivityHeatmap({ counts, tz }: { counts: number[][]; tz: string }) {
   const cellTitle = useCallback((d: number, h: number, n: number) =>
     `${WEEKDAYS[d]} ${HOURS[h]}:00: ${n} job${n === 1 ? "" : "s"}`, []);
   return (
-    <section className="sindri-panel sindri-heatmap" aria-label="Activity heatmap">
+    <section className="glodrik-panel glodrik-heatmap" aria-label="Activity heatmap">
       <Title headingLevel="h3" size="md">Activity heatmap</Title>
-      <div className="sindri-muted sindri-small">Job starts · {tz}</div>
+      <div className="glodrik-muted glodrik-small">Job starts · {tz}</div>
       <Heatmap rows={WEEKDAYS} columns={HOURS} values={counts} label="Job starts per weekday and hour" cellTitle={cellTitle} />
     </section>
   );
@@ -92,7 +92,7 @@ export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
   ], [days, t]);
   const total = (k: "successful" | "failed" | "canceled") => days.reduce((n, d) => n + d[k], 0);
   return (
-    <div className="sindri-stats-row sindri-stats-row-wide">
+    <div className="glodrik-stats-row glodrik-stats-row-wide">
       <ChartCard title="Job activity" link={link} legend={legendOf(activity, [total("successful"), total("failed"), total("canceled")])}>
         <TimeBars label="Finished jobs per day by status; select a bar for its job runs" labels={labels} series={activity}
           marks={marks} height={height} onBarClick={(i, k) => onDay(days[i]!, k)} />
@@ -105,7 +105,7 @@ export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
   );
 }
 
-/** The tab's charts, Sindri's own (src/charts): bars and lines over the period's days with new commits marked,
+/** The tab's charts, Glodrik's own (src/charts): bars and lines over the period's days with new commits marked,
  * playbooks and failure hotspots; a bar opens its job runs on the Job runs tab. */
 function ProjectCharts({ p, st, days, period, template, inventory }: {
   p: Project; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string; inventory: string;
@@ -134,13 +134,13 @@ function ProjectCharts({ p, st, days, period, template, inventory }: {
     <>
       <ActivityCharts days={days} commits={st?.commits ?? []} link={{ to: runs(period.start, period.end), label: "View job runs" }}
         onDay={(d, status) => navigate(runs(d.start, d.end, status ? { status } : {}))} />
-      <div className="sindri-stats-row">
+      <div className="glodrik-stats-row">
         <ChartCard title="Playbook usage" legend={legendOf(usage)}>
           {playbooks.length ? (
             <HBars label="Runs per playbook, failed ones apart; select a bar for its job runs"
               categories={playbooks.map((x) => x.playbook ?? "(unknown)")} series={usage}
               onBarClick={(i) => playbooks[i]?.playbook && navigate(runs(period.start, period.end, { q: playbooks[i]!.playbook! }))} />
-          ) : <p className="sindri-muted">No runs in this period.</p>}
+          ) : <p className="glodrik-muted">No runs in this period.</p>}
         </ChartCard>
         <ChartCard title="Failure hotspots" link={{ to: runs(period.start, period.end, { status: "failed" }), label: "Inspect failures" }}>
           {hotspots.length ? (
@@ -154,7 +154,7 @@ function ProjectCharts({ p, st, days, period, template, inventory }: {
                 if (h.inventory_id) more.inventory = h.inventory_id;
                 navigate(runs(period.start, period.end, more));
               }} />
-          ) : <p className="sindri-muted">No failures in this period.</p>}
+          ) : <p className="glodrik-muted">No failures in this period.</p>}
         </ChartCard>
         {st && <ActivityHeatmap counts={st.heatmap} tz={timeZone()} />}
       </div>
@@ -174,13 +174,13 @@ function Kpi({ title, value, compared, delta, better, trend }: {
     if (better && cur !== prev) tone = (cur > prev) === (better === "up") ? "good" : "bad";
   }
   return (
-    <section className="sindri-panel sindri-kpi" aria-label={title}>
-      <div className="sindri-kpi-title">{title}</div>
-      <div className="sindri-kpi-main">
-        <div className="sindri-kpi-value">{value}</div>
+    <section className="glodrik-panel glodrik-kpi" aria-label={title}>
+      <div className="glodrik-kpi-title">{title}</div>
+      <div className="glodrik-kpi-main">
+        <div className="glodrik-kpi-value">{value}</div>
         {trend && <Sparkline values={trend} />}
       </div>
-      <div className={`sindri-kpi-note sindri-kpi-${tone}`}>{note}</div>
+      <div className={`glodrik-kpi-note glodrik-kpi-${tone}`}>{note}</div>
     </section>
   );
 }
@@ -230,12 +230,12 @@ export function ProjectStatsTab({ p }: { p: Project }) {
   const sy = st?.syncs;
 
   return (
-    <div className="sindri-stats">
+    <div className="glodrik-stats">
       <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
         flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
         <div>
           <Title headingLevel="h2" size="xl">Project statistics</Title>
-          <p className="sindri-muted">Job runs of this project and the health of its syncs.</p>
+          <p className="glodrik-muted">Job runs of this project and the health of its syncs.</p>
         </div>
         <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
           <ToggleGroup aria-label="Period">
@@ -247,7 +247,7 @@ export function ProjectStatsTab({ p }: { p: Project }) {
         </Flex>
       </Flex>
 
-      <Flex className="sindri-stats-filters" gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}
+      <Flex className="glodrik-stats-filters" gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}
         flexWrap={{ default: "wrap" }}>
         <ChoiceFilter label="Template" value={template} onChange={setTemplate}
           options={option("All", (st?.filters.templates ?? []).map((t) => ({ value: t.id, label: t.name })), template)} />
@@ -259,21 +259,21 @@ export function ProjectStatsTab({ p }: { p: Project }) {
           options={option("All", (st?.filters.ee_images ?? []).map((e) => ({ value: e, label: e })), ee)} />
         {range === "custom" && (
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-            <TextInput type="date" aria-label="From" value={custom.from} className="sindri-date"
+            <TextInput type="date" aria-label="From" value={custom.from} className="glodrik-date"
               onChange={(_e, v) => setCustom((c) => ({ ...c, from: v }))} />
-            <span className="sindri-muted">to</span>
-            <TextInput type="date" aria-label="To" value={custom.to} className="sindri-date"
+            <span className="glodrik-muted">to</span>
+            <TextInput type="date" aria-label="To" value={custom.to} className="glodrik-date"
               onChange={(_e, v) => setCustom((c) => ({ ...c, to: v }))} />
           </Flex>
         )}
-        <span className="sindri-muted sindri-stats-period">
+        <span className="glodrik-muted glodrik-stats-period">
           {valid ? <>{fmtDate(period.start)} – {fmtDate(period.end - 1)} · Compared with the previous {label}</> : "Choose a start before the end"}
         </span>
       </Flex>
 
       {stats.error && <Alert variant="danger" isInline isPlain title={stats.error} />}
 
-      <div className="sindri-kpis">
+      <div className="glodrik-kpis">
         <Kpi title="Job runs" value={String(st?.runs.current ?? "–")} compared={st?.runs ?? { current: null, previous: null }}
           delta={(c, pv) => (pv ? `${signed(Math.round((100 * (c - pv)) / pv), "%")} vs previous period` : `${signed(c)} vs previous period`)}
           trend={days.map((d) => d.runs)} />
@@ -292,26 +292,26 @@ export function ProjectStatsTab({ p }: { p: Project }) {
       {valid && <ProjectCharts p={p} st={st} days={days} period={period} template={template} inventory={inventory} />}
 
       {p.kind === "git" && sy && (
-        <section className="sindri-panel sindri-sync-health" aria-label="Repository sync health">
-          <span className="sindri-sync-health-title"><CodeBranchIcon /> Repository sync health</span>
+        <section className="glodrik-panel glodrik-sync-health" aria-label="Repository sync health">
+          <span className="glodrik-sync-health-title"><CodeBranchIcon /> Repository sync health</span>
           <span><strong>{sy.count}</strong> sync{sy.count === 1 ? "" : "s"}</span>
-          <span className={sy.successful_percent === 100 ? "sindri-kpi-good" : sy.successful_percent !== null ? "sindri-kpi-bad" : ""}>
+          <span className={sy.successful_percent === 100 ? "glodrik-kpi-good" : sy.successful_percent !== null ? "glodrik-kpi-bad" : ""}>
             {sy.successful_percent !== null ? `${sy.successful_percent.toFixed(1)}% successful` : "none finished"}
           </span>
           <span>Median {sy.median_duration !== null ? formatSeconds(sy.median_duration) : "–"}</span>
-          <span className="sindri-sync-ticks" aria-label="Syncs in the period, oldest first">
+          <span className="glodrik-sync-ticks" aria-label="Syncs in the period, oldest first">
             {sy.recent.map((t) => (
               <Tooltip key={t.id} content={`${t.status}, ${new Date(t.created_at).toLocaleString()}`}>
-                <Link to={`/jobs/${t.id}`} className={`sindri-tick sindri-tick-${t.status}`} aria-label={`Sync ${t.status}`} />
+                <Link to={`/jobs/${t.id}`} className={`glodrik-tick glodrik-tick-${t.status}`} aria-label={`Sync ${t.status}`} />
               </Tooltip>
             ))}
           </span>
           {sy.last_failure && (
-            <span className="sindri-muted sindri-small">
+            <span className="glodrik-muted glodrik-small">
               Last failure: {sy.last_failure_job_id ? <Link to={`/jobs/${sy.last_failure_job_id}`}>{sy.last_failure}</Link> : sy.last_failure}
             </span>
           )}
-          <Link to="?tab=jobs&template=sync" className="sindri-sync-health-link">View sync history</Link>
+          <Link to="?tab=jobs&template=sync" className="glodrik-sync-health-link">View sync history</Link>
         </section>
       )}
     </div>

@@ -1,8 +1,8 @@
-# sindri-frontend
+# glodrik-frontend
 
-The Sindri UI: React, TypeScript and PatternFly 6, built with Vite. In the container, nginx serves it and forwards `/api` to the API.
+The Glodrik UI: React, TypeScript and PatternFly 6, built with Vite. In the container, nginx serves it and forwards `/api` to the API.
 
-**Status:** roadmap step 5: items "insights and dashboards" and the users part of "simple permissions" done. Signing in with users, managing users; template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; statistics as Sindri's own charts (`src/charts`, Apache ECharts loaded on demand). Credentials (machine, source control, proxy, CA, Galaxy) and git projects with syncs, update on launch, a branch per template, submodules, LFS, proxy and CAs; launching again with a job's own commit or the latest one. Editing inventories goes through the API for now.
+**Status:** roadmap step 5: items "insights and dashboards" and the users part of "simple permissions" done. Signing in with users, managing users; template folders with search; creating, editing, moving and launching templates; jobs with live, filterable output, results per host and task; inventories with each host's job history; statistics as Glodrik's own charts (`src/charts`, Apache ECharts loaded on demand). Credentials (machine, source control, proxy, CA, Galaxy) and git projects with syncs, update on launch, a branch per template, submodules, LFS, proxy and CAs; launching again with a job's own commit or the latest one. Editing inventories goes through the API for now.
 
 ## Development
 
@@ -10,14 +10,14 @@ Needs Node.js 26 (`dnf install nodejs26 nodejs26-npm`) and the API running on th
 
 ```
 npm install
-npm run dev          # http://127.0.0.1:5173, forwards /api to SINDRI_API_URL (default http://127.0.0.1:8000)
+npm run dev          # http://127.0.0.1:5173, forwards /api to GLODRIK_API_URL (default http://127.0.0.1:8000)
 npm test             # unit tests (vitest)
 npm run build        # typecheck and build into dist/
 ```
 
-The sign-in page is split: a dark panel with the logo and an illustration (inline SVG in `src/components/Logo.tsx` and `ForgeArt.tsx`, styles in `src/pages/login.css`), and the form; on narrow screens only the form. Sign in with a username and password (in development `admin` and `SINDRI_ADMIN_PASSWORD` from the env file). The session token is kept in the tab's sessionStorage, so it's gone when the tab closes; a 401 from the API (an expired or ended session) signs out. Signing out ends the session. The account menu in the masthead changes your password and signs out.
+The sign-in page is split: a dark panel with the logo and an illustration (inline SVG in `src/components/Logo.tsx` and `ForgeArt.tsx`, styles in `src/pages/login.css`), and the form; on narrow screens only the form. Sign in with a username and password (in development `admin` and `GLODRIK_ADMIN_PASSWORD` from the env file). The session token is kept in the tab's sessionStorage, so it's gone when the tab closes; a 401 from the API (an expired or ended session) signs out. Signing out ends the session. The account menu in the masthead changes your password and signs out.
 
-What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users are managed by system admins. Statistics are Sindri's own charts with data from the API, so they follow the same permissions. The organization switcher in the masthead picks the organization the pages show (remembered in the browser); system admins create organizations there.
+What users see and can do follows their grants: every object from the API carries `access` (view, use, run, edit, admin), and the UI only offers what's allowed (launch with run; create, edit, move and delete with edit). Users without any grant see "No access yet". Users are managed by system admins. Statistics are Glodrik's own charts with data from the API, so they follow the same permissions. The organization switcher in the masthead picks the organization the pages show (remembered in the browser); system admins create organizations there.
 
 The browser tests (Playwright) are in `../deploy/tests/system/test_ui.py`. They run this repo's container image against a test API.
 
@@ -25,7 +25,7 @@ The browser tests (Playwright) are in `../deploy/tests/system/test_ui.py`. They 
 
 The UI's rules (one table footer, badges, details beside the list, charts, …) are in `AGENTS.md`; follow them for every change.
 
-PatternFly 6 with Sindri's look (docs: design/ui-cli-and-tui.md): `src/theme.css` overrides PatternFly's semantic tokens (brand colour, backgrounds, fonts, corner radius) for light and dark, so components follow without per-component styling; the few components that ignore the tokens are overridden there too, with a comment. Dark is the default; `src/theme.tsx` applies the choice from the user menu (dark, light, like the system; kept in the browser's local storage) with PatternFly's `pf-v6-theme-dark` class, and the charts read their colours from `theme.css`. Fonts (Inter, JetBrains Mono) come from `@fontsource-variable`, served as files: the Content-Security-Policy refuses `data:` fonts, so Vite never inlines them. The shell (`src/App.tsx`): the sidebar with the logo, organization, grouped navigation and the user; on narrow screens a top bar with the menu button.
+PatternFly 6 with Glodrik's look (docs: design/ui-cli-and-tui.md): `src/theme.css` overrides PatternFly's semantic tokens (brand colour, backgrounds, fonts, corner radius) for light and dark, so components follow without per-component styling; the few components that ignore the tokens are overridden there too, with a comment. Dark is the default; `src/theme.tsx` applies the choice from the user menu (dark, light, like the system; kept in the browser's local storage) with PatternFly's `pf-v6-theme-dark` class, and the charts read their colours from `theme.css`. Fonts (Inter, JetBrains Mono) come from `@fontsource-variable`, served as files: the Content-Security-Policy refuses `data:` fonts, so Vite never inlines them. The shell (`src/App.tsx`): the sidebar with the logo, organization, grouped navigation and the user; on narrow screens a top bar with the menu button.
 
 ## Pages
 
@@ -51,11 +51,11 @@ The results chart uses PatternFly's charts (Victory 37); it's loaded only on job
 ## Container
 
 ```
-podman build -t localhost/sindri-frontend:latest .
-podman run -d --name sindri-frontend --network sindri -p 8080:8080 localhost/sindri-frontend:latest
+podman build -t localhost/glodrik-frontend:latest .
+podman run -d --name glodrik-frontend --network glodrik -p 8080:8080 localhost/glodrik-frontend:latest
 ```
 
 - Built with `quay.io/hummingbird/nodejs:26-builder`, served by `quay.io/hummingbird/nginx:1.30`. Both run as 65532; nginx listens on 8080 and writes nothing outside `/tmp`.
-- nginx forwards `/api/` to the upstream in `/etc/nginx/sindri/api-upstream.conf`, by default `sindri-api:8000` on the same podman network. Mount another file there to point elsewhere.
+- nginx forwards `/api/` to the upstream in `/etc/nginx/glodrik/api-upstream.conf`, by default `glodrik-api:8000` on the same podman network. Mount another file there to point elsewhere.
 - Every other path serves `index.html`, so links to pages work. Built assets are cached for a year (their names contain hashes); `index.html` isn't cached.
 - Security headers: a Content-Security-Policy that only allows the UI's own scripts and styles (plus inline styles, which PatternFly uses), `X-Frame-Options: DENY`, `nosniff` and no referrer.

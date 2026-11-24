@@ -7,8 +7,8 @@ import stat
 
 import pytest
 
-from sindri_worker import projects
-from sindri_worker.spec import JobSpec, SpecError, SyncSpec, parse_any
+from glodrik_worker import projects
+from glodrik_worker.spec import JobSpec, SpecError, SyncSpec, parse_any
 
 PID = "11111111-2222-3333-4444-555555555555"
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----"
@@ -54,9 +54,9 @@ def test_render_sync(tmp_path):
     d = tmp_path / "ee"
     projects.render_sync(spec, d)
     extra = json.loads((d / "env" / "extravars").read_text())
-    assert extra == {"sindri_url": spec.url, "sindri_branch": "main", "sindri_key_file": "/runner/secrets/key",
-                     "sindri_key_passphrase": True, "sindri_track_submodules": False, "sindri_lfs": False,
-                     "sindri_ca": False, "sindri_job_id": "j1", "sindri_install_requirements": False}
+    assert extra == {"glodrik_url": spec.url, "glodrik_branch": "main", "glodrik_key_file": "/runner/secrets/key",
+                     "glodrik_key_passphrase": True, "glodrik_track_submodules": False, "glodrik_lfs": False,
+                     "glodrik_ca": False, "glodrik_job_id": "j1", "glodrik_install_requirements": False}
     env = json.loads((d / "env" / "envvars").read_text())
     assert env["GIT_LFS_SKIP_SMUDGE"] == "1" and "GIT_CONFIG_COUNT" not in env
     assert (d / "secrets" / "key").read_text().endswith("KEY-----\n")
@@ -95,8 +95,8 @@ def test_syncs_lock_the_project(tmp_path, monkeypatch):
     import fcntl
     import os
 
-    from sindri_worker import projects
-    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    from glodrik_worker import projects
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path))
     pid = "0" * 8 + "-0000-0000-0000-" + "0" * 12
 
     def try_lock(kind: int) -> bool:
@@ -131,7 +131,7 @@ def test_proxy_and_cas(tmp_path):
     assert (env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]) == ("http.sslCAInfo", "/runner/files/ca-bundle.pem")
     assert (d / "files" / "project-ca.pem").read_text() == CA
     extra = json.loads((d / "env" / "extravars").read_text())
-    assert extra["sindri_ca"] and extra["sindri_lfs"] and extra["sindri_track_submodules"]
+    assert extra["glodrik_ca"] and extra["glodrik_lfs"] and extra["glodrik_track_submodules"]
     for bad in ({"proxy": {"url": "http://u:p@proxy:3128"}}, {"proxy": {"url": "socks5://p:1"}},
                 {"proxy": {"url": "http://p:3128", "username": "u"}}, {"ca_certificates": "nope"},
                 {"lfs": "yes"}):
@@ -187,7 +187,7 @@ def test_fill_lfs(tmp_path):
     assert (dest / "files" / "app.bin").read_bytes() == content
     assert (dest / "files" / "removed.bin").read_text() == pointer(gone, 5)
     assert (dest / "notes.txt").read_text().startswith("version")
-    assert not list(dest.rglob(".*sindri-lfs"))
+    assert not list(dest.rglob(".*glodrik-lfs"))
     # A corrupt object isn't used.
     (dest / "files" / "app.bin").write_text(pointer(oid, len(content)))
     (objects / oid[:2] / oid[2:4] / oid).write_bytes(b"x" * len(content))
@@ -200,7 +200,7 @@ def test_fill_lfs(tmp_path):
 
 
 def test_lfs_warning():
-    from sindri_worker.runner import lfs_warning
+    from glodrik_worker.runner import lfs_warning
     assert lfs_warning(["a.bin"]) == "1 LFS file isn't on the worker and stays a pointer file: a.bin"
     many = lfs_warning([f"f{i}.bin" for i in range(12)])
     assert many.startswith("12 LFS files aren't on the worker and stay pointer files: f0.bin, ")
@@ -208,11 +208,11 @@ def test_lfs_warning():
 
 
 def test_rsync_command(monkeypatch, tmp_path):
-    monkeypatch.setenv("SINDRI_PROJECT_SSH_KEY", "/keys/id")
+    monkeypatch.setenv("GLODRIK_PROJECT_SSH_KEY", "/keys/id")
     dest = tmp_path / PID
-    cmd = projects.rsync_command(PID, "ssh://sindri@infra01:2222/", dest)
+    cmd = projects.rsync_command(PID, "ssh://glodrik@infra01:2222/", dest)
     assert cmd[:4] == ["rsync", "-a", "--delete", "--timeout=60"]
-    assert cmd[-2:] == [f"sindri@infra01:/{PID}/", f"{dest}/"]
+    assert cmd[-2:] == [f"glodrik@infra01:/{PID}/", f"{dest}/"]
     assert "-p 2222" in cmd[5] and "-i /keys/id" in cmd[5] and "StrictHostKeyChecking=no" in cmd[5]
     assert projects.rsync_command(PID, "ssh://infra01/srv/projects", dest)[-2] == f"infra01:/srv/projects/{PID}/"
     assert projects.rsync_command(PID, "/srv/projects/", dest)[-2:] == [f"/srv/projects/{PID}/", f"{dest}/"]
@@ -224,21 +224,21 @@ def test_pull_copies_and_mirrors(monkeypatch, tmp_path):
     source, cache = tmp_path / "source", tmp_path / "cache"
     (source / PID / "repo" / ".git").mkdir(parents=True)
     (source / PID / "repo" / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
-    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(cache))
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(cache))
     (cache / PID / "repo").mkdir(parents=True)
     (cache / PID / "repo" / "stale").write_text("x")
     projects.pull(PID, str(source))
     assert (cache / PID / "repo" / ".git" / "HEAD").read_text() == "ref: refs/heads/main\n"
     assert not (cache / PID / "repo" / "stale").exists()  # a mirror of the sync worker's clone
     with pytest.raises(projects.ProjectError, match="couldn't copy"):  # nothing listens there
-        projects.pull(PID, "ssh://sindri@127.0.0.1:1/", attempts=1)
+        projects.pull(PID, "ssh://glodrik@127.0.0.1:1/", attempts=1)
 
 
 def test_timeout_and_source_specs():
     data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
-            "project_revision": "a" * 40, "timeout": 36000, "project_source": "ssh://sindri@infra01:2222/"}
+            "project_revision": "a" * 40, "timeout": 36000, "project_source": "ssh://glodrik@infra01:2222/"}
     spec = parse_any(data)
-    assert spec.timeout == 36000 and spec.project_source == "ssh://sindri@infra01:2222/"
+    assert spec.timeout == 36000 and spec.project_source == "ssh://glodrik@infra01:2222/"
     assert parse_any(sync(credential=None) | {"timeout": 300}).timeout == 300
     for bad in ({"timeout": -1}, {"timeout": "5"}, {"timeout": True}, {"project_source": "rsync://x/y"},
                 {"project_source": "relative"}, {"project_source": "/srv/../etc"}, {"project_source": "ssh://h/a b"}):
@@ -247,7 +247,7 @@ def test_timeout_and_source_specs():
 
 
 def test_worker_queue_and_roles():
-    from sindri_worker.serve import Worker
+    from glodrik_worker.serve import Worker
     for role in ("all", "syncs", "playbooks"):
         assert Worker(None, None, "p", "infra01", role).queue == "p:worker:infra01"  # the API assigns its jobs
     with pytest.raises(ValueError):
@@ -263,14 +263,14 @@ class FakeApi:
         return self.answer
 
     def projects(self, name):
-        return [{"project_id": PID, "source": "ssh://sindri@127.0.0.1:1/"}]  # unreachable
+        return [{"project_id": PID, "source": "ssh://glodrik@127.0.0.1:1/"}]  # unreachable
 
     def copy(self, name, project_id, status, source, started_at, error=None):
         self.copies.append((project_id, status, error))
 
 
 def test_heartbeat_resync_and_self_heal(monkeypatch):
-    from sindri_worker.serve import Copier, Heartbeat, Worker
+    from glodrik_worker.serve import Copier, Heartbeat, Worker
     api = FakeApi({"state": "online", "resync": True, "self_heal": False, "self_heal_minutes": 5})
     worker = Worker(api, None, "p", "w2", "playbooks")
     copier = Copier(worker, None, "p")
@@ -288,8 +288,8 @@ def test_heartbeat_resync_and_self_heal(monkeypatch):
 
 
 def test_copier_reports(monkeypatch, tmp_path):
-    from sindri_worker.serve import Copier, Worker
-    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path / "cache"))
+    from glodrik_worker.serve import Copier, Worker
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(projects, "PULL_ATTEMPTS", 1)
     monkeypatch.setattr(projects.time, "sleep", lambda s: None)
     api = FakeApi({})
@@ -307,7 +307,7 @@ def test_copier_reports(monkeypatch, tmp_path):
 
 
 def test_pull_source_missing(monkeypatch, tmp_path):
-    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path / "cache"))
     (tmp_path / "source").mkdir()
     with pytest.raises(projects.SourceMissing, match="sync the project"):
         projects.pull(PID, str(tmp_path / "source"), attempts=1)
@@ -321,31 +321,31 @@ def test_galaxy_servers_in_the_sync_environment(tmp_path):
     d = tmp_path / "ee"
     projects.render_sync(spec, d)
     env = json.loads((d / "env" / "envvars").read_text())
-    assert env["ANSIBLE_GALAXY_SERVER_LIST"] == "sindri0,sindri1"
-    assert (env["ANSIBLE_GALAXY_SERVER_SINDRI0_URL"], env["ANSIBLE_GALAXY_SERVER_SINDRI0_TOKEN"],
-            env["ANSIBLE_GALAXY_SERVER_SINDRI0_AUTH_URL"]) == ("https://hub.corp/api/galaxy/", "hub-t0ken",
+    assert env["ANSIBLE_GALAXY_SERVER_LIST"] == "glodrik0,glodrik1"
+    assert (env["ANSIBLE_GALAXY_SERVER_GLODRIK0_URL"], env["ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN"],
+            env["ANSIBLE_GALAXY_SERVER_GLODRIK0_AUTH_URL"]) == ("https://hub.corp/api/galaxy/", "hub-t0ken",
                                                               "https://sso.corp/token")
-    assert "ANSIBLE_GALAXY_SERVER_SINDRI1_TOKEN" not in env
+    assert "ANSIBLE_GALAXY_SERVER_GLODRIK1_TOKEN" not in env
     assert env["https_proxy"] == "http://proxy:3128" and env["SSL_CERT_FILE"] == "/runner/files/ca-bundle.pem"
-    assert json.loads((d / "env" / "extravars").read_text())["sindri_install_requirements"] is True
+    assert json.loads((d / "env" / "extravars").read_text())["glodrik_install_requirements"] is True
     for bad in ({"galaxy": [{"url": "ftp://x"}]}, {"galaxy": "x"}, {"galaxy": [{"auth_url": "https://x"}]}):
         with pytest.raises(SpecError):
             parse_any(sync(**bad))
 
 
 def test_content_commit_and_paths(tmp_path):
-    from sindri_worker.jobdir import content_paths
+    from glodrik_worker.jobdir import content_paths
     data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
             "project_revision": "a" * 40, "project_content_revision": "b" * 40}
     assert parse_any(data).project_content_revision == "b" * 40
     with pytest.raises(SpecError):
         parse_any({**data, "project_content_revision": "main"})
     assert content_paths(tmp_path) == {}
-    (tmp_path / ".sindri" / "collections").mkdir(parents=True)
-    (tmp_path / ".sindri" / "roles").mkdir()
+    (tmp_path / ".glodrik" / "collections").mkdir(parents=True)
+    (tmp_path / ".glodrik" / "roles").mkdir()
     env = content_paths(tmp_path)
-    assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/.sindri/collections:")
-    assert env["ANSIBLE_ROLES_PATH"].startswith("/runner/project/.sindri/roles:")
+    assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/.glodrik/collections:")
+    assert env["ANSIBLE_ROLES_PATH"].startswith("/runner/project/.glodrik/roles:")
     assert "/usr/share/ansible/collections" in env["ANSIBLE_COLLECTIONS_PATH"]  # the EE's own still count
 
 
@@ -367,7 +367,7 @@ def _local_ee(monkeypatch, cache_dir, lfs_out=""):
 
 
 def test_prune_drops_old_refs_and_gcs(monkeypatch, tmp_path):
-    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path))
     _local_ee(monkeypatch, tmp_path)
     repo = tmp_path / PID / "repo"
     repo.mkdir(parents=True)
@@ -377,27 +377,27 @@ def test_prune_drops_old_refs_and_gcs(monkeypatch, tmp_path):
     _git(repo, "commit", "-qm", "one")
     tip = _git(repo, "rev-parse", "HEAD")
     tree = _git(repo, "rev-parse", "HEAD^{tree}")
-    # Content commits: referenced by nothing but their refs/sindri ref.
+    # Content commits: referenced by nothing but their refs/glodrik ref.
     content, old, fresh = (_git(repo, "commit-tree", tree, "-p", tip, "-m", m) for m in ("content", "old", "fresh"))
     for c in (tip, content, old):
-        _git(repo, "update-ref", f"refs/sindri/{c}", c)
+        _git(repo, "update-ref", f"refs/glodrik/{c}", c)
     _git(repo, "pack-refs", "--all")  # packed refs, as git gc leaves them
-    _git(repo, "update-ref", f"refs/sindri/{fresh}", fresh)
+    _git(repo, "update-ref", f"refs/glodrik/{fresh}", fresh)
     sub = repo / ".git" / "modules" / "lib"
     _git(tmp_path, "init", "-q", "--bare", str(sub))
     empty = _git(sub, "hash-object", "-t", "tree", "-w", "/dev/null")
     sub_old = _git(sub, "commit-tree", empty, "-m", "sub")
-    _git(sub, "update-ref", f"refs/sindri/{sub_old}", sub_old)
+    _git(sub, "update-ref", f"refs/glodrik/{sub_old}", sub_old)
 
     assert projects.git_dirs(tmp_path / PID) == [repo / ".git", sub]
-    assert projects.sindri_refs(repo / ".git") == {tip, content, old, fresh}
+    assert projects.glodrik_refs(repo / ".git") == {tip, content, old, fresh}
     # A sync not reported yet: nothing happens.
     assert projects.prune(PID, lambda: None, ee_uid=1000).refs == 0
-    assert projects.sindri_refs(repo / ".git") == {tip, content, old, fresh}
+    assert projects.glodrik_refs(repo / ".git") == {tip, content, old, fresh}
     done = projects.prune(PID, lambda: {tip, content, fresh}, ee_uid=1000)
     assert (done.refs, done.lfs) == (2, 0)  # old and the submodule's
-    assert projects.sindri_refs(repo / ".git") == {tip, content, fresh}
-    assert projects.sindri_refs(sub) == set()
+    assert projects.glodrik_refs(repo / ".git") == {tip, content, fresh}
+    assert projects.glodrik_refs(sub) == set()
     import subprocess
     gone = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", old]).returncode
     assert gone != 0  # git gc removed it
@@ -406,13 +406,13 @@ def test_prune_drops_old_refs_and_gcs(monkeypatch, tmp_path):
 
 
 def test_prune_lfs_objects(monkeypatch, tmp_path):
-    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path))
     repo = tmp_path / PID / "repo"
     repo.mkdir(parents=True)
     _git(repo, "init", "-q", "-b", "main")
     tree = _git(repo, "hash-object", "-t", "tree", "-w", "/dev/null")
     old = _git(repo, "commit-tree", tree, "-m", "old")
-    _git(repo, "update-ref", f"refs/sindri/{old}", old)
+    _git(repo, "update-ref", f"refs/glodrik/{old}", old)
     _git(repo, "pack-refs", "--all")
     used, unused = "a" * 64, "b" * 64
     objects = repo / ".git" / "lfs" / "objects"
@@ -426,8 +426,8 @@ def test_prune_lfs_objects(monkeypatch, tmp_path):
 
 
 def test_cleanup_removes_deleted_projects_and_prunes(monkeypatch, tmp_path):
-    from sindri_worker.serve import Cleanup, Worker
-    monkeypatch.setenv("SINDRI_PROJECT_CACHE", str(tmp_path))
+    from glodrik_worker.serve import Cleanup, Worker
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path))
     gone = "99999999-2222-3333-4444-555555555555"
     for pid in (PID, gone):
         (tmp_path / pid / "repo").mkdir(parents=True)
@@ -450,12 +450,12 @@ def test_cleanup_removes_deleted_projects_and_prunes(monkeypatch, tmp_path):
     pruned = []
     monkeypatch.setattr(projects, "prune",
                         lambda pid, ask, uid: pruned.append((pid, ask())) or projects.Pruned(refs=3))
-    monkeypatch.setenv("SINDRI_PROJECT_SOURCE", "ssh://sindri@infra01/")
+    monkeypatch.setenv("GLODRIK_PROJECT_SOURCE", "ssh://glodrik@infra01/")
     api = Api()
     Cleanup(Worker(api, V(), "p", "infra01", "all"), 3600).clean()
     assert sorted(p.name for p in tmp_path.iterdir()) == [PID, f"{PID}.lock", "not-a-project"]
     assert pruned == [(PID, {"c" * 40})]
-    assert V.added == [("p:synced", {"project_id": PID, "source": "ssh://sindri@infra01/", "revision": ""})]
+    assert V.added == [("p:synced", {"project_id": PID, "source": "ssh://glodrik@infra01/", "revision": ""})]
     # A sync the API doesn't know the result of yet: the project is left alone.
     api.syncing, pruned[:] = True, []
     Cleanup(Worker(api, V(), "p", "infra01", "all"), 3600).clean()
@@ -471,32 +471,32 @@ def test_stopper_cancel_and_timeout(monkeypatch, tmp_path):
     and again while it hasn't stopped."""
     import time
 
-    from sindri_worker import runner
+    from glodrik_worker import runner
     calls = tmp_path / "calls"
     fake = tmp_path / "podman"
     fake.write_text(f"#!/bin/sh\necho \"$@\" >> {calls}\n")
     fake.chmod(0o755)
-    monkeypatch.setenv("SINDRI_PODMAN", str(fake))
+    monkeypatch.setenv("GLODRIK_PODMAN", str(fake))
     asked = []
 
     def canceled():
         asked.append(1)
         return len(asked) >= 2
 
-    s = runner.Stopper("sindri-job-x-ee", None, canceled)
+    s = runner.Stopper("glodrik-job-x-ee", None, canceled)
     s.check()
     s.check()  # within a second: not asked again
     assert (s.reason, len(asked)) == (None, 1) and not calls.exists()
     s.last_check -= 2
     s.check()
-    assert s.reason == "canceled" and calls.read_text() == "stop -t 10 sindri-job-x-ee\n"
+    assert s.reason == "canceled" and calls.read_text() == "stop -t 10 glodrik-job-x-ee\n"
     assert s.status("successful", 0) == ("canceled", 1) and s.error(None) is None
     s.check()  # not again right away
     s.last_stop -= 20
     s.check()
     assert calls.read_text().count("stop") == 2
 
-    late = runner.Stopper("sindri-job-y-sync", 5, None, grace=5, started=time.monotonic() - 6)
+    late = runner.Stopper("glodrik-job-y-sync", 5, None, grace=5, started=time.monotonic() - 6)
     late.check()
     assert late.reason == "timeout" and late.status("successful", 0) == ("failed", 1)
     assert late.error(5) == "timed out after 5 s"
@@ -518,7 +518,7 @@ def test_stopper_cancel_and_timeout(monkeypatch, tmp_path):
     ("ssh: connect to host git port 22: Connection refused", "Connection failed"),
     ("remote: Repository not found.", "Repository not found"),
     ("fatal: couldn't find remote ref feature", "Branch not found"),
-    ("Git LFS is on for this project, but the sync EE (SINDRI_SYNC_EE) has no git-lfs.", "The sync EE has no git-lfs"),
+    ("Git LFS is on for this project, but the sync EE (GLODRIK_SYNC_EE) has no git-lfs.", "The sync EE has no git-lfs"),
 ])
 def test_sync_failure_reasons(text, reason):
     events = [{"event": "runner_on_ok", "event_data": {"task": "Fine", "res": {"msg": "Connection refused"}}},

@@ -15,9 +15,9 @@ export function TableFooter({ total, page, perPage, onPage, onPerPage, noun, not
   notes?: React.ReactNode;
 }) {
   return (
-    <Flex className="sindri-table-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
+    <Flex className="glodrik-table-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
       alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-      <div className="sindri-muted sindri-small">
+      <div className="glodrik-muted glodrik-small">
         <div>{total.toLocaleString()} {total === 1 ? noun[0] : noun[1]}</div>
         {notes && <div>{notes}</div>}
       </div>

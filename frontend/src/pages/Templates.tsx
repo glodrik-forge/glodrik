@@ -189,7 +189,7 @@ export function TemplatesPage() {
       </PageSection>
       <PageSection isFilled>
         <Flex alignItems={{ default: "alignItemsFlexStart" }} flexWrap={{ default: "wrap", lg: "nowrap" }}>
-          <FlexItem className="sindri-folders">
+          <FlexItem className="glodrik-folders">
             <Card isPlain>
               <CardBody>
                 <TreeView aria-label="Folders" data={items} activeItems={active ? [active] : []} hasBadges
@@ -257,7 +257,7 @@ export function TemplatesPage() {
             )}
             {!teamId && !query ? (
               owners.teams.length ? (
-                <div className="sindri-panel">
+                <div className="glodrik-panel">
                   <Table aria-label="Teams" variant="compact">
                     <Thead><Tr><Th>Team</Th><Th>Templates</Th><Th>Description</Th></Tr></Thead>
                     <Tbody>
@@ -298,7 +298,7 @@ export function TemplatesPage() {
                 </EmptyStateBody>
               </EmptyState>
             ) : (
-              <div className="sindri-panel">
+              <div className="glodrik-panel">
                 <Table aria-label="Folders and templates" variant="compact">
                   <Thead>
                     <Tr>
@@ -339,7 +339,7 @@ export function TemplatesPage() {
                             </Button>
                           </Td>
                         )}
-                        <Td dataLabel="Playbook" className="sindri-mono">{t.playbook}</Td>
+                        <Td dataLabel="Playbook" className="glodrik-mono">{t.playbook}</Td>
                         <Td dataLabel="Last job">
                           {t.last_job ? <StatusLabel status={t.last_job.status}
                             onClick={() => navigate(`/jobs/${t.last_job!.id}`)} /> : "never run"}

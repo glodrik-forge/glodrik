@@ -103,7 +103,7 @@ function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin
         description="Members get the roles the group has. Changes apply at once." />
       <ModalBody>
         {(members.error || error) && <Alert variant="danger" isInline isPlain title={members.error ?? error} />}
-        <div className="sindri-panel">
+        <div className="glodrik-panel">
           <Table aria-label="Members" variant="compact">
             <Thead><Tr><Th>Username</Th><Th>Name</Th><Th>Source</Th>{canAdmin && <Th screenReaderText="Remove" />}</Tr></Thead>
             <Tbody>
@@ -120,13 +120,13 @@ function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin
                   )}
                 </Tr>
               ))}
-              {members.data && !members.data.length && <Tr><Td colSpan={4} className="sindri-muted">No members yet.</Td></Tr>}
+              {members.data && !members.data.length && <Tr><Td colSpan={4} className="glodrik-muted">No members yet.</Td></Tr>}
             </Tbody>
           </Table>
         </div>
         {!!members.data?.length && <TableFooter {...memberPaging.footer} noun={["member", "members"]} />}
         {canAdmin && (
-          <form className="sindri-access-add" aria-label="Add a member" onSubmit={async (e) => {
+          <form className="glodrik-access-add" aria-label="Add a member" onSubmit={async (e) => {
             e.preventDefault();
             if (await act(() => api.post(`/groups/${group.id}/members`, { username: username.trim() }))) setUsername("");
           }}>
@@ -198,7 +198,7 @@ export function OrganizationPage() {
             {me?.is_admin && <Button variant="link" isDanger onClick={() => setDialog({ kind: "deleteOrg" })}>Delete</Button>}
           </Flex>
         </Flex>
-        <Content component="p" className="sindri-muted">
+        <Content component="p" className="glodrik-muted">
           {org.description || "Organizations are isolated from each other: nothing is shared or referenced across them."}
         </Content>
       </PageSection>
@@ -211,7 +211,7 @@ export function OrganizationPage() {
                 <Button onClick={() => setDialog({ kind: "newTeam" })}>New team</Button>
               </ToolbarItem></ToolbarContent></Toolbar>
             )}
-            <div className="sindri-panel">
+            <div className="glodrik-panel">
               <Table aria-label="Teams" variant="compact">
                 <Thead><Tr><Th>Team</Th><Th>Description</Th><Th>Your role</Th><Th screenReaderText="Actions" /></Tr></Thead>
                 <Tbody>
@@ -232,7 +232,7 @@ export function OrganizationPage() {
           </Tab>
           <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>}>
             {groups.error && <Alert variant="danger" isInline title={groups.error} />}
-            <Content component="p" className="sindri-muted">
+            <Content component="p" className="glodrik-muted">
               Groups are sets of users. Give a group a role on the organization, a team, a folder or a single
               object through its Access; members get that role.
             </Content>
@@ -241,7 +241,7 @@ export function OrganizationPage() {
                 <Button onClick={() => setDialog({ kind: "newGroup" })}>New group</Button>
               </ToolbarItem></ToolbarContent></Toolbar>
             )}
-            <div className="sindri-panel">
+            <div className="glodrik-panel">
               <Table aria-label="Groups" variant="compact">
                 <Thead><Tr><Th>Group</Th><Th>Description</Th><Th screenReaderText="Actions" /></Tr></Thead>
                 <Tbody>
@@ -261,7 +261,7 @@ export function OrganizationPage() {
             <GalaxyServers org={org} onChange={reloadOrgs} />
           </Tab>
           <Tab eventKey="access" title={<TabTitleText>Access</TabTitleText>}>
-            <Content component="p" className="sindri-muted">
+            <Content component="p" className="glodrik-muted">
               Roles on the organization apply to all its teams and everything in them.
             </Content>
             <AccessPanel scope={{ type: "organization", id: org.id, name: org.name, organizationId: org.id, canAdmin: orgAdmin }}
@@ -316,7 +316,7 @@ export function roleLabel(access: string[]): React.ReactNode {
   const has = (c: string) => access.includes(c);
   const role = has("admin") ? "Admin" : has("edit") ? "Editor" : has("run") ? "Operator" : has("use") ? "Use"
     : has("view") ? "Viewer" : null;
-  return role ? <Label isCompact>{role}</Label> : <span className="sindri-muted">only inside</span>;
+  return role ? <Label isCompact>{role}</Label> : <span className="glodrik-muted">only inside</span>;
 }
 
 /** System admins: a new organization. */

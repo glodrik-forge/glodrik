@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sindri_api import models as m
+from glodrik_api import models as m
 from test_projects import git, scm  # noqa: F401 - fixtures
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 

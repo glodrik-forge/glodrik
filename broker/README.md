@@ -1,4 +1,4 @@
-# sindri-broker
+# glodrik-broker
 
 Runs next to a job's execution environment (EE), which joins the broker's network namespace, and holds the job's SSH credentials. For every host in the job's scope, it keeps one authenticated OpenSSH master connection. Ansible in the EE only reuses those connections, so the EE never gets an SSH key or password.
 
@@ -28,7 +28,7 @@ The broker writes to `/cp`, which the EE mounts read-only:
 
 - **`ready`** turns true once every host has been tried. Failed hosts don't block the job; Ansible reports them as unreachable with the broker's reason.
 - **Reconnects:** a master that exits, or that a client stops with `ssh -O stop` (as Ansible's `reset_connection` does), is reopened. Failed hosts are retried with backoff up to 30 s.
-- **Passwords** go to `ssh` through `SSH_ASKPASS` (`sindri-askpass`), with no `sshpass` and no pty.
+- **Passwords** go to `ssh` through `SSH_ASKPASS` (`glodrik-askpass`), with no `sshpass` and no pty.
 - **UID:** the broker runs as 65532, Hummingbird's container user. An OpenSSH master only accepts clients with its own kernel UID, so the worker maps the broker's 65532 and the EE's 1000 to the same host user with `--userns=keep-id` per container.
 
 ## Tests
@@ -38,7 +38,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 .venv/bin/pytest
 ```
 
-The unit tests use a fake `ssh`. The acceptance tests in `sindri-deploy` run the broker against the lab.
+The unit tests use a fake `ssh`. The acceptance tests in `glodrik-deploy` run the broker against the lab.
 
 ## Image
 

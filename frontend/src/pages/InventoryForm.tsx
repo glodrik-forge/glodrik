@@ -16,7 +16,7 @@ export function InventoryFormPage() {
   if (id && !inventory.data) {
     return (
       <PageSection>
-        {inventory.error ? <Alert variant="danger" isInline title={inventory.error} /> : <span className="sindri-muted">Loading…</span>}
+        {inventory.error ? <Alert variant="danger" isInline title={inventory.error} /> : <span className="glodrik-muted">Loading…</span>}
       </PageSection>
     );
   }
@@ -56,19 +56,19 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
 
   return (
     <>
-      <PageSection className="sindri-form-page-head">
-        <Link to={back} className="sindri-back"><ArrowLeftIcon /> {inventory ? inventory.name : "Inventories"}</Link>
+      <PageSection className="glodrik-form-page-head">
+        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {inventory ? inventory.name : "Inventories"}</Link>
         <Title headingLevel="h1">{inventory ? "Edit inventory" : "New inventory"}</Title>
-        <p className="sindri-muted">
+        <p className="glodrik-muted">
           {inventory ? "Change its name, description or owner." : "Hosts and groups for templates to run against."}
         </p>
       </PageSection>
-      <PageSection isFilled className="sindri-form-page-body">
-        <Form id="inventory-form" onSubmit={save} className="sindri-form-layout">
-          <div className="sindri-form-main">
+      <PageSection isFilled className="glodrik-form-page-body">
+        <Form id="inventory-form" onSubmit={save} className="glodrik-form-layout">
+          <div className="glodrik-form-main">
             {error && <Alert variant="danger" isInline title={error} />}
-            <Section title="General" aside={<>Required fields are marked <span className="sindri-required">*</span></>}>
-              <div className="sindri-form-grid">
+            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
+              <div className="glodrik-form-grid">
                 <FormGroup label="Name" isRequired fieldId="i-name">
                   <TextInput id="i-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={63}
                     autoFocus={!inventory} />
@@ -78,17 +78,17 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
                   <OwnerSelect id="i-owner" owners={owners} value={owner} onChange={setOwner} />
                   <Helper>The team (or the whole organization) it belongs to.</Helper>
                 </FormGroup>
-                <FormGroup label="Description" fieldId="i-description" className="sindri-form-wide">
+                <FormGroup label="Description" fieldId="i-description" className="glodrik-form-wide">
                   <TextArea id="i-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500}
                     resizeOrientation="vertical" rows={2} placeholder="Which hosts it holds" />
                 </FormGroup>
               </div>
             </Section>
           </div>
-          <aside className="sindri-form-side">
-            <section className="sindri-panel sindri-form-card" aria-label={inventory ? "Hosts and groups" : "After creating"}>
+          <aside className="glodrik-form-side">
+            <section className="glodrik-panel glodrik-form-card" aria-label={inventory ? "Hosts and groups" : "After creating"}>
               <Title headingLevel="h2" size="xl">{inventory ? "Hosts and groups" : "After creating"}</Title>
-              <p className="sindri-form-note">
+              <p className="glodrik-form-note">
                 {inventory
                   ? `It holds ${inventory.host_count} host${inventory.host_count === 1 ? "" : "s"} in ${inventory.group_count} group${inventory.group_count === 1 ? "" : "s"}; they don't change here.`
                   : "Add hosts and groups through the API for now; inventory sources that fill it from a project come next."}
@@ -97,7 +97,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
           </aside>
         </Form>
       </PageSection>
-      <div className="sindri-form-footer">
+      <div className="glodrik-form-footer">
         <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
         <Button type="submit" form="inventory-form" isLoading={busy} isDisabled={busy || !valid}>
           {inventory ? "Save changes" : "Create inventory"}

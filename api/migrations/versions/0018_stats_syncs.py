@@ -5,7 +5,7 @@ Revises: 7e3b9d1f5a82
 
 stats.jobs gets the kind (playbook or project_sync), the project and the branch, so dashboards count
 playbook jobs and syncs apart. The per-host, per-task and per-module views only cover playbook jobs: a
-sync runs Sindri's own playbook on localhost, which isn't a host of anyone's inventory. New columns go at
+sync runs Glodrik's own playbook on localhost, which isn't a host of anyone's inventory. New columns go at
 the end, as CREATE OR REPLACE VIEW requires.
 """
 
@@ -18,7 +18,7 @@ branch_labels = None
 depends_on = None
 
 VISIBLE = """(j.organization_id IN (SELECT g.organization_id FROM public.grafana_orgs g WHERE g.role_name = current_user)
-       OR pg_has_role(current_user, 'sindri_stats_all', 'MEMBER'))"""
+       OR pg_has_role(current_user, 'glodrik_stats_all', 'MEMBER'))"""
 
 
 def views(playbooks_only: str) -> str:
@@ -70,4 +70,4 @@ def downgrade() -> None:
     op.execute("DROP VIEW stats.jobs")
     op.execute(views("").replace(""",
        j.kind, j.project_id, j.project_branch""", ""))
-    op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO sindri_stats")
+    op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats")

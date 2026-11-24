@@ -1,7 +1,7 @@
 [project]
-name = "sindri-broker"
+name = "glodrik-broker"
 version = "0.1.0"
-description = "Sindri connection broker: authenticated SSH master connections for one job"
+description = "Glodrik connection broker: authenticated SSH master connections for one job"
 requires-python = ">=3.15"
 dependencies = []
 

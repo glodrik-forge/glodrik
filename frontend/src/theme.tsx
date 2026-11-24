@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 export type ThemeChoice = "dark" | "light" | "system";
 export type Theme = "dark" | "light";
 
-const KEY = "sindri.theme";
+const KEY = "glodrik.theme";
 const DARK_CLASS = "pf-v6-theme-dark";
 
 export function storedChoice(): ThemeChoice {

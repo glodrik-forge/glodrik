@@ -1,4 +1,4 @@
-// Sindri's charts (docs: design/jobs-and-insights.md, "Charts: Sindri's own"): one look for every chart, on
+// Glodrik's charts (docs: design/jobs-and-insights.md, "Charts: Glodrik's own"): one look for every chart, on
 // EChart (Chart.tsx). Pages pass data and colours by meaning (statusColors, CATEGORICAL), never options.
 import { useCallback, useMemo, useState } from "react";
 import { axis, baseOption, EChart, useChartTokens, type ChartTokens, type ECElementEvent } from "./Chart";
@@ -206,10 +206,10 @@ export function Donut({ parts, title, subtitle, onClick, label, size = 180 }: {
     if (onClick && key) onClick(key);
   }, [shown, onClick]);
   return (
-    <div className="sindri-donut">
-      <div className="sindri-donut-ring" style={{ width: size, height: size }}>
+    <div className="glodrik-donut">
+      <div className="glodrik-donut-ring" style={{ width: size, height: size }}>
         <EChart option={option} height={size} label={label} onClick={onClick ? click : undefined} />
-        <div className="sindri-donut-center" aria-hidden><strong>{title}</strong><span>{subtitle}</span></div>
+        <div className="glodrik-donut-center" aria-hidden><strong>{title}</strong><span>{subtitle}</span></div>
       </div>
       <Legend items={shown.map((p) => ({ key: p.key, label: p.label, color: p.color, value: p.value }))} />
     </div>
@@ -253,9 +253,9 @@ export function Heatmap({ rows, columns, values, height, label, cellTitle }: {
   // Square cells: the plot's width shares out over the columns; rows at least as high as their labels.
   const auto = width ? Math.round(Math.max(16, (width - 40) / columns.length) * rows.length + 28) : 160;
   return (
-    <div className="sindri-heatmap-kit">
+    <div className="glodrik-heatmap-kit">
       <div ref={measure}><EChart option={option} height={height ?? auto} label={label} /></div>
-      <div className="sindri-heatmap-scale" aria-hidden><span>High</span><span className="sindri-heatmap-ramp" /><span>Low</span></div>
+      <div className="glodrik-heatmap-scale" aria-hidden><span>High</span><span className="glodrik-heatmap-ramp" /><span>Low</span></div>
     </div>
   );
 }
@@ -270,7 +270,7 @@ export function Sparkline({ values, width = 120, height = 32 }: { values: number
     series: [{ type: "line", data: values, symbol: "none", silent: true, lineStyle: { color: t.ember, width: 1.5 } }],
   }), [t, values]);
   if (values.length < 2 || values.every((v) => v === 0)) return null;
-  return <div className="sindri-sparkline" style={{ width, height }}><EChart option={option} height={height} label="Trend" /></div>;
+  return <div className="glodrik-sparkline" style={{ width, height }}><EChart option={option} height={height} label="Trend" /></div>;
 }
 
 /** Job and result statuses in their colours, for every chart that shows them. */

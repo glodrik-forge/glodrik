@@ -113,12 +113,12 @@ export function AccessPanel({ scope, scopeNames = {} }: { scope: Scope; scopeNam
             </Tr>
           ))}
           {grants.data && !rows.length && (
-            <Tr><Td colSpan={4} className="sindri-muted">Nobody has a role here yet, apart from system admins.</Td></Tr>
+            <Tr><Td colSpan={4} className="glodrik-muted">Nobody has a role here yet, apart from system admins.</Td></Tr>
           )}
         </Tbody>
       </Table>
       {scope.canAdmin && (
-        <form onSubmit={add} className="sindri-access-add" aria-label="Add a role">
+        <form onSubmit={add} className="glodrik-access-add" aria-label="Add a role">
           <Title headingLevel="h3" size="md">Add a role</Title>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsFlexEnd" }} flexWrap={{ default: "wrap" }}>
             <ToggleGroup aria-label="Group or user">
