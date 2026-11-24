@@ -336,11 +336,42 @@ Certificates = Annotated[str, Field(max_length=262144)]
 # A credential's URL: checked per kind in the routes (a proxy's has no login and no path).
 CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^https?://[^\s]+$")]
 
-CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy)$"
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment)$"
+# An environment credential's entries: variable names as the shell takes them. Names that would change how
+# Ansible, Python or the shell behave are refused (ANSIBLE_*, PYTHON*, LD_*, PATH, HOME, …): a credential
+# could otherwise turn off the sync's safety settings. The variables netbox credentials set are refused too.
+ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+RESERVED_ENV_RE = re.compile(
+    r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NETBOX_API|NETBOX_TOKEN)$")
+ENV_ENTRIES_MAX = 50
 # Machine credentials need a name-like username (checked per kind in the routes); source control and proxy
 # logins may be e-mail addresses or DOMAIN\\user.
 LOGIN_RE = re.compile(r"^[^\s:]{1,63}$")
 OptionalName = Annotated[str, AfterValidator(lambda v: v if v == "" else _match(LOGIN_RE, "username")(v))]
+
+
+def _env_name(v: str) -> str:
+    _match(ENV_NAME_RE, "name")(v)
+    if RESERVED_ENV_RE.match(v):
+        raise ValueError(f"{v} is set by Glodrik and can't be part of a credential")
+    return v
+
+
+class EnvironmentEntryIn(In):
+    """value: a variable's value, or a file's content (the variable names the file's path). Left out on a
+    change, the stored value of the entry of that name stays."""
+    name: Annotated[str, AfterValidator(_env_name)]
+    file: bool = False
+    value: Secret | None = None
+
+
+Environment = Annotated[list[EnvironmentEntryIn], Field(max_length=ENV_ENTRIES_MAX)]
+
+
+class EnvironmentEntryOut(BaseModel):
+    name: str
+    file: bool
 
 
 class CredentialIn(OwnerIn, In):
@@ -350,6 +381,7 @@ class CredentialIn(OwnerIn, In):
     url: CredentialUrl | None = None  # proxy, galaxy
     auth_url: CredentialUrl | None = None  # galaxy: Automation Hub's SSO token URL
     certificates: Certificates | None = None  # ca: PEM
+    environment: Environment | None = None  # environment
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
@@ -362,6 +394,7 @@ class CredentialPatch(OwnerPatch, Patch):
     url: CredentialUrl | None = None
     auth_url: CredentialUrl | None = None
     certificates: Certificates | None = None
+    environment: Environment | None = None  # replaces the entries
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
@@ -376,6 +409,7 @@ class CredentialOut(OwnerOut):
     url: str | None
     auth_url: str | None
     certificates: str | None
+    environment: list[EnvironmentEntryOut] | None
     has_ssh_private_key: bool
     has_password: bool
     has_become_password: bool

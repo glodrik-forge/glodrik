@@ -68,6 +68,15 @@ class EffectiveGroup:
     sources: list[uuid.UUID]
 
 
+def credential_variables(cred: m.Credential) -> list[str]:
+    """The environment variables a source credential sets in a sync."""
+    if cred.kind == "netbox":
+        return ["NETBOX_API", "NETBOX_TOKEN"]
+    if cred.kind == "environment":
+        return [e["name"] for e in cred.environment or ()]
+    return []
+
+
 def ordered_sources(session: Session, inventory_id: uuid.UUID) -> list[m.InventorySource]:
     return list(session.scalars(select(m.InventorySource).where(m.InventorySource.inventory_id == inventory_id)
                                 .order_by(m.InventorySource.position, m.InventorySource.name)))

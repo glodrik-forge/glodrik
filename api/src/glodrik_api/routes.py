@@ -813,15 +813,32 @@ def _done(acc, kind: str, obj):
 # --- credentials -----------------------------------------------------------------
 
 
-def _store_secrets(cred: m.Credential, key: bytes, secrets: dict[str, str]) -> None:
+def _environment(cred: m.Credential, entries: list[s.EnvironmentEntryIn], stored: dict[str, str]) -> dict[str, str]:
+    """An environment credential's entries: their names (and whether each is a file) on the credential, the
+    values returned for the secret. An entry without a value keeps the stored one of its name."""
+    if cred.kind != "environment":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "environment: only for environment credentials")
+    values: dict[str, str] = {}
+    for e in entries:
+        if e.name in values:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"environment: {e.name} is there twice")
+        value = e.value if e.value is not None else stored.get(e.name)
+        if value is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"environment: {e.name} needs a value")
+        values[e.name] = value
+    cred.environment = [{"name": e.name, "file": e.file} for e in entries]
+    return values
+
+
+def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     """Checks the credential's fields for its kind, then stores the secrets encrypted."""
     secrets = {k: v for k, v in secrets.items() if v}
 
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
-    if cred.url is not None and cred.kind not in ("proxy", "galaxy"):
-        refuse("url: only for proxy and Galaxy credentials")
+    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox"):
+        refuse("url: only for proxy, Galaxy and NetBox credentials")
     if cred.auth_url is not None and cred.kind != "galaxy":
         refuse("auth_url: only for Galaxy credentials")
     if cred.certificates is not None and cred.kind != "ca":
@@ -837,6 +854,16 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict[str, str]) -> N
             refuse("url: required for Galaxy credentials")
         if set(secrets) - {"password"} or cred.username:
             refuse("Galaxy credentials have a URL and optionally a token (password) and an auth URL, nothing else")
+    elif cred.kind == "netbox":
+        if not cred.url:
+            refuse("url: required for NetBox credentials")
+        if set(secrets) != {"password"} or cred.username:
+            refuse("NetBox credentials have a URL and a token (password), nothing else")
+    elif cred.kind == "environment":
+        if not cred.environment:
+            refuse("environment: at least one entry")
+        if set(secrets) != {"environment"} or cred.username:
+            refuse("environment credentials have their entries, nothing else")
     elif cred.kind == "proxy":
         if not cred.url:
             refuse("url: required for proxy credentials")
@@ -877,8 +904,10 @@ def list_credentials(session: SessionDep, acc: AccessDep, organization: uuid.UUI
 def create_credential(body: s.CredentialIn, session: SessionDep, request: Request, acc: AccessDep):
     cred = m.Credential(id=uuid.uuid4(), name=body.name, kind=body.kind, username=body.username, url=body.url,
                         auth_url=body.auth_url, certificates=body.certificates, **_owner(session, acc, body))
-    _store_secrets(cred, request.app.state.settings.secret_key,
-                   body.model_dump(include=set(crypto.SECRET_FIELDS)))
+    secrets = body.model_dump(include=set(crypto.SECRET_FIELDS))
+    if body.environment is not None:
+        secrets["environment"] = _environment(cred, body.environment, {})
+    _store_secrets(cred, request.app.state.settings.secret_key, secrets)
     session.add(cred)
     commit(session)
     return _done(acc, "credential", cred)
@@ -896,13 +925,16 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     cred = _owned(session, acc, "credential", id, EDIT)
     _move_owner(session, acc, cred, body)
     _no_nulls(body, "username")
-    apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id"))
+    _no_nulls(body, "environment")
+    apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id", "environment"))
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
-    if changed or body.model_fields_set & {"username", "url", "auth_url", "certificates"}:
+    if changed or body.model_fields_set & {"username", "url", "auth_url", "certificates", "environment"}:
         key = request.app.state.settings.secret_key
         secrets = crypto.decrypt(key, cred.id, cred.secret)
         for field in changed:
             secrets[field] = getattr(body, field)  # None clears it
+        if body.environment is not None:
+            secrets["environment"] = _environment(cred, body.environment, secrets.get("environment", {}))
         _store_secrets(cred, key, secrets)
     commit(session)
     return _done(acc, "credential", cred)
@@ -1261,6 +1293,12 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
                 if c.kind not in s.SOURCE_CREDENTIAL_KINDS:
                     refuse(f"credential_ids: {c.name} isn't an {' or '.join(s.SOURCE_CREDENTIAL_KINDS)} credential")
                 creds.append(c)
+        seen: dict[str, str] = {}
+        for c in creds:
+            for var in inventories.credential_variables(c):
+                if var in seen:
+                    refuse(f"credential_ids: {seen[var]} and {c.name} both set {var}")
+                seen[var] = c.name
         src.credentials = creds
 
 

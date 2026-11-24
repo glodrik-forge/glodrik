@@ -437,10 +437,14 @@ export interface Submodule {
   commit: string;
 }
 
-export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy";
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment";
 export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
   ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
+  netbox: "NetBox", environment: "Environment",
 };
+
+/** An environment credential's entry: a variable, or a file whose path the variable names. Values are secret. */
+export interface EnvironmentEntry { name: string; file: boolean }
 
 /** How many certificates a PEM text holds. */
 export const countCertificates = (pem: string | null) => (pem?.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
@@ -457,6 +461,8 @@ export interface Credential extends Owned {
   auth_url: string | null;
   /** A CA credential's certificates (PEM); not secret. */
   certificates: string | null;
+  /** An environment credential's entries, without their values. */
+  environment: EnvironmentEntry[] | null;
   has_ssh_private_key: boolean;
   has_password: boolean;
   has_become_password: boolean;

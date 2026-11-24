@@ -5,6 +5,7 @@ import {
   TextInput, Title,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialKind } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal } from "../components/Access";
@@ -28,6 +29,8 @@ const FIELDS: Record<CredentialKind, SecretField[]> = {
   proxy: ["password"],
   ca: [],
   galaxy: ["password"],
+  netbox: ["password"],
+  environment: [],
 };
 
 const HELP: Record<CredentialKind, string> = {
@@ -36,7 +39,71 @@ const HELP: Record<CredentialKind, string> = {
   proxy: "An HTTP(S) proxy, with a login if it needs one. Projects choose it.",
   ca: "Certificate authorities for servers with a private CA, added to the EE's. Not secret: everyone who can see the credential sees them.",
   galaxy: "A Galaxy or Automation Hub server for projects' requirements files. Organizations list theirs, in order.",
+  netbox: "A NetBox server for inventory sources, given to the sync as NETBOX_API and NETBOX_TOKEN.",
+  environment: "Variables and files for an inventory source's plugin, such as cloud keys or a kubeconfig.",
 };
+
+/** Kinds whose password is a token. */
+const TOKEN_KINDS: CredentialKind[] = ["galaxy", "netbox"];
+const secretLabel = (kind: CredentialKind, f: SecretField) =>
+  TOKEN_KINDS.includes(kind) && f === "password" ? "Token" : SECRETS[f];
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
+/** An entry being edited: stored entries have no value until a new one is typed. */
+interface EntryDraft { key: number; name: string; file: boolean; value: string; stored: boolean }
+
+/** An environment credential's entries. Values are write-only: a stored entry keeps its value unless a new one
+ * is typed; renaming it needs a new value. */
+function EnvironmentEntries({ entries, onChange }: { entries: EntryDraft[]; onChange: (e: EntryDraft[]) => void }) {
+  const set = (key: number, patch: Partial<EntryDraft>) =>
+    onChange(entries.map((e) => (e.key === key ? { ...e, ...patch } : e)));
+  const add = () => onChange([...entries, { key: Math.max(0, ...entries.map((e) => e.key)) + 1, name: "", file: false,
+    value: "", stored: false }]);
+  return (
+    <>
+      {entries.length > 0 && (
+        <Table aria-label="Entries" variant="compact">
+          <Thead><Tr><Th>Variable</Th><Th>Type</Th><Th>Value</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Tbody>
+            {entries.map((e) => (
+              <Tr key={e.key}>
+                <Td dataLabel="Variable">
+                  <TextInput aria-label="Variable" value={e.name} className="glodrik-mono" maxLength={128}
+                    validated={!e.name || ENV_NAME.test(e.name) ? "default" : "error"}
+                    onChange={(_ev, v) => set(e.key, { name: v, stored: false })} />
+                </Td>
+                <Td dataLabel="Type">
+                  <FormSelect aria-label="Type" value={e.file ? "file" : "variable"}
+                    onChange={(_ev, v) => set(e.key, { file: v === "file" })}>
+                    <FormSelectOption value="variable" label="Variable" />
+                    <FormSelectOption value="file" label="File" />
+                  </FormSelect>
+                </Td>
+                <Td dataLabel="Value">
+                  {e.file ? (
+                    <TextArea aria-label="File content" value={e.value} rows={2} className="glodrik-mono"
+                      autoComplete="off" placeholder={e.stored ? "••••••••" : "file content"}
+                      onChange={(_ev, v) => set(e.key, { value: v })} />
+                  ) : (
+                    <TextInput aria-label="Value" type="password" value={e.value} autoComplete="new-password"
+                      placeholder={e.stored ? "••••••••" : undefined} onChange={(_ev, v) => set(e.key, { value: v })} />
+                  )}
+                </Td>
+                <Td isActionCell>
+                  <Button variant="link" isInline isDanger onClick={() => onChange(entries.filter((x) => x.key !== e.key))}>
+                    Remove
+                  </Button>
+                </Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+      )}
+      <Button variant="link" isInline icon={<PlusIcon />} onClick={add}>Add entry</Button>
+    </>
+  );
+}
 
 
 function isSet(c: Credential, f: SecretField): boolean {
@@ -55,14 +122,20 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const [url, setUrl] = useState(credential?.url ?? "");
   const [authUrl, setAuthUrl] = useState(credential?.auth_url ?? "");
   const [certificates, setCertificates] = useState(credential?.certificates ?? "");
+  const [entries, setEntries] = useState<EntryDraft[]>(() => (credential?.environment ?? []).map((e, i) => (
+    { key: i + 1, name: e.name, file: e.file, value: "", stored: true })));
   const [secrets, setSecrets] = useState<Partial<Record<SecretField, string>>>({});
   const [clear, setClear] = useState<Set<SecretField>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const urlValid = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
   const galaxyValid = /^https?:\/\/\S+$/.test(url.trim()) && (!authUrl.trim() || /^https?:\/\/\S+$/.test(authUrl.trim()));
+  const names = entries.map((e) => e.name.trim());
+  const entriesValid = entries.length > 0 && entries.every((e, i) => ENV_NAME.test(names[i])
+    && names.indexOf(names[i]) === i && (e.stored || e.value));
+  const netboxValid = /^https?:\/\/\S+$/.test(url.trim()) && Boolean(secrets.password || credential?.has_password);
   const valid = name.trim() && owner && (kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
-    : kind === "galaxy" ? galaxyValid
+    : kind === "galaxy" ? galaxyValid : kind === "netbox" ? netboxValid : kind === "environment" ? entriesValid
     : kind === "ca" ? certificates.includes("-----BEGIN CERTIFICATE-----") : true);
   const usernameRequired = kind === "ssh";
 
@@ -75,8 +148,12 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
-    if (kind !== "ca" && kind !== "galaxy") body.username = username.trim();
-    if (kind === "proxy" || kind === "galaxy") body.url = url.trim();
+    if (kind === "ssh" || kind === "scm" || kind === "proxy") body.username = username.trim();
+    if (kind === "proxy" || kind === "galaxy" || kind === "netbox") body.url = url.trim();
+    if (kind === "environment") {
+      body.environment = entries.map((e) => ({ name: e.name.trim(), file: e.file,
+        ...(e.value ? { value: e.value } : {}) }));
+    }
     if (kind === "galaxy") body.auth_url = authUrl.trim() || null;
     if (kind === "ca") body.certificates = certificates;
     for (const f of FIELDS[kind]) {
@@ -156,7 +233,22 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               </HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
-          {kind !== "ca" && kind !== "galaxy" && (
+          {kind === "netbox" && (
+            <FormGroup label="URL" isRequired fieldId="c-netbox-url">
+              <TextInput id="c-netbox-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="glodrik-mono"
+                placeholder="https://netbox.example.com" />
+            </FormGroup>
+          )}
+          {kind === "environment" && (
+            <FormGroup label="Entries" isRequired fieldId="c-entries">
+              <EnvironmentEntries entries={entries} onChange={setEntries} />
+              <FormHelperText><HelperText><HelperTextItem>
+                A variable goes into the sync's environment; a file is written for the sync, and the variable holds
+                its path. Values are stored encrypted: leave a stored one empty to keep it.
+              </HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
+          {(kind === "ssh" || kind === "scm" || kind === "proxy") && (
           <FormGroup label="Username" isRequired={usernameRequired} fieldId="c-username">
             <TextInput id="c-username" value={username} onChange={(_e, v) => setUsername(v)} maxLength={63}
               isRequired={usernameRequired} />
@@ -172,7 +264,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
             const stored = credential && isSet(credential, f) && !clear.has(f);
             const help = stored ? "Stored. Leave empty to keep it." : undefined;
             return (
-              <FormGroup key={f} label={kind === "galaxy" && f === "password" ? "Token" : SECRETS[f]} fieldId={`c-${f}`}>
+              <FormGroup key={f} label={secretLabel(kind, f)} isRequired={kind === "netbox"} fieldId={`c-${f}`}>
                 {f === "ssh_private_key" ? (
                   <TextArea id={`c-${f}`} value={secrets[f] ?? ""} rows={4} className="glodrik-mono" autoComplete="off"
                     placeholder={stored ? "••••••••" : "-----BEGIN OPENSSH PRIVATE KEY-----"}
@@ -231,7 +323,7 @@ export function CredentialsPage() {
         {creds.error && <Alert variant="danger" isInline title={creds.error} />}
         {creds.data && !creds.data.length ? (
           <EmptyState titleText="No credentials yet" headingLevel="h2">
-            <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects.</EmptyStateBody>
+            <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects; NetBox and environment credentials for inventory sources.</EmptyStateBody>
           </EmptyState>
         ) : (
           <div className="glodrik-panel">
@@ -243,14 +335,19 @@ export function CredentialsPage() {
                     <Td dataLabel="Name">{c.name}</Td>
                     <Td dataLabel="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Td>
                     <Td dataLabel="Owner">{owners.ownerLabel(c)}</Td>
-                    <Td dataLabel="Details" className={c.kind === "proxy" || c.kind === "galaxy" ? "glodrik-mono" : undefined}>
-                      {c.kind === "proxy" || c.kind === "galaxy" ? `${c.url}${c.username ? ` (${c.username})` : ""}`
-                        : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)` : c.username || "–"}
+                    <Td dataLabel="Details" className={c.url ? "glodrik-mono" : undefined}>
+                      {c.url ? `${c.url}${c.username ? ` (${c.username})` : ""}`
+                        : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)`
+                        : c.kind === "environment" ? `${c.environment?.length ?? 0} entr${c.environment?.length === 1 ? "y" : "ies"}`
+                        : c.username || "–"}
                     </Td>
                     <Td dataLabel="Stored">
                       <LabelGroup>
                         {FIELDS[c.kind]?.filter((f) => isSet(c, f)).map((f) => (
-                          <Label key={f} isCompact>{c.kind === "galaxy" && f === "password" ? "Token" : SECRETS[f]}</Label>
+                          <Label key={f} isCompact>{secretLabel(c.kind, f)}</Label>
+                        ))}
+                        {c.environment?.map((e) => (
+                          <Label key={e.name} isCompact className="glodrik-mono">{e.name}</Label>
                         ))}
                       </LabelGroup>
                     </Td>

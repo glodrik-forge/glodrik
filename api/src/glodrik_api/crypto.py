@@ -15,6 +15,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 VERSION = b"\x01"
 SECRET_FIELDS = ("ssh_private_key", "password", "become_password", "ssh_key_passphrase")
+# What the blob holds: the secret fields, and an environment credential's values ({name: value}).
+STORED = (*SECRET_FIELDS, "environment")
 
 
 def _aad(credential_id: uuid.UUID) -> bytes:
@@ -22,7 +24,7 @@ def _aad(credential_id: uuid.UUID) -> bytes:
 
 
 def encrypt(key: bytes, credential_id: uuid.UUID, secrets: dict[str, str]) -> bytes:
-    data = json.dumps({k: v for k, v in secrets.items() if k in SECRET_FIELDS and v}).encode()
+    data = json.dumps({k: v for k, v in secrets.items() if k in STORED and v}).encode()
     nonce = os.urandom(12)
     return VERSION + nonce + AESGCM(key).encrypt(nonce, data, _aad(credential_id))
 

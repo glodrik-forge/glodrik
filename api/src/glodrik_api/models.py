@@ -172,15 +172,19 @@ class Credential(Owned, Base):
     name: Mapped[str] = mapped_column(String(63))
     # "ssh" (machine: hosts and groups), "scm" (source control: git projects), "proxy" (an HTTP(S) proxy:
     # url, optional login), "ca" (certificate authorities: certificates, no secrets) or "galaxy" (a Galaxy or
-    # Automation Hub server: url, optional token as the password, optional auth_url).
+    # Automation Hub server: url, optional token as the password, optional auth_url), "netbox" (a NetBox
+    # server for inventory sources: url, token as the password) or "environment" (named entries for an
+    # inventory source's environment: variables, or files whose path a variable names).
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
     username: Mapped[str] = mapped_column(String(63))  # may be empty for scm and proxy
     # Not secret, returned by the API: a proxy's URL, a CA credential's certificates (PEM, normalized).
     url: Mapped[str | None] = mapped_column(String(300))
     auth_url: Mapped[str | None] = mapped_column(String(300))  # galaxy: Automation Hub's SSO token URL
     certificates: Mapped[str | None] = mapped_column(Text)
+    # environment: the entries without their values, in order: [{"name": "AWS_ACCESS_KEY_ID", "file": false}].
+    environment: Mapped[list | None] = mapped_column(Json)
     # AES-256-GCM over a JSON object with ssh_private_key, password,
-    # become_password and ssh_key_passphrase. See crypto.py. Never returned by the API.
+    # become_password and ssh_key_passphrase, and an environment credential's values. See crypto.py. Never returned by the API.
     secret: Mapped[bytes] = mapped_column(LargeBinary)
     # Which secrets are set, so the API can show it without decrypting.
     has_ssh_private_key: Mapped[bool] = mapped_column(default=False)

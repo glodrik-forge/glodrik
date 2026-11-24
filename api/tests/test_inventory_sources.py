@@ -233,6 +233,69 @@ def test_source_validation(api, inv):
     api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"path": None}, expect=422)
 
 
+def test_netbox_credentials(api, inv, settings):
+    nb = api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com",
+                                   "password": "tok3n"})
+    assert nb["url"] == "https://netbox.example.com" and nb["has_password"] and nb["environment"] is None
+    api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "password": "t"}, expect=422)  # no url
+    api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://nb"}, expect=422)  # no token
+    api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://nb", "password": "t",
+                              "username": "u"}, expect=422)
+    api.patch(f"/credentials/{nb['id']}", {"password": None}, expect=422)
+    src = add_source(api, inv, "netbox", path="netbox_inventory.yml", credential_ids=[nb["id"]])
+    assert src["credential_ids"] == [nb["id"]]
+    # Two NetBox credentials would both set NETBOX_API.
+    nb2 = api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://nb2", "password": "t"})
+    add_source(api, inv, "two", credential_ids=[nb["id"], nb2["id"]], expect=422)
+
+
+def test_environment_credentials(api, inv, settings):
+    from glodrik_api import crypto
+    entries = [{"name": "AWS_ACCESS_KEY_ID", "value": "AKIA"}, {"name": "AWS_SECRET_ACCESS_KEY", "value": "s3cret"},
+               {"name": "GCP_SERVICE_ACCOUNT_FILE", "file": True, "value": '{"type": "service_account"}'}]
+    env = api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment", "environment": entries})
+    assert env["environment"] == [{"name": "AWS_ACCESS_KEY_ID", "file": False},
+                                  {"name": "AWS_SECRET_ACCESS_KEY", "file": False},
+                                  {"name": "GCP_SERVICE_ACCOUNT_FILE", "file": True}]
+    assert "s3cret" not in str(env)
+
+    def stored(cid):
+        from sqlalchemy import create_engine
+        engine = create_engine(settings.database_url)
+        with Session(engine) as session:
+            c = session.get(m.Credential, uuid.UUID(cid))
+            out = crypto.decrypt(settings.secret_key, c.id, c.secret)
+        engine.dispose()
+        return out["environment"]
+
+    assert stored(env["id"])["AWS_SECRET_ACCESS_KEY"] == "s3cret"
+    # A change without a value keeps the stored one; a new entry needs one; left out entries go.
+    out = api.patch(f"/credentials/{env['id']}", {"environment": [
+        {"name": "AWS_ACCESS_KEY_ID", "value": "AKIB"}, {"name": "AWS_SECRET_ACCESS_KEY"}]})
+    assert [e["name"] for e in out["environment"]] == ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+    assert stored(env["id"]) == {"AWS_ACCESS_KEY_ID": "AKIB", "AWS_SECRET_ACCESS_KEY": "s3cret"}
+    api.patch(f"/credentials/{env['id']}", {"environment": [{"name": "NEW_ONE"}]}, expect=422)
+    api.patch(f"/credentials/{env['id']}", {"environment": []}, expect=422)
+    api.patch(f"/credentials/{env['id']}", {"environment": None}, expect=422)
+    # Names: shell-like, once each, not Glodrik's own or Ansible's.
+    for bad in ("1X", "A-B", "ANSIBLE_INVENTORY_UNPARSED_FAILED", "PATH", "LD_PRELOAD", "NETBOX_TOKEN",
+                "PYTHONPATH", "https_proxy"):
+        api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment",
+                                  "environment": [{"name": bad, "value": "x"}]}, expect=422)
+    api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment",
+                              "environment": [{"name": "A", "value": "x"}, {"name": "A", "value": "y"}]}, expect=422)
+    api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment", "password": "x",
+                              "environment": [{"name": "A", "value": "x"}]}, expect=422)
+    # Only environment credentials have entries.
+    api.post("/credentials", {"name": f"ssh-{uid()}", "username": "u", "password": "pw",
+                              "environment": [{"name": "A", "value": "x"}]}, expect=422)
+    add_source(api, inv, "aws", path="aws_ec2.yml", credential_ids=[env["id"]])
+    # Two credentials setting the same variable can't be used together.
+    other = api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment",
+                                      "environment": [{"name": "AWS_ACCESS_KEY_ID", "value": "x"}]})
+    add_source(api, inv, "both", credential_ids=[env["id"], other["id"]], expect=422)
+
+
 def test_launch_gets_the_layers(api, inv, db, client, worker):
     src = add_source(api, inv, "netbox")
     sync(db, src["id"], NETBOX)
