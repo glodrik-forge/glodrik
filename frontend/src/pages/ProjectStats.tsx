@@ -87,7 +87,7 @@ export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
     key: k, label: k, color: colors[k]!, data: days.map((d) => d[k]),
   })), [days, colors]);
   const durations = useMemo(() => [
-    { key: "median", label: "median", color: t.ember, data: days.map((d) => d.median as number) },
+    { key: "median", label: "median", color: t.accent, data: days.map((d) => d.median as number) },
     { key: "p95", label: "95th percentile", color: t.teal, data: days.map((d) => d.p95 as number) },
   ], [days, t]);
   const total = (k: "successful" | "failed" | "canceled") => days.reduce((n, d) => n + d[k], 0);
@@ -123,7 +123,7 @@ function ProjectCharts({ p, st, days, period, template, inventory }: {
   }, [p.id, template, inventory]);
   const playbooks = st?.playbooks ?? [];
   const usage = useMemo(() => [
-    { key: "other", label: "other runs", color: t.ember, data: playbooks.map((x) => x.runs - x.failed) },
+    { key: "other", label: "other runs", color: t.accent, data: playbooks.map((x) => x.runs - x.failed) },
     { key: "failed", label: "failed", color: colors.failed!, data: playbooks.map((x) => x.failed) },
   ], [playbooks, t, colors]);
   const hotspots = st?.hotspots ?? [];

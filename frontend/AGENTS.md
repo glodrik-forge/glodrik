@@ -11,17 +11,60 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 ## Foundations
 
 - **PatternFly 6 with Glodrik's theme.** Colours, fonts, radius and spacing are PatternFly tokens overridden in
-  `src/theme.css`, for dark (the default) and light. Use the tokens (`--glodrik-ember`, `--glodrik-muted`,
+  `src/theme.css`, for dark (the default) and light. Use the tokens (`--glodrik-accent`, `--glodrik-muted`,
   `--glodrik-border`, `--glodrik-row-hover`, `--glodrik-badge-*`, `--glodrik-chart-*`, …). Never hard-code a colour in a
   component; add a token to both themes instead.
 - **No purple, violet or lilac anywhere** in the project: not as a token, a chart colour, a PatternFly label colour
   or an icon. The user doesn't want it. For one more distinct colour use teal (`--glodrik-chart-teal`).
-- **Orange (ember) marks the one main action** of a page or dialog (a primary button). Everything else is secondary,
-  plain or a link. Links are ember.
+- **The accent marks the one main action** of a page or dialog (a primary button). Everything else is secondary,
+  plain or a link. Links are in the accent too. The accent is silver in dark mode and graphite in light mode (`--glodrik-accent*`).
 - **Fonts:** Inter for text, JetBrains Mono (`.glodrik-mono`) for paths, commits, branches, URLs, modules and other
   machine text. Numbers in tables right-aligned with `.glodrik-number`.
 - **Contrast** is WCAG AA (4.5:1) in both themes.
 - **Text helpers:** `.glodrik-muted`, `.glodrik-small`, `.glodrik-strong`, `.glodrik-ellipsis`.
+
+## Theme and styling
+
+The look is a **theme**, not page CSS. Changing it (other colours, say silver and black) means changing
+`src/theme.css`, and nothing in the pages or components. If a restyle seems to need a page file changed, the
+page is doing something it shouldn't: fix that by moving it into the theme, not by styling the page again.
+
+Where a style goes, in this order. Take the first layer that can do it:
+
+1. **PatternFly's components and their props.** Buttons are `<Button variant="primary|secondary|tertiary|link|plain"
+   size="sm" isDanger>`, nothing else. The same goes for labels, inputs, menus, cards, modals and tabs. Don't build
+   your own button, input or card, and don't use a plain `<button>` or `<a>` styled to look like one.
+2. **PatternFly's global semantic tokens** (`--pf-t--global--…`), set in `theme.css`: light in `:root` and dark in
+   `:root.pf-v6-theme-dark`. Every PatternFly component follows them, so a new accent is a handful of lines. Prefer
+   these over everything below.
+3. **Glodrik's tokens** (`--glodrik-*`) in `theme.css`, for what PatternFly has no token for: surfaces, the row
+   hover, badges, charts. Every token exists in **both** themes, AA contrast in both. Name a new token for its
+   role (`--glodrik-row-hover`), not its colour (`--glodrik-light-grey`).
+4. **Component rules for all instances**, in `theme.css`'s block "Components that don't take the tokens above"
+   (secondary buttons, segmented controls, form fields). Such a rule applies to the component everywhere, never to
+   one page.
+5. **Page and component CSS** (`src/pages/*.css`, `src/components/*.css`): **layout only**, meaning grid, flex,
+   gaps, widths, alignment and ellipsis. Colours, backgrounds, borders, radius, shadows and font sizes appear there
+   only as `var(--…)` of a token from 2 or 3, never as values.
+
+Not allowed:
+
+- A class per look: `.glodrik-save-button`, `.glodrik-primary-dark`, `.glodrik-card-blue`. A new look is a new
+  variant used everywhere (layer 1, 3 or 4) or not at all.
+- Restyling a PatternFly component in a page file (`.glodrik-foo .pf-v6-c-button { background: … }`). Tight spots
+  may adjust padding there (`project-detail.css`, `job-runs.css` do), nothing else.
+- Colour values (`#hex`, `rgb()`, `hsl()`, colour names) outside `theme.css`, and inline `style={{ color: … }}`
+  in TSX. `!important`.
+- Local copies of tokens. The standalone SVG logo and the sign-in illustration are brand assets with their own colours.
+  The chart kit's fallbacks and its white value labels in `src/charts` are also exceptions.
+- PatternFly label or badge colours for states: see "Status and badges".
+
+If you need something that doesn't exist yet, add it once in the right layer, use it everywhere it applies, and add
+it to this file. Rename a token and all of its references together if its role changes.
+
+To check: `grep -rnE "#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(" src --include=*.css --include=*.tsx | grep -v theme.css`
+shows only the known exceptions above, and `grep -rn "pf-v6-c-" src --include=*.css | grep -v theme.css` shows
+only layout and padding.
 
 ## Page frame
 
@@ -43,9 +86,9 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   as removable labels), sort at the end. Filters, search, sort and page live in the URL when the API pages the
   list. With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
 - **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
-- **Rows:** hover is `--glodrik-row-hover` (orange tint, from the panel CSS, don't override it). A failed row is
+- **Rows:** hover is `--glodrik-row-hover` (a subtle graphite tint, from the panel CSS, don't override it). A failed row is
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
-- **Rows that open something** end with a chevron (`AngleRightIcon`, muted, ember on hover and when chosen). The
+- **Rows that open something** end with a chevron (`AngleRightIcon`, muted, accent on hover and when chosen). The
   first column holds the link or button that opens it.
 - **Row actions:** one visible action at most (Sync, Relaunch), the rest in a "…" menu (`EllipsisHIcon`, not
   the vertical kebab). Old pages that still use `ActionsColumn` move to "…" with their new look.
@@ -65,8 +108,7 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 ## Details beside the list
 
 Choosing a row that has details (an audit event, a history entry) opens them **beside the list**, not in a dialog,
-a drawer or below: `.glodrik-audit-split` with `EventDetails`. The chosen row is tinted and outlined in ember, its
-chevron is ember. The URL names the chosen entry (`?event=`), so it can be linked. On narrow screens the details go
+a drawer or below: `.glodrik-audit-split` with `EventDetails`. The chosen row is tinted and outlined in the accent, which also colours its chevron. The URL names the chosen entry (`?event=`), so it can be linked. On narrow screens the details go
 below. The same on the audit log page and on object pages (History cards).
 
 ## Status and badges

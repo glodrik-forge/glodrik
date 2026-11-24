@@ -11,7 +11,7 @@ export type { ECElementEvent };
 /** The colours charts use, read from theme.css for the current theme. */
 export interface ChartTokens {
   text: string; muted: string; border: string; grid: string; surface: string;
-  ember: string; info: string; success: string; danger: string; warning: string; neutral: string;
+  accent: string; info: string; success: string; danger: string; warning: string; neutral: string;
   teal: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
 }
 
@@ -20,7 +20,7 @@ function read(): ChartTokens {
   const v = (name: string, fallback = "") => css.getPropertyValue(name).trim() || fallback;
   return {
     text: v("--glodrik-text"), muted: v("--glodrik-muted"), border: v("--glodrik-border"), grid: v("--glodrik-chart-grid"),
-    surface: v("--glodrik-surface"), ember: v("--glodrik-ember"), info: v("--glodrik-info"), success: v("--glodrik-success"),
+    surface: v("--glodrik-surface"), accent: v("--glodrik-accent"), info: v("--glodrik-info"), success: v("--glodrik-success"),
     danger: v("--glodrik-danger"), warning: v("--glodrik-warning"), neutral: v("--glodrik-neutral"),
     teal: v("--glodrik-chart-teal"), darkDanger: v("--glodrik-chart-dark-danger"), chip: v("--glodrik-chip"),
     tooltipBg: v("--pf-t--global--background--color--inverse--default", "#151515"),

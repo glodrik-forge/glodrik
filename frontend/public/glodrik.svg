@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#1f1f1f"/><path d="M9 21h14l-2 4H11zM12 8h8v3h3v3h-3v5h-8v-5H9v-3h3z" fill="#f0ab00"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="steel" x2="0%" y2="100%">
+      <stop stop-color="#f3f5f8"/>
+      <stop offset="1" stop-color="#929ba8"/>
+    </linearGradient>
+  </defs>
+  <path fill="#505963" d="M3 13 9 7h8L23 2h18l6 5h8l6 6v16l-5 5H8l-5-5z"/>
+  <path fill="url(#steel)" d="M3 13 9 7h8v22H3zm44-6h8l6 6v16H47zM17 8l6-6h18l6 6v19l-9-5H26l-9 5z"/>
+  <path fill="#b8bfca" d="m17 8 6-6 3 5-9 8zm30 0-6-6-3 5 9 8z"/>
+  <path fill="#364049" d="m17 27 9-5h12l9 5v5H17z"/>
+  <path fill="#87919d" d="M26 26h12l1 15H25z"/>
+  <path fill="#c0c7d0" d="M26 26h4v15h-5z"/>
+  <path fill="#616b76" d="m7 45 9-8h32l9 8 1 13-7 5H13l-7-5z"/>
+  <path fill="url(#steel)" d="m12 47 7-7h26l7 7 1 8-6 6H17l-6-6z"/>
+  <path fill="#e4e8ee" d="m7 45 9-8h32l9 8h-7l-5-5H19l-5 5z"/>
+  <path fill="#293139" d="M44 43H27l-7 6v6l6 5h17v-9H32l-3 3h8v2h-8l-3-2v-4l4-3h11z"/>
+</svg>

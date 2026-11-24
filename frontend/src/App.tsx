@@ -190,7 +190,7 @@ function Shell({ me }: { me: User }) {
   const brand = (
     <Link to="/" className="glodrik-brand">
       <LogoMark size={30} />
-      <span>glodrik</span>
+      <span>Glodrik</span>
     </Link>
   );
 

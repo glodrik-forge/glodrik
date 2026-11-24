@@ -27,7 +27,7 @@
 }
 .glodrik-avatar {
   border-radius: 50%;
-  background: var(--glodrik-ember-100);
+  background: var(--glodrik-accent-100);
   color: var(--glodrik-text);
   font-size: 0.8rem;
   font-weight: 600;

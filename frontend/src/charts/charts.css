@@ -17,7 +17,7 @@
 
 .glodrik-heatmap-kit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; }
 .glodrik-heatmap-scale { display: grid; justify-items: center; gap: 0.3rem; color: var(--glodrik-muted); font-size: 0.8rem; }
-.glodrik-heatmap-ramp { width: 0.6rem; height: 6rem; border-radius: 2px; background: linear-gradient(var(--glodrik-ember), var(--glodrik-chip)); }
+.glodrik-heatmap-ramp { width: 0.6rem; height: 6rem; border-radius: 2px; background: linear-gradient(var(--glodrik-accent), var(--glodrik-chip)); }
 
 .glodrik-sparkline { flex: 0 1 auto; min-width: 0; }
 .glodrik-legend li { white-space: nowrap; }
@@ -39,8 +39,8 @@
   border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 .glodrik-legend-button:hover { background: var(--glodrik-hover); }
-.glodrik-legend-button[aria-pressed="true"] { background: var(--glodrik-chip); border-color: var(--glodrik-ember); }
-.glodrik-legend-button:focus-visible { outline: 2px solid var(--glodrik-ember); outline-offset: 2px; }
+.glodrik-legend-button[aria-pressed="true"] { background: var(--glodrik-chip); border-color: var(--glodrik-accent); }
+.glodrik-legend-button:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
 
 /* Charts side by side: three in a row, or a wide and a narrower one. */
 .glodrik-stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }

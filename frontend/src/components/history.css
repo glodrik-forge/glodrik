@@ -15,21 +15,21 @@
 }
 .glodrik-history-row { cursor: pointer; }
 button.glodrik-history-row:hover { background: var(--glodrik-row-hover); }
-button.glodrik-history-row:focus-visible { outline: 2px solid var(--glodrik-ember); outline-offset: -2px; }
+button.glodrik-history-row:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: -2px; }
 .glodrik-history-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--glodrik-neutral); }
-.glodrik-history-added { background: var(--glodrik-ember); }
+.glodrik-history-added { background: var(--glodrik-accent); }
 .glodrik-history-removed { background: var(--glodrik-danger); }
 .glodrik-history-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .glodrik-history-text strong { font-weight: 600; }
 .glodrik-history-meta { flex: none; color: var(--glodrik-muted); font-size: 0.875rem; white-space: nowrap; }
 .glodrik-history-chevron { flex: none; color: var(--glodrik-muted); }
 /* Chosen: as the audit log page's chosen row. */
-.glodrik-history-row[aria-pressed="true"] { background: color-mix(in srgb, var(--glodrik-ember) 12%, transparent);
-  box-shadow: inset 0 0 0 1px var(--glodrik-ember); }
+.glodrik-history-row[aria-pressed="true"] { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glodrik-accent); }
 .glodrik-history-more { padding: 0.5rem 1.1rem 0.75rem; border-block-start: 1px solid var(--glodrik-border); }
 .glodrik-history-note { margin: 0.6rem 0 0 0.25rem; }
 
 /* An entry in full beside the list, as on the audit log page. */
 .glodrik-history-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
 @media (max-width: 1150px) { .glodrik-history-split { grid-template-columns: minmax(0, 1fr); } }
-.glodrik-history-row:hover .glodrik-history-chevron, .glodrik-history-row[aria-pressed="true"] .glodrik-history-chevron { color: var(--glodrik-ember); }
+.glodrik-history-row:hover .glodrik-history-chevron, .glodrik-history-row[aria-pressed="true"] .glodrik-history-chevron { color: var(--glodrik-accent); }

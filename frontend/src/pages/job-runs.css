@@ -9,7 +9,7 @@
   border: 0; border-radius: 4px; background: transparent; color: var(--glodrik-text); font: inherit; cursor: pointer;
 }
 .glodrik-live:hover { background: var(--glodrik-hover); }
-.glodrik-live:focus-visible { outline: 2px solid var(--glodrik-ember); outline-offset: 2px; }
+.glodrik-live:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
 .glodrik-live-dot.glodrik-live-off { background: var(--glodrik-neutral); animation: none; }
 
 .glodrik-runs-table .pf-v6-c-table__td { vertical-align: middle; }
@@ -38,7 +38,7 @@
 }
 .glodrik-hosts-bar > span { flex: none; }
 .glodrik-hosts-ok { background: var(--glodrik-success); }
-.glodrik-hosts-changed { background: var(--glodrik-ember); }
+.glodrik-hosts-changed { background: var(--glodrik-accent); }
 .glodrik-hosts-failed { background: var(--glodrik-danger); }
 .glodrik-hosts-unreachable { background: var(--glodrik-neutral); }
 .glodrik-tiny { font-size: 0.75rem; }
@@ -48,8 +48,8 @@
 .glodrik-trigger > svg { flex: none; color: var(--glodrik-muted); }
 
 .glodrik-run-actions .pf-v6-c-button.pf-m-small { padding: 0.35rem 0.5rem; }
-.glodrik-run-stop { color: var(--glodrik-ember); border-color: var(--glodrik-ember); }
-.glodrik-run-stop .pf-v6-c-button__icon { color: var(--glodrik-ember); }
+.glodrik-run-stop { color: var(--glodrik-accent); border-color: var(--glodrik-accent); }
+.glodrik-run-stop .pf-v6-c-button__icon { color: var(--glodrik-accent); }
 
 
 .glodrik-runs-table .glodrik-run-name,

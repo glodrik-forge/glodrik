@@ -2,26 +2,17 @@ import { useState } from "react";
 import {
   Alert, Button, Divider, Form, FormGroup, InputGroup, InputGroupItem, TextInput,
 } from "@patternfly/react-core";
+import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 import EyeIcon from "@patternfly/react-icons/dist/esm/icons/eye-icon";
 import EyeSlashIcon from "@patternfly/react-icons/dist/esm/icons/eye-slash-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import { signIn } from "../api";
 import { ForgeArt } from "../components/ForgeArt";
-import { Logo, LogoMark } from "../components/Logo";
+import { Logo } from "../components/Logo";
 import "./login.css";
 
 const DOCS_URL = "https://github.com/glodrik-forge/glodrik";
 const SOURCE_URL = "https://github.com/glodrik-forge/glodrik";
-
-/** Angular knotwork in the dark panel's corners. */
-function Knot({ className }: { className: string }) {
-  return (
-    <svg className={`glodrik-knot ${className}`} viewBox="0 0 200 200" aria-hidden="true">
-      <path d="M0 40L60 100 0 160M30 10l90 90-90 90M70 0l100 100L70 200" />
-      <path d="M120 40l60 60-60 60M100 100l40-40 40 40-40 40z" />
-    </svg>
-  );
-}
 
 export function Login() {
   const [username, setUsername] = useState("");
@@ -45,8 +36,6 @@ export function Login() {
   return (
     <div className="glodrik-login">
       <section className="glodrik-login-hero" aria-label="Glodrik">
-        <Knot className="glodrik-knot-top" />
-        <Knot className="glodrik-knot-bottom" />
         <Logo />
         <div className="glodrik-login-claim">
           <h1>Great automation.<br />Forged together.</h1>
@@ -58,9 +47,9 @@ export function Login() {
 
       <main className="glodrik-login-panel">
         <div className="glodrik-login-form">
-          <div className="glodrik-login-compact-brand"><LogoMark size={40} /><span>glodrik</span></div>
+          <div className="glodrik-login-compact-brand"><Logo /></div>
           <h2>Welcome to Glodrik</h2>
-          <p className="glodrik-login-subtitle">Sign in to your account</p>
+          <p className="glodrik-login-subtitle">Sign in to your workspace</p>
           <Form onSubmit={submit}>
             {error && <Alert variant="danger" isInline isPlain title={error} />}
             <FormGroup label="Username" fieldId="username">
@@ -68,7 +57,7 @@ export function Login() {
                 autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
             </FormGroup>
             <FormGroup label="Password" fieldId="password">
-              <InputGroup>
+              <InputGroup className="glodrik-input-unit">
                 <InputGroupItem isFill>
                   <TextInput id="password" type={showPassword ? "text" : "password"} value={password}
                     onChange={(_e, v) => setPassword(v)} isRequired autoComplete="current-password" />
@@ -80,7 +69,7 @@ export function Login() {
                 </InputGroupItem>
               </InputGroup>
             </FormGroup>
-            <Button type="submit" variant="primary" size="lg" isBlock isLoading={busy} isDisabled={busy}>
+            <Button type="submit" variant="primary" size="lg" isBlock icon={<ArrowRightIcon />} iconPosition="end" isLoading={busy} isDisabled={busy}>
               Sign in
             </Button>
           </Form>

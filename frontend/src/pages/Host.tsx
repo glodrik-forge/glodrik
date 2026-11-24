@@ -30,7 +30,7 @@ function HostCharts({ host, rows }: { host: string; rows: HostJob[] }) {
   const results = useMemo(() => RESULTS.map((k) => ({
     key: k, label: RESULT_LOOK[k].label, color: colors[k]!, data: runs.map((r) => split(r)[k]),
   })).filter((x) => x.data.some((n) => n > 0)), [runs, colors]);
-  const durations = useMemo(() => [{ key: "duration", label: "duration", color: t.ember, data: runs.map((r) => r.duration as number) }],
+  const durations = useMemo(() => [{ key: "duration", label: "duration", color: t.accent, data: runs.map((r) => r.duration as number) }],
     [runs, t]);
   const open = (i: number) => {
     const r = runs[i];

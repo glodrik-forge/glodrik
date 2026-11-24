@@ -27,7 +27,7 @@
 .glodrik-tick-successful { background: var(--glodrik-success); }
 .glodrik-tick-failed, .glodrik-tick-error { background: var(--glodrik-danger); }
 .glodrik-tick-running, .glodrik-tick-pending, .glodrik-tick-waiting { background: var(--glodrik-info); }
-.glodrik-tick:hover { outline: 2px solid var(--glodrik-ember); }
+.glodrik-tick:hover { outline: 2px solid var(--glodrik-accent); }
 .glodrik-sync-health-link { margin-inline-start: auto; }
 
 .pf-v6-c-form-control.glodrik-date { width: 10.5rem; flex: none; }
