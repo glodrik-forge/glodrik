@@ -567,3 +567,8 @@ def test_inventory_vars_come_first(api, inv, db, client, worker):
     job = api.post(f"/templates/{template['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["inventory"]["vars"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}
+
+
+def test_reserved_variables_are_listed(api):
+    names = api.get("/variables/reserved")
+    assert "ansible_user" in names and "ansible_connection" in names and names == sorted(names)

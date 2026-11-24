@@ -78,7 +78,8 @@ only layout and padding.
   actions in `.glodrik-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
 - No "unsaved changes" or "pending changes" texts.
 - Form pieces (`src/components`): `Section` and `Helper` (FormCard), `Seconds` for durations, `VarsField` for
-  variables (YAML, everywhere; `VarsView` to show them), `PickList` for choosing several things (credentials, groups, members),
+  variables (YAML, everywhere, checked as it's typed: errors by line in plain words, warnings for YAML 1.1
+  surprises, Glodrik's reserved names; `VarsView` to show them), `PickList` for choosing several things (credentials, groups, members),
   with rows a source put there locked. Object pages show details in `Card` and `Row` (DetailCard).
 
 ## Tables

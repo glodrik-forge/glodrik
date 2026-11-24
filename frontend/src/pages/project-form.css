@@ -64,3 +64,6 @@
 /* Several pick lists in one card (components/PickList.tsx). */
 .glodrik-picklist { display: flex; flex-direction: column; gap: 0.5rem; }
 .glodrik-picklist + .glodrik-picklist { margin-block-start: 1.25rem; }
+
+/* The variables field's check (components/VarsField.tsx): the line it's about, as typed. */
+.glodrik-vars-line { display: block; white-space: pre; overflow-x: auto; }

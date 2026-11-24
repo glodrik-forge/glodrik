@@ -135,6 +135,7 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `GET /api/jobs/{id}/events/stream` | admin | Server-sent events: each stored event (`job_event`, id = counter), then `end` with status and rc. Resumes after `Last-Event-ID`. Same filters. |
 | `GET /api/jobs/{id}/hosts`, `GET /api/jobs/{id}/tasks` | admin | Results per host and per task; live while the job runs |
 | `GET /api/inventories`, `GET /api/inventories/{id}` | admin | With `vars` (its own for `all`, set with PATCH; `vars_in_effect` adds the sources' on a GET of one), `host_count`, `group_count`, `manual_host_count` (made by hand) and `sources` (in order: name, sync status and error, latest sync job, `synced_at`, `sync_started_at`) |
+| `GET /api/variables/reserved` | admin | The variables Glodrik sets itself (connections), refused in hosts', groups', inventories' and templates' variables |
 | `GET /api/inventories/sync-activity` | admin | As `/api/projects/sync-activity`, for the syncs of the sources of the inventories the user can see; for the inventories list |
 | `GET /api/inventories/{id}/hosts/{id}/jobs` | admin | The host's jobs, newest first, with its results in each |
 | `GET /api/topology` | system admin | Every component and its state: API instances (heartbeats in Valkey, with their threads), PostgreSQL, Valkey (with queue lengths), workers with their copies |
