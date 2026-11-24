@@ -7,11 +7,15 @@ import { dayList } from "../pages/ProjectStats";
 
 const DAY = 24 * 3600e3;
 
-/** The syncs of the last 7 days per day by result, as one card: projects' (GET /api/projects/sync-activity)
- * or inventory sources' (GET /api/inventories/sync-activity). It loads again when `refresh` changes. */
-export function SyncActivity({ title, path, orgId, refresh }: {
-  title: string; path: string; orgId: string | undefined; refresh?: unknown;
+/** Runs of the last 7 days per day by result, as one card: projects' syncs (GET /api/projects/sync-activity),
+ * inventory sources' (GET /api/inventories/sync-activity) or templates' jobs (GET /api/templates/activity), with
+ * params narrowing them (a team, a folder). It loads again when `refresh` changes. */
+export function ActivityCard({ title, subtitle, path, orgId, params = {}, noun = "Syncs", refresh }: {
+  title: string; subtitle?: React.ReactNode; path: string; orgId: string | undefined; params?: Record<string, string>;
+  /** What the bars count, for screen readers: "Syncs", "Jobs". */
+  noun?: string; refresh?: unknown;
 }) {
+  const extra = new URLSearchParams(params).toString();
   const t = useChartTokens();
   // The last 7 days: today and the 6 before, in the viewer's time zone.
   const [span] = useState(() => {
@@ -23,19 +27,19 @@ export function SyncActivity({ title, path, orgId, refresh }: {
   const activity = useLoad((sig) => {
     const q = new URLSearchParams({ start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString(), tz: TIME_ZONE });
     if (orgId) q.set("organization", orgId);
-    return api.get<ProjectStats["days"]>(`${path}?${q}`, sig);
-  }, [path, orgId, refresh, span]);
+    return api.get<ProjectStats["days"]>(`${path}?${q}${extra ? `&${extra}` : ""}`, sig);
+  }, [path, orgId, extra, refresh, span]);
   const days = useMemo(() => dayList(activity.data, span.start, span.end), [activity.data, span]);
   const series = (["successful", "failed"] as const).map((k) => ({
     key: k, label: k, color: statusColors(t)[k]!, data: days.map((d) => d[k]),
   }));
   const sum = (k: "successful" | "failed") => days.reduce((n, d) => n + d[k], 0);
   return (
-    <ChartCard title={title} aside="Last 7 days"
+    <ChartCard title={title} subtitle={subtitle} aside={subtitle ? undefined : "Last 7 days"}
       legend={series.map((x) => ({ key: x.key, label: x.label, color: x.color, value: sum(x.key) }))}>
       {activity.error ? <p className="glodrik-muted">{activity.error}</p>
         : <TimeBars labels={days.map((d) => d.label)} series={series} height={150} showValues
-            label="Syncs per day of the last 7 days, by result" />}
+            label={`${noun} per day of the last 7 days, by result`} />}
     </ChartCard>
   );
 }

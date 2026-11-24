@@ -195,7 +195,7 @@ export function TemplatePage() {
         </PageSection>
       )}
       {dialog === "move" && t && (
-        <MoveModal what={{ template: t }} folders={folders.data ?? []} owners={owners} onClose={() => setDialog(null)}
+        <MoveModal what={{ templates: [t] }} folders={folders.data ?? []} owners={owners} onClose={() => setDialog(null)}
           onDone={() => { setDialog(null); template.reload(); }} />
       )}
       {dialog === "delete" && t && (

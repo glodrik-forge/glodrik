@@ -106,3 +106,28 @@ def test_last_job(api, setup):
     job = api.post(f"/templates/{t['id']}/launch", {})
     got = api.get(f"/templates/{t['id']}")
     assert got["last_job"]["id"] == job["id"] and got["last_job"]["status"] == "pending"
+
+
+def test_activity_of_a_folder_and_its_subfolders(api, setup, client):
+    import uuid as _uuid
+    from datetime import UTC, datetime, timedelta
+
+    from glodrik_api import models as m
+
+    top = api.post("/folders", {"name": f"Activity {uid()}"})
+    sub = api.post("/folders", {"name": "Sub", "parent_id": top["id"]})
+    a, b = tmpl(api, setup, f"a-{uid()}", top["id"]), tmpl(api, setup, f"b-{uid()}", sub["id"])
+    other = tmpl(api, setup, f"c-{uid()}")
+    day = datetime(2026, 11, 20, 12, tzinfo=UTC)
+    with client.app.state.sessions() as session:
+        for t, status in ((a, "successful"), (b, "failed"), (b, "successful"), (other, "successful")):
+            session.add(m.Job(id=_uuid.uuid4(), kind="playbook", project_id=t["project_id"], organization_id=setup["project"]["organization_id"],
+                              team_id=t["team_id"], template_id=t["id"], template_name=t["name"], status=status,
+                              created_at=day, finished_at=day + timedelta(seconds=5)))
+        session.commit()
+    q = "start=2026-11-19T00:00:00%2B00:00&end=2026-11-22T00:00:00%2B00:00"
+    deep = api.get(f"/templates/activity?{q}&folder={top['id']}&recursive=true")
+    assert [(d["day"], d["successful"], d["failed"]) for d in deep] == [("2026-11-20", 2, 1)]
+    flat = api.get(f"/templates/activity?{q}&folder={top['id']}")
+    assert [(d["successful"], d["failed"]) for d in flat] == [(1, 0)]
+    assert api.get(f"/templates/activity?{q}&folder={sub['id']}")[0]["failed"] == 1

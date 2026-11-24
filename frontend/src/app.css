@@ -220,9 +220,6 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 
 /* --- shared --- */
 
-.glodrik-folders {
-  min-width: 16rem;
-}
 .glodrik-mono {
   font-family: var(--pf-t--global--font--family--mono);
   font-size: var(--pf-t--global--font--size--body--sm);
@@ -300,8 +297,26 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 .glodrik-row-action > .pf-v6-l-flex { justify-content: flex-end; }
 
 /* The templates of a folder: names and values on one line, shortened, so the actions stay in the panel. */
-.glodrik-templates .glodrik-ellipsis { display: block; max-width: 18rem; }
-.glodrik-templates td[data-label="Playbook and inventory"] .glodrik-ellipsis { max-width: 16rem; }
+/* The templates list: fixed columns sharing the width, every value on one line, shortened, so the actions
+   stay in the panel even beside the tree. */
+.glodrik-templates { table-layout: fixed; }
+.glodrik-templates .glodrik-col-select { width: 3rem; }
+.glodrik-templates .glodrik-col-actions { width: 6.5rem; }
+.glodrik-templates .glodrik-ellipsis { display: block; max-width: 100%; }
+.glodrik-templates td[data-label="Folder"] .pf-v6-c-button { white-space: nowrap; max-width: 100%; overflow: hidden; }
+.glodrik-templates td[data-label="Folder"] .pf-v6-c-button__text { overflow: hidden; text-overflow: ellipsis; }
+.glodrik-templates td[data-label]:not([data-label="Actions"]) { overflow: hidden; }
+
+/* A list beside the tree of teams and folders (FolderTree): the tree can be hidden, giving the list the width;
+   on narrow screens the tree goes above the list. */
+.glodrik-browse { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: var(--pf-t--global--spacer--md); align-items: start; }
+.glodrik-browse-wide { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 62rem) { .glodrik-browse { grid-template-columns: minmax(0, 1fr); } }
+.glodrik-browse-main { min-width: 0; }
+.glodrik-browse-head { padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--md) 0; display: grid; gap: var(--pf-t--global--spacer--xs); justify-items: start; }
+.glodrik-folder-tree { padding: var(--pf-t--global--spacer--md); display: grid; gap: var(--pf-t--global--spacer--sm); min-width: 0; }
+.glodrik-folder-tree > * { min-width: 0; }
+.glodrik-folder-tree-head { display: flex; justify-content: space-between; align-items: center; gap: var(--pf-t--global--spacer--sm); }
 .glodrik-scroll-x { overflow-x: auto; }
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */

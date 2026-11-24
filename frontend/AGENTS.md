@@ -91,7 +91,8 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 
 - **Toolbar:** search first (`SearchInput`, "Find a …"), then filters as `FilterSelect` (multiple choice, the choices
   as removable labels), sort at the end. Filters, search, sort and page live in the URL when the API pages the
-  list. With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
+  list. Lists sorted in the browser sort by their column headers instead (`useSort`, `src/components/useSort.ts`:
+  natural order, empty values last). With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
 - **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
 - **Rows:** hover is `--glodrik-row-hover` (a subtle graphite tint, from the panel CSS, don't override it). A failed row is
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
@@ -112,6 +113,11 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 - **Keyboard:** every list takes `useListKeys`: `j`/`k` or arrows to move, `Enter` to open, `/` to search, `?` for
   help, plus its own keys (`s` sync, `x` select, `n` new). Its hint goes into the footer's notes.
 - **Counts** beside a title or in a tab: `.glodrik-count-chip`.
+- **Lists of things filed in folders** (templates, later jobs) sit beside `FolderTree`
+  (`src/components/FolderTree.tsx`): everything at the top, then teams and their folders with counts that include
+  subfolders, "Find folder…", and "Hide folders" (remembered per browser; `ShowFoldersButton` brings it back). A
+  place shows what's in it including subfolders, with an "Include subfolders" switch; folders appear only in the
+  tree, and a place's own actions are in a `RowMenu` beside its name. The place helpers are in `src/tree.ts`.
 - **Narrow places** (a list beside a tree): shorten values to one line (`.glodrik-ellipsis`) and combine columns before
   the actions leave the panel; `.glodrik-scroll-x` on the panel is the last resort, never the page scrolling sideways.
 
@@ -143,6 +149,8 @@ below. The same on the audit log page and on object pages (History cards).
 - Only the chart kit in `src/charts` (Apache ECharts, loaded on demand): `TimeBars` (`showValues` for few bars
   with small counts), `Lines`, `HBars`, `ShareBar` (parts of a whole as one bar), `Donut`, `Heatmap`, `Sparkline`,
   in a `ChartCard` (title with an optional subtitle, legend in a row, a link or an aside such as the period).
+  Runs of the last 7 days by result are `ActivityCard` (`src/components/ActivityCard.tsx`), for syncs or jobs,
+  narrowed by `params`; the state of a list's objects as one bar is a `ShareBar` with a filtering `Legend`.
 - A legend whose items filter the list below (`Legend` with `onSelect`) is the filter's shortcut, not a second
   filter: it sets the same state as the toolbar's filter, which shows it as a removable label. No other chart library, no embedded
   dashboards (Grafana was removed for exactly this).

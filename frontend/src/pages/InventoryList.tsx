@@ -18,7 +18,7 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { RowMenu } from "../components/RowMenu";
 import { FilterSelect } from "../components/FilterSelect";
 import { SyncStatus } from "../components/ProjectStatus";
-import { SyncActivity } from "../components/SyncActivity";
+import { ActivityCard } from "../components/ActivityCard";
 import { formatAgo, formatTime } from "../components/format";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
@@ -140,7 +140,7 @@ export function InventoriesPage() {
           <div className="glodrik-stats-row glodrik-stats-row-two glodrik-inventory-charts">
             <Coverage inventories={all} />
             {/* Again once running syncs are done. */}
-            <SyncActivity title="Source sync activity" path="/inventories/sync-activity" orgId={org?.id} refresh={syncing} />
+            <ActivityCard title="Source sync activity" path="/inventories/sync-activity" orgId={org?.id} refresh={syncing} />
           </div>
         )}
       </PageSection>

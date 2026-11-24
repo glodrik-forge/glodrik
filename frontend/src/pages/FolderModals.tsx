@@ -96,13 +96,15 @@ export function LocationSelect({ id, folders, owners, organizationId, value, onC
 
 /** Move a folder or a template to another folder or team (of the same organization). */
 export function MoveModal({ what, folders, owners, onClose, onDone }: Props & {
-  what: { folder: Folder } | { template: Template }; folders: Folder[]; owners: Owners;
+  /** A folder, or one or more templates (of one organization). */
+  what: { folder: Folder } | { templates: Template[] }; folders: Folder[]; owners: Owners;
 }) {
   const isFolder = "folder" in what;
-  const name = isFolder ? what.folder.name : what.template.name;
+  const first = isFolder ? null : what.templates[0]!;
+  const name = isFolder ? what.folder.name : what.templates.length === 1 ? first!.name : `${what.templates.length} templates`;
   const current: Location = isFolder
     ? { team_id: what.folder.team_id, folder_id: what.folder.parent_id }
-    : { team_id: what.template.team_id, folder_id: what.template.folder_id };
+    : { team_id: first!.team_id, folder_id: first!.folder_id };
   const [target, setTarget] = useState<Location>(current);
   // A folder can't move into itself or its subfolders.
   const exclude = useMemo(() => (isFolder ? subtreeIds(folders, what.folder.id) : undefined), [isFolder, folders, what]);
@@ -110,8 +112,9 @@ export function MoveModal({ what, folders, owners, onClose, onDone }: Props & {
   const { error, busy, submit } = useSubmit(onClose, onDone);
   const save = () => submit(() => isFolder
     ? api.patch(`/folders/${what.folder.id}`, { parent_id: target.folder_id, team_id: target.team_id })
-    : api.patch(`/templates/${what.template.id}`, { folder_id: target.folder_id, team_id: target.team_id }));
-  const unchanged = target.team_id === current.team_id && target.folder_id === current.folder_id;
+    : Promise.all(what.templates.map((t) => api.patch(`/templates/${t.id}`, { folder_id: target.folder_id, team_id: target.team_id }))));
+  const unchanged = isFolder ? target.team_id === current.team_id && target.folder_id === current.folder_id
+    : what.templates.every((t) => t.team_id === target.team_id && t.folder_id === target.folder_id);
   return (
     <Modal isOpen onClose={onClose} variant="small" aria-labelledby="move-title">
       <ModalHeader title={`Move ${name}`} labelId="move-title" />

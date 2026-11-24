@@ -21,7 +21,7 @@ import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } from "../projects";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
-import { SyncActivity } from "../components/SyncActivity";
+import { ActivityCard } from "../components/ActivityCard";
 import "./project-list.css";
 
 const REFRESH_MS = 2000;
@@ -320,7 +320,7 @@ function ProjectCharts({ counts, total, states, onState, refresh, busy, orgId }:
         </div>
       </ChartCard>
       {/* Again once running syncs are done. */}
-      <SyncActivity title="Sync activity" path="/projects/sync-activity" orgId={orgId} refresh={busy} />
+      <ActivityCard title="Sync activity" path="/projects/sync-activity" orgId={orgId} refresh={busy} />
     </div>
   );
 }

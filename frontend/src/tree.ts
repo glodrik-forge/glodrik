@@ -47,3 +47,35 @@ export const pathLabel = (path: string[]) => (path.length ? path.join(" / ") : "
 
 /** A team and a folder path in it: "Linux", "Linux / Patching / Monthly". */
 export const locationLabel = (team: string, path: string[]) => [team, ...path].filter(Boolean).join(" / ");
+
+/** A place in a tree of teams and folders: everything (TOP), a team ("team:<id>"), or a folder (its id). */
+export const TOP = "top";
+export const TEAM = "team:";
+
+/** What scopes need of a template (or anything else filed in folders). */
+export interface Filed { team_id: string; folder_id: string | null }
+
+/** Whether item is in the place; with sub, also in its subfolders. An item in a folder the user can't see
+ * counts as at its team's top level, as the tree shows such folders. */
+export function inPlace(item: Filed, place: string, folders: Map<string, Folder>, sub: boolean): boolean {
+  if (place === TOP) return true;
+  const folder = item.folder_id && folders.has(item.folder_id) ? item.folder_id : null;
+  if (place.startsWith(TEAM)) return item.team_id === place.slice(TEAM.length) && (sub || folder === null);
+  if (!folder) return false;
+  if (!sub) return folder === place;
+  for (let f: Folder | undefined = folders.get(folder); f; f = f.parent_id ? folders.get(f.parent_id) : undefined) {
+    if (f.id === place) return true;
+  }
+  return false;
+}
+
+/** How many items each place holds, subfolders included: TOP, every team ("team:<id>") and every folder. */
+export function placeCounts(items: Filed[], folders: Map<string, Folder>): Map<string, number> {
+  const out = new Map<string, number>([[TOP, items.length]]);
+  const add = (k: string) => out.set(k, (out.get(k) ?? 0) + 1);
+  for (const it of items) {
+    add(TEAM + it.team_id);
+    for (let f = it.folder_id ? folders.get(it.folder_id) : undefined; f; f = f.parent_id ? folders.get(f.parent_id) : undefined) add(f.id);
+  }
+  return out;
+}

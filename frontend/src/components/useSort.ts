@@ -1,0 +1,39 @@
+// Sorting a list in the browser by its column headers (AGENTS.md, "Tables"). Lists the API pages sort with a
+// select in their toolbar instead (JobRuns).
+import { useMemo, useState } from "react";
+import type { ThProps } from "@patternfly/react-table";
+
+export type SortDir = "asc" | "desc";
+type Value = string | number | null | undefined;
+
+const compare = (a: Value, b: Value) => {
+  if (a === b) return 0;
+  if (a === null || a === undefined || a === "") return 1; // empty last, whichever way
+  if (b === null || b === undefined || b === "") return -1;
+  return typeof a === "number" && typeof b === "number" ? a - b
+    : String(a).localeCompare(String(b), undefined, { sensitivity: "base", numeric: true });
+};
+
+/** rows sorted by one of keys (a value per row), and `th(key)` for a header's `sort` prop. Ties keep the
+ * rows' order. Empty values go last in both directions. */
+export function useSort<T>(rows: T[], keys: Record<string, (row: T) => Value>, initial: { key: string; dir: SortDir }) {
+  const [by, setBy] = useState(initial);
+  const names = Object.keys(keys);
+  const sorted = useMemo(() => {
+    const value = keys[by.key];
+    if (!value) return rows;
+    const sign = by.dir === "asc" ? 1 : -1;
+    return rows.map((r, i) => ({ r, i })).sort((x, y) => {
+      const a = value(x.r), b = value(y.r);
+      const empty = (v: Value) => v === null || v === undefined || v === "";
+      if (empty(a) || empty(b)) return compare(a, b) || x.i - y.i;
+      return sign * compare(a, b) || x.i - y.i;
+    }).map((x) => x.r);
+  }, [rows, by]); // eslint-disable-line react-hooks/exhaustive-deps
+  const th = (key: string): ThProps["sort"] => ({
+    columnIndex: names.indexOf(key),
+    sortBy: { index: names.indexOf(by.key), direction: by.dir, defaultDirection: "asc" },
+    onSort: (_e, _index, dir) => setBy({ key, dir: dir as SortDir }),
+  });
+  return { sorted, th, by };
+}

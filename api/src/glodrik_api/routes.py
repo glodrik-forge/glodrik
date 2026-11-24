@@ -2220,6 +2220,24 @@ def list_templates(session: SessionDep, acc: AccessDep,
     q: name or playbook contains q, case-insensitive. organization, team: only
     those of the organization's teams or of the team. project: those using the project.
     """
+    templates = _templates_in(session, acc, folder, recursive, q, organization, team, project)
+    out = _templates_out(session, acc, templates)
+    return sorted(out, key=lambda t: ([n.casefold() for n in t.folder_path], t.name.casefold()))
+
+
+@admin.get("/templates/activity", response_model=list[s.DayFigures])
+def templates_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
+                       folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
+                       recursive: bool = False, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
+    """The templates page's run activity: the jobs of the templates the user can see (folder, recursive,
+    organization, team: as for the list) between start and end, per day in tz, by how they ended."""
+    ids = [t.id for t in _templates_in(session, acc, folder, recursive, None, organization, team, None)]
+    return _sync_activity(session, m.Job.kind == "playbook", m.Job.template_id.in_(ids), start=start, end=end, tz=tz)
+
+
+def _templates_in(session, acc, folder: str | None, recursive: bool, q: str | None, organization: uuid.UUID | None,
+                  team: uuid.UUID | None, project: uuid.UUID | None) -> list[m.Template]:
+    """The templates matching the list's filters that the user can see."""
     stmt = select(m.Template)
     if project is not None:
         stmt = stmt.where(m.Template.project_id == project)
@@ -2243,9 +2261,7 @@ def list_templates(session: SessionDep, acc: AccessDep,
     if q:
         like = contains(q)
         stmt = stmt.where(m.Template.name.ilike(like, escape="\\") | m.Template.playbook.ilike(like, escape="\\"))
-    templates = [t for t in session.scalars(stmt) if VIEW in acc.template(t)]
-    out = _templates_out(session, acc, templates)
-    return sorted(out, key=lambda t: ([n.casefold() for n in t.folder_path], t.name.casefold()))
+    return [t for t in session.scalars(stmt) if VIEW in acc.template(t)]
 
 
 @admin.post("/templates", response_model=s.TemplateOut, status_code=201)
