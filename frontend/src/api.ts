@@ -429,6 +429,21 @@ export interface Inventory extends Owned {
   description: string;
   host_count: number;
   group_count: number;
+  /** Hosts made by hand, also those sources report too. */
+  manual_host_count: number;
+  /** Its sources in their order, as the inventories list shows them. */
+  sources: SourceSummary[];
+}
+
+/** An inventory source in the inventories list; sync_started_at: when its latest sync started. */
+export interface SourceSummary {
+  id: string;
+  name: string;
+  sync_status: JobStatus | null;
+  sync_error: string | null;
+  sync_job_id: string | null;
+  synced_at: string | null;
+  sync_started_at: string | null;
 }
 
 /** A source reporting a host or group. */

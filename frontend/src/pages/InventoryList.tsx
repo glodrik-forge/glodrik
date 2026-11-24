@@ -1,30 +1,57 @@
-// The inventories list (mockup of 2026-11-09): host coverage above, the list with search, owner filter and the
-// shared table footer. Inventory sources (type, sources, last sync, source status, sync activity) come with
-// sources themselves.
-import { useMemo, useState } from "react";
+// The inventories list (mockup of 2026-11-09): host coverage and source sync activity above, the list with its
+// type, sources, last sync and source status, search, filters, sync and retry, and the shared table footer.
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Divider, EmptyState, EmptyStateBody, Flex, MenuToggle,
-  PageSection, SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
+  PageSection, SearchInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
+import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { api, can, type Inventory } from "../api";
 import { categorical, ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { AccessModal } from "../components/Access";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
+import { SyncStatus } from "../components/ProjectStatus";
+import { SyncActivity } from "../components/SyncActivity";
+import { formatAgo, formatTime } from "../components/format";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
+import {
+  INVENTORY_STATE_LABELS, inventorySyncState, inventoryType, lastSyncStarted, sourceState, TYPE_LABELS,
+  type InventorySyncState, type InventoryType,
+} from "../sources";
 import "./inventory-list.css";
 
 /** How many inventories the coverage bar shows by name; the rest together as "Other". */
 const NAMED = 5;
+const REFRESH_MS = 2000;
+const TYPE_OPTIONS = (Object.keys(TYPE_LABELS) as InventoryType[]).map((v) => ({ value: v, label: TYPE_LABELS[v] }));
+const STATE_OPTIONS = (Object.keys(INVENTORY_STATE_LABELS) as InventorySyncState[])
+  .map((v) => ({ value: v, label: INVENTORY_STATE_LABELS[v] }));
+
+/** Starts syncs of the inventory's sources that aren't syncing (failed: only the failed ones); the errors. */
+async function syncSources(inv: Inventory, failed = false): Promise<string[]> {
+  const errors: string[] = [];
+  for (const x of inv.sources) {
+    const st = sourceState(x);
+    if (st === "syncing" || (failed && st !== "failed")) continue;
+    try {
+      await api.post(`/inventories/${inv.id}/sources/${x.id}/sync`, {});
+    } catch (err) {
+      errors.push(`${inv.name} / ${x.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return errors;
+}
 
 export function InventoriesPage() {
   const { current: org } = useOrg();
@@ -34,6 +61,11 @@ export function InventoriesPage() {
     : Promise.resolve([])), [org?.id]);
   const [search, setSearch] = useState("");
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
+  const [states, setStates] = useState<string[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [access, setAccess] = useState<Inventory | null>(null);
   const [deleting, setDeleting] = useState<Inventory | null>(null);
 
@@ -41,19 +73,54 @@ export function InventoriesPage() {
   const ownerOptions = useMemo(() => [...new Set(all.map((i) => owners.ownerLabel(i)))].sort()
     .map((o) => ({ value: o, label: o })), [all, owners]);
   const q = search.trim().toLowerCase();
-  const shown = all.filter((i) => (!q || [i.name, i.description].some((x) => x.toLowerCase().includes(q)))
-    && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(i))));
-  const paging = usePaging(shown, JSON.stringify([search, ownerFilter]));
+  const shown = all.filter((i) => (!q || [i.name, i.description, ...i.sources.map((x) => x.name)]
+    .some((x) => x.toLowerCase().includes(q)))
+    && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(i)))
+    && (!types.length || types.includes(inventoryType(i)))
+    && (!states.length || states.includes(inventorySyncState(i))));
+  const paging = usePaging(shown, JSON.stringify([search, ownerFilter, types, states]));
   const rows = paging.shown;
   const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
-  const filtered = !!(q || ownerFilter.length);
-  const clearFilters = () => { setSearch(""); setOwnerFilter([]); };
+  const filtered = !!(q || ownerFilter.length || types.length || states.length);
+  const clearFilters = () => { setSearch(""); setOwnerFilter([]); setTypes([]); setStates([]); };
+  const maySync = (i: Inventory) => can(i, "use") && i.sources.length > 0;
+  const chosen = all.filter((i) => selected.has(i.id) && maySync(i));
+  const selectable = rows.filter(maySync);
+  const allSelected = selectable.length > 0 && selectable.every((i) => selected.has(i.id));
+  const toggle = (id: string, on: boolean) => setSelected((cur) => {
+    const next = new Set(cur);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+
+  // While a source syncs: its progress, until it's done.
+  const syncing = all.some((i) => inventorySyncState(i) === "syncing");
+  const { reload } = inventories;
+  useEffect(() => {
+    if (!syncing) return;
+    const t = setInterval(reload, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [syncing, reload]);
+
+  async function sync(invs: Inventory[], failed = false) {
+    setError(null);
+    setBusy(true);
+    const errors = (await Promise.all(invs.map((i) => syncSources(i, failed)))).flat();
+    setBusy(false);
+    setError(errors.length ? `Not started: ${errors.join("; ")}` : null);
+    reload();
+  }
 
   const keysHelp = useListKeys({
     table: "table.glodrik-inventories", search: "input[aria-label='Find an inventory']",
     onNew: mayCreate ? () => navigate("/inventories/new") : undefined,
-    actions: { e: (i) => { const inv = rows[i]; if (inv && can(inv, "edit")) navigate(`/inventories/${inv.id}/edit`); } },
-    help: [{ keys: ["e"], label: "Edit the inventory" }, ...(mayCreate ? [{ keys: ["n"], label: "New inventory" }] : [])],
+    actions: {
+      e: (i) => { const inv = rows[i]; if (inv && can(inv, "edit")) navigate(`/inventories/${inv.id}/edit`); },
+      s: (i) => { const inv = rows[i]; if (inv && maySync(inv)) void sync([inv]); },
+      x: (i) => { const inv = rows[i]; if (inv && maySync(inv)) toggle(inv.id, !selected.has(inv.id)); },
+    },
+    help: [{ keys: ["s"], label: "Sync its sources" }, { keys: ["x"], label: "Select the inventory" },
+      { keys: ["e"], label: "Edit the inventory" }, ...(mayCreate ? [{ keys: ["n"], label: "New inventory" }] : [])],
   });
 
   return (
@@ -69,10 +136,16 @@ export function InventoriesPage() {
           </div>
           {mayCreate && <Button icon={<PlusIcon />} onClick={() => navigate("/inventories/new")}>New inventory</Button>}
         </Flex>
-        {all.length > 0 && <Coverage inventories={all} />}
+        {all.length > 0 && (
+          <div className="glodrik-stats-row glodrik-stats-row-two glodrik-inventory-charts">
+            <Coverage inventories={all} />
+            {/* Again once running syncs are done. */}
+            <SyncActivity title="Source sync activity" path="/inventories/sync-activity" orgId={org?.id} refresh={syncing} />
+          </div>
+        )}
       </PageSection>
       <PageSection isFilled>
-        {inventories.error && <Alert variant="danger" isInline title={inventories.error} className="pf-v6-u-mb-md" />}
+        {(inventories.error || error) && <Alert variant="danger" isInline title={inventories.error ?? error} className="pf-v6-u-mb-md" />}
         {inventories.data && !all.length ? (
           <EmptyState titleText="No inventories yet" headingLevel="h2" icon={ServerIcon}>
             <EmptyStateBody>An inventory holds the hosts and groups templates run against.</EmptyStateBody>
@@ -86,43 +159,100 @@ export function InventoriesPage() {
                   <SearchInput aria-label="Find an inventory" placeholder="Find an inventory…" value={search}
                     onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
                 </ToolbarItem>
-                {ownerOptions.length > 1 && (
-                  <ToolbarGroup variant="filter-group">
+                <ToolbarGroup variant="filter-group">
+                  <FilterSelect category="Type" options={TYPE_OPTIONS} chosen={types} onChange={setTypes} />
+                  <FilterSelect category="Source status" options={STATE_OPTIONS} chosen={states} onChange={setStates} />
+                  {ownerOptions.length > 1 && (
                     <FilterSelect category="Owner" options={ownerOptions} chosen={ownerFilter} onChange={setOwnerFilter} />
-                  </ToolbarGroup>
+                  )}
+                </ToolbarGroup>
+                {chosen.length > 0 && (
+                  <ToolbarItem>
+                    <Button variant="secondary" icon={<SyncIcon />} isDisabled={busy}
+                      onClick={() => { void sync(chosen); setSelected(new Set()); }}>
+                      Sync {chosen.length} selected
+                    </Button>
+                  </ToolbarItem>
                 )}
               </ToolbarContent>
             </Toolbar>
             <Table aria-label="Inventories" className="glodrik-inventories">
               <Thead>
                 <Tr>
-                  <Th width={50}>Inventory</Th>
+                  <Th screenReaderText="Select" select={{
+                    isSelected: allSelected, isHeaderSelectDisabled: !selectable.length,
+                    onSelect: (_e, on) => selectable.forEach((i) => toggle(i.id, on)),
+                  }} />
+                  <Th>Inventory</Th>
+                  <Th modifier="nowrap">Type</Th>
                   <Th modifier="nowrap" className="glodrik-number">Hosts</Th>
                   <Th modifier="nowrap" className="glodrik-number">Groups</Th>
+                  <Th>Sources</Th>
+                  <Th modifier="nowrap">Last sync</Th>
+                  <Th modifier="nowrap">Source status</Th>
                   <Th modifier="nowrap">Owner</Th>
                   <Th screenReaderText="Actions" />
                 </Tr>
               </Thead>
               <Tbody>
-                {rows.map((inv) => (
-                  <Tr key={inv.id}>
-                    <Td dataLabel="Inventory">
-                      <div className="glodrik-inventory-name">
-                        <Link to={`/inventories/${inv.id}`} className="glodrik-strong">{inv.name}</Link>
-                        {inv.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{inv.description}</div>}
-                      </div>
-                    </Td>
-                    <Td dataLabel="Hosts" className="glodrik-number">
-                      <Link to={`/inventories/${inv.id}`} aria-label={`${inv.host_count} hosts of ${inv.name}`}>{inv.host_count}</Link>
-                    </Td>
-                    <Td dataLabel="Groups" className="glodrik-number">{inv.group_count}</Td>
-                    <Td dataLabel="Owner" modifier="nowrap">{owners.ownerLabel(inv)}</Td>
-                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                      <RowMenu inv={inv} onEdit={() => navigate(`/inventories/${inv.id}/edit`)}
-                        onAccess={() => setAccess(inv)} onDelete={() => setDeleting(inv)} />
-                    </Td>
-                  </Tr>
-                ))}
+                {rows.map((inv, n) => {
+                  const state = inventorySyncState(inv);
+                  const failed = inv.sources.find((x) => sourceState(x) === "failed");
+                  const last = lastSyncStarted(inv);
+                  return (
+                    <Tr key={inv.id} className={state === "failed" ? "glodrik-row-failed" : undefined}>
+                      <Td select={{ rowIndex: n, isSelected: selected.has(inv.id), isDisabled: !maySync(inv),
+                        onSelect: (_e, on) => toggle(inv.id, on) }} />
+                      <Td dataLabel="Inventory">
+                        <div className="glodrik-inventory-name">
+                          <Link to={`/inventories/${inv.id}`} className="glodrik-strong">{inv.name}</Link>
+                          {inv.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{inv.description}</div>}
+                          {failed?.sync_error && (
+                            <div className="glodrik-danger-text glodrik-small glodrik-ellipsis" title={failed.sync_error}>
+                              {failed.name}: {failed.sync_error}
+                            </div>
+                          )}
+                        </div>
+                      </Td>
+                      <Td dataLabel="Type"><span className="glodrik-tag">{TYPE_LABELS[inventoryType(inv)]}</span></Td>
+                      <Td dataLabel="Hosts" className="glodrik-number">
+                        <Link to={`/inventories/${inv.id}`} aria-label={`${inv.host_count} hosts of ${inv.name}`}>{inv.host_count}</Link>
+                      </Td>
+                      <Td dataLabel="Groups" className="glodrik-number">{inv.group_count}</Td>
+                      <Td dataLabel="Sources">
+                        {inv.sources.length ? (
+                          <Link to={`/inventories/${inv.id}?tab=sources`} className="glodrik-tags glodrik-inventory-sources"
+                            aria-label={`Sources of ${inv.name}`}>
+                            {inv.sources.map((x) => <span key={x.id} className="glodrik-tag glodrik-mono">{x.name}</span>)}
+                          </Link>
+                        ) : <span className="glodrik-muted">–</span>}
+                      </Td>
+                      <Td dataLabel="Last sync" modifier="nowrap">
+                        {last ? <Tooltip content={`Started ${formatTime(last)}`}><span tabIndex={0}>{formatAgo(last)}</span></Tooltip>
+                          : <span className="glodrik-muted">–</span>}
+                      </Td>
+                      <Td dataLabel="Source status" modifier="nowrap">
+                        {state === "none" ? <SyncStatus state="never" label={INVENTORY_STATE_LABELS.none} /> : (
+                          <Link to={`/inventories/${inv.id}?tab=sources`} className="glodrik-project-status-link">
+                            <SyncStatus state={state} label={INVENTORY_STATE_LABELS[state]} />
+                          </Link>
+                        )}
+                      </Td>
+                      <Td dataLabel="Owner" modifier="nowrap">{owners.ownerLabel(inv)}</Td>
+                      <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                        <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+                          {maySync(inv) && (state === "failed"
+                            ? <Button variant="secondary" size="sm" icon={<RedoIcon />} isDisabled={busy}
+                                onClick={() => void sync([inv], true)}>Retry</Button>
+                            : <Button variant="secondary" size="sm" icon={<SyncIcon />} isDisabled={busy || state === "syncing"}
+                                onClick={() => void sync([inv])}>Sync</Button>)}
+                          <RowMenu inv={inv} onEdit={() => navigate(`/inventories/${inv.id}/edit`)}
+                            onAccess={() => setAccess(inv)} onDelete={() => setDeleting(inv)} />
+                        </Flex>
+                      </Td>
+                    </Tr>
+                  );
+                })}
               </Tbody>
             </Table>
             {inventories.data && !shown.length && (
@@ -196,16 +326,14 @@ function Coverage({ inventories }: { inventories: Inventory[] }) {
   }, [inventories, t]);
   const open = (key: string) => { if (key !== "other") navigate(`/inventories/${key}`); };
   return (
-    <div className="glodrik-inventory-charts">
-      <ChartCard title="Inventory coverage"
-        subtitle={<>{total} host entr{total === 1 ? "y" : "ies"} across {inventories.length} inventor{inventories.length === 1 ? "y" : "ies"}</>}>
-        <div className="glodrik-share">
-          <ShareBar parts={parts} label="Host entries per inventory" onPartClick={open} />
-          {parts.length > 0
-            ? <Legend direction="row" label="Host entries per inventory" items={parts.map((p) => ({ ...p, value: p.value }))} />
-            : <span className="glodrik-muted glodrik-small">No hosts yet.</span>}
-        </div>
-      </ChartCard>
-    </div>
+    <ChartCard title="Inventory coverage"
+      subtitle={<>{total} host entr{total === 1 ? "y" : "ies"} across {inventories.length} inventor{inventories.length === 1 ? "y" : "ies"}</>}>
+      <div className="glodrik-share">
+        <ShareBar parts={parts} label="Host entries per inventory" onPartClick={open} />
+        {parts.length > 0
+          ? <Legend direction="row" label="Host entries per inventory" items={parts.map((p) => ({ ...p, value: p.value }))} />
+          : <span className="glodrik-muted glodrik-small">No hosts yet.</span>}
+      </div>
+    </ChartCard>
   );
 }

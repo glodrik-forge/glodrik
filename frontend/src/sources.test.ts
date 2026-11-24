@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sourceState, sourceTriggers } from "./sources";
+import { inventorySyncState, inventoryType, lastSyncStarted, sourceState, sourceTriggers } from "./sources";
 
 describe("sourceState", () => {
   it("follows the last sync; a canceled one keeps the result before it", () => {
@@ -18,5 +18,25 @@ describe("sourceTriggers", () => {
     expect(sourceTriggers({ sync_after_project: true, update_on_launch: true, update_cache_seconds: 600 }))
       .toEqual(["after the project", "on launch (600 s cache)"]);
     expect(sourceTriggers({ sync_after_project: false, update_on_launch: true, update_cache_seconds: 0 })).toEqual(["on launch"]);
+  });
+});
+
+describe("inventories", () => {
+  const src = (sync_status: string | null, synced_at: string | null = null, sync_started_at: string | null = null) =>
+    ({ id: "x", name: "x", sync_status, sync_error: null, sync_job_id: null, synced_at, sync_started_at }) as never;
+  it("have a type from their sources and hand-made hosts", () => {
+    expect(inventoryType({ sources: [], manual_host_count: 3 })).toBe("manual");
+    expect(inventoryType({ sources: [src("successful", "t")], manual_host_count: 0 })).toBe("sourced");
+    expect(inventoryType({ sources: [src("successful", "t")], manual_host_count: 2 })).toBe("mixed");
+  });
+  it("show their sources' worst state and latest sync", () => {
+    expect(inventorySyncState({ sources: [] })).toBe("none");
+    expect(inventorySyncState({ sources: [src("successful", "t"), src("failed", "t")] })).toBe("failed");
+    expect(inventorySyncState({ sources: [src("failed", "t"), src("running")] })).toBe("syncing");
+    expect(inventorySyncState({ sources: [src("successful", "t"), src(null)] })).toBe("never");
+    expect(inventorySyncState({ sources: [src("successful", "t")] })).toBe("synced");
+    expect(lastSyncStarted({ sources: [src("successful", "2026-11-23T10:00:00Z", "2026-11-23T09:59:00Z"),
+      src("failed", null, "2026-11-24T08:00:00Z")] })).toBe("2026-11-24T08:00:00Z");
+    expect(lastSyncStarted({ sources: [src(null)] })).toBeNull();
   });
 });

@@ -177,6 +177,18 @@
   .glodrik-panel .glodrik-row-failed { border-inline-start: 2px solid var(--glodrik-danger); }
 }
 
+/* Tags: a kind or a name (an inventory's type, its sources), outlined; not a state (badges) nor a role. */
+.glodrik-tag {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--glodrik-border);
+  border-radius: 4px;
+  color: var(--glodrik-text);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.glodrik-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+
 /* Badges: a state as a filled tag (job and project status), colours in theme.css. */
 .glodrik-badge {
   display: inline-flex;

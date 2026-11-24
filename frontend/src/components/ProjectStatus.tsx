@@ -14,8 +14,8 @@ export function ProjectStatus({ p, badge = false }: { p: Project; badge?: boolea
 }
 
 /** A sync state (a project's or an inventory source's) as an icon and a word in its colour, or as a badge. */
-export function SyncStatus({ state, badge = false }: { state: ProjectState; badge?: boolean }) {
-  const label = state === "failed" ? "Sync failed" : STATE_LABELS[state];
+export function SyncStatus({ state, badge = false, label: text }: { state: ProjectState; badge?: boolean; label?: string }) {
+  const label = text ?? (state === "failed" ? "Sync failed" : STATE_LABELS[state]);
   const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
     : state === "syncing" ? <InProgressIcon /> : <CircleIcon />;
   if (badge) {

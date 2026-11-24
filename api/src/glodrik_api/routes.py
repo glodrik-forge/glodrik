@@ -999,14 +999,30 @@ def delete_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
-    """Sets host_count and group_count on each inventory."""
+    """Sets host_count, group_count, manual_host_count and sources (with when their latest sync started) on
+    each inventory."""
     ids = [i.id for i in invs]
-    hosts = dict(session.execute(select(m.Host.inventory_id, func.count()).where(m.Host.inventory_id.in_(ids))
-                                 .group_by(m.Host.inventory_id)).all()) if ids else {}
-    groups = dict(session.execute(select(m.Group.inventory_id, func.count()).where(m.Group.inventory_id.in_(ids))
-                                  .group_by(m.Group.inventory_id)).all()) if ids else {}
+    hosts, manual, groups, sources, started = {}, {}, {}, {}, {}
+    if ids:
+        hosts = dict(session.execute(select(m.Host.inventory_id, func.count()).where(m.Host.inventory_id.in_(ids))
+                                     .group_by(m.Host.inventory_id)).all())
+        manual = dict(session.execute(select(m.Host.inventory_id, func.count()).where(
+            m.Host.inventory_id.in_(ids), m.Host.manual).group_by(m.Host.inventory_id)).all())
+        groups = dict(session.execute(select(m.Group.inventory_id, func.count()).where(m.Group.inventory_id.in_(ids))
+                                      .group_by(m.Group.inventory_id)).all())
+        for src in session.scalars(select(m.InventorySource).where(m.InventorySource.inventory_id.in_(ids))
+                                   .order_by(m.InventorySource.position, m.InventorySource.name)):
+            sources.setdefault(src.inventory_id, []).append(src)
+        jobs = [x.sync_job_id for xs in sources.values() for x in xs if x.sync_job_id]
+        if jobs:
+            started = {j: st or created for j, st, created in session.execute(
+                select(m.Job.id, m.Job.started_at, m.Job.created_at).where(m.Job.id.in_(jobs)))}
     for i in invs:
         i.host_count, i.group_count = hosts.get(i.id, 0), groups.get(i.id, 0)
+        i.manual_host_count = manual.get(i.id, 0)
+        i.sources = [s.SourceSummary(id=x.id, name=x.name, sync_status=x.sync_status, sync_error=x.sync_error,
+                                     sync_job_id=x.sync_job_id, synced_at=x.synced_at,
+                                     sync_started_at=started.get(x.sync_job_id)) for x in sources.get(i.id, [])]
     return invs
 
 
@@ -1015,6 +1031,16 @@ def list_inventories(session: SessionDep, acc: AccessDep, organization: uuid.UUI
                      team: uuid.UUID | None = None):
     """With each inventory's number of hosts and groups."""
     return _counted(session, _list_owned(session, acc, "inventory", organization, team))
+
+
+@admin.get("/inventories/sync-activity", response_model=list[s.DayFigures])
+def inventories_sync_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
+                              organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
+    """The inventories list's source sync activity: as for projects, the syncs of the sources of the
+    inventories the user can see."""
+    ids = [i.id for i in _list_owned(session, acc, "inventory", organization, team)]
+    return _sync_activity(session, m.Job.kind == "inventory_sync", m.Job.inventory_id.in_(ids), start=start,
+                          end=end, tz=tz)
 
 
 @admin.post("/inventories", response_model=s.InventoryOut, status_code=201)
@@ -1483,6 +1509,14 @@ def projects_sync_activity(session: SessionDep, acc: AccessDep, start: datetime,
                            organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
     """The projects list's sync activity: the syncs of the projects the user can see (organization, team: as for
     the list) between start and end, per day in tz, by how they ended. Days without syncs are left out."""
+    ids = [p.id for p in _list_owned(session, acc, "project", organization, team)]
+    return _sync_activity(session, m.Job.kind == "project_sync", m.Job.project_id.in_(ids), start=start, end=end,
+                          tz=tz)
+
+
+def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str) -> list[s.DayFigures]:
+    """The jobs matching conds created between start and end, per day in tz, by how they ended. Days
+    without any are left out."""
     try:
         ZoneInfo(tz)
     except (ValueError, ZoneInfoNotFoundError):
@@ -1492,13 +1526,12 @@ def projects_sync_activity(session: SessionDep, acc: AccessDep, start: datetime,
     if not start < end or end - start > timedelta(days=MAX_STATS_DAYS):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"start before end, at most {MAX_STATS_DAYS} days apart")
-    ids = [p.id for p in _list_owned(session, acc, "project", organization, team)]
     J = m.Job
     day = func.date(func.timezone(tz, J.created_at))
     rows = session.execute(
         select(day, func.count(), func.count().filter(J.status == "successful"),
                func.count().filter(J.status.in_(("failed", "error"))), func.count().filter(J.status == "canceled"))
-        .where(J.kind == "project_sync", J.project_id.in_(ids), J.created_at >= start, J.created_at < end)
+        .where(*conds, J.created_at >= start, J.created_at < end)
         .group_by(day).order_by(day))
     return [s.DayFigures(day=d, runs=n, median_duration=None, successful=ok, failed=bad, canceled=gone)
             for d, n, ok, bad, gone in rows]

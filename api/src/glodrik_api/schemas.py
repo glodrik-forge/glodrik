@@ -456,12 +456,28 @@ class InventoryPatch(OwnerPatch, Patch):
     description: str | None = None
 
 
+class SourceSummary(BaseModel):
+    """An inventory's source as the inventories list shows it; sync_started_at: when its latest sync started
+    (while it waits: was requested)."""
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    sync_status: str | None
+    sync_error: str | None
+    sync_job_id: uuid.UUID | None
+    synced_at: datetime | None
+    sync_started_at: datetime | None = None
+
+
 class InventoryOut(OwnerOut):
+    """manual_host_count: the hosts made by hand (also those sources report too); sources: in their order."""
     id: uuid.UUID
     name: str
     description: str
     host_count: int = 0
     group_count: int = 0
+    manual_host_count: int = 0
+    sources: list[SourceSummary] = []
 
 
 class HostIn(In):

@@ -1,4 +1,4 @@
-import { FINISHED, type InventorySource } from "./api";
+import { FINISHED, type Inventory, type InventorySource } from "./api";
 import type { ProjectState } from "./projects";
 
 /** A source's state, as a project's: from its last sync. A canceled sync leaves the last result in place. */
@@ -19,4 +19,33 @@ export function sourceTriggers(src: Pick<InventorySource, "sync_after_project" |
     out.push(src.update_cache_seconds ? `on launch (${src.update_cache_seconds} s cache)` : "on launch");
   }
   return out;
+}
+
+/** manual: no sources; sourced: hosts from sources only; mixed: sources and hand-made hosts. */
+export type InventoryType = "manual" | "sourced" | "mixed";
+export const TYPE_LABELS: Record<InventoryType, string> = { manual: "Manual", sourced: "Sourced", mixed: "Mixed" };
+
+export function inventoryType(inv: Pick<Inventory, "sources" | "manual_host_count">): InventoryType {
+  if (!inv.sources.length) return "manual";
+  return inv.manual_host_count ? "mixed" : "sourced";
+}
+
+/** An inventory's source status: the worst of its sources' (syncing first, then failed, not synced, synced), or
+ * "none" without sources. */
+export type InventorySyncState = SourceState | "none";
+export const INVENTORY_STATE_LABELS: Record<InventorySyncState, string> = {
+  synced: "Synced", syncing: "Syncing", failed: "Sync failed", never: "Not synced", none: "No sources",
+};
+
+export function inventorySyncState(inv: Pick<Inventory, "sources">): InventorySyncState {
+  const states = inv.sources.map(sourceState);
+  if (!states.length) return "none";
+  for (const st of ["syncing", "failed", "never"] as const) if (states.includes(st)) return st;
+  return "synced";
+}
+
+/** When the latest sync of any of its sources started, or null. */
+export function lastSyncStarted(inv: Pick<Inventory, "sources">): string | null {
+  const times = inv.sources.map((x) => x.sync_started_at ?? x.synced_at).filter((t): t is string => !!t);
+  return times.length ? times.reduce((a, b) => (a > b ? a : b)) : null;
 }

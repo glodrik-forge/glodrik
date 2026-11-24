@@ -8,3 +8,4 @@
 .glodrik-inventory-name { min-width: 0; }
 .glodrik-inventory-name > a { color: var(--glodrik-link); font-size: 1rem; text-decoration: none; }
 .glodrik-inventory-name > a:hover { color: var(--glodrik-link-hover); text-decoration: underline; }
+.glodrik-inventory-sources { text-decoration: none; }

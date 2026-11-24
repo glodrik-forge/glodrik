@@ -530,3 +530,24 @@ def test_update_on_launch_with_a_project_sync(api, inv, client, worker):
     assert again["status"] == "pending" and again["inventory_sync_ids"] == []
     assert api.get(f"/inventories/{inv['id']}/sources/{src['id']}")["sync_job_id"] == inv_sync["id"]
     _cancel(api, done, again)
+
+
+def test_inventories_list_shows_sources(api, inv, client, worker):
+    api.post(f"/inventories/{inv['id']}/hosts", {"name": "hand", "address": "10.0.0.5"})
+    src = add_source(api, inv, "static")
+    job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+    out = api.get(f"/inventories/{inv['id']}")
+    assert out["manual_host_count"] == 1
+    assert [(x["name"], x["sync_status"], x["sync_job_id"]) for x in out["sources"]] == [("static", "pending", job["id"])]
+    assert out["sources"][0]["sync_started_at"]
+    _start(client, worker, job)
+    _finish(client, worker, job, status="failed", rc=1, error="Host not found")
+    listed = next(i for i in api.get("/inventories") if i["id"] == inv["id"])
+    assert (listed["sources"][0]["sync_status"], listed["sources"][0]["sync_error"]) == ("failed", "Host not found")
+
+    from datetime import UTC, datetime, timedelta
+    now = datetime.now(UTC)
+    q = {"start": (now - timedelta(days=1)).isoformat(), "end": (now + timedelta(minutes=1)).isoformat()}
+    from urllib.parse import urlencode
+    days = api.get(f"/inventories/sync-activity?{urlencode(q)}")
+    assert sum(d["failed"] for d in days) >= 1 and sum(d["runs"] for d in days) >= 1

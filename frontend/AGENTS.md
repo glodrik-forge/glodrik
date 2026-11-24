@@ -117,6 +117,8 @@ below. The same on the audit log page and on object pages (History cards).
   tables) with its icon: `StatusLabel` for jobs, `ProjectStatus` for projects, `Result` for audit events. One look
   for every status anywhere; don't use PatternFly `Label` colours for states.
 - Roles are outlined tags (Permissions), not badges.
+- Kinds and names that aren't states (an inventory's type, its sources) are plain outlined tags: `.glodrik-tag`,
+  several in a `.glodrik-tags` row.
 - Words, not codes: "Successful", "Failed", "Synced", "Not synced". A failed sync shows its short reason.
 - Never make up progress: a running sync shows its playbook step ("step 4 of 9") or a bar without a number.
 
