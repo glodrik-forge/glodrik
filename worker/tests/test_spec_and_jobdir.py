@@ -172,15 +172,18 @@ def test_broker_ssh_config():
 
 
 def test_broker_config_only_covers_scope():
-    cfg = jobdir.broker_ssh_config(spec(), {"b"})
+    cfg = jobdir.broker_ssh_config(spec(lambda d: d.update(scope="strict")), {"b"})
     assert "Host a" not in cfg
-    assert "glodrik-gw-inner" not in cfg  # only a uses the inner gateway
+    assert "glodrik-gw-inner" not in cfg  # only a uses the inner gateway (with the inventory scope, every
+    # group's gateway is there for hosts added at run time)
 
 
 def test_gateway_destinations():
     # a: via inner (which is reached via outer); b: via outer directly.
     assert jobdir.gateway_destinations(spec(), SCOPE) == ["10.1.0.1:2222", "10.2.0.1:22", "10.2.0.2:22"]
-    assert jobdir.gateway_destinations(spec(), {"b"}) == ["10.2.0.2:22"]
+    assert jobdir.gateway_destinations(spec(lambda d: d.update(scope="strict")), {"b"}) == ["10.2.0.2:22"]
+    # The inventory scope adds the gateways groups use, reached through others, for hosts added at run time.
+    assert jobdir.gateway_destinations(spec(), {"b"}) == ["10.1.0.1:2222", "10.2.0.2:22"]
 
 
 def test_ee_inventory_has_no_ssh_secrets():
@@ -299,3 +302,39 @@ playbook: site.yml
 def test_key_id():
     from glodrik_worker.issuer import key_id
     assert key_id("j1", ["10.0.0.1:22", "10.0.0.2:22"]) == "glodrik-job=j1;open=10.0.0.1:22,10.0.0.2:22"
+
+
+def test_gateways_of_groups_for_hosts_added_at_run_time():
+    """With the inventory scope, the broker knows every group's gateway (and the ones it's reached through),
+    even if no inventory host in scope uses it."""
+    s = spec()
+    assert [g.name for g in jobdir.gateways_in_use(s, set())] == ["inner", "outer"]  # parent's gateway
+    assert jobdir.gateways_in_use(spec(lambda d: d.update(scope="strict")), set()) == []
+    assert jobdir.runtime_config(s)["gateways"] == {"inner": "glodrik-gw-inner", "outer": "glodrik-gw-outer"}
+
+
+def test_certifier_signs_one_destination_per_request(tmp_path):
+    from glodrik_worker.runner import Certifier
+    broker = tmp_path / "broker"
+    for d in ("certreq", "ssh/runtime"):
+        (broker / d).mkdir(parents=True)
+    (broker / "ssh/gateway.pub").write_text("ssh-ed25519 AAAA job")
+    signed = []
+
+    class Issuer:
+        def sign(self, public_key, job_id, destinations, runtime_host=None):
+            signed.append((job_id, destinations, runtime_host))
+            if runtime_host == "refused":
+                raise RuntimeError("strict scope: no hosts added at run time")
+            cert = public_key.with_name(public_key.stem + "-cert.pub")
+            cert.write_text("cert")
+            return cert
+
+    (broker / "certreq/1.json").write_text(json.dumps({"host": "fresh", "destination": "10.9.9.9:22"}))
+    (broker / "certreq/2.json").write_text(json.dumps({"host": "refused", "destination": "10.9.9.8:22"}))
+    c = Certifier(broker, "job-1", Issuer)
+    c.poll()
+    c.poll()  # each request once
+    assert signed == [("job-1", ["10.9.9.9:22"], "fresh"), ("job-1", ["10.9.9.8:22"], "refused")]
+    assert (broker / "ssh/runtime/1-cert.pub").read_text() == "cert"
+    assert "strict scope" in (broker / "certreq/2.error").read_text()

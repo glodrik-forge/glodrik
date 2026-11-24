@@ -21,8 +21,9 @@ PRINCIPAL = "glodrik"
 
 
 class CertificateIssuer(Protocol):
-    def sign(self, public_key: Path, job_id: str, destinations: list[str]) -> Path:
-        """Sign public_key and return the path of the certificate."""
+    def sign(self, public_key: Path, job_id: str, destinations: list[str], runtime_host: str | None = None) -> Path:
+        """Sign public_key and return the path of the certificate. runtime_host: for a host the playbook added
+        at run time (one destination, any address)."""
 
 
 def key_id(job_id: str, destinations: list[str]) -> str:
@@ -40,7 +41,7 @@ class DevCAIssuer:
         self.ca_key = ca_key
         self.validity = validity
 
-    def sign(self, public_key: Path, job_id: str, destinations: list[str]) -> Path:
+    def sign(self, public_key: Path, job_id: str, destinations: list[str], runtime_host: str | None = None) -> Path:
         subprocess.run(["ssh-keygen", "-q", "-s", str(self.ca_key), "-I", key_id(job_id, destinations),
                         "-n", PRINCIPAL, "-V", self.validity, str(public_key)],
                        check=True, capture_output=True)

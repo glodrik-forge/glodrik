@@ -196,6 +196,41 @@ def _copy_masked(src, dst, masker: Masker) -> None:
         dst.flush()
 
 
+class Certifier:
+    """Answers the broker's requests for certificates of hosts added at run time behind a gateway: each
+    certreq/<n>.json ({"host", "destination"}) gets runtime/<n>-cert.pub for the job's gateway key, signed for
+    that one destination, or certreq/<n>.error saying why not."""
+
+    def __init__(self, brokerdir: Path, job_id: str, issuer: Callable[[], CertificateIssuer]) -> None:
+        self.brokerdir, self.job_id, self.issuer = brokerdir, job_id, issuer
+        self.done: set[str] = set()
+
+    def poll(self) -> None:
+        requests = self.brokerdir / "certreq"
+        for req in sorted(requests.glob("[0-9]*.json")):
+            n = req.stem
+            if n in self.done:
+                continue
+            self.done.add(n)
+            try:
+                ask = json.loads(req.read_text())
+                self.sign(n, str(ask["host"]), str(ask["destination"]))
+            except Exception as e:  # noqa: BLE001 - the broker reports it as the host's failure
+                tmp = requests / f".{n}.error"
+                tmp.write_text(f"no gateway certificate for it: {e}"[:500])
+                os.replace(tmp, requests / f"{n}.error")
+
+    def sign(self, n: str, host: str, destination: str) -> None:
+        work = self.brokerdir / "certwork"
+        work.mkdir(mode=0o700, exist_ok=True)
+        pub = work / f"{n}.pub"
+        shutil.copyfile(self.brokerdir / "ssh" / "gateway.pub", pub)
+        cert = self.issuer().sign(pub, self.job_id, [destination], runtime_host=host)
+        cert.chmod(0o600)
+        os.replace(cert, self.brokerdir / "ssh" / "runtime" / f"{n}-cert.pub")
+        pub.unlink(missing_ok=True)
+
+
 def wait_for_broker(broker: str, shared: Path) -> dict:
     deadline = time.monotonic() + BROKER_READY_TIMEOUT
     status: dict = {}
@@ -328,9 +363,12 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         gw_pub = render_broker(spec, brokerdir, in_scope, prewarm=planned)
         if gateways_in_use(spec, in_scope):
             new_key_pair(gw_pub.with_suffix(""))
-            cert = (issuer or issuer_from_env()).sign(gw_pub, spec.job_id,
-                                                      gateway_destinations(spec, in_scope))
-            cert.chmod(0o600)
+            # Only the hosts in scope and the gateways chained behind others; a gateway only hosts added at
+            # run time use needs none here, they get certificates of their own (Certifier).
+            if destinations := gateway_destinations(spec, in_scope):
+                cert = (issuer or issuer_from_env()).sign(gw_pub, spec.job_id, destinations)
+                cert.chmod(0o600)
+        certifier = Certifier(brokerdir, spec.job_id, lambda: issuer or issuer_from_env())
         shared.mkdir(mode=0o700)
 
         # 3. Broker, then the EE in the broker's network namespace.
@@ -366,6 +404,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         while proc.poll() is None:
             follower.poll()
             stopper.check()
+            certifier.poll()
             time.sleep(0.25)
         follower.poll()
         if copier is not None:

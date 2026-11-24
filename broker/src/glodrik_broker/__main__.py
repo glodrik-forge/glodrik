@@ -61,6 +61,7 @@ SSH = os.environ.get("GLODRIK_SSH", "ssh")
 
 POLL = 0.1
 CONNECT_TIMEOUT = 30.0
+CERT_TIMEOUT = 60.0  # waiting for the worker to get a runtime host's gateway certificate signed
 MAX_BACKOFF = 30.0
 # Logins running at once: a playbook touching many new hosts at once shouldn't flood a gateway.
 MAX_CONNECTING = int(os.environ.get("GLODRIK_BROKER_MAX_CONNECTING", "20"))
@@ -91,6 +92,10 @@ class Master:
     failures: int = 0
     next_try: float = 0.0
     wanted: bool = True  # start (again) when its turn comes; a failed master waits for the next request
+    # A runtime host behind a gateway: its certificate request (number, destination, certificate path), and
+    # when it was asked for (0: not yet).
+    cert: tuple[int, str, str] | None = None
+    cert_asked: float = 0.0
     # Requests waiting for the master, and whether each asked for the become password.
     waiters: list[tuple[socket.socket, bool]] = field(default_factory=list)
     log_file: Path = field(init=False)
@@ -108,16 +113,22 @@ class RequestError(Exception):
 
 
 class Runtime:
-    """How a host the playbook added at run time gets its credential: from the groups add_host put it in and
-    their parents, in Ansible's merge order (the worker sends each group's ancestors and sort key), else the
-    job's default credential. Gateways aren't supported for them yet: the job's gateway certificate only names
-    addresses known at the start."""
+    """How a host the playbook added at run time gets its credential and gateway: from the groups add_host put
+    it in and their parents, in Ansible's merge order (the worker sends each group's ancestors and sort key),
+    else the job's default credential and no gateway. Behind a gateway it needs a certificate naming its
+    address, which the job's own doesn't: the broker asks the worker for one (cert_requests), which has the
+    API sign it."""
 
-    def __init__(self, config: dict) -> None:
+    def __init__(self, config: dict, ssh_config: str) -> None:
         self.groups: dict[str, dict] = config.get("groups") or {}
         self.credentials: dict[str, dict] = config.get("credentials") or {}
         self.default: str | None = config.get("default_credential")
         self.reserved: list[str] = config.get("reserved_prefixes") or []
+        self.gateways: dict[str, str] = config.get("gateways") or {}
+        self.cert_requests = Path(config.get("cert_requests") or "/broker/certreq")
+        self.certificates = Path(config.get("certificates") or "/broker/ssh/runtime")
+        self.ssh_config = ssh_config
+        self.count = 0
 
     def master(self, host: str, address: str, port: int, groups: list[str]) -> Master:
         if not NAME_RE.match(host) or any(host.startswith(p) for p in self.reserved):
@@ -136,14 +147,33 @@ class Runtime:
             cred = self.groups[g].get("credential") or cred
             gateway = self.groups[g].get("gateway") or gateway
         cred = cred or self.default
-        if gateway is not None:
-            raise RequestError(f"its groups put it behind the gateway {gateway}, and hosts added at run time "
-                               "can't use gateways yet")
         if cred is None:
             raise RequestError("no credential: none of its groups has one, and the job has no default")
         c = self.credentials[cred]
-        return Master(host, c.get("password_file"), c.get("become_file"),
-                      [f"HostName={address}", f"Port={port}", *c["options"]])
+        m = Master(host, c.get("password_file"), c.get("become_file"),
+                   [f"HostName={address}", f"Port={port}", *c["options"]])
+        if gateway is not None:
+            if gateway not in self.gateways:
+                raise RequestError(f"unknown gateway {gateway}")
+            self.count += 1
+            cert = str(self.certificates / f"{self.count}-cert.pub")
+            m.cert = (self.count, f"{address}:{port}", cert)
+            # Its own certificate first: the gateway allows what the first one it accepts names.
+            m.options.append(f"ProxyCommand=setsid ssh -F {self.ssh_config} -o CertificateFile={cert} "
+                             f"-W '[%h]:%p' {self.gateways[gateway]}")
+        return m
+
+    def ask_certificate(self, m: Master) -> None:
+        n, destination, _ = m.cert
+        tmp = self.cert_requests / f".{n}.json"
+        tmp.write_text(json.dumps({"host": m.host, "destination": destination}))
+        os.replace(tmp, self.cert_requests / f"{n}.json")
+
+    def certificate_error(self, m: Master) -> str | None:
+        try:
+            return (self.cert_requests / f"{m.cert[0]}.error").read_text().strip() or "no gateway certificate"
+        except OSError:
+            return None
 
 
 class Broker:
@@ -151,7 +181,8 @@ class Broker:
         self.ssh_config = config["ssh_config"]
         self.strict = config.get("scope") == "strict"
         self.allowed: dict[str, dict] = {h: (opts or {}) for h, opts in config["hosts"].items()}
-        self.runtime = Runtime(config["runtime"]) if config.get("runtime") and not self.strict else None
+        self.runtime = (Runtime(config["runtime"], self.ssh_config)
+                        if config.get("runtime") and not self.strict else None)
         self.masters: dict[str, Master] = {}
         for host in config.get("prewarm", list(self.allowed)):
             if host in self.allowed:
@@ -359,10 +390,24 @@ class Broker:
     def connecting(self) -> int:
         return sum(1 for m in self.masters.values() if m.proc is not None and not m.up)
 
+    def certified(self, m: Master, now: float) -> bool:
+        """Whether a runtime host behind a gateway has its certificate; asks for it, or fails the host."""
+        if m.cert is None or os.path.exists(m.cert[2]):
+            return True
+        if not m.cert_asked:
+            self.runtime.ask_certificate(m)
+            m.cert_asked = now
+            log(f"{m.host}: asked for a gateway certificate for {m.cert[1]}")
+        elif (error := self.runtime.certificate_error(m)) is not None:
+            self.failed(m, error)
+        elif now - m.cert_asked > CERT_TIMEOUT:
+            self.failed(m, f"no gateway certificate after {CERT_TIMEOUT:.0f}s")
+        return False
+
     def check(self, m: Master) -> None:
         now = time.monotonic()
         if m.proc is None:
-            if m.wanted and now >= m.next_try and self.connecting() < MAX_CONNECTING:
+            if m.wanted and now >= m.next_try and self.certified(m, now) and self.connecting() < MAX_CONNECTING:
                 self.start(m)
             return
 

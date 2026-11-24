@@ -984,6 +984,9 @@ class HostJobOut(JobHostOut):
 class CertificateIn(In):
     public_key: str = Field(min_length=1, max_length=4096)
     destinations: list[str] = Field(max_length=10000)
+    # A host the playbook added at run time behind a gateway: a certificate for its one address, any
+    # address (no network restriction for runtime hosts, docs: design/credentials-and-jump-hosts.md).
+    runtime_host: str | None = Field(default=None, min_length=1, max_length=253)
 
 
 class CertificateOut(BaseModel):

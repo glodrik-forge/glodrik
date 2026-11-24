@@ -30,7 +30,7 @@ The broker writes to `/cp`, which the EE mounts read-only:
 ## Behaviour
 
 - **`ready`** turns true once the request socket listens. The planned hosts' masters open meanwhile; the EE's wrapper waits for each host's master anyway.
-- **Hosts added at run time** get the credential of the last of their groups (and the groups' ancestors) in Ansible's order that has one, else the job's default. Behind a gateway they're refused for now: the job's certificate only names the inventory's addresses.
+- **Hosts added at run time** get the credential and gateway of the last of their groups (and the groups' ancestors) in Ansible's order that has one, else the job's default and no gateway. Behind a gateway, a host needs a certificate naming its address: the broker writes `certreq/<n>.json` (`{"host", "destination"}`), the worker has the API sign the job's gateway key for it and puts it at `ssh/runtime/<n>-cert.pub` (or `certreq/<n>.error`), and the host's login offers that certificate first. Without one after 60 s, the host fails.
 - **Become passwords:** Glodrik's `sudo` and `su` become plugins in the EE send the same request with `"become": true` and get the become password of the host's credential (`pw/<credential>.become`) with the answer, once the host is connected; never for hosts outside the scope.
 - **At most 20 logins at once** (`GLODRIK_BROKER_MAX_CONNECTING`).
 - **Reconnects:** a master that exits, or that a client stops with `ssh -O stop` (as Ansible's `reset_connection` does), is reopened. A failed host is answered with its reason and tried again on a later request, after a backoff of up to 30 s.

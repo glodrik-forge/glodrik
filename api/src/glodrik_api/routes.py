@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -3059,10 +3060,42 @@ def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
     return job
 
 
+MAX_RUNTIME_CERTIFICATES = 1000
+DESTINATION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,252}:[0-9]{1,5}$")
+
+
+def _runtime_certificate(session, settings, job: m.Job, body: s.CertificateIn) -> s.CertificateOut:
+    """A certificate for one host the playbook added at run time behind a gateway (job_certificate)."""
+    if job.strict_scope is not False:
+        raise HTTPException(status.HTTP_409_CONFLICT, "strict scope: no hosts added at run time")
+    if len(body.destinations) != 1 or not DESTINATION_RE.match(body.destinations[0]) \
+            or not 0 < int(body.destinations[0].rsplit(":", 1)[1]) < 65536:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "destinations: one address:port")
+    if job.runtime_certificates >= MAX_RUNTIME_CERTIFICATES:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"at most {MAX_RUNTIME_CERTIFICATES} certificates for hosts added at run time")
+    validity = timedelta(hours=settings.cert_validity_hours)
+    try:
+        cert = certs.sign(certs.load_ca(settings.ca_key), body.public_key, str(job.id), body.destinations, validity)
+    except certs.CertError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    job.runtime_certificates += 1
+    session.info["reason"] = f"worker {job.worker}"
+    audit.record(session, "job.certificate_issued", "job", job.id, f"#{job.number} {job.template_name}",
+                 {"destinations": body.destinations, "runtime_host": body.runtime_host,
+                  "valid_hours": settings.cert_validity_hours},
+                 organization_id=job.organization_id, team_id=job.team_id)
+    commit(session)
+    return s.CertificateOut(certificate=cert, key_id=certs.key_id(str(job.id), body.destinations),
+                            valid_before=datetime.now(UTC) + validity)
+
+
 @internal.post("/jobs/{id}/certificate", response_model=s.CertificateOut)
 def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, request: Request):
     """Sign the job's gateway key. Once per job, while it runs, and only for
-    destinations in the job's inventory."""
+    destinations in the job's inventory. With runtime_host: for a host the
+    playbook added at run time behind a gateway, one destination, any address;
+    not for jobs with strict scope, at most MAX_RUNTIME_CERTIFICATES per job."""
     settings = request.app.state.settings
     if settings.ca_key is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "no CA configured (GLODRIK_CA_KEY)")
@@ -3071,6 +3104,8 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
         raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
     if job.status != "running":
         raise HTTPException(status.HTTP_409_CONFLICT, f"job is {job.status}")
+    if body.runtime_host is not None:
+        return _runtime_certificate(session, settings, job, body)
     if job.certificate_issued_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "a certificate was already issued for this job")
     if not body.destinations:

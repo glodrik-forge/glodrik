@@ -97,9 +97,11 @@ class Api:
     def scope(self, job_id: str, hosts: list[str]) -> None:
         self._call("PUT", f"/jobs/{job_id}/scope", {"hosts": hosts})
 
-    def certificate(self, job_id: str, public_key: str, destinations: list[str]) -> str:
+    def certificate(self, job_id: str, public_key: str, destinations: list[str],
+                    runtime_host: str | None = None) -> str:
         return self._call("POST", f"/jobs/{job_id}/certificate",
-                          {"public_key": public_key, "destinations": destinations})["certificate"]
+                          {"public_key": public_key, "destinations": destinations,
+                           **({"runtime_host": runtime_host} if runtime_host else {})})["certificate"]
 
     def heartbeat(self, name: str, **fields) -> dict:
         return self._call("POST", f"/workers/{name}/heartbeat", fields)
@@ -125,9 +127,9 @@ class ApiIssuer:
     """Has the API sign the job's gateway key; the CA never leaves the API."""
     api: Api
 
-    def sign(self, public_key: Path, job_id: str, destinations: list[str]) -> Path:
+    def sign(self, public_key: Path, job_id: str, destinations: list[str], runtime_host: str | None = None) -> Path:
         cert = public_key.with_name(public_key.name.removesuffix(".pub") + "-cert.pub")
-        cert.write_text(self.api.certificate(job_id, public_key.read_text(), destinations))
+        cert.write_text(self.api.certificate(job_id, public_key.read_text(), destinations, runtime_host))
         return cert
 
 

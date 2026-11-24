@@ -565,6 +565,8 @@ class Job(Base):
     error: Mapped[str | None] = mapped_column(Text)  # why the job couldn't run, if it couldn't
     event_count: Mapped[int | None] = mapped_column(Integer)  # events the worker sent, set at finish
     certificate_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # once per job
+    # Certificates for hosts added at run time behind a gateway, one destination each (capped per job).
+    runtime_certificates: Mapped[int] = mapped_column(default=0, server_default="0")
     worker: Mapped[str | None] = mapped_column(String(127))
     # The worker the API dispatched the job to (dispatch.py), and why a pending job has none.
     assigned_worker: Mapped[str | None] = mapped_column(String(127), index=True)

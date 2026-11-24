@@ -169,3 +169,32 @@ def test_certificate_rejects_bad_key(running, client, worker):
     r = client.post(f"/api/internal/jobs/{running['id']}/certificate", headers=worker,
                     json={"public_key": "not a key", "destinations": ["10.2.0.21:22"]})
     assert r.status_code == 422
+
+
+def runtime_request(client, worker, job, keypair, destinations, host="bootstrap"):
+    return client.post(f"/api/internal/jobs/{job['id']}/certificate", headers=worker,
+                       json={"public_key": (keypair.parent / "k.pub").read_text(),
+                             "destinations": destinations, "runtime_host": host})
+
+
+def test_certificates_for_hosts_added_at_run_time(running, client, worker, keypair, api):
+    """A host the playbook adds behind a gateway gets a certificate for its one address, any address, besides
+    the job's own certificate; recorded in the audit log."""
+    assert cert_request(client, worker, running, keypair, ["10.2.0.21:22"]).status_code == 200
+    r = runtime_request(client, worker, running, keypair, ["192.0.2.99:22"])
+    assert r.status_code == 200, r.text
+    assert r.json()["key_id"] == f"glodrik-job={running['id']};open=192.0.2.99:22"
+    assert runtime_request(client, worker, running, keypair, ["192.0.2.98:22"]).status_code == 200  # another
+    for bad in (["192.0.2.99:22", "192.0.2.98:22"], ["-oProxyCommand=x:22"], ["192.0.2.99:0"], []):
+        assert runtime_request(client, worker, running, keypair, bad).status_code == 422, bad
+    entries = api.get(f"/audit?object={running['id']}")["items"]
+    assert any(e["changes"].get("runtime_host") == "bootstrap" for e in entries if e["action"] == "job.certificate_issued")
+
+
+def test_no_runtime_certificates_with_strict_scope(running, client, worker, keypair):
+    from glodrik_api import models as m
+    with client.app.state.sessions() as session:
+        session.get(m.Job, uuid.UUID(running["id"])).strict_scope = True
+        session.commit()
+    r = runtime_request(client, worker, running, keypair, ["192.0.2.99:22"])
+    assert r.status_code == 409 and "strict scope" in r.text

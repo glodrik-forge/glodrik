@@ -169,7 +169,6 @@ def test_runtime_hosts_get_their_groups_credential(env):
         assert opts[:2] == ["HostName=10.9.9.9", "Port=2222"] and "User=deploy" in opts  # from web's parent
         assert ask(shared, "other", address="10.9.9.8", groups=["unknown"]) == {"ok": True}
         assert "User=fallback" in b.masters["other"].options  # the job's default
-        assert "gateway outer" in ask(shared, "behind", address="10.9.9.7", groups=["dmz"])["error"]
         assert "can't be a host's name" in ask(shared, "glodrik-gw-x", address="10.9.9.6")["error"]
         assert "isn't an address" in ask(shared, "evil", address="-oProxyCommand=sh")["error"]
         assert ask(shared, "x", nonsense=True, groups="web") == {"error": "malformed request"}
@@ -204,6 +203,39 @@ def test_become_password_only_with_a_connection(env):
         assert ask(shared, "fresh", address="10.9.9.9", groups=["web"], become=True) == {
             "ok": True, "become_password": "sudo-secret"}  # its group's credential
         assert "error" in ask(shared, "bad", become=True)
+    finally:
+        b.stopping = True
+        t.join(10)
+
+
+def test_runtime_host_behind_a_gateway_waits_for_its_certificate(env):
+    """The broker asks for a certificate naming the host's address, starts its login once the worker put
+    the certificate there, and fails the host with the worker's reason otherwise."""
+    mod, tmp, shared = env
+    (tmp / "certreq").mkdir()
+    (tmp / "runtime").mkdir()
+    runtime = {**RUNTIME, "gateways": {"outer": "glodrik-gw-outer"}, "cert_requests": str(tmp / "certreq"),
+               "certificates": str(tmp / "runtime")}
+    b, t = start(mod, tmp, {}, prewarm=[], runtime=runtime)
+
+    def worker():  # what the worker's Certifier does
+        for _ in range(200):
+            for req in (tmp / "certreq").glob("[0-9]*.json"):
+                ask_ = json.loads(req.read_text())
+                if ask_["host"] == "behind":
+                    assert ask_["destination"] == "10.9.9.7:22"
+                    (tmp / "runtime" / f"{req.stem}-cert.pub").write_text("cert")
+                else:
+                    (tmp / "certreq" / f"{req.stem}.error").write_text("strict scope: no hosts added at run time")
+                req.rename(req.with_suffix(".done"))
+            time.sleep(0.05)
+    threading.Thread(target=worker, daemon=True).start()
+    try:
+        assert ask(shared, "behind", address="10.9.9.7", groups=["dmz"]) == {"ok": True}
+        proxy = next(o for o in b.masters["behind"].options if o.startswith("ProxyCommand="))
+        assert f"CertificateFile={tmp}/runtime/1-cert.pub" in proxy and proxy.endswith("glodrik-gw-outer")
+        assert ask(shared, "refused", address="10.9.9.6", groups=["dmz"]) == {
+            "error": "strict scope: no hosts added at run time"}
     finally:
         b.stopping = True
         t.join(10)

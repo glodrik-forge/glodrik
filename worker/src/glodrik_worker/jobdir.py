@@ -275,9 +275,13 @@ def _key_path(cred_name: str) -> str:
 
 
 def gateways_in_use(spec: JobSpec, scope: set[str]) -> list[Gateway]:
+    """The gateways the hosts in scope go through, and with the inventory scope also those of every group
+    (hosts added at run time go through their groups' gateways), with the gateways they're reached through."""
+    starts = [resolve(spec, host)[1] for host in sorted(scope)]
+    if spec.scope == "inventory":
+        starts += [spec.gateways[g.gateway] for g in spec.groups.values() if g.gateway]
     seen: dict[str, Gateway] = {}
-    for host in sorted(scope):
-        _, gw = resolve(spec, host)
+    for gw in starts:
         for g in gateway_chain(spec, gw):
             seen[g.name] = g
     return [seen[n] for n in sorted(seen)]
@@ -377,8 +381,12 @@ def runtime_config(spec: JobSpec) -> dict:
         creds[name] = {"options": [o.replace(" ", "=", 1) for o in _login_options(c)],
                        **({"password_file": f"{BROKER_ROOT}/pw/{name}"} if c.password else {}),
                        **({"become_file": f"{BROKER_ROOT}/pw/{name}.become"} if c.become_password else {})}
+    gateways = {g.name: gateway_alias(g) for g in spec.gateways.values()}
     return {"groups": groups, "credentials": creds, "default_credential": spec.default_credential,
-            "reserved_prefixes": [RESERVED_GATEWAY_PREFIX]}
+            "reserved_prefixes": [RESERVED_GATEWAY_PREFIX], "gateways": gateways,
+            # A host behind a gateway needs a certificate naming its address: the broker asks the worker for
+            # it here (certreq/<n>.json), the worker has the API sign it (runtime/<n>-cert.pub).
+            "cert_requests": f"{BROKER_ROOT}/certreq", "certificates": f"{BROKER_ROOT}/ssh/runtime"}
 
 
 def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[str] | None = None) -> Path:
@@ -388,7 +396,7 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[
     Returns the path of the gateway public key, which still has to be signed.
     """
     brokerdir.mkdir(mode=0o700)
-    for sub in ("ssh", "ssh/keys", "pw", "log"):
+    for sub in ("ssh", "ssh/keys", "ssh/runtime", "pw", "log", "certreq"):
         (brokerdir / sub).mkdir(mode=0o700)
 
     written: set[str] = set()
