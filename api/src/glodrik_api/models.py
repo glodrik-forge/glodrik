@@ -482,7 +482,8 @@ class Template(Base):
 
 
 class Job(Base):
-    """A playbook run of a template, or a project sync (kind "project_sync", template_id null)."""
+    """A playbook run of a template, a project sync (kind "project_sync", template_id null) or an inventory
+    source's sync (kind "inventory_sync": inventory_source_id, inventory_id and the project's commit it read)."""
     __tablename__ = "jobs"
     id: Mapped[uuid.UUID] = _id()
     # Shown as #1847: a sequence over all jobs, in launch order (migration 0023).
@@ -546,6 +547,9 @@ class Job(Base):
     # A successful sync's playbooks (a template's branch gets its suggestions from them).
     project_playbooks: Mapped[list | None] = mapped_column(Json)
     canceled_by: Mapped[str | None] = mapped_column(String(150))
+    # An inventory sync's source, and what it changed: {hosts_added, …, groups_removed} (inventories.Changes).
+    inventory_source_id: Mapped[uuid.UUID | None] = _fk("inventory_sources.id", ondelete="SET NULL")
+    inventory_changes: Mapped[dict | None] = mapped_column(Json)
     # The template's playbook and EE image at launch, kept for statistics (the template may change).
     playbook: Mapped[str | None] = mapped_column(Text)
     ee_image: Mapped[str | None] = mapped_column(Text)

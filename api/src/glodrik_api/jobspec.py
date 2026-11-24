@@ -78,9 +78,78 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
     }
 
 
+def _commit(session, job: m.Job) -> dict:
+    """The commit a job runs, recorded when it was created, and where a worker without it copies the clone
+    from: the latest sync that fetched it."""
+    recorded = session.get(m.Project, job.project_id) if job.project_id else None
+    source = session.scalars(
+        select(m.Job.project_source).where(m.Job.kind == "project_sync", m.Job.project_id == job.project_id,
+                                           m.Job.project_revision == job.project_revision,
+                                           m.Job.status == "successful", m.Job.project_source.is_not(None))
+        .order_by(m.Job.finished_at.desc()).limit(1)).first()
+    return {"project_id": str(job.project_id), "project_revision": job.project_revision,
+            "project_submodules": job.project_submodules, "project_lfs": bool(recorded is not None and recorded.lfs),
+            "project_source": source, "project_content_revision": job.project_content_revision}
+
+
+def source_environment(session, source: m.InventorySource, secret_key: bytes) -> tuple[dict, dict]:
+    """The variables and files (variable -> content) the source's credentials set in its sync."""
+    environment: dict[str, str] = {}
+    files: dict[str, str] = {}
+    for c in source.credentials:
+        secrets = crypto.decrypt(secret_key, c.id, c.secret)
+        if c.kind == "netbox":
+            entries = [("NETBOX_API", c.url or "", False), ("NETBOX_TOKEN", secrets.get("password", ""), False)]
+        elif c.kind == "environment":
+            values = secrets.get("environment") or {}
+            entries = [(e["name"], values.get(e["name"], ""), e["file"]) for e in c.environment or ()]
+        else:
+            raise SpecError(f"credential {c.name} can't be used by an inventory source")
+        for name, value, is_file in entries:
+            if name in environment or name in files:
+                raise SpecError(f"two of the source's credentials set {name}")
+            (files if is_file else environment)[name] = value
+    return environment, files
+
+
+def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
+    """An inventory source's sync: the project's commit recorded on the job, the source's path, EE and
+    credentials, its proxy and extra CAs. No hosts' credentials."""
+    source = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
+    if source is None:
+        raise SpecError("the inventory source no longer exists")
+    project = session.get(m.Project, source.project_id)
+    if job.project_revision is not None:
+        commit = _commit(session, job)
+    elif project is not None and project.kind == "local":
+        commit = {"project_dir": project.path}
+    else:
+        raise SpecError("the job has no commit of its git project")
+    environment, files = source_environment(session, source, secret_key)
+    proxy = None
+    if (pc := source.proxy_credential) is not None:
+        login = crypto.decrypt(secret_key, pc.id, pc.secret)
+        proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
+    return {
+        "version": SPEC_VERSION,
+        "kind": "inventory_sync",
+        "job_id": str(job.id),
+        "timeout": job.timeout_seconds,
+        "ee_image": source.ee_image,
+        "path": source.path,
+        **commit,
+        "environment": environment,
+        "files": files,
+        "proxy": proxy,
+        "ca_certificates": source.ca_credential.certificates if source.ca_credential is not None else None,
+    }
+
+
 def build(session, job: m.Job, secret_key: bytes) -> dict:
     if job.kind == "project_sync":
         return build_sync(session, job, secret_key)
+    if job.kind == "inventory_sync":
+        return build_inventory_sync(session, job, secret_key)
     t = job.template
     if t is None:
         raise SpecError("the job's template no longer exists")
@@ -129,17 +198,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
 
     # The commit recorded at launch, from the project the job was launched with.
     if job.project_revision is not None:
-        recorded = session.get(m.Project, job.project_id) if job.project_id else None
-        lfs = bool(recorded is not None and recorded.lfs)
-        # Where a worker without this commit copies the clone from: the latest sync that fetched it.
-        source = session.scalars(
-            select(m.Job.project_source).where(m.Job.kind == "project_sync", m.Job.project_id == job.project_id,
-                                               m.Job.project_revision == job.project_revision,
-                                               m.Job.status == "successful", m.Job.project_source.is_not(None))
-            .order_by(m.Job.finished_at.desc()).limit(1)).first()
-        project = {"project_id": str(job.project_id), "project_revision": job.project_revision,
-                   "project_submodules": job.project_submodules, "project_lfs": lfs, "project_source": source,
-                   "project_content_revision": job.project_content_revision}
+        project = _commit(session, job)
     elif t.project.kind == "local":
         project = {"project_dir": t.project.path}
     else:

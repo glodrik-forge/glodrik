@@ -844,6 +844,9 @@ class JobOut(Out):
     template_id: uuid.UUID | None
     template_name: str
     inventory_id: uuid.UUID | None
+    inventory_source_id: uuid.UUID | None = None
+    # An inventory sync's: hosts_added, hosts_changed, hosts_removed, groups_added, … and warnings.
+    inventory_changes: dict[str, Any] | None = None
     launched_by: str | None
     status: str
     limit: str | None
@@ -1223,6 +1226,8 @@ class FinishIn(In):
     synced_branch: GitRef | None = None  # the branch synced; without one set, the repository's default
     # Where other workers copy the clone from: a path or ssh://user@host[:port]/path.
     project_source: str | None = Field(default=None, max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")
+    # inventory syncs: ansible-inventory --list --export, applied by the API (inventories.apply)
+    inventory: dict[str, Any] | None = None
 
 
 # --- audit log ---------------------------------------------------------------------

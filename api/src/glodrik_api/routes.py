@@ -1363,14 +1363,55 @@ def delete_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Ac
     """Its hosts and groups go too, unless another source or a hand-made entry holds them
     (exclusive_host_count says how many hosts)."""
     src = _source(session, acc, inv_id, id, EDIT)
+    session.get(m.Inventory, inv_id, with_for_update=True)  # not while a sync of the inventory is applied
     inventories.remove(session, src)
     return delete(session, src)
+
+
+def _inventory_sync_job(session, src: m.InventorySource, user: m.User | None, launched_by: str | None = None,
+                        trigger: str = "manual") -> m.Job:
+    """A pending sync of the source, not queued yet: it reads the project's last synced commit (a local
+    project: its directory). The source's row is locked by the caller."""
+    project = session.get(m.Project, src.project_id)
+    inv = session.get(m.Inventory, src.inventory_id)
+    revision, submodules, content, branch = None, [], None, None
+    if project.kind == "git":
+        if project.revision is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"project {project.name} has never been synced")
+        revision, submodules, content = project.revision, project.submodules, project.content_revision
+        branch = project.synced_branch or project.branch
+    job = m.Job(id=uuid.uuid4(), kind="inventory_sync", inventory_source_id=src.id, inventory_id=inv.id,
+                project_id=project.id, project_revision=revision, project_branch=branch,
+                project_submodules=list(submodules), project_content_revision=content,
+                template_name=f"{inv.name} / {src.name}"[:127], organization_id=inv.organization_id,
+                team_id=inv.team_id, timeout_seconds=src.timeout_seconds, ee_image=src.ee_image,
+                launched_by_id=user.id if user else None, launched_by=user.username if user else launched_by,
+                trigger=trigger)
+    session.add(job)
+    session.flush()
+    src.sync_job_id, src.sync_status = job.id, "pending"
+    return job
+
+
+@admin.post("/inventories/{inv_id}/sources/{id}/sync", response_model=s.JobOut, status_code=201)
+def sync_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession,
+                acc: AccessDep):
+    """Starts a sync job (kind inventory_sync). Needs use on the inventory; one sync of a source at a time."""
+    src = _source(session, acc, inv_id, id, USE)
+    session.refresh(src, with_for_update=True)
+    if src.sync_status in ("pending", "running"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "a sync of this source is already running")
+    job = _inventory_sync_job(session, src, found.user)
+    commit(session)
+    _dispatch(request, session, job)
+    return job
 
 
 # --- projects --------------------------------------------------------------------
 
 
 TASK_START = "playbook_on_task_start"
+SYNC_KINDS = ("project_sync", "inventory_sync")
 
 
 def _task_starts(session, job_id: uuid.UUID) -> int:
@@ -2244,6 +2285,14 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
     or what a launch runs now (latest). A sync job syncs the same branch again."""
     body = body or s.RelaunchIn()
     job = _job(session, acc, id)
+    if job.kind == "inventory_sync":
+        src = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
+        if src is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the inventory source no longer exists")
+        again = sync_source(src.inventory_id, src.id, session, request, found, acc)
+        again.trigger = "relaunch"
+        commit(session)
+        return again
     if job.kind == "project_sync":
         if job.project_id is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "the project no longer exists")
@@ -2283,9 +2332,9 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
 def cancel_job(id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep):
     """Waiting and pending jobs are canceled at once, a sync with the jobs waiting for it; a running job's
     worker stops it and reports "canceled" (lifecycle.cancel). Needs run on the template, use on a sync's
-    project."""
+    project or inventory."""
     job = _job(session, acc, id)
-    need(acc.job(job), USE if job.kind == "project_sync" else RUN, "job")
+    need(acc.job(job), USE if job.kind in SYNC_KINDS else RUN, "job")
     job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).one()
     if job.status in FINISHED:
         raise HTTPException(status.HTTP_409_CONFLICT, f"job is already {job.status}")
@@ -2357,7 +2406,7 @@ class RunFilter:
             conds.append(J.status.in_([x for v in self.status for x in RUN_STATUSES[v]]))
         if self.templates or self.syncs:
             conds.append(or_(J.template_id.in_(self.templates) if self.templates else false(),
-                             J.kind == "project_sync" if self.syncs else false()))
+                             J.kind.in_(SYNC_KINDS) if self.syncs else false()))
         if self.inventory:
             conds.append(J.inventory_id.in_(self.inventory))
         if self.trigger:
@@ -2811,6 +2860,10 @@ def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
         project = session.get(m.Project, job.project_id, with_for_update=True)
         if project is not None and project.sync_job_id == job.id:
             project.sync_status = "running"
+    if job.kind == "inventory_sync" and job.inventory_source_id is not None:
+        src = session.get(m.InventorySource, job.inventory_source_id, with_for_update=True)
+        if src is not None and src.sync_job_id == job.id:
+            src.sync_status = "running"
     commit(session)
     return job
 
@@ -2881,7 +2934,8 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         event_count=body.event_count, revision=body.project_revision, playbooks=body.playbooks,
         submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source,
         content=body.project_content_revision, warnings=body.warnings,
-        catalog=body.catalog.model_dump() if body.catalog is not None else None, synced_branch=body.synced_branch)
+        catalog=body.catalog.model_dump() if body.catalog is not None else None, synced_branch=body.synced_branch,
+        inventory=body.inventory)
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)", trigger="webhook")
     commit(session)

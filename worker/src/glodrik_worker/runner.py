@@ -39,7 +39,7 @@ from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .mask import Masker
 from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
                      render_broker, render_ee, write_scoped_inventory)
-from .spec import JobSpec, SyncSpec
+from .spec import InventorySyncSpec, JobSpec, SyncSpec
 
 log = logging.getLogger("glodrik.worker")
 
@@ -215,6 +215,37 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
     raise RuntimeError(f"broker not ready after {BROKER_READY_TIMEOUT}s: {status}")
 
 
+def fetch_commit(spec: JobSpec | InventorySyncSpec, dest: Path, on_copy: Callable[..., None] | None,
+                 warnings: list[str]) -> None:
+    """Extracts the job's commit into dest (the content commit if there is one: the synced commit plus
+    installed collections and roles). If this worker lacks it, it copies the clone from the sync's worker
+    first (the job waits), reported to on_copy(project_id, source, status, started, error)."""
+    def extract() -> list[str]:
+        return projects.extract(spec.project_id, spec.project_content_revision or spec.project_revision,
+                                dest, EE_UID, spec.project_submodules, spec.project_lfs)
+    try:
+        missing = extract()
+    except projects.MissingCommit:
+        if not spec.project_source or spec.project_source == projects.own_source():
+            raise
+        log.info("job %s: copying project %s from %s", spec.job_id, spec.project_id, spec.project_source)
+        started_copy = datetime.now(UTC)
+        try:
+            projects.pull(spec.project_id, spec.project_source)
+        except projects.ProjectError as e:
+            if on_copy:
+                status = "missing" if isinstance(e, projects.SourceMissing) else "failed"
+                on_copy(spec.project_id, spec.project_source, status, started_copy, str(e))
+            raise
+        if on_copy:
+            on_copy(spec.project_id, spec.project_source, "ok", started_copy)
+        missing = extract()
+    if missing:
+        log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files",
+                    spec.job_id, len(missing))
+        warnings.append(lfs_warning(missing))
+
+
 def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
              on_event: Callable[[dict], None] | None = None,
              canceled: Callable[[], bool] | None = None) -> projects.SyncResult:
@@ -227,6 +258,31 @@ def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
         return projects.run_sync(spec, jobdir, EE_UID, stream=stream, on_event=on_event, canceled=canceled)
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-sync"], capture_output=True)
+        if not keep_jobdir:
+            shutil.rmtree(jobdir, ignore_errors=True)
+
+
+def run_inventory_sync(spec: InventorySyncSpec, keep_jobdir: bool = False, stream=None,
+                       on_event: Callable[[dict], None] | None = None,
+                       on_copy: Callable[..., None] | None = None,
+                       canceled: Callable[[], bool] | None = None):
+    """An inventory source's sync (inventory.py): no broker, the source's EE with network and the
+    project's commit. Returns an inventory.InventorySyncResult, with LFS warnings of the extraction."""
+    from . import inventory
+
+    root = job_root()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    jobdir = root / spec.job_id
+    jobdir.mkdir(mode=0o700)
+    warnings: list[str] = []
+    try:
+        result = inventory.run(spec, jobdir, EE_UID, lambda dest: fetch_commit(spec, dest, on_copy, warnings),
+                               stream=stream, on_event=on_event, canceled=canceled)
+        result.warnings = warnings + result.warnings
+        return result
+    finally:
+        subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-inventory"],
+                       capture_output=True)
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)
 
@@ -258,33 +314,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         fill = None
         if spec.project_dir is None:
             def fill(dest: Path) -> None:
-                def extract() -> list[str]:
-                    # The content commit has the synced commit plus installed collections and roles.
-                    return projects.extract(spec.project_id, spec.project_content_revision or spec.project_revision,
-                                            dest, EE_UID, spec.project_submodules, spec.project_lfs)
-                try:
-                    missing = extract()
-                except projects.MissingCommit:
-                    # Another worker synced it: copy its clone first (the job waits), then try again.
-                    if not spec.project_source or spec.project_source == projects.own_source():
-                        raise
-                    log.info("job %s: copying project %s from %s", spec.job_id, spec.project_id,
-                             spec.project_source)
-                    started_copy = datetime.now(UTC)
-                    try:
-                        projects.pull(spec.project_id, spec.project_source)
-                    except projects.ProjectError as e:
-                        if on_copy:
-                            status = "missing" if isinstance(e, projects.SourceMissing) else "failed"
-                            on_copy(spec.project_id, spec.project_source, status, started_copy, str(e))
-                        raise
-                    if on_copy:
-                        on_copy(spec.project_id, spec.project_source, "ok", started_copy)
-                    missing = extract()
-                if missing:
-                    log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files",
-                                spec.job_id, len(missing))
-                    warnings.append(lfs_warning(missing))
+                fetch_commit(spec, dest, on_copy, warnings)
         render_ee(spec, eedir, fill)
         in_scope = scope_mod.compute(spec, list_hosts_cmd(spec, eedir))
         write_scoped_inventory(spec, eedir, in_scope)

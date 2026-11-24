@@ -141,7 +141,7 @@ export function HostsCell({ h, running }: { h: HostOutcomes | null; running: boo
 /** Who or what started the run. */
 function TriggerCell({ j }: { j: Job }) {
   const look: Record<JobTrigger, { icon: React.ReactNode; label: string; help: string }> = {
-    manual: { icon: <UserIcon />, label: j.launched_by ?? "Unknown", help: j.kind === "project_sync" ? "Synced by hand" : "Launched by hand" },
+    manual: { icon: <UserIcon />, label: j.launched_by ?? "Unknown", help: j.kind !== "playbook" ? "Synced by hand" : "Launched by hand" },
     relaunch: { icon: <RedoIcon />, label: j.launched_by ?? "Relaunch", help: "Relaunched" },
     webhook: { icon: <CodeBranchIcon />, label: "Webhook", help: j.launched_by ?? "A push to the repository" },
     launch: { icon: <SyncAltIcon />, label: "Launch", help: `Synced first for a launch${j.launched_by ? ` by ${j.launched_by}` : ""}` },
@@ -449,15 +449,17 @@ function RunRow({ j, index, now, defaultBranch, selected, onSelect, onRelaunch, 
   const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
   const done = FINISHED.includes(j.status);
-  const sync = j.kind === "project_sync";
+  const sync = j.kind !== "playbook";
   const failed = j.status === "failed" || j.status === "error";
   const detail = sync ? j.project_branch ?? defaultBranch : j.playbook;
+  const name = j.kind === "project_sync" ? "Project sync" : j.kind === "inventory_sync" ? `Inventory sync ${j.template_name}`
+    : j.template_name;
   return (
     <Tr className={failed ? "glodrik-row-failed" : undefined}>
       <Td select={{ rowIndex: index, isSelected: selected, onSelect: (_e, on) => onSelect(on) }} />
       <Td dataLabel="Job run">
         <div className="glodrik-run-name">
-          <Link to={`/jobs/${j.id}`}>{sync ? "Project sync" : j.template_name}</Link>
+          <Link to={`/jobs/${j.id}`}>{name}</Link>
           <div className="glodrik-muted glodrik-small">#{j.number}{detail && <> · {detail}</>}</div>
         </div>
       </Td>

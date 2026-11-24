@@ -1,0 +1,40 @@
+---
+# Glodrik's inventory sync, run in the source's EE (inventory.py). Variables come from the job's extra
+# vars; /runner/project is the project's commit, /runner/secrets, /runner/files and /runner/out are in the
+# job's tmpfs directory. The source credentials' variables, the proxy and the CA bundle reach
+# ansible-inventory only, through secrets/environment.json; so do the settings that make an unparsed
+# source fail the sync instead of returning an empty inventory.
+- name: Sync inventory source
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    # The source's CAs are added to the EE's, so servers with public certificates keep working.
+    - name: Find the EE's certificate authorities
+      ansible.builtin.command:
+        argv: [python3, -c, "import ssl; print(ssl.get_default_verify_paths().openssl_cafile)"]
+      register: glodrik_system_cas
+      changed_when: false
+      when: glodrik_ca | default(false)
+
+    - name: Add the source's certificate authorities
+      ansible.builtin.copy:
+        content: |
+          {{ lookup('ansible.builtin.file', glodrik_system_cas.stdout) }}
+          {{ lookup('ansible.builtin.file', '/runner/files/source-ca.pem') }}
+        dest: /runner/files/ca-bundle.pem
+        mode: "0600"
+      when: glodrik_ca | default(false)
+
+    - name: Read the inventory
+      ansible.builtin.command:
+        argv: [ansible-inventory, -i, "{{ glodrik_path }}", --list, --export, --output, /runner/out/inventory.json]
+        chdir: /runner/project
+      environment: "{{ lookup('ansible.builtin.file', '/runner/secrets/environment.json') | from_json }}"
+      register: glodrik_inventory
+      changed_when: false
+
+    - name: Warnings
+      ansible.builtin.debug:
+        msg: "{{ glodrik_inventory.stderr_lines }}"
+      when: glodrik_inventory.stderr | default('') | length > 0

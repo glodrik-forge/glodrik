@@ -133,13 +133,16 @@ class Access:
     def job(self, job: m.Job) -> frozenset[str]:
         """A job counts for the team it was launched in (or its organization) and for its template where
         that is now, so it stays visible after the template is deleted or moved. A project sync counts
-        for the project."""
+        for the project, an inventory sync for the inventory."""
         caps = self.team(job.team_id) if job.team_id else self.org(job.organization_id)
         if job.template_id is not None and (t := self.session.get(m.Template, job.template_id)) is not None:
             caps |= self.template(t)
         if (job.kind == "project_sync" and job.project_id is not None
                 and (p := self.session.get(m.Project, job.project_id)) is not None):
             caps |= self.owned("project", p)
+        if (job.kind == "inventory_sync" and job.inventory_id is not None
+                and (inv := self.session.get(m.Inventory, job.inventory_id)) is not None):
+            caps |= self.owned("inventory", inv)
         return caps
 
     def scope(self, kind: str, obj) -> frozenset[str]:
@@ -193,6 +196,12 @@ class Access:
             select(m.Project.id).where(or_(m.Project.id.in_(projects),
                                            and_(m.Project.team_id.is_(None),
                                                 m.Project.organization_id.in_(self.member_orgs)))))))
+        # Syncs of inventories the user can see, likewise.
+        inventories = [i for (k, i), c in self.by_scope.items() if k == "inventory" and VIEW in c]
+        conditions.append(and_(m.Job.kind == "inventory_sync", m.Job.inventory_id.in_(
+            select(m.Inventory.id).where(or_(m.Inventory.id.in_(inventories),
+                                             and_(m.Inventory.team_id.is_(None),
+                                                  m.Inventory.organization_id.in_(self.member_orgs)))))))
         if folders:
             conditions.append(m.Job.template_id.in_(select(m.Template.id).where(m.Template.folder_id.in_(folders))))
         return or_(*conditions)

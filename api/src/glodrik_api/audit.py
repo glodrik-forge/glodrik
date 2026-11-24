@@ -263,6 +263,10 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
         if job.kind == "project_sync":
             r = Record("project.synced", "project", str(job.project_id), job.template_name,
                        {"trigger": job.trigger, "branch": job.project_branch})
+        elif job.kind == "inventory_sync":
+            r = Record("inventory_source.synced", "inventory_source", str(job.inventory_source_id),
+                       job.template_name, {"trigger": job.trigger, "revision": job.project_revision},
+                       parent_type="inventory", parent_id=str(job.inventory_id) if job.inventory_id else None)
         else:
             r = Record("job.relaunched" if job.trigger == "relaunch" else "template.launched", "template",
                        str(job.template_id), job.template_name,
@@ -274,8 +278,10 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
         r = Record("job.canceled", "job", str(job.id), job.template_name,
                    {"status": get_history(job, "status").deleted[0] if get_history(job, "status").deleted
                     else job.status},
-                   parent_type="project" if job.project_id else None,
-                   parent_id=str(job.project_id) if job.project_id else None)
+                   **({"parent_type": "inventory", "parent_id": str(job.inventory_id) if job.inventory_id else None}
+                      if job.kind == "inventory_sync" else
+                      {"parent_type": "project" if job.project_id else None,
+                       "parent_id": str(job.project_id) if job.project_id else None}))
     else:
         return []
     r.organization_id, r.team_id, r.resolve = job.organization_id, job.team_id, number

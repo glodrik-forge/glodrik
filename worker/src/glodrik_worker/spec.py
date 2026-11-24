@@ -180,6 +180,34 @@ class SyncSpec:
         return out
 
 
+@dataclass
+class InventorySyncSpec:
+    """An inventory source's sync (kind "inventory_sync", docs: design/inventory-sources.md): ansible-inventory
+    on path in the project's commit (or a local project's directory), in ee_image (None: GLODRIK_SYNC_EE),
+    with the source credentials' variables and files, the proxy and the extra CAs."""
+    job_id: str
+    ee_image: str | None
+    path: str
+    project_dir: str | None = None
+    project_id: str | None = None
+    project_revision: str | None = None
+    project_submodules: list[Submodule] = field(default_factory=list)
+    project_lfs: bool = False
+    project_source: str | None = None
+    project_content_revision: str | None = None
+    environment: dict[str, str] = field(default_factory=dict)  # variables
+    files: dict[str, str] = field(default_factory=dict)  # variable -> the file's content
+    proxy: Proxy | None = None
+    ca_certificates: str | None = None
+    timeout: int = 0
+
+    def secrets(self) -> list[str]:
+        out = [*self.environment.values(), *self.files.values()]
+        if self.proxy is not None and self.proxy.password:
+            out.append(self.proxy.password)
+        return out
+
+
 # --- parsing -----------------------------------------------------------------
 
 
@@ -233,10 +261,85 @@ PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
 HTTP_URL_RE = re.compile(r"^https?://[^\s]{1,300}$")
 
 
-def parse_any(data: dict) -> JobSpec | SyncSpec:
+def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec:
     if isinstance(data, dict) and data.get("kind") == "project_sync":
         return parse_sync(data)
+    if isinstance(data, dict) and data.get("kind") == "inventory_sync":
+        return parse_inventory_sync(data)
     return parse(data)
+
+
+# Variables a source credential may set: as the API allows them (schemas.ENV_NAME_RE, RESERVED_ENV_RE).
+ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+RESERVED_ENV_RE = re.compile(
+    r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy)$")
+
+
+def _proxy(px, where: str) -> Proxy | None:
+    if px is None:
+        return None
+    if not isinstance(px, dict):
+        raise SpecError(f"{where}: must be an object")
+    proxy = Proxy(url=_str(px, "url", where), username=_str(px, "username", where, required=False),
+                  password=_str(px, "password", where, required=False))
+    if not PROXY_URL_RE.match(proxy.url):
+        raise SpecError(f"{where}: invalid URL {proxy.url!r}")
+    if (proxy.username is None) != (proxy.password is None) or (proxy.username and ":" in proxy.username):
+        raise SpecError(f"{where}: a login needs a username (without ':') and a password")
+    return proxy
+
+
+def _cas(data: dict, where: str) -> str | None:
+    cas = _str(data, "ca_certificates", where, required=False)
+    if cas is not None and (len(cas) > 262144 or "-----BEGIN CERTIFICATE-----" not in cas):
+        raise SpecError(f"{where}: ca_certificates must be PEM certificates")
+    return cas
+
+
+def relative_path(value, what: str) -> str:
+    """A path inside the project: relative, without '..' or empty parts."""
+    if (not isinstance(value, str) or not value or len(value) > 1024 or value.startswith("/") or "\\" in value
+            or "\0" in value or any(x in ("", "..") for x in value.split("/"))):
+        raise SpecError(f"{what}: invalid path {value!r}")
+    return value
+
+
+def parse_inventory_sync(data: dict) -> InventorySyncSpec:
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+    job_id = _name(data.get("job_id"), "job_id")
+    environment, files = {}, {}
+    for key, target in (("environment", environment), ("files", files)):
+        entries = data.get(key) or {}
+        if not isinstance(entries, dict) or len(entries) > 200:
+            raise SpecError(f"spec: {key} must be a mapping of at most 200 entries")
+        for name, value in entries.items():
+            if not isinstance(name, str) or not ENV_NAME_RE.match(name) or RESERVED_ENV_RE.match(name):
+                raise SpecError(f"spec: {key}: variable {name!r} can't be set")
+            if name in environment or name in files:
+                raise SpecError(f"spec: variable {name} is set twice")
+            if not isinstance(value, str):
+                raise SpecError(f"spec: {key}: {name} must be a string")
+            target[name] = value
+    project_dir = _str(data, "project_dir", "spec", required=False)
+    project: dict = {}
+    if project_dir is None:
+        project_id = _str(data, "project_id", "spec", required=False)
+        revision = _str(data, "project_revision", "spec", required=False)
+        if project_id is None or not UUID_RE.match(project_id):
+            raise SpecError("spec: project_dir or a valid project_id is required")
+        if revision is None or not REVISION_RE.match(revision):
+            raise SpecError(f"spec: invalid project_revision {revision!r}")
+        project = dict(project_id=project_id, project_revision=revision,
+                       project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules"),
+                       project_lfs=_bool(data, "project_lfs", "spec"),
+                       project_source=project_source(data.get("project_source")),
+                       project_content_revision=_revision(data.get("project_content_revision")))
+    return InventorySyncSpec(job_id=job_id, ee_image=_str(data, "ee_image", "spec", required=False),
+                             path=relative_path(data.get("path"), "spec: path"), project_dir=project_dir,
+                             environment=environment, files=files, proxy=_proxy(data.get("proxy"), "spec: proxy"),
+                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), **project)
 
 
 def parse_sync(data: dict) -> SyncSpec:
@@ -268,20 +371,8 @@ def parse_sync(data: dict) -> SyncSpec:
         )
         if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
             raise SpecError(f"{where}: ssh_private_key is not a private key")
-    proxy = None
-    if (px := p.get("proxy")) is not None:
-        where = "project proxy"
-        if not isinstance(px, dict):
-            raise SpecError(f"{where}: must be an object")
-        proxy = Proxy(url=_str(px, "url", where), username=_str(px, "username", where, required=False),
-                      password=_str(px, "password", where, required=False))
-        if not PROXY_URL_RE.match(proxy.url):
-            raise SpecError(f"{where}: invalid URL {proxy.url!r}")
-        if (proxy.username is None) != (proxy.password is None) or (proxy.username and ":" in proxy.username):
-            raise SpecError(f"{where}: a login needs a username (without ':') and a password")
-    cas = _str(p, "ca_certificates", "project", required=False)
-    if cas is not None and (len(cas) > 262144 or "-----BEGIN CERTIFICATE-----" not in cas):
-        raise SpecError("project: ca_certificates must be PEM certificates")
+    proxy = _proxy(p.get("proxy"), "project proxy")
+    cas = _cas(p, "project")
     galaxy = []
     servers = p.get("galaxy") or []
     if not isinstance(servers, list) or len(servers) > 20:

@@ -15,9 +15,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
+from . import inventories, queue
 from . import models as m
-from . import queue
 
 log = logging.getLogger("glodrik.lifecycle")
 
@@ -37,7 +38,8 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
            scope: list | None = None, error: str | None = None, event_count: int | None = None,
            revision: str | None = None, playbooks: list | None = None, submodules: list | None = None,
            source: str | None = None, content: str | None = None, warnings: list | None = None,
-           catalog: dict | None = None, synced_branch: str | None = None) -> Finished:
+           catalog: dict | None = None, synced_branch: str | None = None,
+           inventory: dict | None = None) -> Finished:
     """job is locked by the caller and still pending or running."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
@@ -45,6 +47,9 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
         job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
     job.scope, job.event_count, job.warnings = scope or [], event_count, warnings or []
     job.finished_at = datetime.now(UTC)
+    if job.kind == "inventory_sync":
+        _finish_inventory_sync(session, job, inventory)
+        return done
     if job.kind != "project_sync":
         return done
     submodules = submodules or []
@@ -85,6 +90,40 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
     if ok and job.project_id is not None:
         done.synced = {"project_id": str(job.project_id), "revision": revision, "source": source or ""}
     return done
+
+
+MAX_JOB_WARNINGS = 50
+
+
+def _finish_inventory_sync(session, job: m.Job, inventory: dict | None) -> None:
+    """A successful sync's inventory is applied to its source's claims in a savepoint: a result that can't be
+    applied fails the sync and changes nothing. The source shows its last sync, as projects do."""
+    source = (session.get(m.InventorySource, job.inventory_source_id, with_for_update=True)
+              if job.inventory_source_id else None)
+    if job.status == "successful":
+        if source is None:
+            job.status, job.error = "failed", "the inventory source was removed while it synced"
+        elif inventory is None:
+            job.status, job.error = "failed", "the sync didn't report an inventory"
+        else:
+            # One sync at a time per inventory: sources may claim the same hosts and groups.
+            session.get(m.Inventory, source.inventory_id, with_for_update=True)
+            try:
+                with session.begin_nested():
+                    changes = inventories.apply(session, source, inventory)
+            except inventories.SyncError as e:
+                job.status, job.error = "failed", f"the inventory can't be used: {e}"[:10000]
+            except IntegrityError:
+                job.status, job.error = "failed", "the inventory changed while the sync was applied: sync again"
+            else:
+                job.inventory_changes = {k: v for k, v in vars(changes).items() if k != "warnings"}
+                job.warnings = (job.warnings + changes.warnings)[:MAX_JOB_WARNINGS]
+    if source is not None and source.sync_job_id == job.id:
+        ok = job.status == "successful"
+        source.sync_status = job.status
+        source.sync_error = None if ok else (job.error or None)
+        if ok:
+            source.revision, source.synced_at = job.project_revision, job.finished_at
 
 
 def cancel(session, job: m.Job, username: str) -> Finished:

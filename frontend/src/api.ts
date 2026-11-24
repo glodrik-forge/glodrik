@@ -288,12 +288,19 @@ export interface JobRuns {
   inventories: { id: string; name: string }[];
 }
 
+/** What an inventory sync changed. */
+export interface InventoryChanges {
+  hosts_added: number; hosts_changed: number; hosts_removed: number;
+  groups_added: number; groups_changed: number; groups_removed: number;
+}
+
 export interface Job {
   id: string;
   /** Shown as #1847: in launch order over all jobs. */
   number: number;
-  /** playbook, or project_sync (template_name is then the project's name). */
-  kind: "playbook" | "project_sync";
+  /** playbook, project_sync (template_name is then the project's name) or inventory_sync (template_name:
+   * "inventory / source"). */
+  kind: "playbook" | "project_sync" | "inventory_sync";
   /** What started it: a user's launch or sync, a relaunch, a push (webhook), a launch that syncs first. */
   trigger: JobTrigger;
   /** The template's playbook at launch. */
@@ -325,6 +332,9 @@ export interface Job {
   template_id: string | null;
   template_name: string;
   inventory_id: string | null;
+  /** An inventory sync's source, and what it changed. */
+  inventory_source_id?: string | null;
+  inventory_changes?: InventoryChanges | null;
   launched_by: string | null;
   status: JobStatus;
   limit: string | null;

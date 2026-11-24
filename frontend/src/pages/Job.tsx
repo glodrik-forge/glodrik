@@ -13,7 +13,7 @@ import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import {
   can,
   api, FINISHED, filterQuery, getToken, RESULTS, type Job, type JobEvent, type JobHost, type JobTask,
-  type OutputFilter, type Project, type ResultStatus, type Template, shortCommit,
+  type OutputFilter, type Project, type ResultStatus, type Template, shortCommit, type Inventory, type InventoryChanges,
 } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { ResultLabels, RESULT_LOOK, split, sum } from "../components/Results";
@@ -266,7 +266,7 @@ function CancelModal({ job, onClose, onDone }: { job: Job; onClose: () => void; 
       setBusy(false);
     }
   }
-  const sync = job.kind === "project_sync";
+  const sync = job.kind !== "playbook";
   return (
     <Modal isOpen onClose={onClose} variant="small" aria-labelledby="cancel-title">
       <ModalHeader title={sync ? "Cancel this sync?" : "Cancel this job?"} labelId="cancel-title" titleIconVariant="warning" />
@@ -275,7 +275,7 @@ function CancelModal({ job, onClose, onDone }: { job: Job; onClose: () => void; 
         {job.status === "running"
           ? "The worker stops the playbook; tasks running on hosts right now may be cut off halfway."
           : "It won't run."}
-        {sync && " Jobs waiting for this sync are canceled too."}
+        {job.kind === "project_sync" && " Jobs waiting for this sync are canceled too."}
       </ModalBody>
       <ModalFooter>
         <Button variant="danger" isLoading={busy} isDisabled={busy} onClick={() => void cancel()}>
@@ -285,6 +285,17 @@ function CancelModal({ job, onClose, onDone }: { job: Job; onClose: () => void; 
       </ModalFooter>
     </Modal>
   );
+}
+
+/** "2 hosts added, 1 changed · 1 group removed": an inventory sync's changes. */
+function changesText(c: InventoryChanges): string {
+  const part = (noun: string, added: number, changed: number, removed: number) => {
+    const bits = [added && `${added} added`, changed && `${changed} changed`, removed && `${removed} removed`]
+      .filter(Boolean) as string[];
+    return bits.length ? `${noun}: ${bits.join(", ")}` : null;
+  };
+  return [part("Hosts", c.hosts_added, c.hosts_changed, c.hosts_removed),
+    part("Groups", c.groups_added, c.groups_changed, c.groups_removed)].filter(Boolean).join(" · ") || "No changes";
 }
 
 export function JobPage() {
@@ -315,6 +326,9 @@ export function JobPage() {
   const projectId = job.data?.project_id;
   const project = useLoad((s) => (projectId ? api.get<Project>(`/projects/${projectId}`, s).catch(() => undefined)
     : Promise.resolve(undefined)), [projectId]);
+  const inventoryId = job.data?.kind === "inventory_sync" ? job.data.inventory_id : null;
+  const inventory = useLoad((s) => (inventoryId ? api.get<Inventory>(`/inventories/${inventoryId}`, s).catch(() => undefined)
+    : Promise.resolve(undefined)), [inventoryId]);
   const [relaunchError, setRelaunchError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
 
@@ -341,16 +355,18 @@ export function JobPage() {
               {j && <StatusLabel status={j.status} />}
             </Flex>
             <Flex gap={{ default: "gapSm" }}>
-              {j && !finished && (j.kind === "project_sync" ? can(project.data, "use") : can(template.data, "run")) && (
+              {j && !finished && (j.kind === "project_sync" ? can(project.data, "use")
+                : j.kind === "inventory_sync" ? can(inventory.data, "use") : can(template.data, "run")) && (
                 <Button variant="secondary" isDanger icon={<BanIcon />} isDisabled={Boolean(j.cancel_requested_at)}
                   onClick={() => setCanceling(true)}>
                   {j.cancel_requested_at ? "Canceling…" : "Cancel"}
                 </Button>
               )}
-              {j?.kind === "project_sync" && can(project.data, "use") && (
+              {((j?.kind === "project_sync" && can(project.data, "use"))
+                || (j?.kind === "inventory_sync" && j.inventory_source_id && can(inventory.data, "use"))) && (
                 <Button variant="secondary" icon={<RedoIcon />} onClick={() => void relaunch()}>Sync again</Button>
               )}
-              {j?.kind !== "project_sync" && j?.template_id && can(template.data, "run") && (
+              {j?.kind === "playbook" && j?.template_id && can(template.data, "run") && (
                 j.project_revision ? (
                   <RelaunchMenu job={j} latest={template.data?.project_id === j.project_id ? project.data?.revision : undefined}
                     syncsFirst={template.data?.branch ? `branch ${template.data.branch}`
@@ -385,7 +401,7 @@ export function JobPage() {
             </Alert>
           )}
           {j?.error && j.status !== "canceled" && (
-            <Alert variant="danger" isInline title={j.status === "failed" ? (j.kind === "project_sync" ? "Why the sync failed" : "Why it failed")
+            <Alert variant="danger" isInline title={j.status === "failed" ? (j.kind !== "playbook" ? "Why the sync failed" : "Why it failed")
               : "The job couldn't run"}>
               <CodeBlock><CodeBlockCode>{j.error}</CodeBlockCode></CodeBlock>
             </Alert>
@@ -472,7 +488,22 @@ export function JobPage() {
                         <DescriptionListTerm>EE digest</DescriptionListTerm>
                         <DescriptionListDescription className="glodrik-mono">{j.ee_digest ?? "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
-                      {j.kind === "project_sync" ? (
+                      {j.kind === "inventory_sync" ? (
+                        <>
+                          <DescriptionListGroup>
+                            <DescriptionListTerm>Inventory</DescriptionListTerm>
+                            <DescriptionListDescription>
+                              {inventory.data ? <Link to={`/inventories/${inventory.data.id}`}>{inventory.data.name}</Link>
+                                : j.template_name}
+                              {!j.inventory_source_id && <span className="glodrik-muted"> (source deleted)</span>}
+                            </DescriptionListDescription>
+                          </DescriptionListGroup>
+                          <DescriptionListGroup>
+                            <DescriptionListTerm>Changes</DescriptionListTerm>
+                            <DescriptionListDescription>{j.inventory_changes ? changesText(j.inventory_changes) : "–"}</DescriptionListDescription>
+                          </DescriptionListGroup>
+                        </>
+                      ) : j.kind === "project_sync" ? (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Project</DescriptionListTerm>
                           <DescriptionListDescription>

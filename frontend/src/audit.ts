@@ -116,6 +116,7 @@ const EVENT_TITLES: Record<string, string> = {
   "session.created": "Signed in", "session.ended": "Signed out", "session.failed": "Sign-in failed",
   "template.launched": "Job launched", "job.relaunched": "Job relaunched", "job.canceled": "Job canceled",
   "job.certificate_issued": "Certificate issued", "project.synced": "Sync started",
+  "inventory_source.synced": "Sync started",
 };
 const PLAIN_VERBS: Record<string, string> = { created: "created", updated: "updated", deleted: "deleted" };
 

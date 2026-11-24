@@ -54,7 +54,8 @@ export function JobsPage() {
                 {paging.shown.map((j) => (
                   <Tr key={j.id}>
                     <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link>
-                      {j.kind === "project_sync" && <span className="glodrik-muted"> (sync)</span>}</Td>
+                      {j.kind === "project_sync" && <span className="glodrik-muted"> (sync)</span>}
+                      {j.kind === "inventory_sync" && <span className="glodrik-muted"> (inventory sync)</span>}</Td>
                     <Td dataLabel="Team">{owners.teamLabel(j.team_id)}</Td>
                     <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
                     <Td dataLabel="Created">{formatTime(j.created_at)}</Td>

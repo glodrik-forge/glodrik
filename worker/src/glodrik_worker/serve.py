@@ -48,7 +48,7 @@ import valkey
 
 from . import projects, runner
 from .mask import Masker
-from .spec import SyncSpec, parse_any
+from .spec import InventorySyncSpec, SyncSpec, parse_any
 
 log = logging.getLogger("glodrik.worker")
 
@@ -67,13 +67,13 @@ class Api:
     url: str
     token: str
 
-    def _call(self, method: str, path: str, body: dict | None = None) -> dict:
+    def _call(self, method: str, path: str, body: dict | None = None, timeout: float = 30) -> dict:
         req = urllib.request.Request(
             f"{self.url.rstrip('/')}/api/internal{path}", method=method,
             data=json.dumps(body).encode() if body is not None else None,
             headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:500]) from None
@@ -91,7 +91,8 @@ class Api:
         return self._call("GET", f"/jobs/{job_id}/spec")
 
     def finish(self, job_id: str, **fields) -> None:
-        self._call("POST", f"/jobs/{job_id}/finish", fields)
+        # An inventory sync's result may be large, and the API applies it before answering.
+        self._call("POST", f"/jobs/{job_id}/finish", fields, timeout=300)
 
     def scope(self, job_id: str, hosts: list[str]) -> None:
         self._call("PUT", f"/jobs/{job_id}/scope", {"hosts": hosts})
@@ -201,6 +202,14 @@ class Worker:
                                 project_source=projects.own_source())
                 log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
                          len(synced.playbooks))
+                return
+            if isinstance(spec, InventorySyncSpec):
+                synced = runner.run_inventory_sync(spec, on_event=on_event, on_copy=self.report_copy,
+                                                   canceled=canceled)
+                status = STATUS.get(synced.status, "error")
+                self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest, event_count=sent,
+                                error=synced.error, warnings=synced.warnings, inventory=synced.inventory)
+                log.info("job %s: inventory sync %s", job_id, status)
                 return
             def on_scope(hosts: list[str]) -> None:  # for "hosts processed" while the job runs
                 try:

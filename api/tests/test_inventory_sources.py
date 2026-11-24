@@ -319,3 +319,94 @@ def test_launch_gets_the_layers(api, inv, db, client, worker):
     rendered = inventory(parse(spec))
     assert rendered["all"]["vars"]["dns"] == "10.0.0.53"
     assert rendered["all"]["children"]["site_vienna-dc1"]["vars"]["ansible_group_priority"] == 3
+
+
+def _start(client, worker, job):
+    """Acts as the worker "w", which the job was dispatched to."""
+    r = client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    assert r.status_code == 200, r.text
+
+
+def _finish(client, worker, job, **body):
+    r = client.post(f"/api/internal/jobs/{job['id']}/finish", json={"status": "successful", "rc": 0, **body},
+                    headers=worker)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _worker_spec():
+    from test_resources import WORKER_SRC
+    import sys
+    sys.path.insert(0, str(WORKER_SRC))
+    try:
+        from glodrik_worker import spec as worker_spec
+    finally:
+        sys.path.remove(str(WORKER_SRC))
+    return worker_spec
+
+
+def test_sync_job(api, inv, db, client, worker):
+    nb = api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com",
+                                   "password": "tok3n"})
+    env = api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment", "environment": [
+        {"name": "VMWARE_PASSWORD", "value": "vpw"}, {"name": "KUBECONFIG", "file": True, "value": "apiVersion: v1\n"}]})
+    src = add_source(api, inv, "netbox", path="netbox_inventory.yml", credential_ids=[nb["id"], env["id"]],
+                     timeout_seconds=120)
+    job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+    assert (job["kind"], job["inventory_source_id"], job["inventory_id"]) == ("inventory_sync", src["id"], inv["id"])
+    assert job["status"] == "pending" and job["timeout_seconds"] == 120 and job["project_revision"] is None
+    api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {}, expect=409)  # one at a time
+    assert api.get(f"/inventories/{inv['id']}/sources/{src['id']}")["sync_status"] == "pending"
+
+    _start(client, worker, job)
+    assert api.get(f"/inventories/{inv['id']}/sources/{src['id']}")["sync_status"] == "running"
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["kind"] == "inventory_sync" and spec["path"] == "netbox_inventory.yml"
+    assert spec["project_dir"] == inv["project"]["path"]
+    assert spec["environment"] == {"NETBOX_API": "https://netbox.example.com", "NETBOX_TOKEN": "tok3n",
+                                   "VMWARE_PASSWORD": "vpw"}
+    assert spec["files"] == {"KUBECONFIG": "apiVersion: v1\n"}
+    parsed = _worker_spec().parse_any(spec)
+    assert parsed.path == "netbox_inventory.yml" and "tok3n" in parsed.secrets()
+
+    data = export({"web1": {"ansible_host": "10.0.0.1", "ansible_user": "root"}, "db1": {}},
+                  {"web": {"hosts": ["web1"]}})
+    done = _finish(client, worker, job, inventory=data)
+    assert done["status"] == "successful"
+    assert done["inventory_changes"]["hosts_added"] == 2 and done["inventory_changes"]["groups_added"] == 1
+    assert any("ansible_user" in w for w in done["warnings"])
+    assert set(hosts_by_name(api, inv)) == {"web1", "db1"}
+    out = api.get(f"/inventories/{inv['id']}/sources/{src['id']}")
+    assert out["sync_status"] == "successful" and out["synced_at"] and out["sync_job_id"] == job["id"]
+
+    # Relaunching syncs again; a result that can't be applied fails the sync and changes nothing.
+    again = api.post(f"/jobs/{job['id']}/relaunch", {})
+    assert again["kind"] == "inventory_sync" and again["trigger"] == "relaunch"
+    _start(client, worker, again)
+    cycle = export({"web1": {}}, {"a": {"children": ["b"]}, "b": {"children": ["a"]}})
+    done = _finish(client, worker, again, inventory=cycle)
+    assert done["status"] == "failed" and "can't be used" in done["error"]
+    assert set(hosts_by_name(api, inv)) == {"web1", "db1"}
+    out = api.get(f"/inventories/{inv['id']}/sources/{src['id']}")
+    assert out["sync_status"] == "failed" and "can't be used" in out["sync_error"]
+
+    # A failed sync leaves the inventory alone; a canceled pending one never runs.
+    third = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+    _start(client, worker, third)
+    done = _finish(client, worker, third, status="failed", rc=2, error="Authentication failed")
+    assert done["status"] == "failed" and set(hosts_by_name(api, inv)) == {"web1", "db1"}
+    fourth = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+    assert api.post(f"/jobs/{fourth['id']}/cancel", {}, expect=200)["status"] == "canceled"
+    assert api.get(f"/inventories/{inv['id']}/sources/{src['id']}")["sync_status"] == "canceled"
+
+    # Listed with the syncs.
+    listed = api.get(f"/jobs?template=sync&inventory={inv['id']}")
+    rows = listed["items"] if isinstance(listed, dict) else listed
+    assert {j["id"] for j in rows} >= {job["id"], again["id"], third["id"], fourth["id"]}
+
+
+def test_sync_needs_a_synced_project(api, inv):
+    project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/inv.git"})
+    src = api.post(f"/inventories/{inv['id']}/sources",
+                   {"name": "git", "project_id": project["id"], "path": "hosts.yml"})
+    api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {}, expect=409)
