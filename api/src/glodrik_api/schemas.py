@@ -183,6 +183,8 @@ class OrganizationPatch(Patch):
     description: str | None = None
     # Galaxy and Automation Hub servers in order: credentials of kind galaxy (docs: design/projects.md).
     galaxy_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
+    # The machine credential for hosts that get none from host, groups, template or team (null: none).
+    default_credential_id: uuid.UUID | None = None
 
 
 # What the signed-in user may do with an object: view, use, run, edit, admin (access.py).
@@ -194,6 +196,7 @@ class OrganizationOut(Out):
     name: str
     description: str
     galaxy_credential_ids: list[uuid.UUID] = []
+    default_credential_id: uuid.UUID | None = None
     created_at: datetime
     access: Access = []
 
@@ -208,6 +211,8 @@ class TeamPatch(Patch):
     """A team can't move to another organization: its objects' references would cross the boundary."""
     name: DisplayName | None = None
     description: str | None = None
+    # The machine credential for the team's templates' hosts that get none from host, groups or template.
+    default_credential_id: uuid.UUID | None = None
 
 
 class TeamOut(Out):
@@ -215,6 +220,7 @@ class TeamOut(Out):
     organization_id: uuid.UUID
     name: str
     description: str
+    default_credential_id: uuid.UUID | None = None
     created_at: datetime
     access: Access = []
 
@@ -776,6 +782,8 @@ class TemplateIn(In):
     playbook: Playbook
     branch: GitRef | None = None  # the project must allow a branch per template
     inventory_id: uuid.UUID
+    # A machine credential for the hosts that get none from their host or groups.
+    credential_id: uuid.UUID | None = None
     ee_image: str = Field(min_length=1)
     limit: str | None = None
     delegate_hosts: list[HostName] = []
@@ -794,6 +802,7 @@ class TemplatePatch(Patch):
     playbook: Playbook | None = None
     branch: GitRef | None = None
     inventory_id: uuid.UUID | None = None
+    credential_id: uuid.UUID | None = None
     ee_image: str | None = None
     limit: str | None = None
     delegate_hosts: list[HostName] | None = None
@@ -821,6 +830,7 @@ class TemplateOut(Out):
     playbook: str
     branch: str | None
     inventory_id: uuid.UUID
+    credential_id: uuid.UUID | None = None
     ee_image: str
     limit: str | None
     delegate_hosts: list[str]

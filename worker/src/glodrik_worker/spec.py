@@ -114,6 +114,10 @@ class JobSpec:
     # The sync's content commit (project_revision plus installed collections and roles), extracted instead.
     project_content_revision: str | None = None
     timeout: int = 0  # seconds from the start; 0: none
+    # For hosts that get no credential from their host or groups: the template's, the team's or the
+    # organization's default (default_credential_from says which).
+    default_credential: str | None = None
+    default_credential_from: str | None = None
 
     def secrets(self) -> list[str]:
         return [s for c in self.credentials.values() for s in c.secrets()]
@@ -547,6 +551,11 @@ def parse(data: dict) -> JobSpec:
     if playbook.startswith("/") or ".." in playbook.split("/"):
         raise SpecError(f"playbook must be a relative path inside the project: {playbook!r}")
 
+    default_credential = cred_ref(data.get("default_credential"), "default_credential")
+    default_from = data.get("default_credential_from")
+    if (default_from is None) != (default_credential is None) or default_from not in (None, *DEFAULT_FROM):
+        raise SpecError(f"default_credential_from: one of {list(DEFAULT_FROM)} with default_credential")
+
     delegate_hosts = list(data.get("delegate_hosts") or [])
     for h in delegate_hosts:
         if h not in hosts:
@@ -577,7 +586,13 @@ def parse(data: dict) -> JobSpec:
         project_source=project_source(data.get("project_source")) if project_dir is None else None,
         project_content_revision=_revision(data.get("project_content_revision")) if project_dir is None else None,
         timeout=_timeout(data),
+        default_credential=default_credential,
+        default_credential_from=default_from,
     )
+
+
+# Where a job's default credential comes from.
+DEFAULT_FROM = ("template", "team", "organization")
 
 
 def _check_gateway_cycles(gateways: dict[str, Gateway]) -> None:
@@ -634,13 +649,14 @@ def host_groups(spec: JobSpec, host: str) -> list[Group]:
 
 
 def resolve(spec: JobSpec, host: str) -> tuple[Credential | None, Gateway | None]:
-    """The credential and gateway that apply to a host."""
+    """The credential and gateway that apply to a host: its own, else its groups' (the last in Ansible's
+    merge order wins), else the job's default credential (the template's or a default; gateways have none)."""
     cred = gw = None
     for g in host_groups(spec, host):
         cred = g.credential or cred
         gw = g.gateway or gw
     h = spec.hosts[host]
-    cred = h.credential or cred
+    cred = h.credential or cred or spec.default_credential
     gw = h.gateway or gw
     return (spec.credentials[cred] if cred else None,
             spec.gateways[gw] if gw else None)

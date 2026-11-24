@@ -11,6 +11,7 @@ import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-ico
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { api, can, FINISHED, type Folder, type Job, type Named, type Project, type Template } from "../api";
+import { CredentialsCard } from "../components/CredentialsCard";
 import { Card, Row } from "../components/DetailCard";
 import { History } from "../components/History";
 import { PermissionsView } from "../components/Permissions";
@@ -175,6 +176,7 @@ export function TemplatePage() {
             <>
               <div className="glodrik-card-grid">
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
+                {organizationId && <CredentialsCard t={t} organizationId={organizationId} owners={owners} onEdit={edit} />}
                 <Card title="Extra variables" onEdit={edit}>
                   <Row term="For">every job, winning over the inventory's and the playbook's variables</Row>
                   <Row term="Variables">

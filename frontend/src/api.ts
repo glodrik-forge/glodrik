@@ -139,6 +139,8 @@ export interface Organization {
   description: string;
   /** Galaxy and Automation Hub servers for requirements files, in order: credentials of kind galaxy. */
   galaxy_credential_ids: string[];
+  /** The machine credential for hosts that get none from host, groups, template or team. */
+  default_credential_id: string | null;
   access: Capability[];
 }
 
@@ -147,6 +149,8 @@ export interface Team {
   organization_id: string;
   name: string;
   description: string;
+  /** The machine credential for the team's templates' hosts that get none from host, groups or template. */
+  default_credential_id: string | null;
   access: Capability[];
 }
 
@@ -220,6 +224,8 @@ export interface Template {
   /** A branch, tag or commit of its own; every launch syncs it first. */
   branch: string | null;
   inventory_id: string;
+  /** A machine credential for the hosts that get none from their host or groups (it doesn't win over them). */
+  credential_id: string | null;
   ee_image: string;
   limit: string | null;
   delegate_hosts: string[];

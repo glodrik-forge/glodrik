@@ -182,11 +182,13 @@ def test_launch_and_spec(api, setup, client, worker, admin):
 
     deploy, ops, dmz, outer = setup["deploy"], setup["ops"], setup["dmz"], setup["outer"]
     assert spec["job_id"] == job["id"] and spec["delegate_hosts"] == ["delegate"]
-    assert spec["credentials"][deploy["name"]]["ssh_private_key"] == KEY
-    assert spec["credentials"][ops["name"]]["password"] == "s3cret-pw"
+    # Credentials by id: two owners may have one of the same name.
+    assert spec["credentials"][deploy["id"]]["ssh_private_key"] == KEY
+    assert spec["credentials"][ops["id"]]["password"] == "s3cret-pw"
     assert spec["gateways"][dmz["name"]]["gateway"] == outer["name"]
     assert spec["gateways"][outer["name"]]["gateway"] is None
-    assert spec["inventory"]["hosts"]["delegate"]["credential"] == ops["name"]
+    assert spec["inventory"]["hosts"]["delegate"]["credential"] == ops["id"]
+    assert spec["default_credential"] is None and spec["default_credential_from"] is None
     backend = spec["inventory"]["groups"]["backend"]
     assert backend["children"] == ["targets"] and backend["gateway"] == dmz["name"] and backend["priority"] == 5
 
@@ -202,7 +204,50 @@ def test_spec_accepted_by_worker(api, setup, client, worker):
         sys.path.remove(str(WORKER_SRC))
     parsed = parse(spec)
     cred, gw = resolve(parsed, "target9")
-    assert cred.name == setup["deploy"]["name"] and gw.name == setup["dmz"]["name"]
+    assert cred.name == setup["deploy"]["id"] and gw.name == setup["dmz"]["name"]
+
+
+def test_default_credentials(api, setup, client, worker):
+    """Hosts without a credential of their own or from their groups get the template's, else the team's
+    default, else the organization's default; all of them machine credentials the user may use."""
+    t, inv = setup["template"], setup["inv"]["id"]
+    api.post(f"/inventories/{inv}/hosts", {"name": "bare", "address": "10.2.0.40"})
+    team = api.get(f"/teams/{t['team_id']}")
+    org_id = team["organization_id"]
+    mk = lambda name: api.post("/credentials", {"name": f"{name}-{uid()}", "username": name, "ssh_private_key": KEY})  # noqa: E731
+    tpl, team_cred, org_cred = mk("tpl"), mk("team"), mk("org")
+
+    def spec():
+        job = api.post(f"/templates/{t['id']}/launch", {})
+        return client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+
+    try:
+        api.patch(f"/organizations/{org_id}", {"default_credential_id": org_cred["id"]})
+        s = spec()
+        assert (s["default_credential"], s["default_credential_from"]) == (org_cred["id"], "organization")
+        assert s["credentials"][org_cred["id"]]["username"] == "org"
+        assert api.get(f"/organizations/{org_id}")["default_credential_id"] == org_cred["id"]
+
+        api.patch(f"/teams/{team['id']}", {"default_credential_id": team_cred["id"]})
+        assert spec()["default_credential_from"] == "team"
+        assert api.get(f"/teams/{team['id']}")["default_credential_id"] == team_cred["id"]
+
+        assert api.patch(f"/templates/{t['id']}", {"credential_id": tpl["id"]})["credential_id"] == tpl["id"]
+        s = spec()
+        assert (s["default_credential"], s["default_credential_from"]) == (tpl["id"], "template")
+        assert org_cred["id"] not in s["credentials"]  # only the one that applies
+
+        # Only machine credentials, and one in use can't be deleted.
+        scm = api.post("/credentials", {"name": f"git-{uid()}", "kind": "scm", "password": "t0ken"})
+        for path, field in ((f"/templates/{t['id']}", "credential_id"), (f"/teams/{team['id']}", "default_credential_id"),
+                            (f"/organizations/{org_id}", "default_credential_id")):
+            assert "machine credential" in api.patch(path, {field: scm["id"]}, expect=422)["detail"]
+        api.delete(f"/credentials/{tpl['id']}", expect=409)
+    finally:
+        api.patch(f"/templates/{t['id']}", {"credential_id": None})
+        api.patch(f"/teams/{team['id']}", {"default_credential_id": None})
+        api.patch(f"/organizations/{org_id}", {"default_credential_id": None})
+    assert spec()["default_credential"] is None
 
 
 def test_job_survives_template_deletion(api, setup, client, worker):

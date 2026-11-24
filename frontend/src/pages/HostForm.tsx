@@ -8,6 +8,7 @@ import {
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import { api, can, type Credential, type Gateway, type Group, type Host, type Inventory } from "../api";
 import { Helper, Section } from "../components/FormCard";
+import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
@@ -42,20 +43,18 @@ export function ConnectionFields({ prefix, credentialId, gatewayId, onCredential
   prefix: string; credentialId: string; gatewayId: string; onCredential: (v: string) => void; onGateway: (v: string) => void;
   choices: ReturnType<typeof useConnectionChoices>; owners: Owners; current?: { credential_id: string | null; gateway_id: string | null };
 }) {
-  const ssh = (choices.creds.data ?? []).filter((c) => c.kind === "ssh" && (can(c, "use") || c.id === current?.credential_id));
   const gws = (choices.gateways.data ?? []).filter((g) => can(g, "use") || g.id === current?.gateway_id);
   return (
     <div className="glodrik-form-grid">
       <FormGroup label="Machine credential" fieldId={`${prefix}-credential`}>
-        <FormSelect id={`${prefix}-credential`} value={credentialId} onChange={(_e, v) => onCredential(v)}>
-          <FormSelectOption value="" label="None: from its groups, the template, team or organization" />
-          {ssh.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${owners.ownerLabel(c)})`} />)}
-        </FormSelect>
+        <MachineCredentialSelect id={`${prefix}-credential`} creds={choices.creds.data} value={credentialId}
+          current={current?.credential_id} onChange={onCredential} owners={owners}
+          none="None: from its groups, the template, team or organization" />
         <Helper>The first set wins: host, groups, template, team, organization.</Helper>
       </FormGroup>
       <FormGroup label="Gateway" fieldId={`${prefix}-gateway`}>
         <FormSelect id={`${prefix}-gateway`} value={gatewayId} onChange={(_e, v) => onGateway(v)}>
-          <FormSelectOption value="" label="None: from its groups, the template, team or organization" />
+          <FormSelectOption value="" label="None: from its groups, else a direct connection" />
           {gws.map((g) => <FormSelectOption key={g.id} value={g.id} label={`${g.name}: ${g.address} (${owners.ownerLabel(g)})`} />)}
         </FormSelect>
         <Helper>The jump host jobs reach it through; without any, they connect directly.</Helper>

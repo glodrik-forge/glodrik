@@ -188,6 +188,7 @@
   white-space: nowrap;
 }
 .glodrik-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.glodrik-tag-count { display: inline-flex; align-items: center; gap: 0.3rem; margin-inline-end: 0.5rem; }
 
 /* A variable's value in a table (host page): YAML as written, blocks kept; the values it replaced beneath. */
 .glodrik-var-value { display: inline; margin: 0; white-space: pre-wrap; font-size: 0.9rem; }
@@ -432,3 +433,4 @@ kbd {
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
+.glodrik-narrow-field { max-width: 32rem; margin-block-end: var(--pf-t--global--spacer--md); }

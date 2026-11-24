@@ -85,6 +85,26 @@ def test_host_settings_win():
     assert jump.name == "outer"
 
 
+def test_default_credential_only_for_hosts_without_one():
+    """The template's (or a default) credential is below the host's and its groups' (unlike AAP)."""
+    def mutate(d):
+        d["credentials"]["tpl-cred"] = {"kind": "ssh", "username": "t", "ssh_private_key": KEY}
+        d["default_credential"], d["default_credential_from"] = "tpl-cred", "template"
+        d["inventory"]["hosts"]["c"] = {"address": "10.2.0.3"}  # no groups, no credential
+    s = spec(mutate)
+    assert resolve(s, "c")[0].name == "tpl-cred"
+    assert resolve(s, "b")[0].name == "host-cred"
+    assert resolve(s, "a")[0].name == "child-cred"  # its deepest group's
+    assert s.default_credential_from == "template"
+
+
+@pytest.mark.parametrize("default, source", [("nope", "template"), ("host-cred", None), (None, "team"),
+                                             ("host-cred", "host")])
+def test_bad_default_credential_rejected(default, source):
+    with pytest.raises(SpecError):
+        spec(lambda d: d.update(default_credential=default, default_credential_from=source))
+
+
 @pytest.mark.parametrize("var", ["ansible_host", "ansible_user", "ansible_ssh_common_args",
                                  "ansible_password", "ansible_connection", "ansible_group_priority"])
 def test_reserved_vars_rejected(var):

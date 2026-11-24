@@ -8,10 +8,12 @@ import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@p
 import { api, can, type Member, type Organization, type Team, type UserGroup } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal, AccessPanel } from "../components/Access";
+import { DefaultCredentials } from "../components/DefaultCredentials";
 import { GalaxyServers } from "../components/GalaxyServers";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
+import { useOwners } from "../owners";
 
 function useSubmit(onClose: () => void, onDone: () => void) {
   const [error, setError] = useState<string | null>(null);
@@ -155,6 +157,7 @@ export function OrganizationPage() {
   const { current: org, reload: reloadOrgs } = useOrg();
   const me = useContext(MeContext);
   const navigate = useNavigate();
+  const owners = useOwners();
   const [tab, setTab] = useState<string | number>("teams");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const teams = useLoad((s) => (org ? api.get<Team[]>(`/teams?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
@@ -256,6 +259,10 @@ export function OrganizationPage() {
               </Table>
             </div>
             {groups.data && <TableFooter {...groupPaging.footer} noun={["group", "groups"]} />}
+          </Tab>
+          <Tab eventKey="credentials" title={<TabTitleText>Default credentials</TabTitleText>}>
+            <DefaultCredentials org={org} teams={teams.data ?? []} owners={owners}
+              onChange={() => { reloadOrgs(); teams.reload(); }} />
           </Tab>
           <Tab eventKey="galaxy" title={<TabTitleText>Galaxy servers</TabTitleText>}>
             <GalaxyServers org={org} onChange={reloadOrgs} />

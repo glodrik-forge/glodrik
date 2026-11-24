@@ -47,6 +47,7 @@
 .glodrik-card-wide { grid-column: 1 / -1; margin: 0 1.25rem 1rem; }
 .glodrik-card-wide .glodrik-card-rows { padding: 0.5rem 0 0; }
 .glodrik-card-body { padding: 0.5rem 1.25rem 1.25rem; }
+.glodrik-card-after { padding: 0 1.25rem 1rem; }
 .glodrik-break { overflow-wrap: anywhere; }
 .glodrik-chip { padding: 0.1rem 0.5rem; border-radius: 4px; background: var(--glodrik-chip); }
 .glodrik-on { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--glodrik-success); }

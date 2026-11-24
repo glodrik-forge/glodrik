@@ -78,6 +78,10 @@ class Organization(Base):
     # Galaxy and Automation Hub servers for installing projects' requirements: credential ids of kind
     # galaxy, in order. Empty: ansible-galaxy's default.
     galaxy_credential_ids: Mapped[list] = mapped_column(Json, default=list)
+    # The machine credential for hosts that get none from their host, groups, template or team.
+    default_credential_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True)
+    default_credential: Mapped[Credential | None] = relationship(foreign_keys=[default_credential_id])
     created_at: Mapped[datetime] = _created()
 
 
@@ -89,6 +93,10 @@ class Team(Base):
     organization: Mapped[Organization] = relationship()
     name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
+    # The machine credential for the team's templates' hosts that get none from their host, groups or template.
+    default_credential_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True)
+    default_credential: Mapped[Credential | None] = relationship(foreign_keys=[default_credential_id])
     created_at: Mapped[datetime] = _created()
 
 
@@ -475,6 +483,10 @@ class Template(Base):
     branch: Mapped[str | None] = mapped_column(String(255))
     inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False)
     inventory: Mapped[Inventory] = relationship()
+    # A machine credential for the job's hosts that get none from their host or groups (it doesn't win
+    # over them, unlike in AAP); below it come the team's and the organization's defaults.
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    credential: Mapped[Credential | None] = relationship()
     ee_image: Mapped[str] = mapped_column(Text)
     limit: Mapped[str | None] = mapped_column(Text)
     # Host names in the inventory the playbook delegates to without its plays

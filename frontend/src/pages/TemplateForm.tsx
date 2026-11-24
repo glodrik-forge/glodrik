@@ -8,9 +8,10 @@ import {
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
-  api, can, type Folder, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
+  api, can, type Credential, type Folder, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
 import { Helper, Seconds, Section } from "../components/FormCard";
+import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
 import { StatusLabel } from "../components/StatusLabel";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
@@ -87,6 +88,8 @@ function TemplateForm({ template, location, folders, owners }: {
     ? api.get<Project[]>(`/projects?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const inventories = useLoad((s) => organizationId
     ? api.get<Named[]>(`/inventories?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
+  const creds = useLoad((s) => organizationId
+    ? api.get<Credential[]>(`/credentials?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const [form, setForm] = useState({
     name: template?.name ?? "",
     description: template?.description ?? "",
@@ -94,6 +97,7 @@ function TemplateForm({ template, location, folders, owners }: {
     playbook: template?.playbook ?? "",
     branch: template?.branch ?? "",
     inventory_id: template?.inventory_id ?? "",
+    credential_id: template?.credential_id ?? "",
     ee_image: template?.ee_image ?? DEFAULT_EE,
     limit: template?.limit ?? "",
     extra_vars: varsText(template?.extra_vars),
@@ -140,6 +144,7 @@ function TemplateForm({ template, location, folders, owners }: {
     const body: TemplateInput = {
       name: form.name.trim(), description: form.description.trim(), team_id: place!.team_id, folder_id: place!.folder_id,
       project_id: form.project_id, playbook: form.playbook.trim(), branch: branch || null, inventory_id: form.inventory_id,
+      credential_id: form.credential_id || null,
       ee_image: form.ee_image.trim(), limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
     };
@@ -154,7 +159,13 @@ function TemplateForm({ template, location, folders, owners }: {
     }
   }
 
-  const loadError = projects.error ?? inventories.error;
+  const loadError = projects.error ?? inventories.error ?? creds.error;
+  // What hosts without a credential get when the template has none.
+  const team = owners.team(place?.team_id);
+  const org = owners.organizations.find((o) => o.id === organizationId);
+  const credName = (id: string) => creds.data?.find((c) => c.id === id)?.name ?? "a credential not visible to you";
+  const fallback = team?.default_credential_id ? { where: "team", name: credName(team.default_credential_id) }
+    : org?.default_credential_id ? { where: "organization", name: credName(org.default_credential_id) } : null;
   return (
     <>
       <PageSection className="glodrik-form-page-head">
@@ -256,6 +267,12 @@ function TemplateForm({ template, location, folders, owners }: {
                     placeholder="all hosts" />
                   <Helper>Hosts or groups as Ansible's --limit takes them, e.g. webservers:!web3.</Helper>
                 </FormGroup>
+                <FormGroup label="Machine credential" fieldId="t-credential" className="glodrik-form-wide">
+                  <MachineCredentialSelect id="t-credential" creds={creds.data} value={form.credential_id}
+                    current={template?.credential_id} onChange={(v) => setForm((f) => ({ ...f, credential_id: v }))} owners={owners}
+                    none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None: hosts without one can't be reached"} isDisabled={!place} />
+                  <Helper>For hosts without a credential of their own or from their groups; it doesn't win over those.</Helper>
+                </FormGroup>
                 <div className="glodrik-form-wide">
                   <PickList id="t-delegate" label="Delegate hosts"
                     columns={hosts.data && delegates.some((h) => !hostNames.has(h)) ? ["Host", "Note"] : ["Host"]}
@@ -303,7 +320,8 @@ function TemplateForm({ template, location, folders, owners }: {
               <Title headingLevel="h2" size="xl">Connections</Title>
               <p className="glodrik-form-note">
                 Jobs reach hosts with the credentials and gateways set on the hosts and their groups in the
-                inventory, so ansible_user, passwords and SSH arguments aren't variables here.
+                inventory; hosts without a credential get the template's, else the team's or the organization's
+                default. So ansible_user, passwords and SSH arguments aren't variables here.
               </p>
             </section>
           </aside>

@@ -368,6 +368,9 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                                     "galaxy_credential_ids: not a Galaxy credential")
         org.galaxy_credential_ids = [str(x) for x in ids]
+    if "default_credential_id" in body.model_fields_set:
+        _machine_credential(session, acc, body.default_credential_id, "default_credential_id", id,
+                            org.default_credential_id)
     apply(org, body, skip=("galaxy_credential_ids",))
     commit(session)
     return with_access(org, acc.org(id))
@@ -412,6 +415,9 @@ def update_team(id: uuid.UUID, body: s.TeamPatch, session: SessionDep, acc: Acce
     team = get_or_404(session, m.Team, id)
     _need_team(acc, id, ADMIN)
     _no_nulls(body, "name", "description")
+    if "default_credential_id" in body.model_fields_set:
+        _machine_credential(session, acc, body.default_credential_id, "default_credential_id",
+                            team.organization_id, team.default_credential_id)
     apply(team, body)
     commit(session)
     return with_access(team, acc.team(id))
@@ -2190,7 +2196,16 @@ def _check_template(session, acc, t: m.Template, old: dict | None = None) -> Non
         org = session.get(m.Team, t.team_id).organization_id
         use_ref(session, acc, "project", t.project_id, "project_id", org, current=old.get("project_id"))
         use_ref(session, acc, "inventory", t.inventory_id, "inventory_id", org, current=old.get("inventory_id"))
+        _machine_credential(session, acc, t.credential_id, "credential_id", org, old.get("credential_id"))
         _check_template_refs(session, t)
+
+
+def _machine_credential(session, acc, id: uuid.UUID | None, field: str, organization_id: uuid.UUID,
+                        current: uuid.UUID | None) -> None:
+    """A machine credential of the organization, with use on it unless it's already set (current)."""
+    cred = use_ref(session, acc, "credential", id, field, organization_id, current=current)
+    if cred is not None and cred.kind != "ssh":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not a machine credential")
 
 
 def _check_template_refs(session, t: m.Template) -> None:
@@ -2311,7 +2326,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     """folder_id moves the template into that folder (and its team); folder_id null to its team's top
     level; team_id alone (or with folder_id null) to another team's top level."""
     t = _template(session, acc, id, EDIT)
-    old = {"project_id": t.project_id, "inventory_id": t.inventory_id}
+    old = {"project_id": t.project_id, "inventory_id": t.inventory_id, "credential_id": t.credential_id}
     fields = body.model_fields_set
     _no_nulls(body, "team_id")
     if "folder_id" in fields or "team_id" in fields:

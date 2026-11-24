@@ -1,8 +1,10 @@
 """Build the job spec v1 (glodrik-worker's contract) for a job.
 
-Only credentials and gateways referenced by the job's inventory go into the
-spec. The worker narrows that further to the hosts in the job's scope before
-anything reaches the broker, and nothing SSH-related reaches the EE.
+Only credentials and gateways referenced by the job's inventory, and the
+job's default credential, go into the spec. The worker narrows that further
+to the hosts in the job's scope before anything reaches the broker, and
+nothing SSH-related reaches the EE. Credentials are named by their ids: two
+owners may each have a credential of the same name.
 """
 
 from __future__ import annotations
@@ -145,6 +147,17 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
     }
 
 
+def default_credential(t: m.Template) -> tuple[m.Credential | None, str | None]:
+    """The credential for a template's hosts that get none from their host or groups, and where it comes
+    from: "template", "team" or "organization"."""
+    team = t.team
+    for cred, where in ((t.credential, "template"), (team.default_credential, "team"),
+                        (team.organization.default_credential, "organization")):
+        if cred is not None:
+            return cred, where
+    return None, None
+
+
 def build(session, job: m.Job, secret_key: bytes) -> dict:
     if job.kind == "project_sync":
         return build_sync(session, job, secret_key)
@@ -168,8 +181,8 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
     def use_cred(c: m.Credential | None) -> str | None:
         if c is None:
             return None
-        creds[c.name] = c
-        return c.name
+        creds[str(c.id)] = c
+        return str(c.id)
 
     def use_gateway(g: m.Gateway | None) -> str | None:
         if g is None:
@@ -204,6 +217,11 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
     else:
         raise SpecError("the job has no commit of its git project")
 
+    # For hosts that get no credential from their host or groups: the template's, the team's default or the
+    # organization's default (docs: design/credentials-and-jump-hosts.md).
+    default, default_from = default_credential(t)
+    default_name = use_cred(default)
+
     spec_creds = {}
     for name, c in creds.items():
         secrets = crypto.decrypt(secret_key, c.id, c.secret)
@@ -220,6 +238,8 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         "delegate_hosts": list(t.delegate_hosts),
         "extra_vars": job.extra_vars,
         "credentials": spec_creds,
+        "default_credential": default_name,
+        "default_credential_from": default_from,
         "gateways": {
             name: {"address": g.address, "port": g.port, "gateway": g.via.name if g.via else None}
             for name, g in gateways.items()
