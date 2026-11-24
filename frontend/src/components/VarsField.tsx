@@ -101,6 +101,9 @@ export const parseVars = (text: string) => checkVars(text).vars;
 export const varsText = (vars: Record<string, unknown> | undefined | null) =>
   vars && Object.keys(vars).length ? stringify(vars, { lineWidth: 0, compat: "yaml-1.1" }) : "";
 
+/** One value as YAML, the way varsText writes it: a scalar on one line, lists and mappings as blocks. */
+export const yamlValue = (value: unknown) => stringify(value, { lineWidth: 0, compat: "yaml-1.1" }).trimEnd();
+
 /** "Line 3, column 1" and the line itself, tabs shown. */
 function Where({ p }: { p: VarsProblem }) {
   return (

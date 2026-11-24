@@ -189,6 +189,11 @@
 }
 .glodrik-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 
+/* A variable's value in a table (host page): YAML as written, blocks kept; the values it replaced beneath. */
+.glodrik-var-value { display: inline; margin: 0; white-space: pre-wrap; font-size: 0.9rem; }
+.glodrik-var-overridden { margin-top: 0.2rem; font-size: 0.85rem; }
+.glodrik-var-overridden .glodrik-var-value { font-size: 0.85rem; color: var(--glodrik-muted); }
+
 /* Badges: a state as a filled tag (job and project status), colours in theme.css. */
 .glodrik-badge {
   display: inline-flex;

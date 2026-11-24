@@ -10,7 +10,7 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import { api, can, type Group, type Host, type HostJob, type Inventory } from "../api";
 import { hostGroups } from "../groups";
 import { Origin } from "./InventoryTabs";
-import { VarsView } from "../components/VarsField";
+import { HostVariables } from "./HostVars";
 import { ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -129,19 +129,16 @@ export function HostPage() {
                     {rows.length}{withFailures ? `, ${withFailures} with failures` : ""}
                   </DescriptionListDescription>
                 </DescriptionListGroup>
-                {Object.keys(h.vars).length > 0 && (
-                  <DescriptionListGroup>
-                    <DescriptionListTerm>Variables</DescriptionListTerm>
-                    <DescriptionListDescription>
-                      <VarsView vars={h.vars} />
-                    </DescriptionListDescription>
-                  </DescriptionListGroup>
-                )}
               </DescriptionList>
             </CardBody>
           </Card>
         )}
       </PageSection>
+      {h && inventory.data && groups.data && (
+        <PageSection>
+          <HostVariables inventoryVars={inventory.data.vars_in_effect ?? inventory.data.vars} groups={inGroups} own={h.vars} />
+        </PageSection>
+      )}
       {h && rows.length > 0 && (
         <PageSection>
           <HostCharts host={h.name} rows={rows} />
