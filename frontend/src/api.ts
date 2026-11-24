@@ -259,7 +259,8 @@ export interface ProjectContent {
   collections: ContentItem[];
 }
 
-export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch";
+/** project: an inventory sync after its project's sync brought a new commit. */
+export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project";
 
 /** A job's hosts by their worst result; total: the hosts in scope, processed: those with results so far. */
 export interface HostOutcomes {
@@ -325,8 +326,10 @@ export interface Job {
   canceled_by: string | null;
   /** From the worker, e.g. LFS files that stayed pointer files. */
   warnings: string[];
-  /** The sync this job waited for before running. */
+  /** The project sync this job waited for before running. */
   sync_job_id: string | null;
+  /** The inventory syncs it waited for (sources with update on launch). */
+  inventory_sync_ids: string[];
   organization_id: string;
   team_id: string | null;
   template_id: string | null;

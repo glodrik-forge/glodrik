@@ -410,3 +410,115 @@ def test_sync_needs_a_synced_project(api, inv):
     src = api.post(f"/inventories/{inv['id']}/sources",
                    {"name": "git", "project_id": project["id"], "path": "hosts.yml"})
     api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {}, expect=409)
+
+
+C1, C2 = "1" * 40, "2" * 40
+
+
+def _sync_project(api, client, worker, project, revision):
+    job = api.post(f"/projects/{project['id']}/sync", {})
+    _start(client, worker, job)
+    _finish(client, worker, job, event_count=0, project_revision=revision, playbooks=["site.yml"])
+    return job
+
+
+def _source_syncs(api, inv, src):
+    rows = api.get(f"/jobs?template=sync&inventory={inv['id']}")
+    rows = rows["items"] if isinstance(rows, dict) else rows
+    return [j for j in rows if j.get("inventory_source_id") == src["id"]]
+
+
+def test_sync_after_the_project(api, inv, client, worker):
+    project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/inv.git"})
+    after = api.post(f"/inventories/{inv['id']}/sources", {"name": "after", "project_id": project["id"],
+                                                           "path": "hosts.yml", "sync_after_project": True})
+    alone = api.post(f"/inventories/{inv['id']}/sources", {"name": "alone", "project_id": project["id"],
+                                                           "path": "hosts.yml"})
+    # A new commit syncs the source, with the project sync's commit; the same commit doesn't.
+    _sync_project(api, client, worker, project, C1)
+    out = api.get(f"/inventories/{inv['id']}/sources/{after['id']}")
+    assert out["sync_status"] == "pending"
+    first = api.get(f"/jobs/{out['sync_job_id']}")
+    assert (first["trigger"], first["project_revision"]) == ("project", C1)
+    assert api.get(f"/inventories/{inv['id']}/sources/{alone['id']}")["sync_job_id"] is None
+    _start(client, worker, first)
+    _finish(client, worker, first, inventory=export({"web1": {}}))
+    _sync_project(api, client, worker, project, C1)
+    assert len(_source_syncs(api, inv, after)) == 1
+
+    # A new commit while the source syncs: it syncs again with that commit when the running sync ends.
+    second = api.post(f"/inventories/{inv['id']}/sources/{after['id']}/sync", {})
+    _start(client, worker, second)
+    _sync_project(api, client, worker, project, C2)
+    assert len(_source_syncs(api, inv, after)) == 2
+    _finish(client, worker, second, status="failed", rc=1, error="Host not found")
+    out = api.get(f"/inventories/{inv['id']}/sources/{after['id']}")
+    third = api.get(f"/jobs/{out['sync_job_id']}")
+    assert third["id"] not in (first["id"], second["id"])
+    assert (third["trigger"], third["project_revision"], third["status"]) == ("project", C2, "pending")
+
+
+def test_update_on_launch(api, inv, client, worker):
+    src = add_source(api, inv, "onlaunch", update_on_launch=True)
+    add_source(api, inv, "manual-only")
+    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
+                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+    # A launch waits for a new sync; a second launch waits for the same one.
+    job = api.post(f"/templates/{template['id']}/launch", {})
+    assert job["status"] == "waiting" and job["sync_job_id"] is None and len(job["inventory_sync_ids"]) == 1
+    sync_job = api.get(f"/jobs/{job['inventory_sync_ids'][0]}")
+    assert (sync_job["inventory_source_id"], sync_job["trigger"]) == (src["id"], "launch")
+    other = api.post(f"/templates/{template['id']}/launch", {})
+    assert other["inventory_sync_ids"] == job["inventory_sync_ids"]
+    _start(client, worker, sync_job)
+    _finish(client, worker, sync_job, inventory=export({"web1": {"ansible_host": "10.0.0.1"}}))
+    assert api.get(f"/jobs/{job['id']}")["status"] == "pending"
+    assert api.get(f"/jobs/{other['id']}")["status"] == "pending"
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["inventory"]["hosts"]["web1"]["address"] == "10.0.0.1"
+
+    # Within the cache time, no sync.
+    api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"update_cache_seconds": 3600})
+    cached = api.post(f"/templates/{template['id']}/launch", {})
+    assert cached["status"] == "pending" and cached["inventory_sync_ids"] == []
+
+    # A failed sync fails the waiting job with its reason; a canceled one cancels it.
+    api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"update_cache_seconds": 0})
+    job = api.post(f"/templates/{template['id']}/launch", {})
+    sync_job = api.get(f"/jobs/{job['inventory_sync_ids'][0]}")
+    _start(client, worker, sync_job)
+    _finish(client, worker, sync_job, status="failed", rc=1, error="Authentication failed")
+    failed = api.get(f"/jobs/{job['id']}")
+    assert failed["status"] == "error"
+    assert "inventory source onlaunch" in failed["error"] and "Authentication failed" in failed["error"]
+    job = api.post(f"/templates/{template['id']}/launch", {})
+    api.post(f"/jobs/{job['inventory_sync_ids'][0]}/cancel", {}, expect=200)
+    assert api.get(f"/jobs/{job['id']}")["status"] == "canceled"
+
+
+def test_update_on_launch_with_a_project_sync(api, inv, client, worker):
+    project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git",
+                                     "update_on_launch": True})
+    _sync_project(api, client, worker, project, C1)
+    src = api.post(f"/inventories/{inv['id']}/sources", {"name": "git", "project_id": project["id"],
+                                                         "path": "hosts.yml", "update_on_launch": True})
+    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": project["id"],
+                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+    # Both syncs run; the job goes on when the last one succeeds, whichever that is.
+    job = api.post(f"/templates/{template['id']}/launch", {})
+    assert job["status"] == "waiting" and job["sync_job_id"] and len(job["inventory_sync_ids"]) == 1
+    inv_sync = api.get(f"/jobs/{job['inventory_sync_ids'][0]}")
+    assert inv_sync["project_revision"] == C1  # the commit as it was when the source sync started
+    _start(client, worker, inv_sync)
+    _finish(client, worker, inv_sync, inventory=export({"web1": {}}))
+    assert api.get(f"/jobs/{job['id']}")["status"] == "waiting"
+    project_sync = api.get(f"/jobs/{job['sync_job_id']}")
+    _start(client, worker, project_sync)
+    _finish(client, worker, project_sync, event_count=0, project_revision=C2, playbooks=["site.yml"])
+    done = api.get(f"/jobs/{job['id']}")
+    assert (done["status"], done["project_revision"]) == ("pending", C2)
+
+    # Launching again with the same commit doesn't sync the inventory.
+    again = api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})
+    assert again["status"] == "pending" and again["inventory_sync_ids"] == []
+    assert api.get(f"/inventories/{inv['id']}/sources/{src['id']}")["sync_job_id"] == inv_sync["id"]

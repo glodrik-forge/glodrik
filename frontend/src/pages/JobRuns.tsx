@@ -55,6 +55,7 @@ const STATUS_OPTIONS: { value: RunStatus; label: string }[] = [
 const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
   { value: "manual", label: "User" }, { value: "relaunch", label: "Relaunch" },
   { value: "webhook", label: "Webhook" }, { value: "launch", label: "Before a launch" },
+  { value: "project", label: "After a project sync" },
 ];
 
 /** The browser's time zone, for the footer. */
@@ -92,14 +93,14 @@ function RunStatusCell({ j }: { j: Job }) {
       {look.icon}{cancelling ? "Canceling" : look.label}
     </span>
   );
-  const why = j.error ?? (j.status === "waiting" ? "Waits for the project's sync" : null);
+  const why = j.error ?? (j.status === "waiting" ? "Waits for its syncs" : null);
   return why ? <Tooltip content={why}><span tabIndex={0}>{body}</span></Tooltip> : body;
 }
 
 /** When it started and how long it took, or why it hasn't started. */
 function StartedCell({ j, now }: { j: Job; now: number }) {
   if (!j.started_at) {
-    const what = j.status === "waiting" ? "Waiting for its sync" : j.status === "canceled" ? "Canceled before it ran"
+    const what = j.status === "waiting" ? "Waiting for its syncs" : j.status === "canceled" ? "Canceled before it ran"
       : FINISHED.includes(j.status) ? "Didn't start" : "Waiting for a worker";
     return (
       <div>
@@ -145,6 +146,7 @@ function TriggerCell({ j }: { j: Job }) {
     relaunch: { icon: <RedoIcon />, label: j.launched_by ?? "Relaunch", help: "Relaunched" },
     webhook: { icon: <CodeBranchIcon />, label: "Webhook", help: j.launched_by ?? "A push to the repository" },
     launch: { icon: <SyncAltIcon />, label: "Launch", help: `Synced first for a launch${j.launched_by ? ` by ${j.launched_by}` : ""}` },
+    project: { icon: <SyncAltIcon />, label: "Project", help: `Synced after its project brought a new commit${j.launched_by ? ` (${j.launched_by})` : ""}` },
   };
   const t = look[j.trigger] ?? look.manual;
   return (

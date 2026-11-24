@@ -327,6 +327,8 @@ class InventorySource(Base):
     ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     ca_credential: Mapped[Credential | None] = relationship(foreign_keys=[ca_credential_id])
     sync_after_project: Mapped[bool] = mapped_column(default=False)
+    # The project brought a new commit while the source synced: it syncs again when that sync ends.
+    sync_again: Mapped[bool] = mapped_column(default=False)
     update_on_launch: Mapped[bool] = mapped_column(default=False)
     update_cache_seconds: Mapped[int] = mapped_column(Integer, default=0)
     timeout_seconds: Mapped[int] = mapped_column(Integer, default=300)  # 0: none
@@ -481,6 +483,14 @@ class Template(Base):
     created_at: Mapped[datetime] = _created()
 
 
+# The inventory syncs a launch waits for (update on launch), besides its project sync (Job.sync_job_id).
+job_inventory_syncs = Table(
+    "job_inventory_syncs", Base.metadata,
+    Column("job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
+    Column("sync_job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
 class Job(Base):
     """A playbook run of a template, a project sync (kind "project_sync", template_id null) or an inventory
     source's sync (kind "inventory_sync": inventory_source_id, inventory_id and the project's commit it read)."""
@@ -508,8 +518,12 @@ class Job(Base):
     # Seconds from the start the worker (and failing that, the API) allows; 0: none.
     timeout_seconds: Mapped[int] = mapped_column(default=0, server_default="0")
     # A playbook job's sync before it runs (update on launch, a template branch); the job is "waiting"
-    # until that finishes.
+    # until that and its inventory syncs (job_inventory_syncs) finish.
     sync_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
+    inventory_syncs: Mapped[list[Job]] = relationship(
+        secondary=job_inventory_syncs, primaryjoin=lambda: Job.id == job_inventory_syncs.c.job_id,
+        secondaryjoin=lambda: Job.id == job_inventory_syncs.c.sync_job_id, order_by=lambda: Job.created_at,
+        viewonly=True)
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="SET NULL")
     template: Mapped[Template | None] = relationship()
     template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away; a sync's project
@@ -558,6 +572,10 @@ class Job(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     summarized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # see summaries.py
     output_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # retention
+
+    @property
+    def inventory_sync_ids(self) -> list[uuid.UUID]:
+        return [j.id for j in self.inventory_syncs]
 
 
 class Worker(Base):

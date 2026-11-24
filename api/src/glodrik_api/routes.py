@@ -20,7 +20,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, case, false, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import object_session
+from sqlalchemy.orm import object_session, selectinload
 
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -1368,29 +1368,31 @@ def delete_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Ac
     return delete(session, src)
 
 
-def _inventory_sync_job(session, src: m.InventorySource, user: m.User | None, launched_by: str | None = None,
-                        trigger: str = "manual") -> m.Job:
-    """A pending sync of the source, not queued yet: it reads the project's last synced commit (a local
-    project: its directory). The source's row is locked by the caller."""
+def _inventory_sync_job(session, src: m.InventorySource, user: m.User | None, trigger: str = "manual") -> m.Job:
+    """lifecycle.inventory_sync_job, refused for a git project that was never synced."""
     project = session.get(m.Project, src.project_id)
-    inv = session.get(m.Inventory, src.inventory_id)
-    revision, submodules, content, branch = None, [], None, None
-    if project.kind == "git":
-        if project.revision is None:
-            raise HTTPException(status.HTTP_409_CONFLICT, f"project {project.name} has never been synced")
-        revision, submodules, content = project.revision, project.submodules, project.content_revision
-        branch = project.synced_branch or project.branch
-    job = m.Job(id=uuid.uuid4(), kind="inventory_sync", inventory_source_id=src.id, inventory_id=inv.id,
-                project_id=project.id, project_revision=revision, project_branch=branch,
-                project_submodules=list(submodules), project_content_revision=content,
-                template_name=f"{inv.name} / {src.name}"[:127], organization_id=inv.organization_id,
-                team_id=inv.team_id, timeout_seconds=src.timeout_seconds, ee_image=src.ee_image,
-                launched_by_id=user.id if user else None, launched_by=user.username if user else launched_by,
-                trigger=trigger)
-    session.add(job)
-    session.flush()
-    src.sync_job_id, src.sync_status = job.id, "pending"
-    return job
+    if project.kind == "git" and project.revision is None:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"project {project.name} of inventory source {src.name} has never been synced")
+    return lifecycle.inventory_sync_job(session, src, user, trigger=trigger)
+
+
+def _launch_inventory_syncs(session, inventory_id: uuid.UUID, user: m.User) -> list[m.Job]:
+    """The syncs a launch waits for: of the inventory's sources with update on launch, a pending or running
+    sync, else a new one unless a successful sync is within the cache time. The sources' rows stay locked
+    until commit, so concurrent launches agree and a sync finishing meanwhile sees the waiting job."""
+    now = datetime.now(UTC)
+    syncs = []
+    sources = session.scalars(select(m.InventorySource).where(
+        m.InventorySource.inventory_id == inventory_id, m.InventorySource.update_on_launch)
+        .order_by(m.InventorySource.id).with_for_update()).all()
+    for src in sorted(sources, key=lambda x: (x.position, x.name)):
+        if src.sync_status in ("pending", "running") and src.sync_job_id is not None:
+            syncs.append(session.get(m.Job, src.sync_job_id))
+        elif not (src.sync_status == "successful" and src.update_cache_seconds and src.synced_at
+                  and now - src.synced_at < timedelta(seconds=src.update_cache_seconds)):
+            syncs.append(_inventory_sync_job(session, src, user, trigger="launch"))
+    return syncs
 
 
 @admin.post("/inventories/{inv_id}/sources/{id}/sync", response_model=s.JobOut, status_code=201)
@@ -2243,9 +2245,12 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
-    without, it runs the project's latest synced commit. Pending jobs are dispatched (dispatch.py)."""
+    without, it runs the project's latest synced commit. It also waits for the syncs of its inventory's
+    sources with update on launch, unless it runs a given commit again (docs: design/inventory-sources.md).
+    Pending jobs are dispatched (dispatch.py)."""
     project = t.project
     sync = None
+    again = revision is not None
     submodules = submodules or []
     if project.kind != "git":
         revision = branch = None
@@ -2264,15 +2269,21 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
                 raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
         if branch is None:
             branch = project.branch
+    inventory_syncs = [] if again else _launch_inventory_syncs(session, t.inventory_id, user)
+    waits = sync is not None or bool(inventory_syncs)
     job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
                 organization_id=t.team.organization_id, team_id=t.team_id,
                 project_id=project.id, project_revision=revision, project_branch=branch,
                 project_submodules=list(submodules), project_content_revision=content,
                 sync_job_id=sync.id if sync else None,
-                status="waiting" if sync else "pending", timeout_seconds=t.timeout_seconds,
+                status="waiting" if waits else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
                 playbook=t.playbook, ee_image=t.ee_image, trigger=trigger)
     session.add(job)
+    session.flush()
+    if inventory_syncs:
+        session.execute(m.job_inventory_syncs.insert(), [{"job_id": job.id, "sync_job_id": i.id}
+                                                         for i in inventory_syncs])
     commit(session)
     _dispatch(request, session, job)
     return job
@@ -2352,13 +2363,14 @@ def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | Non
     stmt = _owned_filter(select(m.Job), m.Job, organization, team).where(acc.job_condition())
     if project is not None:
         stmt = stmt.where(m.Job.project_id == project)
-    return session.scalars(stmt.order_by(m.Job.created_at.desc()).limit(200)).all()
+    return session.scalars(stmt.options(selectinload(m.Job.inventory_syncs))
+                           .order_by(m.Job.created_at.desc()).limit(200)).all()
 
 
 # The job runs list's status filter: its values and the job statuses they stand for.
 RUN_STATUSES = {"successful": ("successful",), "failed": ("failed", "error"), "canceled": ("canceled",),
                 "running": ("running",), "queued": ("pending", "waiting")}
-RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch")
+RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project")
 MAX_EXPORT = 10000
 
 

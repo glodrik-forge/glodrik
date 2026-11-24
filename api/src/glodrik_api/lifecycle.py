@@ -1,9 +1,15 @@
 """Finishing jobs: what a worker reports (POST /api/internal/jobs/{id}/finish) and what the API decides
 for jobs whose worker went quiet (timeouts). See docs: design/projects.md.
 
-finish() changes the job, and for a sync its project and the jobs waiting for it, in the caller's
-transaction; publish() does what has to wait for the commit: announcing a successful sync, so workers
-copy the project's clone. Jobs released from waiting are dispatched afterwards (dispatch.py).
+finish() changes the job, and for a sync its project or inventory source and the jobs waiting for it, in
+the caller's transaction; publish() does what has to wait for the commit: announcing a successful sync, so
+workers copy the project's clone. Jobs released from waiting, and inventory syncs a project sync started,
+are dispatched afterwards (dispatch.py).
+
+A launch waits for its project sync (Job.sync_job_id) and its inventory syncs (job_inventory_syncs,
+docs: design/inventory-sources.md#update-on-launch): it goes on the queue when the last of them succeeds,
+and fails with the first that doesn't. Lock order: the sync's job, its project, the project's sources (or
+the sync's source and its inventory), then the waiting jobs.
 """
 
 from __future__ import annotations
@@ -28,7 +34,7 @@ CANCEL_GRACE = timedelta(seconds=60)  # after a cancel request before the API ca
 
 @dataclass
 class Finished:
-    released: list[uuid.UUID] = field(default_factory=list)  # waiting jobs now pending
+    released: list[uuid.UUID] = field(default_factory=list)  # waiting jobs now pending, new inventory syncs
     synced: dict | None = None  # {"project_id", "revision", "source"} after a successful sync
     cancel: str | None = None  # a running job whose worker is to stop it
     sync_again: uuid.UUID | None = None  # a project pushed to while it synced: the caller syncs it again
@@ -48,7 +54,7 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
     job.scope, job.event_count, job.warnings = scope or [], event_count, warnings or []
     job.finished_at = datetime.now(UTC)
     if job.kind == "inventory_sync":
-        _finish_inventory_sync(session, job, inventory)
+        _finish_inventory_sync(session, job, inventory, done)
         return done
     if job.kind != "project_sync":
         return done
@@ -67,26 +73,22 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
             project.webhook_pending = False
             done.sync_again = project.id
         if ok:
+            new_commit = revision != project.revision
             project.revision, project.playbooks = revision, playbooks or []
             project.submodules, project.synced_at = submodules, job.finished_at
             project.content_revision = job.project_content_revision
             project.catalog = catalog
             project.synced_branch = synced_branch or project.branch
+            if new_commit:
+                _sync_sources_after(session, project, job, done)
     # After the project's lock (above): a launch waiting for this sync has committed by now.
     waiting = session.scalars(select(m.Job).where(m.Job.sync_job_id == job.id, m.Job.status == "waiting")
                               .order_by(m.Job.created_at).with_for_update()).all()
     for w in waiting:
         if ok:
-            w.project_revision, w.project_submodules, w.status = revision, submodules, "pending"
+            w.project_revision, w.project_submodules = revision, submodules
             w.project_content_revision = job.project_content_revision
-            done.released.append(w.id)
-        elif status == "canceled":
-            w.status, w.finished_at = "canceled", job.finished_at
-            w.canceled_by, w.cancel_requested_at = job.canceled_by, job.cancel_requested_at
-            w.error = f"the project sync before this job was canceled (job {job.id})"
-        else:
-            w.status, w.finished_at = "error", job.finished_at
-            w.error = f"the project sync before this job ended {status} (job {job.id})"
+        _settle(session, w, job, ok, "the project sync", done)
     if ok and job.project_id is not None:
         done.synced = {"project_id": str(job.project_id), "revision": revision, "source": source or ""}
     return done
@@ -95,9 +97,75 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
 MAX_JOB_WARNINGS = 50
 
 
-def _finish_inventory_sync(session, job: m.Job, inventory: dict | None) -> None:
+def _settle(session, w: m.Job, sync: m.Job, ok: bool, what: str, done: Finished, reason: bool = False) -> None:
+    """w, a waiting job (locked), after one of its syncs finished: pending once all of them succeeded (the
+    others are read after w's lock, so two syncs finishing together don't both leave it waiting), canceled
+    or failed with the first that didn't. reason: with the sync's error, for those who can't see the sync."""
+    if not ok:
+        reason = f": {sync.error}" if reason and sync.error else ""
+        if sync.status == "canceled":
+            w.status, w.finished_at = "canceled", sync.finished_at
+            w.canceled_by, w.cancel_requested_at = sync.canceled_by, sync.cancel_requested_at
+            w.error = f"{what} before this job was canceled (job {sync.id})"
+        else:
+            w.status, w.finished_at = "error", sync.finished_at
+            w.error = f"{what} before this job ended {sync.status} (job {sync.id}){reason}"[:10000]
+        return
+    others = [i for i in session.scalars(select(m.job_inventory_syncs.c.sync_job_id).where(
+        m.job_inventory_syncs.c.job_id == w.id))]
+    if w.sync_job_id is not None:
+        others.append(w.sync_job_id)
+    others = [i for i in others if i != sync.id]
+    if others and session.scalar(select(func.count()).select_from(m.Job).where(
+            m.Job.id.in_(others), m.Job.status != "successful")):
+        return
+    w.status = "pending"
+    done.released.append(w.id)
+
+
+def inventory_sync_job(session, src: m.InventorySource, user: m.User | None, launched_by: str | None = None,
+                       trigger: str = "manual", launched_by_id: uuid.UUID | None = None) -> m.Job:
+    """A pending sync of the source, not queued yet: it reads the project's last synced commit (a local
+    project: its directory; the caller refuses a git project that was never synced). The source's row is
+    locked by the caller."""
+    project = session.get(m.Project, src.project_id)
+    inv = session.get(m.Inventory, src.inventory_id)
+    revision, submodules, content, branch = None, [], None, None
+    if project.kind == "git":
+        revision, submodules, content = project.revision, project.submodules, project.content_revision
+        branch = project.synced_branch or project.branch
+    job = m.Job(id=uuid.uuid4(), kind="inventory_sync", inventory_source_id=src.id, inventory_id=inv.id,
+                project_id=project.id, project_revision=revision, project_branch=branch,
+                project_submodules=list(submodules), project_content_revision=content,
+                template_name=f"{inv.name} / {src.name}"[:127], organization_id=inv.organization_id,
+                team_id=inv.team_id, timeout_seconds=src.timeout_seconds, ee_image=src.ee_image,
+                launched_by_id=user.id if user else launched_by_id,
+                launched_by=user.username if user else launched_by, trigger=trigger)
+    session.add(job)
+    session.flush()
+    src.sync_job_id, src.sync_status, src.sync_again = job.id, "pending", False
+    return job
+
+
+def _sync_sources_after(session, project: m.Project, sync: m.Job, done: Finished) -> None:
+    """The project's sync brought a new commit: its sources with sync after the project sync now, or once
+    their running sync ends (sync_again)."""
+    sources = session.scalars(select(m.InventorySource).where(
+        m.InventorySource.project_id == project.id, m.InventorySource.sync_after_project)
+        .order_by(m.InventorySource.id).with_for_update()).all()
+    for src in sources:
+        if src.sync_status in ("pending", "running") and src.sync_job_id is not None:
+            src.sync_again = True
+        else:
+            job = inventory_sync_job(session, src, None, launched_by=sync.launched_by, trigger="project",
+                                     launched_by_id=sync.launched_by_id)
+            done.released.append(job.id)
+
+
+def _finish_inventory_sync(session, job: m.Job, inventory: dict | None, done: Finished) -> None:
     """A successful sync's inventory is applied to its source's claims in a savepoint: a result that can't be
-    applied fails the sync and changes nothing. The source shows its last sync, as projects do."""
+    applied fails the sync and changes nothing. The source shows its last sync, as projects do, and the
+    launches waiting for the sync go on (or fail)."""
     source = (session.get(m.InventorySource, job.inventory_source_id, with_for_update=True)
               if job.inventory_source_id else None)
     if job.status == "successful":
@@ -118,12 +186,24 @@ def _finish_inventory_sync(session, job: m.Job, inventory: dict | None) -> None:
             else:
                 job.inventory_changes = {k: v for k, v in vars(changes).items() if k != "warnings"}
                 job.warnings = (job.warnings + changes.warnings)[:MAX_JOB_WARNINGS]
+    ok = job.status == "successful"
     if source is not None and source.sync_job_id == job.id:
-        ok = job.status == "successful"
         source.sync_status = job.status
         source.sync_error = None if ok else (job.error or None)
         if ok:
             source.revision, source.synced_at = job.project_revision, job.finished_at
+        if source.sync_again:
+            again = inventory_sync_job(session, source, None, launched_by=job.launched_by, trigger="project",
+                                       launched_by_id=job.launched_by_id)
+            done.released.append(again.id)
+    # After the source's lock (above): a launch waiting for this sync has committed by now.
+    waiting = session.scalars(
+        select(m.Job).join(m.job_inventory_syncs, m.job_inventory_syncs.c.job_id == m.Job.id)
+        .where(m.job_inventory_syncs.c.sync_job_id == job.id, m.Job.status == "waiting")
+        .order_by(m.Job.created_at).with_for_update(of=m.Job)).all()
+    name = source.name if source is not None else job.template_name
+    for w in waiting:
+        _settle(session, w, job, ok, f"the sync of inventory source {name}", done, reason=True)
 
 
 def cancel(session, job: m.Job, username: str) -> Finished:

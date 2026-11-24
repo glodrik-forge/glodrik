@@ -275,7 +275,7 @@ function CancelModal({ job, onClose, onDone }: { job: Job; onClose: () => void; 
         {job.status === "running"
           ? "The worker stops the playbook; tasks running on hosts right now may be cut off halfway."
           : "It won't run."}
-        {job.kind === "project_sync" && " Jobs waiting for this sync are canceled too."}
+        {sync && " Jobs waiting for this sync are canceled too."}
       </ModalBody>
       <ModalFooter>
         <Button variant="danger" isLoading={busy} isDisabled={busy} onClick={() => void cancel()}>
@@ -329,6 +329,10 @@ export function JobPage() {
   const inventoryId = job.data?.kind === "inventory_sync" ? job.data.inventory_id : null;
   const inventory = useLoad((s) => (inventoryId ? api.get<Inventory>(`/inventories/${inventoryId}`, s).catch(() => undefined)
     : Promise.resolve(undefined)), [inventoryId]);
+  // The inventory syncs a launch waits for; one the user can't see is named without a link.
+  const syncIds = job.data?.inventory_sync_ids.join(",") ?? "";
+  const inventorySyncs = useLoad((s) => Promise.all((syncIds ? syncIds.split(",") : []).map((sid) =>
+    api.get<Job>(`/jobs/${sid}`, s).catch(() => sid))), [syncIds]);
   const [relaunchError, setRelaunchError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
 
@@ -430,11 +434,18 @@ export function JobPage() {
                           <DescriptionListDescription className="glodrik-mono">{j.project_branch}</DescriptionListDescription>
                         </DescriptionListGroup>
                       )}
-                      {j.sync_job_id && (
+                      {(j.sync_job_id || j.inventory_sync_ids.length > 0) && (
                         <DescriptionListGroup>
-                          <DescriptionListTerm>Synced first</DescriptionListTerm>
+                          <DescriptionListTerm>{j.status === "waiting" ? "Waiting for" : "Synced first"}</DescriptionListTerm>
                           <DescriptionListDescription>
-                            <Link to={`/jobs/${j.sync_job_id}`}>{j.status === "waiting" ? "Waiting for the sync" : "The sync"}</Link>
+                            {j.sync_job_id && <Link to={`/jobs/${j.sync_job_id}`}>The project</Link>}
+                            {(inventorySyncs.data ?? []).map((sj, i) => (
+                              <span key={typeof sj === "string" ? sj : sj.id}>
+                                {(i > 0 || j.sync_job_id) && " · "}
+                                {typeof sj === "string" ? "An inventory source"
+                                  : <Link to={`/jobs/${sj.id}`}>{sj.template_name}</Link>}
+                              </span>
+                            ))}
                           </DescriptionListDescription>
                         </DescriptionListGroup>
                       )}

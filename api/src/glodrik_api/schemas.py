@@ -824,7 +824,9 @@ class JobOut(Out):
     id: uuid.UUID
     number: int
     kind: str
-    trigger: str  # manual, relaunch, webhook (a push), launch (the sync a launch waits for)
+    # manual, relaunch, webhook (a push), launch (the sync a launch waits for), project (an inventory
+    # sync after its project's sync brought a new commit)
+    trigger: str
     playbook: str | None = None  # the template's at launch
     ee_image: str | None = None
     project_id: uuid.UUID | None
@@ -839,6 +841,8 @@ class JobOut(Out):
     canceled_by: str | None
     warnings: list[str]
     sync_job_id: uuid.UUID | None
+    # The inventory syncs a launch waits for (or waited for), besides its project sync.
+    inventory_sync_ids: list[uuid.UUID] = []
     organization_id: uuid.UUID
     team_id: uuid.UUID | None
     template_id: uuid.UUID | None

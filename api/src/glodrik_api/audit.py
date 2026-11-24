@@ -63,7 +63,7 @@ SPECS: dict[type, Spec] = {
     m.Host: Spec("host", ignore=frozenset({"manual"}), parent=("inventory", "inventory_id")),
     m.InventorySource: Spec("inventory_source", collections=("credentials",), parent=("inventory", "inventory_id"),
                             ignore=frozenset({"all_vars", "revision", "synced_at", "sync_job_id", "sync_status",
-                                              "sync_error"})),
+                                              "sync_error", "sync_again"})),
     m.Group: Spec("inventory_group", ignore=frozenset({"manual"}), collections=("hosts", "children"),
                   parent=("inventory", "inventory_id")),
     m.Project: Spec("project", ignore=frozenset({
