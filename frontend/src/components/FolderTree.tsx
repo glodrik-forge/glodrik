@@ -1,8 +1,10 @@
 // The tree of teams and their folders beside a list (templates, later jobs): a root for everything, the teams, their
 // folders with counts that include subfolders, a filter, and "Hide folders" to give the list the room. The page
-// keeps the selected place (src/tree.ts: TOP, "team:<id>" or a folder id) and whether the tree is hidden.
+// keeps the selected place (src/tree.ts: TOP, "team:<id>" or a folder id) and whether the tree is hidden. With
+// "Show teams" off (src/teamsShown.ts) every team's folders hang from the root, which then also stands for the
+// teams' top levels; folders of the same name in two teams just show twice.
 import { useMemo, useState } from "react";
-import { Button, SearchInput, Title, TreeView, type TreeViewDataItem } from "@patternfly/react-core";
+import { Button, SearchInput, Switch, Title, TreeView, type TreeViewDataItem } from "@patternfly/react-core";
 import AngleDoubleLeftIcon from "@patternfly/react-icons/dist/esm/icons/angle-double-left-icon";
 import AngleDoubleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-double-right-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
@@ -10,6 +12,7 @@ import FolderOpenIcon from "@patternfly/react-icons/dist/esm/icons/folder-open-i
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import type { Folder } from "../api";
+import { setTeamsShown, useTeamsShown } from "../teamsShown";
 import { buildTree, TEAM, TOP, type FolderNode } from "../tree";
 
 const STORE = "glodrik.folders.hidden";
@@ -43,6 +46,7 @@ export function FolderTree({ rootLabel, teams, folders, counts, selected, onSele
   onHide: () => void;
 }) {
   const [find, setFind] = useState("");
+  const showTeams = useTeamsShown();
   const byId = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
   const items = useMemo(() => {
     const needle = find.trim().toLowerCase();
@@ -64,7 +68,7 @@ export function FolderTree({ rootLabel, teams, folders, counts, selected, onSele
         children: children.length ? children : undefined,
       }];
     });
-    const teamItems = teams.flatMap((t) => {
+    const teamItems = !showTeams ? folderItems(buildTree(folders)) : teams.flatMap((t) => {
       const children = folderItems(buildTree(folders.filter((f) => f.team_id === t.id)));
       if (needle && !t.label.toLowerCase().includes(needle) && !children.length) return [];
       return [{
@@ -76,7 +80,7 @@ export function FolderTree({ rootLabel, teams, folders, counts, selected, onSele
     return [{
       id: TOP, name: rootLabel, icon: <LayerGroupIcon />, hasBadge: true, customBadgeContent: counts.get(TOP) ?? 0,
     }, ...teamItems] as TreeViewDataItem[];
-  }, [find, folders, teams, counts, selected, byId, rootLabel]);
+  }, [find, folders, teams, counts, selected, byId, rootLabel, showTeams]);
   const find_ = (list: TreeViewDataItem[]): TreeViewDataItem | undefined => {
     for (const i of list) {
       if (i.id === selected) return i;
@@ -98,6 +102,9 @@ export function FolderTree({ rootLabel, teams, folders, counts, selected, onSele
         activeItems={active ? [active] : []}
         onSelect={(_e, item) => item.id && onSelect(item.id)} />
       {find && items.length === 1 && <p className="glodrik-muted glodrik-small">No folder matches.</p>}
+      <div className="glodrik-folder-tree-foot">
+        <Switch id="folder-tree-teams" label="Show teams" isChecked={showTeams} onChange={(_e, on) => setTeamsShown(on)} />
+      </div>
     </section>
   );
 }

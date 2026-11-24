@@ -317,6 +317,7 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 .glodrik-folder-tree { padding: var(--pf-t--global--spacer--md); display: grid; gap: var(--pf-t--global--spacer--sm); min-width: 0; }
 .glodrik-folder-tree > * { min-width: 0; }
 .glodrik-folder-tree-head { display: flex; justify-content: space-between; align-items: center; gap: var(--pf-t--global--spacer--sm); }
+.glodrik-folder-tree-foot { border-top: var(--pf-t--global--border--width--divider--default) solid var(--pf-t--global--border--color--default); padding-top: var(--pf-t--global--spacer--sm); }
 .glodrik-scroll-x { overflow-x: auto; }
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */

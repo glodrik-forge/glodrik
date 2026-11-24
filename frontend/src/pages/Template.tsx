@@ -22,7 +22,8 @@ import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel } from "../projects";
-import { locationLabel } from "../tree";
+import { useTeamsShown } from "../teamsShown";
+import { placeLabel } from "../tree";
 import { DeleteModal, MoveModal } from "./FolderModals";
 import { JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
@@ -32,8 +33,10 @@ const TABS = ["details", "permissions", "jobs", "stats"] as const;
 type TabKey = (typeof TABS)[number];
 const REFRESH_MS = 2000;
 
-/** Where the template is in the tree, as the tree's URL. */
-const placeUrl = (t: Template) => (t.folder_id ? `/templates?folder=${t.folder_id}` : `/templates?team=${t.team_id}`);
+/** A place in the templates' tree, as its URL: a folder, a team's top level, or with teams hidden
+ * (src/teamsShown.ts) the root without subfolders. */
+export const placeUrl = (t: { team_id: string; folder_id: string | null }, showTeams: boolean) => (t.folder_id
+  ? `/templates?folder=${t.folder_id}` : showTeams ? `/templates?team=${t.team_id}` : "/templates?sub=0");
 
 function JobCard({ t, project, inventory, onEdit }: {
   t: Template; project: Project | null | undefined; inventory: Named | null | undefined; onEdit?: () => void;
@@ -69,6 +72,7 @@ export function TemplatePage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const owners = useOwners();
+  const showTeams = useTeamsShown();
   const [params, setParams] = useSearchParams();
   const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? params.get("tab") as TabKey : "details";
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
@@ -112,7 +116,7 @@ export function TemplatePage() {
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
-        <Link to={t ? placeUrl(t) : "/templates"} className="glodrik-back"><ArrowLeftIcon /> Templates</Link>
+        <Link to={t ? placeUrl(t, showTeams) : "/templates"} className="glodrik-back"><ArrowLeftIcon /> Templates</Link>
         {(template.error || launchError) && (
           <Alert variant="danger" isInline title={template.error ?? `Launch failed: ${launchError}`} className="pf-v6-u-my-sm" />
         )}
@@ -126,7 +130,7 @@ export function TemplatePage() {
               </Flex>
               {t.description && <p className="glodrik-project-description">{t.description}</p>}
               <div className="glodrik-muted glodrik-project-path">
-                <Link to={placeUrl(t)}>{locationLabel(owners.teamLabel(t.team_id), t.folder_path)}</Link>
+                <Link to={placeUrl(t, showTeams)}>{placeLabel(owners.teamLabel(t.team_id), t.folder_path, showTeams)}</Link>
                 {" / "}<span className="glodrik-mono">{t.playbook}</span>
               </div>
             </div>
@@ -200,7 +204,7 @@ export function TemplatePage() {
       )}
       {dialog === "delete" && t && (
         <DeleteModal kind="template" name={t.name} path={`/templates/${t.id}`} onClose={() => setDialog(null)}
-          onDone={() => navigate(placeUrl(t))} />
+          onDone={() => navigate(placeUrl(t, showTeams))} />
       )}
     </>
   );

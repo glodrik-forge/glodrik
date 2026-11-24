@@ -17,8 +17,10 @@ import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { useTeamsShown } from "../teamsShown";
 import { branchLabel } from "../projects";
 import { LocationSelect, type Location } from "./FolderModals";
+import { placeUrl } from "./Template";
 import "./project-form.css";
 
 const DEFAULT_EE = "quay.io/ansible/awx-ee:latest";
@@ -34,8 +36,10 @@ export function TemplateFormPage() {
   const [params] = useSearchParams();
   const owners = useOwners();
   const template = useLoad((s) => (id ? api.get<Template>(`/templates/${id}`, s) : Promise.resolve(undefined)), [id]);
-  const teamId = template.data?.team_id ?? params.get("team");
-  const organizationId = owners.team(teamId)?.organization_id;
+  // The team: the template's, the one the list was in, or the only one the user can create in.
+  const editable = owners.teams.filter((t) => can(t, "edit"));
+  const teamId = template.data?.team_id ?? params.get("team") ?? (editable.length === 1 ? editable[0]!.id : null);
+  const organizationId = owners.team(teamId)?.organization_id ?? owners.organizations[0]?.id;
   const folders = useLoad((s) => (organizationId ? api.get<Folder[]>(`/folders?organization=${organizationId}`, s)
     : Promise.resolve([])), [organizationId]);
   // The teams first: they name the organization whose folders, projects and inventories the form offers.
@@ -75,6 +79,7 @@ function TemplateForm({ template, location, folders, owners }: {
   template?: Template; location: Location | null; folders: Folder[]; owners: Owners;
 }) {
   const navigate = useNavigate();
+  const showTeams = useTeamsShown();
   const [place, setPlace] = useState<Location | null>(
     template ? { team_id: template.team_id, folder_id: template.folder_id } : location);
   const organizationId = owners.team(place?.team_id)?.organization_id;
@@ -127,7 +132,7 @@ function TemplateForm({ template, location, folders, owners }: {
   const valid = !!place && !!form.name.trim() && !!form.project_id && !!form.inventory_id && !!form.playbook.trim()
     && !!form.ee_image.trim() && extraVars !== null && timeoutValid;
   const back = template ? `/templates/${template.id}`
-    : place ? (place.folder_id ? `/templates?folder=${place.folder_id}` : `/templates?team=${place.team_id}`) : "/templates";
+    : place ? placeUrl(place, showTeams) : "/templates";
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -166,7 +171,7 @@ function TemplateForm({ template, location, folders, owners }: {
                 <FormGroup label="Name" isRequired fieldId="t-name">
                   <TextInput id="t-name" value={form.name} onChange={set("name")} isRequired autoFocus={!template} maxLength={127} />
                 </FormGroup>
-                <FormGroup label="Team and folder" isRequired fieldId="t-folder">
+                <FormGroup label={showTeams || owners.teams.length > 1 ? "Team and folder" : "Folder"} isRequired fieldId="t-folder">
                   <LocationSelect id="t-folder" folders={folders} owners={owners} value={place}
                     organizationId={template ? owners.team(template.team_id)?.organization_id : undefined}
                     onChange={(v) => {

@@ -118,6 +118,9 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   subfolders, "Find folder…", and "Hide folders" (remembered per browser; `ShowFoldersButton` brings it back). A
   place shows what's in it including subfolders, with an "Include subfolders" switch; folders appear only in the
   tree, and a place's own actions are in a `RowMenu` beside its name. The place helpers are in `src/tree.ts`.
+  "Show teams" (`src/teamsShown.ts`, per browser) can hide the team layer: every team's folders hang from the root,
+  which then is also the top level. Label places with `placeLabel` and link with the page's place URL so they follow
+  it; pickers (`LocationSelect`) keep the team when there's more than one, as it decides who sees what's there.
 - **Narrow places** (a list beside a tree): shorten values to one line (`.glodrik-ellipsis`) and combine columns before
   the actions leave the panel; `.glodrik-scroll-x` on the panel is the last resort, never the page scrolling sideways.
 

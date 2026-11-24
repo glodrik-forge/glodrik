@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Folder } from "./api";
-import { buildTree, inPlace, locationLabel, pathLabel, placeCounts, subtreeIds, TEAM, TOP } from "./tree";
+import { buildTree, inPlace, locationLabel, pathLabel, placeCounts, placeLabel, subtreeIds, TEAM, TOP } from "./tree";
 
 const f = (id: string, name: string, parent: string | null, count = 0): Folder => ({
   id, team_id: "t", name, parent_id: parent, path: [], template_count: count, access: [],
@@ -33,6 +33,12 @@ it("pathLabel", () => {
   expect(pathLabel(["Linux", "Patching"])).toBe("Linux / Patching");
 });
 
+it("placeLabel", () => {
+  expect(placeLabel("Linux", ["Patching"], true)).toBe("Linux / Patching");
+  expect(placeLabel("Linux", ["Patching"], false)).toBe("Patching");
+  expect(placeLabel("Linux", [], false)).toBe("Top level");
+});
+
 it("locationLabel", () => {
   expect(locationLabel("Linux", [])).toBe("Linux");
   expect(locationLabel("Linux", ["Patching", "Monthly"])).toBe("Linux / Patching / Monthly");
@@ -55,7 +61,11 @@ describe("places", () => {
   it("takes a team, its top level including what's in folders the user can't see", () => {
     expect(ids(TEAM + "t", true)).toEqual([0, 1, 2, 3]);
     expect(ids(TEAM + "t", false)).toEqual([0, 3]);
-    expect(ids(TOP, false)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("takes everything at the top, or without sub every team's top level", () => {
+    expect(ids(TOP, true)).toEqual([0, 1, 2, 3, 4]);
+    expect(ids(TOP, false)).toEqual([0, 3, 4]);
   });
 
   it("counts every place with its subfolders", () => {

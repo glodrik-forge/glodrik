@@ -9,11 +9,13 @@ import { formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
+import { useTeamsShown } from "../teamsShown";
 
 export function JobsPage() {
   const { current: org } = useOrg();
   const jobs = useLoad((s) => (org ? api.get<Job[]>(`/jobs?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const owners = useOwners();
+  const showTeams = useTeamsShown();
   const all = jobs.data ?? [];
   const paging = usePaging(all);
   const busy = all.some((j) => !FINISHED.includes(j.status));
@@ -41,7 +43,7 @@ export function JobsPage() {
               <Thead>
                 <Tr>
                   <Th>Template or project</Th>
-                  <Th>Team</Th>
+                  {showTeams && <Th>Team</Th>}
                   <Th>Status</Th>
                   <Th>Created</Th>
                   <Th>Launched by</Th>
@@ -56,7 +58,7 @@ export function JobsPage() {
                     <Td dataLabel="Template"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link>
                       {j.kind === "project_sync" && <span className="glodrik-muted"> (sync)</span>}
                       {j.kind === "inventory_sync" && <span className="glodrik-muted"> (inventory sync)</span>}</Td>
-                    <Td dataLabel="Team">{owners.teamLabel(j.team_id)}</Td>
+                    {showTeams && <Td dataLabel="Team">{owners.teamLabel(j.team_id)}</Td>}
                     <Td dataLabel="Status"><StatusLabel status={j.status} /></Td>
                     <Td dataLabel="Created">{formatTime(j.created_at)}</Td>
                     <Td dataLabel="Launched by">{j.launched_by ?? ""}</Td>

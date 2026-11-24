@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import {
   Alert, Button, Form, FormGroup, FormSelect, FormSelectOption, Modal, ModalBody, ModalFooter, ModalHeader, TextInput,
 } from "@patternfly/react-core";
-import { api, type Folder, type Template } from "../api";
+import { api, can, type Folder, type Template } from "../api";
 import type { Owners } from "../owners";
-import { locationLabel, subtreeIds } from "../tree";
+import { useTeamsShown } from "../teamsShown";
+import { placeLabel, subtreeIds } from "../tree";
 
 interface Props {
   onClose: () => void;
@@ -30,31 +31,44 @@ function useSubmit(onClose: () => void, onDone: () => void) {
   return { error, busy, submit };
 }
 
-/** New folder (in parent, or at the top level of teamId), or rename an existing one. */
+/** New folder (in parent, or at the top level of teamId, or of a team chosen here), or rename an existing one. */
 export function FolderModal({ folder, parent, teamId, owners, onClose, onDone }: Props & {
   folder?: Folder; parent?: Folder | null; teamId?: string | null; owners: Owners;
 }) {
   const [name, setName] = useState(folder?.name ?? "");
   const { error, busy, submit } = useSubmit(onClose, onDone);
+  const showTeams = useTeamsShown();
   const title = folder ? `Rename ${folder.name}` : "New folder";
-  const team = parent?.team_id ?? teamId ?? null;
+  // At the root: the team to put it in, asked for only if there's a choice.
+  const editable = owners.teams.filter((t) => can(t, "edit"));
+  const ask = !folder && !parent && !teamId && editable.length > 1;
+  const [chosen, setChosen] = useState(editable.length === 1 ? editable[0]!.id : "");
+  const team = parent?.team_id ?? teamId ?? (chosen || null);
   const save = () => submit(() => folder
     ? api.patch(`/folders/${folder.id}`, { name })
     : api.post("/folders", parent ? { name, parent_id: parent.id } : { name, team_id: team }));
   return (
     <Modal isOpen onClose={onClose} variant="small" aria-labelledby="folder-title">
       <ModalHeader title={title} labelId="folder-title"
-        description={folder ? undefined : `In ${locationLabel(owners.teamLabel(team), parent?.path ?? [])}`} />
+        description={folder || ask ? undefined : `In ${placeLabel(owners.teamLabel(team), parent?.path ?? [], showTeams)}`} />
       <ModalBody>
         <Form id="folder-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
           <FormGroup label="Name" isRequired fieldId="folder-name">
             <TextInput id="folder-name" value={name} onChange={(_e, v) => setName(v)} isRequired autoFocus maxLength={127} />
           </FormGroup>
+          {ask && (
+            <FormGroup label="Team" isRequired fieldId="folder-team">
+              <FormSelect id="folder-team" value={chosen} onChange={(_e, v) => setChosen(v)}>
+                <FormSelectOption value="" label="Select a team" isPlaceholder />
+                {editable.map((t) => <FormSelectOption key={t.id} value={t.id} label={owners.teamLabel(t.id)} />)}
+              </FormSelect>
+            </FormGroup>
+          )}
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button type="submit" form="folder-form" isLoading={busy} isDisabled={busy || !name.trim()}>
+        <Button type="submit" form="folder-form" isLoading={busy} isDisabled={busy || !name.trim() || (!folder && !team)}>
           {folder ? "Rename" : "Create"}
         </Button>
         <Button variant="link" onClick={onClose}>Cancel</Button>
@@ -78,17 +92,20 @@ export function LocationSelect({ id, folders, owners, organizationId, value, onC
 }) {
   const teams = owners.teams.filter((t) => !organizationId || t.organization_id === organizationId);
   const byId = new Map(folders.map((f) => [f.id, f]));
+  // Without teams shown, one team's places read "Top level", "Network / Routers"; with several the team stays in
+  // the label, as it decides who sees what's there.
+  const showTeams = useTeamsShown() || teams.length > 1;
   return (
     <FormSelect id={id} value={value ? encode(value) : ""} onChange={(_e, v) => {
       const [kind, ref] = v.split(":");
       if (kind === "team") onChange({ team_id: ref, folder_id: null });
       else if (byId.has(ref)) onChange({ team_id: byId.get(ref)!.team_id, folder_id: ref });
     }}>
-      {!value && <FormSelectOption value="" label="Select a team or folder" isPlaceholder />}
+      {!value && <FormSelectOption value="" label={showTeams ? "Select a team or folder" : "Select a folder"} isPlaceholder />}
       {teams.flatMap((t) => [
-        <FormSelectOption key={t.id} value={`team:${t.id}`} label={owners.teamLabel(t.id)} />,
+        <FormSelectOption key={t.id} value={`team:${t.id}`} label={placeLabel(owners.teamLabel(t.id), [], showTeams)} />,
         ...folders.filter((f) => f.team_id === t.id && !exclude?.has(f.id))
-          .map((f) => <FormSelectOption key={f.id} value={`folder:${f.id}`} label={locationLabel(owners.teamLabel(t.id), f.path)} />),
+          .map((f) => <FormSelectOption key={f.id} value={`folder:${f.id}`} label={placeLabel(owners.teamLabel(t.id), f.path, showTeams)} />),
       ])}
     </FormSelect>
   );

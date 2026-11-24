@@ -1,7 +1,8 @@
 // The templates page (mockups of 2026-11-24): the health of the templates in the chosen place and their runs of the
 // last 7 days, the tree of teams and folders (src/components/FolderTree.tsx), and the list of every template in
 // the place, subfolders included unless switched off. The place, search, status filter and that switch are in
-// the URL: ?team= or ?folder=, ?q=, ?status=, ?sub=0.
+// the URL: ?team= or ?folder=, ?q=, ?status=, ?sub=0. With teams hidden (src/teamsShown.ts) the root is also
+// every team's top level: without subfolders it shows only what's in no folder.
 import { useContext, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
@@ -31,7 +32,8 @@ import { useSort } from "../components/useSort";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
-import { inPlace, locationLabel, placeCounts, TEAM, TOP } from "../tree";
+import { useTeamsShown } from "../teamsShown";
+import { inPlace, placeCounts, placeLabel, TEAM, TOP } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 
 /** A template's last job, as the health bar and the status filter group it. */
@@ -90,6 +92,7 @@ export function TemplatesPage() {
   const all = useMemo(() => templates.data ?? [], [templates.data]);
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
   const [hidden, setHidden] = useTreeHidden();
+  const showTeams = useTeamsShown();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -99,6 +102,8 @@ export function TemplatesPage() {
   const teamId = folder?.team_id ?? params.get("team");
   const place = folder ? folder.id : teamId ? TEAM + teamId : TOP;
   const sub = params.get("sub") !== "0";
+  /** The root with everything in it; without teams and subfolders it's only the teams' top levels. */
+  const everything = place === TOP && (showTeams || sub);
   const q = params.get("q") ?? "";
   const [search, setSearch] = useState(q);
   const status = params.getAll("status");
@@ -126,12 +131,14 @@ export function TemplatesPage() {
   };
 
   const counts = useMemo(() => placeCounts(all, byId), [all, byId]);
-  const here = useMemo(() => all.filter((t) => inPlace(t, place, byId, sub || place === TOP)), [all, place, byId, sub]);
-  const ownHere = place === TOP ? here.length : all.filter((t) => inPlace(t, place, byId, false)).length;
+  const here = useMemo(() => all.filter((t) => inPlace(t, place, byId, sub || everything)), [all, place, byId, sub, everything]);
+  const ownHere = place === TOP && showTeams ? here.length : all.filter((t) => inPlace(t, place, byId, false)).length;
   const needle = q.trim().toLowerCase();
   const shown = useMemo(() => here.filter((t) => (!needle || [t.name, t.playbook, t.description].some((x) => x.toLowerCase().includes(needle)))
     && (!status.length || status.includes(health(t)))), [here, needle, status.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const where = (t: Template) => locationLabel(owners.teamLabel(t.team_id), t.folder_id && byId.has(t.folder_id) ? t.folder_path : []);
+  const where = (t: Template) => placeLabel(owners.teamLabel(t.team_id), t.folder_id && byId.has(t.folder_id) ? t.folder_path : [], showTeams);
+  /** A team's top level, or the root when teams are hidden. */
+  const teamPlace = (id: string) => (showTeams ? TEAM + id : TOP);
   const { sorted, th } = useSort(shown, {
     name: (t) => t.name, folder: where, playbook: (t) => t.playbook,
     last: (t) => (t.last_job ? -new Date(t.last_job.created_at).getTime() : null),
@@ -143,7 +150,8 @@ export function TemplatesPage() {
   const allSelected = rows.length > 0 && rows.every((t) => selected.has(t.id));
 
   const scopeName = folder ? folder.name : teamId ? owners.teamLabel(teamId) : "All templates";
-  const scopeLabel = folder ? `${folder.name}${sub ? " and subfolders" : ""}` : teamId ? owners.teamLabel(teamId) : `all ${all.length} templates`;
+  const scopeLabel = folder ? `${folder.name}${sub ? " and subfolders" : ""}` : teamId ? owners.teamLabel(teamId)
+    : everything ? `all ${all.length} templates` : "top level";
   const canCreate = folder ? can(folder, "edit") : teamId ? can(owners.team(teamId), "edit") : owners.teams.some((t) => can(t, "edit"));
   const newTemplate = canCreate ? () => navigate(`/templates/new?${new URLSearchParams(
     teamId ? { team: teamId, ...(folder ? { folder: folder.id } : {}) } : {})}`) : undefined;
@@ -199,7 +207,9 @@ export function TemplatesPage() {
   const noTeams = owners.teams.length === 0 && !owners.error;
   const busy = all.some((t) => t.last_job && !FINISHED.includes(t.last_job.status));
   const activityParams: Record<string, string> = folder ? { folder: folder.id, recursive: String(sub) }
-    : teamId ? { team: teamId, folder: "top", recursive: "true" } : {};
+    : teamId ? { team: teamId, folder: "top", recursive: "true" } : everything ? {} : { folder: "top", recursive: "false" };
+  // A new folder at the root asks for its team (FolderModal).
+  const canNewFolder = folder ? can(folder, "edit") : teamId ? can(owners.team(teamId), "edit") : owners.teams.some((t) => can(t, "edit"));
 
   return (
     <>
@@ -210,12 +220,8 @@ export function TemplatesPage() {
             <p className="glodrik-muted">Organize and launch your automation.</p>
           </div>
           <Flex gap={{ default: "gapSm" }}>
-            {teamId && (folder ? can(folder, "edit") : can(owners.team(teamId), "edit")) ? (
+            {canNewFolder && (
               <Button variant="secondary" icon={<FolderIcon />} onClick={() => setDialog({ kind: "newFolder" })}>New folder</Button>
-            ) : canCreate && (
-              <Tooltip content="Choose a team or folder for it in the tree first">
-                <Button variant="secondary" icon={<FolderIcon />} isAriaDisabled>New folder</Button>
-              </Tooltip>
             )}
             {newTemplate && <Button icon={<PlusIcon />} onClick={newTemplate}>New template</Button>}
           </Flex>
@@ -224,7 +230,7 @@ export function TemplatesPage() {
           <div className="glodrik-stats-row glodrik-stats-row-two">
             <HealthCard rows={here} scope={scopeLabel} chosen={status}
               onChoose={(h) => update({ status: status.includes(h) ? status.filter((x) => x !== h) : [...status, h] })} />
-            <ActivityCard title="Run activity" subtitle={<>{folder || teamId ? `${scopeLabel} · ` : ""}Last 7 days</>}
+            <ActivityCard title="Run activity" subtitle={<>{everything ? "" : `${scopeLabel} · `}Last 7 days</>}
               path="/templates/activity" orgId={org?.id} params={activityParams} noun="Jobs" refresh={busy} />
           </div>
         )}
@@ -257,7 +263,7 @@ export function TemplatesPage() {
                   {place !== TOP && (
                     <Breadcrumb>
                       <BreadcrumbItem to="#" onClick={(e) => { e.preventDefault(); go(TOP); }}>All templates</BreadcrumbItem>
-                      {teamId && (
+                      {teamId && (showTeams || !folder) && (
                         <BreadcrumbItem to="#" isActive={!folder} onClick={(e) => { e.preventDefault(); go(TEAM + teamId); }}>
                           {owners.teamLabel(teamId)}
                         </BreadcrumbItem>
@@ -275,7 +281,8 @@ export function TemplatesPage() {
                     <RowMenu name={scopeName} items={placeActions} />
                   </Flex>
                   <p className="glodrik-muted glodrik-small">
-                    {place === TOP ? "Across all teams and folders."
+                    {place === TOP && showTeams ? "Across all teams and folders."
+                      : place === TOP ? (sub ? `${ownHere} at the top level · ${here.length - ownHere} in folders` : "Only the top level, without folders.")
                       : sub ? `${ownHere} in this ${folder ? "folder" : "team's top level"} · ${here.length - ownHere} in subfolders`
                         : `Only this ${folder ? "folder" : "team's top level"}, without subfolders.`}
                   </p>
@@ -283,7 +290,7 @@ export function TemplatesPage() {
                 <Toolbar clearAllFilters={clear}>
                   <ToolbarContent>
                     <ToolbarItem>
-                      <SearchInput aria-label="Search templates" placeholder={place === TOP ? "Search templates…" : `Search in ${scopeName}…`}
+                      <SearchInput aria-label="Search templates" placeholder={everything ? "Search templates…" : `Search in ${scopeName}…`}
                         value={search} onChange={(_e, v) => { setSearch(v); update({ q: v || null }); }}
                         onClear={() => { setSearch(""); update({ q: null }); }} />
                     </ToolbarItem>
@@ -303,7 +310,7 @@ export function TemplatesPage() {
                         </ToolbarItem>
                       </ToolbarGroup>
                     )}
-                    {place !== TOP && (
+                    {(place !== TOP || !showTeams) && (
                       <ToolbarItem align={{ default: "alignEnd" }}>
                         <Switch id="templates-sub" label="Include subfolders" isChecked={sub}
                           onChange={(_e, on) => { setSelected(new Set()); update({ sub: on ? null : "0" }); }} />
@@ -312,7 +319,7 @@ export function TemplatesPage() {
                   </ToolbarContent>
                 </Toolbar>
                 {templates.data && !shown.length ? (
-                  <EmptyState titleText={filtered ? "No template matches" : place === TOP ? "No templates yet" : "No templates here"}
+                  <EmptyState titleText={filtered ? "No template matches" : everything ? "No templates yet" : "No templates here"}
                     headingLevel="h3" variant="sm" icon={filtered ? SearchIcon : FolderIcon}>
                     <EmptyStateBody>
                       {filtered ? <Button variant="link" isInline onClick={clear}>Clear the filters</Button>
@@ -343,7 +350,7 @@ export function TemplatesPage() {
                             </Td>
                             <Td dataLabel="Folder">
                               <div className="glodrik-ellipsis" title={where(t)}>
-                                <Button variant="link" isInline onClick={() => go(t.folder_id && byId.has(t.folder_id) ? t.folder_id : TEAM + t.team_id)}>
+                                <Button variant="link" isInline onClick={() => go(t.folder_id && byId.has(t.folder_id) ? t.folder_id : teamPlace(t.team_id))}>
                                   {where(t)}
                                 </Button>
                               </div>
@@ -404,7 +411,7 @@ export function TemplatesPage() {
       )}
       {dialog?.kind === "deleteFolder" && (
         <DeleteModal kind="folder" name={dialog.folder.name} path={`/folders/${dialog.folder.id}`} onClose={() => setDialog(null)}
-          onDone={() => { go(dialog.folder.parent_id ?? TEAM + dialog.folder.team_id); reload(); }} />
+          onDone={() => { go(dialog.folder.parent_id ?? teamPlace(dialog.folder.team_id)); reload(); }} />
       )}
       {dialog?.kind === "moveTemplates" && (
         <MoveModal what={{ templates: dialog.templates }} folders={allFolders} owners={owners} onClose={() => setDialog(null)} onDone={reload} />
@@ -426,7 +433,7 @@ export function TemplatesPage() {
       )}
       {dialog?.kind === "folderAccess" && org && (
         <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
-          scope={{ type: "folder", id: dialog.folder.id, name: locationLabel(owners.teamLabel(dialog.folder.team_id), dialog.folder.path),
+          scope={{ type: "folder", id: dialog.folder.id, name: placeLabel(owners.teamLabel(dialog.folder.team_id), dialog.folder.path, showTeams),
             organizationId: org.id, canAdmin: can(dialog.folder, "admin") }} />
       )}
       {dialog?.kind === "templateAccess" && org && (
