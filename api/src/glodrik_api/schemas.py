@@ -366,7 +366,7 @@ Certificates = Annotated[str, Field(max_length=262144)]
 # A credential's URL: checked per kind in the routes (a proxy's has no login and no path).
 CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^(https?|smtps?|smtp\+insecure)://[^\s]+$")]
 
-CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp)$"
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra)$"
 # An environment credential's entries: variable names as the shell takes them. Names that would change how
 # Ansible, Python or the shell behave are refused (ANSIBLE_*, PYTHON*, LD_*, PATH, HOME, …): a credential
 # could otherwise turn off the sync's safety settings. The variables netbox credentials set are refused too.
@@ -983,13 +983,20 @@ NotifyEvent = Literal["started", "succeeded", "failed", "not_started"]
 ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory"]
 
 
+WebhookUrl = Annotated[str, Field(min_length=8, max_length=2000, pattern=r"^https?://\S+$")]
+
+
 class NotifierIn(OwnerIn, In):
-    """An e-mail notifier: an SMTP credential (use on it), the sender's address, the recipients, and whether
-    whoever launched the job gets it too (their user's e-mail address; a schedule's owner)."""
+    """email: an SMTP credential (use on it), the sender's address, the recipients, and whether whoever
+    launched the job gets it too (their user's e-mail address; a schedule's owner). teams: a Teams Workflows
+    webhook URL (secret), and optionally an Entra app credential (use on it) for triggers limited to the
+    tenant."""
     name: Name
     description: Description = ""
-    credential_id: uuid.UUID
-    sender: Email
+    kind: Literal["email", "teams"] = "email"
+    credential_id: uuid.UUID | None = None
+    sender: Email | None = None
+    webhook_url: WebhookUrl | None = None
     recipients: Recipients = []
     notify_launcher: bool = False
     timezone: TimeZone = "UTC"
@@ -999,8 +1006,9 @@ class NotifierIn(OwnerIn, In):
 class NotifierPatch(OwnerPatch, Patch):
     name: Name | None = None
     description: Description | None = None
-    credential_id: uuid.UUID | None = None
+    credential_id: uuid.UUID | None = None  # teams: null removes the Entra app
     sender: Email | None = None
+    webhook_url: WebhookUrl | None = None
     recipients: Recipients | None = None
     notify_launcher: bool | None = None
     timezone: TimeZone | None = None
@@ -1012,8 +1020,10 @@ class NotifierOut(OwnerOut):
     name: str
     description: str
     kind: str
-    credential_id: uuid.UUID
+    credential_id: uuid.UUID | None
     sender: str
+    has_webhook_url: bool
+    webhook_host: str | None
     recipients: list[str]
     notify_launcher: bool
     timezone: str
@@ -1026,6 +1036,7 @@ class MailPreview(BaseModel):
     text: str
     html: str
     links: bool  # False: GLODRIK_URL isn't set, so the mail has no links to the job
+    card: dict | None = None  # a Teams notifier's Adaptive Card
 
 
 class SubscriptionIn(In):

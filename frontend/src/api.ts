@@ -583,10 +583,10 @@ export interface Submodule {
   commit: string;
 }
 
-export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp";
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp" | "entra";
 export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
   ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
-  netbox: "NetBox", environment: "Environment", smtp: "Mail server (SMTP)",
+  netbox: "NetBox", environment: "Environment", smtp: "Mail server (SMTP)", entra: "Microsoft Entra app",
 };
 
 /** An environment credential's entry: a variable, or a file whose path the variable names. Values are secret. */
@@ -781,7 +781,12 @@ export interface AuditCheck {
 export type NotifyEvent = "started" | "succeeded" | "failed" | "not_started";
 export type SubscriptionScope = "organization" | "team" | "folder" | "template" | "project" | "inventory";
 export interface Notifier extends Owned {
-  id: string; name: string; description: string; kind: "email"; credential_id: string; sender: string;
+  id: string; name: string; description: string;
+  /** email: through credential_id (smtp) from sender to recipients; teams: to a Workflows webhook, with an
+   * optional Entra app (credential_id, kind entra). */
+  kind: "email" | "teams"; credential_id: string | null; sender: string;
+  /** teams: whether the webhook URL is stored (it's secret), and its host. */
+  has_webhook_url: boolean; webhook_host: string | null;
   recipients: string[];
   /** Whoever launched the job gets it too (a schedule's owner). */
   notify_launcher: boolean;
@@ -796,6 +801,8 @@ export interface MailPreview {
   subject: string; text: string; html: string;
   /** false: the API has no GLODRIK_URL, so mails have no links to the job. */
   links: boolean;
+  /** A Teams notifier's Adaptive Card. */
+  card: Record<string, unknown> | null;
 }
 export interface Subscription {
   id: string; notifier_id: string;

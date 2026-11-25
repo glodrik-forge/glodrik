@@ -52,6 +52,17 @@ def decrypt(key: bytes, credential_id: uuid.UUID, blob: bytes) -> dict[str, str]
     return json.loads(_open(key, blob, _aad(credential_id)))
 
 
+def encrypt_value(key: bytes, owner: str, id: uuid.UUID, value: str) -> bytes:
+    """One secret string of an object (a Teams notifier's webhook URL: owner "notifier")."""
+    nonce = os.urandom(12)
+    return VERSION + nonce + AESGCM(key).encrypt(nonce, value.encode(), f"glodrik-{owner}:".encode() + id.bytes)
+
+
+def decrypt_value(key: bytes, owner: str, id: uuid.UUID, blob: bytes) -> str:
+    """Raises DecryptError when it doesn't decrypt."""
+    return _open(key, blob, f"glodrik-{owner}:".encode() + id.bytes).decode()
+
+
 def _vars_aad(owner: str, id: uuid.UUID) -> bytes:
     return f"glodrik-{owner}-vars:".encode() + id.bytes
 

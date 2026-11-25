@@ -215,6 +215,19 @@ def report(session, n: m.Notification, notifier: m.Notifier, base_url: str | Non
     url = (lambda path: f"{base}{path}") if base else (lambda path: None)  # noqa: E731
     settings = url(f"/notifications?notifier={notifier.id}")
 
+    if n.event == "test" and notifier.kind == "teams":
+        cred = session.get(m.Credential, notifier.credential_id) if notifier.credential_id else None
+        r = Report(tone="info", headline="Test notification", title=notifier.name, subtitle="Notifier",
+                   subject="[Glodrik] Test notification", settings_url=settings,
+                   summary=f"The notifier works: this message went through the Teams workflow at {notifier.webhook_host}.",
+                   why=f"You see this because of a test of the notifier {notifier.name}"
+                       f"{f' ({n.detail})' if n.detail else ''}.")
+        r.details = [("Notifier", notifier.name, False), ("Workflow", notifier.webhook_host or "–", False),
+                     ("Entra app", cred.name if cred else "none (the trigger accepts anyone)", False),
+                     ("Sent", _when(n.created_at or datetime.now(UTC), tz), False)]
+        if settings:
+            r.buttons = [("View notifier", settings)]
+        return r
     if n.event == "test":
         cred = session.get(m.Credential, notifier.credential_id)
         server = urlparse(cred.url or "").hostname if cred else None
@@ -633,9 +646,12 @@ class Mail:
     html: str
 
 
-def render(session, n: m.Notification, notifier: m.Notifier, base_url: str | None, logo_src: str | None = None) -> Mail:
-    r = report(session, n, notifier, base_url)
+def of(r: Report, logo_src: str | None = None) -> Mail:
     return Mail(subject=r.subject, text=text(r), html=html(r, logo_src or f"cid:{LOGO_CID}"))
+
+
+def render(session, n: m.Notification, notifier: m.Notifier, base_url: str | None, logo_src: str | None = None) -> Mail:
+    return of(report(session, n, notifier, base_url), logo_src)
 
 
 def data_uri_logo() -> str:

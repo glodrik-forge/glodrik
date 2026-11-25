@@ -4,6 +4,7 @@ sending (docs: design/notifications.md). A fake SMTP server receives the mail; s
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -247,3 +248,112 @@ def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, sta
     assert f'href="{at}"' in out.html and "View full job output" in out.html
     for s_ in api.get(f"/notification-subscriptions?notifier={notifier['id']}"):
         api.delete(f"/notification-subscriptions/{s_['id']}")
+
+
+@pytest.fixture
+def fake_teams(monkeypatch):
+    from fake_teams import FakeTeams
+    from glodrik_api import teams
+    server = FakeTeams()
+    monkeypatch.setattr(teams, "ALLOW_HTTP_HOSTS", {"127.0.0.1"})
+    teams._tokens.clear()
+    yield server
+    server.close()
+
+
+def test_teams_webhook_urls(api):
+    from glodrik_api.teams import check_webhook_url
+    good = "https://prod-12.westeurope.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?sig=x"
+    assert check_webhook_url(good) is None
+    assert check_webhook_url("https://default1234.56.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/abc?sig=x") is None
+    for bad in ("http://prod-12.westeurope.logic.azure.com/x", "https://intranet.example.com/hook",
+                "https://logic.azure.com.example.com/x", "https://user:pw@prod-1.logic.azure.com/x"):
+        assert check_webhook_url(bad) is not None, bad
+    n = api.post("/notifiers", {"name": f"teams-{datetime.now().timestamp()}", "kind": "teams", "webhook_url": good})
+    assert (n["kind"], n["has_webhook_url"], n["webhook_host"], n["credential_id"]) == \
+        ("teams", True, "prod-12.westeurope.logic.azure.com", None)
+    assert "sig=x" not in str(api.get(f"/notifiers/{n['id']}"))
+    api.post("/notifiers", {"name": "t2", "kind": "teams", "webhook_url": "https://intranet.example.com/hook"}, expect=422)
+    api.post("/notifiers", {"name": "t2", "kind": "teams"}, expect=422)
+    api.post("/notifiers", {"name": "t2", "kind": "teams", "webhook_url": good, "recipients": ["a@example.com"]}, expect=422)
+    api.patch(f"/notifiers/{n['id']}", {"webhook_url": "https://intranet.example.com/hook"}, expect=422)
+    api.delete(f"/notifiers/{n['id']}")
+
+
+def test_entra_credentials(api):
+    tenant = "https://login.microsoftonline.com/contoso.onmicrosoft.com"
+    client = "11111111-2222-3333-4444-555555555555"
+    ok = api.post("/credentials", {"name": "entra-a", "kind": "entra", "url": tenant, "username": client, "password": "s"})
+    assert (ok["url"], ok["username"], ok["has_password"]) == (tenant, client, True)
+    for body in ({"url": "https://evil.example.com/x", "username": client, "password": "s"},
+                 {"url": tenant, "username": "not-a-guid", "password": "s"}, {"url": tenant, "username": client}):
+        api.post("/credentials", {"name": "entra-b", "kind": "entra", **body}, expect=422)
+    api.delete(f"/credentials/{ok['id']}")
+
+
+def test_a_teams_card(api, setup, client, worker, state, fake_teams, monkeypatch, valkey_client, settings):
+    """A failed job's card: the failed task with its host, location and output; the counts; Entra's token
+    when the notifier has an app; Teams' refusal recorded with a hint."""
+    from fake_teams import texts
+    from glodrik_api import teams
+    from test_jobs import send_events, wait_for
+    from test_summaries import ev, summarize_all
+
+    t = setup["template"]
+    n = api.post("/notifiers", {"name": f"teams-{datetime.now().timestamp()}", "kind": "teams", "webhook_url": fake_teams.url})
+    out = api.post(f"/notifiers/{n['id']}/test", {}, expect=200)
+    assert out["status"] == "sent", out
+    path, headers, body = fake_teams.posts[-1]
+    assert path.endswith("sig=secret-sig") and "Authorization" not in headers
+    content = body["attachments"][0]["content"]
+    assert body["type"] == "message" and content["type"] == "AdaptiveCard" and "ℹ Test notification" in texts(content)
+
+    api.post("/notification-subscriptions", {"notifier_id": n["id"], "scope_type": "template", "scope_id": t["id"],
+                                             "events": ["failed"]})
+    sshd = {"cmd": ["/usr/sbin/sshd", "-t"], "rc": 255, "msg": "non-zero return code",
+            "stderr": "line 28: Bad configuration option: AllowUser"}
+    events = [ev(1, "playbook_on_start"), ev(2, "playbook_on_play_start"),
+              ev(3, "runner_on_failed", "web1", "linux_baseline : Validate SSH configuration", "u2",
+                 "ansible.builtin.command", res=sshd),
+              {"counter": 4, "event": "playbook_on_stats", "stdout": "",
+               "event_data": {"ok": {}, "changed": {}, "failures": {"web1": 1}, "dark": {}, "skipped": {}, "ignored": {},
+                              "rescued": {}, "processed": {"web1": 1}}}]
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    send_events(valkey_client, settings, job["id"], events)
+    wait_for(lambda: len(api.get(f"/jobs/{job['id']}/events")) == len(events))
+    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)})
+    summarize_all(state.sessions)
+    send_due(state, LATER)
+    card = fake_teams.posts[-1][2]["attachments"][0]["content"]
+    words = texts(card)
+    for expected in ("✖ Job failed", t["name"], "Failed task", "linux_baseline : Validate SSH configuration", "web1",
+                     "site.yml:8", "$ /usr/sbin/sshd -t", "line 28: Bad configuration option: AllowUser", "1 failed"):
+        assert expected in words, (expected, words)
+    assert fake_teams.posts[-1][2]["summary"] == f"Failed: {t['name']} #{job['number']}"
+    assert len(json.dumps(card)) < 28000  # Teams' limit for a message
+    preview = api.get(f"/notifiers/{n['id']}/preview?job_id={job['id']}")
+    assert preview["card"]["type"] == "AdaptiveCard"
+
+    # A trigger limited to the tenant: the Entra app's token, cached.
+    cred = api.post("/credentials", {"name": f"entra-{datetime.now().timestamp()}", "kind": "entra",
+                                     "url": "https://login.microsoftonline.com/contoso.onmicrosoft.com",
+                                     "username": "11111111-2222-3333-4444-555555555555", "password": "app-secret"})
+    monkeypatch.setattr(teams, "request_token",
+                        lambda authority, client_id, secret: teams.__dict__["_real_request_token"](
+                            fake_teams.base + "/contoso", client_id, secret))
+    api.patch(f"/notifiers/{n['id']}", {"credential_id": cred["id"]})
+    for _ in range(2):
+        assert api.post(f"/notifiers/{n['id']}/test", {}, expect=200)["status"] == "sent"
+    token_calls = [p for p in fake_teams.posts if p[0].endswith("/oauth2/v2.0/token")]
+    assert len(token_calls) == 1 and token_calls[0][2]["scope"] == "https://service.flow.microsoft.com//.default"
+    assert token_calls[0][2]["grant_type"] == "client_credentials"
+    assert fake_teams.posts[-1][1]["Authorization"] == "Bearer flow-token"
+
+    fake_teams.status = 403
+    out = api.post(f"/notifiers/{n['id']}/test", {}, expect=200)
+    assert out["status"] == "failed" and "403" in out["last_error"] and "doesn't accept this app" in out["last_error"]
+    for s_ in api.get(f"/notification-subscriptions?notifier={n['id']}"):
+        api.delete(f"/notification-subscriptions/{s_['id']}")
+    api.delete(f"/notifiers/{n['id']}")

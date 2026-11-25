@@ -645,16 +645,24 @@ class Schedule(Base):
 
 
 class Notifier(Owned, Base):
-    """Where notifications go (docs: design/notifications.md): for now e-mail through an SMTP credential, to
-    fixed addresses and optionally to whoever launched the job (their user's e-mail address)."""
+    """Where notifications go (docs: design/notifications.md): kind "email" through an SMTP credential, to
+    fixed addresses and optionally to whoever launched the job (their user's e-mail address); kind "teams" to a
+    Teams Workflows webhook (its URL encrypted in secret), optionally with an Entra app's token (credential of
+    kind entra)."""
     __tablename__ = "notifiers"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(63))
     description: Mapped[str] = mapped_column(Text, default="")
     kind: Mapped[str] = mapped_column(String(20), default="email")
-    credential_id: Mapped[uuid.UUID] = _fk("credentials.id", nullable=False)
-    sender: Mapped[str] = mapped_column(String(254))
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # email: smtp; teams: entra, optional
+    sender: Mapped[str] = mapped_column(String(254), default="")  # email
+    secret: Mapped[bytes | None] = mapped_column(LargeBinary)  # teams: the webhook URL (crypto.encrypt_value)
+    webhook_host: Mapped[str | None] = mapped_column(String(253))  # teams: the URL's host, to show
+
+    @property
+    def has_webhook_url(self) -> bool:
+        return self.secret is not None
     recipients: Mapped[list] = mapped_column(Json, default=list)
     notify_launcher: Mapped[bool] = mapped_column(default=False)
     # The time zone of the times in its mails (an IANA name), and whether failed tasks' output goes in them.

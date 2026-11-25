@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 from sqlalchemy import event, or_, select
 from sqlalchemy.orm import Session, attributes
 
-from . import crypto, mail
+from . import crypto, mail, teams
 from . import models as m
 
 log = logging.getLogger(__name__)
@@ -209,20 +209,48 @@ def recipients(session, notifier: m.Notifier, n: m.Notification) -> list[str]:
     return out
 
 
-def deliver(session, n: m.Notification, key: bytes, base_url: str | None) -> None:
-    """Renders and sends one notification, recording the result on it (the caller commits)."""
-    notifier = session.get(m.Notifier, n.notifier_id)
-    cred = session.get(m.Credential, notifier.credential_id)
-    to = recipients(session, notifier, n)
-    mail_ = mail.render(session, n, notifier, base_url)
-    n.subject, n.recipients = mail_.subject, to
-    n.attempts += 1
-    if not to:
-        n.status, n.last_error = "failed", "no recipients (the launcher has no e-mail address)"
+def send(session, notifier: m.Notifier, n: m.Notification, key: bytes, base_url: str | None,
+         to: list[str] | None = None) -> None:
+    """Renders and sends one notification by the notifier's kind, setting its subject and recipients; raises
+    SendError. to: e-mail recipients instead of the notifier's (a test)."""
+    r = mail.report(session, n, notifier, base_url)
+    n.subject = r.subject
+    if notifier.kind == "teams":
+        n.recipients = [f"Teams ({notifier.webhook_host})"]
+        try:
+            url = crypto.decrypt_value(key, "notifier", notifier.id, notifier.secret)
+        except crypto.DecryptError as e:
+            raise SendError(f"the webhook URL {e}: enter it again") from None
+        bearer = None
+        if notifier.credential_id is not None:
+            cred = session.get(m.Credential, notifier.credential_id)
+            try:
+                bearer = teams.token(cred.url, cred.username, credential_secrets(key, cred).get("password", ""))
+            except teams.TeamsError as e:
+                raise SendError(f"credential {cred.name}: {e}") from None
+        try:
+            teams.post(url, teams.message(r), bearer)
+        except teams.TeamsError as e:
+            raise SendError(str(e)) from None
         return
+    to = recipients(session, notifier, n) if to is None else to
+    n.recipients = to
+    if not to:
+        raise SendError("no recipients (the launcher has no e-mail address)")
+    cred = session.get(m.Credential, notifier.credential_id)
+    send_mail(cred, credential_secrets(key, cred), notifier.sender, to, mail.of(r))
+
+
+def deliver(session, n: m.Notification, key: bytes, base_url: str | None) -> None:
+    """Sends one notification, recording the result on it (the caller commits)."""
+    notifier = session.get(m.Notifier, n.notifier_id)
+    n.attempts += 1
     try:
-        send_mail(cred, credential_secrets(key, cred), notifier.sender, to, mail_)
+        send(session, notifier, n, key, base_url)
     except SendError as e:
+        if str(e).startswith("no recipients"):
+            n.status, n.last_error = "failed", str(e)
+            return
         n.last_error = str(e)[:2000]
         if n.attempts > len(BACKOFF):
             n.status = "failed"

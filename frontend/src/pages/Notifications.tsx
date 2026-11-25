@@ -13,6 +13,7 @@ import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-i
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription } from "../api";
+import { AdaptiveCardView } from "../components/AdaptiveCardView";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EVENT_LABELS } from "../components/NotificationsCard";
 import { Helper } from "../components/FormCard";
@@ -26,6 +27,7 @@ import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
 
 const EMAIL = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]+$/;
+const WEBHOOK = /^https:\/\/[^\s/]+\.(logic\.azure\.com|powerplatform\.com|logic\.azure\.us|powerautomate\.us)(:\d+)?\/\S+$/i;
 const SCOPE_WORDS: Record<string, string> = {
   organization: "Organization", team: "Team", folder: "Folder", template: "Template", project: "Project syncs", inventory: "Inventory syncs",
 };
@@ -49,7 +51,9 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   const [name, setName] = useState(notifier?.name ?? "");
   const [description, setDescription] = useState(notifier?.description ?? "");
   const [owner, setOwner] = useState(notifier ? ownerValue(notifier) : "");
+  const [kind, setKind] = useState<Notifier["kind"]>(notifier?.kind ?? "email");
   const [credentialId, setCredentialId] = useState(notifier?.credential_id ?? "");
+  const [webhook, setWebhook] = useState("");
   const [sender, setSender] = useState(notifier?.sender ?? "");
   const [recipients, setRecipients] = useState((notifier?.recipients ?? []).join("\n"));
   const [launcher, setLauncher] = useState(notifier?.notify_launcher ?? false);
@@ -58,14 +62,20 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const smtp = (creds.data ?? []).filter((c) => c.kind === "smtp" && (can(c, "use") || c.id === notifier?.credential_id));
+  const entra = (creds.data ?? []).filter((c) => c.kind === "entra" && (can(c, "use") || c.id === notifier?.credential_id));
   const list = parseRecipients(recipients);
-  const valid = !!name.trim() && !!owner && !!credentialId && EMAIL.test(sender.trim()) && list !== null && (list.length > 0 || launcher);
+  const webhookOk = webhook.trim() ? WEBHOOK.test(webhook.trim()) : !!notifier?.has_webhook_url;
+  const valid = !!name.trim() && !!owner && (kind === "teams" ? webhookOk
+    : !!credentialId && EMAIL.test(sender.trim()) && list !== null && (list.length > 0 || launcher));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || busy) return;
-    const body: Record<string, unknown> = { name: name.trim(), description: description.trim(), credential_id: credentialId,
-      sender: sender.trim(), recipients: list, notify_launcher: launcher, timezone, include_output: output, ...ownerFields(owner) };
+    const body: Record<string, unknown> = { name: name.trim(), description: description.trim(), timezone, include_output: output,
+      ...ownerFields(owner),
+      ...(kind === "teams"
+        ? { credential_id: credentialId || null, ...(webhook.trim() ? { webhook_url: webhook.trim() } : {}) }
+        : { credential_id: credentialId, sender: sender.trim(), recipients: list, notify_launcher: launcher }) };
     setBusy(true);
     setError(null);
     try {
@@ -73,7 +83,7 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
         delete body.organization_id;
         await api.patch(`/notifiers/${notifier.id}`, body);
       } else {
-        await api.post("/notifiers", body);
+        await api.post("/notifiers", { ...body, kind });
       }
       onDone();
       onClose();
@@ -86,7 +96,7 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   return (
     <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="notifier-title">
       <ModalHeader title={notifier ? `Edit ${notifier.name}` : "New notifier"} labelId="notifier-title"
-        description="E-mail through a mail server credential." />
+        description={kind === "teams" ? "A message to a Teams channel, through a Workflows webhook." : "E-mail through a mail server credential."} />
       <ModalBody>
         <Form id="notifier-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
@@ -97,6 +107,37 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
             <OwnerSelect id="n-owner" owners={owners} value={owner} onChange={setOwner} />
             <Helper>Who may change it; those with use on it attach it to what they may edit.</Helper>
           </FormGroup>
+          {!notifier && (
+            <FormGroup label="Sends" fieldId="n-kind">
+              <ToggleGroup aria-label="Sends">
+                <ToggleGroupItem text="E-mail" buttonId="n-kind-email" isSelected={kind === "email"}
+                  onChange={() => { setKind("email"); setCredentialId(""); }} />
+                <ToggleGroupItem text="Microsoft Teams" buttonId="n-kind-teams" isSelected={kind === "teams"}
+                  onChange={() => { setKind("teams"); setCredentialId(""); }} />
+              </ToggleGroup>
+            </FormGroup>
+          )}
+          {kind === "teams" && (
+            <>
+              <FormGroup label="Workflows webhook URL" isRequired={!notifier?.has_webhook_url} fieldId="n-webhook">
+                <TextInput id="n-webhook" type="password" value={webhook} onChange={(_e, v) => setWebhook(v)} autoComplete="off"
+                  className="glodrik-mono" placeholder={notifier?.has_webhook_url ? "••••••••" : "https://….logic.azure.com/workflows/…"}
+                  validated={webhook.trim() && !WEBHOOK.test(webhook.trim()) ? "error" : "default"} />
+                <Helper>
+                  {notifier?.has_webhook_url ? <>Stored ({notifier.webhook_host}); enter a new one to replace it. </> : null}
+                  From the channel's workflow "When a Teams webhook request is received". It's secret: anyone with it can post there.
+                </Helper>
+              </FormGroup>
+              <FormGroup label="Microsoft Entra app" fieldId="n-entra">
+                <FormSelect id="n-entra" value={credentialId} onChange={(_e, v) => setCredentialId(v)}>
+                  <FormSelectOption value="" label="None: the workflow accepts anyone with the URL" />
+                  {entra.map((c) => <FormSelectOption key={c.id} value={c.id} label={c.name} />)}
+                </FormSelect>
+                <Helper>For a workflow that only accepts users of your tenant: Glodrik sends this app's token. A credential of type Microsoft Entra app.</Helper>
+              </FormGroup>
+            </>
+          )}
+          {kind === "email" && (<>
           <FormGroup label="Mail server" isRequired fieldId="n-credential">
             <FormSelect id="n-credential" value={credentialId} onChange={(_e, v) => setCredentialId(v)}>
               <FormSelectOption value="" label={smtp.length ? "Choose a mail server" : "No mail server credentials yet"} isPlaceholder />
@@ -115,14 +156,15 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
           </FormGroup>
           <Checkbox id="n-launcher" label="Also whoever launched the job" isChecked={launcher} onChange={(_e, on) => setLauncher(on)}
             description="To the e-mail address of their user; for a schedule's runs, its owner. Users without one get nothing." />
+          </>)}
           <FormGroup label="Time zone" fieldId="n-timezone">
             <FormSelect id="n-timezone" value={timezone} onChange={(_e, v) => setTimezone(v)}>
               {[...new Set([timezone, "UTC", ...ZONES])].map((z) => <FormSelectOption key={z} value={z} label={z} />)}
             </FormSelect>
-            <Helper>For the times in its mails.</Helper>
+            <Helper>For the times in its {kind === "teams" ? "messages" : "mails"}.</Helper>
           </FormGroup>
           <Checkbox id="n-output" label="Include task output" isChecked={output} onChange={(_e, on) => setOutput(on)}
-            description="Failed tasks' messages, error output and return codes, as the job's output shows them (secrets masked, no_log tasks hidden). Off: only the task, its hosts and where it is." />
+            description={`Failed tasks' messages, error output and return codes, as the job's output shows them (secrets masked, no_log tasks hidden). Off: only the task, its hosts and where it is.${kind === "teams" ? " Everyone in the channel sees them." : ""}`} />
           <FormGroup label="Description" fieldId="n-description">
             <TextInput id="n-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500} />
           </FormGroup>
@@ -147,18 +189,19 @@ function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifie
     : Promise.resolve(null)), [notifier.id, chosen, !!jobs.data]);
   return (
     <Modal isOpen onClose={onClose} variant="large" aria-labelledby="preview-title">
-      <ModalHeader title={`Preview of ${notifier.name}'s mails`} labelId="preview-title"
-        description="As it would be sent about a recent job; nothing is sent." />
+      <ModalHeader title={`Preview of ${notifier.name}'s ${notifier.kind === "teams" ? "messages" : "mails"}`} labelId="preview-title"
+        description={notifier.kind === "teams" ? "The card as it would be posted about a recent job, roughly as Teams shows it; nothing is sent."
+          : "As it would be sent about a recent job; nothing is sent."} />
       <ModalBody>
         <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }} className="pf-v6-u-mb-md">
           <FormSelect id="preview-job" aria-label="Mail about" value={chosen} onChange={(_e, v) => setJobId(v)} style={{ maxWidth: "28rem" }}>
             <FormSelectOption value="" label="The test mail" />
             {finished.map((j) => <FormSelectOption key={j.id} value={j.id} label={`#${j.number} ${j.template_name}: ${j.status}`} />)}
           </FormSelect>
-          <ToggleGroup aria-label="Show the mail as" isCompact>
+          {notifier.kind === "email" && <ToggleGroup aria-label="Show the mail as" isCompact>
             <ToggleGroupItem text="HTML" buttonId="preview-html" isSelected={view === "html"} onChange={() => setView("html")} />
             <ToggleGroupItem text="Plain text" buttonId="preview-text" isSelected={view === "text"} onChange={() => setView("text")} />
-          </ToggleGroup>
+          </ToggleGroup>}
         </Flex>
         {(mail.error || jobs.error) && <Alert variant="danger" isInline isPlain title={mail.error ?? jobs.error} />}
         {mail.data && (
@@ -167,10 +210,11 @@ function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifie
               <Alert variant="warning" isInline isPlain className="pf-v6-u-mb-sm"
                 title="No links to the job: the API's GLODRIK_URL isn't set. Set it to the address users open Glodrik at." />
             )}
-            <p className="pf-v6-u-mb-sm"><span className="glodrik-muted">Subject:</span> {mail.data.subject}</p>
-            {view === "html"
-              ? <iframe title="Mail preview" srcDoc={mail.data.html} sandbox="" className="glodrik-mail-preview" />
-              : <pre className="glodrik-mail-preview glodrik-mono">{mail.data.text}</pre>}
+            {notifier.kind === "email" && <p className="pf-v6-u-mb-sm"><span className="glodrik-muted">Subject:</span> {mail.data.subject}</p>}
+            {mail.data.card ? <AdaptiveCardView card={mail.data.card} />
+              : view === "html"
+                ? <iframe title="Mail preview" srcDoc={mail.data.html} sandbox="" className="glodrik-mail-preview" />
+                : <pre className="glodrik-mail-preview glodrik-mono">{mail.data.text}</pre>}
           </>
         )}
       </ModalBody>
@@ -187,7 +231,8 @@ function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier;
   return (
     <Modal isOpen onClose={onClose} variant="large" aria-labelledby="notifier-details">
       <ModalHeader title={notifier.name} labelId="notifier-details"
-        description={`From ${notifier.sender} to ${[...notifier.recipients, ...(notifier.notify_launcher ? ["whoever launched the job"] : [])].join(", ") || "nobody"}`} />
+        description={notifier.kind === "teams" ? `To a Teams channel, through the workflow at ${notifier.webhook_host}`
+          : `From ${notifier.sender} to ${[...notifier.recipients, ...(notifier.notify_launcher ? ["whoever launched the job"] : [])].join(", ") || "nobody"}`} />
       <ModalBody>
         <Title headingLevel="h3" size="md">Attached to</Title>
         {subs.data && !subs.data.length ? <p className="glodrik-muted">Nothing yet: attach it on a template, folder, project or inventory, or the organization.</p> : (
@@ -229,7 +274,7 @@ function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier;
         )}
       </ModalBody>
       <ModalFooter>
-        <Button variant="secondary" onClick={onPreview}>Preview the mail</Button>
+        <Button variant="secondary" onClick={onPreview}>{notifier.kind === "teams" ? "Preview the message" : "Preview the mail"}</Button>
         <Button variant="link" onClick={onClose}>Close</Button>
       </ModalFooter>
     </Modal>
@@ -294,7 +339,7 @@ export function NotificationsPage() {
           actionClose={<Button variant="plain" aria-label="Close" onClick={() => setResult(null)}>×</Button>} />}
         {notifiers.data && !all.length ? (
           <EmptyState titleText="No notifiers yet" headingLevel="h2" icon={BellIcon}>
-            <EmptyStateBody>A notifier mails a list of people, through a mail server credential, when the jobs it's attached to start, succeed, fail, or a scheduled run doesn't start.</EmptyStateBody>
+            <EmptyStateBody>A notifier mails a list of people, or posts to a Microsoft Teams channel, when the jobs it's attached to start, succeed, fail, or a scheduled run doesn't start.</EmptyStateBody>
             {mayCreate && <Button onClick={() => setEditing("new")}>New notifier</Button>}
           </EmptyState>
         ) : (
@@ -308,7 +353,7 @@ export function NotificationsPage() {
               </ToolbarContent>
             </Toolbar>
             <Table aria-label="Notifiers" className="glodrik-notifiers" variant="compact">
-              <Thead><Tr><Th>Notifier</Th><Th>Mail server</Th><Th>Recipients</Th><Th>Owner</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Thead><Tr><Th>Notifier</Th><Th>Sends through</Th><Th>To</Th><Th>Owner</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
                 {rows.map((n) => (
                   <Tr key={n.id} isClickable onRowClick={(e) => { if (!(e?.target as HTMLElement).closest("a,button")) show(n); }}>
@@ -316,18 +361,28 @@ export function NotificationsPage() {
                       <Button variant="link" isInline className="glodrik-strong" onClick={() => show(n)}>{n.name}</Button>
                       {n.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{n.description}</div>}
                     </Td>
-                    <Td dataLabel="Mail server">{server(n.credential_id)?.name ?? <span className="glodrik-muted">not visible to you</span>}
-                      <div className="glodrik-muted glodrik-small">from {n.sender}</div></Td>
-                    <Td dataLabel="Recipients" className="glodrik-small">
-                      {[...n.recipients, ...(n.notify_launcher ? ["whoever launched it"] : [])].join(", ")}
-                    </Td>
+                    {n.kind === "teams" ? (
+                      <>
+                        <Td dataLabel="Sends through">Microsoft Teams
+                          <div className="glodrik-muted glodrik-small">{n.credential_id ? `with ${server(n.credential_id)?.name ?? "an Entra app"}` : "Workflows webhook"}</div></Td>
+                        <Td dataLabel="To" className="glodrik-small">the workflow's channel<div className="glodrik-muted glodrik-mono">{n.webhook_host}</div></Td>
+                      </>
+                    ) : (
+                      <>
+                        <Td dataLabel="Sends through">{server(n.credential_id ?? "")?.name ?? <span className="glodrik-muted">not visible to you</span>}
+                          <div className="glodrik-muted glodrik-small">from {n.sender}</div></Td>
+                        <Td dataLabel="To" className="glodrik-small">
+                          {[...n.recipients, ...(n.notify_launcher ? ["whoever launched it"] : [])].join(", ")}
+                        </Td>
+                      </>
+                    )}
                     <Td dataLabel="Owner" modifier="nowrap">{owners.ownerLabel(n)}</Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                       <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}
                         alignItems={{ default: "alignItemsCenter" }}>
                         {can(n, "edit") && <Button variant="secondary" size="sm" onClick={() => void test(n)}>Send a test</Button>}
                         <RowMenu name={n.name} items={[
-                          { label: "Preview the mail", onClick: () => setPreviewing(n) },
+                          { label: n.kind === "teams" ? "Preview the message" : "Preview the mail", onClick: () => setPreviewing(n) },
                           can(n, "edit") && { label: "Edit", onClick: () => setEditing(n) },
                           can(n, "edit") && { label: "Delete", onClick: () => setDeleting(n), danger: true },
                         ]} />

@@ -1,0 +1,42 @@
+/* A Teams notifier's card (AdaptiveCardView): roughly as Teams shows it, in the app's colours. */
+.glodrik-ac-frame {
+  --glodrik-ac-line: var(--pf-t--global--border--color--default);
+  padding: var(--pf-t--global--spacer--md);
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  background: var(--pf-t--global--background--color--secondary--default);
+  max-height: 65vh;
+  overflow: auto;
+}
+.glodrik-ac-card {
+  max-width: 46rem;
+  padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--lg);
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--medium);
+  background: var(--pf-t--global--background--color--primary--default);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.glodrik-ac-text { overflow-wrap: anywhere; }
+.glodrik-ac-columns { display: flex; gap: 8px; }
+.glodrik-ac-subtle { color: var(--pf-t--global--text--color--subtle); }
+.glodrik-ac-good { color: var(--pf-t--global--color--status--success--default); }
+.glodrik-ac-attention { color: var(--pf-t--global--color--status--danger--default); }
+.glodrik-ac-warning { color: var(--pf-t--global--color--status--warning--default); }
+.glodrik-ac-accent { color: var(--pf-t--global--color--brand--default); }
+.glodrik-ac-emphasis {
+  padding: 8px 12px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  background: var(--pf-t--global--background--color--secondary--default);
+}
+.glodrik-ac-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.glodrik-ac-action {
+  padding: 4px 16px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  color: var(--pf-t--global--text--color--regular);
+  font-weight: 600;
+  text-decoration: none;
+}
+.glodrik-ac-action:hover { border-color: var(--pf-t--global--border--color--hover); }

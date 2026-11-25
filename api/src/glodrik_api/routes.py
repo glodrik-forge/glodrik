@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import mail, notifications, recurrence
+from . import mail, notifications, recurrence, teams
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -848,8 +848,8 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
-    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox", "smtp"):
-        refuse("url: only for proxy, Galaxy, NetBox and SMTP credentials")
+    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox", "smtp", "entra"):
+        refuse("url: only for proxy, Galaxy, NetBox, SMTP and Entra app credentials")
     if cred.url is not None and (cred.kind == "smtp") != cred.url.startswith("smtp"):
         refuse("url: smtps://, smtp:// or smtp+insecure:// for SMTP credentials, http(s):// for the others")
     if cred.auth_url is not None and cred.kind != "galaxy":
@@ -880,6 +880,14 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("SMTP credentials have a URL and optionally a username with a password, nothing else")
         if cred.certificates:
             cred.certificates = _pem_certificates(cred.certificates, "certificates")
+    elif cred.kind == "entra":
+        if not cred.url or not teams.ENTRA_AUTHORITY_RE.match(cred.url):
+            refuse("url: the tenant's authority, https://login.microsoftonline.com/<tenant ID or domain>")
+        if not teams.GUID_RE.match(cred.username or ""):
+            refuse("username: the app's client (application) ID")
+        if set(secrets) != {"password"}:
+            refuse("Entra app credentials have a tenant (url), a client ID (username) and a client secret (password), "
+                   "nothing else")
     elif cred.kind == "environment":
         if not cred.environment:
             refuse("environment: at least one entry")
@@ -3361,10 +3369,32 @@ SUBSCRIPTION_SCOPES = {"organization": m.Organization, "team": m.Team, "folder":
                 "project": m.Project, "inventory": m.Inventory}
 
 
-def _notifier_credential(session, acc, n: m.Notifier, current: uuid.UUID | None = None) -> None:
+def _check_notifier(session, acc, n: m.Notifier, key: bytes, webhook_url: str | None,
+                    current: uuid.UUID | None = None) -> None:
+    """An e-mail notifier's SMTP credential and sender; a Teams notifier's webhook URL (encrypted here) and its
+    optional Entra app credential."""
+    def refuse(detail: str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
+
+    if n.kind == "email":
+        if webhook_url is not None:
+            refuse("webhook_url: only for Teams notifiers")
+        if n.credential_id is None or not n.sender:
+            refuse("credential_id and sender: required for e-mail notifiers")
+    else:
+        if n.sender or n.recipients or n.notify_launcher:
+            refuse("sender, recipients and notify_launcher: only for e-mail notifiers")
+        if webhook_url is not None:
+            if (why := teams.check_webhook_url(webhook_url)) is not None:
+                refuse(f"webhook_url: {why}")
+            n.secret = crypto.encrypt_value(key, "notifier", n.id, webhook_url)
+            n.webhook_host = teams.webhook_host(webhook_url)
+        if n.secret is None:
+            refuse("webhook_url: required for Teams notifiers")
     cred = use_ref(session, acc, "credential", n.credential_id, "credential_id", n.organization_id, current=current)
-    if cred is not None and cred.kind != "smtp":
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "credential_id: not an SMTP credential")
+    want = "smtp" if n.kind == "email" else "entra"
+    if cred is not None and cred.kind != want:
+        refuse(f"credential_id: not {'an SMTP' if want == 'smtp' else 'a Microsoft Entra app'} credential")
 
 
 @admin.get("/notifiers", response_model=list[s.NotifierOut])
@@ -3374,10 +3404,12 @@ def list_notifiers(session: SessionDep, acc: AccessDep, organization: uuid.UUID 
 
 
 @admin.post("/notifiers", response_model=s.NotifierOut, status_code=201)
-def create_notifier(body: s.NotifierIn, session: SessionDep, acc: AccessDep):
-    """Needs edit where it's owned and use on the SMTP credential."""
-    n = m.Notifier(id=uuid.uuid4(), **body.model_dump(exclude={"organization_id", "team_id"}), **_owner(session, acc, body))
-    _notifier_credential(session, acc, n)
+def create_notifier(body: s.NotifierIn, session: SessionDep, request: Request, acc: AccessDep):
+    """Needs edit where it's owned and use on its credential (an SMTP server; a Teams notifier's Entra app)."""
+    n = m.Notifier(id=uuid.uuid4(), **body.model_dump(exclude={"organization_id", "team_id", "webhook_url"}),
+                   **_owner(session, acc, body))
+    n.sender = n.sender or ""
+    _check_notifier(session, acc, n, request.app.state.settings.secret_key, body.webhook_url)
     session.add(n)
     commit(session)
     return _done(acc, "notifier", n)
@@ -3389,13 +3421,15 @@ def get_notifier(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.patch("/notifiers/{id}", response_model=s.NotifierOut)
-def update_notifier(id: uuid.UUID, body: s.NotifierPatch, session: SessionDep, acc: AccessDep):
+def update_notifier(id: uuid.UUID, body: s.NotifierPatch, session: SessionDep, request: Request, acc: AccessDep):
     n = _owned(session, acc, "notifier", id, EDIT)
     old = n.credential_id
     _move_owner(session, acc, n, body)
-    _no_nulls(body, "name", "credential_id", "sender", "recipients", "notify_launcher")
-    apply(n, body, skip=("team_id",))
-    _notifier_credential(session, acc, n, current=old)
+    _no_nulls(body, "name", "recipients", "notify_launcher", "webhook_url",
+              *(("credential_id", "sender") if n.kind == "email" else ()))
+    apply(n, body, skip=("team_id", "webhook_url"))
+    n.sender = n.sender or ""
+    _check_notifier(session, acc, n, request.app.state.settings.secret_key, body.webhook_url, current=old)
     commit(session)
     return _done(acc, "notifier", n)
 
@@ -3416,14 +3450,10 @@ def test_notifier(id: uuid.UUID, session: SessionDep, request: Request, found: C
     to = list(notifier.recipients)
     if notifier.notify_launcher and found.user.email and found.user.email not in to:
         to.append(found.user.email)
-    rendered = mail.render(session, n, notifier, request.app.state.settings.public_url)
-    n.subject, n.recipients, n.attempts = rendered.subject, to, 1
-    cred = session.get(m.Credential, notifier.credential_id)
+    n.attempts = 1
     try:
-        if not to:
-            raise notifications.SendError("no recipients")
-        notifications.send_mail(cred, notifications.credential_secrets(request.app.state.settings.secret_key, cred),
-                                notifier.sender, to, rendered)
+        notifications.send(session, notifier, n, request.app.state.settings.secret_key,
+                           request.app.state.settings.public_url, to=to)
         n.status, n.sent_at = "sent", datetime.now(UTC)
     except notifications.SendError as e:
         n.status, n.last_error = "failed", str(e)[:2000]
@@ -3446,8 +3476,10 @@ def preview_notifier(id: uuid.UUID, session: SessionDep, request: Request, acc: 
         n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event="test", detail="a preview",
                            created_at=datetime.now(UTC))
     base = request.app.state.settings.public_url
-    out = mail.render(session, n, notifier, base, logo_src=mail.data_uri_logo())
-    return {"subject": out.subject, "text": out.text, "html": out.html, "links": bool(base)}
+    r = mail.report(session, n, notifier, base)
+    out = mail.of(r, logo_src=mail.data_uri_logo())
+    return {"subject": out.subject, "text": out.text, "html": out.html, "links": bool(base),
+            "card": teams.card(r) if notifier.kind == "teams" else None}
 
 
 @admin.get("/notifiers/{id}/notifications", response_model=list[s.NotificationOut])

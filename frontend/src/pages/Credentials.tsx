@@ -32,6 +32,7 @@ const FIELDS: Record<CredentialKind, SecretField[]> = {
   netbox: ["password"],
   environment: [],
   smtp: ["password"],
+  entra: ["password"],
 };
 
 const HELP: Record<CredentialKind, string> = {
@@ -43,12 +44,15 @@ const HELP: Record<CredentialKind, string> = {
   netbox: "A NetBox server for inventory sources, given to the sync as NETBOX_API and NETBOX_TOKEN.",
   environment: "Variables and files for an inventory source's plugin, such as cloud keys or a kubeconfig.",
   smtp: "A mail server notifications are sent through, with a login if it needs one.",
+  entra: "An app registered in Microsoft Entra ID: Teams notifiers send its token to Workflows that only accept your tenant.",
 };
 
 /** Kinds whose password is a token. */
 const TOKEN_KINDS: CredentialKind[] = ["galaxy", "netbox"];
 const secretLabel = (kind: CredentialKind, f: SecretField) =>
-  TOKEN_KINDS.includes(kind) && f === "password" ? "Token" : SECRETS[f];
+  kind === "entra" && f === "password" ? "Client secret" : TOKEN_KINDS.includes(kind) && f === "password" ? "Token" : SECRETS[f];
+const ENTRA_AUTHORITY = "https://login.microsoftonline.com/";
+const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
@@ -123,6 +127,8 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const [username, setUsername] = useState(credential?.username ?? "");
   const [url, setUrl] = useState(credential?.url ?? "");
   const [authUrl, setAuthUrl] = useState(credential?.auth_url ?? "");
+  // entra: the tenant (ID or domain); the API stores the authority URL with it.
+  const [tenant, setTenant] = useState(credential?.kind === "entra" ? (credential.url ?? "").split("/").pop() ?? "" : "");
   const [certificates, setCertificates] = useState(credential?.certificates ?? "");
   const [entries, setEntries] = useState<EntryDraft[]>(() => (credential?.environment ?? []).map((e, i) => (
     { key: i + 1, name: e.name, file: e.file, value: "", stored: true })));
@@ -138,7 +144,9 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const netboxValid = /^https?:\/\/\S+$/.test(url.trim()) && Boolean(secrets.password || credential?.has_password);
   const smtpValid = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim())
     && Boolean(username.trim()) === Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
-  const valid = name.trim() && owner && (kind === "smtp" ? smtpValid : kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
+  const entraValid = /^[A-Za-z0-9.-]{1,100}$/.test(tenant.trim()) && GUID.test(username.trim())
+    && Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
+  const valid = name.trim() && owner && (kind === "entra" ? entraValid : kind === "smtp" ? smtpValid : kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
     : kind === "galaxy" ? galaxyValid : kind === "netbox" ? netboxValid : kind === "environment" ? entriesValid
     : kind === "ca" ? certificates.includes("-----BEGIN CERTIFICATE-----") : true);
   const usernameRequired = kind === "ssh";
@@ -152,7 +160,8 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
-    if (kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp") body.username = username.trim();
+    if (kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp" || kind === "entra") body.username = username.trim();
+    if (kind === "entra") body.url = ENTRA_AUTHORITY + tenant.trim();
     if (kind === "proxy" || kind === "galaxy" || kind === "netbox" || kind === "smtp") body.url = url.trim();
     if (kind === "smtp") body.certificates = certificates.trim() ? certificates : null;
     if (kind === "environment") {
@@ -238,6 +247,22 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               </HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
+          {kind === "entra" && (
+            <>
+              <FormGroup label="Tenant ID" isRequired fieldId="c-tenant">
+                <TextInput id="c-tenant" value={tenant} onChange={(_e, v) => setTenant(v)} isRequired className="glodrik-mono"
+                  placeholder="00000000-0000-0000-0000-000000000000" />
+                <FormHelperText><HelperText><HelperTextItem>
+                  The directory (tenant) ID from the app registration's overview, or the tenant's domain (contoso.onmicrosoft.com).
+                </HelperTextItem></HelperText></FormHelperText>
+              </FormGroup>
+              <FormGroup label="Client ID" isRequired fieldId="c-client">
+                <TextInput id="c-client" value={username} onChange={(_e, v) => setUsername(v)} isRequired className="glodrik-mono"
+                  placeholder="00000000-0000-0000-0000-000000000000" validated={username.trim() && !GUID.test(username.trim()) ? "error" : "default"} />
+                <FormHelperText><HelperText><HelperTextItem>The application (client) ID from the app registration's overview.</HelperTextItem></HelperText></FormHelperText>
+              </FormGroup>
+            </>
+          )}
           {kind === "smtp" && (
             <>
               <FormGroup label="Server" isRequired fieldId="c-smtp-url">
@@ -285,7 +310,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
             const stored = credential && isSet(credential, f) && !clear.has(f);
             const help = stored ? "Stored. Leave empty to keep it." : undefined;
             return (
-              <FormGroup key={f} label={secretLabel(kind, f)} isRequired={kind === "netbox"} fieldId={`c-${f}`}>
+              <FormGroup key={f} label={secretLabel(kind, f)} isRequired={kind === "netbox" || kind === "entra"} fieldId={`c-${f}`}>
                 {f === "ssh_private_key" ? (
                   <TextArea id={`c-${f}`} value={secrets[f] ?? ""} rows={4} className="glodrik-mono" autoComplete="off"
                     placeholder={stored ? "••••••••" : "-----BEGIN OPENSSH PRIVATE KEY-----"}
