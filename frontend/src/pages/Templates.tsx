@@ -41,8 +41,8 @@ import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 /** A template's last job, as the health bar and the status filter group it. */
 type Health = "successful" | "failed" | "running" | "canceled" | "never";
 const HEALTH: { key: Health; label: string }[] = [
-  { key: "successful", label: "successful" }, { key: "failed", label: "failed" }, { key: "running", label: "running" },
-  { key: "canceled", label: "canceled" }, { key: "never", label: "never run" },
+  { key: "successful", label: "Successful" }, { key: "failed", label: "Failed" }, { key: "running", label: "Running" },
+  { key: "canceled", label: "Canceled" }, { key: "never", label: "Never run" },
 ];
 function health(t: Template): Health {
   const s = t.last_job?.status;

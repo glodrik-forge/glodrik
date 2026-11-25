@@ -3,7 +3,7 @@ import { api, type ProjectStats } from "../api";
 import { ChartCard, statusColors, TimeBars, useChartTokens } from "../charts";
 import { TIME_ZONE } from "./format";
 import { useLoad } from "./useLoad";
-import { dayList } from "../pages/ProjectStats";
+import { dayList } from "./ActivityCharts";
 
 const DAY = 24 * 3600e3;
 
@@ -31,7 +31,7 @@ export function ActivityCard({ title, subtitle, path, orgId, params = {}, noun =
   }, [path, orgId, extra, refresh, span]);
   const days = useMemo(() => dayList(activity.data, span.start, span.end), [activity.data, span]);
   const series = (["successful", "failed"] as const).map((k) => ({
-    key: k, label: k, color: statusColors(t)[k]!, data: days.map((d) => d[k]),
+    key: k, label: k[0]!.toUpperCase() + k.slice(1), color: statusColors(t)[k]!, data: days.map((d) => d[k]),
   }));
   const sum = (k: "successful" | "failed") => days.reduce((n, d) => n + d[k], 0);
   return (

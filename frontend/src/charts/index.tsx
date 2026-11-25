@@ -9,7 +9,7 @@ export { Legend } from "./Legend";
 export { ChartCard } from "./ChartCard";
 export { useChartTokens, type ChartTokens } from "./Chart";
 
-export interface Series { key: string; label: string; color: string; data: number[] }
+export interface Series<Value = number> { key: string; label: string; color: string; data: Value[] }
 
 /** A #rrggbb colour with an alpha, for ECharts (canvas has no color-mix). */
 function withAlpha(hex: string, a: number): string {
@@ -120,7 +120,7 @@ export function ShareBar({ parts, label, onPartClick, height = 14 }: {
 
 /** Lines over days, e.g. median and 95th percentile; marks as in TimeBars. */
 export function Lines({ labels, titles, series, height = 200, marks = [], label, format = String }: {
-  labels: string[]; titles?: string[]; series: Series[]; height?: number; label: string;
+  labels: string[]; titles?: string[]; series: Series<number | null>[]; height?: number; label: string;
   marks?: { index: number; label: string }[]; format?: (n: number) => string;
 }) {
   const t = useChartTokens();

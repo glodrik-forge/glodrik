@@ -89,6 +89,10 @@
   --glodrik-chart-teal: #127a7a;
   --glodrik-chart-dark-danger: #7d1d24;
   --glodrik-chart-grid: #e3e6e7;
+  --glodrik-chart-success: #41a354;
+  --glodrik-chart-failure: #dc5b62;
+  --glodrik-chart-neutral: #848e95;
+  --glodrik-chart-median: #74818d;
   /* Badges (app.css .glodrik-badge): filled, text on its fill 5.4:1 or more. */
   --glodrik-badge-success-bg: #dcefdc;
   --glodrik-badge-success-fg: #1d6a25;
@@ -107,6 +111,9 @@
   --pf-t--global--border--color--control--default: var(--glodrik-control-border);
 
   /* The sidebar: Glodrik's own, a shade apart from the page. */
+  --glodrik-chrome-bg: #ffffff;
+  --glodrik-chrome-avatar: #cdd4da;
+  --glodrik-chrome-avatar-text: #202830;
   --glodrik-sidebar-bg: #eef0f2;
   --glodrik-sidebar-border: #d8dde2;
   --glodrik-nav-current-bg: var(--glodrik-accent-100);
@@ -143,6 +150,10 @@
   --glodrik-chart-teal: #4fc1c1;
   --glodrik-chart-dark-danger: #c4525a;
   --glodrik-chart-grid: #333737;
+  --glodrik-chart-success: #65b76b;
+  --glodrik-chart-failure: #db777c;
+  --glodrik-chart-neutral: var(--glodrik-neutral);
+  --glodrik-chart-median: var(--glodrik-accent);
   --glodrik-badge-success-bg: #204b25;
   --glodrik-badge-success-fg: #b0efaa;
   --glodrik-badge-info-bg: #1d3a5c;
@@ -160,6 +171,9 @@
   --pf-t--global--text--color--subtle: var(--glodrik-muted);
   --pf-t--global--border--color--control--default: var(--glodrik-control-border);
 
+  --glodrik-chrome-bg: #16191b;
+  --glodrik-chrome-avatar: #646e78;
+  --glodrik-chrome-avatar-text: #ffffff;
   --glodrik-sidebar-bg: #101214;
   --glodrik-sidebar-border: #34383d;
   --glodrik-nav-current-bg: #30353b;
@@ -202,25 +216,13 @@ body {
 }
 :root .pf-v6-c-button.pf-m-secondary .pf-v6-c-button__icon { color: inherit; }
 :root .pf-v6-c-tabs { --pf-v6-c-tabs__item--m-current__link--Color: var(--glodrik-link); }
-:root .pf-v6-c-tabs__item.pf-m-current .pf-v6-c-tabs__link { font-weight: 600; }
 
 /* Form fields share the panel's surface, with a clear outline instead of a gray fill. */
 :root .pf-v6-c-form-control {
   --pf-v6-c-form-control--BackgroundColor: var(--glodrik-surface);
   --pf-v6-c-form-control--m-disabled--BackgroundColor: var(--glodrik-chip);
   --pf-v6-c-form-control--m-disabled--Color: var(--glodrik-muted);
-  --pf-v6-c-form-control--PaddingBlockStart--base: 0.25rem;
-  --pf-v6-c-form-control--PaddingBlockEnd--base: 0.25rem;
 }
-:root .pf-v6-c-form {
-  --pf-v6-c-form__group-label--PaddingBlockEnd: 0.25rem;
-  --pf-v6-c-form__group--Gap: 0.25rem;
-}
-:root .pf-v6-c-form .pf-v6-c-check {
-  --pf-v6-c-check__label--FontWeight: 600;
-  --pf-v6-c-check--GridGap: 0.15rem 0.65rem;
-}
-:root .pf-v6-c-form .pf-v6-c-check__input { width: 1.125rem; height: 1.125rem; }
 
 /* The sign-in hero is a branded surface in both themes. The form follows the active theme. */
 :root {
@@ -238,35 +240,32 @@ body {
   background-image: linear-gradient(36deg, transparent 78%, var(--glodrik-forge-steel) 78.1%, transparent 91%);
   border-inline-end: 1px solid var(--glodrik-forge-edge);
 }
-.glodrik-logo-name {
-  color: var(--glodrik-forge-text);
-}
-.glodrik-logo-tagline {
-  margin-block-start: 0.4rem;
-  color: var(--glodrik-forge-muted);
-  font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.23em;
-  text-transform: uppercase;
-}
-.glodrik-login-claim h1 {
-  font-size: clamp(2.6rem, 5.1vw, 5.3rem);
-  font-weight: 800;
-  line-height: 1.06;
-  letter-spacing: -0.045em;
-}
-.glodrik-login-claim p { font-size: clamp(1.1rem, 1.75vw, 1.75rem); color: var(--glodrik-forge-muted); }
-.glodrik-login-hero-foot { font-size: clamp(0.95rem, 1.25vw, 1.25rem); }
+.glodrik-logo-tagline, .glodrik-login-claim p { color: var(--glodrik-forge-muted); }
 .forge-art { color: var(--glodrik-forge-text); }
 .forge-art img { mask-image: linear-gradient(transparent, black 15%, black 82%, transparent); }
-.glodrik-login-form h2 {
-  color: var(--glodrik-text);
-  font-size: clamp(1.75rem, 2.8vw, 2.75rem);
-  font-weight: 750;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
-}
-.glodrik-login-subtitle { font-size: clamp(1.05rem, 1.5vw, 1.5rem); }
+.glodrik-login-form h2 { color: var(--glodrik-text); }
 .glodrik-login-subtitle, .glodrik-login-help, .glodrik-login-foot { color: var(--glodrik-muted); }
-.glodrik-login-compact-brand .glodrik-logo-name { color: var(--glodrik-text); }
-.glodrik-login-compact-brand .glodrik-logo-tagline { color: var(--glodrik-muted); font-size: 0.7rem; }
+.glodrik-login-compact-brand .glodrik-logo-tagline { color: var(--glodrik-muted); }
+
+
+/* The application shell's colours (layout and sizes in app.css). */
+.pf-v6-c-masthead.glodrik-masthead, .glodrik-shell-footer {
+  background: var(--glodrik-chrome-bg);
+  color: var(--glodrik-text);
+}
+.pf-v6-c-masthead.glodrik-masthead { border-block-end: 1px solid var(--glodrik-sidebar-border); }
+.glodrik-shell-footer { border-block-start: 1px solid var(--glodrik-sidebar-border); }
+.glodrik-masthead-actions { border-inline-start: 1px solid var(--glodrik-sidebar-border); }
+.glodrik-sidebar-bottom { border-block-start: 1px solid var(--glodrik-sidebar-border); }
+.glodrik-masthead .pf-v6-c-button.pf-m-plain, .glodrik-sidebar-bottom .pf-v6-c-button.pf-m-plain { color: var(--glodrik-text); }
+.glodrik-sidebar .pf-v6-c-nav__link-icon { color: var(--glodrik-text); }
+.glodrik-shell-search kbd { border: 1px solid var(--glodrik-sidebar-border); color: var(--glodrik-muted); }
+.glodrik-avatar { background: var(--glodrik-chrome-avatar); color: var(--glodrik-chrome-avatar-text); }
+.glodrik-shell-footer, .glodrik-footer-links a, .glodrik-footer-links .pf-v6-c-button { color: var(--glodrik-muted); }
+.glodrik-sidebar-label, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
+.glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { background: transparent; }
+
+.glodrik-kpi-note { color: var(--glodrik-muted); }
+.glodrik-kpi-good { color: var(--glodrik-success); }
+.glodrik-kpi-bad { color: var(--glodrik-danger); }
+.glodrik-live-dot.glodrik-live-off { background: var(--glodrik-neutral); animation: none; }

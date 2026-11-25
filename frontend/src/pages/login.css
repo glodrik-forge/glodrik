@@ -15,10 +15,9 @@
   padding: clamp(2rem, 6vh, 4rem) clamp(2rem, 4.8vw, 5rem);
 }
 
-.glodrik-logo { display: flex; align-items: center; gap: 1rem; }
-.glodrik-logo-mark { flex: none; }
-.glodrik-logo-name { display: block; width: clamp(12rem, 17vw, 17rem); }
-.glodrik-logo-text { display: flex; flex-direction: column; line-height: 1; }
+.glodrik-logo { width: fit-content; max-width: 100%; }
+.glodrik-logo-name { display: block; width: clamp(17rem, 24vw, 24rem); max-width: 100%; height: auto; }
+.glodrik-logo-tagline { display: block; text-align: center; }
 
 .glodrik-login-claim p { margin-block-start: 0.85rem; }
 .glodrik-login-hero-foot { margin-block-start: auto; }
@@ -59,8 +58,7 @@
   .glodrik-login-hero { display: none; }
   .glodrik-login-panel { padding: 1.5rem 1.25rem; gap: 1.5rem; }
   .glodrik-login-compact-brand { display: block; margin-block-end: 2rem; }
-  .glodrik-login-compact-brand .glodrik-logo-name { width: 9rem; }
-  .glodrik-login-compact-brand .glodrik-logo-mark { width: 3.25rem; height: 3.25rem; }
+  .glodrik-login-compact-brand .glodrik-logo-name { width: 14rem; }
   .glodrik-login-foot { width: 100%; max-width: 29rem; margin-inline: auto; }
 }
 
@@ -82,3 +80,12 @@
 }
 .glodrik-login-form .pf-v6-c-button.pf-m-secondary { min-height: 3.5rem; margin-block-start: 0.5rem; }
 .glodrik-login-sso-wait { display: flex; align-items: center; gap: 0.75rem; padding-block: 2rem; }
+
+/* The sign-in page's own type: a branded page, sized with the window. */
+.glodrik-logo-tagline { margin-block-start: 0.4rem; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.23em; text-transform: uppercase; }
+.glodrik-login-claim h1 { font-size: clamp(2.6rem, 5.1vw, 5.3rem); font-weight: 800; line-height: 1.06; letter-spacing: -0.045em; }
+.glodrik-login-claim p { font-size: clamp(1.1rem, 1.75vw, 1.75rem); }
+.glodrik-login-hero-foot { font-size: clamp(0.95rem, 1.25vw, 1.25rem); }
+.glodrik-login-form h2 { font-size: clamp(1.75rem, 2.8vw, 2.75rem); font-weight: 750; line-height: 1.15; letter-spacing: -0.025em; }
+.glodrik-login-subtitle { font-size: clamp(1.05rem, 1.5vw, 1.5rem); }
+.glodrik-login-compact-brand .glodrik-logo-tagline { font-size: 0.7rem; }

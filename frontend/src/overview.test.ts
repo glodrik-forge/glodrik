@@ -12,6 +12,6 @@ describe("overview", () => {
   it("compares with the period before", () => {
     expect(change(118, 100, 7)).toBe("+18% vs previous 7 days");
     expect(change(80, 100, 30)).toBe("-20% vs previous 30 days");
-    expect(change(5, 0, 7)).toBe("none in the previous 7 days");
+    expect(change(5, 0, 7)).toBe("None in the previous 7 days");
   });
 });

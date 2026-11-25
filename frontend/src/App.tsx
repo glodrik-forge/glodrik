@@ -1,25 +1,32 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState, type ComponentProps } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
-  Alert, Bullseye, Button, Divider, Dropdown, DropdownGroup, DropdownItem, DropdownList,
-  Masthead, MastheadBrand, MastheadMain, MastheadToggle, MenuToggle, Nav, NavGroup, NavItem, Page,
+  Alert, Breadcrumb, BreadcrumbItem, Bullseye, Button, Dropdown, DropdownItem, DropdownList,
+  Masthead, MastheadMain, MastheadToggle, MenuToggle, Modal, ModalBody, ModalHeader, Nav, NavExpandable, NavItem, NavList, Page, PageContext, PageFooter,
   PageSidebar, PageSidebarBody, PageToggleButton, Spinner,
 } from "@patternfly/react-core";
-import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
-import FileAltIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
+import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/outlined-building-icon";
+import FolderIcon from "@patternfly/react-icons/dist/esm/icons/outlined-folder-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
-import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
-import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
+import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import { LogoMark } from "./components/Logo";
-import { useTheme, type ThemeChoice } from "./theme";
+import CollapseIcon from "@patternfly/react-icons/dist/esm/icons/angle-double-left-icon";
+import ChevronIcon from "@patternfly/react-icons/dist/esm/icons/angle-down-icon";
+import SettingsIcon from "@patternfly/react-icons/dist/esm/icons/cog-icon";
+import HelpIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
+import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
+import MoonIcon from "@patternfly/react-icons/dist/esm/icons/moon-icon";
+import SunIcon from "@patternfly/react-icons/dist/esm/icons/rh-standard-sun-icon";
+import { Wordmark } from "./components/Logo";
+import { useTheme } from "./theme";
 import { api, getToken, onTokenChange, signOut, type User } from "./api";
 import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
@@ -82,32 +89,19 @@ function UserMenu({ me }: { me: User }) {
   const [changing, setChanging] = useState(false);
   const [signIns, setSignIns] = useState(false);
   const [tokens, setTokens] = useState(false);
-  const { choice, choose } = useTheme();
   const name = me.name || me.username;
   const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   return (
     <>
-      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "start", direction: "up" }}
+      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
         toggle={(ref) => (
           <MenuToggle ref={ref} variant="plain" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Account"
-            className="glodrik-user" isFullWidth>
+            className="glodrik-user">
             <span className="glodrik-avatar" aria-hidden="true">{initials}</span>
-            <span className="glodrik-user-text">
-              <span className="glodrik-user-name">{name}</span>
-              <span className="glodrik-user-role">{me.is_admin ? "System admin" : me.username}</span>
-            </span>
+            <span className="glodrik-user-name">{name}</span>
+            <ChevronIcon className="glodrik-user-chevron" aria-hidden="true" />
           </MenuToggle>
         )}>
-        <DropdownGroup label="Theme">
-          <DropdownList>
-            {(["dark", "light", "system"] as ThemeChoice[]).map((c) => (
-              <DropdownItem key={c} isSelected={choice === c} onClick={() => choose(c)}>
-                {c === "dark" ? "Dark" : c === "light" ? "Light" : "Like the system"}
-              </DropdownItem>
-            ))}
-          </DropdownList>
-        </DropdownGroup>
-        <Divider component="li" />
         <DropdownList>
           <DropdownItem onClick={() => { setOpen(false); setSignIns(true); }}>Recent sign-ins</DropdownItem>
           <DropdownItem onClick={() => { setOpen(false); setTokens(true); }}>API tokens</DropdownItem>
@@ -123,19 +117,23 @@ function UserMenu({ me }: { me: User }) {
 }
 
 /** Organizations are isolated, so the UI shows one at a time; system admins can create more here. */
-function OrgSwitcher({ me }: { me: User }) {
+function OrgSwitcher({ me, compact = false }: { me: User; compact?: boolean }) {
   const { orgs, current, select, reload } = useOrg();
+  const { isSidebarOpen } = useContext(PageContext);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
-  if (!current && !me.is_admin) return null;
+  if (isSidebarOpen === compact || (!current && !me.is_admin)) return null;
+  const name = current?.name ?? "No organization";
   return (
     <>
-      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ width: "trigger" }}
+      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={compact ? undefined : { width: "trigger" }}
         toggle={(ref) => (
-          <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)} aria-label="Organization"
-            icon={<BuildingIcon />} isFullWidth className="glodrik-org-toggle">
-            {current?.name ?? "No organization"}
+          <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)}
+            aria-label={compact ? `Organization: ${name}` : "Organization"}
+            title={compact ? `Organization: ${name}` : undefined} icon={<BuildingIcon />} isFullWidth={!compact}
+            className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}>
+            {name}
           </MenuToggle>
         )}>
         <DropdownList>
@@ -178,20 +176,67 @@ export function App() {
   );
 }
 
+/** PatternFly supplies the destination as href; React Router's Link takes to. */
+function ShellNavLink({ href, onClick, ...props }: ComponentProps<"a">) {
+  const { isMobile, isSidebarOpen, onSidebarToggle } = useContext(PageContext);
+  return <Link to={href ?? "/"} {...props} onClick={(event) => {
+    onClick?.(event);
+    if (isMobile && isSidebarOpen && !event.defaultPrevented && event.button === 0 &&
+        !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      onSidebarToggle();
+    }
+  }} />;
+}
+
+const SOURCE_URL = "https://github.com/glodrik-forge/glodrik";
+const DOCUMENTATION_URL = SOURCE_URL + "#readme";
+const SHELL_PANELS = {
+  search: { title: "Search Glodrik", message: "Search across Glodrik is planned." },
+  notifications: { title: "Notification inbox", message: "The in-app notification inbox is planned." },
+  help: { title: "Help", message: "A help center is planned." },
+  settings: { title: "Settings", message: "A settings page is planned. Account options are available from the account menu." },
+  shortcuts: { title: "Keyboard shortcuts", message: "On a list page, press ? for the shortcuts available on that page." },
+};
+type ShellPanel = keyof typeof SHELL_PANELS;
+
+function ShellDialog({ panel, onClose }: { panel: ShellPanel; onClose: () => void }) {
+  const { title, message } = SHELL_PANELS[panel];
+  return (
+    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="glodrik-shell-dialog-title">
+      <ModalHeader title={title} labelId="glodrik-shell-dialog-title" />
+      <ModalBody>
+        <p>{message}</p>
+        {panel === "help" && <a href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">Documentation</a>}
+        {panel === "notifications" && <Link to="/notifications" onClick={onClose}>Notification configuration</Link>}
+      </ModalBody>
+    </Modal>
+  );
+}
+
 function Shell({ me }: { me: User }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const { current, orgs, loaded } = useOrg();
   const mayAudit = me.is_admin || orgs.some((o) => o.access.includes("admin"));
 
-  // Only what exists; the mockups' overview and execution environments come with those features.
+  const { theme, toggle } = useTheme();
+  const [panel, setPanel] = useState<ShellPanel | null>(null);
+  useEffect(() => {
+    function openSearch(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector('[role="dialog"]')) {
+        event.preventDefault();
+        setPanel("search");
+      }
+    }
+    window.addEventListener("keydown", openSearch);
+    return () => window.removeEventListener("keydown", openSearch);
+  }, []);
   const groups: { title: string; entries: NavEntry[] }[] = [
     { title: "Workspace", entries: [
       { to: "/overview", label: "Overview", icon: <HomeIcon /> },
-      { to: "/projects", label: "Projects", icon: <LayerGroupIcon /> },
-      { to: "/templates", label: "Templates", icon: <FileAltIcon /> },
+      { to: "/projects", label: "Projects", icon: <FolderIcon /> },
+      { to: "/templates", label: "Templates", icon: <LayerGroupIcon /> },
       { to: "/jobs", label: "Jobs", icon: <PlayIcon /> },
-      { to: "/schedules", label: "Schedules", icon: <OutlinedClockIcon /> },
+      { to: "/schedules", label: "Schedules", icon: <CalendarIcon /> },
     ] },
     { title: "Infrastructure", entries: [
       { to: "/inventories", label: "Inventories", icon: <ServerIcon /> },
@@ -209,57 +254,92 @@ function Shell({ me }: { me: User }) {
     ] },
   ];
 
-  const brand = (
-    <Link to="/" className="glodrik-brand">
-      <LogoMark size={30} />
-      <span>Glodrik</span>
-    </Link>
-  );
+  const active = groups.flatMap(({ title, entries }) => entries
+    .filter((entry) => entry.show !== false)
+    .map((entry) => ({ ...entry, group: title })))
+    .find((entry) => location.pathname === entry.to || location.pathname.startsWith(entry.to + "/"));
 
-  // The masthead only holds the menu button and the brand on small screens; on wide ones the sidebar has both.
   const masthead = (
-    <Masthead className="glodrik-masthead">
+    <Masthead className="glodrik-masthead" display={{ default: "inline" }}>
       <MastheadMain>
         <MastheadToggle>
-          <PageToggleButton isHamburgerButton aria-label="Navigation" />
+          <PageToggleButton isHamburgerButton aria-label="Navigation" aria-controls="glodrik-sidebar" />
         </MastheadToggle>
-        <MastheadBrand>{brand}</MastheadBrand>
       </MastheadMain>
+      <OrgSwitcher me={me} compact />
+      <Breadcrumb className="glodrik-shell-crumb" aria-label="Current section">
+        {active && <BreadcrumbItem>{active.group}</BreadcrumbItem>}
+        <BreadcrumbItem isActive>{active?.label ?? "Glodrik"}</BreadcrumbItem>
+      </Breadcrumb>
+      <div className="glodrik-masthead-tools">
+        <Button variant="secondary" className="glodrik-shell-search" icon={<SearchIcon />} aria-label="Search Glodrik"
+          onClick={() => setPanel("search")}>
+          <span>Search Glodrik…</span><kbd>Ctrl K</kbd>
+        </Button>
+        <div className="glodrik-masthead-actions">
+          <Button variant="plain" icon={theme === "dark" ? <MoonIcon /> : <SunIcon noDefaultStyle />}
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            onClick={toggle} />
+          <Button variant="plain" icon={<BellIcon />} aria-label="Notification inbox" onClick={() => setPanel("notifications")} />
+          <Button variant="plain" icon={<HelpIcon />} aria-label="Help" onClick={() => setPanel("help")} />
+        </div>
+        <UserMenu me={me} />
+      </div>
     </Masthead>
   );
 
   const sidebar = (
-    <PageSidebar className="glodrik-sidebar">
+    <PageSidebar className="glodrik-sidebar" id="glodrik-sidebar">
       <PageSidebarBody className="glodrik-sidebar-top">
-        <div className="glodrik-sidebar-brand">{brand}</div>
-        <OrgSwitcher me={me} />
+        <Link to="/" className="glodrik-brand"><Wordmark /></Link>
+        {(current || me.is_admin) && (
+          <div className="glodrik-sidebar-org">
+            <p className="glodrik-sidebar-label">Organization</p>
+            <OrgSwitcher me={me} />
+          </div>
+        )}
       </PageSidebarBody>
       <PageSidebarBody isFilled>
         <Nav aria-label="Main">
-          {groups.map((g) => {
-            const entries = g.entries.filter((n) => n.show !== false);
+          {groups.map((group) => {
+            const entries = group.entries.filter((entry) => entry.show !== false);
             if (!entries.length) return null;
+            const items = entries.map((entry) => (
+              <NavItem key={entry.to} isActive={active?.to === entry.to} icon={entry.icon} to={entry.to} component={ShellNavLink}>
+                {entry.label}
+              </NavItem>
+            ));
             return (
-              <NavGroup key={g.title} title={g.title}>
-                {entries.map((n) => (
-                  <NavItem key={n.to} isActive={location.pathname.startsWith(n.to)} icon={n.icon}
-                    to={n.to} onClick={(e) => { e.preventDefault(); navigate(n.to); }}>
-                    {n.label}
-                  </NavItem>
-                ))}
-              </NavGroup>
+              <NavList key={group.title}>
+                <NavExpandable title={group.title} className="glodrik-nav-group" isExpanded>{items}</NavExpandable>
+              </NavList>
             );
           })}
         </Nav>
       </PageSidebarBody>
       <PageSidebarBody className="glodrik-sidebar-bottom">
-        <UserMenu me={me} />
+        <Button variant="plain" icon={<SettingsIcon />} onClick={() => setPanel("settings")}>Settings</Button>
+        <PageToggleButton id="glodrik-sidebar-collapse" aria-label="Collapse sidebar" aria-controls="glodrik-sidebar" icon={<CollapseIcon />}>
+          Collapse sidebar
+        </PageToggleButton>
       </PageSidebarBody>
     </PageSidebar>
   );
 
+  const footer = (
+    <PageFooter className="glodrik-shell-footer">
+      <span>Glodrik{import.meta.env.DEV && " · Development build"}</span>
+      <nav aria-label="Footer" className="glodrik-footer-links">
+        <a href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">Documentation</a>
+        <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>
+        <Button variant="link" isInline onClick={() => setPanel("shortcuts")}>Keyboard shortcuts</Button>
+      </nav>
+    </PageFooter>
+  );
+
   return (
-    <Page masthead={masthead} sidebar={sidebar} isManagedSidebar className="glodrik-page">
+    <Page masthead={masthead} sidebar={sidebar} footer={footer} isManagedSidebar className="glodrik-page">
       <Routes>
         <Route path="/" element={<Navigate to="/overview" replace />} />
         <Route path="/overview" element={<OverviewPage />} />
@@ -297,6 +377,7 @@ function Shell({ me }: { me: User }) {
         {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Routes>
+      {panel && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
     </Page>
   );
 }

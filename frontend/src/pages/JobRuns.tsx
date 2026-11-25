@@ -25,14 +25,14 @@ import {
   api, download, FINISHED, type HostOutcomes, type Job, type JobRun, type JobRuns, type JobStatus, type ProjectStats, type JobTrigger,
   type Project, type RunStatus, type Template,
 } from "../api";
+import { LiveUpdates } from "../components/LiveUpdates";
 import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { formatDuration, formatTime, TIME_ZONE } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { branchLabel } from "../projects";
-import { ActivityCharts, dayList } from "./ProjectStats";
-import "./project-stats.css";
+import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import "./job-runs.css";
 
 const DAY = 864e5;
@@ -388,11 +388,7 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
           <Button variant="secondary" icon={<DownloadIcon />} onClick={() => void exportCsv()} isDisabled={!data?.total}>
             Export
           </Button>
-          <button type="button" className="glodrik-live" aria-pressed={live} onClick={() => setLive((l) => !l)}
-            title={live ? `Refreshing every ${LIVE_MS / 1000} s: click to pause` : "Paused: click to refresh live"}>
-            <span className={live ? "glodrik-live-dot" : "glodrik-live-dot glodrik-live-off"} aria-hidden />
-            {live ? "Live updates" : "Paused"}
-          </button>
+          <LiveUpdates active={live} interval={LIVE_MS} onToggle={() => setLive((value) => !value)} />
         </Flex>
       </Flex>
 

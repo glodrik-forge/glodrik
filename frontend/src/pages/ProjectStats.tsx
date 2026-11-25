@@ -3,7 +3,9 @@ import { Link, useNavigate } from "react-router";
 import { Alert, Flex, TextInput, Title, ToggleGroup, ToggleGroupItem, Tooltip } from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, type Compared, type ProjectStats } from "../api";
-import { ChartCard, Heatmap, HBars, Lines, Sparkline, statusColors, TimeBars, useChartTokens } from "../charts";
+import { ChartCard, Heatmap, HBars, Sparkline, statusColors, useChartTokens } from "../charts";
+import { ActivityCharts, dayList, type Day } from "../components/ActivityCharts";
+import { MetricCard } from "../components/MetricCard";
 import { ChoiceFilter } from "../components/Permissions";
 import { formatSeconds } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -42,70 +44,6 @@ function ActivityHeatmap({ counts, tz }: { counts: number[][]; tz: string }) {
   );
 }
 
-/** One entry per local day from start to end (the API counts in the same time zone), gaps as zero. */
-export function dayList(days: ProjectStats["days"] | undefined, start: number, end: number): Day[] {
-  const byDay = new Map((days ?? []).map((x) => [x.day, x]));
-  const out: Day[] = [];
-  const d = new Date(start);
-  d.setHours(0, 0, 0, 0);
-  while (d.getTime() < end) {
-    const next = new Date(d);
-    next.setDate(d.getDate() + 1);
-    const f = byDay.get(isoDate(d));
-    out.push({
-      key: isoDate(d), start: d.getTime(), end: next.getTime(),
-      label: d.toLocaleDateString(undefined, { day: "numeric", month: "short" }),
-      runs: f?.runs ?? 0, successful: f?.successful ?? 0, failed: f?.failed ?? 0, canceled: f?.canceled ?? 0,
-      median: f?.median_duration ?? null, p95: f?.p95_duration ?? null,
-    });
-    d.setTime(next.getTime());
-  }
-  return out;
-}
-
-export type Day = {
-  key: string; start: number; end: number; label: string; runs: number; successful: number; failed: number;
-  canceled: number; median: number | null; p95: number | null;
-};
-
-const legendOf = (series: { key: string; label: string; color: string }[], values?: number[]) =>
-  series.map((x, i) => ({ key: x.key, label: x.label, color: x.color, value: values?.[i] }));
-
-/** Job activity by status and execution duration over the days, new commits marked: on the Statistics and
- * the Job runs tab. onDay: a bar (with its status) or a day's column (without). */
-export function ActivityCharts({ days, commits, link, onDay, height = 190 }: {
-  days: Day[]; commits: ProjectStats["commits"]; link?: { to: string; label: string }; height?: number;
-  onDay: (day: Day, status: string | null) => void;
-}) {
-  const t = useChartTokens();
-  const colors = statusColors(t);
-  const labels = days.map((d) => d.label);
-  const marks = useMemo(() => commits.flatMap((c) => {
-    const index = days.findIndex((d) => d.key === isoDate(new Date(c.time)));
-    return index < 0 ? [] : [{ index, label: `New commit ${c.revision.slice(0, 10)}${c.branch ? ` on ${c.branch}` : ""}` }];
-  }), [commits, days]);
-  const activity = useMemo(() => (["successful", "failed", "canceled"] as const).map((k) => ({
-    key: k, label: k, color: colors[k]!, data: days.map((d) => d[k]),
-  })), [days, colors]);
-  const durations = useMemo(() => [
-    { key: "median", label: "median", color: t.accent, data: days.map((d) => d.median as number) },
-    { key: "p95", label: "95th percentile", color: t.teal, data: days.map((d) => d.p95 as number) },
-  ], [days, t]);
-  const total = (k: "successful" | "failed" | "canceled") => days.reduce((n, d) => n + d[k], 0);
-  return (
-    <div className="glodrik-stats-row glodrik-stats-row-wide">
-      <ChartCard title="Job activity" link={link} legend={legendOf(activity, [total("successful"), total("failed"), total("canceled")])}>
-        <TimeBars label="Finished jobs per day by status; select a bar for its job runs" labels={labels} series={activity}
-          marks={marks} height={height} onBarClick={(i, k) => onDay(days[i]!, k)} />
-      </ChartCard>
-      <ChartCard title="Execution duration" legend={legendOf(durations)}>
-        <Lines label="Median and 95th percentile duration per day" labels={labels} series={durations} marks={marks}
-          height={height} format={(n) => formatSeconds(n)} />
-      </ChartCard>
-    </div>
-  );
-}
-
 /** The tab's charts, Glodrik's own (src/charts): bars and lines over the period's days with new commits marked,
  * playbooks and failure hotspots; a bar opens its job runs on the Job runs tab. */
 function ProjectCharts({ scope, st, days, period, template, inventory }: {
@@ -125,19 +63,19 @@ function ProjectCharts({ scope, st, days, period, template, inventory }: {
   }, [page, template, inventory]);
   const playbooks = st?.playbooks ?? [];
   const usage = useMemo(() => [
-    { key: "other", label: "other runs", color: t.accent, data: playbooks.map((x) => x.runs - x.failed) },
-    { key: "failed", label: "failed", color: colors.failed!, data: playbooks.map((x) => x.failed) },
+    { key: "other", label: "Other runs", color: t.accent, data: playbooks.map((x) => x.runs - x.failed) },
+    { key: "failed", label: "Failed", color: colors.failed!, data: playbooks.map((x) => x.failed) },
   ], [playbooks, t, colors]);
   const hotspots = st?.hotspots ?? [];
   const failures = useMemo(() => [
-    { key: "failed", label: "failed", color: colors.failed!, data: hotspots.map((h) => h.failed) },
+    { key: "failed", label: "Failed", color: colors.failed!, data: hotspots.map((h) => h.failed) },
   ], [hotspots, colors]);
   return (
     <>
       <ActivityCharts days={days} commits={st?.commits ?? []} link={{ to: runs(period.start, period.end), label: "View job runs" }}
         onDay={(d, status) => navigate(runs(d.start, d.end, status ? { status } : {}))} />
       <div className="glodrik-stats-row">
-        <ChartCard title="Playbook usage" legend={legendOf(usage)}>
+        <ChartCard title="Playbook usage" legend={usage}>
           {playbooks.length ? (
             <HBars label="Runs per playbook, failed ones apart; select a bar for its job runs"
               categories={playbooks.map((x) => x.playbook ?? "(unknown)")} series={usage}
@@ -172,21 +110,14 @@ function Kpi({ title, value, compared, delta, better, trend }: {
   better?: "up" | "down"; trend?: number[];
 }) {
   const { current: cur, previous: prev } = compared;
-  let note = "nothing to compare with", tone = "neutral";
+  let note = "nothing to compare with";
+  let tone: "good" | "bad" | undefined;
   if (cur !== null && prev !== null) {
     note = delta(cur, prev);
     if (better && cur !== prev) tone = (cur > prev) === (better === "up") ? "good" : "bad";
   }
-  return (
-    <section className="glodrik-panel glodrik-kpi" aria-label={title}>
-      <div className="glodrik-kpi-title">{title}</div>
-      <div className="glodrik-kpi-main">
-        <div className="glodrik-kpi-value">{value}</div>
-        {trend && <Sparkline values={trend} />}
-      </div>
-      <div className={`glodrik-kpi-note glodrik-kpi-${tone}`}>{note}</div>
-    </section>
-  );
+  return <MetricCard title={title} value={value} compare={note} tone={tone}
+    visualization={trend && <Sparkline values={trend} />} />;
 }
 
 const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
@@ -293,7 +224,7 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
           value={st?.successful_percent.current != null ? `${st.successful_percent.current.toFixed(1)}%` : "–"}
           compared={st?.successful_percent ?? { current: null, previous: null }} better="up"
           delta={(c, pv) => `${signed(Math.round((c - pv) * 10) / 10)} percentage points`} />
-        <Kpi title="Median duration" value={st?.median_duration.current != null ? formatSeconds(st.median_duration.current) : "–"}
+        <Kpi title="Typical run" value={st?.median_duration.current != null ? formatSeconds(st.median_duration.current) : "–"}
           compared={st?.median_duration ?? { current: null, previous: null }} better="down"
           delta={(c, pv) => (c === pv ? "as before" : `${formatSeconds(Math.abs(c - pv))} ${c < pv ? "faster" : "slower"}`)}
           trend={days.map((d) => d.median ?? 0)} />

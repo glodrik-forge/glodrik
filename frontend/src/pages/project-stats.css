@@ -4,16 +4,6 @@
 .glodrik-stats-filters .pf-v6-c-menu-toggle { min-width: 11rem; }
 .glodrik-stats-period { margin-inline-start: auto; font-size: 0.95rem; }
 
-.glodrik-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
-@media (max-width: 1100px) { .glodrik-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.glodrik-kpi { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.4rem 1rem; min-width: 0; }
-.glodrik-kpi-main { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
-.glodrik-kpi-title { font-weight: 600; }
-.glodrik-kpi-value { white-space: nowrap; font-size: 2rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.glodrik-kpi-note { font-size: 0.9rem; color: var(--glodrik-muted); }
-.glodrik-kpi-good { color: var(--glodrik-success); }
-.glodrik-kpi-bad { color: var(--glodrik-danger); }
-
 .glodrik-chart { overflow: hidden; }
 
 .glodrik-sync-health {

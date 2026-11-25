@@ -1,5 +1,6 @@
-/** Dark or light (docs: design/ui-cli-and-tui.md, "Theme and pages"): dark by default, the choice kept per
- * browser; "system" follows the operating system. PatternFly switches with the class pf-v6-theme-dark on
+/** Dark or light (docs: design/ui-cli-and-tui.md, "Theme and pages"): dark by default. The setting (choose) is
+ * kept per browser, "system" follows the operating system; the header's switch (toggle) overrides it for this
+ * browser tab's session only. PatternFly switches with the class pf-v6-theme-dark on
  * <html>; the charts read their colours from theme.css (charts/Chart.tsx). */
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
@@ -7,6 +8,7 @@ export type ThemeChoice = "dark" | "light" | "system";
 export type Theme = "dark" | "light";
 
 const KEY = "glodrik.theme";
+const SESSION_KEY = "glodrik.theme.session";
 const DARK_CLASS = "pf-v6-theme-dark";
 
 export function storedChoice(): ThemeChoice {
@@ -15,6 +17,15 @@ export function storedChoice(): ThemeChoice {
     return v === "light" || v === "system" || v === "dark" ? v : "dark";
   } catch {
     return "dark";
+  }
+}
+
+function sessionTheme(): Theme | null {
+  try {
+    const v = sessionStorage.getItem(SESSION_KEY);
+    return v === "light" || v === "dark" ? v : null;
+  } catch {
+    return null;
   }
 }
 
@@ -31,21 +42,22 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.style.colorScheme = theme;
 }
 
-const ThemeContext = createContext<{ theme: Theme; choice: ThemeChoice; choose: (c: ThemeChoice) => void }>({
-  theme: "dark", choice: "dark", choose: () => {},
-});
+const ThemeContext = createContext<{
+  theme: Theme; choice: ThemeChoice; choose: (c: ThemeChoice) => void; toggle: () => void;
+}>({ theme: "dark", choice: "dark", choose: () => {}, toggle: () => {} });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [choice, setChoice] = useState<ThemeChoice>(storedChoice);
-  const [theme, setTheme] = useState<Theme>(() => resolve(storedChoice()));
+  const [session, setSession] = useState<Theme | null>(sessionTheme);
+  const [theme, setTheme] = useState<Theme>(() => sessionTheme() ?? resolve(storedChoice()));
   useEffect(() => {
-    const update = () => setTheme(resolve(choice));
+    const update = () => setTheme(session ?? resolve(choice));
     update();
-    if (choice !== "system") return;
+    if (session || choice !== "system") return;
     const mq = window.matchMedia?.("(prefers-color-scheme: light)");
     mq?.addEventListener("change", update);
     return () => mq?.removeEventListener("change", update);
-  }, [choice]);
+  }, [choice, session]);
   useEffect(() => applyTheme(theme), [theme]);
   const choose = useCallback((c: ThemeChoice) => {
     try {
@@ -53,9 +65,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // private mode: the choice lasts for this page only
     }
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // nothing to remove
+    }
+    setSession(null);
     setChoice(c);
   }, []);
-  return <ThemeContext.Provider value={{ theme, choice, choose }}>{children}</ThemeContext.Provider>;
+  /** The header's switch: the other theme, for this session only; the setting stays as it is. */
+  const toggle = useCallback(() => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    try {
+      sessionStorage.setItem(SESSION_KEY, next);
+    } catch {
+      // private mode: for this page only
+    }
+    setSession(next);
+  }, [theme]);
+  return <ThemeContext.Provider value={{ theme, choice, choose, toggle }}>{children}</ThemeContext.Provider>;
 }
 
 export const useTheme = () => useContext(ThemeContext);

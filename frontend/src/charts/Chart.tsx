@@ -2,7 +2,7 @@
 // module and loaded on demand (echarts.ts), drawn on canvas with a theme from theme.css, so dark and light
 // follow the app. Legends are Glodrik's own HTML (Legend.tsx), the same beside every chart; tooltips look like
 // PatternFly's.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ECElementEvent, ECharts, EChartsCoreOption } from "echarts/core";
 import { useTheme } from "../theme";
 
@@ -11,7 +11,7 @@ export type { ECElementEvent };
 /** The colours charts use, read from theme.css for the current theme. */
 export interface ChartTokens {
   text: string; muted: string; border: string; grid: string; surface: string;
-  accent: string; info: string; success: string; danger: string; warning: string; neutral: string;
+  accent: string; median: string; info: string; success: string; danger: string; warning: string; neutral: string;
   teal: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
 }
 
@@ -20,8 +20,8 @@ function read(): ChartTokens {
   const v = (name: string, fallback = "") => css.getPropertyValue(name).trim() || fallback;
   return {
     text: v("--glodrik-text"), muted: v("--glodrik-muted"), border: v("--glodrik-border"), grid: v("--glodrik-chart-grid"),
-    surface: v("--glodrik-surface"), accent: v("--glodrik-accent"), info: v("--glodrik-info"), success: v("--glodrik-success"),
-    danger: v("--glodrik-danger"), warning: v("--glodrik-warning"), neutral: v("--glodrik-neutral"),
+    surface: v("--glodrik-surface"), accent: v("--glodrik-accent"), info: v("--glodrik-info"), success: v("--glodrik-chart-success"),
+    danger: v("--glodrik-chart-failure"), warning: v("--glodrik-warning"), neutral: v("--glodrik-chart-neutral"), median: v("--glodrik-chart-median"),
     teal: v("--glodrik-chart-teal"), darkDanger: v("--glodrik-chart-dark-danger"), chip: v("--glodrik-chip"),
     tooltipBg: v("--pf-t--global--background--color--inverse--default", "#151515"),
     tooltipText: v("--pf-t--global--text--color--inverse", "#ffffff"),
@@ -32,8 +32,13 @@ function read(): ChartTokens {
 /** The tokens, read again when the theme changes. */
 export function useChartTokens(): ChartTokens {
   const { theme } = useTheme();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(read, [theme]);
+  const [tokens, setTokens] = useState(read);
+  useEffect(() => {
+    // Read after the theme provider has applied the new CSS variables to <html>.
+    const frame = requestAnimationFrame(() => setTokens(read()));
+    return () => cancelAnimationFrame(frame);
+  }, [theme]);
+  return tokens;
 }
 
 /** What every chart shares: the font, axis colours and a tooltip like PatternFly's. */
@@ -43,7 +48,7 @@ export function baseOption(t: ChartTokens): EChartsCoreOption {
     textStyle: { fontFamily: t.font, color: t.muted, fontSize: 12 },
     tooltip: {
       backgroundColor: t.tooltipBg, borderWidth: 0, padding: [6, 10],
-      textStyle: { color: t.tooltipText, fontFamily: t.font, fontSize: 13 },
+      textStyle: { color: t.tooltipText, fontFamily: t.font, fontSize: 14 },
       extraCssText: "border-radius: 4px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);",
     },
   };

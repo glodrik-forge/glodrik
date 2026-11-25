@@ -25,12 +25,13 @@
 /* A chart in a panel (ChartCard): title, legend and link in one row above it. */
 .glodrik-chart-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem 1.1rem; min-width: 0; }
 .glodrik-chart-card-head { display: flex; align-items: center; gap: 0.5rem 1.25rem; flex-wrap: wrap; }
-.glodrik-chart-card-head .glodrik-legend { font-size: 0.85rem; }
+.glodrik-chart-card-head .glodrik-legend { font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-chart-card-link { margin-inline-start: auto; color: var(--glodrik-link); text-decoration: underline; text-underline-offset: 2px; font-size: 0.9rem; white-space: nowrap; }
 .glodrik-chart-card-link:hover { color: var(--glodrik-link-hover); }
 .glodrik-chart-card-aside { margin-inline-start: auto; align-self: flex-start; color: var(--glodrik-muted); font-size: 0.9rem; }
 
 /* A ShareBar with its legend below (projects by state, hosts per inventory). */
+.glodrik-share-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.35rem 1rem; }
 .glodrik-share { display: grid; gap: 1.25rem; padding-block: 1.25rem 0.5rem; }
 
 /* Legend items that filter (Legend with onSelect): buttons with a visible pressed state. */

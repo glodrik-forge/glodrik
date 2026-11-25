@@ -1,16 +1,7 @@
-/* The project's job runs tab (JobRuns.tsx). Charts share the statistics tab's frames (project-stats.css);
+/* The project's job runs tab (JobRuns.tsx). Charts use the shared chart kit;
    the panel, table header and failed rows are on every page (app.css). */
 
 .glodrik-runs { display: flex; flex-direction: column; gap: 0.75rem; }
-
-/* "Live updates": a quiet toggle with a pulsing dot (grey while paused). */
-.glodrik-live {
-  display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.5rem;
-  border: 0; border-radius: 4px; background: transparent; color: var(--glodrik-text); font: inherit; cursor: pointer;
-}
-.glodrik-live:hover { background: var(--glodrik-hover); }
-.glodrik-live:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
-.glodrik-live-dot.glodrik-live-off { background: var(--glodrik-neutral); animation: none; }
 
 .glodrik-runs-table .pf-v6-c-table__td { vertical-align: middle; }
 .glodrik-runs-table {

@@ -34,7 +34,7 @@ export function inventoryType(inv: Pick<Inventory, "sources" | "manual_host_coun
  * "none" without sources. */
 export type InventorySyncState = SourceState | "none";
 export const INVENTORY_STATE_LABELS: Record<InventorySyncState, string> = {
-  synced: "Synced", syncing: "Syncing", failed: "Sync failed", never: "Not synced", none: "No sources",
+  synced: "Synced", syncing: "Syncing", failed: "Sync failed", never: "Never synced", none: "No sources",
 };
 
 export function inventorySyncState(inv: Pick<Inventory, "sources">): InventorySyncState {

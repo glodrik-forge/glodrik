@@ -4,7 +4,7 @@ import { FINISHED, type Project } from "./api";
 export type ProjectState = "synced" | "syncing" | "failed" | "never" | "local";
 
 export const STATE_LABELS: Record<ProjectState, string> = {
-  synced: "Synced", syncing: "Syncing", failed: "Failed", never: "Not synced", local: "Local",
+  synced: "Synced", syncing: "Syncing", failed: "Failed", never: "Never synced", local: "Local",
 };
 
 export function projectState(p: Project): ProjectState {

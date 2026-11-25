@@ -3,6 +3,7 @@
  * <url|label> links), rich_text (sections with bold and code, preformatted) and divider. Emoji codes show as
  * the few emoji Glodrik uses. */
 import type { ReactNode } from "react";
+import { LogoMark } from "./Logo";
 import "./adaptive-card.css";
 
 type Node = Record<string, unknown>;
@@ -70,7 +71,7 @@ export function SlackMessageView({ message }: { message: Node }) {
   return (
     <div className="glodrik-ac-frame">
       <div className="glodrik-slack">
-        <img src="/glodrik.svg" alt="" className="glodrik-slack-avatar" />
+        <LogoMark className="glodrik-slack-avatar" />
         <div className="glodrik-slack-body">
           <div><strong>Glodrik</strong> <span className="glodrik-slack-app">APP</span></div>
           {((message.blocks as Node[]) ?? []).map((b, i) => <Block key={i} b={b} />)}

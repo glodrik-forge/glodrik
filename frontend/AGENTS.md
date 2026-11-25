@@ -23,10 +23,40 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 - **Contrast** is WCAG AA (4.5:1) in both themes.
 - **Text helpers:** `.glodrik-muted`, `.glodrik-small`, `.glodrik-strong`, `.glodrik-ellipsis`.
 
+## Type scale
+
+Three text sizes, the same in both themes, plus the page heading. The rules are in `src/app.css`.
+
+| Size | PatternFly token | Use |
+| --- | --- | --- |
+| 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, status badges, table headers, chart axes. |
+| 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
+| 16 px | `--pf-t--global--font--size--body--lg` | Card headings, metric values on the Overview, sidebar navigation links, the account name in the header. |
+| 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview. |
+
+Use weight for emphasis within a size, not another size. Logo artwork, icons and the avatar's initials sit outside
+this scale; so does the sign-in page, a branded page whose type grows with the window (`login.css`).
+
+## The shell
+
+- **Header:** where you are (section and page), search (Ctrl/Cmd+K), the theme switch, the notification inbox,
+  help, the account menu. Search, the inbox, help and Settings open placeholders until those features exist.
+- **Theme:** the header's sun/moon switch changes the theme **for this browser session only** (`toggle` in
+  `theme.ts`, sessionStorage). The lasting choice (dark, light, like the system) is a user setting
+  (`choose`, localStorage) and belongs on the planned settings page, not in the account menu.
+- **Sidebar:** the logo, the organization, then the navigation groups (Workspace, Infrastructure, Administration),
+  **every group foldable** the same way (`NavExpandable` with `.glodrik-nav-group`). Settings and Collapse at the bottom.
+- **Footer:** the product, documentation, source code, keyboard shortcuts.
+- **Names:** the jobs list is **Jobs** in the navigation, the header and its page heading. An object's tab of its runs
+  stays "Job runs" (`JobRunsTab`). The logo is the raster artwork (`glodrik-wordmark.webp`, `glodrik-mark.webp`) in
+  both themes.
+
 ## Theme and styling
 
 The look is a **theme**, not page CSS. Changing it (other colours, say silver and black) means changing
-`src/theme.css`, and nothing in the pages or components. If a restyle seems to need a page file changed, the
+`src/theme.css`, and nothing in the pages or components. **`theme.css` holds colours only**: the tokens, font
+families, radius, and colour rules (colour, background, border colour). Sizes, spacing, font sizes and weights go to
+`src/app.css` (shared: shell, forms, cards, the type scale) or to a page's CSS (layout). If a restyle seems to need a page file changed, the
 page is doing something it shouldn't: fix that by moving it into the theme, not by styling the page again.
 
 Where a style goes, in this order. Take the first layer that can do it:
@@ -40,8 +70,9 @@ Where a style goes, in this order. Take the first layer that can do it:
 3. **Glodrik's tokens** (`--glodrik-*`) in `theme.css`, for what PatternFly has no token for: surfaces, the row
    hover, badges, charts. Every token exists in **both** themes, AA contrast in both. Name a new token for its
    role (`--glodrik-row-hover`), not its colour (`--glodrik-light-grey`).
-4. **Component rules for all instances**, in `theme.css`'s block "Components that don't take the tokens above"
-   (secondary buttons, segmented controls, form fields). Such a rule applies to the component everywhere, never to
+4. **Component rules for all instances**: their colours in `theme.css`'s block "Components that don't take the
+   tokens above" (secondary buttons, segmented controls, form fields), their spacing and sizes in `app.css` (form
+   spacing, the shell's type scale, dashboard figures). Such a rule applies to the component everywhere, never to
    one page.
 5. **Page and component CSS** (`src/pages/*.css`, `src/components/*.css`): **layout only**, meaning grid, flex,
    gaps, widths, alignment and ellipsis. Colours, backgrounds, borders, radius, shadows and font sizes appear there
@@ -55,7 +86,7 @@ Not allowed:
   may adjust padding there (`project-detail.css`, `job-runs.css` do), nothing else.
 - Colour values (`#hex`, `rgb()`, `hsl()`, colour names) outside `theme.css`, and inline `style={{ color: … }}`
   in TSX. `!important`.
-- Local copies of tokens. The standalone SVG logo and the sign-in illustration are brand assets with their own colours.
+- Local copies of tokens. The marketing logos and the sign-in illustration are brand assets with their own colours.
   The chart kit's fallbacks and its white value labels in `src/charts` are also exceptions.
 - PatternFly label or badge colours for states: see "Status and badges".
 
@@ -165,6 +196,11 @@ below. The same on the audit log page and on object pages (History cards).
   in a `ChartCard` (title with an optional subtitle, legend in a row, a link or an aside such as the period).
   Runs of the last 7 days by result are `ActivityCard` (`src/components/ActivityCard.tsx`), for syncs or jobs,
   narrowed by `params`; the state of a list's objects as one bar is a `ShareBar` with a filtering `Legend`.
+- Use `MetricCard` for dashboard figures (Overview and the Statistics tabs): title, value, a visualization beside it
+  (`Sparkline` of the trend, or a `ShareBar`), a `note` and the comparison with the period before (`compare`, toned
+  good or bad where better is clear). Use `LiveUpdates` for poll controls in `src/components`.
+  Use `ActivityCharts` for paired job activity and duration charts and `ShareSummary` for a proportion bar
+  with a total and legend. Use `glodrik-summary-table` with a compact PatternFly table for dashboard summaries.
 - A legend whose items filter the list below (`Legend` with `onSelect`) is the filter's shortcut, not a second
   filter: it sets the same state as the toolbar's filter, which shows it as a removable label. No other chart library, no embedded
   dashboards (Grafana was removed for exactly this).
@@ -172,6 +208,27 @@ below. The same on the audit log page and on object pages (History cards).
 - Data comes from Glodrik's API, with its permission checks. Clicking a bar navigates to the matching list
   (job runs filtered by day and status); a click elsewhere in a day's column opens that day.
 - Every chart has a label (`label`) for screen readers, and the legend shows totals where they help.
+
+### Chart colours and labels
+
+Every chart takes its colours from `useChartTokens()` and `statusColors()`; there is no page-specific palette.
+The status colours are deliberately softer than the badges' (the user found the old ones too bright). A series and
+its legend swatch have the same colour. Status badges use their own tokens.
+
+| Series or segment | Token (`t.…`) | Light | Dark |
+| --- | --- | --- | --- |
+| Successful runs, synced projects and sources | `--glodrik-chart-success` (`success`) | `#41a354` | `#65b76b` |
+| Failed runs and syncs | `--glodrik-chart-failure` (`danger`) | `#dc5b62` | `#db777c` |
+| Canceled runs, never synced | `--glodrik-chart-neutral` (`neutral`) | `#848e95` | `#b4b9b9` |
+| Local projects, static inventories | `--glodrik-chart-teal` (`teal`) | `#127a7a` | `#4fc1c1` |
+| Syncing | `--glodrik-info` (`info`) | `#1768ba` | `#479eff` |
+| Typical run (the median duration) | `--glodrik-chart-median` (`median`) | `#74818d` | `#d7dbe0` |
+| 95% finish within (the 95th percentile) | `--glodrik-chart-teal` (`teal`) | `#127a7a` | `#4fc1c1` |
+
+Labels in legends and filters are capitalised (Successful, Failed, Canceled, Synced, Never synced, Local); a project
+or source that never synced is "Never synced" everywhere. Durations are "Typical run" (median) and "95% finish
+within" (95th percentile), never the statistical terms. Host results from Ansible (ok, changed, …) keep Ansible's
+lowercase words.
 
 ## Dialogs and confirmations
 
