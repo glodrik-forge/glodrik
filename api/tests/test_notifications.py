@@ -357,3 +357,78 @@ def test_a_teams_card(api, setup, client, worker, state, fake_teams, monkeypatch
     for s_ in api.get(f"/notification-subscriptions?notifier={n['id']}"):
         api.delete(f"/notification-subscriptions/{s_['id']}")
     api.delete(f"/notifiers/{n['id']}")
+
+
+def test_slack_webhook_urls(api):
+    from glodrik_api.slack import check_webhook_url, webhook_host
+    good = "https://hooks.slack.com/services/T0001/B0002/abcdefSECRET"
+    assert check_webhook_url(good) is None and webhook_host(good) == "hooks.slack.com/T0001"
+    for bad in ("http://hooks.slack.com/services/T/B/X", "https://hooks.slack.com.evil.example/services/T/B/X",
+                "https://hooks.slack.com/workflows/T/A/1/x", "https://intranet.example.com/services/T/B/X",
+                "https://hooks.slack.com:8443/services/T/B/X"):
+        assert check_webhook_url(bad) is not None, bad
+    n = api.post("/notifiers", {"name": f"slack-{datetime.now().timestamp()}", "kind": "slack", "webhook_url": good})
+    assert (n["kind"], n["has_webhook_url"], n["webhook_host"]) == ("slack", True, "hooks.slack.com/T0001")
+    assert "SECRET" not in str(api.get(f"/notifiers/{n['id']}"))
+    # A Teams URL isn't a Slack one, and Slack notifiers have no credential.
+    api.patch(f"/notifiers/{n['id']}", {"webhook_url": "https://prod-1.westeurope.logic.azure.com/workflows/x"}, expect=422)
+    cred = api.post("/credentials", {"name": f"entra-{datetime.now().timestamp()}", "kind": "entra",
+                                     "url": "https://login.microsoftonline.com/contoso.onmicrosoft.com",
+                                     "username": "11111111-2222-3333-4444-555555555555", "password": "s"})
+    api.patch(f"/notifiers/{n['id']}", {"credential_id": cred["id"]}, expect=422)
+    api.delete(f"/notifiers/{n['id']}")
+    api.delete(f"/credentials/{cred['id']}")
+
+
+def test_a_slack_message(api, setup, client, worker, state, fake_teams, monkeypatch, valkey_client, settings):
+    """A failed job's message: the failed task, its host, location and output as rich text (not mrkdwn: the
+    task's * and _ stay), the counts, the links; Slack's error codes recorded with a hint."""
+    from glodrik_api import slack
+    from test_jobs import send_events, wait_for
+    from test_summaries import ev, summarize_all
+
+    monkeypatch.setattr(slack, "ALLOW_HTTP_HOSTS", {"127.0.0.1"})
+    url = f"{fake_teams.base}/services/T0001/B0002/secret"
+    n = api.post("/notifiers", {"name": f"slack-{datetime.now().timestamp()}", "kind": "slack", "webhook_url": url})
+    out = api.post(f"/notifiers/{n['id']}/test", {}, expect=200)
+    assert out["status"] == "sent" and out["recipients"] == ["Slack (127.0.0.1/T0001)"], out
+    body = fake_teams.posts[-1][2]
+    assert body["text"] == "Test notification" and body["blocks"][0]["type"] == "header"
+
+    t = setup["template"]
+    api.post("/notification-subscriptions", {"notifier_id": n["id"], "scope_type": "template", "scope_id": t["id"],
+                                             "events": ["failed"]})
+    res = {"cmd": "grep -c '*_x' /etc/hosts", "rc": 1, "msg": "non-zero return code", "stderr": "<no match> for *_x"}
+    events = [ev(1, "playbook_on_start"), ev(2, "playbook_on_play_start"),
+              ev(3, "runner_on_failed", "web1", "check *_x_* entries", "u2", "ansible.builtin.shell", res=res),
+              {"counter": 4, "event": "playbook_on_stats", "stdout": "",
+               "event_data": {"ok": {}, "changed": {}, "failures": {"web1": 1}, "dark": {}, "skipped": {}, "ignored": {},
+                              "rescued": {}, "processed": {"web1": 1}}}]
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    send_events(valkey_client, settings, job["id"], events)
+    wait_for(lambda: len(api.get(f"/jobs/{job['id']}/events")) == len(events))
+    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)})
+    summarize_all(state.sessions)
+    send_due(state, LATER)
+    body = fake_teams.posts[-1][2]
+    assert body["text"] == f"Failed: {t['name']} #{job['number']}"
+    blocks = body["blocks"]
+    assert blocks[0]["text"]["text"] == f":x: Job failed: {t['name']}" and len(blocks) <= 50
+    rich = [e for b in blocks if b["type"] == "rich_text" for e in b["elements"]]
+    texts = [x["text"] for e in rich for x in e["elements"]]
+    assert "check *_x_* entries" in texts and "web1" in texts and "site.yml:8" in texts
+    pre = [e for e in rich if e["type"] == "rich_text_preformatted"][0]["elements"][0]["text"]
+    assert pre == "$ grep -c '*_x' /etc/hosts\n<no match> for *_x\nReturn code: 1"
+    hosts = next(b["text"]["text"] for b in blocks if b["type"] == "section" and b["text"]["text"].startswith("*Hosts:*"))
+    assert ":red_circle: 1 failed" in hosts
+    assert api.get(f"/notifiers/{n['id']}/preview?job_id={job['id']}")["slack"]["blocks"] == blocks
+
+    fake_teams.status, fake_teams.error = 403, "invalid_token"
+    out = api.post(f"/notifiers/{n['id']}/test", {}, expect=200)
+    assert out["status"] == "failed" and out["last_error"] == \
+        "Slack answered 403 invalid_token (the app was removed, or the webhook revoked: add a new webhook)"
+    for s_ in api.get(f"/notification-subscriptions?notifier={n['id']}"):
+        api.delete(f"/notification-subscriptions/{s_['id']}")
+    api.delete(f"/notifiers/{n['id']}")

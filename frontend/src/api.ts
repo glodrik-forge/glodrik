@@ -784,8 +784,8 @@ export interface Notifier extends Owned {
   id: string; name: string; description: string;
   /** email: through credential_id (smtp) from sender to recipients; teams: to a Workflows webhook, with an
    * optional Entra app (credential_id, kind entra). */
-  kind: "email" | "teams"; credential_id: string | null; sender: string;
-  /** teams: whether the webhook URL is stored (it's secret), and its host. */
+  kind: "email" | "teams" | "slack"; credential_id: string | null; sender: string;
+  /** teams, slack: whether the webhook URL is stored (it's secret), and where it posts (a host; Slack: with the workspace). */
   has_webhook_url: boolean; webhook_host: string | null;
   recipients: string[];
   /** Whoever launched the job gets it too (a schedule's owner). */
@@ -803,6 +803,8 @@ export interface MailPreview {
   links: boolean;
   /** A Teams notifier's Adaptive Card. */
   card: Record<string, unknown> | null;
+  /** A Slack notifier's message (Block Kit). */
+  slack: Record<string, unknown> | null;
 }
 export interface Subscription {
   id: string; notifier_id: string;

@@ -14,6 +14,7 @@ import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription } from "../api";
 import { AdaptiveCardView } from "../components/AdaptiveCardView";
+import { SlackMessageView } from "../components/SlackMessageView";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EVENT_LABELS } from "../components/NotificationsCard";
 import { Helper } from "../components/FormCard";
@@ -27,6 +28,7 @@ import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
 
 const EMAIL = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]+$/;
+const SLACK_WEBHOOK = /^https:\/\/hooks\.slack(-gov)?\.com\/services\/\S+$/;
 const WEBHOOK = /^https:\/\/[^\s/]+\.(logic\.azure\.com|powerplatform\.com|logic\.azure\.us|powerautomate\.us)(:\d+)?\/\S+$/i;
 const SCOPE_WORDS: Record<string, string> = {
   organization: "Organization", team: "Team", folder: "Folder", template: "Template", project: "Project syncs", inventory: "Inventory syncs",
@@ -64,8 +66,9 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   const smtp = (creds.data ?? []).filter((c) => c.kind === "smtp" && (can(c, "use") || c.id === notifier?.credential_id));
   const entra = (creds.data ?? []).filter((c) => c.kind === "entra" && (can(c, "use") || c.id === notifier?.credential_id));
   const list = parseRecipients(recipients);
-  const webhookOk = webhook.trim() ? WEBHOOK.test(webhook.trim()) : !!notifier?.has_webhook_url;
-  const valid = !!name.trim() && !!owner && (kind === "teams" ? webhookOk
+  const pattern = kind === "slack" ? SLACK_WEBHOOK : WEBHOOK;
+  const webhookOk = webhook.trim() ? pattern.test(webhook.trim()) : !!notifier?.has_webhook_url;
+  const valid = !!name.trim() && !!owner && (kind !== "email" ? webhookOk
     : !!credentialId && EMAIL.test(sender.trim()) && list !== null && (list.length > 0 || launcher));
 
   async function save(e: React.FormEvent) {
@@ -73,8 +76,8 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
     if (!valid || busy) return;
     const body: Record<string, unknown> = { name: name.trim(), description: description.trim(), timezone, include_output: output,
       ...ownerFields(owner),
-      ...(kind === "teams"
-        ? { credential_id: credentialId || null, ...(webhook.trim() ? { webhook_url: webhook.trim() } : {}) }
+      ...(kind !== "email"
+        ? { ...(kind === "teams" ? { credential_id: credentialId || null } : {}), ...(webhook.trim() ? { webhook_url: webhook.trim() } : {}) }
         : { credential_id: credentialId, sender: sender.trim(), recipients: list, notify_launcher: launcher }) };
     setBusy(true);
     setError(null);
@@ -96,7 +99,8 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   return (
     <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="notifier-title">
       <ModalHeader title={notifier ? `Edit ${notifier.name}` : "New notifier"} labelId="notifier-title"
-        description={kind === "teams" ? "A message to a Teams channel, through a Workflows webhook." : "E-mail through a mail server credential."} />
+        description={kind === "teams" ? "A message to a Teams channel, through a Workflows webhook."
+          : kind === "slack" ? "A message to a Slack channel, through a Slack app's incoming webhook." : "E-mail through a mail server credential."} />
       <ModalBody>
         <Form id="notifier-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
@@ -114,7 +118,20 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
                   onChange={() => { setKind("email"); setCredentialId(""); }} />
                 <ToggleGroupItem text="Microsoft Teams" buttonId="n-kind-teams" isSelected={kind === "teams"}
                   onChange={() => { setKind("teams"); setCredentialId(""); }} />
+                <ToggleGroupItem text="Slack" buttonId="n-kind-slack" isSelected={kind === "slack"}
+                  onChange={() => { setKind("slack"); setCredentialId(""); }} />
               </ToggleGroup>
+            </FormGroup>
+          )}
+          {kind === "slack" && (
+            <FormGroup label="Incoming webhook URL" isRequired={!notifier?.has_webhook_url} fieldId="n-webhook">
+              <TextInput id="n-webhook" type="password" value={webhook} onChange={(_e, v) => setWebhook(v)} autoComplete="off"
+                className="glodrik-mono" placeholder={notifier?.has_webhook_url ? "••••••••" : "https://hooks.slack.com/services/…"}
+                validated={webhook.trim() && !SLACK_WEBHOOK.test(webhook.trim()) ? "error" : "default"} />
+              <Helper>
+                {notifier?.has_webhook_url ? <>Stored ({notifier.webhook_host}); enter a new one to replace it. </> : null}
+                From the Slack app's Incoming Webhooks page, one per channel. It's secret: anyone with it can post there.
+              </Helper>
             </FormGroup>
           )}
           {kind === "teams" && (
@@ -161,10 +178,10 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
             <FormSelect id="n-timezone" value={timezone} onChange={(_e, v) => setTimezone(v)}>
               {[...new Set([timezone, "UTC", ...ZONES])].map((z) => <FormSelectOption key={z} value={z} label={z} />)}
             </FormSelect>
-            <Helper>For the times in its {kind === "teams" ? "messages" : "mails"}.</Helper>
+            <Helper>For the times in its {kind !== "email" ? "messages" : "mails"}.</Helper>
           </FormGroup>
           <Checkbox id="n-output" label="Include task output" isChecked={output} onChange={(_e, on) => setOutput(on)}
-            description={`Failed tasks' messages, error output and return codes, as the job's output shows them (secrets masked, no_log tasks hidden). Off: only the task, its hosts and where it is.${kind === "teams" ? " Everyone in the channel sees them." : ""}`} />
+            description={`Failed tasks' messages, error output and return codes, as the job's output shows them (secrets masked, no_log tasks hidden). Off: only the task, its hosts and where it is.${kind !== "email" ? " Everyone in the channel sees them." : ""}`} />
           <FormGroup label="Description" fieldId="n-description">
             <TextInput id="n-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500} />
           </FormGroup>
@@ -189,8 +206,8 @@ function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifie
     : Promise.resolve(null)), [notifier.id, chosen, !!jobs.data]);
   return (
     <Modal isOpen onClose={onClose} variant="large" aria-labelledby="preview-title">
-      <ModalHeader title={`Preview of ${notifier.name}'s ${notifier.kind === "teams" ? "messages" : "mails"}`} labelId="preview-title"
-        description={notifier.kind === "teams" ? "The card as it would be posted about a recent job, roughly as Teams shows it; nothing is sent."
+      <ModalHeader title={`Preview of ${notifier.name}'s ${notifier.kind !== "email" ? "messages" : "mails"}`} labelId="preview-title"
+        description={notifier.kind !== "email" ? `The message as it would be posted about a recent job, roughly as ${notifier.kind === "teams" ? "Teams" : "Slack"} shows it; nothing is sent.`
           : "As it would be sent about a recent job; nothing is sent."} />
       <ModalBody>
         <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }} className="pf-v6-u-mb-md">
@@ -212,6 +229,7 @@ function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifie
             )}
             {notifier.kind === "email" && <p className="pf-v6-u-mb-sm"><span className="glodrik-muted">Subject:</span> {mail.data.subject}</p>}
             {mail.data.card ? <AdaptiveCardView card={mail.data.card} />
+              : mail.data.slack ? <SlackMessageView message={mail.data.slack} />
               : view === "html"
                 ? <iframe title="Mail preview" srcDoc={mail.data.html} sandbox="" className="glodrik-mail-preview" />
                 : <pre className="glodrik-mail-preview glodrik-mono">{mail.data.text}</pre>}
@@ -232,6 +250,7 @@ function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier;
     <Modal isOpen onClose={onClose} variant="large" aria-labelledby="notifier-details">
       <ModalHeader title={notifier.name} labelId="notifier-details"
         description={notifier.kind === "teams" ? `To a Teams channel, through the workflow at ${notifier.webhook_host}`
+          : notifier.kind === "slack" ? `To a Slack channel, through an incoming webhook of ${notifier.webhook_host}`
           : `From ${notifier.sender} to ${[...notifier.recipients, ...(notifier.notify_launcher ? ["whoever launched the job"] : [])].join(", ") || "nobody"}`} />
       <ModalBody>
         <Title headingLevel="h3" size="md">Attached to</Title>
@@ -274,7 +293,7 @@ function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier;
         )}
       </ModalBody>
       <ModalFooter>
-        <Button variant="secondary" onClick={onPreview}>{notifier.kind === "teams" ? "Preview the message" : "Preview the mail"}</Button>
+        <Button variant="secondary" onClick={onPreview}>{notifier.kind !== "email" ? "Preview the message" : "Preview the mail"}</Button>
         <Button variant="link" onClick={onClose}>Close</Button>
       </ModalFooter>
     </Modal>
@@ -339,7 +358,7 @@ export function NotificationsPage() {
           actionClose={<Button variant="plain" aria-label="Close" onClick={() => setResult(null)}>×</Button>} />}
         {notifiers.data && !all.length ? (
           <EmptyState titleText="No notifiers yet" headingLevel="h2" icon={BellIcon}>
-            <EmptyStateBody>A notifier mails a list of people, or posts to a Microsoft Teams channel, when the jobs it's attached to start, succeed, fail, or a scheduled run doesn't start.</EmptyStateBody>
+            <EmptyStateBody>A notifier mails a list of people, or posts to a Microsoft Teams or Slack channel, when the jobs it's attached to start, succeed, fail, or a scheduled run doesn't start.</EmptyStateBody>
             {mayCreate && <Button onClick={() => setEditing("new")}>New notifier</Button>}
           </EmptyState>
         ) : (
@@ -361,7 +380,12 @@ export function NotificationsPage() {
                       <Button variant="link" isInline className="glodrik-strong" onClick={() => show(n)}>{n.name}</Button>
                       {n.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{n.description}</div>}
                     </Td>
-                    {n.kind === "teams" ? (
+                    {n.kind === "slack" ? (
+                      <>
+                        <Td dataLabel="Sends through">Slack<div className="glodrik-muted glodrik-small">incoming webhook</div></Td>
+                        <Td dataLabel="To" className="glodrik-small">the webhook's channel<div className="glodrik-muted glodrik-mono">{n.webhook_host}</div></Td>
+                      </>
+                    ) : n.kind === "teams" ? (
                       <>
                         <Td dataLabel="Sends through">Microsoft Teams
                           <div className="glodrik-muted glodrik-small">{n.credential_id ? `with ${server(n.credential_id)?.name ?? "an Entra app"}` : "Workflows webhook"}</div></Td>
@@ -382,7 +406,7 @@ export function NotificationsPage() {
                         alignItems={{ default: "alignItemsCenter" }}>
                         {can(n, "edit") && <Button variant="secondary" size="sm" onClick={() => void test(n)}>Send a test</Button>}
                         <RowMenu name={n.name} items={[
-                          { label: n.kind === "teams" ? "Preview the message" : "Preview the mail", onClick: () => setPreviewing(n) },
+                          { label: n.kind !== "email" ? "Preview the message" : "Preview the mail", onClick: () => setPreviewing(n) },
                           can(n, "edit") && { label: "Edit", onClick: () => setEditing(n) },
                           can(n, "edit") && { label: "Delete", onClick: () => setDeleting(n), danger: true },
                         ]} />

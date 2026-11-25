@@ -1,5 +1,5 @@
-"""A fake of Teams' Workflows webhook and of Entra ID's token endpoint, for tests: keeps what's posted, answers
-with a chosen status."""
+"""A fake of Teams' Workflows webhook, Entra ID's token endpoint and Slack's incoming webhooks, for tests: keeps
+what's posted, answers with a chosen status (and, for Slack, an error code as the body)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ class FakeTeams:
     def __init__(self, status: int = 202):
         self.posts: list[tuple[str, dict, dict]] = []  # (path, headers, body)
         self.status = status
+        self.error: str | None = None  # Slack: the body of an error, e.g. invalid_token
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -30,6 +31,13 @@ class FakeTeams:
                     self._answer(200 if ok else 401, body)
                     return
                 outer.posts.append((self.path, dict(self.headers), json.loads(raw)))
+                if outer.error is not None:
+                    data = outer.error.encode()
+                    self.send_response(outer.status)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 self._answer(outer.status, {})
 
             def _answer(self, code: int, body: dict) -> None:

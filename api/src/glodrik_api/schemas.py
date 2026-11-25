@@ -990,10 +990,10 @@ class NotifierIn(OwnerIn, In):
     """email: an SMTP credential (use on it), the sender's address, the recipients, and whether whoever
     launched the job gets it too (their user's e-mail address; a schedule's owner). teams: a Teams Workflows
     webhook URL (secret), and optionally an Entra app credential (use on it) for triggers limited to the
-    tenant."""
+    tenant. slack: a Slack app's incoming webhook URL (secret)."""
     name: Name
     description: Description = ""
-    kind: Literal["email", "teams"] = "email"
+    kind: Literal["email", "teams", "slack"] = "email"
     credential_id: uuid.UUID | None = None
     sender: Email | None = None
     webhook_url: WebhookUrl | None = None
@@ -1037,6 +1037,7 @@ class MailPreview(BaseModel):
     html: str
     links: bool  # False: GLODRIK_URL isn't set, so the mail has no links to the job
     card: dict | None = None  # a Teams notifier's Adaptive Card
+    slack: dict | None = None  # a Slack notifier's message (Block Kit)
 
 
 class SubscriptionIn(In):

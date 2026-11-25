@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 from sqlalchemy import event, or_, select
 from sqlalchemy.orm import Session, attributes
 
-from . import crypto, mail, teams
+from . import crypto, mail, slack, teams
 from . import models as m
 
 log = logging.getLogger(__name__)
@@ -215,12 +215,18 @@ def send(session, notifier: m.Notifier, n: m.Notification, key: bytes, base_url:
     SendError. to: e-mail recipients instead of the notifier's (a test)."""
     r = mail.report(session, n, notifier, base_url)
     n.subject = r.subject
-    if notifier.kind == "teams":
-        n.recipients = [f"Teams ({notifier.webhook_host})"]
+    if notifier.kind in ("teams", "slack"):
+        n.recipients = [f"{notifier.kind.capitalize()} ({notifier.webhook_host})"]
         try:
             url = crypto.decrypt_value(key, "notifier", notifier.id, notifier.secret)
         except crypto.DecryptError as e:
             raise SendError(f"the webhook URL {e}: enter it again") from None
+        if notifier.kind == "slack":
+            try:
+                slack.post(url, slack.message(r))
+            except slack.SlackError as e:
+                raise SendError(str(e)) from None
+            return
         bearer = None
         if notifier.credential_id is not None:
             cred = session.get(m.Credential, notifier.credential_id)

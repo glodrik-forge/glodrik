@@ -215,15 +215,18 @@ def report(session, n: m.Notification, notifier: m.Notifier, base_url: str | Non
     url = (lambda path: f"{base}{path}") if base else (lambda path: None)  # noqa: E731
     settings = url(f"/notifications?notifier={notifier.id}")
 
-    if n.event == "test" and notifier.kind == "teams":
+    if n.event == "test" and notifier.kind in ("teams", "slack"):
         cred = session.get(m.Credential, notifier.credential_id) if notifier.credential_id else None
+        via = "the Teams workflow at" if notifier.kind == "teams" else "the Slack webhook of"
         r = Report(tone="info", headline="Test notification", title=notifier.name, subtitle="Notifier",
                    subject="[Glodrik] Test notification", settings_url=settings,
-                   summary=f"The notifier works: this message went through the Teams workflow at {notifier.webhook_host}.",
+                   summary=f"The notifier works: this message went through {via} {notifier.webhook_host}.",
                    why=f"You see this because of a test of the notifier {notifier.name}"
                        f"{f' ({n.detail})' if n.detail else ''}.")
-        r.details = [("Notifier", notifier.name, False), ("Workflow", notifier.webhook_host or "–", False),
-                     ("Entra app", cred.name if cred else "none (the trigger accepts anyone)", False),
+        r.details = [("Notifier", notifier.name, False),
+                     ("Workflow" if notifier.kind == "teams" else "Webhook", notifier.webhook_host or "–", False),
+                     *([("Entra app", cred.name if cred else "none (the trigger accepts anyone)", False)]
+                       if notifier.kind == "teams" else []),
                      ("Sent", _when(n.created_at or datetime.now(UTC), tz), False)]
         if settings:
             r.buttons = [("View notifier", settings)]

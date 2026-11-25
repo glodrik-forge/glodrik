@@ -648,7 +648,7 @@ class Notifier(Owned, Base):
     """Where notifications go (docs: design/notifications.md): kind "email" through an SMTP credential, to
     fixed addresses and optionally to whoever launched the job (their user's e-mail address); kind "teams" to a
     Teams Workflows webhook (its URL encrypted in secret), optionally with an Entra app's token (credential of
-    kind entra)."""
+    kind entra); kind "slack" to a Slack app's incoming webhook (its URL encrypted in secret)."""
     __tablename__ = "notifiers"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
@@ -657,8 +657,8 @@ class Notifier(Owned, Base):
     kind: Mapped[str] = mapped_column(String(20), default="email")
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # email: smtp; teams: entra, optional
     sender: Mapped[str] = mapped_column(String(254), default="")  # email
-    secret: Mapped[bytes | None] = mapped_column(LargeBinary)  # teams: the webhook URL (crypto.encrypt_value)
-    webhook_host: Mapped[str | None] = mapped_column(String(253))  # teams: the URL's host, to show
+    secret: Mapped[bytes | None] = mapped_column(LargeBinary)  # teams, slack: the webhook URL (crypto.encrypt_value)
+    webhook_host: Mapped[str | None] = mapped_column(String(253))  # teams, slack: where it posts, to show
 
     @property
     def has_webhook_url(self) -> bool:

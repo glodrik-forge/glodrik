@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import mail, notifications, recurrence, teams
+from . import mail, notifications, recurrence, slack, teams
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -3382,17 +3382,20 @@ def _check_notifier(session, acc, n: m.Notifier, key: bytes, webhook_url: str | 
         if n.credential_id is None or not n.sender:
             refuse("credential_id and sender: required for e-mail notifiers")
     else:
+        service = teams if n.kind == "teams" else slack
         if n.sender or n.recipients or n.notify_launcher:
             refuse("sender, recipients and notify_launcher: only for e-mail notifiers")
         if webhook_url is not None:
-            if (why := teams.check_webhook_url(webhook_url)) is not None:
+            if (why := service.check_webhook_url(webhook_url)) is not None:
                 refuse(f"webhook_url: {why}")
             n.secret = crypto.encrypt_value(key, "notifier", n.id, webhook_url)
-            n.webhook_host = teams.webhook_host(webhook_url)
+            n.webhook_host = service.webhook_host(webhook_url)
         if n.secret is None:
-            refuse("webhook_url: required for Teams notifiers")
+            refuse(f"webhook_url: required for {'Teams' if n.kind == 'teams' else 'Slack'} notifiers")
+        if n.kind == "slack" and n.credential_id is not None:
+            refuse("credential_id: Slack notifiers have none")
     cred = use_ref(session, acc, "credential", n.credential_id, "credential_id", n.organization_id, current=current)
-    want = "smtp" if n.kind == "email" else "entra"
+    want = {"email": "smtp", "teams": "entra"}.get(n.kind)
     if cred is not None and cred.kind != want:
         refuse(f"credential_id: not {'an SMTP' if want == 'smtp' else 'a Microsoft Entra app'} credential")
 
@@ -3479,7 +3482,8 @@ def preview_notifier(id: uuid.UUID, session: SessionDep, request: Request, acc: 
     r = mail.report(session, n, notifier, base)
     out = mail.of(r, logo_src=mail.data_uri_logo())
     return {"subject": out.subject, "text": out.text, "html": out.html, "links": bool(base),
-            "card": teams.card(r) if notifier.kind == "teams" else None}
+            "card": teams.card(r) if notifier.kind == "teams" else None,
+            "slack": slack.message(r) if notifier.kind == "slack" else None}
 
 
 @admin.get("/notifiers/{id}/notifications", response_model=list[s.NotificationOut])
