@@ -1,6 +1,6 @@
-// A template's machine credentials (docs: design/credentials-and-jump-hosts.md): its own, the default its hosts
-// fall back to, and where each host of the inventory gets its credential from, each source in its own colour
-// (the template is below hosts and groups, unlike in AAP, so this is worth seeing).
+// A template's credentials: its machine credential (docs: design/credentials-and-jump-hosts.md), the default its
+// hosts fall back to, and where each host of the inventory gets its credential from, each source in its own colour
+// (the template is below hosts and groups, unlike in AAP, so this is worth seeing); and its vault credentials.
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ExpandableSection, Label } from "@patternfly/react-core";
@@ -39,7 +39,7 @@ export function CredentialsCard({ t, organizationId, owners, onEdit }: {
   const none = <span className="glodrik-muted">none</span>;
 
   return (
-    <Card title="Machine credentials" onEdit={onEdit} after={resolved && resolved.length > 0 && (
+    <Card title="Credentials" onEdit={onEdit} after={resolved && resolved.length > 0 && (
       <ExpandableSection toggleText={open ? "Hide hosts" : `Show the ${resolved.length} host${resolved.length === 1 ? "" : "s"}`}
         isExpanded={open} onToggle={(_e, v) => setOpen(v)}>
         <Table aria-label="Credential per host" variant="compact">
@@ -75,6 +75,17 @@ export function CredentialsCard({ t, organizationId, owners, onEdit }: {
               {counts.map((c) => <span key={c.from} className="glodrik-tag-count"><FromLabel from={c.from} /> {c.n}</span>)}
             </span>
           )}
+      </Row>
+      <Row term="Vault">
+        {t.vault_credential_ids.length ? (
+          <span className="glodrik-tags">
+            {t.vault_credential_ids.map((id) => {
+              const c = creds.data?.find((x) => x.id === id);
+              return <span key={id}>{c ? <>{c.name} <span className="glodrik-muted glodrik-small">{c.username || "default"}</span></>
+                : "not visible to you"}</span>;
+            })}
+          </span>
+        ) : none}
       </Row>
     </Card>
   );

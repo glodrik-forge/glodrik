@@ -8,7 +8,8 @@
                                        inventory's hosts, credentials and gateways; its output follows here
 
 Settings come from flags, then the environment (GLODRIK_URL, GLODRIK_TOKEN, GLODRIK_CA_FILE), then the
-nearest .glodrik.toml ([run]: inventory, team, ee, credential, limit, exclude, timeout, strict) for run, then
+nearest .glodrik.toml ([run]: inventory, team, ee, credential, vault_credentials, limit, exclude, timeout,
+strict) for run, then
 ~/.config/glodrik/config.json (login).
 """
 
@@ -137,6 +138,11 @@ def _pick(kind: str, items: list[dict], wanted: str, teams: dict, team_id: str |
     return found[0]
 
 
+def _names(value) -> list[str]:
+    """A settings file's name or list of names."""
+    return [value] if isinstance(value, str) else [str(v) for v in value]
+
+
 def _extra_vars(values: list[str]) -> dict:
     out: dict = {}
     for v in values:
@@ -183,9 +189,13 @@ def cmd_run(args) -> int:
     team_name = args.team or settings.get("team")
     team = _pick("team", list(teams.values()), team_name, teams) if team_name else None
     inv = _pick("inventory", c.get("/inventories"), inventory, teams, team["id"] if team else None)
+    team_id = team["id"] if team else None
+    creds = c.get("/credentials")
     cred_name = args.credential or settings.get("credential")
-    cred = _pick("credential", c.get("/credentials"), cred_name, teams, team["id"] if team else None) \
+    cred = _pick("machine credential", [x for x in creds if x["kind"] == "ssh"], cred_name, teams, team_id) \
         if cred_name else None
+    vaults = [_pick("vault credential", [x for x in creds if x["kind"] == "vault"], name, teams, team_id)
+              for name in (args.vault_credential or _names(settings.get("vault_credentials", [])))]
 
     limit_mb = float(os.environ.get("GLODRIK_TEST_RUN_MAX_MB", "50"))
     try:
@@ -200,6 +210,7 @@ def cmd_run(args) -> int:
     body = {"inventory_id": inv["id"], "team_id": team["id"] if team else None, "playbook": rel.as_posix(),
             "ee_image": ee, "limit": args.limit or settings.get("limit"),
             "extra_vars": _extra_vars(args.extra_vars or []), "credential_id": cred["id"] if cred else None,
+            "vault_credential_ids": [v["id"] for v in vaults],
             "delegate_hosts": args.delegate or settings.get("delegate_hosts", []),
             "strict_scope": bool(args.strict or settings.get("strict", False)),
             "timeout_seconds": int(args.timeout if args.timeout is not None else settings.get("timeout", 0)),
@@ -282,6 +293,8 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("-l", "--limit")
     run.add_argument("-e", "--extra-vars", action="append", help="key=value, JSON or @file (repeatable)")
     run.add_argument("--credential", help="machine credential for hosts that get none from the inventory")
+    run.add_argument("--vault-credential", action="append",
+                     help="vault credential: Ansible Vault password in Glodrik, its values masked (repeatable)")
     run.add_argument("--delegate", action="append", help="a delegate_to host pattern outside the plays (repeatable)")
     run.add_argument("--strict", action="store_true", help="only the hosts the plays match (strict scope)")
     run.add_argument("--timeout", type=int, help="seconds; 0: none")

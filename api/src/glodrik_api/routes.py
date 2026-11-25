@@ -1061,6 +1061,11 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("environment: at least one entry")
         if set(secrets) != {"environment"} or cred.username:
             refuse("environment credentials have their entries, nothing else")
+    elif cred.kind == "vault":
+        if cred.username and not s.NAME_RE.match(cred.username):
+            refuse("username: a vault ID is letters, digits, '.', '_' and '-' (or empty: the default ID)")
+        if set(secrets) != {"password"}:
+            refuse("vault credentials have a vault password and optionally a vault ID (username), nothing else")
     elif cred.kind == "proxy":
         if not cred.url:
             refuse("url: required for proxy credentials")
@@ -2416,6 +2421,29 @@ def _machine_credential(session, acc, id: uuid.UUID | None, field: str, organiza
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not a machine credential")
 
 
+def vault_credentials(session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID,
+                      current: set[uuid.UUID] = frozenset(), field: str = "vault_credential_ids") -> list[m.Credential]:
+    """Vault credentials of the organization, with use on those not already set (current), each vault ID
+    once: Ansible gets one --vault-id per credential."""
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: each credential once")
+    creds, seen = [], {}
+    with session.no_autoflush:
+        for cid in ids:
+            cred = use_ref(session, acc, "credential", cid, field, organization_id,
+                           current=cid if cid in current else None)
+            if cred.kind != "vault":
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                    f"{field}: {cred.name} isn't a vault credential")
+            vault_id = cred.username or "default"
+            if vault_id in seen:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                    f"{field}: {seen[vault_id]} and {cred.name} have the same vault ID ({vault_id})")
+            seen[vault_id] = cred.name
+            creds.append(cred)
+    return sorted(creds, key=lambda c: c.name)  # as the template lists them
+
+
 def _check_template_refs(session, t: m.Template) -> None:
     """The playbook is in the project's last sync, unless the template has a branch of its own, which
     the project must allow."""
@@ -2494,11 +2522,14 @@ def _templates_in(session, acc, folder: str | None, recursive: bool, q: str | No
 def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
     """Needs edit on the folder (or the team at its top level) and use on the project and inventory."""
     folder = ref(session, m.Folder, body.folder_id, "folder_id")
-    t = m.Template(**{**body.model_dump(exclude={"survey", "survey_source"}),
+    t = m.Template(**{**body.model_dump(exclude={"survey", "survey_source", "vault_credential_ids"}),
                       "team_id": _place(session, body.team_id, folder, "folder_id")})
     _set_survey(t, body, body.model_fields_set)
     _need_place(acc, t.team_id, t.folder_id, EDIT)
     _check_template(session, acc, t)
+    with session.no_autoflush:
+        t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids,
+                                                session.get(m.Team, t.team_id).organization_id)
     session.add(t)
     commit(session)
     return _templates_out(session, acc, [t])[0]
@@ -2535,8 +2566,9 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     level; team_id alone (or with folder_id null) to another team's top level."""
     t = _template(session, acc, id, EDIT)
     old = {"project_id": t.project_id, "inventory_id": t.inventory_id, "credential_id": t.credential_id}
+    old_vaults = set(t.vault_credential_ids)
     fields = body.model_fields_set
-    _no_nulls(body, "team_id")
+    _no_nulls(body, "team_id", "vault_credential_ids")
     if "folder_id" in fields or "team_id" in fields:
         folder = ref(session, m.Folder, body.folder_id, "folder_id") if "folder_id" in fields else None
         if "folder_id" not in fields and body.team_id == t.team_id and t.folder_id:
@@ -2546,9 +2578,16 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         if (team_id, folder.id if folder else None) != (t.team_id, t.folder_id):
             _need_place(acc, team_id, folder.id if folder else None, EDIT)  # edit where it goes
         t.team_id, t.folder_id = team_id, folder.id if folder else None
-    apply(t, body, skip=("folder_id", "team_id", "survey", "survey_source"))
+    apply(t, body, skip=("folder_id", "team_id", "survey", "survey_source", "vault_credential_ids"))
     _set_survey(t, body, fields)
     _check_template(session, acc, t, old)
+    with session.no_autoflush:  # a conflicting change reaches the database in commit(), as a 409
+        org = session.get(m.Team, t.team_id).organization_id
+        if "vault_credential_ids" in fields:
+            t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, org, old_vaults)
+        elif any(c.organization_id != org for c in t.vault_credentials):  # moved to another organization's team
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                "vault_credential_ids: not in the template's new organization")
     commit(session)
     return _templates_out(session, acc, [t])[0]
 

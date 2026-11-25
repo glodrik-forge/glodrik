@@ -101,3 +101,14 @@ def test_not_signed_in(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("GLODRIK_TOKEN", raising=False)
     monkeypatch.delenv("GLODRIK_URL", raising=False)
     assert cli.main(["whoami"]) == 1 and "glodrik login" in capsys.readouterr().err
+
+
+def test_picking_credentials():
+    """By kind: a vault credential and a machine credential may share a name."""
+    creds = [{"id": "1", "name": "prod", "kind": "ssh", "team_id": "t"},
+             {"id": "2", "name": "prod", "kind": "vault", "team_id": "t"}]
+    vaults = [x for x in creds if x["kind"] == "vault"]
+    assert cli._pick("vault credential", vaults, "prod", {})["id"] == "2"
+    with pytest.raises(cli.Fail, match="no vault credential 'dev'"):
+        cli._pick("vault credential", vaults, "dev", {})
+    assert cli._names("prod") == ["prod"] and cli._names(["a", "b"]) == ["a", "b"]

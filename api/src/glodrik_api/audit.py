@@ -78,7 +78,8 @@ SPECS: dict[type, Spec] = {
     m.NotificationSubscription: Spec("notification_subscription"),
     m.Schedule: Spec("schedule", users_only=True, secret=frozenset({"secret_vars"}), ignore=frozenset({
         "next_run_at", "last_run_at", "last_job_id", "last_error", "owner_id"})),
-    m.Template: Spec("template", parent=("project", "project_id"), ignore=frozenset({"survey_source"})),
+    m.Template: Spec("template", parent=("project", "project_id"), collections=("vault_credentials",),
+                     ignore=frozenset({"survey_source"})),
     m.Worker: Spec("worker", ignore=frozenset({
         "role", "source", "version", "running", "down_reason", "registered_at", "last_seen_at"}),
         users_only=True),

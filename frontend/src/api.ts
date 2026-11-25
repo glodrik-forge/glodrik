@@ -276,6 +276,8 @@ export interface Template {
   inventory_id: string;
   /** A machine credential for the hosts that get none from their host or groups (it doesn't win over them). */
   credential_id: string | null;
+  /** Ansible Vault passwords, one --vault-id each; what they decrypt is masked in the output. */
+  vault_credential_ids: string[];
   ee_image: string;
   limit: string | null;
   delegate_hosts: string[];
@@ -651,10 +653,11 @@ export interface Submodule {
   commit: string;
 }
 
-export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp" | "entra";
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp" | "entra" | "vault";
 export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
   ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
   netbox: "NetBox", environment: "Environment", smtp: "Mail server (SMTP)", entra: "Microsoft Entra app",
+  vault: "Ansible Vault",
 };
 
 /** An environment credential's entry: a variable, or a file whose path the variable names. Values are secret. */

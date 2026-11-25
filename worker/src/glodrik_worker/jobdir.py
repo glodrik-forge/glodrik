@@ -9,8 +9,10 @@ EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
     bin/glodrik-no-master  explains why a host can't be reached
     plugins/become/       Glodrik's sudo and su: the become password from the broker
     env/envvars, env/extravars
+    vault/<n>             Ansible Vault passwords, mode 0600, and env/cmdline with their --vault-id (vault.py)
 
-It contains no SSH key, no SSH password and no become password.
+It contains no SSH key, no SSH password and no become password. Vault passwords are there: Ansible itself
+decrypts with them, inside the EE.
 
 Broker directory, mounted at /broker in the broker only:
 
@@ -251,6 +253,16 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     _write(eedir / "env" / "extravars", json.dumps({**spec.extra_vars, **spec.secret_vars}))
     _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project"),
                                                   **callbacks_env(eedir / "project")}))
+    if spec.vaults:
+        (eedir / "vault").mkdir(mode=0o700)
+        for i, v in enumerate(spec.vaults):
+            _write(eedir / "vault" / str(i), v.password)
+        _write(eedir / "env" / "cmdline", " ".join(vault_args(spec)))
+
+
+def vault_args(spec: JobSpec) -> list[str]:
+    """--vault-id for each of the job's vault passwords, as files in the EE (their ids are names, no quoting)."""
+    return [a for i, v in enumerate(spec.vaults) for a in ("--vault-id", f"{v.id}@{EE_ROOT}/vault/{i}")]
 
 
 # Glodrik's own callback for runs elsewhere (the glodrik.report collection, docs: design/external-runs.md) must

@@ -33,6 +33,7 @@ const FIELDS: Record<CredentialKind, SecretField[]> = {
   environment: [],
   smtp: ["password"],
   entra: ["password"],
+  vault: ["password"],
 };
 
 const HELP: Record<CredentialKind, string> = {
@@ -45,13 +46,16 @@ const HELP: Record<CredentialKind, string> = {
   environment: "Variables and files for an inventory source's plugin, such as cloud keys or a kubeconfig.",
   smtp: "A mail server notifications are sent through, with a login if it needs one.",
   entra: "An app registered in Microsoft Entra ID: Teams notifiers send its token to Workflows that only accept your tenant.",
+  vault: "An Ansible Vault password for templates and test runs. What it decrypts in the project is masked in the jobs' output.",
 };
 
 /** Kinds whose password is a token. */
 const TOKEN_KINDS: CredentialKind[] = ["galaxy", "netbox"];
 const secretLabel = (kind: CredentialKind, f: SecretField) =>
-  kind === "entra" && f === "password" ? "Client secret" : TOKEN_KINDS.includes(kind) && f === "password" ? "Token" : SECRETS[f];
+  kind === "entra" && f === "password" ? "Client secret" : kind === "vault" && f === "password" ? "Vault password" : TOKEN_KINDS.includes(kind) && f === "password" ? "Token" : SECRETS[f];
 const ENTRA_AUTHORITY = "https://login.microsoftonline.com/";
+/** A vault ID, as Ansible's --vault-id label (empty: the default ID). */
+const VAULT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
@@ -144,10 +148,13 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const netboxValid = /^https?:\/\/\S+$/.test(url.trim()) && Boolean(secrets.password || credential?.has_password);
   const smtpValid = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim())
     && Boolean(username.trim()) === Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
+  const vaultValid = (!username.trim() || VAULT_ID.test(username.trim()))
+    && Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
   const entraValid = /^[A-Za-z0-9.-]{1,100}$/.test(tenant.trim()) && GUID.test(username.trim())
     && Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
   const valid = name.trim() && owner && (kind === "entra" ? entraValid : kind === "smtp" ? smtpValid : kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
     : kind === "galaxy" ? galaxyValid : kind === "netbox" ? netboxValid : kind === "environment" ? entriesValid
+    : kind === "vault" ? vaultValid
     : kind === "ca" ? certificates.includes("-----BEGIN CERTIFICATE-----") : true);
   const usernameRequired = kind === "ssh";
 
@@ -160,7 +167,9 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
-    if (kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp" || kind === "entra") body.username = username.trim();
+    if (kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp" || kind === "entra" || kind === "vault") {
+      body.username = username.trim();
+    }
     if (kind === "entra") body.url = ENTRA_AUTHORITY + tenant.trim();
     if (kind === "proxy" || kind === "galaxy" || kind === "netbox" || kind === "smtp") body.url = url.trim();
     if (kind === "smtp") body.certificates = certificates.trim() ? certificates : null;
@@ -285,6 +294,17 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
                 placeholder="https://netbox.example.com" />
             </FormGroup>
           )}
+          {kind === "vault" && (
+            <FormGroup label="Vault ID" fieldId="c-vault-id">
+              <TextInput id="c-vault-id" value={username} onChange={(_e, v) => setUsername(v)} maxLength={63}
+                className="glodrik-mono" placeholder="default"
+                validated={username.trim() && !VAULT_ID.test(username.trim()) ? "error" : "default"} />
+              <FormHelperText><HelperText><HelperTextItem>
+                The label the content was encrypted with (ansible-vault --vault-id prod@…); empty for content
+                without one. A template's vault credentials each have their own.
+              </HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
           {kind === "environment" && (
             <FormGroup label="Entries" isRequired fieldId="c-entries">
               <EnvironmentEntries entries={entries} onChange={setEntries} />
@@ -310,7 +330,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
             const stored = credential && isSet(credential, f) && !clear.has(f);
             const help = stored ? "Stored. Leave empty to keep it." : undefined;
             return (
-              <FormGroup key={f} label={secretLabel(kind, f)} isRequired={kind === "netbox" || kind === "entra"} fieldId={`c-${f}`}>
+              <FormGroup key={f} label={secretLabel(kind, f)} isRequired={kind === "netbox" || kind === "entra" || kind === "vault"} fieldId={`c-${f}`}>
                 {f === "ssh_private_key" ? (
                   <TextArea id={`c-${f}`} value={secrets[f] ?? ""} rows={4} className="glodrik-mono" autoComplete="off"
                     placeholder={stored ? "••••••••" : "-----BEGIN OPENSSH PRIVATE KEY-----"}
@@ -369,7 +389,7 @@ export function CredentialsPage() {
         {creds.error && <Alert variant="danger" isInline title={creds.error} />}
         {creds.data && !creds.data.length ? (
           <EmptyState titleText="No credentials yet" headingLevel="h2">
-            <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects; NetBox and environment credentials for inventory sources.</EmptyStateBody>
+            <EmptyStateBody>Machine credentials log in to hosts, source control credentials fetch git projects; proxies and certificate authorities are for projects; NetBox and environment credentials for inventory sources; Ansible Vault passwords for templates.</EmptyStateBody>
           </EmptyState>
         ) : (
           <div className="glodrik-panel">
@@ -385,6 +405,7 @@ export function CredentialsPage() {
                       {c.url ? `${c.url}${c.username ? ` (${c.username})` : ""}`
                         : c.kind === "ca" ? `${countCertificates(c.certificates)} certificate(s)`
                         : c.kind === "environment" ? `${c.environment?.length ?? 0} entr${c.environment?.length === 1 ? "y" : "ies"}`
+                        : c.kind === "vault" ? `Vault ID ${c.username || "default"}`
                         : c.username || "–"}
                     </Td>
                     <Td dataLabel="Stored">

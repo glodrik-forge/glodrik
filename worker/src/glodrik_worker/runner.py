@@ -36,10 +36,11 @@ from pathlib import Path
 from . import projects
 from . import scope as scope_mod
 from . import upload as upload_mod
+from . import vault as vault_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .mask import Masker
 from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
-                     render_broker, render_ee)
+                     render_broker, render_ee, vault_args)
 from .spec import InventorySyncSpec, JobSpec, SyncSpec
 
 log = logging.getLogger("glodrik.worker")
@@ -139,17 +140,17 @@ def _label() -> str:
     return f"label=level:s0:c{a},c{b}"
 
 
-def _in_ee(spec: JobSpec, eedir: Path) -> list[str]:
+def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False) -> list[str]:
     return [
-        podman(), "run", "--rm", "--network", "none", "--pull=never", "--userns", EE_USERNS,
-        "-v", f"{eedir}:{EE_ROOT}:Z", "-w", f"{EE_ROOT}/project", spec.ee_image,
+        podman(), "run", "--rm", *(["-i"] if stdin else []), "--network", "none", "--pull=never",
+        "--userns", EE_USERNS, "-v", f"{eedir}:{EE_ROOT}:Z", "-w", f"{EE_ROOT}/project", spec.ee_image,
     ]
 
 
 def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
     cmd = _in_ee(spec, eedir) + [
         "ansible-playbook", "--list-hosts",
-        "-i", f"{EE_ROOT}/inventory/hosts.json", "-e", f"@{EE_ROOT}/env/extravars",
+        "-i", f"{EE_ROOT}/inventory/hosts.json", "-e", f"@{EE_ROOT}/env/extravars", *vault_args(spec),
     ]
     if spec.limit:
         cmd += ["--limit", spec.limit]
@@ -371,6 +372,11 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
             def fill(dest: Path) -> None:
                 fetch_commit(spec, dest, on_copy, warnings)
         render_ee(spec, eedir, fill)
+        # What the project's vaulted content decrypts to, masked like the credentials' secrets (vault.py).
+        vaulted = vault_mod.scan(spec, eedir, _in_ee(spec, eedir, stdin=True))
+        if vaulted.failed and spec.vaults:
+            warnings.append(f"{vaulted.failed} vaulted value(s) in the project don't open with the job's vault "
+                            "credentials: Ansible can't decrypt them either")
         # The planned hosts (matched and declared) are recorded and opened at once; the others in scope
         # connect on demand (every inventory host, unless the template has strict scope).
         planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir), delegates_cmd(spec, eedir), warnings)
@@ -399,7 +405,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                         broker_image()], check=True, capture_output=True)
         broker_status = wait_for_broker(broker, shared)
 
-        masker = Masker(spec.secrets())
+        masker = Masker(spec.secrets() + vaulted.values)
         follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
         stopper = Stopper(ee, spec.timeout, canceled, started=started)
         if stopper.asked():  # canceled while the project was extracted or the broker started

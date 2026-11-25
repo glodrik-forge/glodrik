@@ -162,6 +162,7 @@ class Plan:
     inventory: m.Inventory
     team: m.Team
     credential: m.Credential | None
+    vault_credentials: list[m.Credential]
     delegate_hosts: list
     ee_image: str
     playbook: str
@@ -175,11 +176,16 @@ def plan(session, job: m.Job) -> Plan:
         if inv is None or team is None:
             raise SpecError("the test run's inventory or team no longer exists")
         cred = session.get(m.Credential, uuid.UUID(rs["credential_id"])) if rs.get("credential_id") else None
-        return Plan(inv.id, inv, team, cred, list(rs.get("delegate_hosts") or []), job.ee_image, job.playbook)
+        vaults = [session.get(m.Credential, uuid.UUID(cid)) for cid in rs.get("vault_credential_ids") or []]
+        if None in vaults:
+            raise SpecError("a vault credential of the test run no longer exists")
+        return Plan(inv.id, inv, team, cred, vaults, list(rs.get("delegate_hosts") or []), job.ee_image,
+                    job.playbook)
     t = job.template
     if t is None:
         raise SpecError("the job's template no longer exists")
-    return Plan(t.inventory_id, t.inventory, t.team, t.credential, list(t.delegate_hosts), t.ee_image, t.playbook)
+    return Plan(t.inventory_id, t.inventory, t.team, t.credential, list(t.vault_credentials), list(t.delegate_hosts),
+                t.ee_image, t.playbook)
 
 
 def default_credential(t: m.Template | Plan) -> tuple[m.Credential | None, str | None]:
@@ -290,6 +296,9 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         # Secret survey answers: extra variables too, masked in the output.
         "secret_vars": secret_vars,
         "credentials": spec_creds,
+        # Ansible Vault passwords, one --vault-id each (docs: design/vault.md).
+        "vaults": [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")}
+                   for c in t.vault_credentials],
         "default_credential": default_name,
         "scope": "strict" if job.strict_scope else "inventory",
         "default_credential_from": default_from,

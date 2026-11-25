@@ -241,8 +241,9 @@ class Credential(Owned, Base):
     # "ssh" (machine: hosts and groups), "scm" (source control: git projects), "proxy" (an HTTP(S) proxy:
     # url, optional login), "ca" (certificate authorities: certificates, no secrets) or "galaxy" (a Galaxy or
     # Automation Hub server: url, optional token as the password, optional auth_url), "netbox" (a NetBox
-    # server for inventory sources: url, token as the password) or "environment" (named entries for an
-    # inventory source's environment: variables, or files whose path a variable names).
+    # server for inventory sources: url, token as the password), "environment" (named entries for an
+    # inventory source's environment: variables, or files whose path a variable names) or "vault" (an Ansible
+    # Vault password, the vault ID as the username, may be empty: docs design/vault.md).
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
     username: Mapped[str] = mapped_column(String(63))  # may be empty for scm and proxy
     # Not secret, returned by the API: a proxy's URL, a CA credential's certificates (PEM, normalized).
@@ -325,6 +326,13 @@ group_child_sources = Table(
 inventory_source_credentials = Table(
     "inventory_source_credentials", Base.metadata,
     Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True),
+    Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
+)
+
+# A template's vault credentials (kind "vault"), each passed to Ansible with --vault-id.
+template_vault_credentials = Table(
+    "template_vault_credentials", Base.metadata,
+    Column("template_id", ForeignKey("templates.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 
@@ -547,6 +555,8 @@ class Template(Base):
     # over them, unlike in AAP); below it come the team's and the organization's defaults.
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     credential: Mapped[Credential | None] = relationship()
+    vault_credentials: Mapped[list[Credential]] = relationship(secondary=template_vault_credentials,
+                                                               order_by="Credential.name")
     ee_image: Mapped[str] = mapped_column(Text)
     limit: Mapped[str | None] = mapped_column(Text)
     # Host names in the inventory the playbook delegates to without its plays matching them. With strict
@@ -562,6 +572,10 @@ class Template(Base):
     survey_source: Mapped[str | None] = mapped_column(Text)
     timeout_seconds: Mapped[int] = mapped_column(default=0)  # 0: none; jobs of many hours are normal
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def vault_credential_ids(self) -> list[uuid.UUID]:
+        return [c.id for c in self.vault_credentials]
 
 
 # The inventory syncs a launch waits for (update on launch), besides its project sync (Job.sync_job_id).
@@ -663,8 +677,8 @@ class Job(Base):
     # inventories, git: {commit, branch, remote, dirty}}. The reporting token it came with, and its last report
     # (the reaper ends runs that stop reporting).
     external: Mapped[dict | None] = mapped_column(Json)
-    # A test run's (trigger "cli", no template): what a template would hold, {credential_id, delegate_hosts};
-    # its inventory, playbook, EE, limit, scope and timeout are the job's own columns.
+    # A test run's (trigger "cli", no template): what a template would hold, {credential_id, vault_credential_ids,
+    # delegate_hosts}; its inventory, playbook, EE, limit, scope and timeout are the job's own columns.
     run_settings: Mapped[dict | None] = mapped_column(Json)
     report_token_id: Mapped[uuid.UUID | None] = _fk("report_tokens.id", ondelete="SET NULL")
     reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -108,6 +108,7 @@ function TemplateForm({ template, location, folders, owners }: {
     timeout: String(template?.timeout_seconds ?? 0),
   });
   const [delegates, setDelegates] = useState<string[]>(template?.delegate_hosts ?? []);
+  const [vaultIds, setVaultIds] = useState<string[]>(template?.vault_credential_ids ?? []);
   // The YAML the survey was saved from; a survey set through the API alone is shown as the API has it.
   const [surveyText, setSurveyText] = useState(() => template?.survey_source
     ?? (template?.survey ? stringify(template.survey) : ""));
@@ -157,7 +158,7 @@ function TemplateForm({ template, location, folders, owners }: {
     const body: TemplateInput = {
       name: form.name.trim(), description: form.description.trim(), team_id: place!.team_id, folder_id: place!.folder_id,
       project_id: form.project_id, playbook: form.playbook.trim(), branch: branch || null, inventory_id: form.inventory_id,
-      credential_id: form.credential_id || null, strict_scope: form.strict_scope,
+      credential_id: form.credential_id || null, vault_credential_ids: vaultIds, strict_scope: form.strict_scope,
       ee_image: form.ee_image.trim(), limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
       survey: survey.state === "ok" ? survey.data : null, survey_source: survey.state === "ok" ? surveyText : null,
@@ -177,6 +178,10 @@ function TemplateForm({ template, location, folders, owners }: {
   // What hosts without a credential get when the template has none.
   const team = owners.team(place?.team_id);
   const org = owners.organizations.find((o) => o.id === organizationId);
+  const vaults = (creds.data ?? []).filter((c) => c.kind === "vault");
+  const vaultById = Object.fromEntries(vaults.map((c) => [c.id, c]));
+  const vaultIdOf = (c: Credential) => c.username || "default";
+  const vaultIdsTaken = new Set(vaultIds.map((id) => vaultById[id]).filter(Boolean).map(vaultIdOf));
   const credName = (id: string) => creds.data?.find((c) => c.id === id)?.name ?? "a credential not visible to you";
   const fallback = team?.default_credential_id ? { where: "team", name: credName(team.default_credential_id) }
     : org?.default_credential_id ? { where: "organization", name: credName(org.default_credential_id) } : null;
@@ -287,6 +292,20 @@ function TemplateForm({ template, location, folders, owners }: {
                     none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None: hosts without one can't be reached"} isDisabled={!place} />
                   <Helper>For hosts without a credential of their own or from their groups; it doesn't win over those.</Helper>
                 </FormGroup>
+                <div className="glodrik-form-wide">
+                  <PickList id="t-vault" label="Vault credentials" columns={["Credential", "Vault ID"]}
+                    items={vaultIds.map((id) => {
+                      const c = vaultById[id];
+                      return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                        detail: c ? vaultIdOf(c) : undefined };
+                    })}
+                    options={vaults.filter((c) => !vaultIds.includes(c.id) && can(c, "use") && !vaultIdsTaken.has(vaultIdOf(c)))
+                      .map((c) => ({ id: c.id, label: `${c.name}: ${vaultIdOf(c)} (${owners.ownerLabel(c)})` }))}
+                    onAdd={(v) => setVaultIds((xs) => [...xs, v])}
+                    onRemove={(v) => setVaultIds((xs) => xs.filter((x) => x !== v))}
+                    disabled={!place}
+                    help="Ansible Vault passwords for the project's encrypted variables and files, one per vault ID. What they decrypt is masked in the job's output." />
+                </div>
                 <div className="glodrik-form-wide glodrik-form-checks" role="group" aria-label="Scope">
                   <Checkbox id="t-strict" label="Strict scope" isChecked={form.strict_scope}
                     description={form.strict_scope

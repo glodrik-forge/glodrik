@@ -93,6 +93,13 @@ class Group:
     gateway: str | None
 
 
+@dataclass(frozen=True)
+class Vault:
+    """An Ansible Vault password with its vault ID ("default" without one): one --vault-id for Ansible."""
+    id: str
+    password: str
+
+
 @dataclass
 class JobSpec:
     """A playbook job. The project is a local directory (project_dir), a git project's commit
@@ -112,6 +119,8 @@ class JobSpec:
     extra_vars: dict = field(default_factory=dict)
     # Secret survey answers: extra variables too, and masked in the output like credentials' secrets.
     secret_vars: dict = field(default_factory=dict)
+    # Ansible Vault passwords (docs: design/vault.md); they and what they decrypt are masked in the output.
+    vaults: list[Vault] = field(default_factory=list)
     project_id: str | None = None
     project_revision: str | None = None
     project_submodules: list[Submodule] = field(default_factory=list)
@@ -133,7 +142,8 @@ class JobSpec:
     scope: str = "inventory"
 
     def secrets(self) -> list[str]:
-        return [s for c in self.credentials.values() for s in c.secrets()] + list(self.secret_vars.values())
+        return ([s for c in self.credentials.values() for s in c.secrets()] + list(self.secret_vars.values())
+                + [v.password for v in self.vaults])
 
 
 @dataclass(frozen=True)
@@ -598,6 +608,7 @@ def parse(data: dict) -> JobSpec:
         raise SpecError("secret_vars: a map of strings")
     if RESERVED_VARS & secret_vars.keys():
         raise SpecError("secret_vars can't set variables managed by Glodrik")
+    vaults = parse_vaults(data.get("vaults") or [])
 
     return JobSpec(
         job_id=job_id,
@@ -613,6 +624,7 @@ def parse(data: dict) -> JobSpec:
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
         secret_vars=secret_vars,
+        vaults=vaults,
         project_id=project_id if repo else None,
         project_revision=project_revision if repo else None,
         project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")
@@ -630,6 +642,21 @@ def parse(data: dict) -> JobSpec:
 
 
 SCOPES = ("inventory", "strict")
+VAULT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
+
+
+def parse_vaults(value) -> list[Vault]:
+    if not isinstance(value, list):
+        raise SpecError("vaults: a list of {id, password}")
+    out: list[Vault] = []
+    for v in value:
+        if (not isinstance(v, dict) or not isinstance(v.get("id"), str) or not VAULT_ID_RE.match(v["id"])
+                or not isinstance(v.get("password"), str) or not v["password"]):
+            raise SpecError("vaults: each is {id, password}, the id letters, digits, '.', '_' and '-'")
+        if any(o.id == v["id"] for o in out):
+            raise SpecError(f"vaults: vault ID {v['id']} twice")
+        out.append(Vault(v["id"], v["password"]))
+    return out
 
 # Where a job's default credential comes from.
 DEFAULT_FROM = ("template", "team", "organization")

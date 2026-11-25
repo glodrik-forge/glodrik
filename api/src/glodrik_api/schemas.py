@@ -383,7 +383,7 @@ Certificates = Annotated[str, Field(max_length=262144)]
 # A credential's URL: checked per kind in the routes (a proxy's has no login and no path).
 CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^(https?|smtps?|smtp\+insecure)://[^\s]+$")]
 
-CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra)$"
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra|vault)$"
 # An environment credential's entries: variable names as the shell takes them. Names that would change how
 # Ansible, Python or the shell behave are refused (ANSIBLE_*, PYTHON*, LD_*, PATH, HOME, …): a credential
 # could otherwise turn off the sync's safety settings. The variables netbox credentials set are refused too.
@@ -814,6 +814,9 @@ class FolderOut(BaseModel):
 # --- templates -------------------------------------------------------------------
 
 
+VAULTS_MAX = 10  # vault credentials of a template or test run
+
+
 class TemplateIn(In):
     name: DisplayName
     description: Description = ""
@@ -825,6 +828,8 @@ class TemplateIn(In):
     inventory_id: uuid.UUID
     # A machine credential for the hosts that get none from their host or groups.
     credential_id: uuid.UUID | None = None
+    # Vault credentials, each a --vault-id for Ansible; their decrypted values are masked in the output.
+    vault_credential_ids: list[uuid.UUID] = Field(default=[], max_length=VAULTS_MAX)
     ee_image: str = Field(min_length=1)
     limit: str | None = None
     delegate_hosts: list[HostPattern] = []
@@ -848,6 +853,7 @@ class TemplatePatch(Patch):
     branch: GitRef | None = None
     inventory_id: uuid.UUID | None = None
     credential_id: uuid.UUID | None = None
+    vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)  # replaces them
     ee_image: str | None = None
     limit: str | None = None
     delegate_hosts: list[HostPattern] | None = None
@@ -879,6 +885,7 @@ class TemplateOut(Out):
     branch: str | None
     inventory_id: uuid.UUID
     credential_id: uuid.UUID | None = None
+    vault_credential_ids: list[uuid.UUID] = []
     ee_image: str
     limit: str | None
     delegate_hosts: list[str]
@@ -1078,6 +1085,7 @@ class TestRunIn(In):
     limit: Annotated[str, Field(max_length=4096)] | None = None
     extra_vars: Vars = {}
     credential_id: uuid.UUID | None = None  # for hosts that get none from their host or groups
+    vault_credential_ids: list[uuid.UUID] = Field(default=[], max_length=VAULTS_MAX)
     delegate_hosts: Annotated[list[HostPattern], Field(max_length=100)] = []
     strict_scope: bool = False
     timeout_seconds: Annotated[int, Field(ge=0, le=86400)] = 0

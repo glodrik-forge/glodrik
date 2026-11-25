@@ -16,7 +16,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-glodrik_worker = ["playbooks/*.yml", "scripts/*.sh"]
+glodrik_worker = ["playbooks/*.yml", "scripts/*.sh", "scripts/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
