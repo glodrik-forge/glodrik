@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from . import inventories, queue
@@ -53,6 +53,8 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
         job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
     job.scope, job.event_count, job.warnings = scope or [], event_count, warnings or []
     job.finished_at = datetime.now(UTC)
+    if job.trigger == "cli":  # a test run's working copy isn't kept (its hash and size are, testruns.py)
+        session.execute(delete(m.JobUpload).where(m.JobUpload.job_id == job.id))
     if job.kind == "inventory_sync":
         _finish_inventory_sync(session, job, inventory, done)
         return done
@@ -255,6 +257,13 @@ def reap(sessions, v, keys: queue.Keys, now: datetime | None = None) -> int:
             results.append(finish(session, job, "canceled",
                                   error=f"worker {job.worker} didn't confirm the cancel within "
                                         f"{int(CANCEL_GRACE.total_seconds())} s; its containers may still run"))
+            count += 1
+        from .testruns import UPLOAD_WAIT
+        never = session.scalars(
+            select(m.Job).where(m.Job.trigger == "cli", m.Job.status == "waiting", m.Job.created_at < now - UPLOAD_WAIT)
+            .with_for_update(skip_locked=True)).all()
+        for job in never:  # a test run whose CLI never sent the working copy
+            results.append(finish(session, job, "error", error="the working copy never came from the CLI"))
             count += 1
         from .external import STALE, stale_error
         stale = session.scalars(

@@ -10,6 +10,7 @@ owners may each have a credential of the same name.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy import select
 
@@ -40,11 +41,9 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     one). The gateway the broker connects to directly is never a destination.
     The worker asks only for its scope, a subset of this.
     """
-    t = job.template
-    if t is None:
-        raise SpecError("the job's template no longer exists")
-    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == t.inventory_id)).all()
-    groups = session.scalars(select(m.Group).where(m.Group.inventory_id == t.inventory_id)).all()
+    inventory_id = plan(session, job).inventory_id
+    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inventory_id)).all()
+    groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inventory_id)).all()
     allowed = {f"{h.address}:{h.port}" for h in hosts}
     for gw in [h.gateway for h in hosts] + [g.gateway for g in groups]:
         while gw is not None and gw.via is not None:
@@ -156,7 +155,34 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
     }
 
 
-def default_credential(t: m.Template) -> tuple[m.Credential | None, str | None]:
+@dataclass
+class Plan:
+    """What a playbook job runs: its template's settings, or a test run's (testruns.py), which has none."""
+    inventory_id: uuid.UUID
+    inventory: m.Inventory
+    team: m.Team
+    credential: m.Credential | None
+    delegate_hosts: list
+    ee_image: str
+    playbook: str
+
+
+def plan(session, job: m.Job) -> Plan:
+    if job.trigger == "cli" and job.template_id is None:
+        rs = job.run_settings or {}
+        inv = session.get(m.Inventory, job.inventory_id) if job.inventory_id else None
+        team = session.get(m.Team, job.team_id) if job.team_id else None
+        if inv is None or team is None:
+            raise SpecError("the test run's inventory or team no longer exists")
+        cred = session.get(m.Credential, uuid.UUID(rs["credential_id"])) if rs.get("credential_id") else None
+        return Plan(inv.id, inv, team, cred, list(rs.get("delegate_hosts") or []), job.ee_image, job.playbook)
+    t = job.template
+    if t is None:
+        raise SpecError("the job's template no longer exists")
+    return Plan(t.inventory_id, t.inventory, t.team, t.credential, list(t.delegate_hosts), t.ee_image, t.playbook)
+
+
+def default_credential(t: m.Template | Plan) -> tuple[m.Credential | None, str | None]:
     """The credential for a template's hosts that get none from their host or groups, and where it comes
     from: "template", "team" or "organization"."""
     team = t.team
@@ -167,7 +193,7 @@ def default_credential(t: m.Template) -> tuple[m.Credential | None, str | None]:
     return None, None
 
 
-def unknown_delegates(session, t: m.Template) -> list[str]:
+def unknown_delegates(session, t: m.Template | Plan) -> list[str]:
     """The template's delegate entries that are plain names (not patterns) but name no host or group of
     its inventory. Patterns are resolved by Ansible in the job's EE."""
     plain = plain_names(t.delegate_hosts)
@@ -183,9 +209,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         return build_sync(session, job, secret_key)
     if job.kind == "inventory_sync":
         return build_inventory_sync(session, job, secret_key)
-    t = job.template
-    if t is None:
-        raise SpecError("the job's template no longer exists")
+    t = plan(session, job)
     inv = t.inventory
     hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv.id)).all()
     groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inv.id)).all()
@@ -227,11 +251,14 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         for g in groups
     }
 
-    # The commit recorded at launch, from the project the job was launched with.
-    if job.project_revision is not None:
+    # The commit recorded at launch, from the project the job was launched with; a test run's uploaded copy.
+    if job.trigger == "cli" and job.template_id is None:
+        up = (job.external or {}).get("upload") or {}
+        project = {"upload": {"sha256": up.get("sha256"), "size": up.get("size")}}
+    elif job.project_revision is not None:
         project = _commit(session, job)
-    elif t.project.kind == "local":
-        project = {"project_dir": t.project.path}
+    elif job.template.project.kind == "local":
+        project = {"project_dir": job.template.project.path}
     else:
         raise SpecError("the job has no commit of its git project")
 

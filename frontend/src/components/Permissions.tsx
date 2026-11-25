@@ -144,7 +144,7 @@ export function PermissionsView({ scope, organizationName, children }: {
 }) {
   const grants = useLoad((s) => api.get<Grant[]>(
     `/grants?scope_type=${scope.type}&scope_id=${scope.id}&inherited=true`, s), [scope.type, scope.id]);
-  const roles = TYPE_ROLES[scope.type] ?? (["viewer", "use", "operator", "editor", "admin"] as Role[])
+  const roles = TYPE_ROLES[scope.type] ?? (["viewer", "use", "operator", "tester", "editor", "admin"] as Role[])
     .map((role) => ({ role, help: "" }));
   const [search, setSearch] = useState("");
   const [type, setType] = useState("all");
@@ -218,7 +218,7 @@ export function PermissionsView({ scope, organizationName, children }: {
             <ChoiceFilter label="Type" value={type} onChange={setType}
               options={[{ value: "all", label: "All" }, { value: "user", label: "Users" }, { value: "group", label: "Groups" }]} />
             <ChoiceFilter label="Role" value={role} onChange={setRole}
-              options={[{ value: "all", label: "All" }, ...(["viewer", "use", "operator", "editor", "admin"] as Role[])
+              options={[{ value: "all", label: "All" }, ...(["viewer", "use", "operator", "tester", "editor", "admin"] as Role[])
                 .filter((r) => roles.some((x) => x.role === r) || grants.data?.some((g) => g.role === r))
                 .map((r) => ({ value: r, label: ROLE_LABELS[r] }))]} />
           </Flex>

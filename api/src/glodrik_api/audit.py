@@ -266,6 +266,8 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
             r.object_name = f"#{job.number} {job.template_name}"
 
     if new:
+        if job.trigger == "cli":
+            return []  # a test run is recorded once its working copy came (testruns.py: job.test_run)
         if job.kind == "project_sync":
             r = Record("project.synced", "project", str(job.project_id), job.template_name,
                        {"trigger": job.trigger, "branch": job.project_branch})

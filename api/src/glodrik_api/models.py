@@ -129,6 +129,29 @@ class UserIdentity(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ApiToken(Base):
+    """A user's personal API token (the glodrik CLI, scripts): the user's permissions, until it expires or is
+    revoked. Stored as its SHA-256 hash."""
+    __tablename__ = "api_tokens"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", nullable=False, ondelete="CASCADE")
+    user: Mapped[User] = relationship()
+    name: Mapped[str] = mapped_column(String(127))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = _created()
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class JobUpload(Base):
+    """A test run's working copy (tar.gz), from the CLI until the job ends (docs: design/cli-and-test-runs.md)."""
+    __tablename__ = "job_uploads"
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    created_at: Mapped[datetime] = _created()
+
+
 class ReportToken(Base):
     """A team's token for reporting external runs (the glodrik.report collection's callback plugin): it may only
     create runs in its team and report their events and results. Stored as its SHA-256 hash."""
@@ -640,6 +663,9 @@ class Job(Base):
     # inventories, git: {commit, branch, remote, dirty}}. The reporting token it came with, and its last report
     # (the reaper ends runs that stop reporting).
     external: Mapped[dict | None] = mapped_column(Json)
+    # A test run's (trigger "cli", no template): what a template would hold, {credential_id, delegate_hosts};
+    # its inventory, playbook, EE, limit, scope and timeout are the job's own columns.
+    run_settings: Mapped[dict | None] = mapped_column(Json)
     report_token_id: Mapped[uuid.UUID | None] = _fk("report_tokens.id", ondelete="SET NULL")
     reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The template's playbook and EE image at launch, kept for statistics (the template may change).

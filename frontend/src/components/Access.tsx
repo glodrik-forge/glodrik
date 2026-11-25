@@ -10,12 +10,13 @@ import { api, ROLES, type Grant, type Role, type ScopeType, type UserGroup } fro
 import { useLoad } from "./useLoad";
 
 export const ROLE_LABELS: Record<Role, string> = {
-  viewer: "Viewer", use: "Use", operator: "Operator", editor: "Editor", admin: "Admin",
+  viewer: "Viewer", use: "Use", operator: "Operator", tester: "Tester", editor: "Editor", admin: "Admin",
 };
 export const ROLE_HELP: Record<Role, string> = {
   viewer: "sees it, its jobs and their output",
   use: "Viewer, and attaches it to templates, hosts or groups",
   operator: "Viewer, and launches templates",
+  tester: "Use, and runs working copies with the glodrik CLI (test runs) in the team",
   editor: "Use and Operator, and creates, changes, moves and deletes",
   admin: "Editor, and manages who has access",
 };

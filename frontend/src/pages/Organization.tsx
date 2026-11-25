@@ -362,7 +362,7 @@ export function OrganizationPage() {
 /** The highest role the capabilities amount to, for display. */
 export function roleLabel(access: string[]): React.ReactNode {
   const has = (c: string) => access.includes(c);
-  const role = has("admin") ? "Admin" : has("edit") ? "Editor" : has("run") ? "Operator" : has("use") ? "Use"
+  const role = has("admin") ? "Admin" : has("edit") ? "Editor" : has("test") ? "Tester" : has("run") ? "Operator" : has("use") ? "Use"
     : has("view") ? "Viewer" : null;
   return role ? <Label isCompact>{role}</Label> : <span className="glodrik-muted">only inside</span>;
 }

@@ -177,7 +177,7 @@ export const api = {
 // --- resources -----------------------------------------------------------------
 
 /** What the signed-in user may do with an object (the API's access.py). */
-export type Capability = "view" | "use" | "run" | "edit" | "admin";
+export type Capability = "view" | "use" | "run" | "test" | "edit" | "admin";
 export const can = (o: { access?: Capability[] } | null | undefined, c: Capability) => !!o?.access?.includes(c);
 
 export interface Organization {
@@ -219,7 +219,7 @@ export interface Member {
   source: string;
 }
 
-export const ROLES = ["viewer", "use", "operator", "editor", "admin"] as const;
+export const ROLES = ["viewer", "use", "operator", "tester", "editor", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 export type ScopeType = "organization" | "team" | "folder" | "template" | "credential" | "gateway" | "inventory" | "project";
 
@@ -321,7 +321,7 @@ export interface ProjectContent {
 }
 
 /** project: an inventory sync after its project's sync brought a new commit. */
-export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project" | "schedule" | "external";
+export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project" | "schedule" | "external" | "cli";
 
 /** When a schedule runs (the API's recurrence.py). */
 export type Frequency = "once" | "minutes" | "hours" | "days" | "weeks" | "months";
@@ -392,6 +392,9 @@ export interface ExternalInfo {
   git?: { commit?: string; branch?: string; remote?: string; dirty?: boolean };
   /** The reporting token's name. */
   token?: string;
+  /** A test run's (the glodrik CLI): its version, and the uploaded working copy. */
+  cli_version?: string;
+  upload?: { sha256: string; size: number; files?: number };
 }
 
 /** A team's token for reporting external runs; the value only when it's created. */

@@ -64,7 +64,7 @@ export function isChange(v: unknown): v is { old: unknown; new: unknown } {
 /** A piece of a history sentence; strong ones are what matters (a role, a field). */
 export type Part = { text: string; strong?: boolean };
 const ROLE_WORDS: Record<string, string> = {
-  viewer: "Viewer", use: "Use", operator: "Operator", editor: "Editor", admin: "Admin",
+  viewer: "Viewer", use: "Use", operator: "Operator", tester: "Tester", editor: "Editor", admin: "Admin",
 };
 const TRIGGER_WORDS: Record<string, string> = { webhook: "on push", launch: "before a launch", relaunch: "again", schedule: "by a schedule" };
 

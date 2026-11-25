@@ -35,6 +35,7 @@ from pathlib import Path
 
 from . import projects
 from . import scope as scope_mod
+from . import upload as upload_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .mask import Masker
 from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
@@ -340,7 +341,8 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         on_event: Callable[[dict], None] | None = None,
         on_copy: Callable[..., None] | None = None,
         canceled: Callable[[], bool] | None = None,
-        on_scope: Callable[[list[str]], None] | None = None) -> JobResult:
+        on_scope: Callable[[list[str]], None] | None = None,
+        fetch_upload: Callable[[], bytes] | None = None) -> JobResult:
     """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
     status, started, error) hears about a copy of the project made because the commit was missing;
     on_scope gets the hosts in scope once they're known, before the playbook starts;
@@ -360,7 +362,12 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
     try:
         # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the scope from the EE itself.
         fill = None
-        if spec.project_dir is None:
+        if spec.upload_sha256 is not None:  # a test run's working copy (fetch_upload: from the API)
+            def fill(dest: Path) -> None:
+                if fetch_upload is None:
+                    raise upload_mod.UploadError("no way to fetch the working copy")
+                upload_mod.extract(fetch_upload(), dest, spec.upload_sha256)
+        elif spec.project_dir is None:
             def fill(dest: Path) -> None:
                 fetch_commit(spec, dest, on_copy, warnings)
         render_ee(spec, eedir, fill)

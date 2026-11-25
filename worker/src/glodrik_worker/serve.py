@@ -99,6 +99,16 @@ class Api:
     def spec(self, job_id: str) -> dict:
         return self._call("GET", f"/jobs/{job_id}/spec")
 
+    def upload(self, job_id: str) -> bytes:
+        """A test run's working copy (tar.gz)."""
+        req = urllib.request.Request(f"{self.url.rstrip('/')}/api/internal/jobs/{job_id}/upload",
+                                     headers={"Authorization": f"Bearer {self.token}"})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
+
     def finish(self, job_id: str, **fields) -> None:
         # An inventory sync's result may be large, and the API applies it before answering.
         self._call("POST", f"/jobs/{job_id}/finish", fields, timeout=300)
@@ -229,7 +239,7 @@ class Worker:
                     log.warning("job %s: couldn't report its scope: %s", job_id, e)
 
             result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api), on_copy=self.report_copy,
-                                canceled=canceled, on_scope=on_scope)
+                                canceled=canceled, on_scope=on_scope, fetch_upload=lambda: self.api.upload(job_id))
             status = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
                             scope=result.scope, event_count=sent, error=result.error, warnings=result.warnings)

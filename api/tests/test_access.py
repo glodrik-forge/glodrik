@@ -272,7 +272,7 @@ def test_organization_admins_manage_teams_and_groups(world, api):
     from conftest import sign_in as login
     b = As(world["as"]["ro"].client, login(world["as"]["ro"].client, boss["username"], PASSWORD))
     code, team = b("POST", "/teams", {"organization_id": world["org"], "name": "Windows"})
-    assert code == 201 and team["access"] == ["admin", "edit", "run", "use", "view"]
+    assert code == 201 and team["access"] == ["admin", "edit", "run", "test", "use", "view"]
     code, group = b("POST", "/groups", {"organization_id": world["org"], "name": "win-rw"})
     assert code == 201
     assert b("POST", f"/groups/{group['id']}/members", {"username": world["as"]["op"].username})[0] == 201

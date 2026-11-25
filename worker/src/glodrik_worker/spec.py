@@ -95,8 +95,8 @@ class Group:
 
 @dataclass
 class JobSpec:
-    """A playbook job. The project is a local directory (project_dir) or a git project's commit
-    (project_id and project_revision, see projects.py)."""
+    """A playbook job. The project is a local directory (project_dir), a git project's commit
+    (project_id and project_revision, see projects.py) or a test run's uploaded copy (upload_sha256)."""
     job_id: str
     ee_image: str
     project_dir: str | None
@@ -121,6 +121,9 @@ class JobSpec:
     # The sync's content commit (project_revision plus installed collections and roles), extracted instead.
     project_content_revision: str | None = None
     timeout: int = 0  # seconds from the start; 0: none
+    # A test run's working copy (the CLI's upload), fetched from the API instead of a project.
+    upload_sha256: str | None = None
+    upload_size: int | None = None
     # For hosts that get no credential from their host or groups: the template's, the team's or the
     # organization's default (default_credential_from says which).
     default_credential: str | None = None
@@ -269,6 +272,7 @@ def _vars(d: dict, where: str) -> dict:
 # git URLs: https, http, ssh, or scp-like user@host:path. Never an option ("-...") or another transport.
 URL_RE = re.compile(r"^(https?://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$")
 REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
@@ -552,7 +556,15 @@ def parse(data: dict) -> JobSpec:
     project_dir = _str(data, "project_dir", "spec", required=False)
     project_id = _str(data, "project_id", "spec", required=False)
     project_revision = _str(data, "project_revision", "spec", required=False)
-    if project_dir is None:
+    # A test run's working copy, uploaded with the CLI: fetched from the API (upload.py).
+    upload = data.get("upload")
+    if upload is not None:
+        if (not isinstance(upload, dict) or not isinstance(upload.get("sha256"), str)
+                or not SHA256_RE.match(upload["sha256"]) or not isinstance(upload.get("size"), int)
+                or project_dir is not None):
+            raise SpecError("spec: upload is {sha256, size}, and without project_dir")
+    repo = project_dir is None and upload is None
+    if repo:
         if project_id is None or not UUID_RE.match(project_id):
             raise SpecError("spec: project_dir or a valid project_id is required")
         if project_revision is None or not REVISION_RE.match(project_revision):
@@ -601,13 +613,15 @@ def parse(data: dict) -> JobSpec:
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
         secret_vars=secret_vars,
-        project_id=project_id if project_dir is None else None,
-        project_revision=project_revision if project_dir is None else None,
+        project_id=project_id if repo else None,
+        project_revision=project_revision if repo else None,
         project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")
-        if project_dir is None else [],
-        project_lfs=_bool(data, "project_lfs", "spec") if project_dir is None else False,
-        project_source=project_source(data.get("project_source")) if project_dir is None else None,
-        project_content_revision=_revision(data.get("project_content_revision")) if project_dir is None else None,
+        if repo else [],
+        project_lfs=_bool(data, "project_lfs", "spec") if repo else False,
+        project_source=project_source(data.get("project_source")) if repo else None,
+        project_content_revision=_revision(data.get("project_content_revision")) if repo else None,
+        upload_sha256=upload["sha256"] if upload else None,
+        upload_size=upload["size"] if upload else None,
         timeout=_timeout(data),
         default_credential=default_credential,
         default_credential_from=default_from,

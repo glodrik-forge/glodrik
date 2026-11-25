@@ -7,6 +7,7 @@ A role is a set of capabilities:
     view   see it (and jobs and output of templates)
     use    attach it: an inventory, project, credential or gateway to a template, host or group
     run    launch templates
+    test   test runs: a working copy uploaded with the glodrik CLI runs against an inventory (in a team)
     edit   create, change, move and delete
     admin  manage grants on it; on an organization also teams and groups
 
@@ -39,13 +40,16 @@ from sqlalchemy.orm import Session
 
 from . import models as m
 
-VIEW, USE, RUN, EDIT, ADMIN = "view", "use", "run", "edit", "admin"
+VIEW, USE, RUN, TEST, EDIT, ADMIN = "view", "use", "run", "test", "edit", "admin"
 ROLES: dict[str, frozenset[str]] = {
     "viewer": frozenset({VIEW}),
     "use": frozenset({VIEW, USE}),
     "operator": frozenset({VIEW, RUN}),
+    # Test runs execute uploaded code with the inventory's credentials: a right of its own (docs:
+    # design/cli-and-test-runs.md), in Tester and Admin only.
+    "tester": frozenset({VIEW, USE, TEST}),
     "editor": frozenset({VIEW, USE, RUN, EDIT}),
-    "admin": frozenset({VIEW, USE, RUN, EDIT, ADMIN}),
+    "admin": frozenset({VIEW, USE, RUN, TEST, EDIT, ADMIN}),
 }
 ALL = ROLES["admin"]
 NONE: frozenset[str] = frozenset()

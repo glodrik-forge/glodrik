@@ -1,0 +1,19 @@
+[project]
+name = "glodrik-cli"
+version = "0.1.0"
+description = "Glodrik's command line client: test runs of a working copy, and more to come"
+requires-python = ">=3.11"
+dependencies = []  # the standard library only: Glodrik also serves the CLI as a single file (glodrik.pyz)
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+glodrik = "glodrik_cli.main:main"
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

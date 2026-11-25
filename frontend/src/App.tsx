@@ -27,6 +27,7 @@ import { ChangePasswordModal, UsersPage } from "./pages/Users";
 import { TopologyPage } from "./pages/Topology";
 import { AuditLogPage } from "./pages/AuditLog";
 import { SignInsModal } from "./components/SignIns";
+import { ApiTokensModal } from "./components/ApiTokens";
 import { Login } from "./pages/Login";
 import { TemplatePage } from "./pages/Template";
 import { TemplateFormPage } from "./pages/TemplateForm";
@@ -78,6 +79,7 @@ function UserMenu({ me }: { me: User }) {
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
   const [signIns, setSignIns] = useState(false);
+  const [tokens, setTokens] = useState(false);
   const { choice, choose } = useTheme();
   const name = me.name || me.username;
   const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
@@ -106,12 +108,14 @@ function UserMenu({ me }: { me: User }) {
         <Divider component="li" />
         <DropdownList>
           <DropdownItem onClick={() => { setOpen(false); setSignIns(true); }}>Recent sign-ins</DropdownItem>
+          <DropdownItem onClick={() => { setOpen(false); setTokens(true); }}>API tokens</DropdownItem>
           {!me.sso && <DropdownItem onClick={() => { setOpen(false); setChanging(true); }}>Change password</DropdownItem>}
           <DropdownItem onClick={() => void signOut()}>Sign out</DropdownItem>
         </DropdownList>
       </Dropdown>
       {changing && <ChangePasswordModal onClose={() => setChanging(false)} />}
       {signIns && <SignInsModal onClose={() => setSignIns(false)} />}
+      {tokens && <ApiTokensModal onClose={() => setTokens(false)} />}
     </>
   );
 }

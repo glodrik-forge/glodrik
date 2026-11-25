@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import audit, notifications, oidc
+from . import audit, auth, notifications, oidc
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -91,9 +91,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-Id"] = request.state.request_id
         return response
 
-    from . import external, routes
+    from . import external, routes, testruns
     app.include_router(routes.router)
     app.include_router(external.router)
+    app.include_router(testruns.router)
     return app
 
 
@@ -132,7 +133,7 @@ def current_session(request: Request, session: Annotated[Session, Depends(get_se
                     authorization: Annotated[str | None, Header()] = None) -> UserSession:
     """The signed-in user's session: 401 without a valid one, 403 for the worker token."""
     token = _bearer(authorization)
-    found = find_session(session, token)
+    found = find_session(session, token) or auth.find_api_token(session, token)
     if found is None:
         if _is_worker(request, token):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")

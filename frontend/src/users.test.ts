@@ -41,3 +41,12 @@ describe("setupSnippet", () => {
     ]);
   });
 });
+
+describe("cliSnippet", () => {
+  it("downloads the CLI from this Glodrik and signs in to it", async () => {
+    const { cliSnippet } = await import("./components/ApiTokens");
+    const s = cliSnippet("https://glodrik.example.com");
+    expect(s).toContain("https://glodrik.example.com/api/cli/glodrik.pyz");
+    expect(s).toContain("glodrik login --url https://glodrik.example.com");
+  });
+});

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { MeContext } from "../me";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList, DescriptionListDescription,
@@ -20,7 +21,7 @@ import { ResultLabels, RESULT_LOOK, split, sum } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { VarsView } from "../components/VarsField";
 import { SECRET } from "../survey";
-import { formatDuration, formatSeconds, formatTime } from "../components/format";
+import { formatBytes, formatDuration, formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { streamEvents } from "../sse";
 import { pathLabel } from "../tree";
@@ -251,8 +252,10 @@ function RelaunchMenu({ job, latest, syncsFirst, onRelaunch }: {
 }
 
 /** An external run's facts: where it ran, from which commit, how (docs: design/external-runs.md). */
-function ExternalDetails({ j }: { j: Job }) {
+/** An external run's (or a test run's, from the glodrik CLI) facts: where it came from, from which commit. */
+function ExternalDetails({ j, inventory }: { j: Job; inventory?: Inventory }) {
   const x = j.external ?? {};
+  const testRun = j.trigger === "cli";
   const mode = [x.check_mode && "check mode", x.diff && "diff"].filter(Boolean).join(", ");
   const tags = [...(x.tags ?? []), ...(x.skip_tags ?? []).map((t) => `not ${t}`)];
   return (
@@ -279,7 +282,13 @@ function ExternalDetails({ j }: { j: Job }) {
       </DescriptionListGroup>
       <DescriptionListGroup>
         <DescriptionListTerm>Inventory</DescriptionListTerm>
-        <DescriptionListDescription className="glodrik-mono">{x.inventories?.length ? x.inventories.join(", ") : "–"}</DescriptionListDescription>
+        {testRun ? (
+          <DescriptionListDescription>
+            {inventory ? <Link to={`/inventories/${inventory.id}`}>{inventory.name}</Link> : j.inventory_id ? "not visible to you" : "–"}
+          </DescriptionListDescription>
+        ) : (
+          <DescriptionListDescription className="glodrik-mono">{x.inventories?.length ? x.inventories.join(", ") : "–"}</DescriptionListDescription>
+        )}
       </DescriptionListGroup>
       {(mode || tags.length > 0) && (
         <DescriptionListGroup>
@@ -287,13 +296,24 @@ function ExternalDetails({ j }: { j: Job }) {
           <DescriptionListDescription>{[mode, tags.length ? `tags: ${tags.join(", ")}` : ""].filter(Boolean).join(" · ")}</DescriptionListDescription>
         </DescriptionListGroup>
       )}
-      <DescriptionListGroup>
-        <DescriptionListTerm>Reported by</DescriptionListTerm>
-        <DescriptionListDescription>
-          glodrik.report {x.plugin_version ?? ""} · ansible-core {x.ansible_version ?? "?"}
-          {x.token && <span className="glodrik-muted"> · token {x.token}</span>}
-        </DescriptionListDescription>
-      </DescriptionListGroup>
+      {testRun ? (
+        <DescriptionListGroup>
+          <DescriptionListTerm>Uploaded</DescriptionListTerm>
+          <DescriptionListDescription>
+            {x.upload ? `${x.upload.files ?? "?"} files, ${formatBytes(x.upload.size)}` : "–"} from {x.controller ?? "?"}
+            <span className="glodrik-muted"> · glodrik CLI {x.cli_version ?? ""}</span>
+            {x.upload && <div className="glodrik-muted glodrik-small glodrik-mono" title="SHA-256 of the upload">{x.upload.sha256.slice(0, 16)}…</div>}
+          </DescriptionListDescription>
+        </DescriptionListGroup>
+      ) : (
+        <DescriptionListGroup>
+          <DescriptionListTerm>Reported by</DescriptionListTerm>
+          <DescriptionListDescription>
+            glodrik.report {x.plugin_version ?? ""} · ansible-core {x.ansible_version ?? "?"}
+            {x.token && <span className="glodrik-muted"> · token {x.token}</span>}
+          </DescriptionListDescription>
+        </DescriptionListGroup>
+      )}
     </>
   );
 }
@@ -376,7 +396,7 @@ export function JobPage() {
   const projectId = job.data?.project_id;
   const project = useLoad((s) => (projectId ? api.get<Project>(`/projects/${projectId}`, s).catch(() => undefined)
     : Promise.resolve(undefined)), [projectId]);
-  const inventoryId = job.data?.kind === "inventory_sync" ? job.data.inventory_id : null;
+  const inventoryId = job.data?.kind === "inventory_sync" || job.data?.trigger === "cli" ? job.data.inventory_id : null;
   const inventory = useLoad((s) => (inventoryId ? api.get<Inventory>(`/inventories/${inventoryId}`, s).catch(() => undefined)
     : Promise.resolve(undefined)), [inventoryId]);
   // The inventory syncs a launch waits for; one the user can't see is named without a link.
@@ -385,6 +405,7 @@ export function JobPage() {
     api.get<Job>(`/jobs/${sid}`, s).catch(() => sid))), [syncIds]);
   const [relaunchError, setRelaunchError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
+  const me = useContext(MeContext);
 
   /** Same limit and extra variables; a git job with its own commit (same) or the latest synced one. */
   async function relaunch(revision: "same" | "latest" = "same") {
@@ -407,10 +428,12 @@ export function JobPage() {
             <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
               <Title headingLevel="h1">{j ? j.template_name : "Job"}{j && <span className="glodrik-muted"> #{j.number}</span>}</Title>
               {j && <StatusLabel status={j.status} />}
-              {j?.kind === "external" && <Label color="teal">External</Label>}
+              {j?.external && <Label color="teal">External</Label>}
+              {j?.trigger === "cli" && <Label color="grey">Test run</Label>}
             </Flex>
             <Flex gap={{ default: "gapSm" }}>
-              {j && !finished && (j.kind === "project_sync" ? can(project.data, "use")
+              {j && !finished && (j.trigger === "cli" ? me?.username === j.launched_by || me?.is_admin
+                : j.kind === "project_sync" ? can(project.data, "use")
                 : j.kind === "inventory_sync" ? can(inventory.data, "use") : can(template.data, "run")) && (
                 <Button variant="secondary" isDanger icon={<BanIcon />} isDisabled={Boolean(j.cancel_requested_at)}
                   onClick={() => setCanceling(true)}>
@@ -489,7 +512,7 @@ export function JobPage() {
                         <DescriptionListTerm>Duration</DescriptionListTerm>
                         <DescriptionListDescription>{formatDuration(j.started_at, j.finished_at, now) || "not started"}</DescriptionListDescription>
                       </DescriptionListGroup>
-                      {j.kind === "external" && <ExternalDetails j={j} />}
+                      {j.external && <ExternalDetails j={j} inventory={inventory.data} />}
                       {j.project_branch && (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Branch</DescriptionListTerm>
@@ -587,7 +610,7 @@ export function JobPage() {
                         <DescriptionListDescription className="glodrik-mono">{j.ee_digest ?? "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
                       </>)}
-                      {j.kind === "external" ? null : j.kind === "inventory_sync" ? (
+                      {j.kind === "external" || j.trigger === "cli" ? null : j.kind === "inventory_sync" ? (
                         <>
                           <DescriptionListGroup>
                             <DescriptionListTerm>Inventory</DescriptionListTerm>

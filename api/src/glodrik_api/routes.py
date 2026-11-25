@@ -31,7 +31,7 @@ from . import mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
-from .access import ADMIN, EDIT, OWNED_KINDS, RUN, USE, VIEW, Access, need
+from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
 from . import schemas as s
@@ -2683,6 +2683,8 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
     job = _job(session, acc, id)
     if job.kind == "external":
         raise HTTPException(status.HTTP_409_CONFLICT, "an external run ran elsewhere: Glodrik can't launch it again")
+    if job.trigger == "cli":
+        raise HTTPException(status.HTTP_409_CONFLICT, "a test run's working copy is gone: run it again with the CLI")
     if job.kind == "inventory_sync":
         src = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
         if src is None:
@@ -2737,7 +2739,11 @@ def cancel_job(id: uuid.UUID, session: SessionDep, request: Request, found: Curr
     worker stops it and reports "canceled" (lifecycle.cancel). Needs run on the template, use on a sync's
     project or inventory."""
     job = _job(session, acc, id)
-    need(acc.job(job), USE if job.kind in SYNC_KINDS else RUN, "job")
+    if job.trigger == "cli":  # a test run: whoever started it, or a tester of its team
+        if job.launched_by_id != found.user.id and (job.team_id is None or TEST not in acc.team(job.team_id)):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed: needs test on the team")
+    else:
+        need(acc.job(job), USE if job.kind in SYNC_KINDS else RUN, "job")
     if job.kind == "external":
         where = (job.external or {}).get("controller") or "the controller"
         raise HTTPException(status.HTTP_409_CONFLICT, f"an external run is stopped where it runs ({where})")
@@ -2765,7 +2771,7 @@ def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | Non
 # The job runs list's status filter: its values and the job statuses they stand for.
 RUN_STATUSES = {"successful": ("successful",), "failed": ("failed", "error"), "canceled": ("canceled",),
                 "running": ("running",), "queued": ("pending", "waiting")}
-RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project", "schedule", "external")
+RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project", "schedule", "external", "cli")
 MAX_EXPORT = 10000
 
 
@@ -3036,7 +3042,7 @@ def overview(session: SessionDep, acc: AccessDep, organization: uuid.UUID, start
     of the period as long before), per day in tz; the jobs running and waiting now; what needs attention; the
     latest finished jobs; how its projects' and inventory sources' syncs stand. Only what the user sees."""
     J = m.Job
-    conds = [J.organization_id == organization, J.kind == "playbook", acc.job_condition()]
+    conds = [J.organization_id == organization, J.kind == "playbook", J.trigger != "cli", acc.job_condition()]  # not test runs
     days = _sync_activity(session, *conds, start=start, end=end, tz=tz, durations=True)
     current = _overview_figures(session, conds, start, end)
     previous = _overview_figures(session, conds, start - (end - start), start)
@@ -3262,7 +3268,7 @@ MAX_AUDIT_EXPORT = 100_000
 # The audit activity chart's categories (and the export's): sign-ins, access (grants, group members),
 # running things (launches, syncs, cancels, certificates), and every other change: configuration.
 RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued",
-               "job.reported")
+               "job.reported", "job.test_run")
 
 
 def _audit_category():

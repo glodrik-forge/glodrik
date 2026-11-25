@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import valkey
@@ -83,6 +84,36 @@ def find_session(db: Session, token: str | None) -> m.UserSession | None:
     if found is None or found.expires_at <= datetime.now(UTC) or found.user.disabled:
         return None
     return found
+
+
+API_TOKEN_PREFIX = "glodrik_pat_"
+API_TOKEN_USED_EVERY = timedelta(minutes=1)  # last_used_at is written at most this often
+
+
+@dataclass
+class TokenSession:
+    """A request signed with a personal API token: what endpoints use of a session (the user; no session id)."""
+    user: m.User
+    token: m.ApiToken
+    id: uuid.UUID | None = None
+
+
+def new_api_token() -> str:
+    return API_TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def find_api_token(db: Session, token: str | None) -> TokenSession | None:
+    """The personal API token's user if it's valid: not expired, the user not disabled."""
+    if not token or not token.startswith(API_TOKEN_PREFIX):
+        return None
+    found = db.scalar(select(m.ApiToken).where(m.ApiToken.token_hash == token_hash(token)))
+    now = datetime.now(UTC)
+    if found is None or (found.expires_at is not None and found.expires_at <= now) or found.user.disabled:
+        return None
+    if found.last_used_at is None or found.last_used_at < now - API_TOKEN_USED_EVERY:
+        found.last_used_at = now
+        db.commit()
+    return TokenSession(user=found.user, token=found)
 
 
 def end_session(db: Session, token: str | None) -> None:

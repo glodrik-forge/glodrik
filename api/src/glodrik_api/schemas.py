@@ -279,7 +279,7 @@ class OwnerOut(Out):
 
 # --- groups and grants ------------------------------------------------------------
 
-ROLE_PATTERN = "^(viewer|use|operator|editor|admin)$"
+ROLE_PATTERN = "^(viewer|use|operator|tester|editor|admin)$"
 SCOPE_PATTERN = "^(organization|team|folder|template|credential|gateway|inventory|project)$"
 
 
@@ -1041,6 +1041,49 @@ class ExternalFinishIn(BaseModel):
     rc: int | None = None
     event_count: Annotated[int, Field(ge=0)] | None = None
     error: Annotated[str, Field(max_length=4000)] | None = None
+
+
+# --- personal API tokens and test runs (testruns.py) -----------------------------
+
+
+class ApiTokenIn(In):
+    name: DisplayName
+    expires_days: Annotated[int, Field(ge=1, le=3650)] | None = 90  # None: never
+
+
+class ApiTokenOut(Out):
+    id: uuid.UUID
+    name: str
+    created_at: datetime
+    expires_at: datetime | None
+    last_used_at: datetime | None
+
+
+class ApiTokenCreated(ApiTokenOut):
+    token: str  # shown once
+
+
+class UploadInfo(BaseModel):
+    sha256: Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
+    size: Annotated[int, Field(gt=0)]
+    files: Annotated[int, Field(ge=0)] = 0
+
+
+class TestRunIn(In):
+    """A test run of a working copy: what a template would hold, and where the copy comes from."""
+    inventory_id: uuid.UUID
+    team_id: uuid.UUID | None = None  # the job's team; default: the inventory's
+    playbook: Annotated[str, Field(min_length=1, max_length=1024)]
+    ee_image: str = Field(min_length=1, max_length=1024)
+    limit: Annotated[str, Field(max_length=4096)] | None = None
+    extra_vars: Vars = {}
+    credential_id: uuid.UUID | None = None  # for hosts that get none from their host or groups
+    delegate_hosts: Annotated[list[HostPattern], Field(max_length=100)] = []
+    strict_scope: bool = False
+    timeout_seconds: Annotated[int, Field(ge=0, le=86400)] = 0
+    upload: UploadInfo
+    # Where it comes from: controller, user, cwd, git {commit, branch, remote, dirty}, cli_version.
+    external: dict[str, Any] = {}
 
 
 # --- notifications -------------------------------------------------------------

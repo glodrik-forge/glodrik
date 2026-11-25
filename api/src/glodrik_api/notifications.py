@@ -56,7 +56,7 @@ def _before_commit(session: Session) -> None:
     pending = session.info.pop(PENDING, [])
     for job_id, ev in pending:
         job = session.get(m.Job, job_id)
-        if job is not None:
+        if job is not None and job.trigger != "cli":  # test runs: the developer watches them in the terminal
             _queue(session, ev, job_scopes(session, job), job_id=job.id)
     if pending:
         session.flush()

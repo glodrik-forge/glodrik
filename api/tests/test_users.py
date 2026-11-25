@@ -131,7 +131,9 @@ PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/ses
           ("GET", "/api/oidc"), ("GET", "/api/oidc/login"), ("GET", "/api/oidc/callback"), ("POST", "/api/oidc/exchange"),
           # External runs: a reporting token's, and the collection (test_external.py)
           ("POST", "/api/external/runs"), ("POST", "/api/external/runs/{id}/events"),
-          ("POST", "/api/external/runs/{id}/finish"), ("GET", "/api/external/collection")}
+          ("POST", "/api/external/runs/{id}/finish"), ("GET", "/api/external/collection"),
+          # The user's own API tokens, and the CLI's download (test_testruns.py)
+          ("GET", "/api/me/tokens"), ("POST", "/api/me/tokens"), ("GET", "/api/cli/glodrik.pyz")}
 
 
 def test_users_without_grants_get_nothing(client, make_user, admin, default_team):
