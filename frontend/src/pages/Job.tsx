@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList, DescriptionListDescription,
-  DescriptionListGroup, DescriptionListTerm, Dropdown, DropdownItem, DropdownList, Flex, FlexItem, FormSelect,
+  DescriptionListGroup, DescriptionListTerm, Dropdown, DropdownItem, DropdownList, Flex, FlexItem, FormSelect, Label,
   FormSelectOption, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput,
   Switch, Tab, Tabs, TabTitleText, Title, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
@@ -250,6 +250,54 @@ function RelaunchMenu({ job, latest, syncsFirst, onRelaunch }: {
   );
 }
 
+/** An external run's facts: where it ran, from which commit, how (docs: design/external-runs.md). */
+function ExternalDetails({ j }: { j: Job }) {
+  const x = j.external ?? {};
+  const mode = [x.check_mode && "check mode", x.diff && "diff"].filter(Boolean).join(", ");
+  const tags = [...(x.tags ?? []), ...(x.skip_tags ?? []).map((t) => `not ${t}`)];
+  return (
+    <>
+      <DescriptionListGroup>
+        <DescriptionListTerm>Playbook</DescriptionListTerm>
+        <DescriptionListDescription className="glodrik-mono">{j.playbook ?? j.template_name}</DescriptionListDescription>
+      </DescriptionListGroup>
+      <DescriptionListGroup>
+        <DescriptionListTerm>Directory</DescriptionListTerm>
+        <DescriptionListDescription className="glodrik-mono">{x.cwd || "–"}</DescriptionListDescription>
+      </DescriptionListGroup>
+      <DescriptionListGroup>
+        <DescriptionListTerm>Commit</DescriptionListTerm>
+        <DescriptionListDescription>
+          {x.git?.commit ? (
+            <>
+              <span className="glodrik-mono" title={x.git.commit}>{x.git.branch ? `${x.git.branch} · ` : ""}{shortCommit(x.git.commit)}</span>
+              {x.git.dirty && <> <Label isCompact color="orange">uncommitted changes</Label></>}
+              {x.git.remote && <div className="glodrik-muted glodrik-small glodrik-mono">{x.git.remote}</div>}
+            </>
+          ) : "not a git repository"}
+        </DescriptionListDescription>
+      </DescriptionListGroup>
+      <DescriptionListGroup>
+        <DescriptionListTerm>Inventory</DescriptionListTerm>
+        <DescriptionListDescription className="glodrik-mono">{x.inventories?.length ? x.inventories.join(", ") : "–"}</DescriptionListDescription>
+      </DescriptionListGroup>
+      {(mode || tags.length > 0) && (
+        <DescriptionListGroup>
+          <DescriptionListTerm>Options</DescriptionListTerm>
+          <DescriptionListDescription>{[mode, tags.length ? `tags: ${tags.join(", ")}` : ""].filter(Boolean).join(" · ")}</DescriptionListDescription>
+        </DescriptionListGroup>
+      )}
+      <DescriptionListGroup>
+        <DescriptionListTerm>Reported by</DescriptionListTerm>
+        <DescriptionListDescription>
+          glodrik.report {x.plugin_version ?? ""} · ansible-core {x.ansible_version ?? "?"}
+          {x.token && <span className="glodrik-muted"> · token {x.token}</span>}
+        </DescriptionListDescription>
+      </DescriptionListGroup>
+    </>
+  );
+}
+
 /** Cancelling: a waiting or pending job at once, a running one through its worker (a sync also cancels the
  * jobs waiting for it). */
 function CancelModal({ job, onClose, onDone }: { job: Job; onClose: () => void; onDone: () => void }) {
@@ -359,6 +407,7 @@ export function JobPage() {
             <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
               <Title headingLevel="h1">{j ? j.template_name : "Job"}{j && <span className="glodrik-muted"> #{j.number}</span>}</Title>
               {j && <StatusLabel status={j.status} />}
+              {j?.kind === "external" && <Label color="teal">External</Label>}
             </Flex>
             <Flex gap={{ default: "gapSm" }}>
               {j && !finished && (j.kind === "project_sync" ? can(project.data, "use")
@@ -410,8 +459,9 @@ export function JobPage() {
             </Alert>
           )}
           {j?.error && j.status !== "canceled" && (
-            <Alert variant="danger" isInline title={j.status === "failed" ? (j.kind !== "playbook" ? "Why the sync failed" : "Why it failed")
-              : "The job couldn't run"}>
+            <Alert variant="danger" isInline title={j.status === "failed"
+              ? (j.kind === "project_sync" || j.kind === "inventory_sync" ? "Why the sync failed" : "Why it failed")
+              : j.kind === "external" ? "The run ended without its result" : "The job couldn't run"}>
               <CodeBlock><CodeBlockCode>{j.error}</CodeBlockCode></CodeBlock>
             </Alert>
           )}
@@ -426,7 +476,7 @@ export function JobPage() {
                         <DescriptionListDescription>{formatTime(j.created_at)}</DescriptionListDescription>
                       </DescriptionListGroup>
                       <DescriptionListGroup>
-                        <DescriptionListTerm>Launched by</DescriptionListTerm>
+                        <DescriptionListTerm>{j.kind === "external" ? "Run by" : "Launched by"}</DescriptionListTerm>
                         <DescriptionListDescription>
                           {j.trigger === "schedule" ? (
                             <>Schedule {j.schedule_id ? <Link to={`/schedules/${j.schedule_id}/edit`}>{j.schedule_name}</Link>
@@ -439,6 +489,7 @@ export function JobPage() {
                         <DescriptionListTerm>Duration</DescriptionListTerm>
                         <DescriptionListDescription>{formatDuration(j.started_at, j.finished_at, now) || "not started"}</DescriptionListDescription>
                       </DescriptionListGroup>
+                      {j.kind === "external" && <ExternalDetails j={j} />}
                       {j.project_branch && (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Branch</DescriptionListTerm>
@@ -484,10 +535,12 @@ export function JobPage() {
                           </DescriptionListDescription>
                         </DescriptionListGroup>
                       )}
+                      {j.kind !== "external" && (
                       <DescriptionListGroup>
                         <DescriptionListTerm>{j.strict_scope === false ? "Planned hosts" : "Hosts in scope"}</DescriptionListTerm>
                         <DescriptionListDescription>{j.scope.length ? j.scope.join(", ") : "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
+                      )}
                       {j.kind === "playbook" && j.strict_scope != null && (
                         <DescriptionListGroup>
                           <DescriptionListTerm>Scope</DescriptionListTerm>
@@ -524,6 +577,7 @@ export function JobPage() {
                         <DescriptionListTerm>Return code</DescriptionListTerm>
                         <DescriptionListDescription>{j.rc ?? "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
+                      {j.kind !== "external" && (<>
                       <DescriptionListGroup>
                         <DescriptionListTerm>Worker</DescriptionListTerm>
                         <DescriptionListDescription>{j.worker ?? (j.assigned_worker ? `assigned to ${j.assigned_worker}` : "–")}</DescriptionListDescription>
@@ -532,7 +586,8 @@ export function JobPage() {
                         <DescriptionListTerm>EE digest</DescriptionListTerm>
                         <DescriptionListDescription className="glodrik-mono">{j.ee_digest ?? "–"}</DescriptionListDescription>
                       </DescriptionListGroup>
-                      {j.kind === "inventory_sync" ? (
+                      </>)}
+                      {j.kind === "external" ? null : j.kind === "inventory_sync" ? (
                         <>
                           <DescriptionListGroup>
                             <DescriptionListTerm>Inventory</DescriptionListTerm>

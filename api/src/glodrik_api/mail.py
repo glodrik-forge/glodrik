@@ -75,7 +75,8 @@ class Report:
     settings_url: str | None = None
 
 
-KIND_WORDS = {"playbook": "Job", "project_sync": "Project sync", "inventory_sync": "Inventory sync"}
+KIND_WORDS = {"playbook": "Job", "project_sync": "Project sync", "inventory_sync": "Inventory sync",
+              "external": "External run"}
 OUTCOMES = {"successful": ("succeeded", "success"), "failed": ("failed", "danger"),
             "error": ("couldn't run", "danger"), "canceled": ("was canceled", "warning")}
 SUBJECT_STATES = {"successful": "Succeeded", "failed": "Failed", "error": "Error", "canceled": "Canceled"}
@@ -288,7 +289,7 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
     job_url = url(f"/jobs/{job.id}")
 
     summaries = {h.host: h for h in session.scalars(select(m.JobHostSummary).where(m.JobHostSummary.job_id == job.id))}
-    playbook = job.kind == "playbook"
+    playbook = job.kind in ("playbook", "external")  # an external run's output is a playbook's too
     if not started:
         fails = failures(session, job, summaries) if job.status in ("failed", "error") else []
         r.failures, r.more_failures = fails[:MAX_FAILURE_GROUPS], max(0, len(fails) - MAX_FAILURE_GROUPS)
@@ -332,7 +333,7 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
 
     # details
     d: list[tuple[str, str, bool]] = []
-    if playbook:
+    if job.kind == "playbook":
         d.append(("Template", job.template_name, False))
     if job.kind == "inventory_sync" and job.inventory_source_id:
         src = session.get(m.InventorySource, job.inventory_source_id)
@@ -345,6 +346,10 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
         d.append(("Inventory", inventory.name, False))
     if job.project_revision:
         d.append(("Revision", " · ".join(x for x in (job.project_branch, job.project_revision[:7]) if x), True))
+    git = (job.external or {}).get("git") or {}
+    if git.get("commit"):
+        d.append(("Revision", " · ".join(x for x in (git.get("branch"), git["commit"][:7]) if x)
+                  + (" (uncommitted changes)" if git.get("dirty") else ""), True))
     if job.limit:
         d.append(("Limit", job.limit, True))
     d.append(("Triggered by", _who(session, job), False))

@@ -972,6 +972,75 @@ class JobOut(Out):
     finished_at: datetime | None
     summarized_at: datetime | None
     output_deleted_at: datetime | None  # events deleted after the retention period; summaries remain
+    # An external run's (kind "external"): where and how it ran, as its callback plugin reported it.
+    external: dict[str, Any] | None = None
+
+
+# --- external runs (external.py) -----------------------------------------------
+
+
+class ReportTokenIn(In):
+    team_id: uuid.UUID
+    name: DisplayName
+
+
+class ReportTokenOut(Out):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    team_id: uuid.UUID
+    name: str
+    created_by: str | None
+    created_at: datetime
+    last_used_at: datetime | None
+
+
+class ReportTokenCreated(ReportTokenOut):
+    token: str  # shown once
+
+
+Short = Annotated[str, Field(max_length=255)]
+
+
+class GitInfo(BaseModel):
+    commit: Annotated[str, Field(max_length=64)] | None = None
+    branch: Short | None = None
+    remote: Annotated[str, Field(max_length=1024)] | None = None  # without a login
+    dirty: bool | None = None  # uncommitted changes
+
+
+class ExternalRunIn(BaseModel):
+    """What the callback plugin knows when the playbook starts. Unknown fields are ignored (newer plugins)."""
+    playbook: Annotated[str, Field(min_length=1, max_length=1024)]
+    controller: Short  # the machine ansible-playbook runs on
+    user: Short = ""  # who runs it there
+    cwd: Annotated[str, Field(max_length=1024)] = ""
+    ansible_version: Annotated[str, Field(max_length=64)] = ""
+    plugin_version: Annotated[str, Field(max_length=64)] = ""
+    check_mode: bool = False
+    diff: bool = False
+    limit: Annotated[str, Field(max_length=4096)] | None = None
+    tags: Annotated[list[Short], Field(max_length=100)] = []
+    skip_tags: Annotated[list[Short], Field(max_length=100)] = []
+    inventories: Annotated[list[Annotated[str, Field(max_length=1024)]], Field(max_length=20)] = []
+    git: GitInfo | None = None
+
+
+class ExternalRunOut(BaseModel):
+    id: uuid.UUID
+    number: int
+    url: str | None  # the run's page, with GLODRIK_URL
+
+
+class ExternalEventsIn(BaseModel):
+    """A batch of ansible-runner-shaped events (the worker's format); none: the run is still alive."""
+    events: Annotated[list[dict[str, Any]], Field(max_length=1000)] = []
+
+
+class ExternalFinishIn(BaseModel):
+    status: Literal["successful", "failed", "canceled", "error"]
+    rc: int | None = None
+    event_count: Annotated[int, Field(ge=0)] | None = None
+    error: Annotated[str, Field(max_length=4000)] | None = None
 
 
 # --- notifications -------------------------------------------------------------

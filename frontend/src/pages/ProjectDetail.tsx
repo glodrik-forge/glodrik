@@ -7,7 +7,6 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
-import CopyIcon from "@patternfly/react-icons/dist/esm/icons/copy-icon";
 import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
@@ -37,26 +36,11 @@ import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../projects";
 import { useSync } from "./Projects";
+import { CopyButton } from "../components/CopyButton";
 import "./project-detail.css";
 
 type TabKey = "details" | "permissions" | "jobs" | "schedules" | "stats";
 const REFRESH_MS = 2000;
-
-/** Copies text, and says so for a moment. */
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Tooltip content={copied ? "Copied" : `Copy ${label}`}>
-      <Button variant="plain" size="sm" aria-label={`Copy ${label}`} icon={copied ? <CheckIcon /> : <CopyIcon />}
-        onClick={() => {
-          void navigator.clipboard?.writeText(text).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          });
-        }} />
-    </Tooltip>
-  );
-}
 
 function OnOff({ on, children }: { on: boolean; children?: React.ReactNode }) {
   return on

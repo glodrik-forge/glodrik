@@ -129,6 +129,21 @@ class UserIdentity(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ReportToken(Base):
+    """A team's token for reporting external runs (the glodrik.report collection's callback plugin): it may only
+    create runs in its team and report their events and results. Stored as its SHA-256 hash."""
+    __tablename__ = "report_tokens"
+    __table_args__ = (UniqueConstraint("team_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False, ondelete="CASCADE")
+    team_id: Mapped[uuid.UUID] = _fk("teams.id", nullable=False, ondelete="CASCADE")
+    name: Mapped[str] = mapped_column(String(127))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_by: Mapped[str | None] = mapped_column(String(63))
+    created_at: Mapped[datetime] = _created()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class UserGroup(Base):
     """A set of users in an organization; groups get roles through grants. Not an inventory group."""
     __tablename__ = "user_groups"
@@ -620,6 +635,13 @@ class Job(Base):
     # An inventory sync's source, and what it changed: {hosts_added, …, groups_removed} (inventories.Changes).
     inventory_source_id: Mapped[uuid.UUID | None] = _fk("inventory_sources.id", ondelete="SET NULL")
     inventory_changes: Mapped[dict | None] = mapped_column(Json)
+    # An external run's (kind "external", docs: design/external-runs.md): where and how it ran, as its callback
+    # plugin reported it: {controller, user, cwd, ansible_version, plugin_version, check_mode, tags, skip_tags,
+    # inventories, git: {commit, branch, remote, dirty}}. The reporting token it came with, and its last report
+    # (the reaper ends runs that stop reporting).
+    external: Mapped[dict | None] = mapped_column(Json)
+    report_token_id: Mapped[uuid.UUID | None] = _fk("report_tokens.id", ondelete="SET NULL")
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The template's playbook and EE image at launch, kept for statistics (the template may change).
     playbook: Mapped[str | None] = mapped_column(Text)
     ee_image: Mapped[str | None] = mapped_column(Text)

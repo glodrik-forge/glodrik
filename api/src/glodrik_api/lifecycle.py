@@ -256,6 +256,13 @@ def reap(sessions, v, keys: queue.Keys, now: datetime | None = None) -> int:
                                   error=f"worker {job.worker} didn't confirm the cancel within "
                                         f"{int(CANCEL_GRACE.total_seconds())} s; its containers may still run"))
             count += 1
+        from .external import STALE, stale_error
+        stale = session.scalars(
+            select(m.Job).where(m.Job.kind == "external", m.Job.status == "running", m.Job.reported_at < now - STALE)
+            .with_for_update(skip_locked=True)).all()
+        for job in stale:  # an external run whose controller went quiet (external.py)
+            results.append(finish(session, job, "error", error=stale_error(job)))
+            count += 1
         session.commit()
     for done in results:
         publish(v, keys, done)

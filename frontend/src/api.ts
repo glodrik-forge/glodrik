@@ -321,7 +321,7 @@ export interface ProjectContent {
 }
 
 /** project: an inventory sync after its project's sync brought a new commit. */
-export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project" | "schedule";
+export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project" | "schedule" | "external";
 
 /** When a schedule runs (the API's recurrence.py). */
 export type Frequency = "once" | "minutes" | "hours" | "days" | "weeks" | "months";
@@ -385,13 +385,28 @@ export interface InventoryChanges {
   groups_added: number; groups_changed: number; groups_removed: number;
 }
 
+/** An external run's facts (docs: design/external-runs.md). */
+export interface ExternalInfo {
+  controller?: string; user?: string; cwd?: string; ansible_version?: string; plugin_version?: string;
+  check_mode?: boolean; diff?: boolean; tags?: string[]; skip_tags?: string[]; inventories?: string[];
+  git?: { commit?: string; branch?: string; remote?: string; dirty?: boolean };
+  /** The reporting token's name. */
+  token?: string;
+}
+
+/** A team's token for reporting external runs; the value only when it's created. */
+export interface ReportToken {
+  id: string; organization_id: string; team_id: string; name: string; created_by: string | null;
+  created_at: string; last_used_at: string | null; token?: string;
+}
+
 export interface Job {
   id: string;
   /** Shown as #1847: in launch order over all jobs. */
   number: number;
   /** playbook, project_sync (template_name is then the project's name) or inventory_sync (template_name:
    * "inventory / source"). */
-  kind: "playbook" | "project_sync" | "inventory_sync";
+  kind: "playbook" | "project_sync" | "inventory_sync" | "external";
   /** What started it: a user's launch or sync, a relaunch, a push (webhook), a launch that syncs first. */
   trigger: JobTrigger;
   schedule_id: string | null;
@@ -452,6 +467,8 @@ export interface Job {
   finished_at: string | null;
   summarized_at: string | null;
   output_deleted_at: string | null;
+  /** An external run's: where and how it ran, as the glodrik.report callback plugin reported it. */
+  external?: ExternalInfo | null;
 }
 
 export interface JobEvent {

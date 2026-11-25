@@ -8,6 +8,7 @@ import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@p
 import { api, can, type Member, type Organization, type Team, type UserGroup } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal, AccessPanel } from "../components/Access";
+import { ReportTokens } from "../components/ReportTokens";
 import { DefaultCredentials } from "../components/DefaultCredentials";
 import { GalaxyServers } from "../components/GalaxyServers";
 import { useLoad } from "../components/useLoad";
@@ -302,6 +303,11 @@ export function OrganizationPage() {
             </Content>
             <NotificationsTable scope={{ type: "organization", id: org.id }} organizationId={org.id} canEdit={can(org, "edit")} note={false} />
           </Tab>
+          {(orgAdmin || (teams.data ?? []).some((t) => can(t, "admin"))) && (
+            <Tab eventKey="external" title={<TabTitleText>External runs</TabTitleText>}>
+              <ReportTokens org={org} teams={teams.data ?? []} />
+            </Tab>
+          )}
           <Tab eventKey="access" title={<TabTitleText>Access</TabTitleText>}>
             <Content component="p" className="glodrik-muted">
               Roles on the organization apply to all its teams and everything in them.

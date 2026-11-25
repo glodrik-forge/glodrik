@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, MenuToggle,
+  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, Label, MenuToggle,
   SearchInput, Select, SelectList, SelectOption, Spinner, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
@@ -15,6 +15,7 @@ import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-ico
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
+import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import StopIcon from "@patternfly/react-icons/dist/esm/icons/stop-icon";
 import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
@@ -56,6 +57,7 @@ const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
   { value: "manual", label: "User" }, { value: "relaunch", label: "Relaunch" },
   { value: "webhook", label: "Webhook" }, { value: "launch", label: "Before a launch" },
   { value: "project", label: "After a project sync" }, { value: "schedule", label: "Schedule" },
+  { value: "external", label: "External" },
 ];
 
 /** The browser's time zone, for the footer. */
@@ -151,6 +153,7 @@ function TriggerCell({ j }: { j: Job }) {
     launch: { icon: <SyncAltIcon />, label: "Launch", help: `Synced first for a launch${j.launched_by ? ` by ${j.launched_by}` : ""}` },
     project: { icon: <SyncAltIcon />, label: "Project", help: `Synced after its project brought a new commit${j.launched_by ? ` (${j.launched_by})` : ""}` },
     schedule: { icon: <OutlinedClockIcon />, label: j.schedule_name ?? "Schedule", help: `Started by a schedule, with ${j.launched_by ?? "its owner"}'s rights` },
+    external: { icon: <ServerIcon />, label: j.launched_by ?? "External", help: "Ran elsewhere and reported by the glodrik.report callback plugin" },
   };
   const t = look[j.trigger] ?? look.manual;
   return (
@@ -328,11 +331,12 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
   const templateOptions = [
     ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
     ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : scope.kind === "place" ? [{ value: "sync", label: "Syncs" }] : []),
+    ...(scope.kind === "place" ? [{ value: "external", label: "External runs" }] : []),
   ];
   const inventoryOptions = (data?.inventories ?? []).map((i) => ({ value: i.id, label: i.name }));
   const statusOptions = STATUS_OPTIONS.map((o) => ({ ...o, label: data ? `${o.label} (${data.statuses[o.value]})` : o.label }));
   // The charts filter by one template and inventory; with several chosen they show all.
-  const one = (vs: string[]) => (vs.length === 1 && vs[0] !== "sync" ? vs[0]! : null);
+  const one = (vs: string[]) => (vs.length === 1 && vs[0] !== "sync" && vs[0] !== "external" ? vs[0]! : null);
   const chartQuery = (() => {
     if (!per.chart) return null;
     const qs = new URLSearchParams({ start: new Date(per.chart.start).toISOString(), end: new Date(per.chart.end).toISOString(),
@@ -502,7 +506,9 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
   const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
   const done = FINISHED.includes(j.status);
-  const sync = j.kind !== "playbook";
+  const sync = j.kind === "project_sync" || j.kind === "inventory_sync";
+  // An external run ran elsewhere: Glodrik can neither stop nor relaunch it.
+  const external = j.kind === "external";
   const failed = j.status === "failed" || j.status === "error";
   const detail = sync ? j.project_branch ?? defaultBranch : j.playbook;
   const name = j.kind === "project_sync" ? (named ? `Project sync ${j.template_name}` : "Project sync") : j.kind === "inventory_sync" ? `Inventory sync ${j.template_name}`
@@ -513,6 +519,7 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
       <Td dataLabel="Job run">
         <div className="glodrik-run-name">
           <Link to={`/jobs/${j.id}`} className={narrow ? "glodrik-ellipsis" : undefined} title={narrow ? name : undefined}>{name}</Link>
+          {external && <> <Label isCompact color="teal">External</Label></>}
           <div className={narrow ? "glodrik-muted glodrik-small glodrik-ellipsis" : "glodrik-muted glodrik-small"}>
             #{j.number}{detail && <> · {detail}</>}
           </div>
@@ -537,7 +544,7 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
       {!narrow && <Td dataLabel="Trigger"><TriggerCell j={j} /></Td>}
       <Td dataLabel="Actions" isActionCell className="glodrik-row-action glodrik-run-actions">
         <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-          {j.status === "running" ? (
+          {external ? null : j.status === "running" ? (
             <Tooltip content={j.cancel_requested_at ? "Canceling" : "Stop"}>
               <Button variant="secondary" size="sm" className="glodrik-run-stop" aria-label={`Stop #${j.number}`}
                 icon={<StopIcon />} isDisabled={!!j.cancel_requested_at} onClick={() => onCancel(j)} />
@@ -558,12 +565,12 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
             )}>
             <DropdownList>
               <DropdownItem onClick={() => navigate(`/jobs/${j.id}`)}>Output and host results</DropdownItem>
-              {done && !sync && <DropdownItem onClick={() => { setMenu(false); onRelaunch(j, "same"); }}>Relaunch with the same commit</DropdownItem>}
-              {done && !sync && j.project_revision && (
+              {done && !sync && !external && <DropdownItem onClick={() => { setMenu(false); onRelaunch(j, "same"); }}>Relaunch with the same commit</DropdownItem>}
+              {done && !sync && !external && j.project_revision && (
                 <DropdownItem onClick={() => { setMenu(false); onRelaunch(j, "latest"); }}>Relaunch with the latest commit</DropdownItem>
               )}
               {done && sync && <DropdownItem onClick={() => { setMenu(false); onRelaunch(j); }}>Sync again</DropdownItem>}
-              {!done && <DropdownItem isDanger onClick={() => { setMenu(false); onCancel(j); }}>{j.status === "running" ? "Stop" : "Cancel"}</DropdownItem>}
+              {!done && !external && <DropdownItem isDanger onClick={() => { setMenu(false); onCancel(j); }}>{j.status === "running" ? "Stop" : "Cancel"}</DropdownItem>}
               <DropdownItem onClick={() => { setMenu(false); void navigator.clipboard?.writeText(`${location.origin}/jobs/${j.id}`); }}>
                 Copy link
               </DropdownItem>

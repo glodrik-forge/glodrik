@@ -72,6 +72,8 @@ SPECS: dict[type, Spec] = {
     m.WebhookSecret: Spec("webhook_secret", ignore=frozenset({"last_used_at", "created_by"}),
                           secret=frozenset({"secret"}), parent=("project", "project_id")),
     m.Folder: Spec("folder"),
+    m.ReportToken: Spec("report_token", users_only=True, secret=frozenset({"token_hash"}),
+                        ignore=frozenset({"last_used_at", "created_by"})),
     m.Notifier: Spec("notifier", secret=frozenset({"secret"})),
     m.NotificationSubscription: Spec("notification_subscription"),
     m.Schedule: Spec("schedule", users_only=True, secret=frozenset({"secret_vars"}), ignore=frozenset({
@@ -267,6 +269,11 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
         if job.kind == "project_sync":
             r = Record("project.synced", "project", str(job.project_id), job.template_name,
                        {"trigger": job.trigger, "branch": job.project_branch})
+        elif job.kind == "external":
+            x = job.external or {}
+            r = Record("job.reported", "job", str(job.id), job.template_name,
+                       {k: v for k, v in (("controller", x.get("controller")), ("user", x.get("user")),
+                                          ("playbook", job.playbook), ("token", x.get("token"))) if v})
         elif job.kind == "inventory_sync":
             r = Record("inventory_source.synced", "inventory_source", str(job.inventory_source_id),
                        job.template_name, {"trigger": job.trigger, "revision": job.project_revision},

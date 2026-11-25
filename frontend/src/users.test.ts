@@ -28,3 +28,16 @@ describe("directoryGroups", () => {
     expect(directoryGroups("")).toEqual([]);
   });
 });
+
+describe("setupSnippet", () => {
+  it("installs the collection from this Glodrik and sets the plugin's environment", async () => {
+    const { setupSnippet } = await import("./components/ReportTokens");
+    const s = setupSnippet("https://glodrik.example.com", "glodrik_rt_x");
+    expect(s.split("\n")).toEqual([
+      "ansible-galaxy collection install https://glodrik.example.com/api/external/collection",
+      "export GLODRIK_REPORT_URL=https://glodrik.example.com",
+      "export GLODRIK_REPORT_TOKEN=glodrik_rt_x",
+      "export ANSIBLE_CALLBACKS_ENABLED=glodrik.report.report",
+    ]);
+  });
+});

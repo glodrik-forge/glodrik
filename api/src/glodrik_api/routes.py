@@ -2681,6 +2681,8 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
     or what a launch runs now (latest). A sync job syncs the same branch again."""
     body = body or s.RelaunchIn()
     job = _job(session, acc, id)
+    if job.kind == "external":
+        raise HTTPException(status.HTTP_409_CONFLICT, "an external run ran elsewhere: Glodrik can't launch it again")
     if job.kind == "inventory_sync":
         src = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
         if src is None:
@@ -2736,6 +2738,9 @@ def cancel_job(id: uuid.UUID, session: SessionDep, request: Request, found: Curr
     project or inventory."""
     job = _job(session, acc, id)
     need(acc.job(job), USE if job.kind in SYNC_KINDS else RUN, "job")
+    if job.kind == "external":
+        where = (job.external or {}).get("controller") or "the controller"
+        raise HTTPException(status.HTTP_409_CONFLICT, f"an external run is stopped where it runs ({where})")
     job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).one()
     if job.status in FINISHED:
         raise HTTPException(status.HTTP_409_CONFLICT, f"job is already {job.status}")
@@ -2760,14 +2765,14 @@ def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | Non
 # The job runs list's status filter: its values and the job statuses they stand for.
 RUN_STATUSES = {"successful": ("successful",), "failed": ("failed", "error"), "canceled": ("canceled",),
                 "running": ("running",), "queued": ("pending", "waiting")}
-RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project")
+RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project", "schedule", "external")
 MAX_EXPORT = 10000
 
 
 class RunFilter:
     """The job runs list's filters, shared with its CSV export: project (its syncs and the jobs that ran it),
     a place (team, folder "top" or an id, recursive: as for the templates list), a period of creation, status
-    (RUN_STATUSES), template ("sync": project syncs), inventory, trigger, q (the template, playbook, who
+    (RUN_STATUSES), template ("sync": project syncs, "external": external runs), inventory, trigger, q (the template, playbook, who
     launched it or #number), id (just those jobs). A job's place is its template's now; syncs and jobs whose
     template is gone are at their team's top level. resolve() before where() when there's a folder."""
 
@@ -2788,14 +2793,15 @@ class RunFilter:
                 raise HTTPException(status_code=422, detail=f"{name}: one of {list(allowed)}, not {bad[0]!r}")
         templates = []
         for v in template or []:
-            if v != "sync":
+            if v not in ("sync", "external"):
                 try:
                     templates.append(uuid.UUID(v))
                 except ValueError:
-                    raise HTTPException(status_code=422, detail=f"template: an id or sync, not {v!r}") from None
+                    raise HTTPException(status_code=422, detail=f"template: an id, sync or external, not {v!r}") from None
         self.project, self.organization, self.start, self.end = project, organization, start, end
         self.status, self.trigger, self.q, self.ids, self.sort = status, trigger, (q or "").strip(), id, sort
         self.templates, self.syncs = templates, "sync" in (template or [])
+        self.external = "external" in (template or [])
         self.inventory = inventory
         self.team, self.folder, self.recursive = team, folder, recursive
         self.folder_ids: set[uuid.UUID] | None = None
@@ -2840,9 +2846,10 @@ class RunFilter:
             conds.append(J.created_at < self.end)
         if with_status and self.status:
             conds.append(J.status.in_([x for v in self.status for x in RUN_STATUSES[v]]))
-        if self.templates or self.syncs:
+        if self.templates or self.syncs or self.external:
             conds.append(or_(J.template_id.in_(self.templates) if self.templates else false(),
-                             J.kind.in_(SYNC_KINDS) if self.syncs else false()))
+                             J.kind.in_(SYNC_KINDS) if self.syncs else false(),
+                             J.kind == "external" if self.external else false()))
         if self.inventory:
             conds.append(J.inventory_id.in_(self.inventory))
         if self.trigger:
@@ -2882,7 +2889,7 @@ def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes
 
     out: dict[uuid.UUID, s.HostOutcomes] = {}
     counted: dict[uuid.UUID, dict[str, int]] = {}
-    jobs = [j for j in jobs if j.kind == "playbook"]  # a sync's hosts are the worker's own localhost
+    jobs = [j for j in jobs if j.kind in ("playbook", "external")]  # a sync's hosts are the worker's own localhost
     stored = [j.id for j in jobs if j.summarized_at is not None]
     if stored:
         H = m.JobHostSummary
@@ -2892,7 +2899,7 @@ def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes
                 select(H.job_id, worst, func.count()).where(H.job_id.in_(stored)).group_by(H.job_id, worst)):
             counted.setdefault(job_id, dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0))[w] += n
     for j in jobs:
-        if j.summarized_at is None and j.kind == "playbook" and j.started_at is not None:
+        if j.summarized_at is None and j.kind in ("playbook", "external") and j.started_at is not None:
             per = counted.setdefault(j.id, dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0))
             for h in summaries.compute(session, j.id).hosts.values():
                 per[outcome(h.failed, h.unreachable, h.changed)] += 1
@@ -3254,7 +3261,8 @@ MAX_AUDIT_EXPORT = 100_000
 
 # The audit activity chart's categories (and the export's): sign-ins, access (grants, group members),
 # running things (launches, syncs, cancels, certificates), and every other change: configuration.
-RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued")
+RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued",
+               "job.reported")
 
 
 def _audit_category():

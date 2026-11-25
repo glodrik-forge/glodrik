@@ -128,7 +128,10 @@ PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/ses
           ("GET", "/api/me"), ("PUT", "/api/me/password"),
           ("GET", "/api/me/sign-ins"),  # the user's own (test_audit.py)
           # Signing in through the OIDC provider (test_oidc.py)
-          ("GET", "/api/oidc"), ("GET", "/api/oidc/login"), ("GET", "/api/oidc/callback"), ("POST", "/api/oidc/exchange")}
+          ("GET", "/api/oidc"), ("GET", "/api/oidc/login"), ("GET", "/api/oidc/callback"), ("POST", "/api/oidc/exchange"),
+          # External runs: a reporting token's, and the collection (test_external.py)
+          ("POST", "/api/external/runs"), ("POST", "/api/external/runs/{id}/events"),
+          ("POST", "/api/external/runs/{id}/finish"), ("GET", "/api/external/collection")}
 
 
 def test_users_without_grants_get_nothing(client, make_user, admin, default_team):

@@ -91,8 +91,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-Id"] = request.state.request_id
         return response
 
-    from . import routes
+    from . import external, routes
     app.include_router(routes.router)
+    app.include_router(external.router)
     return app
 
 
