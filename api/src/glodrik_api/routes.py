@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import re
 import time
 import uuid
@@ -37,6 +38,7 @@ router = APIRouter(prefix="/api")
 admin = APIRouter(dependencies=[SignedIn])  # any signed-in user; each route checks capabilities
 internal = APIRouter(prefix="/internal", dependencies=[Worker])
 
+log = logging.getLogger(__name__)
 T = TypeVar("T", bound=m.Base)
 
 
@@ -949,7 +951,13 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
     if changed or body.model_fields_set & {"username", "url", "auth_url", "certificates", "environment"}:
         key = request.app.state.settings.secret_key
-        secrets = crypto.decrypt(key, cred.id, cred.secret)
+        try:
+            secrets = crypto.decrypt(key, cred.id, cred.secret)
+        except crypto.DecryptError:
+            if not changed and body.environment is None:
+                raise HTTPException(status.HTTP_409_CONFLICT,
+                                    f"its stored secrets {crypto.UNREADABLE}: set them again") from None
+            secrets = {}  # unreadable: what's given now replaces them
         for field in changed:
             secrets[field] = getattr(body, field)  # None clears it
         if body.environment is not None:
@@ -1949,8 +1957,15 @@ def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
         session.info["reason"] = f"push ({name})"  # the audit log's actor
         session.info["request"] = request_info(request)
         key = request.app.state.settings.secret_key
-        used = project.webhook_secrets[webhooks.verify(
-            name, request.headers, body, [webhooks.decrypt(key, project.id, w.secret) for w in project.webhook_secrets])]
+        readable = []
+        for w in project.webhook_secrets:
+            try:
+                readable.append((w, webhooks.decrypt(key, project.id, w.secret)))
+            except crypto.DecryptError as e:
+                log.error("project %s: webhook secret %s: %s; create a new one", project.name, w.id, e)
+        if not readable:
+            raise webhooks.WebhookError(500, f"the project's webhook secrets {crypto.UNREADABLE}: create a new one")
+        used = readable[webhooks.verify(name, request.headers, body, [x for _, x in readable])][0]
         used.last_used_at = datetime.now(UTC)
         session.commit()
         event = webhooks.parse(name, request.headers, body)
@@ -2527,8 +2542,11 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "the template uses another project now: launch again with the latest commit")
         revision = job.project_revision
-    secrets = (crypto.decrypt_vars(request.app.state.settings.secret_key, job.id, job.secret_vars)
-               if job.secret_vars else None)
+    try:
+        secrets = (crypto.decrypt_vars(request.app.state.settings.secret_key, job.id, job.secret_vars)
+                   if job.secret_vars else None)
+    except crypto.DecryptError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"the job's secret survey answers {e}: launch the template anew") from None
     return _start(session, request.app.state, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
                   secrets=secrets, revision=revision, branch=job.project_branch if revision else None,
                   submodules=job.project_submodules if revision else None,
@@ -3404,7 +3422,7 @@ def test_notifier(id: uuid.UUID, session: SessionDep, request: Request, found: C
     try:
         if not to:
             raise notifications.SendError("no recipients")
-        notifications.send_mail(cred, crypto.decrypt(request.app.state.settings.secret_key, cred.id, cred.secret),
+        notifications.send_mail(cred, notifications.credential_secrets(request.app.state.settings.secret_key, cred),
                                 notifier.sender, to, rendered)
         n.status, n.sent_at = "sent", datetime.now(UTC)
     except notifications.SendError as e:
@@ -3577,7 +3595,10 @@ def _schedule_out(session, acc, sch: m.Schedule, key: bytes, kind: str | None = 
     owner = session.get(m.User, sch.owner_id) if sch.owner_id else None
     names = []
     if sch.secret_vars:
-        names = sorted(crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule"))
+        try:
+            names = sorted(crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule"))
+        except crypto.DecryptError:
+            names = []  # runs say why (_schedule_launch); answering the survey again replaces them
     access = ["view"] + (["edit"] if MANAGE[kind] in caps else [])
     return {**{c.name: getattr(sch, c.name) for c in m.Schedule.__table__.columns if c.name != "secret_vars"},
             "target_type": kind, "target_id": obj.id, "target_name": obj.name,
@@ -3603,7 +3624,13 @@ def _schedule_launch(session, sch: m.Schedule, kind: str, obj, caps, key: bytes,
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 "limit, extra_vars and survey: only for a template's schedule")
         return {}, {}
-    stored = crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule") if sch.secret_vars else {}
+    try:
+        stored = crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule") if sch.secret_vars else {}
+    except crypto.DecryptError as e:
+        if survey is None:
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                f"the schedule's secret survey answers {e}: answer the survey again") from None
+        stored = {}  # replaced by the answers given now
     answers = {**(sch.survey or {}), **stored} if survey is None else {**stored, **survey}
     return launch_vars(obj, caps, sch.extra_vars or {}, answers)
 
@@ -3707,7 +3734,10 @@ def update_schedule(id: uuid.UUID, body: s.SchedulePatch, session: SessionDep, r
     if "rule" in body.model_fields_set or "timezone" in body.model_fields_set:
         sch.rule = _check_rule(sch.timezone, body.rule if body.rule is not None else sch.rule)
     survey = body.survey if "survey" in body.model_fields_set else None
-    stored = crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule") if sch.secret_vars else {}
+    try:
+        stored = crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule") if sch.secret_vars else {}
+    except crypto.DecryptError:
+        stored = {}  # unreadable: answering the survey again replaces them; else _schedule_launch says why
     _schedule_launch(session, sch, kind, obj, caps, key, survey=survey)
     if survey is not None:
         _store_answers(sch, obj, {**stored, **survey}, key)

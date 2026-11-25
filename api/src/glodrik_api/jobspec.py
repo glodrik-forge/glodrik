@@ -24,6 +24,14 @@ class SpecError(ValueError):
     pass
 
 
+def _secrets(secret_key: bytes, c: m.Credential) -> dict:
+    """The credential's secrets; one that doesn't decrypt fails the job with its name, not with a 500."""
+    try:
+        return crypto.decrypt(secret_key, c.id, c.secret)
+    except crypto.DecryptError as e:
+        raise SpecError(f"credential {c.name}: its secrets {e}: save them again") from None
+
+
 def allowed_destinations(session, job: m.Job) -> set[str]:
     """Every address:port a certificate for this job may open.
 
@@ -55,7 +63,7 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
     def decrypted(c: m.Credential | None) -> dict | None:
         if c is None:
             return None
-        return {"kind": c.kind, "username": c.username or None, **crypto.decrypt(secret_key, c.id, c.secret)}
+        return {"kind": c.kind, "username": c.username or None, **_secrets(secret_key, c)}
 
     proxy = None
     if (pc := project.proxy_credential) is not None:
@@ -100,7 +108,7 @@ def source_environment(session, source: m.InventorySource, secret_key: bytes) ->
     environment: dict[str, str] = {}
     files: dict[str, str] = {}
     for c in source.credentials:
-        secrets = crypto.decrypt(secret_key, c.id, c.secret)
+        secrets = _secrets(secret_key, c)
         if c.kind == "netbox":
             entries = [("NETBOX_API", c.url or "", False), ("NETBOX_TOKEN", secrets.get("password", ""), False)]
         elif c.kind == "environment":
@@ -131,7 +139,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
     environment, files = source_environment(session, source, secret_key)
     proxy = None
     if (pc := source.proxy_credential) is not None:
-        login = crypto.decrypt(secret_key, pc.id, pc.secret)
+        login = _secrets(secret_key, pc)
         proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
     return {
         "version": SPEC_VERSION,
@@ -234,8 +242,13 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
 
     spec_creds = {}
     for name, c in creds.items():
-        secrets = crypto.decrypt(secret_key, c.id, c.secret)
+        secrets = _secrets(secret_key, c)
         spec_creds[name] = {"kind": c.kind, "username": c.username, **secrets}
+
+    try:
+        secret_vars = crypto.decrypt_vars(secret_key, job.id, job.secret_vars) if job.secret_vars else {}
+    except crypto.DecryptError as e:
+        raise SpecError(f"the job's secret survey answers {e}: launch it again") from None
 
     return {
         "version": SPEC_VERSION,
@@ -248,7 +261,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         "delegate_hosts": list(t.delegate_hosts),
         "extra_vars": job.extra_vars,
         # Secret survey answers: extra variables too, masked in the output.
-        "secret_vars": crypto.decrypt_vars(secret_key, job.id, job.secret_vars) if job.secret_vars else {},
+        "secret_vars": secret_vars,
         "credentials": spec_creds,
         "default_credential": default_name,
         "scope": "strict" if job.strict_scope else "inventory",

@@ -189,6 +189,13 @@ def send_mail(cred: m.Credential, secrets: dict, sender: str, to: list[str], mai
         raise SendError(f"{type(e).__name__}: {e}") from None
 
 
+def credential_secrets(key: bytes, cred: m.Credential) -> dict:
+    try:
+        return crypto.decrypt(key, cred.id, cred.secret)
+    except crypto.DecryptError as e:
+        raise SendError(f"mail server credential {cred.name}: its secrets {e}: save them again") from None
+
+
 def recipients(session, notifier: m.Notifier, n: m.Notification) -> list[str]:
     out = list(notifier.recipients)
     if notifier.notify_launcher:
@@ -214,7 +221,7 @@ def deliver(session, n: m.Notification, key: bytes, base_url: str | None) -> Non
         n.status, n.last_error = "failed", "no recipients (the launcher has no e-mail address)"
         return
     try:
-        send_mail(cred, crypto.decrypt(key, cred.id, cred.secret), notifier.sender, to, mail_)
+        send_mail(cred, credential_secrets(key, cred), notifier.sender, to, mail_)
     except SendError as e:
         n.last_error = str(e)[:2000]
         if n.attempts > len(BACKOFF):

@@ -45,9 +45,10 @@ def encrypt(key: bytes, project_id: uuid.UUID, secret: str) -> bytes:
 
 
 def decrypt(key: bytes, project_id: uuid.UUID, blob: bytes) -> str:
-    if blob[:1] != VERSION:
-        raise ValueError("unknown webhook secret version")
-    return AESGCM(key).decrypt(blob[1:13], blob[13:], _aad(project_id)).decode()
+    """Raises crypto.DecryptError when it doesn't decrypt."""
+    from .crypto import _open  # noqa: PLC0415 - same format as credentials
+
+    return _open(key, blob, _aad(project_id)).decode()
 
 
 @dataclass

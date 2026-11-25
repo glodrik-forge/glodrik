@@ -385,3 +385,11 @@ def test_secret_survey_answers(tmp_path):
     for bad in ({"ansible_password": "x"}, {"a": 1}):
         with pytest.raises(SpecError, match="secret_vars"):
             spec(lambda d: d.update(secret_vars=bad))
+
+
+def test_api_errors_show_the_apis_reason():
+    from glodrik_worker.serve import ApiError
+    assert str(ApiError(409, '{"detail": "credential lab-deploy: its secrets don\'t decrypt"}')) == \
+        "API answered 409: credential lab-deploy: its secrets don't decrypt"
+    assert str(ApiError(500, "Internal Server Error")) == "API answered 500: Internal Server Error"
+    assert str(ApiError(422, '{"detail": [{"loc": ["x"]}]}')) == 'API answered 422: {"detail": [{"loc": ["x"]}]}'

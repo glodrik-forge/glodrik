@@ -58,8 +58,17 @@ STATUS = {"successful": "successful", "failed": "failed", "canceled": "canceled"
 
 class ApiError(RuntimeError):
     def __init__(self, status: int, detail: str) -> None:
-        super().__init__(f"API answered {status}: {detail}")
+        super().__init__(f"API answered {status}: {_detail(detail)}")
         self.status = status
+
+
+def _detail(body: str) -> str:
+    """FastAPI's {"detail": "..."} as its text, so a job's error reads as the API's reason."""
+    try:
+        detail = json.loads(body).get("detail")
+    except (ValueError, AttributeError):
+        return body
+    return detail if isinstance(detail, str) else body
 
 
 @dataclass
@@ -76,7 +85,7 @@ class Api:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
-            raise ApiError(e.code, e.read().decode(errors="replace")[:500]) from None
+            raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
 
     def start(self, job_id: str, worker: str) -> bool:
         try:
