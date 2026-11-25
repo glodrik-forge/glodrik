@@ -23,6 +23,7 @@ import { formatAgo, formatTime } from "../components/format";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
+import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
 import {
@@ -59,7 +60,7 @@ export function InventoriesPage() {
   const navigate = useNavigate();
   const inventories = useLoad((s) => (org ? api.get<Inventory[]>(`/inventories?organization=${org.id}`, s)
     : Promise.resolve([])), [org?.id]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [states, setStates] = useState<string[]>([]);

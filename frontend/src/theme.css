@@ -262,10 +262,14 @@ body {
 .glodrik-shell-search kbd { border: 1px solid var(--glodrik-sidebar-border); color: var(--glodrik-muted); }
 .glodrik-avatar { background: var(--glodrik-chrome-avatar); color: var(--glodrik-chrome-avatar-text); }
 .glodrik-shell-footer, .glodrik-footer-links a, .glodrik-footer-links .pf-v6-c-button { color: var(--glodrik-muted); }
-.glodrik-sidebar-label, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
+.glodrik-sidebar-label, .glodrik-search-kind, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
 .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { background: transparent; }
 
 .glodrik-kpi-note { color: var(--glodrik-muted); }
 .glodrik-kpi-good { color: var(--glodrik-success); }
 .glodrik-kpi-bad { color: var(--glodrik-danger); }
 .glodrik-live-dot.glodrik-live-off { background: var(--glodrik-neutral); animation: none; }
+
+/* The search dialog's options (components/SearchDialog.tsx): the active one as a hovered row. */
+.glodrik-search-option, .glodrik-search-option:hover { color: var(--glodrik-text); }
+.glodrik-search-option[aria-selected="true"] { background: var(--glodrik-row-hover); }

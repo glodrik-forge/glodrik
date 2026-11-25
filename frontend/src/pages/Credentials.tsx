@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert, Button, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption,
-  HelperText, HelperTextItem, Label, LabelGroup, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, TextArea,
-  TextInput, Title,
+  HelperText, HelperTextItem, Label, LabelGroup, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput,
+  TextArea, TextInput, Title, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
@@ -12,6 +12,7 @@ import { AccessModal } from "../components/Access";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useLoad } from "../components/useLoad";
+import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
 
@@ -384,7 +385,13 @@ export function CredentialsPage() {
   const owners = useOwners();
   const creds = useLoad((s) => (org ? api.get<Credential[]>(`/credentials?organization=${org.id}`, s)
     : Promise.resolve([])), [org?.id]);
-  const paging = usePaging(creds.data ?? []);
+  const [search, setSearch] = useUrlSearch();
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (creds.data ?? []).filter((c) => !q || [c.name, c.username, c.url, CREDENTIAL_KINDS[c.kind]]
+      .some((v) => v?.toLowerCase().includes(q)));
+  }, [creds.data, search]);
+  const paging = usePaging(shown, search);
   const [editing, setEditing] = useState<Credential | "new" | null>(null);
   const [access, setAccess] = useState<Credential | null>(null);
   const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
@@ -407,6 +414,14 @@ export function CredentialsPage() {
           </EmptyState>
         ) : (
           <div className="glodrik-panel">
+            <Toolbar>
+              <ToolbarContent>
+                <ToolbarItem>
+                  <SearchInput aria-label="Find a credential" placeholder="Find by name, user, URL or type" value={search}
+                    onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+                </ToolbarItem>
+              </ToolbarContent>
+            </Toolbar>
             <Table aria-label="Credentials" variant="compact">
               <Thead><Tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th>Details</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
@@ -443,6 +458,13 @@ export function CredentialsPage() {
                 ))}
               </Tbody>
             </Table>
+            {creds.data && !shown.length && (
+              <EmptyState titleText="No credential matches" headingLevel="h2" variant="sm">
+                <EmptyStateBody>
+                  <Button variant="link" isInline onClick={() => setSearch("")}>Clear the search</Button>
+                </EmptyStateBody>
+              </EmptyState>
+            )}
           </div>
         )}
         {!!creds.data?.length && <TableFooter {...paging.footer} noun={["credential", "credentials"]} />}

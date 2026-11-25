@@ -40,7 +40,10 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
 ## The shell
 
 - **Header:** where you are (section and page), search (Ctrl/Cmd+K), the theme switch, the notification inbox,
-  help, the account menu. Search, the inbox, help and Settings open placeholders until those features exist.
+  help, the account menu. The inbox, help and Settings open placeholders until those features exist.
+- **Search** (`SearchDialog`, `src/search.ts`, docs `design/search.md`): one dialog over `GET /api/search` and the
+  navigation's pages. A new searchable kind goes into the API's search, `KIND_LABELS`, `hitLink` and, if its list
+  can search, `allLink`. Lists take their search text from `?q=` with `useUrlSearch`, so "View all" lands there.
 - **Theme:** the header's sun/moon switch changes the theme **for this browser session only** (`toggle` in
   `theme.ts`, sessionStorage). The lasting choice (dark, light, like the system) is a user setting
   (`choose`, localStorage) and belongs on the planned settings page, not in the account menu.

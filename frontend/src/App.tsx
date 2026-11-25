@@ -26,6 +26,7 @@ import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import MoonIcon from "@patternfly/react-icons/dist/esm/icons/moon-icon";
 import SunIcon from "@patternfly/react-icons/dist/esm/icons/rh-standard-sun-icon";
 import { Wordmark } from "./components/Logo";
+import { SearchDialog } from "./components/SearchDialog";
 import { useTheme } from "./theme";
 import { api, getToken, onTokenChange, signOut, type User } from "./api";
 import { MeContext } from "./me";
@@ -191,15 +192,14 @@ function ShellNavLink({ href, onClick, ...props }: ComponentProps<"a">) {
 const SOURCE_URL = "https://github.com/glodrik-forge/glodrik";
 const DOCUMENTATION_URL = SOURCE_URL + "#readme";
 const SHELL_PANELS = {
-  search: { title: "Search Glodrik", message: "Search across Glodrik is planned." },
   notifications: { title: "Notification inbox", message: "The in-app notification inbox is planned." },
   help: { title: "Help", message: "A help center is planned." },
   settings: { title: "Settings", message: "A settings page is planned. Account options are available from the account menu." },
   shortcuts: { title: "Keyboard shortcuts", message: "On a list page, press ? for the shortcuts available on that page." },
 };
-type ShellPanel = keyof typeof SHELL_PANELS;
+type ShellPanel = keyof typeof SHELL_PANELS | "search";
 
-function ShellDialog({ panel, onClose }: { panel: ShellPanel; onClose: () => void }) {
+function ShellDialog({ panel, onClose }: { panel: Exclude<ShellPanel, "search">; onClose: () => void }) {
   const { title, message } = SHELL_PANELS[panel];
   return (
     <Modal isOpen onClose={onClose} variant="small" aria-labelledby="glodrik-shell-dialog-title">
@@ -254,6 +254,8 @@ function Shell({ me }: { me: User }) {
     ] },
   ];
 
+  const pages = groups.flatMap(({ entries }) => entries.filter((entry) => entry.show !== false))
+    .map(({ to, label }) => ({ to, label }));
   const active = groups.flatMap(({ title, entries }) => entries
     .filter((entry) => entry.show !== false)
     .map((entry) => ({ ...entry, group: title })))
@@ -377,7 +379,8 @@ function Shell({ me }: { me: User }) {
         {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Routes>
-      {panel && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
+      {panel === "search" && <SearchDialog pages={pages} onClose={() => setPanel(null)} />}
+      {panel && panel !== "search" && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
     </Page>
   );
 }

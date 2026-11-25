@@ -952,3 +952,14 @@ export interface Overview {
   projects: Record<"synced" | "syncing" | "failed" | "never" | "local", number>;
   sources: Record<"synced" | "syncing" | "failed" | "never" | "static", number>;
 }
+
+/** GET /api/search (docs: design/search.md). */
+export type SearchKind = "template" | "project" | "inventory" | "host" | "credential" | "execution_environment" | "job";
+export interface SearchHit {
+  id: string; name: string; detail: string | null; parent_id: string | null;
+  /** A credential's kind, a job's status. */
+  type: string | null;
+  number: number | null; time: string | null;
+}
+export interface SearchGroup { kind: SearchKind; total: number; hits: SearchHit[] }
+export interface SearchResult { q: string; groups: SearchGroup[] }

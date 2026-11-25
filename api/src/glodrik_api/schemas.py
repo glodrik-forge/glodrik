@@ -1856,3 +1856,31 @@ class AuditCheckOut(BaseModel):
     broken_at: int | None  # the first entry that doesn't fit the chain
     reason: str | None = None
 
+
+
+# --- search (search.py) ------------------------------------------------------------------
+
+
+class SearchHit(BaseModel):
+    """One thing found. parent_id: a host's inventory. type: a credential's kind, a job's status. number,
+    time: a job's number and when it was created."""
+    id: uuid.UUID
+    name: str
+    detail: str | None = None
+    parent_id: uuid.UUID | None = None
+    type: str | None = None
+    number: int | None = None
+    time: datetime | None = None
+
+
+class SearchGroup(BaseModel):
+    """The best hits of one kind (template, project, inventory, host, credential, execution_environment, job)
+    and how many there are in all."""
+    kind: str
+    total: int
+    hits: list[SearchHit]
+
+
+class SearchOut(BaseModel):
+    q: str
+    groups: list[SearchGroup]

@@ -17,6 +17,7 @@ import { useListKeys } from "../components/useListKeys";
 import { StateCell } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
+import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } from "../projects";
@@ -76,7 +77,7 @@ export function ProjectsPage() {
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const [syncAll, setSyncAll] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [states, setStates] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);

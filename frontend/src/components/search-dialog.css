@@ -1,0 +1,17 @@
+/* The search dialog (SearchDialog.tsx): the input, the results by kind below it, a hint at the bottom. */
+.glodrik-search-results { display: grid; gap: 0.75rem; max-height: min(60vh, 34rem); overflow-y: auto; margin-block-start: 0.75rem; }
+.glodrik-search-results:empty { display: none; }
+.glodrik-search-kind { margin: 0 0 0.25rem; padding-inline: 0.5rem; }
+.glodrik-search-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--pf-t--global--border--radius--small);
+  text-decoration: none;
+}
+.glodrik-search-option:hover { text-decoration: none; }
+.glodrik-search-name, .glodrik-search-detail { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glodrik-search-option > .glodrik-badge { grid-column: 2; grid-row: 1 / span 2; }
+.glodrik-search-foot { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0 0; }

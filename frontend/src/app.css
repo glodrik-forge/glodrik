@@ -519,7 +519,7 @@ pre.glodrik-mail-preview {
   text-decoration: underline solid currentColor;
   text-underline-offset: auto;
 }
-.glodrik-sidebar-label,
+.glodrik-sidebar-label, .glodrik-search-kind,
 .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link {
   font-size: var(--pf-t--global--font--size--body--sm);
   font-weight: 700;
