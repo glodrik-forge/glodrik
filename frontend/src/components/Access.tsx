@@ -22,7 +22,7 @@ export const ROLE_HELP: Record<Role, string> = {
 };
 const SCOPE_LABELS: Record<ScopeType, string> = {
   organization: "organization", team: "team", folder: "folder", template: "template", credential: "credential",
-  gateway: "gateway", inventory: "inventory", project: "project",
+  gateway: "gateway", inventory: "inventory", project: "project", execution_environment: "execution environment",
 };
 
 export interface Scope {

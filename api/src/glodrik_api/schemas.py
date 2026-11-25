@@ -280,7 +280,7 @@ class OwnerOut(Out):
 # --- groups and grants ------------------------------------------------------------
 
 ROLE_PATTERN = "^(viewer|use|operator|tester|editor|admin)$"
-SCOPE_PATTERN = "^(organization|team|folder|template|credential|gateway|inventory|project)$"
+SCOPE_PATTERN = "^(organization|team|folder|template|credential|gateway|inventory|project|execution_environment)$"
 
 
 DirectoryGroups = Annotated[list[Annotated[str, Field(min_length=1, max_length=255)]], Field(max_length=50)]
@@ -383,7 +383,7 @@ Certificates = Annotated[str, Field(max_length=262144)]
 # A credential's URL: checked per kind in the routes (a proxy's has no login and no path).
 CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^(https?|smtps?|smtp\+insecure)://[^\s]+$")]
 
-CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra|vault)$"
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra|vault|registry)$"
 # An environment credential's entries: variable names as the shell takes them. Names that would change how
 # Ansible, Python or the shell behave are refused (ANSIBLE_*, PYTHON*, LD_*, PATH, HOME, …): a credential
 # could otherwise turn off the sync's safety settings. The variables netbox credentials set are refused too.
@@ -488,6 +488,93 @@ class GatewayOut(OwnerOut):
     address: str
     port: int
     via_id: uuid.UUID | None
+
+
+# --- execution environments ------------------------------------------------------
+
+# An image reference as podman takes it: [registry[:port]/]path[:tag][@sha256:digest], no scheme, no spaces.
+IMAGE_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._/-]*[a-z0-9])?)*"
+                      r"(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$")
+Image = Annotated[str, Field(max_length=1024), AfterValidator(_match(IMAGE_RE, "image"))]
+PULL_PATTERN = "^(missing|always|never)$"
+
+
+class ExecutionEnvironmentIn(OwnerIn, In):
+    name: Name
+    description: Description = ""
+    image: Image
+    pull: str = Field(default="missing", pattern=PULL_PATTERN)
+    registry_credential_id: uuid.UUID | None = None
+
+
+class ExecutionEnvironmentPatch(OwnerPatch, Patch):
+    name: Name | None = None
+    description: Description | None = None
+    image: Image | None = None
+    pull: str | None = Field(default=None, pattern=PULL_PATTERN)
+    registry_credential_id: uuid.UUID | None = None
+
+
+class Collection(BaseModel):
+    name: str
+    version: str | None = None
+
+
+class Inspection(BaseModel):
+    """What a worker found in the image: its digest, versions, collections (by name, the first on Ansible's
+    path), tools (ansible-runner, ssh, setsid, sshpass, git: there or not) and the OS."""
+    digest: str | None = None
+    python: str | None = None
+    ansible_core: str | None = None
+    ansible_runner: str | None = None
+    collections: list[Collection] = []
+    tools: dict[str, bool] = {}
+    os: str | None = None
+
+
+class ExecutionEnvironmentOut(OwnerOut):
+    """missing: what jobs need and the image lacks (ansible-runner, ssh, setsid), from the latest inspection."""
+    id: uuid.UUID
+    name: str
+    description: str
+    image: str
+    pull: str
+    registry_credential_id: uuid.UUID | None
+    inspection: Inspection | None
+    inspection_status: str | None
+    inspection_error: str | None
+    inspection_worker: str | None
+    inspected_at: datetime | None
+    missing: list[str] = []
+    created_at: datetime
+    updated_at: datetime
+
+
+class EnvironmentWorker(BaseModel):
+    """A worker that runs playbooks, and whether it has the image (and which digest)."""
+    name: str
+    state: str
+    has_image: bool
+    digest: str | None
+
+
+class EnvironmentUse(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str  # template or inventory_source
+    inventory_id: uuid.UUID | None = None  # an inventory source's
+
+
+class InspectionIn(In):
+    """A worker's inspection: ok with what it found, or failed with why (pulling or running the image)."""
+    status: str = Field(pattern="^(ok|failed)$")
+    inspection: Inspection | None = None
+    error: Annotated[str, Field(max_length=10000)] | None = None
+
+
+class WorkerImage(BaseModel):
+    image: Annotated[str, Field(max_length=1024)]
+    digest: Annotated[str, Field(max_length=100)] | None = None
 
 
 # --- inventories ---------------------------------------------------------------
@@ -617,7 +704,7 @@ class InventorySourceIn(In):
     description: Description = ""
     project_id: uuid.UUID
     path: Playbook  # a relative path inside the project: a file, a directory or a plugin configuration
-    ee_image: str | None = Field(default=None, min_length=1)  # None: the worker's management EE
+    execution_environment_id: uuid.UUID | None = None  # None: Glodrik's management EE
     credential_ids: list[uuid.UUID] = Field(default=[], max_length=20)
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
@@ -632,7 +719,7 @@ class InventorySourcePatch(Patch):
     description: Description | None = None
     project_id: uuid.UUID | None = None
     path: Playbook | None = None
-    ee_image: str | None = Field(default=None, min_length=1)
+    execution_environment_id: uuid.UUID | None = None
     credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
@@ -651,7 +738,7 @@ class InventorySourceOut(Out):
     position: int
     project_id: uuid.UUID
     path: str
-    ee_image: str | None
+    execution_environment_id: uuid.UUID | None
     credential_ids: list[uuid.UUID]
     proxy_credential_id: uuid.UUID | None
     ca_credential_id: uuid.UUID | None
@@ -830,7 +917,7 @@ class TemplateIn(In):
     credential_id: uuid.UUID | None = None
     # Vault credentials, each a --vault-id for Ansible; their decrypted values are masked in the output.
     vault_credential_ids: list[uuid.UUID] = Field(default=[], max_length=VAULTS_MAX)
-    ee_image: str = Field(min_length=1)
+    execution_environment_id: uuid.UUID
     limit: str | None = None
     delegate_hosts: list[HostPattern] = []
     strict_scope: bool = False
@@ -854,7 +941,7 @@ class TemplatePatch(Patch):
     inventory_id: uuid.UUID | None = None
     credential_id: uuid.UUID | None = None
     vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)  # replaces them
-    ee_image: str | None = None
+    execution_environment_id: uuid.UUID | None = None
     limit: str | None = None
     delegate_hosts: list[HostPattern] | None = None
     strict_scope: bool | None = None
@@ -886,7 +973,8 @@ class TemplateOut(Out):
     inventory_id: uuid.UUID
     credential_id: uuid.UUID | None = None
     vault_credential_ids: list[uuid.UUID] = []
-    ee_image: str
+    execution_environment_id: uuid.UUID
+    ee_image: str  # the execution environment's image
     limit: str | None
     delegate_hosts: list[str]
     strict_scope: bool = False
@@ -938,6 +1026,7 @@ class JobOut(Out):
     schedule_name: str | None = None
     playbook: str | None = None  # the template's at launch
     ee_image: str | None = None
+    execution_environment_id: uuid.UUID | None = None
     project_id: uuid.UUID | None
     project_revision: str | None
     project_branch: str | None
@@ -1081,7 +1170,7 @@ class TestRunIn(In):
     inventory_id: uuid.UUID
     team_id: uuid.UUID | None = None  # the job's team; default: the inventory's
     playbook: Annotated[str, Field(min_length=1, max_length=1024)]
-    ee_image: str = Field(min_length=1, max_length=1024)
+    execution_environment_id: uuid.UUID
     limit: Annotated[str, Field(max_length=4096)] | None = None
     extra_vars: Vars = {}
     credential_id: uuid.UUID | None = None  # for hosts that get none from their host or groups
@@ -1449,13 +1538,16 @@ class HeartbeatIn(In):
     source: WorkerSource | None = None
     version: str | None = Field(default=None, max_length=63)
     running: int = Field(default=0, ge=0)
+    images: list[WorkerImage] | None = Field(default=None, max_length=1000)  # None: not reported
 
 
 class HeartbeatOut(Out):
+    """inspect: the execution environments this worker should inspect now (it was given them)."""
     state: str
     resync: bool
     self_heal: bool
     self_heal_minutes: int
+    inspect: list[uuid.UUID] = []
 
 
 class CopyTarget(Out):

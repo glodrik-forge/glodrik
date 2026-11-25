@@ -53,7 +53,8 @@ def copier(api, client, worker):
 def git_project(api, setup):
     project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git"})
     template = api.post("/templates", {"name": f"git-{uid()}", "project_id": project["id"], "playbook": "site.yml",
-                                       "inventory_id": setup["inv"]["id"], "ee_image": "ee:latest"})
+                                       "inventory_id": setup["inv"]["id"],
+                                       "execution_environment_id": setup["template"]["execution_environment_id"]})
     return {"project": project, "template": template}
 
 

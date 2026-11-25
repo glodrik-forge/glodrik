@@ -47,11 +47,15 @@ def inventory(client, admin, default_team):
     assert r.status_code == 201, r.text
     inv = r.json()
     client.post(f"/api/inventories/{inv['id']}/hosts", json={"name": "web1", "address": "192.0.2.10"}, headers=admin)
+    r = client.post("/api/execution-environments", json={"name": f"ee-{uuid.uuid4().hex[:6]}", "image": "quay.io/x/ee:1",
+                                                         "team_id": default_team["id"]}, headers=admin)
+    assert r.status_code == 201, r.text
+    inv["ee_id"] = r.json()["id"]
     return inv
 
 
 def body(inventory, data=COPY, **kw) -> dict:
-    return {"inventory_id": inventory["id"], "playbook": "site.yml", "ee_image": "quay.io/x/ee:1",
+    return {"inventory_id": inventory["id"], "playbook": "site.yml", "execution_environment_id": inventory["ee_id"],
             "upload": upload_info(data), "external": {"controller": "laptop", "user": "dev", "cwd": "/home/dev/ops",
                                                       "git": {"commit": "c" * 40, "dirty": True}, "junk": 1}, **kw}
 
@@ -170,6 +174,7 @@ def test_bad_test_runs(client, admin, inventory, default_team):
     org_inv = client.post("/api/inventories", json={"name": f"org-{uuid.uuid4().hex[:6]}",
                                                     "organization_id": default_team["organization_id"]},
                           headers=admin).json()
+    org_inv["ee_id"] = inventory["ee_id"]
     r = client.post("/api/test-runs", json=body(org_inv), headers=admin)
     assert r.status_code == 422 and "team_id" in r.json()["detail"]
     assert client.post("/api/test-runs", json=body(org_inv, team_id=default_team["id"]), headers=admin).status_code == 201

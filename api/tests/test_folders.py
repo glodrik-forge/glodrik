@@ -10,7 +10,7 @@ from test_resources import api, setup, uid  # noqa: F401 - fixtures
 def tmpl(api, setup, name, folder=None, playbook="site.yml"):
     return api.post("/templates", {"name": name, "folder_id": folder, "playbook": playbook,
                                    "project_id": setup["project"]["id"], "inventory_id": setup["inv"]["id"],
-                                   "ee_image": "ee:latest"})
+                                   "execution_environment_id": setup["template"]["execution_environment_id"]})
 
 
 def test_tree_and_paths(api):
@@ -73,7 +73,7 @@ def test_templates_in_folders(api, setup):
     tb = tmpl(api, setup, "deploy", b["id"])  # same name, other folder
     assert tb["folder_path"] == [a["name"], "B"] and tb["last_job"] is None
     api.post("/templates", {**{k: tb[k] for k in ("name", "folder_id", "playbook", "project_id",
-                                                 "inventory_id", "ee_image")}}, expect=409)
+                                                 "inventory_id", "execution_environment_id")}}, expect=409)
 
     ids = lambda ts: {t["id"] for t in ts}  # noqa: E731
     assert ids(api.get(f"/templates?folder={a['id']}")) == {ta["id"]}

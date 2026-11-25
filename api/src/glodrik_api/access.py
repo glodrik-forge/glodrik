@@ -56,7 +56,7 @@ NONE: frozenset[str] = frozenset()
 MEMBER = frozenset({VIEW, USE})  # on objects owned by the organization
 
 OWNED_KINDS = {"credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project,
-               "notifier": m.Notifier}
+               "notifier": m.Notifier, "execution_environment": m.ExecutionEnvironment}
 
 
 class Access:

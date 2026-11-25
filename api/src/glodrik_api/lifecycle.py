@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
-from . import inventories, queue
+from . import environments, inventories, queue
 from . import models as m
 
 log = logging.getLogger("glodrik.lifecycle")
@@ -55,6 +55,7 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
     job.finished_at = datetime.now(UTC)
     if job.trigger == "cli":  # a test run's working copy isn't kept (its hash and size are, testruns.py)
         session.execute(delete(m.JobUpload).where(m.JobUpload.job_id == job.id))
+    environments.ran_digest(session, job, ee_digest)  # another digest than the inspected one: inspected again
     if job.kind == "inventory_sync":
         _finish_inventory_sync(session, job, inventory, done)
         return done
@@ -140,7 +141,9 @@ def inventory_sync_job(session, src: m.InventorySource, user: m.User | None, lau
                 project_id=project.id, project_revision=revision, project_branch=branch,
                 project_submodules=list(submodules), project_content_revision=content,
                 template_name=f"{inv.name} / {src.name}"[:127], organization_id=inv.organization_id,
-                team_id=inv.team_id, timeout_seconds=src.timeout_seconds, ee_image=src.ee_image,
+                team_id=inv.team_id, timeout_seconds=src.timeout_seconds,
+                ee_image=src.execution_environment.image if src.execution_environment else None,
+                execution_environment_id=src.execution_environment_id,
                 launched_by_id=user.id if user else launched_by_id,
                 launched_by=user.username if user else launched_by, trigger=trigger)
     session.add(job)

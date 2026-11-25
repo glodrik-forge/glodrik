@@ -7,8 +7,10 @@ import {
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
-  api, can, CREDENTIAL_KINDS, type Capability, type Credential, type Inventory, type InventorySource, type Job, type Project,
+  api, can, CREDENTIAL_KINDS, type Capability, type Credential, type ExecutionEnvironment, type Inventory, type InventorySource,
+  type Job, type Project,
 } from "../api";
+import { environmentLabel } from "./Environments";
 import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
@@ -38,7 +40,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
   const navigate = useNavigate();
   const [form, setForm] = useState({
     name: source?.name ?? "", description: source?.description ?? "", project_id: source?.project_id ?? "",
-    path: source?.path ?? "", ee_image: source?.ee_image ?? "",
+    path: source?.path ?? "", execution_environment_id: source?.execution_environment_id ?? "",
     proxy_credential_id: source?.proxy_credential_id ?? "", ca_credential_id: source?.ca_credential_id ?? "",
   });
   const [credentialIds, setCredentialIds] = useState<string[]>(source?.credential_ids ?? []);
@@ -54,6 +56,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
   const org = inventory.organization_id;
   const projects = useLoad((s) => api.get<Project[]>(`/projects?organization=${org}`, s), [org]);
   const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${org}`, s), [org]);
+  const ees = useLoad((s) => api.get<ExecutionEnvironment[]>(`/execution-environments?organization=${org}`, s), [org]);
   const usable = (c: { id: string; access?: Capability[] }, current: string[]) => can(c, "use") || current.includes(c.id);
   const projectChoices = (projects.data ?? []).filter((p) => usable(p, [source?.project_id ?? ""]));
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
@@ -77,7 +80,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
     if (!valid || busy) return;
     const body = {
       name: form.name.trim(), description: form.description.trim(), project_id: form.project_id,
-      path: form.path.trim(), ee_image: form.ee_image.trim() || null, credential_ids: credentialIds,
+      path: form.path.trim(), execution_environment_id: form.execution_environment_id || null, credential_ids: credentialIds,
       proxy_credential_id: form.proxy_credential_id || null, ca_credential_id: form.ca_credential_id || null,
       ...flags, update_cache_seconds: Number(cache), timeout_seconds: Number(timeout),
     };
@@ -208,8 +211,11 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
               </div>
               <div className="glodrik-form-grid">
                 <FormGroup label="Execution environment" fieldId="s-ee" className="glodrik-form-wide">
-                  <TextInput id="s-ee" value={form.ee_image} onChange={set("ee_image")} className="glodrik-mono"
-                    placeholder="Glodrik's management EE" />
+                  <FormSelect id="s-ee" value={form.execution_environment_id} onChange={set("execution_environment_id")}>
+                    <FormSelectOption value="" label="Glodrik's management EE" />
+                    {(ees.data ?? []).filter((x) => usable(x, [source?.execution_environment_id ?? ""]))
+                      .map((x) => <FormSelectOption key={x.id} value={x.id} label={environmentLabel(x, owners)} />)}
+                  </FormSelect>
                   <Helper>
                     An image with the plugin's Python libraries, if the management EE lacks them. Collections can also come
                     from the project's collections/requirements.yml.

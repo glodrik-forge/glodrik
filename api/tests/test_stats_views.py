@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from test_resources import api, setup  # noqa: F401 - fixtures
+from test_resources import api, setup, ee_for  # noqa: F401 - fixtures
 
 VIEWS = ("jobs", "job_hosts", "job_tasks", "job_modules", "task_results", "templates", "folders", "inventories",
          "organizations", "teams")
@@ -44,7 +44,8 @@ def test_a_reader_sees_every_organization(api, client, setup, reader, tmp_path):
     inv = api.post("/inventories", {"name": "inv", "team_id": team_b["id"]})
     proj = api.post("/projects", {"name": "p", "path": str(tmp_path), "team_id": team_b["id"]})
     t = api.post("/templates", {"name": "t", "team_id": team_b["id"], "project_id": proj["id"],
-                                "inventory_id": inv["id"], "playbook": "site.yml", "ee_image": "ee"})
+                                "inventory_id": inv["id"], "playbook": "site.yml",
+                                "execution_environment_id": ee_for(api, inv["id"])})
     job_b = api.post(f"/templates/{t['id']}/launch", {})
     jobs = {r[0] for r in as_role(client, reader, "SELECT id::text FROM stats.jobs")}
     assert {job_a["id"], job_b["id"]} <= jobs

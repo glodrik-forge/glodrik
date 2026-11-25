@@ -207,7 +207,8 @@ def test_project_history(api, client, tmp_path):
 def test_template_history(api, client, setup):
     n = uuid.uuid4().hex[:6]
     t = api.post("/templates", {"name": f"history-{n}", "playbook": "site.yml", "project_id": setup["project"]["id"],
-                                "inventory_id": setup["inv"]["id"], "ee_image": "ee:latest"})
+                                "inventory_id": setup["inv"]["id"],
+                                "execution_environment_id": setup["template"]["execution_environment_id"]})
     u = api.post("/users", {"username": f"tviewer-{n}", "password": PASSWORD})
     api.post("/grants", {"scope_type": "template", "scope_id": t["id"], "user_id": u["id"], "role": "viewer"})
     api.patch(f"/templates/{t['id']}", {"description": "later"})

@@ -7,6 +7,7 @@ export const OBJECT_TYPES: Record<string, string> = {
   credential: "Credential", gateway: "Gateway", inventory: "Inventory", host: "Host",
   inventory_group: "Inventory group", inventory_source: "Inventory source", project: "Project", webhook_secret: "Webhook secret", folder: "Folder",
   template: "Template", worker: "Worker", job: "Job", schedule: "Schedule", notifier: "Notifier", notification_subscription: "Notification",
+  execution_environment: "Execution environment",
 };
 export const typeLabel = (t: string) => OBJECT_TYPES[t] ?? t;
 
@@ -29,6 +30,7 @@ export function objectLink(e: AuditEntry): string | null {
   if (!e.object_id || e.action.endsWith(".deleted")) return null;
   switch (e.object_type) {
     case "project": return `/projects/${e.object_id}`;
+    case "execution_environment": return `/environments/${e.object_id}`;
     case "inventory": return `/inventories/${e.object_id}`;
     case "host": return e.parent_id ? `/inventories/${e.parent_id}/hosts/${e.object_id}` : null;
     case "inventory_group": return e.parent_id ? `/inventories/${e.parent_id}` : null;

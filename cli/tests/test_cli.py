@@ -112,3 +112,13 @@ def test_picking_credentials():
     with pytest.raises(cli.Fail, match="no vault credential 'dev'"):
         cli._pick("vault credential", vaults, "dev", {})
     assert cli._names("prod") == ["prod"] and cli._names(["a", "b"]) == ["a", "b"]
+
+
+def test_picking_an_environment():
+    """By name, or by image for settings files that name the image; only those you may use."""
+    ees = [{"id": "1", "name": "minimal", "image": "quay.io/x/ee:1", "team_id": "t", "access": ["view", "use"]},
+           {"id": "2", "name": "secret", "image": "quay.io/x/other:1", "team_id": "t", "access": ["view"]}]
+    assert cli._environment(ees, "minimal", {}, None)["id"] == "1"
+    assert cli._environment(ees, "quay.io/x/ee:1", {}, None)["id"] == "1"
+    with pytest.raises(cli.Fail, match="no execution environment 'secret'"):
+        cli._environment(ees, "secret", {}, None)

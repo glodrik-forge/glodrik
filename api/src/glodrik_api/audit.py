@@ -59,6 +59,9 @@ SPECS: dict[type, Spec] = {
     m.User: Spec("user", ignore=frozenset({"last_login_at"}), secret=frozenset({"password_hash"})),
     m.Credential: Spec("credential", secret=frozenset({"secret"})),
     m.Gateway: Spec("gateway"),
+    m.ExecutionEnvironment: Spec("execution_environment", ignore=frozenset({
+        "inspection", "inspection_status", "inspection_error", "inspection_worker", "inspection_started_at",
+        "inspected_at"})),
     m.Inventory: Spec("inventory"),
     m.Host: Spec("host", ignore=frozenset({"manual"}), parent=("inventory", "inventory_id")),
     m.InventorySource: Spec("inventory_source", collections=("credentials",), parent=("inventory", "inventory_id"),
@@ -218,7 +221,8 @@ def _object_record(session: Session, obj, action: str, changes: dict) -> Record:
 
 
 SCOPES = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
-          "credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project}
+          "credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project,
+          "execution_environment": m.ExecutionEnvironment}
 
 
 def _grant_name(session: Session, r: Record) -> None:

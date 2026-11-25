@@ -33,6 +33,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import images as images_mod
 from . import projects
 from . import scope as scope_mod
 from . import upload as upload_mod
@@ -326,6 +327,8 @@ def run_inventory_sync(spec: InventorySyncSpec, keep_jobdir: bool = False, strea
     jobdir.mkdir(mode=0o700)
     warnings: list[str] = []
     try:
+        if spec.ee_image:  # Glodrik's management EE is the worker's own, never pulled
+            images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir)
         result = inventory.run(spec, jobdir, EE_UID, lambda dest: fetch_commit(spec, dest, on_copy, warnings),
                                stream=stream, on_event=on_event, canceled=canceled)
         result.warnings = warnings + result.warnings
@@ -361,6 +364,8 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
     label = _label()
     warnings: list[str] = []
     try:
+        # 0. The image, as its execution environment's pull policy says (images.py).
+        images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir)
         # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the scope from the EE itself.
         fill = None
         if spec.upload_sha256 is not None:  # a test run's working copy (fetch_upload: from the API)

@@ -92,8 +92,8 @@ def delete_token(id: uuid.UUID, found: CurrentSession, session: SessionDep) -> R
 @user.post("/test-runs", response_model=s.JobOut, status_code=201)
 def create_test_run(body: s.TestRunIn, found: CurrentSession, session: SessionDep, acc: AccessDep):
     """A test run waiting for its upload. Needs test on the team (the inventory's unless team_id names another of
-    the organization), use on the inventory and on the credentials."""
-    from .routes import _owned, vault_credentials
+    the organization), use on the inventory, the execution environment and the credentials."""
+    from .routes import _owned, use_ref, vault_credentials
     inv = _owned(session, acc, "inventory", body.inventory_id, USE)
     team_id = body.team_id or inv.team_id
     if team_id is None:
@@ -110,6 +110,8 @@ def create_test_run(body: s.TestRunIn, found: CurrentSession, session: SessionDe
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 "credential_id: a machine credential of the inventory's organization")
     vaults = vault_credentials(session, acc, body.vault_credential_ids, inv.organization_id)
+    ee = use_ref(session, acc, "execution_environment", body.execution_environment_id, "execution_environment_id",
+                 inv.organization_id)
     playbook = PurePosixPath(body.playbook)
     if playbook.is_absolute() or ".." in playbook.parts:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "playbook: a relative path in the working copy")
@@ -121,7 +123,8 @@ def create_test_run(body: s.TestRunIn, found: CurrentSession, session: SessionDe
     job = m.Job(id=uuid.uuid4(), kind="playbook", trigger="cli", status="waiting",
                 pending_reason="waiting for the working copy from the CLI",
                 template_name=playbook.name[:127], playbook=str(playbook), inventory_id=inv.id,
-                organization_id=team.organization_id, team_id=team.id, ee_image=body.ee_image,
+                organization_id=team.organization_id, team_id=team.id, ee_image=ee.image,
+                execution_environment_id=ee.id,
                 limit=body.limit, extra_vars=body.extra_vars, timeout_seconds=body.timeout_seconds,
                 strict_scope=body.strict_scope, launched_by_id=found.user.id, launched_by=found.user.username,
                 external=external,

@@ -70,7 +70,9 @@ function JobCard({ t, project, inventory, onEdit }: {
           ? <span className="glodrik-tags">{t.delegate_hosts.map((h) => <span key={h} className="glodrik-tag glodrik-mono">{h}</span>)}</span>
           : none("none")}
       </Row>
-      <Row term="Execution environment"><span className="glodrik-mono glodrik-break">{t.ee_image}</span></Row>
+      <Row term="Execution environment">
+        <Link to={`/environments/${t.execution_environment_id}`} className="glodrik-mono glodrik-break">{t.ee_image}</Link>
+      </Row>
       <Row term="Timeout">{t.timeout_seconds ? formatSeconds(t.timeout_seconds) : none("no limit")}</Row>
     </Card>
   );

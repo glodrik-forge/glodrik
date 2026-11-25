@@ -94,6 +94,14 @@ class Group:
 
 
 @dataclass(frozen=True)
+class Registry:
+    """The registry login an execution environment's image is pulled with (images.py)."""
+    host: str
+    username: str
+    password: str
+
+
+@dataclass(frozen=True)
 class Vault:
     """An Ansible Vault password with its vault ID ("default" without one): one --vault-id for Ansible."""
     id: str
@@ -121,6 +129,10 @@ class JobSpec:
     secret_vars: dict = field(default_factory=dict)
     # Ansible Vault passwords (docs: design/vault.md); they and what they decrypt are masked in the output.
     vaults: list[Vault] = field(default_factory=list)
+    # How the image gets here (docs: design/execution-environments.md): "missing", "always" or "never" (a spec
+    # without one: never, as before execution environments were objects), with its registry's login.
+    ee_pull: str = "never"
+    ee_registry: Registry | None = None
     project_id: str | None = None
     project_revision: str | None = None
     project_submodules: list[Submodule] = field(default_factory=list)
@@ -143,7 +155,7 @@ class JobSpec:
 
     def secrets(self) -> list[str]:
         return ([s for c in self.credentials.values() for s in c.secrets()] + list(self.secret_vars.values())
-                + [v.password for v in self.vaults])
+                + [v.password for v in self.vaults] + ([self.ee_registry.password] if self.ee_registry else []))
 
 
 @dataclass(frozen=True)
@@ -227,11 +239,15 @@ class InventorySyncSpec:
     proxy: Proxy | None = None
     ca_certificates: str | None = None
     timeout: int = 0
+    ee_pull: str = "never"  # for ee_image; Glodrik's management EE is never pulled
+    ee_registry: Registry | None = None
 
     def secrets(self) -> list[str]:
         out = [*self.environment.values(), *self.files.values()]
         if self.proxy is not None and self.proxy.password:
             out.append(self.proxy.password)
+        if self.ee_registry is not None:
+            out.append(self.ee_registry.password)
         return out
 
 
@@ -367,7 +383,7 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
     return InventorySyncSpec(job_id=job_id, ee_image=_str(data, "ee_image", "spec", required=False),
                              path=relative_path(data.get("path"), "spec: path"), project_dir=project_dir,
                              environment=environment, files=files, proxy=_proxy(data.get("proxy"), "spec: proxy"),
-                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), **project)
+                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), **_pull(data), **project)
 
 
 def parse_sync(data: dict) -> SyncSpec:
@@ -625,6 +641,7 @@ def parse(data: dict) -> JobSpec:
         extra_vars=extra_vars,
         secret_vars=secret_vars,
         vaults=vaults,
+        **_pull(data),
         project_id=project_id if repo else None,
         project_revision=project_revision if repo else None,
         project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")
@@ -642,6 +659,23 @@ def parse(data: dict) -> JobSpec:
 
 
 SCOPES = ("inventory", "strict")
+PULL_POLICIES = ("missing", "always", "never")
+HOST_RE = re.compile(r"^[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
+
+
+def _pull(data: dict) -> dict:
+    """ee_pull and ee_registry: how the image gets to the worker."""
+    pull = data.get("ee_pull") or "never"
+    if pull not in PULL_POLICIES:
+        raise SpecError(f"ee_pull: one of {list(PULL_POLICIES)}, not {pull!r}")
+    reg = data.get("ee_registry")
+    if reg is None:
+        return {"ee_pull": pull, "ee_registry": None}
+    if (not isinstance(reg, dict) or not isinstance(reg.get("host"), str) or not HOST_RE.match(reg["host"])
+            or not isinstance(reg.get("username"), str) or not reg["username"]
+            or not isinstance(reg.get("password"), str) or not reg["password"]):
+        raise SpecError("ee_registry: {host, username, password}")
+    return {"ee_pull": pull, "ee_registry": Registry(reg["host"], reg["username"], reg["password"])}
 VAULT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 
 

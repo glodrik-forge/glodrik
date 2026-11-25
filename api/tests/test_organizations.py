@@ -7,7 +7,7 @@ import uuid
 import pytest
 from sqlalchemy import create_engine, text
 
-from test_resources import api, setup, uid  # noqa: F401 - fixtures
+from test_resources import api, setup, uid, ee_for  # noqa: F401 - fixtures
 
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----\n"
 
@@ -144,7 +144,7 @@ def test_template_references_stay_in_the_organization(api, org, other):
     p = project(api, team)
     foreign_inv = api.post("/inventories", {"name": "inv", "team_id": other["team"]["id"]})
     foreign_p = project(api, {"team_id": other["team"]["id"]})
-    base = {"name": "t", "playbook": "site.yml", "ee_image": "ee", **team}
+    base = {"name": "t", "playbook": "site.yml", "execution_environment_id": ee_for(api, inv["id"]), **team}
     api.post("/templates", {**base, "inventory_id": foreign_inv["id"], "project_id": p["id"]}, expect=422)
     api.post("/templates", {**base, "inventory_id": inv["id"], "project_id": foreign_p["id"]}, expect=422)
     t = api.post("/templates", {**base, "inventory_id": inv["id"], "project_id": p["id"]})
@@ -152,7 +152,8 @@ def test_template_references_stay_in_the_organization(api, org, other):
     # Moving it to the other organization only works together with references there.
     api.patch(f"/templates/{t['id']}", {"team_id": other["team"]["id"]}, expect=422)
     moved = api.patch(f"/templates/{t['id']}", {"team_id": other["team"]["id"], "inventory_id": foreign_inv["id"],
-                                                "project_id": foreign_p["id"]})
+                                                "project_id": foreign_p["id"],
+                                                "execution_environment_id": ee_for(api, foreign_inv["id"])})
     assert moved["team_id"] == other["team"]["id"]
 
 
@@ -167,7 +168,8 @@ def tree(api, org):
     p = project(api, {"organization_id": org["org"]["id"]})
     patching = api.post("/folders", {"name": "Patching", **team})
     monthly = api.post("/folders", {"name": "Monthly", "parent_id": patching["id"]})
-    base = {"playbook": "site.yml", "ee_image": "ee", "inventory_id": inv["id"], "project_id": p["id"]}
+    base = {"playbook": "site.yml", "execution_environment_id": ee_for(api, inv["id"]), "inventory_id": inv["id"],
+            "project_id": p["id"]}
     t1 = api.post("/templates", {"name": "Patch", "folder_id": patching["id"], **base})
     t2 = api.post("/templates", {"name": "Patch", "folder_id": monthly["id"], **base})
     top = api.post("/templates", {"name": "Top", **team, **base})

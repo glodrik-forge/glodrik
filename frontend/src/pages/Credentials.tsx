@@ -34,6 +34,7 @@ const FIELDS: Record<CredentialKind, SecretField[]> = {
   smtp: ["password"],
   entra: ["password"],
   vault: ["password"],
+  registry: ["password"],
 };
 
 const HELP: Record<CredentialKind, string> = {
@@ -47,12 +48,13 @@ const HELP: Record<CredentialKind, string> = {
   smtp: "A mail server notifications are sent through, with a login if it needs one.",
   entra: "An app registered in Microsoft Entra ID: Teams notifiers send its token to Workflows that only accept your tenant.",
   vault: "An Ansible Vault password for templates and test runs. What it decrypts in the project is masked in the jobs' output.",
+  registry: "A container registry's login: workers pull execution environments' images with it.",
 };
 
 /** Kinds whose password is a token. */
 const TOKEN_KINDS: CredentialKind[] = ["galaxy", "netbox"];
 const secretLabel = (kind: CredentialKind, f: SecretField) =>
-  kind === "entra" && f === "password" ? "Client secret" : kind === "vault" && f === "password" ? "Vault password" : TOKEN_KINDS.includes(kind) && f === "password" ? "Token" : SECRETS[f];
+  kind === "entra" && f === "password" ? "Client secret" : kind === "vault" && f === "password" ? "Vault password" : kind === "registry" && f === "password" ? "Password or token" : TOKEN_KINDS.includes(kind) && f === "password" ? "Token" : SECRETS[f];
 const ENTRA_AUTHORITY = "https://login.microsoftonline.com/";
 /** A vault ID, as Ansible's --vault-id label (empty: the default ID). */
 const VAULT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -148,15 +150,17 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const netboxValid = /^https?:\/\/\S+$/.test(url.trim()) && Boolean(secrets.password || credential?.has_password);
   const smtpValid = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim())
     && Boolean(username.trim()) === Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
+  const registryValid = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim()) && Boolean(username.trim())
+    && Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
   const vaultValid = (!username.trim() || VAULT_ID.test(username.trim()))
     && Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
   const entraValid = /^[A-Za-z0-9.-]{1,100}$/.test(tenant.trim()) && GUID.test(username.trim())
     && Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
   const valid = name.trim() && owner && (kind === "entra" ? entraValid : kind === "smtp" ? smtpValid : kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
     : kind === "galaxy" ? galaxyValid : kind === "netbox" ? netboxValid : kind === "environment" ? entriesValid
-    : kind === "vault" ? vaultValid
+    : kind === "vault" ? vaultValid : kind === "registry" ? registryValid
     : kind === "ca" ? certificates.includes("-----BEGIN CERTIFICATE-----") : true);
-  const usernameRequired = kind === "ssh";
+  const usernameRequired = kind === "ssh" || kind === "registry";
 
   async function upload(files: FileList | null) {
     const texts = await Promise.all([...(files ?? [])].map((f) => f.text()));
@@ -167,11 +171,12 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
-    if (kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp" || kind === "entra" || kind === "vault") {
+    if (kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp" || kind === "entra" || kind === "vault"
+      || kind === "registry") {
       body.username = username.trim();
     }
     if (kind === "entra") body.url = ENTRA_AUTHORITY + tenant.trim();
-    if (kind === "proxy" || kind === "galaxy" || kind === "netbox" || kind === "smtp") body.url = url.trim();
+    if (kind === "proxy" || kind === "galaxy" || kind === "netbox" || kind === "smtp" || kind === "registry") body.url = url.trim();
     if (kind === "smtp") body.certificates = certificates.trim() ? certificates : null;
     if (kind === "environment") {
       body.environment = entries.map((e) => ({ name: e.name.trim(), file: e.file,
@@ -294,6 +299,15 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
                 placeholder="https://netbox.example.com" />
             </FormGroup>
           )}
+          {kind === "registry" && (
+            <FormGroup label="Registry" isRequired fieldId="c-registry-url">
+              <TextInput id="c-registry-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="glodrik-mono"
+                placeholder="https://quay.io" />
+              <FormHelperText><HelperText><HelperTextItem>
+                https:// and the registry's host, as images name it (quay.io, registry.example.com:5000).
+              </HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
           {kind === "vault" && (
             <FormGroup label="Vault ID" fieldId="c-vault-id">
               <TextInput id="c-vault-id" value={username} onChange={(_e, v) => setUsername(v)} maxLength={63}
@@ -314,7 +328,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               </HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
-          {(kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp") && (
+          {(kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp" || kind === "registry") && (
           <FormGroup label="Username" isRequired={usernameRequired} fieldId="c-username">
             <TextInput id="c-username" value={username} onChange={(_e, v) => setUsername(v)} maxLength={63}
               isRequired={usernameRequired} />
@@ -330,7 +344,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
             const stored = credential && isSet(credential, f) && !clear.has(f);
             const help = stored ? "Stored. Leave empty to keep it." : undefined;
             return (
-              <FormGroup key={f} label={secretLabel(kind, f)} isRequired={kind === "netbox" || kind === "entra" || kind === "vault"} fieldId={`c-${f}`}>
+              <FormGroup key={f} label={secretLabel(kind, f)} isRequired={kind === "netbox" || kind === "entra" || kind === "vault" || kind === "registry"} fieldId={`c-${f}`}>
                 {f === "ssh_private_key" ? (
                   <TextArea id={`c-${f}`} value={secrets[f] ?? ""} rows={4} className="glodrik-mono" autoComplete="off"
                     placeholder={stored ? "••••••••" : "-----BEGIN OPENSSH PRIVATE KEY-----"}

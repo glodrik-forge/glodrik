@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import select
 
-from . import crypto, inventories
+from . import crypto, environments, inventories
 from . import models as m
 from .schemas import plain_names
 
@@ -145,7 +145,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
         "kind": "inventory_sync",
         "job_id": str(job.id),
         "timeout": job.timeout_seconds,
-        "ee_image": source.ee_image,
+        **_environment(session, job, secret_key, required=False),
         "path": source.path,
         **commit,
         "environment": environment,
@@ -153,6 +153,19 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
         "proxy": proxy,
         "ca_certificates": source.ca_credential.certificates if source.ca_credential is not None else None,
     }
+
+
+def _environment(session, job: m.Job, secret_key: bytes, required: bool = True) -> dict:
+    """The execution environment the job was launched with: its image, pull policy and registry login (docs:
+    design/execution-environments.md). An inventory sync without one runs in the management EE."""
+    if job.execution_environment_id is None:
+        if required or job.ee_image:
+            raise SpecError("the job's execution environment no longer exists")
+        return {"ee_image": None}
+    ee = session.get(m.ExecutionEnvironment, job.execution_environment_id)
+    if ee.image != job.ee_image:  # changed since the launch: the launch's image, as recorded
+        return {**environments.spec(secret_key, ee), "ee_image": job.ee_image, "ee_digest": None}
+    return environments.spec(secret_key, ee)
 
 
 @dataclass
@@ -286,7 +299,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
     return {
         "version": SPEC_VERSION,
         "job_id": str(job.id),
-        "ee_image": t.ee_image,
+        **_environment(session, job, secret_key),
         "timeout": job.timeout_seconds,
         **project,
         "playbook": t.playbook,

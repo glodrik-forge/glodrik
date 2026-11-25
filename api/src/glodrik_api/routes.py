@@ -27,7 +27,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import mail, notifications, oidc, recurrence, slack, teams
+from . import environments, mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -1009,6 +1009,10 @@ def _environment(cred: m.Credential, entries: list[s.EnvironmentEntryIn], stored
     return values
 
 
+# A container registry: https and a host (podman logs in to the host; the scheme is for people).
+REGISTRY_URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
+
+
 def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     """Checks the credential's fields for its kind, then stores the secrets encrypted."""
     secrets = {k: v for k, v in secrets.items() if v}
@@ -1016,8 +1020,8 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
-    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox", "smtp", "entra"):
-        refuse("url: only for proxy, Galaxy, NetBox, SMTP and Entra app credentials")
+    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox", "smtp", "entra", "registry"):
+        refuse("url: only for proxy, Galaxy, NetBox, SMTP, Entra app and registry credentials")
     if cred.url is not None and (cred.kind == "smtp") != cred.url.startswith("smtp"):
         refuse("url: smtps://, smtp:// or smtp+insecure:// for SMTP credentials, http(s):// for the others")
     if cred.auth_url is not None and cred.kind != "galaxy":
@@ -1061,6 +1065,12 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("environment: at least one entry")
         if set(secrets) != {"environment"} or cred.username:
             refuse("environment credentials have their entries, nothing else")
+    elif cred.kind == "registry":
+        if not cred.url or not REGISTRY_URL_RE.match(cred.url):
+            refuse("url: the registry as https://<host>[:port], such as https://quay.io")
+        cred.url = cred.url.rstrip("/")
+        if not cred.username or set(secrets) != {"password"}:
+            refuse("registry credentials have a URL, a username and a password (or token), nothing else")
     elif cred.kind == "vault":
         if cred.username and not s.NAME_RE.match(cred.username):
             refuse("username: a vault ID is letters, digits, '.', '_' and '-' (or empty: the default ID)")
@@ -1524,6 +1534,8 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
                         inv.organization_id, current=old.get("proxy_credential_id"))
         ca = use_ref(session, acc, "credential", src.ca_credential_id, "ca_credential_id", inv.organization_id,
                      current=old.get("ca_credential_id"))
+        use_ref(session, acc, "execution_environment", src.execution_environment_id, "execution_environment_id",
+                inv.organization_id, current=old.get("execution_environment_id"))
     if proxy is not None and proxy.kind != "proxy":
         refuse("proxy_credential_id: not a proxy credential")
     if ca is not None and ca.kind != "ca":
@@ -1580,7 +1592,8 @@ def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch
     """A new project or path takes effect with the next sync; what it holds stays until then."""
     src = _source(session, acc, inv_id, id, EDIT)
     old = {"project_id": src.project_id, "proxy_credential_id": src.proxy_credential_id,
-           "ca_credential_id": src.ca_credential_id, "credential_ids": {c.id for c in src.credentials}}
+           "ca_credential_id": src.ca_credential_id, "credential_ids": {c.id for c in src.credentials},
+           "execution_environment_id": src.execution_environment_id}
     for f in ("name", "project_id", "path"):
         if f in body.model_fields_set and getattr(body, f) is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{f}: can't be empty")
@@ -2409,6 +2422,8 @@ def _check_template(session, acc, t: m.Template, old: dict | None = None) -> Non
         org = session.get(m.Team, t.team_id).organization_id
         use_ref(session, acc, "project", t.project_id, "project_id", org, current=old.get("project_id"))
         use_ref(session, acc, "inventory", t.inventory_id, "inventory_id", org, current=old.get("inventory_id"))
+        use_ref(session, acc, "execution_environment", t.execution_environment_id, "execution_environment_id", org,
+                current=old.get("execution_environment_id"))
         _machine_credential(session, acc, t.credential_id, "credential_id", org, old.get("credential_id"))
         _check_template_refs(session, t)
 
@@ -2565,10 +2580,11 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     """folder_id moves the template into that folder (and its team); folder_id null to its team's top
     level; team_id alone (or with folder_id null) to another team's top level."""
     t = _template(session, acc, id, EDIT)
-    old = {"project_id": t.project_id, "inventory_id": t.inventory_id, "credential_id": t.credential_id}
+    old = {"project_id": t.project_id, "inventory_id": t.inventory_id, "credential_id": t.credential_id,
+           "execution_environment_id": t.execution_environment_id}
     old_vaults = set(t.vault_credential_ids)
     fields = body.model_fields_set
-    _no_nulls(body, "team_id", "vault_credential_ids")
+    _no_nulls(body, "team_id", "vault_credential_ids", "execution_environment_id")
     if "folder_id" in fields or "team_id" in fields:
         folder = ref(session, m.Folder, body.folder_id, "folder_id") if "folder_id" in fields else None
         if "folder_id" not in fields and body.team_id == t.team_id and t.folder_id:
@@ -2697,7 +2713,8 @@ def _start(session, state, user: m.User, t: m.Template, limit: str | None, extra
                 sync_job_id=sync.id if sync else None,
                 status="waiting" if waits else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
-                playbook=t.playbook, ee_image=t.ee_image, trigger=trigger, strict_scope=t.strict_scope)
+                playbook=t.playbook, ee_image=t.ee_image, execution_environment_id=t.execution_environment_id,
+                trigger=trigger, strict_scope=t.strict_scope)
     if schedule is not None:
         job.schedule_id, job.schedule_name = schedule.id, schedule.name
     if secrets:
@@ -3628,13 +3645,16 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     came_back = not new and (now - worker.last_seen_at).total_seconds() > request.app.state.settings.worker_offline_seconds
     worker.role, worker.source, worker.version = body.role, body.source, body.version
     worker.running, worker.last_seen_at = body.running, now
+    if body.images is not None:
+        worker.images = [i.model_dump() for i in body.images]
     resync = worker.resync_requested_at is not None
     worker.resync_requested_at = None
+    inspect = environments.claim(session, worker, now)
     commit(session)
     if new or came_back:
         request.app.state.dispatcher.wake()
     return s.HeartbeatOut(state=worker.state, resync=resync, self_heal=worker.self_heal,
-                          self_heal_minutes=worker.self_heal_minutes)
+                          self_heal_minutes=worker.self_heal_minutes, inspect=inspect)
 
 
 @internal.get("/workers/{name}/projects", response_model=list[s.CopyTarget])

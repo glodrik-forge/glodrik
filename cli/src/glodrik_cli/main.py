@@ -4,6 +4,7 @@
     glodrik logout                     forget it
     glodrik whoami                     who the token belongs to
     glodrik inventories                the inventories you may run against
+    glodrik environments               the execution environments you may run in
     glodrik run PLAYBOOK -i INVENTORY  a test run of this directory's working copy on a Glodrik worker, with the
                                        inventory's hosts, credentials and gateways; its output follows here
 
@@ -122,6 +123,18 @@ def cmd_inventories(args) -> int:
     return 0
 
 
+def cmd_environments(args) -> int:
+    c = client(args)
+    teams = _teams(c)
+    for ee in sorted(c.get("/execution-environments"), key=lambda e: e["name"]):
+        if "use" not in (ee.get("access") or []):
+            continue
+        team = teams.get(ee.get("team_id") or "", {}).get("name", "(organization)")
+        core = (ee.get("inspection") or {}).get("ansible_core") or "?"
+        print(f"{ee['name']:30} {team:20} ansible-core {core:10} {ee['image']}")
+    return 0
+
+
 def _pick(kind: str, items: list[dict], wanted: str, teams: dict, team_id: str | None = None) -> dict:
     """An object by id or name; a name in several teams needs the team."""
     if UUID_RE.match(wanted):
@@ -136,6 +149,17 @@ def _pick(kind: str, items: list[dict], wanted: str, teams: dict, team_id: str |
         where = ", ".join(teams.get(x.get("team_id") or "", {}).get("name", "organization") for x in found)
         raise Fail(f"{kind} {wanted!r} is in several places ({where}): name the team with --team, or use its id")
     return found[0]
+
+
+def _environment(items: list[dict], wanted: str, teams: dict, team_id: str | None) -> dict:
+    """An execution environment you may use, by name or id, or by its image (a settings file from before
+    execution environments were objects names the image)."""
+    usable = [x for x in items if "use" in (x.get("access") or [])]
+    if not UUID_RE.match(wanted) and not any(x["name"] == wanted for x in usable):
+        by_image = [x for x in usable if x["image"] == wanted]
+        if len(by_image) == 1:
+            return by_image[0]
+    return _pick("execution environment", usable, wanted, teams, team_id)
 
 
 def _names(value) -> list[str]:
@@ -175,7 +199,7 @@ def cmd_run(args) -> int:
     if not inventory:
         raise Fail("which inventory? -i NAME, or inventory in .glodrik.toml")
     if not ee:
-        raise Fail("which execution environment? --ee IMAGE, or ee in .glodrik.toml")
+        raise Fail("which execution environment? --ee NAME, or ee in .glodrik.toml (glodrik environments lists them)")
     rel = None
     for candidate in (Path(args.playbook), root / args.playbook):  # as given (from here), or in --dir
         p = candidate.resolve()
@@ -190,6 +214,7 @@ def cmd_run(args) -> int:
     team = _pick("team", list(teams.values()), team_name, teams) if team_name else None
     inv = _pick("inventory", c.get("/inventories"), inventory, teams, team["id"] if team else None)
     team_id = team["id"] if team else None
+    environment = _environment(c.get("/execution-environments"), ee, teams, team_id)
     creds = c.get("/credentials")
     cred_name = args.credential or settings.get("credential")
     cred = _pick("machine credential", [x for x in creds if x["kind"] == "ssh"], cred_name, teams, team_id) \
@@ -208,7 +233,7 @@ def cmd_run(args) -> int:
         print("\n".join(packed.files))
         return 0
     body = {"inventory_id": inv["id"], "team_id": team["id"] if team else None, "playbook": rel.as_posix(),
-            "ee_image": ee, "limit": args.limit or settings.get("limit"),
+            "execution_environment_id": environment["id"], "limit": args.limit or settings.get("limit"),
             "extra_vars": _extra_vars(args.extra_vars or []), "credential_id": cred["id"] if cred else None,
             "vault_credential_ids": [v["id"] for v in vaults],
             "delegate_hosts": args.delegate or settings.get("delegate_hosts", []),
@@ -281,6 +306,7 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("logout", help="forget the token").set_defaults(func=cmd_logout)
     sub.add_parser("whoami", help="who the token belongs to").set_defaults(func=cmd_whoami)
     sub.add_parser("inventories", help="the inventories you may see").set_defaults(func=cmd_inventories)
+    sub.add_parser("environments", help="the execution environments you may use").set_defaults(func=cmd_environments)
     run = sub.add_parser("run", help="a test run of this working copy on a Glodrik worker",
                          description="Uploads the working copy (what git would commit, uncommitted changes included; "
                                      "without git: every file but caches) and runs PLAYBOOK from it on a Glodrik "
@@ -289,7 +315,7 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("playbook")
     run.add_argument("-i", "--inventory", help="inventory name or id")
     run.add_argument("--team", help="the team the run belongs to (default: the inventory's)")
-    run.add_argument("--ee", help="execution environment image")
+    run.add_argument("--ee", help="execution environment: its name (glodrik environments), or its image")
     run.add_argument("-l", "--limit")
     run.add_argument("-e", "--extra-vars", action="append", help="key=value, JSON or @file (repeatable)")
     run.add_argument("--credential", help="machine credential for hosts that get none from the inventory")

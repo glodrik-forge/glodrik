@@ -9,7 +9,7 @@ import {
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
-  api, can, type Credential, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
+  api, can, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
 import { Helper, Seconds, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
@@ -23,11 +23,11 @@ import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
 import { branchLabel } from "../projects";
+import { environmentLabel } from "./Environments";
 import { LocationSelect, type Location } from "./FolderModals";
 import { placeUrl } from "./Template";
 import "./project-form.css";
 
-const DEFAULT_EE = "quay.io/ansible/awx-ee:latest";
 /** A job may run a week at most (the API's limit). */
 const MAX_TIMEOUT = 604800;
 
@@ -91,6 +91,9 @@ function TemplateForm({ template, location, folders, owners }: {
     ? api.get<Project[]>(`/projects?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const inventories = useLoad((s) => organizationId
     ? api.get<Named[]>(`/inventories?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
+  const ees = useLoad((s) => organizationId
+    ? api.get<ExecutionEnvironment[]>(`/execution-environments?organization=${organizationId}`, s) : Promise.resolve([]),
+  [organizationId]);
   const creds = useLoad((s) => organizationId
     ? api.get<Credential[]>(`/credentials?organization=${organizationId}`, s) : Promise.resolve([]), [organizationId]);
   const [form, setForm] = useState({
@@ -102,7 +105,7 @@ function TemplateForm({ template, location, folders, owners }: {
     inventory_id: template?.inventory_id ?? "",
     credential_id: template?.credential_id ?? "",
     strict_scope: template?.strict_scope ?? false,
-    ee_image: template?.ee_image ?? DEFAULT_EE,
+    execution_environment_id: template?.execution_environment_id ?? "",
     limit: template?.limit ?? "",
     extra_vars: varsText(template?.extra_vars),
     timeout: String(template?.timeout_seconds ?? 0),
@@ -148,7 +151,7 @@ function TemplateForm({ template, location, folders, owners }: {
 
   const extraVars = parseVars(form.extra_vars);
   const valid = !!place && !!form.name.trim() && !!form.project_id && !!form.inventory_id && !!form.playbook.trim()
-    && !!form.ee_image.trim() && extraVars !== null && timeoutValid && (survey.state === "ok" || survey.state === "empty");
+    && !!form.execution_environment_id && extraVars !== null && timeoutValid && (survey.state === "ok" || survey.state === "empty");
   const back = template ? `/templates/${template.id}`
     : place ? placeUrl(place, showTeams) : "/templates";
 
@@ -159,7 +162,7 @@ function TemplateForm({ template, location, folders, owners }: {
       name: form.name.trim(), description: form.description.trim(), team_id: place!.team_id, folder_id: place!.folder_id,
       project_id: form.project_id, playbook: form.playbook.trim(), branch: branch || null, inventory_id: form.inventory_id,
       credential_id: form.credential_id || null, vault_credential_ids: vaultIds, strict_scope: form.strict_scope,
-      ee_image: form.ee_image.trim(), limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
+      execution_environment_id: form.execution_environment_id, limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
       survey: survey.state === "ok" ? survey.data : null, survey_source: survey.state === "ok" ? surveyText : null,
     };
@@ -178,6 +181,7 @@ function TemplateForm({ template, location, folders, owners }: {
   // What hosts without a credential get when the template has none.
   const team = owners.team(place?.team_id);
   const org = owners.organizations.find((o) => o.id === organizationId);
+  const chosenEe = ees.data?.find((x) => x.id === form.execution_environment_id);
   const vaults = (creds.data ?? []).filter((c) => c.kind === "vault");
   const vaultById = Object.fromEntries(vaults.map((c) => [c.id, c]));
   const vaultIdOf = (c: Credential) => c.username || "default";
@@ -335,8 +339,17 @@ function TemplateForm({ template, location, folders, owners }: {
             <Section title="Run">
               <div className="glodrik-form-grid">
                 <FormGroup label="Execution environment" isRequired fieldId="t-ee">
-                  <TextInput id="t-ee" value={form.ee_image} onChange={set("ee_image")} isRequired className="glodrik-mono" />
-                  <Helper>The image the playbook runs in, with Ansible and the collections it needs.</Helper>
+                  <FormSelect id="t-ee" value={form.execution_environment_id} onChange={set("execution_environment_id")} isRequired
+                    isDisabled={!place}>
+                    <FormSelectOption value="" label={place ? "Select an execution environment" : "Choose the team first"} isPlaceholder />
+                    {(ees.data ?? []).filter((x) => can(x, "use") || x.id === template?.execution_environment_id)
+                      .map((x) => <FormSelectOption key={x.id} value={x.id} label={environmentLabel(x, owners)} />)}
+                  </FormSelect>
+                  <Helper>
+                    The image the playbook runs in, with Ansible and the collections it needs: the organization's{" "}
+                    <Link to="/environments">execution environments</Link> you may use.
+                    {chosenEe?.missing.length ? ` It lacks ${chosenEe.missing.join(", ")}.` : ""}
+                  </Helper>
                 </FormGroup>
                 <FormGroup label="Timeout" fieldId="t-timeout">
                   <Seconds id="t-timeout" value={form.timeout} onChange={(v) => setForm((f) => ({ ...f, timeout: v }))} valid={timeoutValid} />

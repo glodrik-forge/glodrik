@@ -89,7 +89,8 @@ def test_template_stats(api, git, client):
     p, t = git["project"], git["template"]
     # Another template's job in the same project counts for the project only.
     other = api.post("/templates", {"name": f"other-{uid()}", "project_id": p["id"], "playbook": "site.yml",
-                                    "inventory_id": t["inventory_id"], "ee_image": "ee:latest"})
+                                    "inventory_id": t["inventory_id"],
+                                    "execution_environment_id": t["execution_environment_id"]})
     with client.app.state.sessions() as session:
         at = END - timedelta(days=2)
         session.add(m.Job(id=uuid.uuid4(), kind="playbook", project_id=p["id"], organization_id=p["organization_id"],

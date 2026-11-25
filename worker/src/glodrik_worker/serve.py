@@ -24,6 +24,9 @@ assigns jobs to it on <prefix>:worker:<name> (docs: design/workers.md). A
 worker taking only playbooks copies the sync worker's clones (Copier): all of
 them at start, on resync and when self-healing, and each project right after
 its sync (<prefix>:synced).
+
+A worker that runs playbooks reports the images it has with its heartbeat, and the API may give it execution
+environments to inspect in its answer (Inspector, images.py; docs: design/execution-environments.md).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -46,7 +50,7 @@ from pathlib import Path
 
 import valkey
 
-from . import projects, runner
+from . import images, projects, runner
 from .mask import Masker
 from .spec import InventorySyncSpec, SyncSpec, parse_any
 
@@ -124,6 +128,14 @@ class Api:
 
     def heartbeat(self, name: str, **fields) -> dict:
         return self._call("POST", f"/workers/{name}/heartbeat", fields)
+
+    def ee_spec(self, ee_id: str) -> dict:
+        """{ee_image, ee_pull, ee_registry}: how to pull an execution environment to inspect it."""
+        return self._call("GET", f"/execution-environments/{ee_id}/spec")
+
+    def inspection(self, ee_id: str, status: str, inspection: dict | None = None, error: str | None = None) -> None:
+        self._call("PUT", f"/execution-environments/{ee_id}/inspection",
+                   {"status": status, "inspection": inspection, "error": error[-10000:] if error else None})
 
     def projects(self, name: str) -> list[dict]:
         """The projects to copy and where from: [{"project_id", "source"}]."""
@@ -277,17 +289,26 @@ class Heartbeat(threading.Thread):
     """Registers the worker and keeps it online in the API every 15 s. Asks the copier for a full copy when
     an admin requests a resync, and every self_heal_minutes while down if self-healing is on."""
 
-    def __init__(self, worker: Worker, copier: Copier | None) -> None:
+    def __init__(self, worker: Worker, copier: Copier | None, inspector: Inspector | None = None) -> None:
         super().__init__(name="glodrik-heartbeat", daemon=True)
-        self.worker, self.copier = worker, copier
+        self.worker, self.copier, self.inspector = worker, copier, inspector
         self.stopping = threading.Event()
         self.state: str | None = None
         self.last_heal = time.monotonic()
 
     def beat(self) -> dict:
         w = self.worker
+        fields = {}
+        if w.role in images_roles():
+            try:
+                fields["images"] = images.local_images()
+            except (OSError, subprocess.SubprocessError) as e:
+                log.warning("couldn't list the images: %s", e)
         answer = w.api.heartbeat(w.name, role=w.role, source=projects.own_source(), version=version(),
-                                 running=1 if w.busy else 0)
+                                 running=1 if w.busy else 0, **fields)
+        if self.inspector is not None:
+            for ee_id in answer.get("inspect") or []:
+                self.inspector.request(ee_id)
         if answer.get("state") != self.state:
             log.info("worker %s is %s", w.name, answer.get("state"))
             self.state = answer.get("state")
@@ -314,6 +335,75 @@ class Heartbeat(threading.Thread):
 
     def stop(self) -> None:
         self.stopping.set()
+
+
+def images_roles() -> tuple[str, ...]:
+    """Workers that run playbooks, and so have execution environments."""
+    return ("all", "playbooks")
+
+
+class Inspector(threading.Thread):
+    """Inspects the execution environments the API asks for with the heartbeat's answer, one at a time: pulls the
+    image as its pull policy says and runs scripts/ee_inspect.sh in it, without network (images.inspect)."""
+
+    def __init__(self, worker: Worker) -> None:
+        super().__init__(name="glodrik-inspector", daemon=True)
+        self.worker = worker
+        self.queue: list[str] = []
+        self.wake = threading.Event()
+        self.stopping = threading.Event()
+        self.lock = threading.Lock()
+
+    def request(self, ee_id: str) -> None:
+        with self.lock:
+            if ee_id not in self.queue:
+                self.queue.append(ee_id)
+        self.wake.set()
+
+    def inspect(self, ee_id: str) -> None:
+        api = self.worker.api
+        try:
+            spec = api.ee_spec(ee_id)
+        except ApiError as e:
+            log.warning("execution environment %s: no spec: %s", ee_id, e)
+            return
+        reg = spec.get("ee_registry")
+        registry = images.Registry(reg["host"], reg["username"], reg["password"]) if reg else None
+        masker = Masker([registry.password] if registry else [])
+        workdir = runner.job_root() / f"inspect-{ee_id}"
+        workdir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            found = images.inspect(spec["ee_image"], spec.get("ee_pull") or "missing", registry, workdir, [
+                runner.podman(), "run", "--rm", "--network", "none", "--pull=never", "--userns", runner.EE_USERNS,
+                "--security-opt", runner._label()])
+            api.inspection(ee_id, "ok", inspection=found)
+            log.info("execution environment %s: inspected %s (ansible-core %s)", ee_id, spec["ee_image"],
+                     found.get("ansible_core"))
+        except (images.PullError, images.InspectError, OSError, subprocess.SubprocessError) as e:
+            log.warning("execution environment %s: inspection failed: %s", ee_id, masker.text(str(e)))
+            try:
+                api.inspection(ee_id, "failed", error=masker.text(str(e)))
+            except ApiError as e2:
+                log.warning("execution environment %s: couldn't report: %s", ee_id, e2)
+        except ApiError as e:
+            log.warning("execution environment %s: couldn't report: %s", ee_id, e)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def run(self) -> None:
+        while not self.stopping.is_set():
+            self.wake.wait(5)
+            self.wake.clear()
+            while True:
+                with self.lock:
+                    if not self.queue:
+                        break
+                    ee_id = self.queue.pop(0)
+                self.inspect(ee_id)
+
+    def stop(self) -> None:
+        self.stopping.set()
+        self.wake.set()
 
 
 class Copier(threading.Thread):
@@ -461,12 +551,15 @@ def main() -> None:
     if worker.role == "playbooks":
         copier = Copier(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"]), prefix)
         copier.request_all()  # everything, at start
-    heartbeat = Heartbeat(worker, copier)
+    inspector = Inspector(worker) if worker.role in images_roles() else None
+    heartbeat = Heartbeat(worker, copier, inspector)
     try:
         heartbeat.beat()  # registered before copying and taking jobs
     except (ApiError, OSError) as e:
         log.warning("couldn't register yet (%s); retrying with the heartbeat", e)
     heartbeat.start()
+    if inspector is not None:
+        inspector.start()
     if copier is not None:
         copier.start()
     cleanup_interval = float(env.get("GLODRIK_PROJECT_CLEANUP_INTERVAL", "3600"))

@@ -31,7 +31,8 @@ def git(api, setup, scm):
     project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git",
                                      "branch": "main", "credential_id": scm["id"]})
     template = api.post("/templates", {"name": f"git-{uid()}", "project_id": project["id"], "playbook": "site.yml",
-                                       "inventory_id": setup["inv"]["id"], "ee_image": "ee:latest",
+                                       "inventory_id": setup["inv"]["id"],
+                                       "execution_environment_id": setup["template"]["execution_environment_id"],
                                        "limit": "targets", "extra_vars": {"a": 1}})
     return {"project": project, "template": template}
 

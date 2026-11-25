@@ -14,6 +14,7 @@ import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-c
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
+import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
@@ -49,6 +50,7 @@ import { ProjectsPage } from "./pages/ProjectList";
 import { ProjectPage } from "./pages/ProjectDetail";
 import { ProjectFormPage } from "./pages/ProjectForm";
 import { CredentialsPage } from "./pages/Credentials";
+import { EnvironmentPage, EnvironmentsPage } from "./pages/Environments";
 
 function useToken(): string | null {
   const [token, set] = useState(getToken);
@@ -194,6 +196,7 @@ function Shell({ me }: { me: User }) {
     { title: "Infrastructure", entries: [
       { to: "/inventories", label: "Inventories", icon: <ServerIcon /> },
       { to: "/credentials", label: "Credentials", icon: <KeyIcon /> },
+      { to: "/environments", label: "Environments", icon: <CubeIcon /> },
       { to: "/notifications", label: "Notifications", icon: <BellIcon /> },
     ] },
     { title: "Administration", entries: [
@@ -285,6 +288,8 @@ function Shell({ me }: { me: User }) {
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
         <Route path="/credentials" element={<CredentialsPage />} />
+        <Route path="/environments" element={<EnvironmentsPage />} />
+        <Route path="/environments/:id" element={<EnvironmentPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/organization" element={<OrganizationPage />} />
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}

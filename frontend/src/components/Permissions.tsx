@@ -31,7 +31,7 @@ export const TYPE_ROLES: Partial<Record<ScopeType, { role: Role; help: string }[
 
 const SCOPE_LABELS: Record<ScopeType, string> = {
   organization: "Organization", team: "Team", folder: "Folder", template: "Template", credential: "Credential",
-  gateway: "Gateway", inventory: "Inventory", project: "Project",
+  gateway: "Gateway", inventory: "Inventory", project: "Project", execution_environment: "Execution environment",
 };
 
 const who = (g: Grant) => g.group_name ?? g.user_display_name ?? g.username ?? "?";

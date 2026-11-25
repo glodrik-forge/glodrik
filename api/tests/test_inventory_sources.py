@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from glodrik_api import inventories, models as m
-from test_resources import api, uid  # noqa: F401  (fixture)
+from test_resources import api, uid, ee_for  # noqa: F401  (fixture)
 
 
 @pytest.fixture
@@ -300,7 +300,8 @@ def test_launch_gets_the_layers(api, inv, db, client, worker):
     src = add_source(api, inv, "netbox")
     sync(db, src["id"], NETBOX)
     template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+                                       "playbook": "site.yml", "inventory_id": inv["id"],
+                                       "execution_environment_id": ee_for(api, inv["id"])})
     job = api.post(f"/templates/{template['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     web = spec["inventory"]["hosts"]["web1.example.com"]
@@ -469,7 +470,8 @@ def test_update_on_launch(api, inv, client, worker):
     src = add_source(api, inv, "onlaunch", update_on_launch=True)
     add_source(api, inv, "manual-only")
     template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+                                       "playbook": "site.yml", "inventory_id": inv["id"],
+                                       "execution_environment_id": ee_for(api, inv["id"])})
     # A launch waits for a new sync; a second launch waits for the same one.
     job = api.post(f"/templates/{template['id']}/launch", {})
     assert job["status"] == "waiting" and job["sync_job_id"] is None and len(job["inventory_sync_ids"]) == 1
@@ -510,7 +512,8 @@ def test_update_on_launch_with_a_project_sync(api, inv, client, worker):
     src = api.post(f"/inventories/{inv['id']}/sources", {"name": "git", "project_id": project["id"],
                                                          "path": "hosts.yml", "update_on_launch": True})
     template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": project["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+                                       "playbook": "site.yml", "inventory_id": inv["id"],
+                                       "execution_environment_id": ee_for(api, inv["id"])})
     # Both syncs run; the job goes on when the last one succeeds, whichever that is.
     job = api.post(f"/templates/{template['id']}/launch", {})
     assert job["status"] == "waiting" and job["sync_job_id"] and len(job["inventory_sync_ids"]) == 1
@@ -563,7 +566,8 @@ def test_inventory_vars_come_first(api, inv, db, client, worker):
     out = api.get(f"/inventories/{inv['id']}")
     assert out["vars"]["dns"] == "10.0.0.1" and out["vars_in_effect"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}
     template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"], "ee_image": "ee:latest"})
+                                       "playbook": "site.yml", "inventory_id": inv["id"],
+                                       "execution_environment_id": ee_for(api, inv["id"])})
     job = api.post(f"/templates/{template['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["inventory"]["vars"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}

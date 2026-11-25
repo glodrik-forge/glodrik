@@ -71,10 +71,12 @@ def test_bad_template_vault_credentials(api, setup):
     api.patch(path, {"vault_credential_ids": [str(uuid.uuid4())]}, expect=422)
     api.patch(path, {"vault_credential_ids": None}, expect=422)
     api.post("/templates", {"name": f"t-{uid()}", "project_id": setup["project"]["id"], "playbook": "site.yml",
-                            "inventory_id": setup["inv"]["id"], "ee_image": "ee:latest",
+                            "inventory_id": setup["inv"]["id"],
+                                       "execution_environment_id": setup["template"]["execution_environment_id"],
                             "vault_credential_ids": [prod["id"], prod2["id"]]}, expect=422)
     t2 = api.post("/templates", {"name": f"t-{uid()}", "project_id": setup["project"]["id"], "playbook": "site.yml",
-                                 "inventory_id": setup["inv"]["id"], "ee_image": "ee:latest",
+                                 "inventory_id": setup["inv"]["id"],
+                                       "execution_environment_id": setup["template"]["execution_environment_id"],
                                  "vault_credential_ids": [prod["id"]]})
     assert t2["vault_credential_ids"] == [prod["id"]]
 

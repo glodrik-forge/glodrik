@@ -182,7 +182,8 @@ class UserGroup(Base):
 
 
 # What a grant can apply to, besides the organization itself: grants.<scope>_id.
-GRANT_SCOPES = ("team", "folder", "template", "credential", "gateway", "inventory", "project")
+GRANT_SCOPES = ("team", "folder", "template", "credential", "gateway", "inventory", "project",
+                "execution_environment")
 
 
 class Grant(Base):
@@ -213,6 +214,7 @@ class Grant(Base):
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id", ondelete="CASCADE")
     inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="CASCADE")
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="CASCADE")
+    execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id", ondelete="CASCADE")
     created_at: Mapped[datetime] = _created()
 
     @property
@@ -243,7 +245,8 @@ class Credential(Owned, Base):
     # Automation Hub server: url, optional token as the password, optional auth_url), "netbox" (a NetBox
     # server for inventory sources: url, token as the password), "environment" (named entries for an
     # inventory source's environment: variables, or files whose path a variable names) or "vault" (an Ansible
-    # Vault password, the vault ID as the username, may be empty: docs design/vault.md).
+    # Vault password, the vault ID as the username, may be empty: docs design/vault.md) or "registry" (a container
+    # registry's login for pulling execution environments: url https://<host>, username and password).
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
     username: Mapped[str] = mapped_column(String(63))  # may be empty for scm and proxy
     # Not secret, returned by the API: a proxy's URL, a CA credential's certificates (PEM, normalized).
@@ -260,6 +263,32 @@ class Credential(Owned, Base):
     has_password: Mapped[bool] = mapped_column(default=False)
     has_become_password: Mapped[bool] = mapped_column(default=False)
     has_ssh_key_passphrase: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class ExecutionEnvironment(Owned, Base):
+    """An image jobs run in (docs: design/execution-environments.md): what workers pull, how, and what a worker's
+    inspection found in it."""
+    __tablename__ = "execution_environments"
+    __table_args__ = (Owned._owner_unique(),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63))
+    description: Mapped[str] = mapped_column(Text, default="")
+    image: Mapped[str] = mapped_column(String(1024))
+    # "missing": pulled if the worker hasn't got it; "always": before each job; "never": put there by hand.
+    pull: Mapped[str] = mapped_column(String(10), default="missing")
+    registry_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # kind "registry"
+    registry_credential: Mapped[Credential | None] = relationship()
+    # The latest inspection: {digest, python, ansible_core, ansible_runner, collections, tools, os}.
+    inspection: Mapped[dict | None] = mapped_column(Json)
+    # None (never asked), pending (a worker takes it at its next heartbeat), running, ok or failed.
+    inspection_status: Mapped[str | None] = mapped_column(String(10))
+    inspection_error: Mapped[str | None] = mapped_column(Text)
+    inspection_worker: Mapped[str | None] = mapped_column(String(127))
+    inspection_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    inspected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
@@ -397,7 +426,9 @@ class InventorySource(Base):
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
     project: Mapped[Project] = relationship()
     path: Mapped[str] = mapped_column(Text)
-    ee_image: Mapped[str | None] = mapped_column(Text)  # None: the worker's GLODRIK_MANAGEMENT_EE
+    # None: the worker's GLODRIK_MANAGEMENT_EE.
+    execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id")
+    execution_environment: Mapped[ExecutionEnvironment | None] = relationship()
     credentials: Mapped[list[Credential]] = relationship(secondary=inventory_source_credentials,
                                                          order_by="Credential.name")
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
@@ -557,7 +588,8 @@ class Template(Base):
     credential: Mapped[Credential | None] = relationship()
     vault_credentials: Mapped[list[Credential]] = relationship(secondary=template_vault_credentials,
                                                                order_by="Credential.name")
-    ee_image: Mapped[str] = mapped_column(Text)
+    execution_environment_id: Mapped[uuid.UUID] = _fk("execution_environments.id", nullable=False)
+    execution_environment: Mapped[ExecutionEnvironment] = relationship()
     limit: Mapped[str | None] = mapped_column(Text)
     # Host names in the inventory the playbook delegates to without its plays matching them. With strict
     # scope only these and the matched hosts get connections; otherwise they're opened at once.
@@ -576,6 +608,10 @@ class Template(Base):
     @property
     def vault_credential_ids(self) -> list[uuid.UUID]:
         return [c.id for c in self.vault_credentials]
+
+    @property
+    def ee_image(self) -> str:
+        return self.execution_environment.image
 
 
 # The inventory syncs a launch waits for (update on launch), besides its project sync (Job.sync_job_id).
@@ -685,6 +721,9 @@ class Job(Base):
     # The template's playbook and EE image at launch, kept for statistics (the template may change).
     playbook: Mapped[str | None] = mapped_column(Text)
     ee_image: Mapped[str | None] = mapped_column(Text)
+    # The execution environment it was launched with (ee_image is its image then); kept as null if it's deleted.
+    execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id", ondelete="SET NULL")
+    execution_environment: Mapped[ExecutionEnvironment | None] = relationship()
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -808,6 +847,8 @@ class Worker(Base):
     self_heal: Mapped[bool] = mapped_column(default=False)  # a down worker resyncs on its own
     self_heal_minutes: Mapped[int] = mapped_column(default=5)
     resync_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The images it has, as of its last heartbeat: [{"image": "quay.io/x/ee:1", "digest": "sha256:…"}].
+    images: Mapped[list] = mapped_column(Json, default=list)
     registered_at: Mapped[datetime] = _created()
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

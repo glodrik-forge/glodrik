@@ -221,7 +221,8 @@ export interface Member {
 
 export const ROLES = ["viewer", "use", "operator", "tester", "editor", "admin"] as const;
 export type Role = (typeof ROLES)[number];
-export type ScopeType = "organization" | "team" | "folder" | "template" | "credential" | "gateway" | "inventory" | "project";
+export type ScopeType = "organization" | "team" | "folder" | "template" | "credential" | "gateway" | "inventory" | "project"
+  | "execution_environment";
 
 export interface Grant {
   id: string;
@@ -278,7 +279,9 @@ export interface Template {
   credential_id: string | null;
   /** Ansible Vault passwords, one --vault-id each; what they decrypt is masked in the output. */
   vault_credential_ids: string[];
+  /** The execution environment's image (read only). */
   ee_image: string;
+  execution_environment_id: string;
   limit: string | null;
   delegate_hosts: string[];
   /** Only the hosts its plays match and delegate_hosts; otherwise every inventory host and hosts added at run time. */
@@ -293,7 +296,7 @@ export interface Template {
   access: Capability[];
 }
 
-export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access" | "survey"> & { survey: unknown };
+export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access" | "survey" | "ee_image"> & { survey: unknown };
 
 export interface Named extends Owned {
   id: string;
@@ -623,8 +626,8 @@ export interface InventorySource {
   position: number;
   project_id: string;
   path: string;
-  /** null: the worker's management EE. */
-  ee_image: string | null;
+  /** null: Glodrik's management EE. */
+  execution_environment_id: string | null;
   credential_ids: string[];
   proxy_credential_id: string | null;
   ca_credential_id: string | null;
@@ -653,11 +656,12 @@ export interface Submodule {
   commit: string;
 }
 
-export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp" | "entra" | "vault";
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp" | "entra" | "vault"
+  | "registry";
 export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
   ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
   netbox: "NetBox", environment: "Environment", smtp: "Mail server (SMTP)", entra: "Microsoft Entra app",
-  vault: "Ansible Vault",
+  vault: "Ansible Vault", registry: "Container registry",
 };
 
 /** An environment credential's entry: a variable, or a file whose path the variable names. Values are secret. */
@@ -667,6 +671,44 @@ export interface EnvironmentEntry { name: string; file: boolean }
 export const countCertificates = (pem: string | null) => (pem?.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
 
 /** Secrets are write-only: the API only says which ones are set. */
+/** What a worker found in an execution environment's image. */
+export interface Inspection {
+  digest: string | null;
+  python: string | null;
+  ansible_core: string | null;
+  ansible_runner: string | null;
+  collections: { name: string; version: string | null }[];
+  tools: Record<string, boolean>;
+  os: string | null;
+}
+
+export type PullPolicy = "missing" | "always" | "never";
+export const PULL_POLICIES: Record<PullPolicy, string> = {
+  missing: "If missing", always: "Always", never: "Never",
+};
+
+/** An image jobs run in, owned like a credential (docs: design/execution-environments.md). */
+export interface ExecutionEnvironment extends Owned {
+  id: string;
+  name: string;
+  description: string;
+  image: string;
+  pull: PullPolicy;
+  registry_credential_id: string | null;
+  inspection: Inspection | null;
+  inspection_status: "pending" | "running" | "ok" | "failed" | null;
+  inspection_error: string | null;
+  inspection_worker: string | null;
+  inspected_at: string | null;
+  /** What jobs need and the inspected image lacks. */
+  missing: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EnvironmentWorker { name: string; state: string; has_image: boolean; digest: string | null }
+export interface EnvironmentUse { id: string; name: string; kind: "template" | "inventory_source"; inventory_id: string | null }
+
 export interface Credential extends Owned {
   id: string;
   name: string;

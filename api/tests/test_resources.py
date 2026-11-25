@@ -34,6 +34,8 @@ def api(client, admin, default_team):
 
         def get(self, path, expect=200):
             r = client.get(f"/api{path}", headers=admin)
+            if expect is None:  # whatever it is: None if it's not there
+                return r.json() if r.status_code == 200 else None
             assert r.status_code == expect, r.text
             return r.json()
 
@@ -43,7 +45,18 @@ def api(client, admin, default_team):
     return Api()
 
 
-OWNED = ("/credentials", "/gateways", "/inventories", "/projects", "/notifiers")
+OWNED = ("/credentials", "/gateways", "/inventories", "/projects", "/notifiers", "/execution-environments")
+_EES: dict = {}
+
+
+def ee_for(api, inventory_id: str, image: str = "ee:latest") -> str:
+    """An execution environment of the inventory's organization (owned by it: every member may use it), for
+    templates."""
+    org = api.get(f"/inventories/{inventory_id}")["organization_id"]
+    if (org, image) not in _EES or api.get(f"/execution-environments/{_EES[org, image]}", expect=None) is None:
+        _EES[org, image] = api.post("/execution-environments", {"name": f"ee-{uid()}", "organization_id": org,
+                                                                "image": image})["id"]
+    return _EES[org, image]
 
 
 def with_owner(path: str, body, team_id: str):
@@ -77,7 +90,8 @@ def setup(api, tmp_path):
     (tmp_path / "site.yml").write_text("- hosts: all\n")
     project = api.post("/projects", {"name": f"proj-{uid()}", "path": str(tmp_path)})
     template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": project["id"],
-                                       "playbook": "site.yml", "inventory_id": i, "ee_image": "ee:latest",
+                                       "playbook": "site.yml", "inventory_id": i,
+                                       "execution_environment_id": ee_for(api, i),
                                        "limit": "targets", "delegate_hosts": ["delegate"],
                                        "extra_vars": {"a": 1}})
     return dict(deploy=deploy, ops=ops, outer=outer, dmz=dmz, inv=inv, backend=backend,

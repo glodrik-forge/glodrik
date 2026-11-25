@@ -49,6 +49,7 @@ def world(api, client):
                                                       **t})["id"]
     w["shared_gw"] = api.post("/gateways", {"name": "gw", "address": "192.0.2.9", "organization_id": o})["id"]
     w["shared_inv"] = api.post("/inventories", {"name": "shared", "organization_id": o})["id"]
+    w["ee"] = api.post("/execution-environments", {"name": "ee", "image": "ee:latest", "organization_id": o})["id"]
     patching = api.post("/folders", {"name": "Patching", "team_id": w["linux"]})
     monthly = api.post("/folders", {"name": "Monthly", "parent_id": patching["id"]})
     other_folder = api.post("/folders", {"name": "Hardening", "team_id": w["linux"]})
@@ -56,7 +57,8 @@ def world(api, client):
 
     def template(name, place, team):
         return api.post("/templates", {"name": name, **place, "project_id": w[f"{team}_proj"],
-                                       "inventory_id": w[f"{team}_inv"], "playbook": "site.yml", "ee_image": "ee"})["id"]
+                                       "inventory_id": w[f"{team}_inv"], "playbook": "site.yml",
+                                       "execution_environment_id": w["ee"]})["id"]
     w["t_top"] = template("Top", {"team_id": w["linux"]}, "linux")
     w["t_patch"] = template("Patch", {"folder_id": w["patching"]}, "linux")
     w["t_monthly"] = template("Monthly", {"folder_id": w["monthly"]}, "linux")
@@ -164,7 +166,7 @@ def test_launching_needs_operator(world):
 
 def test_editors_create_in_their_team_with_what_they_may_use(world):
     rw = world["as"]["rw"]
-    base = {"name": "New", "team_id": world["linux"], "playbook": "x.yml", "ee_image": "ee",
+    base = {"name": "New", "team_id": world["linux"], "playbook": "x.yml", "execution_environment_id": world["ee"],
             "project_id": world["linux_proj"]}
     code, t = rw("POST", "/templates", {**base, "inventory_id": world["linux_inv"]})
     assert code == 201 and t["access"] == ["edit", "run", "use", "view"]
@@ -188,7 +190,8 @@ def test_editors_create_in_their_team_with_what_they_may_use(world):
 def test_keeping_a_reference_needs_no_use(world, api):
     """An editor can change a template that uses something they can't use, as long as it stays."""
     rw = world["as"]["rw"]
-    t = api.post("/templates", {"name": "Mixed", "team_id": world["linux"], "playbook": "x.yml", "ee_image": "ee",
+    t = api.post("/templates", {"name": "Mixed", "team_id": world["linux"], "playbook": "x.yml",
+                                "execution_environment_id": world["ee"],
                                 "project_id": world["network_proj"], "inventory_id": world["linux_inv"]})
     assert rw("PATCH", f"/templates/{t['id']}", {"limit": "linux1"})[0] == 200
     assert rw("PATCH", f"/templates/{t['id']}", {"project_id": world["linux_proj"]})[0] == 200
@@ -310,7 +313,7 @@ def test_seeing_isnt_using(world, api):
                          "scope_id": world["network"]})
     assert rw.get(f"/inventories/{world['network_inv']}")["access"] == ["view"]
     code, body = rw("POST", "/templates", {"name": "Net", "team_id": world["linux"], "playbook": "x.yml",
-                                           "ee_image": "ee", "project_id": world["linux_proj"],
+                                           "execution_environment_id": world["ee"], "project_id": world["linux_proj"],
                                            "inventory_id": world["network_inv"]})
     assert code == 403 and "use" in body["detail"]
     code, _ = rw("POST", f"/inventories/{world['linux_inv']}/hosts", {"name": "h5", "address": "192.0.2.5",
