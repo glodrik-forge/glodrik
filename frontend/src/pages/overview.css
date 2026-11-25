@@ -1,0 +1,54 @@
+/* The Overview page (Overview.tsx). */
+.glodrik-overview-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
+.glodrik-overview-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--pf-t--global--spacer--md);
+  margin-block-end: var(--pf-t--global--spacer--md);
+}
+.glodrik-kpi { padding: 0.9rem 1.1rem; }
+.glodrik-kpi-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.5rem; }
+.glodrik-kpi-title { font-weight: var(--pf-t--global--font--weight--body--bold); }
+.glodrik-kpi-value { font-size: 2rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.glodrik-success-text { color: var(--pf-t--global--text--color--status--success--default); }
+.glodrik-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pf-t--global--spacer--md);
+  margin-block-start: var(--pf-t--global--spacer--md);
+}
+.glodrik-overview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1.1rem; /* as the chart cards' */
+}
+.glodrik-overview-count { margin-inline-start: 0.5rem; vertical-align: middle; }
+.glodrik-overview-list { list-style: none; margin: 0; padding: 0; }
+.glodrik-overview-list > li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-block-start: 1px solid var(--pf-t--global--border--color--default);
+}
+.glodrik-overview-list > li:first-child { border-block-start: 0; }
+.glodrik-overview-main { flex: 1 1 12rem; min-width: 0; }
+.glodrik-overview-detail {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glodrik-overview-actions { display: flex; gap: 0.75rem; flex: 0 0 auto; white-space: nowrap; }
+.glodrik-overview-progress { flex: 0 0 11rem; }
+.glodrik-overview-when { flex: 0 0 auto; min-width: 8.5rem; justify-content: center; }
+@media (max-width: 1200px) {
+  .glodrik-overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .glodrik-overview-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .glodrik-overview-kpis { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-overview-list > li { flex-wrap: wrap; }
+}

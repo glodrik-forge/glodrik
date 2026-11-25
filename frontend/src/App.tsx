@@ -12,6 +12,7 @@ import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-i
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
@@ -31,6 +32,7 @@ import { TemplatePage } from "./pages/Template";
 import { TemplateFormPage } from "./pages/TemplateForm";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
+import { OverviewPage } from "./pages/Overview";
 import { NotificationsPage } from "./pages/Notifications";
 import { ScheduleFormPage } from "./pages/ScheduleForm";
 import { SchedulesPage } from "./pages/Schedules";
@@ -179,6 +181,7 @@ function Shell({ me }: { me: User }) {
   // Only what exists; the mockups' overview and execution environments come with those features.
   const groups: { title: string; entries: NavEntry[] }[] = [
     { title: "Workspace", entries: [
+      { to: "/overview", label: "Overview", icon: <HomeIcon /> },
       { to: "/projects", label: "Projects", icon: <LayerGroupIcon /> },
       { to: "/templates", label: "Templates", icon: <FileAltIcon /> },
       { to: "/jobs", label: "Jobs", icon: <PlayIcon /> },
@@ -251,7 +254,8 @@ function Shell({ me }: { me: User }) {
   return (
     <Page masthead={masthead} sidebar={sidebar} isManagedSidebar className="glodrik-page">
       <Routes>
-        <Route path="/" element={<Navigate to="/templates" replace />} />
+        <Route path="/" element={<Navigate to="/overview" replace />} />
+        <Route path="/overview" element={<OverviewPage />} />
         <Route path="/templates" element={<TemplatesPage />} />
         <Route path="/templates/new" element={<TemplateFormPage />} />
         <Route path="/templates/:id" element={<TemplatePage />} />
@@ -282,7 +286,7 @@ function Shell({ me }: { me: User }) {
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}
         {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
         {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
-        <Route path="*" element={<Navigate to="/templates" replace />} />
+        <Route path="*" element={<Navigate to="/overview" replace />} />
       </Routes>
     </Page>
   );

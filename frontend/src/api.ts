@@ -818,3 +818,24 @@ export interface Notification {
   detail: string | null; subject: string | null; recipients: string[]; status: "pending" | "sent" | "failed";
   attempts: number; last_error: string | null; created_at: string; sent_at: string | null;
 }
+
+/** GET /api/overview: the Overview page's figures (docs: design/overview.md). */
+export interface OverviewFigures {
+  completed: number; successful: number; failed: number; canceled: number;
+  median_duration: number | null; p95_duration: number | null;
+}
+export interface AttentionItem {
+  kind: "template" | "project" | "inventory_source" | "schedule"; id: string; name: string;
+  /** "Job #1844 · Production Linux", "Project sync", … */
+  context: string; detail: string; at: string; job_id: string | null; inventory_id: string | null;
+  /** A project or source the user may sync. */
+  can_retry: boolean;
+}
+export interface Overview {
+  current: OverviewFigures; previous: OverviewFigures;
+  days: { day: string; runs: number; successful: number; failed: number; canceled: number; median_duration: number | null; p95_duration: number | null }[];
+  active: JobRun[]; active_total: number; active_running: number;
+  attention: AttentionItem[]; attention_total: number; recent: JobRun[];
+  projects: Record<"synced" | "syncing" | "failed" | "never" | "local", number>;
+  sources: Record<"synced" | "syncing" | "failed" | "never" | "static", number>;
+}

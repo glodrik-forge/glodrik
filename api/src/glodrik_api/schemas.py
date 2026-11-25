@@ -1179,6 +1179,46 @@ class JobRunOut(JobOut):
     hosts: HostOutcomes | None  # None for a job without results (syncs, jobs that never ran)
 
 
+class OverviewFigures(BaseModel):
+    """A period's playbook jobs: created in it and finished, by how they ended (failed includes error), and the
+    durations of the finished ones."""
+    completed: int
+    successful: int
+    failed: int
+    canceled: int
+    median_duration: float | None
+    p95_duration: float | None
+
+
+class AttentionItem(BaseModel):
+    """Something that went wrong and stays so until it's fixed: a template whose latest job failed, a project or
+    inventory source whose latest sync failed, a schedule whose last run didn't start."""
+    kind: Literal["template", "project", "inventory_source", "schedule"]
+    id: uuid.UUID
+    name: str
+    context: str  # "Job #1844 · Production Linux", "Project sync", "Inventory source · Linux"
+    detail: str  # why, in short
+    at: datetime
+    job_id: uuid.UUID | None = None
+    inventory_id: uuid.UUID | None = None  # an inventory source's
+    can_retry: bool = False  # a project or source the user may sync
+
+
+class OverviewOut(BaseModel):
+    """The organization's automation over a period (docs: design/overview.md)."""
+    current: OverviewFigures
+    previous: OverviewFigures  # the period of the same length before
+    days: list[DayFigures]
+    active: list[JobRunOut]  # running first, then waiting and pending, newest first; the first few
+    active_total: int
+    active_running: int
+    attention: list[AttentionItem]  # the newest few
+    attention_total: int
+    recent: list[JobRunOut]
+    projects: dict[str, int]  # synced, syncing, failed, never, local
+    sources: dict[str, int]  # synced, syncing, failed, never; static: inventories without sources
+
+
 class JobRunsOut(BaseModel):
     total: int
     items: list[JobRunOut]

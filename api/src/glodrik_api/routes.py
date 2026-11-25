@@ -2767,6 +2767,128 @@ def job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep,
                         templates=names(m.Template, J.template_id), inventories=names(m.Inventory, J.inventory_id))
 
 
+# --- overview -------------------------------------------------------------------------
+# docs: design/overview.md. One request for the Overview page: the period's playbook jobs and those before,
+# per day, what runs now, what needs attention, the latest runs, and how syncs stand.
+
+ACTIVE = ("waiting", "pending", "running")
+OVERVIEW_ATTENTION = 8
+
+
+def _overview_figures(session, conds, start: datetime, end: datetime) -> s.OverviewFigures:
+    J = m.Job
+    took, done = func.extract("epoch", J.finished_at - J.started_at), J.finished_at.is_not(None)
+    ok, bad, gone, median, p95 = session.execute(
+        select(func.count().filter(J.status == "successful"), func.count().filter(J.status.in_(("failed", "error"))),
+               func.count().filter(J.status == "canceled"),
+               func.percentile_cont(0.5).within_group(took).filter(done),
+               func.percentile_cont(0.95).within_group(took).filter(done))
+        .where(*conds, J.created_at >= start, J.created_at < end)).one()
+    return s.OverviewFigures(completed=ok + bad + gone, successful=ok, failed=bad, canceled=gone,
+                             median_duration=median, p95_duration=p95)
+
+
+def _sync_state(status: str | None, synced_at) -> str:
+    if status in ACTIVE:
+        return "syncing"
+    if status in ("failed", "error"):
+        return "failed"
+    return "synced" if synced_at is not None or status == "successful" else "never"
+
+
+def _first_failure(session, job: m.Job) -> str:
+    """The first failed task and on how many hosts, else the job's error."""
+    t = session.scalars(select(m.JobTaskStat).where(m.JobTaskStat.job_id == job.id, m.JobTaskStat.failed > 0)
+                        .order_by(m.JobTaskStat.started_at, m.JobTaskStat.id).limit(1)).first()
+    if t is not None:
+        return f"{t.task or t.action or 'A task'} failed on {t.failed} host{'' if t.failed == 1 else 's'}"
+    if job.error:
+        return job.error.splitlines()[0][:200]
+    return "Failed" if job.status == "failed" else "Couldn't run"
+
+
+def _attention(session, acc, organization: uuid.UUID, since: datetime) -> list[s.AttentionItem]:
+    J, out = m.Job, []
+    # Templates whose latest finished job (since the period's start) failed.
+    latest = (select(J.template_id, func.max(J.created_at).label("at"))
+              .where(J.organization_id == organization, J.kind == "playbook", J.template_id.is_not(None),
+                     J.status.in_(("successful", "failed", "error", "canceled")), J.created_at >= since)
+              .group_by(J.template_id).subquery())
+    jobs = session.scalars(select(J).join(latest, (J.template_id == latest.c.template_id) & (J.created_at == latest.c.at))
+                           .where(J.status.in_(("failed", "error")))).all()
+    for job in jobs:
+        t = session.get(m.Template, job.template_id)
+        if t is None or VIEW not in acc.template(t):
+            continue
+        inv = session.get(m.Inventory, job.inventory_id) if job.inventory_id else None
+        out.append(s.AttentionItem(kind="template", id=t.id, name=t.name, job_id=job.id, at=job.finished_at or job.created_at,
+                                   context=" · ".join(x for x in (f"Job #{job.number}", inv.name if inv else None) if x),
+                                   detail=_first_failure(session, job)))
+    for p in session.scalars(select(m.Project).where(m.Project.organization_id == organization,
+                                                     m.Project.sync_status.in_(("failed", "error")))):
+        caps = acc.owned("project", p)
+        if VIEW in caps:
+            job = session.get(J, p.sync_job_id) if p.sync_job_id else None
+            out.append(s.AttentionItem(kind="project", id=p.id, name=p.name, context="Project sync", job_id=p.sync_job_id,
+                                       at=(job.finished_at or job.created_at) if job else p.created_at,
+                                       detail=(p.sync_error or "The last sync failed").splitlines()[0][:200],
+                                       can_retry=USE in caps))
+    for src, inv in session.execute(select(m.InventorySource, m.Inventory).join(m.Inventory)
+                                    .where(m.Inventory.organization_id == organization,
+                                           m.InventorySource.sync_status.in_(("failed", "error")))):
+        caps = acc.owned("inventory", inv)
+        if VIEW in caps:
+            job = session.get(J, src.sync_job_id) if src.sync_job_id else None
+            out.append(s.AttentionItem(kind="inventory_source", id=src.id, name=src.name, inventory_id=inv.id,
+                                       context=f"Inventory source · {inv.name}", job_id=src.sync_job_id,
+                                       at=(job.finished_at or job.created_at) if job else src.created_at,
+                                       detail=(src.sync_error or "The last sync failed").splitlines()[0][:200],
+                                       can_retry=USE in caps))
+    for sch in session.scalars(select(m.Schedule).where(m.Schedule.organization_id == organization,
+                                                        m.Schedule.enabled, m.Schedule.last_error.is_not(None))):
+        kind, obj = _schedule_target(session, sch)
+        if obj is not None and VIEW in _target_caps(acc, session, kind, obj):
+            out.append(s.AttentionItem(kind="schedule", id=sch.id, name=sch.name, context=f"Schedule · {obj.name}",
+                                       at=sch.last_run_at or sch.created_at,
+                                       detail=sch.last_error.splitlines()[0][:200]))
+    return sorted(out, key=lambda x: x.at, reverse=True)
+
+
+@admin.get("/overview", response_model=s.OverviewOut)
+def overview(session: SessionDep, acc: AccessDep, organization: uuid.UUID, start: datetime, end: datetime,
+             tz: str = "UTC"):
+    """The organization's automation between start and end, for the Overview page: its playbook jobs (and those
+    of the period as long before), per day in tz; the jobs running and waiting now; what needs attention; the
+    latest finished jobs; how its projects' and inventory sources' syncs stand. Only what the user sees."""
+    J = m.Job
+    conds = [J.organization_id == organization, J.kind == "playbook", acc.job_condition()]
+    days = _sync_activity(session, *conds, start=start, end=end, tz=tz, durations=True)
+    current = _overview_figures(session, conds, start, end)
+    previous = _overview_figures(session, conds, start - (end - start), start)
+    visible = [J.organization_id == organization, acc.job_condition()]
+    active_q = select(J).where(*visible, J.status.in_(ACTIVE))
+    active_total, active_running = session.execute(
+        select(func.count(), func.count().filter(J.status == "running")).where(*visible, J.status.in_(ACTIVE))).one()
+    active = session.scalars(active_q.order_by(J.status != "running", J.created_at.desc()).limit(6)).all()
+    recent = session.scalars(select(J).where(*conds, J.status.in_(("successful", "failed", "error", "canceled")))
+                             .order_by(J.created_at.desc()).limit(6)).all()
+    projects = dict.fromkeys(("synced", "syncing", "failed", "never", "local"), 0)
+    for p in _list_owned(session, acc, "project", organization, None):
+        projects["local" if p.kind == "local" else _sync_state(p.sync_status, p.synced_at)] += 1
+    sources = dict.fromkeys(("synced", "syncing", "failed", "never", "static"), 0)
+    for inv in _list_owned(session, acc, "inventory", organization, None):
+        srcs = session.scalars(select(m.InventorySource).where(m.InventorySource.inventory_id == inv.id)).all()
+        if not srcs:
+            sources["static"] += 1
+        for src in srcs:
+            sources[_sync_state(src.sync_status, src.synced_at)] += 1
+    attention = _attention(session, acc, organization, start)
+    return s.OverviewOut(current=current, previous=previous, days=days, active=_runs(session, active),
+                         active_total=active_total, active_running=active_running, attention=attention[:OVERVIEW_ATTENTION],
+                         attention_total=len(attention), recent=_runs(session, recent), projects=projects,
+                         sources=sources)
+
+
 @admin.get("/job-runs/export")
 def export_job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep):
     """The matching job runs as CSV (at most MAX_EXPORT, in the list's order)."""
