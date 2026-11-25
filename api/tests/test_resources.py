@@ -43,7 +43,7 @@ def api(client, admin, default_team):
     return Api()
 
 
-OWNED = ("/credentials", "/gateways", "/inventories", "/projects")
+OWNED = ("/credentials", "/gateways", "/inventories", "/projects", "/notifiers")
 
 
 def with_owner(path: str, body, team_id: str):

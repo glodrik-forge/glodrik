@@ -23,7 +23,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import recurrence
+from . import notifications, recurrence
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -846,12 +846,14 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
-    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox"):
-        refuse("url: only for proxy, Galaxy and NetBox credentials")
+    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox", "smtp"):
+        refuse("url: only for proxy, Galaxy, NetBox and SMTP credentials")
+    if cred.url is not None and (cred.kind == "smtp") != cred.url.startswith("smtp"):
+        refuse("url: smtps://, smtp:// or smtp+insecure:// for SMTP credentials, http(s):// for the others")
     if cred.auth_url is not None and cred.kind != "galaxy":
         refuse("auth_url: only for Galaxy credentials")
-    if cred.certificates is not None and cred.kind != "ca":
-        refuse("certificates: only for CA credentials")
+    if cred.certificates is not None and cred.kind not in ("ca", "smtp"):
+        refuse("certificates: only for CA and SMTP credentials")
     if cred.kind == "ca":
         if secrets or cred.username:
             refuse("CA credentials have certificates, nothing else")
@@ -868,6 +870,14 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("url: required for NetBox credentials")
         if set(secrets) != {"password"} or cred.username:
             refuse("NetBox credentials have a URL and a token (password), nothing else")
+    elif cred.kind == "smtp":
+        if not cred.url or not notifications.check_smtp_url(cred.url):
+            refuse("url: an SMTP server such as smtps://mail.example.com, smtp://mail.example.com:587 (STARTTLS) "
+                   "or smtp+insecure://relay:25 (no TLS)")
+        if set(secrets) - {"password"} or bool(cred.username) != bool(secrets):
+            refuse("SMTP credentials have a URL and optionally a username with a password, nothing else")
+        if cred.certificates:
+            cred.certificates = _pem_certificates(cred.certificates, "certificates")
     elif cred.kind == "environment":
         if not cred.environment:
             refuse("environment: at least one entry")
@@ -3325,6 +3335,186 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
 
 
 
+# --- notifications -----------------------------------------------------------------
+# docs: design/notifications.md. Notifiers are owned like credentials; subscribing one to a place needs use on
+# it and edit on the place.
+
+SUBSCRIPTION_SCOPES = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
+                "project": m.Project, "inventory": m.Inventory}
+
+
+def _notifier_credential(session, acc, n: m.Notifier, current: uuid.UUID | None = None) -> None:
+    cred = use_ref(session, acc, "credential", n.credential_id, "credential_id", n.organization_id, current=current)
+    if cred is not None and cred.kind != "smtp":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "credential_id: not an SMTP credential")
+
+
+@admin.get("/notifiers", response_model=list[s.NotifierOut])
+def list_notifiers(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
+                   team: uuid.UUID | None = None):
+    return _list_owned(session, acc, "notifier", organization, team)
+
+
+@admin.post("/notifiers", response_model=s.NotifierOut, status_code=201)
+def create_notifier(body: s.NotifierIn, session: SessionDep, acc: AccessDep):
+    """Needs edit where it's owned and use on the SMTP credential."""
+    n = m.Notifier(id=uuid.uuid4(), **body.model_dump(exclude={"organization_id", "team_id"}), **_owner(session, acc, body))
+    _notifier_credential(session, acc, n)
+    session.add(n)
+    commit(session)
+    return _done(acc, "notifier", n)
+
+
+@admin.get("/notifiers/{id}", response_model=s.NotifierOut)
+def get_notifier(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _owned(session, acc, "notifier", id, VIEW)
+
+
+@admin.patch("/notifiers/{id}", response_model=s.NotifierOut)
+def update_notifier(id: uuid.UUID, body: s.NotifierPatch, session: SessionDep, acc: AccessDep):
+    n = _owned(session, acc, "notifier", id, EDIT)
+    old = n.credential_id
+    _move_owner(session, acc, n, body)
+    _no_nulls(body, "name", "credential_id", "sender", "recipients", "notify_launcher")
+    apply(n, body, skip=("team_id",))
+    _notifier_credential(session, acc, n, current=old)
+    commit(session)
+    return _done(acc, "notifier", n)
+
+
+@admin.delete("/notifiers/{id}", status_code=204)
+def delete_notifier(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Its subscriptions and notifications go with it."""
+    return delete(session, _owned(session, acc, "notifier", id, EDIT))
+
+
+@admin.post("/notifiers/{id}/test", response_model=s.NotificationOut)
+def test_notifier(id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep):
+    """Sends a test notification now, to the recipients and the user who asks (if notify_launcher), and
+    returns how it went; it's kept with the notifier's notifications."""
+    notifier = _owned(session, acc, "notifier", id, EDIT)
+    n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event="test", detail=f"sent by {found.user.username}",
+                       created_at=datetime.now(UTC))
+    to = list(notifier.recipients)
+    if notifier.notify_launcher and found.user.email and found.user.email not in to:
+        to.append(found.user.email)
+    subject, body = notifications.render(session, n, request.app.state.settings.public_url)
+    n.subject, n.recipients, n.attempts = subject, to, 1
+    cred = session.get(m.Credential, notifier.credential_id)
+    try:
+        if not to:
+            raise notifications.SendError("no recipients")
+        notifications.send_mail(cred, crypto.decrypt(request.app.state.settings.secret_key, cred.id, cred.secret),
+                                notifier.sender, to, subject, body)
+        n.status, n.sent_at = "sent", datetime.now(UTC)
+    except notifications.SendError as e:
+        n.status, n.last_error = "failed", str(e)[:2000]
+    session.add(n)
+    commit(session)
+    return n
+
+
+@admin.get("/notifiers/{id}/notifications", response_model=list[s.NotificationOut])
+def notifier_notifications(id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                           limit: Annotated[int, Query(ge=1, le=200)] = 50):
+    """Its latest notifications, newest first, with how sending them went."""
+    _owned(session, acc, "notifier", id, VIEW)
+    return session.scalars(select(m.Notification).where(m.Notification.notifier_id == id)
+                           .order_by(m.Notification.created_at.desc()).limit(limit)).all()
+
+
+def _scope_caps(session, acc, scope_type: str, obj) -> frozenset[str]:
+    if scope_type == "organization":
+        return acc.org(obj.id)
+    if scope_type == "team":
+        return acc.team(obj.id)
+    if scope_type == "folder":
+        return acc.folder(obj.id)
+    if scope_type == "template":
+        return acc.template(obj)
+    return acc.owned(scope_type, obj)
+
+
+def _scope_org(session, scope_type: str, obj) -> uuid.UUID:
+    if scope_type == "organization":
+        return obj.id
+    if scope_type in ("team", "project", "inventory"):
+        return obj.organization_id
+    return session.get(m.Team, obj.team_id).organization_id
+
+
+def _subscription_scope(sub: m.NotificationSubscription) -> tuple[str, uuid.UUID]:
+    for kind in SUBSCRIPTION_SCOPES:
+        if (v := getattr(sub, f"{kind}_id")) is not None:
+            return kind, v
+    raise ValueError("subscription without a scope")
+
+
+def _subscription_out(session, acc, sub: m.NotificationSubscription) -> dict:
+    kind, scope_id = _subscription_scope(sub)
+    obj = session.get(SUBSCRIPTION_SCOPES[kind], scope_id)
+    notifier = session.get(m.Notifier, sub.notifier_id)
+    return {"id": sub.id, "notifier_id": sub.notifier_id, "events": sub.events, "created_at": sub.created_at,
+            "notifier_name": notifier.name if VIEW in acc.owned("notifier", notifier) else None,
+            "scope_type": kind, "scope_id": scope_id, "scope_name": obj.name,
+            "editable": EDIT in _scope_caps(session, acc, kind, obj)}
+
+
+@admin.get("/notification-subscriptions", response_model=list[s.SubscriptionOut])
+def list_subscriptions(session: SessionDep, acc: AccessDep, notifier: uuid.UUID | None = None,
+                       scope_type: s.ScopeType | None = None, scope_id: uuid.UUID | None = None):
+    """A place's subscriptions (scope_type and scope_id; for everyone who sees the place), or a notifier's
+    (for everyone who sees the notifier; places the user doesn't see are left out)."""
+    S = m.NotificationSubscription
+    if notifier is not None:
+        _owned(session, acc, "notifier", notifier, VIEW)
+        subs = session.scalars(select(S).where(S.notifier_id == notifier)).all()
+    elif scope_type is not None and scope_id is not None:
+        obj = get_or_404(session, SUBSCRIPTION_SCOPES[scope_type], scope_id)
+        need(_scope_caps(session, acc, scope_type, obj), VIEW, scope_type)
+        subs = session.scalars(select(S).where(getattr(S, f"{scope_type}_id") == scope_id)).all()
+    else:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "notifier, or scope_type with scope_id")
+    out = []
+    for sub in sorted(subs, key=lambda x: x.created_at):
+        kind, sid = _subscription_scope(sub)
+        if VIEW in _scope_caps(session, acc, kind, session.get(SUBSCRIPTION_SCOPES[kind], sid)):
+            out.append(_subscription_out(session, acc, sub))
+    return out
+
+
+@admin.post("/notification-subscriptions", response_model=s.SubscriptionOut, status_code=201)
+def create_subscription(body: s.SubscriptionIn, session: SessionDep, acc: AccessDep):
+    obj = get_or_404(session, SUBSCRIPTION_SCOPES[body.scope_type], body.scope_id)
+    need(_scope_caps(session, acc, body.scope_type, obj), EDIT, body.scope_type)
+    use_ref(session, acc, "notifier", body.notifier_id, "notifier_id", _scope_org(session, body.scope_type, obj))
+    sub = m.NotificationSubscription(id=uuid.uuid4(), notifier_id=body.notifier_id, events=sorted(set(body.events)),
+                                     **{f"{body.scope_type}_id": body.scope_id})
+    session.add(sub)
+    commit(session, unique="the notifier is already attached here")
+    return _subscription_out(session, acc, sub)
+
+
+def _subscription(session, acc, id: uuid.UUID) -> m.NotificationSubscription:
+    sub = get_or_404(session, m.NotificationSubscription, id)
+    kind, sid = _subscription_scope(sub)
+    need(_scope_caps(session, acc, kind, session.get(SUBSCRIPTION_SCOPES[kind], sid)), EDIT, kind)
+    return sub
+
+
+@admin.patch("/notification-subscriptions/{id}", response_model=s.SubscriptionOut)
+def update_subscription(id: uuid.UUID, body: s.SubscriptionPatch, session: SessionDep, acc: AccessDep):
+    sub = _subscription(session, acc, id)
+    if body.events is not None:
+        sub.events = sorted(set(body.events))
+    commit(session)
+    return _subscription_out(session, acc, sub)
+
+
+@admin.delete("/notification-subscriptions/{id}", status_code=204)
+def delete_subscription(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return delete(session, _subscription(session, acc, id))
+
 # --- schedules ---------------------------------------------------------------------
 # docs: design/schedules.md. A schedule launches a template (run on it) or syncs a project or an inventory
 # source (use on it), with the rights of its owner, the user who created or last changed it.
@@ -3570,6 +3760,7 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
         sch.last_job_id, sch.last_run_at, sch.last_error = job.id, now, None
     else:
         sch.last_error = error
+        notifications.queue_not_started(session, sch, error)
     commit(session)
     if job is not None and job.status == "pending":
         dispatch_now(state)

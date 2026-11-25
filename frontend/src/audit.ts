@@ -6,7 +6,7 @@ export const OBJECT_TYPES: Record<string, string> = {
   organization: "Organization", team: "Team", user_group: "Group", grant: "Access", user: "User",
   credential: "Credential", gateway: "Gateway", inventory: "Inventory", host: "Host",
   inventory_group: "Inventory group", inventory_source: "Inventory source", project: "Project", webhook_secret: "Webhook secret", folder: "Folder",
-  template: "Template", worker: "Worker", job: "Job", schedule: "Schedule",
+  template: "Template", worker: "Worker", job: "Job", schedule: "Schedule", notifier: "Notifier", notification_subscription: "Notification",
 };
 export const typeLabel = (t: string) => OBJECT_TYPES[t] ?? t;
 

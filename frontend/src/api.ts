@@ -583,10 +583,10 @@ export interface Submodule {
   commit: string;
 }
 
-export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment";
+export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp";
 export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
   ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
-  netbox: "NetBox", environment: "Environment",
+  netbox: "NetBox", environment: "Environment", smtp: "Mail server (SMTP)",
 };
 
 /** An environment credential's entry: a variable, or a file whose path the variable names. Values are secret. */
@@ -774,4 +774,28 @@ export interface AuditCheck {
   entries: number;
   broken_at: number | null;
   reason: string | null;
+}
+
+// --- notifications (docs: design/notifications.md) -------------------------------
+
+export type NotifyEvent = "started" | "succeeded" | "failed" | "not_started";
+export type SubscriptionScope = "organization" | "team" | "folder" | "template" | "project" | "inventory";
+export interface Notifier extends Owned {
+  id: string; name: string; description: string; kind: "email"; credential_id: string; sender: string;
+  recipients: string[];
+  /** Whoever launched the job gets it too (a schedule's owner). */
+  notify_launcher: boolean;
+  created_at: string;
+}
+export interface Subscription {
+  id: string; notifier_id: string;
+  /** null: the notifier isn't visible to the user. */
+  notifier_name: string | null;
+  scope_type: SubscriptionScope; scope_id: string; scope_name: string; events: NotifyEvent[]; created_at: string;
+  editable: boolean;
+}
+export interface Notification {
+  id: string; notifier_id: string; event: NotifyEvent | "test"; job_id: string | null; schedule_id: string | null;
+  detail: string | null; subject: string | null; recipients: string[]; status: "pending" | "sent" | "failed";
+  attempts: number; last_error: string | null; created_at: string; sent_at: string | null;
 }

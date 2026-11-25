@@ -33,6 +33,9 @@ class Settings:
     worker_offline_seconds: float = 60.0
     # A pending job no worker could take for this long ends with an error saying why (dispatch.py). 0: it waits.
     no_worker_timeout_seconds: float = 3600.0
+    # Glodrik's address as users open it, for links in notifications (https://glodrik.example.com); none: no links.
+    public_url: str | None = None
+    notification_interval: float = 5.0  # seconds between looks for notifications to send; 0: none sent here
     # Workers keep the commits of jobs that finished within this many days (and always each branch's latest
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
     commit_retention_days: int = 90
@@ -67,5 +70,7 @@ class Settings:
             scheduler_interval=float(os.environ.get("GLODRIK_SCHEDULER_INTERVAL", "15")),
             worker_offline_seconds=float(os.environ.get("GLODRIK_WORKER_OFFLINE_SECONDS", "60")),
             no_worker_timeout_seconds=float(os.environ.get("GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "3600")),
+            public_url=os.environ.get("GLODRIK_URL") or None,
+            notification_interval=float(os.environ.get("GLODRIK_NOTIFICATION_INTERVAL", "5")),
             commit_retention_days=int(os.environ.get("GLODRIK_COMMIT_RETENTION_DAYS", "90")),
         )

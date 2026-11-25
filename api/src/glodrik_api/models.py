@@ -644,6 +644,60 @@ class Schedule(Base):
     created_at: Mapped[datetime] = _created()
 
 
+class Notifier(Owned, Base):
+    """Where notifications go (docs: design/notifications.md): for now e-mail through an SMTP credential, to
+    fixed addresses and optionally to whoever launched the job (their user's e-mail address)."""
+    __tablename__ = "notifiers"
+    __table_args__ = (Owned._owner_unique(),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63))
+    description: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(20), default="email")
+    credential_id: Mapped[uuid.UUID] = _fk("credentials.id", nullable=False)
+    sender: Mapped[str] = mapped_column(String(254))
+    recipients: Mapped[list] = mapped_column(Json, default=list)
+    notify_launcher: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = _created()
+
+
+class NotificationSubscription(Base):
+    """A notifier attached to one place, for some events: started, succeeded, failed, not_started (a
+    scheduled run that didn't start). Exactly one scope is set: an organization or a team (all their jobs),
+    a folder (its templates' jobs, subfolders included), a template, a project (its syncs) or an inventory
+    (its sources' syncs)."""
+    __tablename__ = "notification_subscriptions"
+    id: Mapped[uuid.UUID] = _id()
+    notifier_id: Mapped[uuid.UUID] = _fk("notifiers.id", nullable=False, ondelete="CASCADE")
+    organization_id: Mapped[uuid.UUID | None] = _fk("organizations.id", ondelete="CASCADE")
+    team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="CASCADE")
+    folder_id: Mapped[uuid.UUID | None] = _fk("folders.id", ondelete="CASCADE")
+    template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="CASCADE")
+    project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="CASCADE")
+    inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="CASCADE")
+    events: Mapped[list] = mapped_column(Json, default=list)
+    created_at: Mapped[datetime] = _created()
+
+
+class Notification(Base):
+    """One notification to send (an outbox, filled in the transaction of the job's change; notifications.py
+    sends them): pending, sent or failed after its attempts."""
+    __tablename__ = "notifications"
+    id: Mapped[uuid.UUID] = _id()
+    notifier_id: Mapped[uuid.UUID] = _fk("notifiers.id", nullable=False, ondelete="CASCADE")
+    event: Mapped[str] = mapped_column(String(20))
+    job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
+    schedule_id: Mapped[uuid.UUID | None] = _fk("schedules.id", ondelete="SET NULL")
+    detail: Mapped[str | None] = mapped_column(Text)  # a schedule's reason, a test's note
+    subject: Mapped[str | None] = mapped_column(Text)  # as sent
+    recipients: Mapped[list] = mapped_column(Json, default=list)  # as sent
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Worker(Base):
     """A worker, as it registers with its heartbeat (docs: design/workers.md)."""
     __tablename__ = "workers"

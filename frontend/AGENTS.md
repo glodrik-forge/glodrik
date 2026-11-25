@@ -92,6 +92,7 @@ only layout and padding.
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope).
+  `NotificationsCard` (or `NotificationsTable`/`NotificationsModal` where there's no card) attaches notifiers to a place.
 
 ## Tables
 

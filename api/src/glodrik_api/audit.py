@@ -72,6 +72,8 @@ SPECS: dict[type, Spec] = {
     m.WebhookSecret: Spec("webhook_secret", ignore=frozenset({"last_used_at", "created_by"}),
                           secret=frozenset({"secret"}), parent=("project", "project_id")),
     m.Folder: Spec("folder"),
+    m.Notifier: Spec("notifier"),
+    m.NotificationSubscription: Spec("notification_subscription"),
     m.Schedule: Spec("schedule", users_only=True, secret=frozenset({"secret_vars"}), ignore=frozenset({
         "next_run_at", "last_run_at", "last_job_id", "last_error", "owner_id"})),
     m.Template: Spec("template", parent=("project", "project_id"), ignore=frozenset({"survey_source"})),

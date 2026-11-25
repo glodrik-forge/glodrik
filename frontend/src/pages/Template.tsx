@@ -17,6 +17,7 @@ import { History } from "../components/History";
 import { PermissionsView } from "../components/Permissions";
 import { StatusLabel } from "../components/StatusLabel";
 import { VarsView } from "../components/VarsField";
+import { NotificationsCard } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
 import { SurveyWizard, useLaunch } from "../components/SurveyWizard";
 import { formatAgo, formatSeconds, formatTime } from "../components/format";
@@ -177,6 +178,7 @@ export function TemplatePage() {
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
                 {organizationId && <CredentialsCard t={t} organizationId={organizationId} owners={owners} onEdit={edit} />}
                 <SurveyCard t={t} onEdit={edit} />
+                {organizationId && <NotificationsCard scope={{ type: "template", id: t.id }} organizationId={organizationId} canEdit={can(t, "edit")} />}
                 <Card title="Extra variables" onEdit={edit}>
                   <Row term="For">every job, winning over the inventory's and the playbook's variables</Row>
                   <Row term="Variables">

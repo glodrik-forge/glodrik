@@ -51,7 +51,8 @@ ALL = ROLES["admin"]
 NONE: frozenset[str] = frozenset()
 MEMBER = frozenset({VIEW, USE})  # on objects owned by the organization
 
-OWNED_KINDS = {"credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project}
+OWNED_KINDS = {"credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project,
+               "notifier": m.Notifier}
 
 
 class Access:

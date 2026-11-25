@@ -11,6 +11,7 @@ import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
+import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
@@ -30,6 +31,7 @@ import { TemplatePage } from "./pages/Template";
 import { TemplateFormPage } from "./pages/TemplateForm";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
+import { NotificationsPage } from "./pages/Notifications";
 import { ScheduleFormPage } from "./pages/ScheduleForm";
 import { SchedulesPage } from "./pages/Schedules";
 import { JobPage } from "./pages/Job";
@@ -185,6 +187,7 @@ function Shell({ me }: { me: User }) {
     { title: "Infrastructure", entries: [
       { to: "/inventories", label: "Inventories", icon: <ServerIcon /> },
       { to: "/credentials", label: "Credentials", icon: <KeyIcon /> },
+      { to: "/notifications", label: "Notifications", icon: <BellIcon /> },
     ] },
     { title: "Administration", entries: [
       { to: "/organization", label: "Organization", icon: <BuildingIcon />, show: Boolean(current) },
@@ -274,6 +277,7 @@ function Shell({ me }: { me: User }) {
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
         <Route path="/credentials" element={<CredentialsPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/organization" element={<OrganizationPage />} />
         {me.is_admin && <Route path="/users" element={<UsersPage />} />}
         {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}

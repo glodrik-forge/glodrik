@@ -1,0 +1,302 @@
+// The Notifications page (docs: design/notifications.md): the organization's notifiers, where each is attached,
+// and what it sent. Notifiers are owned like credentials; they're attached on the places they report on
+// (NotificationsCard). ?notifier= opens one.
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import {
+  Alert, Button, Checkbox, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormSelect, FormSelectOption, Modal,
+  ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput, TextArea, TextInput, Title, Toolbar, ToolbarContent,
+  ToolbarItem, Tooltip,
+} from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
+import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import { api, can, type Credential, type Notification, type Notifier, type Subscription } from "../api";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { EVENT_LABELS } from "../components/NotificationsCard";
+import { Helper } from "../components/FormCard";
+import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
+import { RowMenu } from "../components/RowMenu";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { formatAgo, formatTime } from "../components/format";
+import { useListKeys } from "../components/useListKeys";
+import { useLoad } from "../components/useLoad";
+import { useOrg } from "../org";
+import { useOwners, type Owners } from "../owners";
+
+const EMAIL = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]+$/;
+const SCOPE_WORDS: Record<string, string> = {
+  organization: "Organization", team: "Team", folder: "Folder", template: "Template", project: "Project syncs", inventory: "Inventory syncs",
+};
+
+/** "a@x.com, b@y.com\nc@z.com" → addresses; null if one isn't an address. */
+export function parseRecipients(text: string): string[] | null {
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  return parts.every((p) => EMAIL.test(p)) ? [...new Set(parts)] : null;
+}
+
+function scopeLink(x: Subscription): string | null {
+  return x.scope_type === "template" ? `/templates/${x.scope_id}` : x.scope_type === "project" ? `/projects/${x.scope_id}`
+    : x.scope_type === "inventory" ? `/inventories/${x.scope_id}?tab=sources` : x.scope_type === "folder" ? `/templates?folder=${x.scope_id}`
+      : x.scope_type === "team" ? `/templates?team=${x.scope_id}` : "/organization";
+}
+
+function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
+  notifier?: Notifier; owners: Owners; organizationId: string; onClose: () => void; onDone: () => void;
+}) {
+  const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${organizationId}`, s), [organizationId]);
+  const [name, setName] = useState(notifier?.name ?? "");
+  const [description, setDescription] = useState(notifier?.description ?? "");
+  const [owner, setOwner] = useState(notifier ? ownerValue(notifier) : "");
+  const [credentialId, setCredentialId] = useState(notifier?.credential_id ?? "");
+  const [sender, setSender] = useState(notifier?.sender ?? "");
+  const [recipients, setRecipients] = useState((notifier?.recipients ?? []).join("\n"));
+  const [launcher, setLauncher] = useState(notifier?.notify_launcher ?? false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const smtp = (creds.data ?? []).filter((c) => c.kind === "smtp" && (can(c, "use") || c.id === notifier?.credential_id));
+  const list = parseRecipients(recipients);
+  const valid = !!name.trim() && !!owner && !!credentialId && EMAIL.test(sender.trim()) && list !== null && (list.length > 0 || launcher);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    const body: Record<string, unknown> = { name: name.trim(), description: description.trim(), credential_id: credentialId,
+      sender: sender.trim(), recipients: list, notify_launcher: launcher, ...ownerFields(owner) };
+    setBusy(true);
+    setError(null);
+    try {
+      if (notifier) {
+        delete body.organization_id;
+        await api.patch(`/notifiers/${notifier.id}`, body);
+      } else {
+        await api.post("/notifiers", body);
+      }
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="notifier-title">
+      <ModalHeader title={notifier ? `Edit ${notifier.name}` : "New notifier"} labelId="notifier-title"
+        description="E-mail through a mail server credential." />
+      <ModalBody>
+        <Form id="notifier-form" onSubmit={save}>
+          {error && <Alert variant="danger" isInline isPlain title={error} />}
+          <FormGroup label="Name" isRequired fieldId="n-name">
+            <TextInput id="n-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={63} autoFocus placeholder="linux-team" />
+          </FormGroup>
+          <FormGroup label="Owner" isRequired fieldId="n-owner">
+            <OwnerSelect id="n-owner" owners={owners} value={owner} onChange={setOwner} />
+            <Helper>Who may change it; those with use on it attach it to what they may edit.</Helper>
+          </FormGroup>
+          <FormGroup label="Mail server" isRequired fieldId="n-credential">
+            <FormSelect id="n-credential" value={credentialId} onChange={(_e, v) => setCredentialId(v)}>
+              <FormSelectOption value="" label={smtp.length ? "Choose a mail server" : "No mail server credentials yet"} isPlaceholder />
+              {smtp.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${c.url})`} />)}
+            </FormSelect>
+            <Helper>A credential of type mail server (SMTP){smtp.length ? "" : <>: add one under <Link to="/credentials">Credentials</Link></>}.</Helper>
+          </FormGroup>
+          <FormGroup label="Sender" isRequired fieldId="n-sender">
+            <TextInput id="n-sender" value={sender} onChange={(_e, v) => setSender(v)} isRequired placeholder="glodrik@example.com"
+              validated={sender.trim() && !EMAIL.test(sender.trim()) ? "error" : "default"} />
+          </FormGroup>
+          <FormGroup label="Recipients" fieldId="n-recipients">
+            <TextArea id="n-recipients" value={recipients} onChange={(_e, v) => setRecipients(v)} rows={3} className="glodrik-mono"
+              placeholder="linux-ops@example.com" validated={list === null ? "error" : "default"} />
+            <Helper>{list === null ? "One of them isn't an e-mail address." : "One per line, or separated by commas."}</Helper>
+          </FormGroup>
+          <Checkbox id="n-launcher" label="Also whoever launched the job" isChecked={launcher} onChange={(_e, on) => setLauncher(on)}
+            description="To the e-mail address of their user; for a schedule's runs, its owner. Users without one get nothing." />
+          <FormGroup label="Description" fieldId="n-description">
+            <TextInput id="n-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500} />
+          </FormGroup>
+        </Form>
+      </ModalBody>
+      <ModalFooter>
+        <Button type="submit" form="notifier-form" isLoading={busy} isDisabled={busy || !valid}>{notifier ? "Save" : "Create"}</Button>
+        <Button variant="link" onClick={onClose}>Cancel</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+const STATUS_TONE: Record<Notification["status"], string> = { sent: "success", failed: "danger", pending: "info" };
+
+function NotifierDetails({ notifier, onClose }: { notifier: Notifier; onClose: () => void }) {
+  const subs = useLoad((s) => api.get<Subscription[]>(`/notification-subscriptions?notifier=${notifier.id}`, s), [notifier.id]);
+  const sent = useLoad((s) => api.get<Notification[]>(`/notifiers/${notifier.id}/notifications?limit=20`, s), [notifier.id]);
+  return (
+    <Modal isOpen onClose={onClose} variant="large" aria-labelledby="notifier-details">
+      <ModalHeader title={notifier.name} labelId="notifier-details"
+        description={`From ${notifier.sender} to ${[...notifier.recipients, ...(notifier.notify_launcher ? ["whoever launched the job"] : [])].join(", ") || "nobody"}`} />
+      <ModalBody>
+        <Title headingLevel="h3" size="md">Attached to</Title>
+        {subs.data && !subs.data.length ? <p className="glodrik-muted">Nothing yet: attach it on a template, folder, project or inventory, or the organization.</p> : (
+          <Table aria-label="Attached to" variant="compact">
+            <Thead><Tr><Th>Place</Th><Th>Events</Th></Tr></Thead>
+            <Tbody>
+              {(subs.data ?? []).map((x) => (
+                <Tr key={x.id}>
+                  <Td dataLabel="Place"><span className="glodrik-muted glodrik-small">{SCOPE_WORDS[x.scope_type]}</span>{" "}
+                    {scopeLink(x) ? <Link to={scopeLink(x)!}>{x.scope_name}</Link> : x.scope_name}</Td>
+                  <Td dataLabel="Events">{x.events.map((e) => EVENT_LABELS[e]).join(", ")}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}
+        <Title headingLevel="h3" size="md" className="pf-v6-u-mt-lg">Recently</Title>
+        {sent.data && !sent.data.length ? <p className="glodrik-muted">Nothing sent yet. Send a test from the list.</p> : (
+          <Table aria-label="Recent notifications" variant="compact">
+            <Thead><Tr><Th>When</Th><Th>Subject</Th><Th>To</Th><Th>Result</Th></Tr></Thead>
+            <Tbody>
+              {(sent.data ?? []).map((n) => (
+                <Tr key={n.id}>
+                  <Td dataLabel="When" modifier="nowrap">
+                    <Tooltip content={formatTime(n.created_at)}><span tabIndex={0}>{formatAgo(n.created_at)}</span></Tooltip>
+                  </Td>
+                  <Td dataLabel="Subject">
+                    {n.job_id ? <Link to={`/jobs/${n.job_id}`}>{n.subject ?? n.event}</Link> : n.subject ?? (n.event === "test" ? "Test" : n.event)}
+                  </Td>
+                  <Td dataLabel="To" className="glodrik-small">{n.recipients.join(", ") || "–"}</Td>
+                  <Td dataLabel="Result">
+                    <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${STATUS_TONE[n.status]}`}>{n.status}</span>
+                    {n.last_error && <div className="glodrik-danger-text glodrik-small">{n.attempts > 1 ? `${n.attempts} attempts: ` : ""}{n.last_error}</div>}
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}
+      </ModalBody>
+      <ModalFooter><Button variant="secondary" onClick={onClose}>Close</Button></ModalFooter>
+    </Modal>
+  );
+}
+
+export function NotificationsPage() {
+  const { current: org } = useOrg();
+  const owners = useOwners();
+  const [params, setParams] = useSearchParams();
+  const notifiers = useLoad((s) => (org ? api.get<Notifier[]>(`/notifiers?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  const creds = useLoad((s) => (org ? api.get<Credential[]>(`/credentials?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<Notifier | "new" | null>(null);
+  const [deleting, setDeleting] = useState<Notifier | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const all = notifiers.data ?? [];
+  const q = search.trim().toLowerCase();
+  const shown = all.filter((n) => !q || [n.name, n.description, n.sender, ...n.recipients].some((v) => v.toLowerCase().includes(q)));
+  const paging = usePaging(shown, search);
+  const rows = paging.shown;
+  const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
+  const open = all.find((n) => n.id === params.get("notifier"));
+  const show = (n: Notifier | null) => setParams(n ? { notifier: n.id } : {}, { replace: true });
+  const server = (id: string) => creds.data?.find((c) => c.id === id);
+
+  async function test(n: Notifier) {
+    setResult(null);
+    try {
+      const out = await api.post<Notification>(`/notifiers/${n.id}/test`, {});
+      setResult(out.status === "sent" ? { ok: true, text: `${n.name}: a test went to ${out.recipients.join(", ")}.` }
+        : { ok: false, text: `${n.name}: ${out.last_error ?? "not sent"}` });
+    } catch (e) {
+      setResult({ ok: false, text: `${n.name}: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  }
+
+  const keysHelp = useListKeys({
+    table: "table.glodrik-notifiers", search: "input[aria-label='Find a notifier']", onNew: mayCreate ? () => setEditing("new") : undefined,
+    actions: {
+      t: (i) => { const n = rows[i]; if (n && can(n, "edit")) void test(n); },
+      e: (i) => { const n = rows[i]; if (n && can(n, "edit")) setEditing(n); },
+    },
+    help: [{ keys: ["t"], label: "Send a test" }, { keys: ["e"], label: "Edit the notifier" }, ...(mayCreate ? [{ keys: ["n"], label: "New notifier" }] : [])],
+  });
+
+  return (
+    <>
+      <PageSection>
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
+          <div>
+            <Title headingLevel="h1">Notifications</Title>
+            <p className="glodrik-muted">Who hears about jobs and syncs: attach a notifier on a template, folder, project, inventory or the organization.</p>
+          </div>
+          {mayCreate && <Button icon={<PlusIcon />} onClick={() => setEditing("new")}>New notifier</Button>}
+        </Flex>
+      </PageSection>
+      <PageSection isFilled>
+        {notifiers.error && <Alert variant="danger" isInline title={notifiers.error} className="pf-v6-u-mb-md" />}
+        {result && <Alert variant={result.ok ? "success" : "danger"} isInline title={result.text} className="pf-v6-u-mb-md"
+          actionClose={<Button variant="plain" aria-label="Close" onClick={() => setResult(null)}>×</Button>} />}
+        {notifiers.data && !all.length ? (
+          <EmptyState titleText="No notifiers yet" headingLevel="h2" icon={BellIcon}>
+            <EmptyStateBody>A notifier mails a list of people, through a mail server credential, when the jobs it's attached to start, succeed, fail, or a scheduled run doesn't start.</EmptyStateBody>
+            {mayCreate && <Button onClick={() => setEditing("new")}>New notifier</Button>}
+          </EmptyState>
+        ) : (
+          <div className="glodrik-panel">
+            <Toolbar>
+              <ToolbarContent>
+                <ToolbarItem>
+                  <SearchInput aria-label="Find a notifier" placeholder="Find a notifier…" value={search}
+                    onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
+                </ToolbarItem>
+              </ToolbarContent>
+            </Toolbar>
+            <Table aria-label="Notifiers" className="glodrik-notifiers" variant="compact">
+              <Thead><Tr><Th>Notifier</Th><Th>Mail server</Th><Th>Recipients</Th><Th>Owner</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Tbody>
+                {rows.map((n) => (
+                  <Tr key={n.id} isClickable onRowClick={(e) => { if (!(e?.target as HTMLElement).closest("a,button")) show(n); }}>
+                    <Td dataLabel="Notifier">
+                      <Button variant="link" isInline className="glodrik-strong" onClick={() => show(n)}>{n.name}</Button>
+                      {n.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{n.description}</div>}
+                    </Td>
+                    <Td dataLabel="Mail server">{server(n.credential_id)?.name ?? <span className="glodrik-muted">not visible to you</span>}
+                      <div className="glodrik-muted glodrik-small">from {n.sender}</div></Td>
+                    <Td dataLabel="Recipients" className="glodrik-small">
+                      {[...n.recipients, ...(n.notify_launcher ? ["whoever launched it"] : [])].join(", ")}
+                    </Td>
+                    <Td dataLabel="Owner" modifier="nowrap">{owners.ownerLabel(n)}</Td>
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                      <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}
+                        alignItems={{ default: "alignItemsCenter" }}>
+                        {can(n, "edit") && <Button variant="secondary" size="sm" onClick={() => void test(n)}>Send a test</Button>}
+                        <RowMenu name={n.name} items={[
+                          can(n, "edit") && { label: "Edit", onClick: () => setEditing(n) },
+                          can(n, "edit") && { label: "Delete", onClick: () => setDeleting(n), danger: true },
+                        ]} />
+                        <AngleRightIcon className="glodrik-row-chevron" aria-hidden />
+                      </Flex>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </div>
+        )}
+        {all.length > 0 && <TableFooter {...paging.footer} noun={["notifier", "notifiers"]} notes={keysHelp.hint} />}
+      </PageSection>
+      {editing && org && (
+        <NotifierModal notifier={editing === "new" ? undefined : editing} owners={owners} organizationId={org.id}
+          onClose={() => setEditing(null)} onDone={notifiers.reload} />
+      )}
+      {open && <NotifierDetails notifier={open} onClose={() => show(null)} />}
+      {deleting && (
+        <ConfirmModal title={`Delete notifier ${deleting.name}?`} confirm="Delete notifier"
+          action={() => api.delete(`/notifiers/${deleting.id}`)} onClose={() => setDeleting(null)}
+          onDone={() => { setDeleting(null); notifiers.reload(); }}>
+          It's removed wherever it's attached; nothing more is sent through it.
+        </ConfirmModal>
+      )}
+      {keysHelp.dialog}
+    </>
+  );
+}

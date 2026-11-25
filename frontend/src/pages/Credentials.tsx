@@ -31,6 +31,7 @@ const FIELDS: Record<CredentialKind, SecretField[]> = {
   galaxy: ["password"],
   netbox: ["password"],
   environment: [],
+  smtp: ["password"],
 };
 
 const HELP: Record<CredentialKind, string> = {
@@ -41,6 +42,7 @@ const HELP: Record<CredentialKind, string> = {
   galaxy: "A Galaxy or Automation Hub server for projects' requirements files. Organizations list theirs, in order.",
   netbox: "A NetBox server for inventory sources, given to the sync as NETBOX_API and NETBOX_TOKEN.",
   environment: "Variables and files for an inventory source's plugin, such as cloud keys or a kubeconfig.",
+  smtp: "A mail server notifications are sent through, with a login if it needs one.",
 };
 
 /** Kinds whose password is a token. */
@@ -134,7 +136,9 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   const entriesValid = entries.length > 0 && entries.every((e, i) => ENV_NAME.test(names[i])
     && names.indexOf(names[i]) === i && (e.stored || e.value));
   const netboxValid = /^https?:\/\/\S+$/.test(url.trim()) && Boolean(secrets.password || credential?.has_password);
-  const valid = name.trim() && owner && (kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
+  const smtpValid = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim())
+    && Boolean(username.trim()) === Boolean(secrets.password || (credential?.has_password && !clear.has("password")));
+  const valid = name.trim() && owner && (kind === "smtp" ? smtpValid : kind === "ssh" ? username.trim() : kind === "proxy" ? urlValid
     : kind === "galaxy" ? galaxyValid : kind === "netbox" ? netboxValid : kind === "environment" ? entriesValid
     : kind === "ca" ? certificates.includes("-----BEGIN CERTIFICATE-----") : true);
   const usernameRequired = kind === "ssh";
@@ -148,8 +152,9 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
     e.preventDefault();
     if (!valid) return;
     const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
-    if (kind === "ssh" || kind === "scm" || kind === "proxy") body.username = username.trim();
-    if (kind === "proxy" || kind === "galaxy" || kind === "netbox") body.url = url.trim();
+    if (kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp") body.username = username.trim();
+    if (kind === "proxy" || kind === "galaxy" || kind === "netbox" || kind === "smtp") body.url = url.trim();
+    if (kind === "smtp") body.certificates = certificates.trim() ? certificates : null;
     if (kind === "environment") {
       body.environment = entries.map((e) => ({ name: e.name.trim(), file: e.file,
         ...(e.value ? { value: e.value } : {}) }));
@@ -233,6 +238,22 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               </HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
+          {kind === "smtp" && (
+            <>
+              <FormGroup label="Server" isRequired fieldId="c-smtp-url">
+                <TextInput id="c-smtp-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="glodrik-mono"
+                  placeholder="smtp://mail.example.com:587" />
+                <FormHelperText><HelperText><HelperTextItem>
+                  smtps:// for TLS (port 465), smtp:// for STARTTLS, which the server must offer (port 587), or
+                  smtp+insecure:// for a relay next door without TLS (port 25).
+                </HelperTextItem></HelperText></FormHelperText>
+              </FormGroup>
+              <FormGroup label="Server certificate authorities" fieldId="c-smtp-ca">
+                <TextArea id="c-smtp-ca" value={certificates} onChange={(_e, v) => setCertificates(v)} rows={3}
+                  className="glodrik-mono" placeholder="-----BEGIN CERTIFICATE----- (only for a private CA)" autoComplete="off" />
+              </FormGroup>
+            </>
+          )}
           {kind === "netbox" && (
             <FormGroup label="URL" isRequired fieldId="c-netbox-url">
               <TextInput id="c-netbox-url" value={url} onChange={(_e, v) => setUrl(v)} isRequired className="glodrik-mono"
@@ -248,15 +269,15 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
               </HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}
-          {(kind === "ssh" || kind === "scm" || kind === "proxy") && (
+          {(kind === "ssh" || kind === "scm" || kind === "proxy" || kind === "smtp") && (
           <FormGroup label="Username" isRequired={usernameRequired} fieldId="c-username">
             <TextInput id="c-username" value={username} onChange={(_e, v) => setUsername(v)} maxLength={63}
               isRequired={usernameRequired} />
             {kind === "scm" && (
               <FormHelperText><HelperText><HelperTextItem>For HTTPS. SSH URLs usually name the user (git@…).</HelperTextItem></HelperText></FormHelperText>
             )}
-            {kind === "proxy" && (
-              <FormHelperText><HelperText><HelperTextItem>Only if the proxy needs a login, with the password.</HelperTextItem></HelperText></FormHelperText>
+            {(kind === "proxy" || kind === "smtp") && (
+              <FormHelperText><HelperText><HelperTextItem>Only if the {kind === "smtp" ? "server" : "proxy"} needs a login, with the password.</HelperTextItem></HelperText></FormHelperText>
             )}
           </FormGroup>
           )}

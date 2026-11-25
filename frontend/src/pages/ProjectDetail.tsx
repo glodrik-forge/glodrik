@@ -30,6 +30,7 @@ import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { Card, Row } from "../components/DetailCard";
 import { History } from "../components/History";
+import { NotificationsCard } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
@@ -605,6 +606,7 @@ export function ProjectPage() {
               <div className="glodrik-card-grid">
                 <SourceCard p={p} onEdit={edit} />
                 <SettingsCard p={p} onEdit={edit} />
+                {p.kind === "git" && <NotificationsCard scope={{ type: "project", id: p.id }} organizationId={p.organization_id} canEdit={can(p, "edit")} />}
               </div>
               {p.kind === "git" && <ContentCard p={p} />}
               <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink}

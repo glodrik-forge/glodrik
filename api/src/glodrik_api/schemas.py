@@ -364,9 +364,9 @@ class GrantOut(BaseModel):
 PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
 Certificates = Annotated[str, Field(max_length=262144)]
 # A credential's URL: checked per kind in the routes (a proxy's has no login and no path).
-CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^https?://[^\s]+$")]
+CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^(https?|smtps?|smtp\+insecure)://[^\s]+$")]
 
-CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment)$"
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp)$"
 # An environment credential's entries: variable names as the shell takes them. Names that would change how
 # Ansible, Python or the shell behave are refused (ANSIBLE_*, PYTHON*, LD_*, PATH, HOME, …): a credential
 # could otherwise turn off the sync's safety settings. The variables netbox credentials set are refused too.
@@ -410,7 +410,7 @@ class CredentialIn(OwnerIn, In):
     username: OptionalName = ""
     url: CredentialUrl | None = None  # proxy, galaxy
     auth_url: CredentialUrl | None = None  # galaxy: Automation Hub's SSO token URL
-    certificates: Certificates | None = None  # ca: PEM
+    certificates: Certificates | None = None  # ca: PEM; smtp: the server's CA, besides the system's
     environment: Environment | None = None  # environment
     ssh_private_key: Secret | None = None
     password: Secret | None = None
@@ -955,6 +955,96 @@ class JobOut(Out):
     finished_at: datetime | None
     summarized_at: datetime | None
     output_deleted_at: datetime | None  # events deleted after the retention period; summaries remain
+
+
+# --- notifications -------------------------------------------------------------
+
+
+def _email(v: str) -> str:
+    from .notifications import EMAIL_RE
+    v = v.strip()
+    if len(v) > 254 or not EMAIL_RE.match(v):
+        raise ValueError(f"not an e-mail address: {v!r}")
+    return v
+
+
+Email = Annotated[str, AfterValidator(_email)]
+Recipients = Annotated[list[Email], Field(max_length=50)]
+NotifyEvent = Literal["started", "succeeded", "failed", "not_started"]
+ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory"]
+
+
+class NotifierIn(OwnerIn, In):
+    """An e-mail notifier: an SMTP credential (use on it), the sender's address, the recipients, and whether
+    whoever launched the job gets it too (their user's e-mail address; a schedule's owner)."""
+    name: Name
+    description: Description = ""
+    credential_id: uuid.UUID
+    sender: Email
+    recipients: Recipients = []
+    notify_launcher: bool = False
+
+
+class NotifierPatch(OwnerPatch, Patch):
+    name: Name | None = None
+    description: Description | None = None
+    credential_id: uuid.UUID | None = None
+    sender: Email | None = None
+    recipients: Recipients | None = None
+    notify_launcher: bool | None = None
+
+
+class NotifierOut(OwnerOut):
+    id: uuid.UUID
+    name: str
+    description: str
+    kind: str
+    credential_id: uuid.UUID
+    sender: str
+    recipients: list[str]
+    notify_launcher: bool
+    created_at: datetime
+
+
+class SubscriptionIn(In):
+    """The notifier (use on it) for a place (edit on it), for some events."""
+    notifier_id: uuid.UUID
+    scope_type: ScopeType
+    scope_id: uuid.UUID
+    events: Annotated[list[NotifyEvent], Field(min_length=1)]
+
+
+class SubscriptionPatch(Patch):
+    events: Annotated[list[NotifyEvent], Field(min_length=1)] | None = None
+
+
+class SubscriptionOut(BaseModel):
+    id: uuid.UUID
+    notifier_id: uuid.UUID
+    notifier_name: str | None  # None: not visible to the user
+    scope_type: str
+    scope_id: uuid.UUID
+    scope_name: str
+    events: list[str]
+    created_at: datetime
+    editable: bool
+
+
+class NotificationOut(Out):
+    """One notification: pending, sent or failed (after its attempts)."""
+    id: uuid.UUID
+    notifier_id: uuid.UUID
+    event: str
+    job_id: uuid.UUID | None
+    schedule_id: uuid.UUID | None
+    detail: str | None
+    subject: str | None
+    recipients: list[str]
+    status: str
+    attempts: int
+    last_error: str | None
+    created_at: datetime
+    sent_at: datetime | None
 
 
 # --- schedules -----------------------------------------------------------------

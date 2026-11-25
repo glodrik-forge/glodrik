@@ -21,6 +21,7 @@ import { AccessModal } from "../components/Access";
 import { ActivityCard } from "../components/ActivityCard";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useLaunch } from "../components/SurveyWizard";
+import { NotificationsModal } from "../components/NotificationsCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { FolderTree, ShowFoldersButton, useTreeHidden } from "../components/FolderTree";
 import { RowMenu, type RowMenuItem } from "../components/RowMenu";
@@ -55,6 +56,7 @@ type Dialog =
   | { kind: "newFolder" }
   | { kind: "renameFolder" | "moveFolder" | "deleteFolder" | "folderAccess"; folder: Folder }
   | { kind: "teamAccess"; teamId: string }
+  | { kind: "notifications"; type: "team" | "folder"; id: string; name: string; canEdit: boolean }
   | { kind: "moveTemplates" | "deleteTemplates"; templates: Template[] }
   | { kind: "templateAccess"; template: Template };
 
@@ -177,12 +179,17 @@ export function TemplatesPage() {
   ];
   const placeActions: RowMenuItem[] = folder ? [
     { label: "Access", onClick: () => setDialog({ kind: "folderAccess", folder }) },
+    { label: "Notifications", onClick: () => setDialog({ kind: "notifications", type: "folder", id: folder.id, name: folder.name, canEdit: can(folder, "edit") }) },
     ...(can(folder, "edit") ? [
       { label: "Rename", onClick: () => setDialog({ kind: "renameFolder", folder }) },
       { label: "Move", onClick: () => setDialog({ kind: "moveFolder", folder }) },
       { label: "Delete", danger: true, onClick: () => setDialog({ kind: "deleteFolder", folder }) },
     ] : []),
-  ] : teamId ? [{ label: "Access", onClick: () => setDialog({ kind: "teamAccess", teamId }) }] : [];
+  ] : teamId ? [
+    { label: "Access", onClick: () => setDialog({ kind: "teamAccess", teamId }) },
+    { label: "Notifications", onClick: () => setDialog({ kind: "notifications", type: "team", id: teamId, name: owners.teamLabel(teamId),
+      canEdit: can(owners.team(teamId), "edit") }) },
+  ] : [];
   const editable = chosen.filter((t) => can(t, "edit"));
 
   const keysHelp = useListKeys({
@@ -420,6 +427,10 @@ export function TemplatesPage() {
           )}
           <p>Their jobs and output are kept.</p>
         </ConfirmModal>
+      )}
+      {dialog?.kind === "notifications" && org && (
+        <NotificationsModal scope={{ type: dialog.type, id: dialog.id }} name={dialog.name} organizationId={org.id}
+          canEdit={dialog.canEdit} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "teamAccess" && org && (
         <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}

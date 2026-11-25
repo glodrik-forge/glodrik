@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import audit
+from . import audit, notifications
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -28,6 +28,7 @@ from .settings import Settings
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     audit.install()
+    notifications.install()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
     from .events import EventStore
@@ -55,6 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.scheduler_interval > 0:
             threads.append(app.state.scheduler)
             app.state.scheduler.start()
+        if settings.notification_interval > 0:
+            threads.append(app.state.sender)
+            app.state.sender.start()
         heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
         heartbeat.start()
         threads.append(heartbeat)
@@ -73,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.dispatcher = Dispatcher(app.state.sessions, app.state.valkey, app.state.keys,
                                       settings.worker_offline_seconds, settings.no_worker_timeout_seconds)
     app.state.scheduler = Scheduler(app.state, settings.scheduler_interval or 15.0)
+    app.state.sender = notifications.Sender(app.state, settings.notification_interval or 5.0)
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):
