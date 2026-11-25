@@ -126,7 +126,9 @@ def test_expired_sessions(client, make_user, db):
 
 PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/session"),
           ("GET", "/api/me"), ("PUT", "/api/me/password"),
-          ("GET", "/api/me/sign-ins")}  # the user's own (test_audit.py)
+          ("GET", "/api/me/sign-ins"),  # the user's own (test_audit.py)
+          # Signing in through the OIDC provider (test_oidc.py)
+          ("GET", "/api/oidc"), ("GET", "/api/oidc/login"), ("GET", "/api/oidc/callback"), ("POST", "/api/oidc/exchange")}
 
 
 def test_users_without_grants_get_nothing(client, make_user, admin, default_team):
@@ -195,7 +197,8 @@ def test_create_and_list(client, admin, make_user):
 
 
 @pytest.mark.parametrize("body", [
-    {"username": "a@b", "password": PASSWORD},  # no "@", see schemas.USERNAME_RE
+    {"username": "a b", "password": PASSWORD},  # see schemas.USERNAME_RE (e-mail addresses are fine)
+    {"username": "a!b", "password": PASSWORD},
     {"username": "-x", "password": PASSWORD},
     {"username": "", "password": PASSWORD},
     {"username": "ok", "password": "too short"},

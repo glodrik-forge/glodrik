@@ -57,6 +57,12 @@ class User(Base):
     disabled: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = _created()
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    identities: Mapped[list[UserIdentity]] = relationship(lazy="selectin", viewonly=True)
+
+    @property
+    def sso(self) -> bool:
+        """Signs in through the OpenID Connect provider."""
+        return bool(self.identities)
 
 
 class UserSession(Base):
@@ -104,9 +110,23 @@ user_group_members = Table(
     "user_group_members", Base.metadata,
     Column("user_group_id", ForeignKey("user_groups.id", ondelete="CASCADE"), primary_key=True),
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
-    # "local" (added in Glodrik); later "ldap" or "oidc", so directory updates only touch their own.
+    # "local" (added in Glodrik) or "oidc" (from the provider's groups at sign-in, oidc.py); sign-ins only
+    # change their own.
     Column("source", String(20), nullable=False, default="local"),
 )
+
+
+class UserIdentity(Base):
+    """A user's account at an OpenID Connect provider: its issuer and subject (sub), stable however the
+    account is renamed there (oidc.py). Users with one sign in through the provider."""
+    __tablename__ = "user_identities"
+    __table_args__ = (UniqueConstraint("issuer", "subject"),)
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", nullable=False, ondelete="CASCADE")
+    issuer: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = _created()
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class UserGroup(Base):
@@ -117,6 +137,8 @@ class UserGroup(Base):
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)
     name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
+    # The provider's groups (OIDC groups claim) whose members are in this group: updated at each sign-in.
+    directory_groups: Mapped[list] = mapped_column(Json, default=list)
     members: Mapped[list[User]] = relationship(secondary=user_group_members, order_by="User.username")
     created_at: Mapped[datetime] = _created()
 

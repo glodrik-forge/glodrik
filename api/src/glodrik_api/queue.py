@@ -54,6 +54,14 @@ class Keys:
     def login_failures(self, username: str) -> str:
         return f"{self.prefix}:login-failures:{username}"
 
+    def oidc_state(self, state: str) -> str:
+        """A started OIDC sign-in (oidc.py): its nonce, PKCE verifier and browser binding."""
+        return f"{self.prefix}:oidc-state:{state}"
+
+    def oidc_code(self, code_hash: str) -> str:
+        """A finished OIDC sign-in's one-time code (its hash), for the session's token."""
+        return f"{self.prefix}:oidc-code:{code_hash}"
+
 
 def ensure_groups(v: valkey.Valkey, keys: Keys) -> None:
     try:

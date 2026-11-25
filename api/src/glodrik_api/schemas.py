@@ -138,7 +138,7 @@ class In(BaseModel):
 # --- users ---------------------------------------------------------------------
 
 # Lowercase, so "René" and "rene" can't be two users; sign-in lowercases too.
-USERNAME_RE = r"^[a-z0-9][a-z0-9._-]{0,62}$"
+USERNAME_RE = r"^[a-z0-9][a-z0-9._@-]{0,62}$"  # @: e-mail addresses as usernames, as providers often have
 MIN_PASSWORD = 12
 
 
@@ -175,6 +175,7 @@ class UserOut(Out):
     email: str
     is_admin: bool
     disabled: bool
+    sso: bool = False  # signs in through the OpenID Connect provider; no password of its own
     created_at: datetime
     last_login_at: datetime | None
 
@@ -182,6 +183,16 @@ class UserOut(Out):
 class LoginIn(In):
     username: Annotated[str, BeforeValidator(_lower), Field(max_length=63)]
     password: Annotated[str, Field(max_length=1024)]
+
+
+class OidcInfo(BaseModel):
+    """For the login page: whether signing in through the provider is offered, and its button's name."""
+    enabled: bool
+    name: str | None = None
+
+
+class OidcExchange(In):
+    code: Annotated[str, Field(min_length=1, max_length=200)]
 
 
 class LoginOut(BaseModel):
@@ -272,15 +283,20 @@ ROLE_PATTERN = "^(viewer|use|operator|editor|admin)$"
 SCOPE_PATTERN = "^(organization|team|folder|template|credential|gateway|inventory|project)$"
 
 
+DirectoryGroups = Annotated[list[Annotated[str, Field(min_length=1, max_length=255)]], Field(max_length=50)]
+
+
 class UserGroupIn(In):
     organization_id: uuid.UUID
     name: DisplayName
     description: str = ""
+    directory_groups: DirectoryGroups = []  # the provider's groups whose members are in it
 
 
 class UserGroupPatch(Patch):
     name: DisplayName | None = None
     description: str | None = None
+    directory_groups: DirectoryGroups | None = None
 
 
 class UserGroupOut(Out):
@@ -288,6 +304,7 @@ class UserGroupOut(Out):
     organization_id: uuid.UUID
     name: str
     description: str
+    directory_groups: list[str] = []
     created_at: datetime
     access: Access = []
     member_count: int | None = None  # in the list
@@ -301,7 +318,7 @@ class MemberOut(BaseModel):
     user_id: uuid.UUID
     username: str
     name: str
-    source: str  # "local"; later "ldap" or "oidc"
+    source: str  # "local" (added by hand) or "oidc" (from the provider's groups at sign-in)
 
 
 class GrantIn(In):

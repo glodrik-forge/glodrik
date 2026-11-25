@@ -63,3 +63,22 @@
   .glodrik-login-compact-brand .glodrik-logo-mark { width: 3.25rem; height: 3.25rem; }
   .glodrik-login-foot { width: 100%; max-width: 29rem; margin-inline: auto; }
 }
+
+/* Single sign-on: its button first, the local account's form after "or". */
+.glodrik-login-error { margin-block-end: 1rem; }
+.glodrik-login-form .pf-v6-c-button.glodrik-login-sso { min-height: 3.5rem; }
+.glodrik-login-or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1.5rem 1rem;
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--sm);
+}
+.glodrik-login-or::before, .glodrik-login-or::after {
+  content: "";
+  flex: 1;
+  border-block-start: var(--pf-t--global--border--width--divider--default) solid var(--pf-t--global--border--color--default);
+}
+.glodrik-login-form .pf-v6-c-button.pf-m-secondary { min-height: 3.5rem; margin-block-start: 0.5rem; }
+.glodrik-login-sso-wait { display: flex; align-items: center; gap: 0.75rem; padding-block: 2rem; }

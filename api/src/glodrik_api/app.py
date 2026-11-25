@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import audit, notifications
+from . import audit, notifications, oidc
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -80,6 +80,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                       settings.worker_offline_seconds, settings.no_worker_timeout_seconds)
     app.state.scheduler = Scheduler(app.state, settings.scheduler_interval or 15.0)
     app.state.sender = notifications.Sender(app.state, settings.notification_interval or 5.0)
+    app.state.oidc = (oidc.Provider(settings.oidc, f"{settings.public_url}/api/oidc/callback")
+                      if settings.oidc else None)
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):

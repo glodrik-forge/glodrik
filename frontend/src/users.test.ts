@@ -11,3 +11,20 @@ describe("passwordProblem", () => {
     expect(passwordProblem("Leonardo.Long", " leonardo.long ")).toMatch(/username/);
   });
 });
+
+describe("afterSignIn", () => {
+  it("goes back to the page asked for, never to the login's own addresses", async () => {
+    const { afterSignIn } = await import("./pages/Login");
+    expect(afterSignIn("/templates/1", "?tab=jobs")).toBe("/templates/1?tab=jobs");
+    expect(afterSignIn("/login", "?sso_error=x")).toBe("/");
+    expect(afterSignIn("/login/sso", "?code=x")).toBe("/");
+  });
+});
+
+describe("directoryGroups", () => {
+  it("takes one per line or comma-separated, without blanks or repeats", async () => {
+    const { directoryGroups } = await import("./pages/Organization");
+    expect(directoryGroups(" linux-ops\n\n/it/dba, linux-ops\n")).toEqual(["linux-ops", "/it/dba"]);
+    expect(directoryGroups("")).toEqual([]);
+  });
+});

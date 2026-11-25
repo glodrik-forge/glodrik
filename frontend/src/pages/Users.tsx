@@ -64,7 +64,8 @@ export function UsersPage() {
     const self = user.id === me?.id;
     return [
       { title: "Edit", onClick: () => setDialog({ kind: "edit", user }) },
-      { title: "Set password", onClick: () => setDialog({ kind: "password", user }) },
+      // Single sign-on users have no password in Glodrik (the API refuses one).
+      ...(user.sso ? [] : [{ title: "Set password", onClick: () => setDialog({ kind: "password", user }) }]),
       user.disabled
         ? { title: "Enable", onClick: () => void setDisabled(user, false) }
         : { title: "Disable", onClick: () => void setDisabled(user, true), isDisabled: self },
@@ -101,6 +102,7 @@ export function UsersPage() {
                 <Tr key={u.id}>
                   <Td dataLabel="Username">
                     {u.username}{u.id === me?.id && <span className="glodrik-muted"> (you)</span>}
+                    {u.sso && <> <Label isCompact color="teal">SSO</Label></>}
                     {u.disabled && <> <Label isCompact color="grey">Disabled</Label></>}
                   </Td>
                   <Td dataLabel="Name">{u.name}</Td>
@@ -141,12 +143,15 @@ function UserModal({ user, self, onClose, onDone }: { user?: User; self?: boolea
       <ModalBody>
         <Form id="user-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
+          {user?.sso && (
+            <Alert variant="info" isInline isPlain title="Signs in through single sign-on: the provider updates the name and email at every sign-in, and the system admin right too if admin groups are set up." />
+          )}
           {!user && (
             <FormGroup label="Username" isRequired fieldId="user-username">
               <TextInput id="user-username" value={username} onChange={(_e, v) => setUsername(v)} isRequired autoFocus
                 maxLength={63} autoCapitalize="none" spellCheck={false} autoComplete="off" />
               <FormHelperText><HelperText><HelperTextItem>
-                Lowercase letters, digits, ".", "_" and "-". Can't be changed later.
+                Lowercase letters, digits, ".", "_", "-" and "@". Can't be changed later.
               </HelperTextItem></HelperText></FormHelperText>
             </FormGroup>
           )}

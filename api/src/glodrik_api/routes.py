@@ -4,27 +4,30 @@ the user's capabilities (access.py); /api/internal needs the worker token."""
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import logging
 import re
+import secrets
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Annotated, Literal, TypeVar
+from urllib.parse import urlencode
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import and_, case, false, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import mail, notifications, recurrence, slack, teams
+from . import mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -111,6 +114,168 @@ def get_health(request: Request, response: Response) -> dict:
 # --- sessions and users (auth.py) --------------------------------------------------
 
 
+# --- signing in through OpenID Connect (oidc.py) ------------------------------------------
+# docs: design/oidc.md. The provider's users are created at their first sign-in (or linked to a local user of
+# the same name, if GLODRIK_OIDC_LINK_BY_NAME allows it and it isn't a system admin), and their name, e-mail,
+# admin right (GLODRIK_OIDC_ADMIN_GROUPS) and directory group memberships are updated at every sign-in.
+
+OIDC_COOKIE = "glodrik_oidc"
+
+
+def _sha(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _back(path: str) -> str:
+    """Where the provider may send users back to after signing in: a page of the UI, never elsewhere."""
+    return path if path.startswith("/") and not path.startswith(("//", "/\\", "/api")) else "/"
+
+
+@router.get("/oidc", response_model=s.OidcInfo)
+def oidc_info(request: Request):
+    """No authentication: the login page asks whether to offer signing in through the provider."""
+    p = request.app.state.oidc
+    return {"enabled": p is not None, "name": p.settings.name if p else None}
+
+
+def _oidc_failed(request: Request, session, reason: str, name: str = "oidc") -> RedirectResponse:
+    audit.record(session, "session.failed", "user", None, name[:63], {"reason": reason, "via": "oidc"},
+                 actor={"type": "anonymous", "id": None, "name": name[:63]})
+    session.commit()
+    out = RedirectResponse(f"{request.app.state.settings.public_url}/login?{urlencode({'sso_error': reason})}", 302)
+    out.delete_cookie(OIDC_COOKIE, path="/api/oidc")
+    return out
+
+
+@router.get("/oidc/login")
+def oidc_login(request: Request, session: SessionDep, next: str = "/"):
+    """Starts signing in: on to the provider, with a state, a nonce and PKCE, bound to this browser."""
+    p = request.app.state.oidc
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "single sign-on isn't set up")
+    state, nonce, binding = secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    verifier, challenge = oidc.pkce()
+    try:
+        url = p.authorize_url(state, nonce, challenge)
+    except oidc.OidcError as e:
+        return _oidc_failed(request, session, str(e))
+    request.app.state.valkey.set(request.app.state.keys.oidc_state(state), json.dumps(
+        {"nonce": nonce, "verifier": verifier, "binding": _sha(binding), "next": _back(next)}), ex=oidc.STATE_SECONDS)
+    out = RedirectResponse(url, 302)
+    out.set_cookie(OIDC_COOKIE, binding, max_age=oidc.STATE_SECONDS, path="/api/oidc", httponly=True, samesite="lax",
+                   secure=request.app.state.settings.public_url.startswith("https://"))
+    return out
+
+
+def _oidc_user(session, cfg, claims: dict) -> m.User:
+    """The user the provider signed in: found by issuer and subject, else created, or linked by name if allowed;
+    their name, e-mail, admin right and directory groups updated."""
+    sub = str(claims["sub"])
+    ident = session.scalar(select(m.UserIdentity).where(m.UserIdentity.issuer == cfg.issuer,
+                                                        m.UserIdentity.subject == sub))
+    groups = oidc.claim_list(claims, cfg.groups_claim)
+    if ident is not None:
+        user = session.get(m.User, ident.user_id)
+    else:
+        raw = claims.get(cfg.username_claim)
+        username = str(raw or "").strip().lower()
+        if not re.match(s.USERNAME_RE, username):
+            raise oidc.OidcError(f"the provider's {cfg.username_claim} ({raw!r}) isn't a usable Glodrik username "
+                                 "(letters, digits, '.', '_', '-' and '@', up to 63)")
+        user = session.scalar(select(m.User).where(m.User.username == username))
+        if user is not None:
+            if user.identities:
+                raise oidc.OidcError(f"{username} is linked to another account of the provider")
+            if user.is_admin:
+                raise oidc.OidcError(f"{username} is a local system admin, and those are never linked to the provider")
+            if not cfg.link_by_name:
+                raise oidc.OidcError(f"a Glodrik user {username} exists already; an admin can rename it, or allow "
+                                     "linking by name (GLODRIK_OIDC_LINK_BY_NAME)")
+            audit.record(session, "user.linked", "user", user.id, user.username, {"issuer": cfg.issuer, "subject": sub})
+            user.password_hash = ""  # from now on only through the provider (it may disable the account there)
+        else:
+            user = m.User(id=uuid.uuid4(), username=username, password_hash="", name="", email="")
+            session.add(user)
+            session.flush()
+        ident = m.UserIdentity(id=uuid.uuid4(), user_id=user.id, issuer=cfg.issuer, subject=sub)
+        session.add(ident)
+    if user.disabled:
+        raise oidc.OidcError(f"{user.username} is disabled in Glodrik")
+    ident.last_login_at = datetime.now(UTC)
+    name = claims.get("name") or " ".join(x for x in (claims.get("given_name"), claims.get("family_name")) if x)
+    if isinstance(name, str) and name and user.name != name[:127]:
+        user.name = name[:127]
+    email = claims.get("email")
+    if isinstance(email, str) and len(email) <= 254 and claims.get("email_verified", True) is not False and user.email != email:
+        user.email = email
+    if cfg.admin_groups:
+        admin = any(oidc.matches(g, groups) for g in cfg.admin_groups)
+        if user.is_admin != admin:
+            user.is_admin = admin
+    # Directory groups: memberships from the provider follow its groups; ones added by hand stay.
+    G = m.user_group_members.c
+    have = dict(session.execute(select(G.user_group_id, G.source).where(G.user_id == user.id)).all())
+    for g in session.scalars(select(m.UserGroup)):
+        if not g.directory_groups:
+            continue
+        want = any(oidc.matches(d, groups) for d in g.directory_groups)
+        if want and g.id not in have:
+            session.execute(m.user_group_members.insert().values(user_group_id=g.id, user_id=user.id, source="oidc"))
+            audit.record(session, "user_group.member_added", "user_group", g.id, g.name,
+                         {"user": user.username, "source": "oidc"}, organization_id=g.organization_id)
+        elif not want and have.get(g.id) == "oidc":
+            session.execute(m.user_group_members.delete().where(G.user_group_id == g.id, G.user_id == user.id))
+            audit.record(session, "user_group.member_removed", "user_group", g.id, g.name,
+                         {"user": user.username, "source": "oidc"}, organization_id=g.organization_id)
+    return user
+
+
+@router.get("/oidc/callback")
+def oidc_callback(request: Request, session: SessionDep, state: str = "", code: str = "", error: str = "",
+                  error_description: str = ""):
+    """The provider sends the browser back here: the sign-in is checked and finished, and the browser goes on to
+    the UI with a one-time code for the session."""
+    p = request.app.state.oidc
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "single sign-on isn't set up")
+    v, keys = request.app.state.valkey, request.app.state.keys
+    raw = v.getdel(keys.oidc_state(state)) if state else None
+    if raw is None:
+        return _oidc_failed(request, session, "the sign-in took too long or was finished already; please try again")
+    started = json.loads(raw)
+    if not secrets.compare_digest(_sha(request.cookies.get(OIDC_COOKIE, "")), started["binding"]):
+        return _oidc_failed(request, session, "the sign-in was started in another browser; please try again")
+    if error:
+        return _oidc_failed(request, session, f"the provider refused: {(error_description or error)[:200]}")
+    session.info["actor"] = audit.system("sign-in (oidc)")
+    try:
+        claims = p.sign_in(code, started["verifier"], started["nonce"])
+        user = _oidc_user(session, p.settings, claims)
+    except oidc.OidcError as e:
+        session.rollback()
+        return _oidc_failed(request, session, str(e))
+    token = auth.create_session(session, user)
+    session.info["actor"] = audit.user(user)
+    audit.record(session, "session.created", "user", user.id, user.username, {"via": "oidc"})
+    session.commit()
+    one = secrets.token_urlsafe(32)
+    v.set(keys.oidc_code(_sha(one)), token, ex=oidc.CODE_SECONDS)
+    out = RedirectResponse(f"{request.app.state.settings.public_url}/login/sso?"
+                           f"{urlencode({'code': one, 'next': started['next']})}", 302)
+    out.delete_cookie(OIDC_COOKIE, path="/api/oidc")
+    return out
+
+
+@router.post("/oidc/exchange", response_model=s.LoginOut)
+def oidc_exchange(body: s.OidcExchange, request: Request, session: SessionDep):
+    """The UI's one-time code (a minute, once) for the session's token."""
+    token = request.app.state.valkey.getdel(request.app.state.keys.oidc_code(_sha(body.code)))
+    found = auth.find_session(session, token.decode()) if token else None
+    if found is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "the sign-in code is unknown or used; please sign in again")
+    return {"token": token.decode(), "user": found.user}
+
+
 def _token(authorization: str | None) -> str | None:
     return authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else None
 
@@ -184,6 +349,9 @@ def change_own_password(body: s.PasswordChange, found: CurrentSession, session: 
 
 
 def _set_password(session, user: m.User, password: str, keep: uuid.UUID | None = None) -> None:
+    if user.sso:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "password: the user signs in through the single sign-on provider, without one")
     if password.lower() == user.username:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "password: must not be the username")
     user.password_hash = auth.hash_password(password)

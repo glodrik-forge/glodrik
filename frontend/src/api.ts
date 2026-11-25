@@ -38,6 +38,51 @@ export interface User {
   disabled: boolean;
   created_at: string;
   last_login_at: string | null;
+  /** Signs in through the single sign-on provider: no password in Glodrik. */
+  sso: boolean;
+}
+
+/** Single sign-on (OpenID Connect), if the API has it set up: the login page's "Sign in with {name}". */
+export interface SsoInfo {
+  enabled: boolean;
+  name: string | null;
+}
+
+export async function ssoInfo(): Promise<SsoInfo> {
+  try {
+    const r = await fetch("/api/oidc");
+    return r.ok ? ((await r.json()) as SsoInfo) : { enabled: false, name: null };
+  } catch {
+    return { enabled: false, name: null };
+  }
+}
+
+/** Where the sign-on starts: the API sends the browser on to the provider, and back to next afterwards. */
+export function ssoLoginUrl(next: string): string {
+  return `/api/oidc/login?${new URLSearchParams({ next })}`;
+}
+
+// A code works once; React runs effects twice in development, so each code is exchanged once only.
+const exchanges = new Map<string, Promise<{ token: string } | { error: string }>>();
+
+/** After the provider: the API's one-time code for the session's token (for setToken), or why not. */
+export function exchangeSsoCode(code: string): Promise<{ token: string } | { error: string }> {
+  let p = exchanges.get(code);
+  if (!p) {
+    p = (async () => {
+      try {
+        const r = await fetch("/api/oidc/exchange", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
+        });
+        if (r.ok) return { token: ((await r.json()) as { token: string }).token };
+        return { error: r.status === 401 ? "The sign-in has expired. Please sign in again." : `The API answered ${r.status}.` };
+      } catch {
+        return { error: "The API can't be reached." };
+      }
+    })();
+    exchanges.set(code, p);
+  }
+  return p;
 }
 
 /** Signs in; resolves to an error message, or null once signed in. */
@@ -161,6 +206,8 @@ export interface UserGroup {
   organization_id: string;
   name: string;
   description: string;
+  /** The single sign-on provider's groups whose members are in it (synced at each sign-in). */
+  directory_groups: string[];
   access: Capability[];
 }
 
@@ -168,6 +215,7 @@ export interface Member {
   user_id: string;
   username: string;
   name: string;
+  /** "local": added here; "oidc": from the provider's groups at sign-in. */
   source: string;
 }
 

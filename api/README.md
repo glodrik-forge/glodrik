@@ -27,7 +27,16 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | `GLODRIK_VALKEY_URL` | `redis://:<password>@host:port/0` |
 | `GLODRIK_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
 | `GLODRIK_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |
-| `GLODRIK_URL` | Glodrik's address as users open it (the UI), e.g. `https://glodrik.example.com`: the links in notification mails. Without it mails have no links and the API warns at start. |
+| `GLODRIK_URL` | Glodrik's address as users open it (the UI), e.g. `https://glodrik.example.com`: the links in notification mails, and where single sign-on sends users back to (`<GLODRIK_URL>/api/oidc/callback`, needed with `GLODRIK_OIDC_ISSUER`). Without it mails have no links and the API warns at start. |
+| `GLODRIK_OIDC_ISSUER` | Single sign-on through an OpenID Connect provider (`oidc.py`, docs: design/oidc.md and guides/keycloak.md) when set: the provider's issuer, e.g. `https://keycloak.example.com/realms/glodrik`. https, except on 127.0.0.1 and localhost. |
+| `GLODRIK_OIDC_CLIENT_ID`, `GLODRIK_OIDC_CLIENT_SECRET` | The confidential client at the provider (client_secret_basic); needed with the issuer |
+| `GLODRIK_OIDC_NAME` | The login page's button: "Sign in with …", default "Single sign-on" |
+| `GLODRIK_OIDC_ADMIN_GROUPS` | Comma-separated provider groups whose members are system admins (set at each sign-in; without it, the admin right of SSO users is set in Glodrik) |
+| `GLODRIK_OIDC_GROUPS_CLAIM` | The claim with the user's groups, default `groups`; a dotted name reads a nested claim (`realm_access.roles`) |
+| `GLODRIK_OIDC_USERNAME_CLAIM` | The claim that names a new user, default `preferred_username` |
+| `GLODRIK_OIDC_SCOPES` | Default `openid profile email` |
+| `GLODRIK_OIDC_LINK_BY_NAME` | `true`: a first sign-in may take over a local user of the same name (never a system admin); its password is removed. Default off: such a sign-in is refused. |
+| `GLODRIK_OIDC_CA_FILE` | The provider's CA (PEM), besides the system's |
 | `GLODRIK_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
 | `GLODRIK_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
 | `GLODRIK_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `glodrik`. Tests use their own. |
@@ -77,7 +86,7 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 
 ## Users and sessions
 
-`auth.py`. Users are internal, with a username and password; there's no SSO yet.
+`auth.py`. Users are internal, with a username and password, or come from an OpenID Connect provider (`oidc.py`, below).
 
 - **Access:** every user can read their account (`GET /api/me`) and change their password (`PUT /api/me/password`, which needs the current one). Everything else follows their grants (see "Permissions"). System admins (`is_admin`) may do everything and manage users under `/api/users`. They can't remove that from, disable or delete themselves, so there's always one left.
 - **First admin:** `python -m glodrik_api ensure-admin <username>` creates that user as an admin, or makes an existing one an enabled admin with a new password (and ends their sessions). The password comes from `GLODRIK_ADMIN_PASSWORD` or the terminal. Also the way back in when no admin can sign in. An admin that's already set up with that password stays untouched, so it can run on every start.
@@ -86,6 +95,9 @@ Validation matches the worker's job spec rules: host and group names, addresses,
 - **Throttling:** after 10 failed sign-ins for a username within 15 minutes, signing in as that user answers 429 (with `Retry-After`) until the 15 minutes are over, even with the right password. This also lets anyone lock out a known username for that long.
 - **Sessions** are rows in PostgreSQL with the token's SHA-256 hash, so a database copy can't be used to sign in. They end after 12 hours, when signing out (`DELETE /api/session`), and all of a user's sessions end when the user is disabled or deleted or their password is set by an admin. Changing your own password ends your other sessions. Expired rows are deleted hourly.
 - **Worker:** the worker's endpoints under `/api/internal` take only `GLODRIK_WORKER_TOKEN`; users' endpoints refuse it.
+- **Single sign-on** (`GLODRIK_OIDC_*`, docs: design/oidc.md): the authorization code flow with PKCE as a confidential client. `GET /api/oidc/login?next=` keeps state, nonce and PKCE verifier in Valkey for 10 minutes and sets a cookie bound to them (`glodrik_oidc`, HttpOnly, path `/api/oidc`); `GET /api/oidc/callback` takes the state once, checks the cookie, exchanges the code, verifies the ID token (RS/PS/ES signatures against the provider's JWKS, refetched for an unknown key; issuer, audience, expiry with 60 s leeway, nonce), adds the userinfo, finds or creates the user and sends the browser to `<GLODRIK_URL>/login/sso?code=…&next=…`. The UI swaps that one-time code (60 s, once) for the session token with `POST /api/oidc/exchange`; tokens never are in a URL. Failures go to `/login?sso_error=…` and are audited as `session.failed` with `via: oidc`.
+- **SSO users** are found by issuer and subject (`user_identities`), not by name. A first sign-in creates the user from `GLODRIK_OIDC_USERNAME_CLAIM` (lowercased; usernames may contain `@`), or links a local user of the same name only with `GLODRIK_OIDC_LINK_BY_NAME` and never a system admin (audited `user.linked`). Name and e-mail (unless `email_verified` is false) follow the provider at every sign-in, the admin right too with `GLODRIK_OIDC_ADMIN_GROUPS`. SSO users have no password: setting one answers 422, and disabling them in Glodrik still keeps them out.
+- **Directory groups:** a group's `directory_groups` lists provider groups (with or without Keycloak's leading `/`); at every sign-in, members of those are added with `source: oidc` and removed when no longer in them. Members added by hand (`source: local`) stay.
 
 ## Permissions
 
@@ -116,6 +128,9 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 |---|---|---|
 | `GET /api/health` | none | Database and Valkey reachability |
 | `GET /api/me` | admin | Who the token belongs to |
+| `GET /api/oidc` | none | `{enabled, name}`: whether the login page offers single sign-on |
+| `GET /api/oidc/login?next=`, `GET /api/oidc/callback` | none | Single sign-on through the provider (see "Users and sessions"); redirects |
+| `POST /api/oidc/exchange` | none | `{code}`: the callback's one-time code for `{token, user}`; 401 when unknown or used |
 | `/api/folders` | admin | List (flat, with `path` and `template_count`; clients build the tree from `parent_id`), create, get, PATCH (rename; `parent_id` moves, `null` to the top level), delete (409 unless empty) |
 | `GET /api/templates?folder=<id>\|top&recursive=true&q=text` | admin | Templates in a folder (and its subfolders), or whose name or playbook contains `q`; `?project=`: those using the project |
 | `/api/credentials`, `/api/gateways`, `/api/inventories`, `/api/projects`, `/api/templates` | admin | List, create, get, PATCH, delete |

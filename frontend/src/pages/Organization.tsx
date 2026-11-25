@@ -1,7 +1,7 @@
 import { useContext, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  Alert, Button, Content, EmptyState, EmptyStateBody, Flex, Form, FormGroup, Label, Modal, ModalBody, ModalFooter,
+  Alert, Button, Content, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormHelperText, HelperText, HelperTextItem, Label, LabelGroup, Modal, ModalBody, ModalFooter,
   ModalHeader, PageSection, Tab, Tabs, TabTitleText, TextArea, TextInput, Title, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@patternfly/react-table";
@@ -35,19 +35,28 @@ function useSubmit(onClose: () => void, onDone: () => void) {
   return { error, busy, submit };
 }
 
-/** Name and description: organizations, teams and groups all have them. */
-function NamedModal({ title, initial, onSave, onClose, onDone }: {
-  title: string; initial?: { name: string; description: string };
-  onSave: (v: { name: string; description: string }) => Promise<unknown>; onClose: () => void; onDone: () => void;
+/** A group's directory groups as typed: one per line (or comma-separated), without blanks or repeats. */
+export function directoryGroups(text: string): string[] {
+  return [...new Set(text.split(/[\n,]/).map((x) => x.trim()).filter(Boolean))];
+}
+
+type Named = { name: string; description: string; directory_groups?: string[] };
+
+/** Name and description: organizations, teams and groups all have them; groups also directory groups. */
+function NamedModal({ title, initial, directory, onSave, onClose, onDone }: {
+  title: string; initial?: Named; directory?: boolean;
+  onSave: (v: Named) => Promise<unknown>; onClose: () => void; onDone: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [dirs, setDirs] = useState((initial?.directory_groups ?? []).join("\n"));
+  const value = (): Named => ({ name: name.trim(), description, ...(directory ? { directory_groups: directoryGroups(dirs) } : {}) });
   const { error, busy, submit } = useSubmit(onClose, onDone);
   return (
     <Modal isOpen onClose={onClose} variant="small" aria-labelledby="named-title">
       <ModalHeader title={title} labelId="named-title" />
       <ModalBody>
-        <Form id="named-form" onSubmit={(e) => { e.preventDefault(); void submit(() => onSave({ name: name.trim(), description })); }}>
+        <Form id="named-form" onSubmit={(e) => { e.preventDefault(); void submit(() => onSave(value())); }}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
           <FormGroup label="Name" isRequired fieldId="named-name">
             <TextInput id="named-name" value={name} onChange={(_e, v) => setName(v)} isRequired autoFocus maxLength={127} />
@@ -55,6 +64,17 @@ function NamedModal({ title, initial, onSave, onClose, onDone }: {
           <FormGroup label="Description" fieldId="named-description">
             <TextArea id="named-description" value={description} onChange={(_e, v) => setDescription(v)} rows={2} />
           </FormGroup>
+          {directory && (
+            <FormGroup label="Directory groups" fieldId="named-directory">
+              <TextArea id="named-directory" value={dirs} onChange={(_e, v) => setDirs(v)} rows={3}
+                className="glodrik-mono" placeholder="linux-ops" autoCapitalize="none" spellCheck={false} />
+              <FormHelperText><HelperText><HelperTextItem>
+                One per line: the single sign-on provider's groups (as in its groups claim, e.g. Keycloak's
+                "linux-ops" or "/it/linux-ops") whose members are in this group. Updated at every sign-in;
+                members added here by hand stay.
+              </HelperTextItem></HelperText></FormHelperText>
+            </FormGroup>
+          )}
         </Form>
       </ModalBody>
       <ModalFooter>
@@ -114,7 +134,9 @@ function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin
                 <Tr key={m.user_id}>
                   <Td dataLabel="Username">{m.username}</Td>
                   <Td dataLabel="Name">{m.name}</Td>
-                  <Td dataLabel="Source">{m.source}</Td>
+                  <Td dataLabel="Source">
+                    {m.source === "oidc" ? <Label isCompact color="teal">Directory</Label> : "Added here"}
+                  </Td>
                   {canAdmin && (
                     <Td isActionCell>
                       <Button variant="link" isDanger isInline aria-label={`Remove ${m.username}`}
@@ -247,12 +269,17 @@ export function OrganizationPage() {
             )}
             <div className="glodrik-panel">
               <Table aria-label="Groups" variant="compact">
-                <Thead><Tr><Th>Group</Th><Th>Description</Th><Th screenReaderText="Actions" /></Tr></Thead>
+                <Thead><Tr><Th>Group</Th><Th>Description</Th><Th>Directory groups</Th><Th screenReaderText="Actions" /></Tr></Thead>
                 <Tbody>
                   {groupPaging.shown.map((g) => (
                     <Tr key={g.id}>
                       <Td dataLabel="Group">{g.name}</Td>
                       <Td dataLabel="Description">{g.description}</Td>
+                      <Td dataLabel="Directory groups">
+                        <LabelGroup numLabels={3}>
+                          {g.directory_groups.map((d) => <Label key={d} isCompact color="teal">{d}</Label>)}
+                        </LabelGroup>
+                      </Td>
                       <Td isActionCell><ActionsColumn items={groupActions(g)} /></Td>
                     </Tr>
                   ))}
@@ -310,11 +337,11 @@ export function OrganizationPage() {
           scope={{ type: "team", id: dialog.team.id, name: dialog.team.name, organizationId: org.id, canAdmin: can(dialog.team, "admin") }} />
       )}
       {dialog?.kind === "newGroup" && (
-        <NamedModal title="New group" onClose={close} onDone={groups.reload}
+        <NamedModal title="New group" directory onClose={close} onDone={groups.reload}
           onSave={(v) => api.post("/groups", { ...v, organization_id: org.id })} />
       )}
       {dialog?.kind === "editGroup" && (
-        <NamedModal title={`Edit ${dialog.group.name}`} initial={dialog.group} onClose={close} onDone={groups.reload}
+        <NamedModal title={`Edit ${dialog.group.name}`} initial={dialog.group} directory onClose={close} onDone={groups.reload}
           onSave={(v) => api.patch(`/groups/${dialog.group.id}`, v)} />
       )}
       {dialog?.kind === "deleteGroup" && (

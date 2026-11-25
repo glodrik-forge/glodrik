@@ -106,7 +106,7 @@ function UserMenu({ me }: { me: User }) {
         <Divider component="li" />
         <DropdownList>
           <DropdownItem onClick={() => { setOpen(false); setSignIns(true); }}>Recent sign-ins</DropdownItem>
-          <DropdownItem onClick={() => { setOpen(false); setChanging(true); }}>Change password</DropdownItem>
+          {!me.sso && <DropdownItem onClick={() => { setOpen(false); setChanging(true); }}>Change password</DropdownItem>}
           <DropdownItem onClick={() => void signOut()}>Sign out</DropdownItem>
         </DropdownList>
       </Dropdown>
