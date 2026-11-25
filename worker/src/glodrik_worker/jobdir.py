@@ -35,6 +35,7 @@ All credential handling is in this module and broker.py.
 
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import shutil
@@ -248,7 +249,41 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     for method in BECOME_METHODS:
         _write(eedir / "plugins" / "become" / f"{method}.py", BECOME_PLUGIN.format(name=method))
     _write(eedir / "env" / "extravars", json.dumps({**spec.extra_vars, **spec.secret_vars}))
-    _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project")}))
+    _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project"),
+                                                  **callbacks_env(eedir / "project")}))
+
+
+# Glodrik's own callback for runs elsewhere (the glodrik.report collection, docs: design/external-runs.md) must
+# never report a job Glodrik runs itself: a project's ansible.cfg may turn it on for its users' own runs.
+# GLODRIK_JOB tells the plugin it's inside a job (it then stays quiet), and callbacks_env takes it out of the
+# callbacks the project's ansible.cfg enables, so an EE without the collection doesn't warn about it either.
+REPORT_CALLBACK = "glodrik.report."
+IN_A_JOB = {"GLODRIK_JOB": "1"}
+NO_CALLBACKS = "ansible.builtin.minimal"
+
+
+def callbacks_env(project: Path) -> dict[str, str]:
+    """The marker, and ANSIBLE_CALLBACKS_ENABLED without Glodrik's report callback if the project's ansible.cfg
+    (the one ansible-playbook reads: it runs in the project's directory) enables it; the environment wins over
+    ansible.cfg, so the project's other callbacks stay as they are."""
+    env = dict(IN_A_JOB)
+    cfg = configparser.ConfigParser(interpolation=None, strict=False, inline_comment_prefixes=(";", "#"))
+    try:
+        cfg.read(project / "ansible.cfg", encoding="utf-8")
+    except (configparser.Error, OSError, UnicodeDecodeError):
+        return env
+    for key in ("callbacks_enabled", "callback_whitelist"):  # the latter: its name before ansible-core 2.15
+        raw = cfg.get("defaults", key, fallback=None)
+        if raw is None:
+            continue
+        names = [n.strip() for n in raw.replace("\n", ",").split(",") if n.strip()]
+        kept = [n for n in names if not n.startswith(REPORT_CALLBACK)]
+        if kept != names:
+            # An empty list fails in ansible-core ("A non-empty plugin name is required"); a stdout callback
+            # other than the one in use (ansible-runner's) is skipped without a word, so it stands in for none.
+            env["ANSIBLE_CALLBACKS_ENABLED"] = ",".join(kept) or NO_CALLBACKS
+        break
+    return env
 
 
 # Collections and roles a sync installed from the project's requirements files (the content commit, docs:

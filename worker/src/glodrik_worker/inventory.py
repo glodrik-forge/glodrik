@@ -24,7 +24,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import projects
-from .jobdir import EE_ROOT, content_paths
+from .jobdir import EE_ROOT, callbacks_env, content_paths
 from .mask import Masker
 from .projects import _write, proxy_url
 from .spec import InventorySyncSpec
@@ -121,7 +121,8 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
     _write(eedir / "secrets" / "environment.json", json.dumps(environment(spec, eedir / "project")))
     _write(eedir / "env" / "extravars", json.dumps(
         {"glodrik_path": spec.path, "glodrik_ca": spec.ca_certificates is not None, "glodrik_job_id": spec.job_id}))
-    _write(eedir / "env" / "envvars", json.dumps({"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False"}))
+    _write(eedir / "env" / "envvars", json.dumps({"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False",
+                                                  **callbacks_env(eedir / "project")}))
 
 
 def command(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:

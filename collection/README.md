@@ -58,6 +58,10 @@ At the end of the run it says where to find it: `Glodrik: reported as external r
 - Every event as Ansible shows it: plays, tasks, each host's result, the play recap.
 - **Not:** variables, gathered facts, module arguments (`invocation`), and results of `no_log` tasks (they're censored, as Ansible censors them for every callback).
 
+## In Glodrik's own jobs
+
+A project's `ansible.cfg` can enable the plugin for the runs on your controllers: Glodrik ignores it in the jobs it runs itself. Its worker takes `glodrik.report.report` out of the callbacks `ansible.cfg` enables (the others stay), and the plugin does nothing when the worker's `GLODRIK_JOB` is set.
+
 ## It never breaks the playbook
 
 Events are buffered and sent in the background, in batches. If Glodrik is slow or down, the playbook runs on; requests are retried, and at the end it waits at most `flush_timeout` seconds, then warns that the run wasn't fully reported. A wrong token, or anything else Glodrik refuses for good, stops reporting with a warning. A run interrupted with Ctrl-C ends in Glodrik as an error right away; one whose controller vanishes ends after ten minutes without word.

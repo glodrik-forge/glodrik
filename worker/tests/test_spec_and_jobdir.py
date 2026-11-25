@@ -393,3 +393,24 @@ def test_api_errors_show_the_apis_reason():
         "API answered 409: credential lab-deploy: its secrets don't decrypt"
     assert str(ApiError(500, "Internal Server Error")) == "API answered 500: Internal Server Error"
     assert str(ApiError(422, '{"detail": [{"loc": ["x"]}]}')) == 'API answered 422: {"detail": [{"loc": ["x"]}]}'
+
+
+@pytest.mark.parametrize("cfg, enabled", [
+    (None, None),  # no ansible.cfg
+    ("[defaults]\nforks = 5\n", None),
+    ("[defaults]\ncallbacks_enabled = ansible.posix.profile_tasks\n", None),  # nothing of Glodrik's: as it is
+    ("[defaults]\ncallbacks_enabled = ansible.posix.profile_tasks, glodrik.report.report ; ours\n",
+     "ansible.posix.profile_tasks"),
+    ("[defaults]\ncallbacks_enabled =\n    glodrik.report.report,\n    community.general.timestamp\n",
+     "community.general.timestamp"),
+    ("[defaults]\ncallback_whitelist = glodrik.report.report\n", jobdir.NO_CALLBACKS),  # before 2.15's name
+    ("[defaults]\ncallbacks_enabled = glodrik.report.report\n", jobdir.NO_CALLBACKS),  # never an empty list
+    ("not an ini file [", None),
+])
+def test_report_callback_left_out_of_jobs(tmp_path, cfg, enabled):
+    """A project's ansible.cfg may enable glodrik.report for runs elsewhere; Glodrik's own jobs leave it out."""
+    if cfg is not None:
+        (tmp_path / "ansible.cfg").write_text(cfg)
+    env = jobdir.callbacks_env(tmp_path)
+    assert env["GLODRIK_JOB"] == "1"
+    assert env.get("ANSIBLE_CALLBACKS_ENABLED") == enabled

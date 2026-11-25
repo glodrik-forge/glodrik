@@ -137,7 +137,9 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
              "glodrik_install_requirements": spec.install_requirements}
     env = {"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False",
            # Checkouts never download LFS files: one missing on the server would fail the checkout.
-           "GIT_LFS_SKIP_SMUDGE": "1"}
+           "GIT_LFS_SKIP_SMUDGE": "1",
+           # Glodrik's report callback stays quiet inside jobs (jobdir.callbacks_env).
+           "GLODRIK_JOB": "1"}
     git_config = {}
     if spec.proxy is not None:
         git_config["http.proxy"] = proxy_url(spec.proxy)

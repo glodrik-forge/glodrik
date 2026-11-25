@@ -3,7 +3,7 @@
 # (the API reads only top-level keys and simple lists from this file).
 namespace: glodrik
 name: report
-version: 1.0.0
+version: 1.0.1
 readme: README.md
 authors:
   - Glodrik

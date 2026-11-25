@@ -12,6 +12,8 @@ description:
     reporting token's team, with its full output, host results and notifications.
   - Results go as Ansible shows them to callbacks, so C(no_log) results stay censored. Module arguments
     (C(invocation)) and gathered facts aren't sent, nor any variables.
+  - Inside a job Glodrik runs itself (C(GLODRIK_JOB) set by its worker) it does nothing, so a project's
+    ansible.cfg can enable it for runs elsewhere.
   - It never fails the playbook. Events are buffered and sent in the background; if Glodrik can't be reached,
     the playbook goes on and a warning says so at its end.
 requirements:
@@ -88,7 +90,7 @@ from ansible import context
 from ansible.plugins.callback import CallbackBase
 from ansible.release import __version__ as ANSIBLE_VERSION
 
-PLUGIN_VERSION = "1.0.0"
+PLUGIN_VERSION = "1.0.1"
 CENSORED = "the output has been hidden due to the fact that 'no_log: true' was specified for this result"
 LEFT_OUT = ("invocation", "ansible_facts")  # module arguments and facts: variables, not results
 BATCH = 500
@@ -266,6 +268,11 @@ class CallbackModule(CallbackBase):
 
     def set_options(self, task_keys=None, var_options=None, direct=None):
         super().set_options(task_keys=task_keys, var_options=var_options, direct=direct)
+        if os.environ.get("GLODRIK_JOB"):
+            # A job Glodrik runs itself (its worker sets this), with a project's ansible.cfg that enables this
+            # plugin for runs elsewhere: Glodrik has the job's output already.
+            self.disabled = True
+            return
         self.url = (self.get_option("url") or "").rstrip("/")
         self.token = self.get_option("token") or ""
         if not self.url or not self.token:
