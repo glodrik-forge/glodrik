@@ -230,5 +230,20 @@ def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, sta
     preview = api.get(f"/notifiers/{notifier['id']}/preview?job_id={job['id']}")
     assert "AllowUser" not in preview["text"] and "left out" in preview["text"]
     assert "Test notification" in api.get(f"/notifiers/{notifier['id']}/preview")["subject"]
+    assert preview["links"] is bool(state.settings.public_url)
+    assert ("View full job output" in preview["text"]) is bool(state.settings.public_url)
+    # With Glodrik's address: the button to the failed tasks, links to the full output and the host results.
+    from sqlalchemy import select
+    from glodrik_api import mail
+    from glodrik_api import models as m
+    with state.sessions() as session:
+        n = session.scalars(select(m.Notification).where(m.Notification.job_id == job["id"])).first()
+        out = mail.render(session, n, session.get(m.Notifier, n.notifier_id), "https://glodrik.example.com/")
+    at = f"https://glodrik.example.com/jobs/{job['id']}"
+    for line in (f"View failed tasks: {at}?status=failed&status=unreachable", f"View full job output: {at}",
+                 f"View host results: {at}?tab=hosts",
+                 f"Notification settings: https://glodrik.example.com/notifications?notifier={notifier['id']}"):
+        assert line in out.text, out.text
+    assert f'href="{at}"' in out.html and "View full job output" in out.html
     for s_ in api.get(f"/notification-subscriptions?notifier={notifier['id']}"):
         api.delete(f"/notification-subscriptions/{s_['id']}")

@@ -1025,6 +1025,7 @@ class MailPreview(BaseModel):
     subject: str
     text: str
     html: str
+    links: bool  # False: GLODRIK_URL isn't set, so the mail has no links to the job
 
 
 class SubscriptionIn(In):

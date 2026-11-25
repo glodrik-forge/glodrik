@@ -792,7 +792,11 @@ export interface Notifier extends Owned {
   created_at: string;
 }
 /** A notifier's mail as it would be sent (GET /notifiers/{id}/preview). */
-export interface MailPreview { subject: string; text: string; html: string }
+export interface MailPreview {
+  subject: string; text: string; html: string;
+  /** false: the API has no GLODRIK_URL, so mails have no links to the job. */
+  links: boolean;
+}
 export interface Subscription {
   id: string; notifier_id: string;
   /** null: the notifier isn't visible to the user. */

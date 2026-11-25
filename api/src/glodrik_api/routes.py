@@ -3445,8 +3445,9 @@ def preview_notifier(id: uuid.UUID, session: SessionDep, request: Request, acc: 
     else:
         n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event="test", detail="a preview",
                            created_at=datetime.now(UTC))
-    out = mail.render(session, n, notifier, request.app.state.settings.public_url, logo_src=mail.data_uri_logo())
-    return out
+    base = request.app.state.settings.public_url
+    out = mail.render(session, n, notifier, base, logo_src=mail.data_uri_logo())
+    return {"subject": out.subject, "text": out.text, "html": out.html, "links": bool(base)}
 
 
 @admin.get("/notifiers/{id}/notifications", response_model=list[s.NotificationOut])

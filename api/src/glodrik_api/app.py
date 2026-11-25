@@ -59,6 +59,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.notification_interval > 0:
             threads.append(app.state.sender)
             app.state.sender.start()
+            if not settings.public_url:
+                notifications.log.warning("GLODRIK_URL isn't set: notification mails have no links to the job")
         heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
         heartbeat.start()
         threads.append(heartbeat)

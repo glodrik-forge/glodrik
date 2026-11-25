@@ -27,6 +27,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 | `GLODRIK_VALKEY_URL` | `redis://:<password>@host:port/0` |
 | `GLODRIK_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
 | `GLODRIK_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |
+| `GLODRIK_URL` | Glodrik's address as users open it (the UI), e.g. `https://glodrik.example.com`: the links in notification mails. Without it mails have no links and the API warns at start. |
 | `GLODRIK_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
 | `GLODRIK_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
 | `GLODRIK_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `glodrik`. Tests use their own. |

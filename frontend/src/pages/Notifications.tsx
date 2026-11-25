@@ -163,6 +163,10 @@ function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifie
         {(mail.error || jobs.error) && <Alert variant="danger" isInline isPlain title={mail.error ?? jobs.error} />}
         {mail.data && (
           <>
+            {!mail.data.links && (
+              <Alert variant="warning" isInline isPlain className="pf-v6-u-mb-sm"
+                title="No links to the job: the API's GLODRIK_URL isn't set. Set it to the address users open Glodrik at." />
+            )}
             <p className="pf-v6-u-mb-sm"><span className="glodrik-muted">Subject:</span> {mail.data.subject}</p>
             {view === "html"
               ? <iframe title="Mail preview" srcDoc={mail.data.html} sandbox="" className="glodrik-mail-preview" />

@@ -343,10 +343,10 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
         failed = r.failures and not started
         main = (("View failed task" if len(r.failures) == 1 and not r.more_failures else "View failed tasks"),
                 f"{job_url}?{urlencode([('status', 'failed'), ('status', 'unreachable')])}") if failed \
-            else ("View job", job_url)
+            else ("View job run", job_url)
         r.buttons = [main]
         if failed:
-            r.buttons.append(("View full output", job_url))
+            r.buttons.append(("View full job output", job_url))
         if playbook and summaries and not started:
             r.buttons.append(("View host results", f"{job_url}?tab=hosts"))
     return r
