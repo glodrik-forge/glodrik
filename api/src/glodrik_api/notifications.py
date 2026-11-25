@@ -6,8 +6,8 @@ places get a row in the outbox (notifications), in the same transaction as the c
 didn't start is queued by the scheduler (queue_not_started).
 
 Sending: the Sender thread in every API process takes due rows (FOR UPDATE SKIP LOCKED), renders and mails
-them through the notifier's SMTP credential, and retries with a backoff before giving up. A finished job's
-mail waits a little for the job's host summary, so it can name the failed hosts.
+them through the notifier's SMTP credential (mail.py renders them), and retries with a backoff before giving up.
+A finished job's mail waits a little for the job's host summary, so it can name the failed hosts.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 from sqlalchemy import event, or_, select
 from sqlalchemy.orm import Session, attributes
 
-from . import crypto
+from . import crypto, mail
 from . import models as m
 
 log = logging.getLogger(__name__)
@@ -134,84 +134,6 @@ def queue_not_started(session, sch: m.Schedule, reason: str) -> int:
     return _queue(session, "not_started", schedule_scopes(session, sch), schedule_id=sch.id, detail=reason)
 
 
-# --- Rendering ----------------------------------------------------------------------------------------
-
-TITLES = {"successful": "Succeeded", "failed": "Failed", "error": "Error", "running": "Started", "canceled": "Canceled"}
-KIND_WORDS = {"playbook": "Job", "project_sync": "Project sync", "inventory_sync": "Inventory sync"}
-
-
-def _when(dt: datetime | None) -> str:
-    return dt.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if dt else "–"
-
-
-def _duration(a: datetime | None, b: datetime | None) -> str:
-    if not a or not b:
-        return "–"
-    s = int((b - a).total_seconds())
-    return f"{s // 3600} h {s % 3600 // 60} min" if s >= 3600 else f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
-
-
-def _who(job: m.Job) -> str:
-    if job.trigger == "schedule":
-        return f"schedule {job.schedule_name}, with {job.launched_by or 'its owner'}'s rights"
-    if job.trigger == "webhook":
-        return f"a push ({job.launched_by})" if job.launched_by else "a push"
-    if job.trigger in ("launch", "project"):
-        return f"a launch by {job.launched_by}" if job.trigger == "launch" and job.launched_by else "a project's sync"
-    return job.launched_by or "–"
-
-
-def _hosts(session, job: m.Job) -> list[str]:
-    rows = session.scalars(select(m.JobHostSummary).where(m.JobHostSummary.job_id == job.id)).all()
-    if not rows:
-        return []
-    failed = sorted(r.host for r in rows if r.failed and not r.unreachable)
-    unreachable = sorted(r.host for r in rows if r.unreachable)
-    changed = sum(1 for r in rows if not r.failed and not r.unreachable and r.changed)
-    ok = len(rows) - len(failed) - len(unreachable) - changed
-    lines = [f"Hosts:       {len(rows)}: {ok} ok, {changed} changed, {len(failed)} failed, {len(unreachable)} unreachable"]
-    if failed:
-        lines.append(f"Failed:      {', '.join(failed[:30])}{' …' if len(failed) > 30 else ''}")
-    if unreachable:
-        lines.append(f"Unreachable: {', '.join(unreachable[:30])}{' …' if len(unreachable) > 30 else ''}")
-    return lines
-
-
-def render(session, n: m.Notification, base_url: str | None) -> tuple[str, str]:
-    """(subject, plain-text body)."""
-    link = lambda path: f"\n{base_url.rstrip('/')}{path}\n" if base_url else ""  # noqa: E731
-    if n.event == "test":
-        return "[Glodrik] Test notification", f"A test from Glodrik{f' ({n.detail})' if n.detail else ''}: the notifier works.\n"
-    if n.event == "not_started":
-        sch = session.get(m.Schedule, n.schedule_id) if n.schedule_id else None
-        name = sch.name if sch else "(deleted)"
-        body = [f"The schedule {name} didn't start a run.", "", f"Why:         {n.detail}"]
-        if sch:
-            body += [f"Next run:    {_when(sch.next_run_at) if sch.enabled and sch.next_run_at else 'none'}"]
-        return f"[Glodrik] Schedule {name} didn't start", "\n".join(body) + "\n" + (link(f"/schedules/{sch.id}/edit") if sch else "")
-    job = session.get(m.Job, n.job_id) if n.job_id else None
-    if job is None:
-        return "[Glodrik] A job (deleted)", "The job was deleted before this notification was sent.\n"
-    what = KIND_WORDS.get(job.kind, "Job")
-    state = TITLES.get(job.status, job.status) if n.event != "started" else "Started"
-    subject = f"[Glodrik] {state}: {job.template_name} #{job.number}"
-    body = [f"{what} #{job.number} {job.template_name}: {state.lower()}.", ""]
-    if job.kind == "playbook":
-        body.append(f"Playbook:    {job.playbook}")
-    body += [f"Started by:  {_who(job)}", f"Started:     {_when(job.started_at or job.created_at)}"]
-    if n.event != "started":
-        body.append(f"Duration:    {_duration(job.started_at, job.finished_at)}")
-    if job.limit:
-        body.append(f"Limit:       {job.limit}")
-    if job.project_revision:
-        body.append(f"Commit:      {job.project_revision[:12]}{f' ({job.project_branch})' if job.project_branch else ''}")
-    if n.event != "started":
-        body += _hosts(session, job)
-    if job.error:
-        body += ["", f"Error: {job.error[:2000]}"]
-    return subject, "\n".join(body) + "\n" + link(f"/jobs/{job.id}")
-
-
 # --- Sending ------------------------------------------------------------------------------------------
 
 class SendError(Exception):
@@ -222,7 +144,21 @@ def check_smtp_url(url: str) -> bool:
     return bool(SMTP_URL_RE.match(url))
 
 
-def send_mail(cred: m.Credential, secrets: dict, sender: str, to: list[str], subject: str, body: str) -> None:
+def message(mail_: mail.Mail, sender: str, to: list[str]) -> EmailMessage:
+    """Plain text with an HTML alternative, the logo attached to the HTML (cid:)."""
+    msg = EmailMessage()
+    msg["From"] = formataddr(("Glodrik", sender))
+    msg["To"] = ", ".join(to)
+    msg["Subject"] = mail_.subject
+    msg["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
+    msg.set_content(mail_.text)
+    msg.add_alternative(mail_.html, subtype="html")
+    msg.get_payload()[1].add_related(mail.logo(), "image", "png", cid=f"<{mail.LOGO_CID}>",
+                                     disposition="inline", filename="glodrik.png")
+    return msg
+
+
+def send_mail(cred: m.Credential, secrets: dict, sender: str, to: list[str], mail_: mail.Mail) -> None:
     """Mails through the credential's server: smtps:// (TLS), smtp:// (STARTTLS, required) or smtp+insecure://
     (neither, for a relay next door). The server's certificate is checked against the system's CAs and the
     credential's own (certificates)."""
@@ -231,12 +167,7 @@ def send_mail(cred: m.Credential, secrets: dict, sender: str, to: list[str], sub
     ctx = ssl.create_default_context()
     if cred.certificates:
         ctx.load_verify_locations(cadata=cred.certificates)
-    msg = EmailMessage()
-    msg["From"] = formataddr(("Glodrik", sender))
-    msg["To"] = ", ".join(to)
-    msg["Subject"] = subject
-    msg["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
-    msg.set_content(body)
+    msg = message(mail_, sender, to)
     try:
         if u.scheme == "smtps":
             client = smtplib.SMTP_SSL(host, u.port or 465, timeout=SMTP_TIMEOUT, context=ctx)
@@ -276,14 +207,14 @@ def deliver(session, n: m.Notification, key: bytes, base_url: str | None) -> Non
     notifier = session.get(m.Notifier, n.notifier_id)
     cred = session.get(m.Credential, notifier.credential_id)
     to = recipients(session, notifier, n)
-    subject, body = render(session, n, base_url)
-    n.subject, n.recipients = subject, to
+    mail_ = mail.render(session, n, notifier, base_url)
+    n.subject, n.recipients = mail_.subject, to
     n.attempts += 1
     if not to:
         n.status, n.last_error = "failed", "no recipients (the launcher has no e-mail address)"
         return
     try:
-        send_mail(cred, crypto.decrypt(key, cred.id, cred.secret), notifier.sender, to, subject, body)
+        send_mail(cred, crypto.decrypt(key, cred.id, cred.secret), notifier.sender, to, mail_)
     except SendError as e:
         n.last_error = str(e)[:2000]
         if n.attempts > len(BACKOFF):

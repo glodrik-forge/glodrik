@@ -11,7 +11,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from typing import Annotated, TypeVar
+from typing import Annotated, Literal, TypeVar
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
@@ -23,7 +23,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import notifications, recurrence
+from . import mail, notifications, recurrence
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -3398,20 +3398,37 @@ def test_notifier(id: uuid.UUID, session: SessionDep, request: Request, found: C
     to = list(notifier.recipients)
     if notifier.notify_launcher and found.user.email and found.user.email not in to:
         to.append(found.user.email)
-    subject, body = notifications.render(session, n, request.app.state.settings.public_url)
-    n.subject, n.recipients, n.attempts = subject, to, 1
+    rendered = mail.render(session, n, notifier, request.app.state.settings.public_url)
+    n.subject, n.recipients, n.attempts = rendered.subject, to, 1
     cred = session.get(m.Credential, notifier.credential_id)
     try:
         if not to:
             raise notifications.SendError("no recipients")
         notifications.send_mail(cred, crypto.decrypt(request.app.state.settings.secret_key, cred.id, cred.secret),
-                                notifier.sender, to, subject, body)
+                                notifier.sender, to, rendered)
         n.status, n.sent_at = "sent", datetime.now(UTC)
     except notifications.SendError as e:
         n.status, n.last_error = "failed", str(e)[:2000]
     session.add(n)
     commit(session)
     return n
+
+
+@admin.get("/notifiers/{id}/preview", response_model=s.MailPreview)
+def preview_notifier(id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep,
+                     job_id: uuid.UUID | None = None, event: Literal["started", "finished"] = "finished"):
+    """The mail the notifier would send about a job (one the user sees), or its test mail; nothing is sent.
+    The logo is inlined, for showing the HTML in a page."""
+    notifier = _owned(session, acc, "notifier", id, VIEW)
+    if job_id is not None:
+        job = _job(session, acc, job_id)
+        ev = "started" if event == "started" else "succeeded" if job.status == "successful" else "failed"
+        n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event=ev, job_id=job.id, created_at=datetime.now(UTC))
+    else:
+        n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event="test", detail="a preview",
+                           created_at=datetime.now(UTC))
+    out = mail.render(session, n, notifier, request.app.state.settings.public_url, logo_src=mail.data_uri_logo())
+    return out
 
 
 @admin.get("/notifiers/{id}/notifications", response_model=list[s.NotificationOut])

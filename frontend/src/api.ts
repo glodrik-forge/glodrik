@@ -785,8 +785,14 @@ export interface Notifier extends Owned {
   recipients: string[];
   /** Whoever launched the job gets it too (a schedule's owner). */
   notify_launcher: boolean;
+  /** The time zone of the times in its mails. */
+  timezone: string;
+  /** Whether failed tasks' output goes in its mails. */
+  include_output: boolean;
   created_at: string;
 }
+/** A notifier's mail as it would be sent (GET /notifiers/{id}/preview). */
+export interface MailPreview { subject: string; text: string; html: string }
 export interface Subscription {
   id: string; notifier_id: string;
   /** null: the notifier isn't visible to the user. */

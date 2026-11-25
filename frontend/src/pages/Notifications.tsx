@@ -5,21 +5,21 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   Alert, Button, Checkbox, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormSelect, FormSelectOption, Modal,
-  ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput, TextArea, TextInput, Title, Toolbar, ToolbarContent,
-  ToolbarItem, Tooltip,
+  ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput, TextArea, TextInput, Title, ToggleGroup, ToggleGroupItem,
+  Toolbar, ToolbarContent, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
-import { api, can, type Credential, type Notification, type Notifier, type Subscription } from "../api";
+import { api, can, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription } from "../api";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EVENT_LABELS } from "../components/NotificationsCard";
 import { Helper } from "../components/FormCard";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { RowMenu } from "../components/RowMenu";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatAgo, formatTime } from "../components/format";
+import { formatAgo, formatTime, TIME_ZONE, ZONES } from "../components/format";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
@@ -53,6 +53,8 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   const [sender, setSender] = useState(notifier?.sender ?? "");
   const [recipients, setRecipients] = useState((notifier?.recipients ?? []).join("\n"));
   const [launcher, setLauncher] = useState(notifier?.notify_launcher ?? false);
+  const [timezone, setTimezone] = useState(notifier?.timezone ?? TIME_ZONE);
+  const [output, setOutput] = useState(notifier?.include_output ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const smtp = (creds.data ?? []).filter((c) => c.kind === "smtp" && (can(c, "use") || c.id === notifier?.credential_id));
@@ -63,7 +65,7 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
     e.preventDefault();
     if (!valid || busy) return;
     const body: Record<string, unknown> = { name: name.trim(), description: description.trim(), credential_id: credentialId,
-      sender: sender.trim(), recipients: list, notify_launcher: launcher, ...ownerFields(owner) };
+      sender: sender.trim(), recipients: list, notify_launcher: launcher, timezone, include_output: output, ...ownerFields(owner) };
     setBusy(true);
     setError(null);
     try {
@@ -113,6 +115,14 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
           </FormGroup>
           <Checkbox id="n-launcher" label="Also whoever launched the job" isChecked={launcher} onChange={(_e, on) => setLauncher(on)}
             description="To the e-mail address of their user; for a schedule's runs, its owner. Users without one get nothing." />
+          <FormGroup label="Time zone" fieldId="n-timezone">
+            <FormSelect id="n-timezone" value={timezone} onChange={(_e, v) => setTimezone(v)}>
+              {[...new Set([timezone, "UTC", ...ZONES])].map((z) => <FormSelectOption key={z} value={z} label={z} />)}
+            </FormSelect>
+            <Helper>For the times in its mails.</Helper>
+          </FormGroup>
+          <Checkbox id="n-output" label="Include task output" isChecked={output} onChange={(_e, on) => setOutput(on)}
+            description="Failed tasks' messages, error output and return codes, as the job's output shows them (secrets masked, no_log tasks hidden). Off: only the task, its hosts and where it is." />
           <FormGroup label="Description" fieldId="n-description">
             <TextInput id="n-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500} />
           </FormGroup>
@@ -126,9 +136,48 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   );
 }
 
+/** The notifier's mail about a recent job (or its test mail), as it would be sent; nothing is sent. */
+function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifier; organizationId: string; onClose: () => void }) {
+  const jobs = useLoad((s) => api.get<Job[]>(`/jobs?organization=${organizationId}`, s), [organizationId]);
+  const finished = (jobs.data ?? []).filter((j) => ["successful", "failed", "error"].includes(j.status)).slice(0, 30);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const chosen = jobId ?? finished.find((j) => j.status !== "successful")?.id ?? finished[0]?.id ?? "";
+  const [view, setView] = useState<"html" | "text">("html");
+  const mail = useLoad((s) => (jobs.data ? api.get<MailPreview>(`/notifiers/${notifier.id}/preview${chosen ? `?job_id=${chosen}` : ""}`, s)
+    : Promise.resolve(null)), [notifier.id, chosen, !!jobs.data]);
+  return (
+    <Modal isOpen onClose={onClose} variant="large" aria-labelledby="preview-title">
+      <ModalHeader title={`Preview of ${notifier.name}'s mails`} labelId="preview-title"
+        description="As it would be sent about a recent job; nothing is sent." />
+      <ModalBody>
+        <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }} className="pf-v6-u-mb-md">
+          <FormSelect id="preview-job" aria-label="Mail about" value={chosen} onChange={(_e, v) => setJobId(v)} style={{ maxWidth: "28rem" }}>
+            <FormSelectOption value="" label="The test mail" />
+            {finished.map((j) => <FormSelectOption key={j.id} value={j.id} label={`#${j.number} ${j.template_name}: ${j.status}`} />)}
+          </FormSelect>
+          <ToggleGroup aria-label="Show the mail as" isCompact>
+            <ToggleGroupItem text="HTML" buttonId="preview-html" isSelected={view === "html"} onChange={() => setView("html")} />
+            <ToggleGroupItem text="Plain text" buttonId="preview-text" isSelected={view === "text"} onChange={() => setView("text")} />
+          </ToggleGroup>
+        </Flex>
+        {(mail.error || jobs.error) && <Alert variant="danger" isInline isPlain title={mail.error ?? jobs.error} />}
+        {mail.data && (
+          <>
+            <p className="pf-v6-u-mb-sm"><span className="glodrik-muted">Subject:</span> {mail.data.subject}</p>
+            {view === "html"
+              ? <iframe title="Mail preview" srcDoc={mail.data.html} sandbox="" className="glodrik-mail-preview" />
+              : <pre className="glodrik-mail-preview glodrik-mono">{mail.data.text}</pre>}
+          </>
+        )}
+      </ModalBody>
+      <ModalFooter><Button variant="secondary" onClick={onClose}>Close</Button></ModalFooter>
+    </Modal>
+  );
+}
+
 const STATUS_TONE: Record<Notification["status"], string> = { sent: "success", failed: "danger", pending: "info" };
 
-function NotifierDetails({ notifier, onClose }: { notifier: Notifier; onClose: () => void }) {
+function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier; onPreview: () => void; onClose: () => void }) {
   const subs = useLoad((s) => api.get<Subscription[]>(`/notification-subscriptions?notifier=${notifier.id}`, s), [notifier.id]);
   const sent = useLoad((s) => api.get<Notification[]>(`/notifiers/${notifier.id}/notifications?limit=20`, s), [notifier.id]);
   return (
@@ -175,7 +224,10 @@ function NotifierDetails({ notifier, onClose }: { notifier: Notifier; onClose: (
           </Table>
         )}
       </ModalBody>
-      <ModalFooter><Button variant="secondary" onClick={onClose}>Close</Button></ModalFooter>
+      <ModalFooter>
+        <Button variant="secondary" onClick={onPreview}>Preview the mail</Button>
+        <Button variant="link" onClick={onClose}>Close</Button>
+      </ModalFooter>
     </Modal>
   );
 }
@@ -189,6 +241,7 @@ export function NotificationsPage() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Notifier | "new" | null>(null);
   const [deleting, setDeleting] = useState<Notifier | null>(null);
+  const [previewing, setPreviewing] = useState<Notifier | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const all = notifiers.data ?? [];
   const q = search.trim().toLowerCase();
@@ -270,6 +323,7 @@ export function NotificationsPage() {
                         alignItems={{ default: "alignItemsCenter" }}>
                         {can(n, "edit") && <Button variant="secondary" size="sm" onClick={() => void test(n)}>Send a test</Button>}
                         <RowMenu name={n.name} items={[
+                          { label: "Preview the mail", onClick: () => setPreviewing(n) },
                           can(n, "edit") && { label: "Edit", onClick: () => setEditing(n) },
                           can(n, "edit") && { label: "Delete", onClick: () => setDeleting(n), danger: true },
                         ]} />
@@ -288,7 +342,8 @@ export function NotificationsPage() {
         <NotifierModal notifier={editing === "new" ? undefined : editing} owners={owners} organizationId={org.id}
           onClose={() => setEditing(null)} onDone={notifiers.reload} />
       )}
-      {open && <NotifierDetails notifier={open} onClose={() => show(null)} />}
+      {open && <NotifierDetails notifier={open} onPreview={() => { show(null); setPreviewing(open); }} onClose={() => show(null)} />}
+      {previewing && org && <PreviewModal notifier={previewing} organizationId={org.id} onClose={() => setPreviewing(null)} />}
       {deleting && (
         <ConfirmModal title={`Delete notifier ${deleting.name}?`} confirm="Delete notifier"
           action={() => api.delete(`/notifiers/${deleting.id}`)} onClose={() => setDeleting(null)}

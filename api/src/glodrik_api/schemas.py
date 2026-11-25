@@ -969,6 +969,15 @@ def _email(v: str) -> str:
 
 
 Email = Annotated[str, AfterValidator(_email)]
+
+
+def _zone(v: str) -> str:
+    from .recurrence import zone
+    zone(v)
+    return v
+
+
+TimeZone = Annotated[str, Field(max_length=64), AfterValidator(_zone)]
 Recipients = Annotated[list[Email], Field(max_length=50)]
 NotifyEvent = Literal["started", "succeeded", "failed", "not_started"]
 ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory"]
@@ -983,6 +992,8 @@ class NotifierIn(OwnerIn, In):
     sender: Email
     recipients: Recipients = []
     notify_launcher: bool = False
+    timezone: TimeZone = "UTC"
+    include_output: bool = True
 
 
 class NotifierPatch(OwnerPatch, Patch):
@@ -992,6 +1003,8 @@ class NotifierPatch(OwnerPatch, Patch):
     sender: Email | None = None
     recipients: Recipients | None = None
     notify_launcher: bool | None = None
+    timezone: TimeZone | None = None
+    include_output: bool | None = None
 
 
 class NotifierOut(OwnerOut):
@@ -1003,7 +1016,15 @@ class NotifierOut(OwnerOut):
     sender: str
     recipients: list[str]
     notify_launcher: bool
+    timezone: str
+    include_output: bool
     created_at: datetime
+
+
+class MailPreview(BaseModel):
+    subject: str
+    text: str
+    html: str
 
 
 class SubscriptionIn(In):

@@ -446,3 +446,19 @@ tr:hover .glodrik-row-chevron, tr:focus-within .glodrik-row-chevron { color: var
 
 /* A schedule's next runs beside its form. */
 .glodrik-schedule-runs { list-style: none; padding: 0; margin: var(--pf-t--global--spacer--sm) 0 0; display: grid; gap: var(--pf-t--global--spacer--xs); }
+
+/* A notifier's mail preview (Notifications page): the HTML mail in a sandboxed frame, or its plain text. */
+.glodrik-mail-preview {
+  display: block;
+  width: 100%;
+  height: 65vh;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  background: #eef1f3;
+}
+pre.glodrik-mail-preview {
+  overflow: auto;
+  padding: var(--pf-t--global--spacer--md);
+  white-space: pre-wrap;
+  background: var(--pf-t--global--background--color--secondary--default);
+}

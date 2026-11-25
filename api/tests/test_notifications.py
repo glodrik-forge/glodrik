@@ -4,6 +4,7 @@ sending (docs: design/notifications.md). A fake SMTP server receives the mail; s
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -46,6 +47,14 @@ def finish(client, worker, job, status="failed", **extra):
 
 def mails(smtp, subject_part: str):
     return [msg for _, _, msg in smtp.messages if subject_part in msg["Subject"]]
+
+
+def plain(msg) -> str:
+    return msg.get_body(preferencelist=("plain",)).get_content().replace("\r\n", "\n")
+
+
+def html_of(msg) -> str:
+    return msg.get_body(preferencelist=("html",)).get_content()
 
 
 def test_smtp_credentials(api):
@@ -94,8 +103,11 @@ def test_a_failed_job_on_a_template(api, setup, notifier, smtp, client, worker, 
     got = mails(smtp, f"#{job['number']}")
     assert len(got) == 1, [m["Subject"] for m in got]
     assert got[0]["Subject"] == f"[Glodrik] Failed: {t['name']} #{job['number']}"
-    body = got[0].get_content()
-    assert "Error: the play failed" in body and "Started by:  admin" in body
+    body = plain(got[0])
+    assert "the play failed" in body and re.search(r"^Triggered by: .*admin", body, re.M)
+    assert "the play failed" in html_of(got[0])
+    logo = [p for p in got[0].walk() if p.get_content_type() == "image/png"]
+    assert logo and logo[0]["Content-ID"] == "<logo@glodrik>" and 'src="cid:logo@glodrik"' in html_of(got[0])
     ok = api.post(f"/templates/{t['id']}/launch", {})
     finish(client, worker, ok, status="successful")
     send_due(state, LATER)
@@ -129,7 +141,7 @@ def test_a_schedule_that_didnt_start(api, setup, notifier, smtp, state):
     run_due(state, datetime(2030, 1, 1, 6, 0, tzinfo=UTC))  # missed
     send_due(state, datetime(2030, 1, 1, 6, 0, tzinfo=UTC))
     got = mails(smtp, "Schedule Nightly didn't start")
-    assert got and "missed the run" in got[-1].get_content()
+    assert got and "missed the run" in plain(got[-1])
     api.delete(f"/schedules/{sch['id']}")
 
 
@@ -148,3 +160,75 @@ def test_subscribing_needs_edit_on_the_place(world, api, smtp):
     # Folder subscriptions cover their subfolders.
     code, _ = rw("POST", "/notification-subscriptions", {**body, "scope_type": "folder", "scope_id": world["patching"]})
     assert code == 201
+
+
+def test_task_output():
+    from glodrik_api.mail import task_output
+    res = {"cmd": ["/usr/sbin/sshd", "-t"], "rc": 255, "msg": "non-zero return code",
+           "stderr": "/etc/ssh/sshd_config line 28: Bad configuration option: AllowUser"}
+    assert task_output(res) == ["$ /usr/sbin/sshd -t", "/etc/ssh/sshd_config line 28: Bad configuration option: AllowUser",
+                                "Return code: 255"]
+    assert task_output({"censored": "the output has been hidden", "_ansible_no_log": True}) == \
+        ["(hidden: the task has no_log)"]
+    loop = {"results": [{"item": "a", "changed": False}, {"item": "b", "failed": True, "msg": "no package b"},
+                        {"item": "c", "failed": True, "msg": "no package c"}]}
+    assert task_output(loop) == ["item: b", "no package b", "(and 1 more failed item)"]
+    long = task_output({"rc": 1, "stderr": "\n".join(f"line {i}" for i in range(100))})
+    assert len(long) == 19 and long[0] == "… 83 lines above" and long[-2] == "line 99" and long[-1] == "Return code: 1"
+    assert task_output({"msg": {"a": 1}}) == ['{"a": 1}']
+
+
+def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, state, valkey_client, settings):
+    """Failed hosts grouped by task and output, the unreachable one, the changes, the details in the notifier's
+    time zone; with include_output off, no output."""
+    from test_jobs import send_events, wait_for
+    from test_summaries import ev, summarize_all
+
+    t = setup["template"]
+    api.patch(f"/notifiers/{notifier['id']}", {"timezone": "Europe/Vienna"})
+    api.patch(f"/notifiers/{notifier['id']}", {"timezone": "Mars/Olympus"}, expect=422)
+    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
+                                             "scope_id": t["id"], "events": ["failed"]})
+    sshd = {"cmd": ["/usr/sbin/sshd", "-t"], "rc": 255, "msg": "non-zero return code",
+            "stderr": "line 28: Bad configuration option: AllowUser"}
+    events = [
+        ev(1, "playbook_on_start"), ev(2, "playbook_on_play_start"),
+        ev(3, "runner_on_ok", "web1", "Configure sshd", "u1", "ansible.builtin.template", res={"changed": True}),
+        ev(4, "runner_on_ok", "web2", "Configure sshd", "u1", "ansible.builtin.template", res={"changed": True}),
+        ev(5, "runner_on_ok", "web3", "Configure sshd", "u1", "ansible.builtin.template", res={"changed": False}),
+        ev(6, "runner_on_unreachable", "db1", "Configure sshd", "u1", None, res={"msg": "Connection timed out"}),
+        ev(7, "runner_on_failed", "web1", "Validate SSH configuration", "u2", "ansible.builtin.command", res=sshd),
+        ev(8, "runner_on_failed", "web2", "Validate SSH configuration", "u2", "ansible.builtin.command", res=sshd),
+        ev(9, "runner_on_ok", "web3", "Validate SSH configuration", "u2", "ansible.builtin.command", res={}),
+        {"counter": 10, "event": "playbook_on_stats", "stdout": "",
+         "event_data": {"ok": {"web1": 1, "web2": 1, "web3": 2}, "changed": {"web1": 1, "web2": 1},
+                        "failures": {"web1": 1, "web2": 1}, "dark": {"db1": 1}, "skipped": {}, "ignored": {},
+                        "rescued": {}, "processed": {"web1": 1, "web2": 1, "web3": 1, "db1": 1}}},
+    ]
+    job = api.post(f"/templates/{t['id']}/launch", {})
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    send_events(valkey_client, settings, job["id"], events)
+    wait_for(lambda: len(api.get(f"/jobs/{job['id']}/events")) == len(events))
+    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
+                json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)})
+    summarize_all(state.sessions)
+    send_due(state, LATER)
+    msg = mails(smtp, f"#{job['number']}")[-1]
+    body, page = plain(msg), html_of(msg)
+    assert "2 hosts failed · 1 unreachable · 1 ok" in body
+    assert "Failed task: Validate SSH configuration\n  Hosts:    web1, web2\n  Location: site.yml:8" in body
+    assert "  | $ /usr/sbin/sshd -t\n  | line 28: Bad configuration option: AllowUser\n  | Return code: 255" in body
+    assert "Unreachable: Configure sshd\n  Hosts:    db1" in body and "Connection timed out" in body
+    assert "Configure sshd: changed on 2 hosts" in body
+    assert "Hosts: 1 unchanged, 0 changed, 2 failed, 1 unreachable" in body
+    assert "CET" in body or "CEST" in body
+    assert f"attached to the template {t['name']}" in body
+    assert "Bad configuration option: AllowUser" in page and "Validate SSH configuration" in page
+    preview = api.get(f"/notifiers/{notifier['id']}/preview?job_id={job['id']}")
+    assert preview["subject"] == msg["Subject"] and 'src="data:image/png;base64,' in preview["html"]
+    api.patch(f"/notifiers/{notifier['id']}", {"include_output": False})
+    preview = api.get(f"/notifiers/{notifier['id']}/preview?job_id={job['id']}")
+    assert "AllowUser" not in preview["text"] and "left out" in preview["text"]
+    assert "Test notification" in api.get(f"/notifiers/{notifier['id']}/preview")["subject"]
+    for s_ in api.get(f"/notification-subscriptions?notifier={notifier['id']}"):
+        api.delete(f"/notification-subscriptions/{s_['id']}")

@@ -15,7 +15,7 @@ import { Helper, Section } from "../components/FormCard";
 import { TARGET_LABELS, targetLink } from "../components/SchedulesList";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { parseVars, VarsField, VarsView, varsText } from "../components/VarsField";
-import { TIME_ZONE } from "../components/format";
+import { TIME_ZONE, ZONES } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { SECRET } from "../survey";
@@ -31,7 +31,6 @@ const FREQUENCIES: { value: Frequency; label: string; unit?: [string, string] }[
 ];
 const WEEKDAYS: [Weekday, string][] = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
 const NTHS: [number, string][] = [[1, "first"], [2, "second"], [3, "third"], [4, "fourth"], [5, "fifth"], [-1, "last"]];
-const ZONES = (() => { try { return Intl.supportedValuesOf("timeZone"); } catch { return [TIME_ZONE]; } })();
 
 /** "1, 15, last" ⇄ [1, 15, -1]; null if it can't be read. */
 export function parseMonthdays(text: string): number[] | null {

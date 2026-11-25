@@ -657,6 +657,9 @@ class Notifier(Owned, Base):
     sender: Mapped[str] = mapped_column(String(254))
     recipients: Mapped[list] = mapped_column(Json, default=list)
     notify_launcher: Mapped[bool] = mapped_column(default=False)
+    # The time zone of the times in its mails (an IANA name), and whether failed tasks' output goes in them.
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
+    include_output: Mapped[bool] = mapped_column(default=True, server_default="true")
     created_at: Mapped[datetime] = _created()
 
 

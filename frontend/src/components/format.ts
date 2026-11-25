@@ -1,5 +1,7 @@
 /** The viewer's time zone: days in charts and lists are its days. */
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** The browser's IANA time zones, for choosing one (schedules, notifiers). */
+export const ZONES = (() => { try { return Intl.supportedValuesOf("timeZone"); } catch { return [TIME_ZONE]; } })();
 
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return "";
