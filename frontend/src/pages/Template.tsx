@@ -17,6 +17,7 @@ import { History } from "../components/History";
 import { PermissionsView } from "../components/Permissions";
 import { StatusLabel } from "../components/StatusLabel";
 import { VarsView } from "../components/VarsField";
+import { SchedulesList } from "../components/SchedulesList";
 import { SurveyWizard, useLaunch } from "../components/SurveyWizard";
 import { formatAgo, formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
@@ -31,7 +32,7 @@ import { JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import "./project-detail.css";
 
-const TABS = ["details", "permissions", "jobs", "stats"] as const;
+const TABS = ["details", "permissions", "jobs", "schedules", "stats"] as const;
 type TabKey = (typeof TABS)[number];
 const REFRESH_MS = 2000;
 
@@ -163,6 +164,7 @@ export function TemplatePage() {
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
+            <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
@@ -195,6 +197,7 @@ export function TemplatePage() {
             </>
           )}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
+          {tab === "schedules" && <SchedulesList scope={{ kind: "template", id: t.id }} mayCreate={can(t, "run")} />}
           {tab === "stats" && <StatsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
         </PageSection>
       )}

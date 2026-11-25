@@ -427,7 +427,13 @@ export function JobPage() {
                       </DescriptionListGroup>
                       <DescriptionListGroup>
                         <DescriptionListTerm>Launched by</DescriptionListTerm>
-                        <DescriptionListDescription>{j.launched_by ?? "unknown"}</DescriptionListDescription>
+                        <DescriptionListDescription>
+                          {j.trigger === "schedule" ? (
+                            <>Schedule {j.schedule_id ? <Link to={`/schedules/${j.schedule_id}/edit`}>{j.schedule_name}</Link>
+                              : <>{j.schedule_name} <span className="glodrik-muted">(deleted)</span></>}
+                              <span className="glodrik-muted">, with {j.launched_by ?? "its owner"}'s rights</span></>
+                          ) : j.launched_by ?? "unknown"}
+                        </DescriptionListDescription>
                       </DescriptionListGroup>
                       <DescriptionListGroup>
                         <DescriptionListTerm>Duration</DescriptionListTerm>

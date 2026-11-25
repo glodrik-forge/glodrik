@@ -90,7 +90,8 @@ only layout and padding.
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent changes from the object's
   `/history` endpoint, below Details and Permissions), `JobRunsTab` (Job runs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
-  with the page's heading and toolbar item, and narrow columns beside the tree).
+  with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
+  Schedules tab of templates, git projects and inventories with sources (scope).
 
 ## Tables
 
@@ -103,7 +104,7 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 - **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
 - **Rows:** hover is `--glodrik-row-hover` (a subtle graphite tint, from the panel CSS, don't override it). A failed row is
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
-- **Rows that open something** end with a chevron (`AngleRightIcon`, muted, accent on hover and when chosen). The
+- **Rows that open something** end with a chevron (`AngleRightIcon` with `.glodrik-row-chevron`, muted, accent on hover and when chosen). The
   first column holds the link or button that opens it.
 - **Row actions:** one visible action at most (Sync, Relaunch), the rest in a "…" menu: `RowMenu`
   (`src/components/RowMenu.tsx`), with dangerous items last and unavailable ones disabled with their reason. Old

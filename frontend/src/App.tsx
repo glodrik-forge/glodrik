@@ -10,6 +10,7 @@ import FileAltIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
+import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
@@ -29,6 +30,8 @@ import { TemplatePage } from "./pages/Template";
 import { TemplateFormPage } from "./pages/TemplateForm";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
+import { ScheduleFormPage } from "./pages/ScheduleForm";
+import { SchedulesPage } from "./pages/Schedules";
 import { JobPage } from "./pages/Job";
 import { InventoryPage } from "./pages/Inventories";
 import { InventoryFormPage } from "./pages/InventoryForm";
@@ -171,12 +174,13 @@ function Shell({ me }: { me: User }) {
   const { current, orgs, loaded } = useOrg();
   const mayAudit = me.is_admin || orgs.some((o) => o.access.includes("admin"));
 
-  // Only what exists; the mockups' overview, schedules and execution environments come with those features.
+  // Only what exists; the mockups' overview and execution environments come with those features.
   const groups: { title: string; entries: NavEntry[] }[] = [
     { title: "Workspace", entries: [
       { to: "/projects", label: "Projects", icon: <LayerGroupIcon /> },
       { to: "/templates", label: "Templates", icon: <FileAltIcon /> },
       { to: "/jobs", label: "Jobs", icon: <PlayIcon /> },
+      { to: "/schedules", label: "Schedules", icon: <OutlinedClockIcon /> },
     ] },
     { title: "Infrastructure", entries: [
       { to: "/inventories", label: "Inventories", icon: <ServerIcon /> },
@@ -251,6 +255,9 @@ function Shell({ me }: { me: User }) {
         <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:id" element={<JobPage />} />
+        <Route path="/schedules" element={<SchedulesPage />} />
+        <Route path="/schedules/new" element={<ScheduleFormPage />} />
+        <Route path="/schedules/:id/edit" element={<ScheduleFormPage />} />
         <Route path="/inventories" element={<InventoriesPage />} />
         <Route path="/inventories/new" element={<InventoryFormPage />} />
         <Route path="/inventories/:id/edit" element={<InventoryFormPage />} />

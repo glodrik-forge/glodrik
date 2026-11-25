@@ -273,7 +273,33 @@ export interface ProjectContent {
 }
 
 /** project: an inventory sync after its project's sync brought a new commit. */
-export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project";
+export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project" | "schedule";
+
+/** When a schedule runs (the API's recurrence.py). */
+export type Frequency = "once" | "minutes" | "hours" | "days" | "weeks" | "months";
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+export interface Rule {
+  frequency: Frequency; interval: number; start: string; times: string[]; weekdays: Weekday[];
+  monthdays: number[]; weekdays_of_month: { nth: number; weekday: Weekday }[]; end: string | null;
+}
+export type ScheduleTarget = "template" | "project" | "inventory_source";
+export interface Schedule {
+  id: string; organization_id: string; name: string; description: string;
+  target_type: ScheduleTarget; target_id: string; target_name: string; inventory_id: string | null;
+  template_id: string | null; project_id: string | null; inventory_source_id: string | null;
+  enabled: boolean; timezone: string; rule: Rule;
+  /** The rule in plain words. */
+  text: string;
+  overlap: "skip" | "run"; limit: string | null; extra_vars: Record<string, unknown>;
+  survey: Record<string, unknown>; secret_var_names: string[];
+  /** Whose rights it runs with: who created or last changed it. */
+  owner: string | null;
+  next_run_at: string | null; last_run_at: string | null;
+  last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
+  /** Why the last due run started no job, until one starts. */
+  last_error: string | null;
+  created_at: string; access: Capability[];
+}
 
 /** A job's hosts by their worst result; total: the hosts in scope, processed: those with results so far. */
 export interface HostOutcomes {
@@ -320,6 +346,8 @@ export interface Job {
   kind: "playbook" | "project_sync" | "inventory_sync";
   /** What started it: a user's launch or sync, a relaunch, a push (webhook), a launch that syncs first. */
   trigger: JobTrigger;
+  schedule_id: string | null;
+  schedule_name: string | null;
   /** The template's playbook at launch. */
   playbook: string | null;
   project_id: string | null;

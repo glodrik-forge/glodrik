@@ -17,17 +17,22 @@ type Answers = Record<string, unknown>;
 const key = (page: number, index: number) => `${page}.${index}`;
 const REVIEW = "review";
 
-export function SurveyWizard({ survey, title, onClose, onLaunch }: {
+export function SurveyWizard({ survey, title, onClose, onLaunch, collect, initial }: {
   survey: Survey; title: string; onClose: () => void;
   /** Launches with the answers (by variable); without it, the wizard is a preview. */
   onLaunch?: (answers: Answers) => Promise<void>;
+  /** Collects the answers for later (a schedule's): its final button instead of Launch. */
+  collect?: string;
+  /** Answers to start from, by variable (a schedule's stored ones). */
+  initial?: Answers;
 }) {
   const [answers, setAnswers] = useState<Answers>({});
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [tried, setTried] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const w = useMemo(() => walk(survey, (_q, p, i) => answers[key(p, i)], true), [survey, answers]);
+  const w = useMemo(() => walk(survey, (q, p, i) => (key(p, i) in answers ? answers[key(p, i)] : initial?.[q.variable]), true),
+    [survey, answers, initial]);
   const shown = new Map(w.pages.map((p) => [p.index, p]));
   const set = (page: number, index: number, v: unknown) => {
     setAnswers((a) => ({ ...a, [key(page, index)]: v }));
@@ -47,13 +52,13 @@ export function SurveyWizard({ survey, title, onClose, onLaunch }: {
   }
 
   return (
-    <Modal isOpen onClose={busy ? undefined : onClose} variant="large" aria-label={`${onLaunch ? "Launch" : "Preview of"} ${title}`}>
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="large" aria-label={`${collect ? "Answers for" : onLaunch ? "Launch" : "Preview of"} ${title}`}>
       <Wizard height={560} isVisitRequired onClose={onClose}
-        header={<WizardHeader title={onLaunch ? `Launch ${title}` : `Preview: ${title}`} onClose={onClose}
+        header={<WizardHeader title={collect ? `Answers for ${title}` : onLaunch ? `Launch ${title}` : `Preview: ${title}`} onClose={onClose}
           description={onLaunch ? undefined : "The survey as it will be asked; nothing is launched."} closeButtonAriaLabel="Close" />}
         footer={<SurveyFooter problems={(page) => (shown.get(page)?.questions ?? []).some((q) => q.problem)}
           onTried={(page) => setTried((t) => new Set(t).add(page))} onLaunch={() => void launch()} busy={busy}
-          canLaunch={w.problems.length === 0} launchText={onLaunch ? "Launch" : "Close preview"} />}>
+          canLaunch={w.problems.length === 0 || !onLaunch} launchText={collect ?? (onLaunch ? "Launch" : "Close preview")} />}>
         {[
           ...survey.pages.map((page, pi) => {
             const p = shown.get(pi);
@@ -80,7 +85,8 @@ export function SurveyWizard({ survey, title, onClose, onLaunch }: {
             ) : (
               <>
                 <Content component="p">
-                  {onLaunch ? "The job gets these variables, over the template's extra variables." : "A launch would set these variables."}
+                  {collect ? "Each run gets these variables, over the template's extra variables; they're checked again at every run."
+                    : onLaunch ? "The job gets these variables, over the template's extra variables." : "A launch would set these variables."}
                   {Object.keys(w.secrets).length > 0 && " Secret answers are masked in the job's output and not shown anywhere."}
                 </Content>
                 {Object.keys(summary(w)).length
@@ -109,7 +115,7 @@ function SurveyFooter({ problems, onTried, onLaunch, busy, canLaunch, launchText
   return (
     <WizardFooterWrapper>
       {review
-        ? <Button onClick={onLaunch} isLoading={busy} isDisabled={busy || (!canLaunch && launchText === "Launch")}>{launchText}</Button>
+        ? <Button onClick={onLaunch} isLoading={busy} isDisabled={busy || !canLaunch}>{launchText}</Button>
         : <Button onClick={next}>Next</Button>}
       <Button variant="secondary" onClick={() => void goToPrevStep()} isDisabled={first || busy}>Back</Button>
       <Button variant="link" onClick={close} isDisabled={busy}>Cancel</Button>

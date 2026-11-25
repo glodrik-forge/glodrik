@@ -30,6 +30,7 @@ import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { Card, Row } from "../components/DetailCard";
 import { History } from "../components/History";
+import { SchedulesList } from "../components/SchedulesList";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
@@ -37,7 +38,7 @@ import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../project
 import { useSync } from "./Projects";
 import "./project-detail.css";
 
-type TabKey = "details" | "permissions" | "jobs" | "stats";
+type TabKey = "details" | "permissions" | "jobs" | "schedules" | "stats";
 const REFRESH_MS = 2000;
 
 /** Copies text, and says so for a moment. */
@@ -507,7 +508,7 @@ export function ProjectPage() {
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const owners = useOwners();
   const [params, setParams] = useSearchParams();
-  const tab = (["details", "permissions", "jobs", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
+  const tab = (["details", "permissions", "jobs", "schedules", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
   const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
   const [menu, setMenu] = useState(false);
   const { sync, error: syncError } = useSync(project.reload);
@@ -592,6 +593,7 @@ export function ProjectPage() {
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
+            {p.kind === "git" && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
@@ -620,6 +622,7 @@ export function ProjectPage() {
               auditLink={auditLink} note="All permission changes are recorded in the audit log." />
           </>}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} />}
+          {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")} />}
           {tab === "stats" && <StatsTab scope={{ kind: "project", project: p }} />}
         </PageSection>
       )}

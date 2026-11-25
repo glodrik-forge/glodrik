@@ -439,3 +439,10 @@ kbd {
 .glodrik-field-actions {
   margin-top: var(--pf-t--global--spacer--sm);
 }
+
+/* The chevron ending a row that opens something (AGENTS.md, "Tables"). */
+.glodrik-row-chevron { color: var(--glodrik-muted); flex: none; }
+tr:hover .glodrik-row-chevron, tr:focus-within .glodrik-row-chevron { color: var(--glodrik-accent); }
+
+/* A schedule's next runs beside its form. */
+.glodrik-schedule-runs { list-style: none; padding: 0; margin: var(--pf-t--global--spacer--sm) 0 0; display: grid; gap: var(--pf-t--global--spacer--xs); }

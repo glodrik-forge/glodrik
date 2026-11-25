@@ -7,12 +7,13 @@ import {
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, type Group, type Host, type Inventory } from "../api";
 import { useLoad } from "../components/useLoad";
+import { SchedulesList } from "../components/SchedulesList";
 import { AccessModal } from "../components/Access";
 import { useOwners } from "../owners";
 import { SourcesTab } from "./InventorySources";
 import { GroupsTab, HostsTab, VariablesTab } from "./InventoryTabs";
 
-const TABS = ["hosts", "groups", "variables", "sources"] as const;
+const TABS = ["hosts", "groups", "variables", "sources", "schedules"] as const;
 type TabKey = (typeof TABS)[number];
 
 export function InventoryPage() {
@@ -68,6 +69,7 @@ export function InventoryPage() {
             <Tab eventKey="groups" title={<TabTitleText>Groups {count(groups.data?.length ?? inv.group_count)}</TabTitleText>} />
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
             <Tab eventKey="sources" title={<TabTitleText>Sources {count(inv.sources.length)}</TabTitleText>} />
+            {inv.sources.length > 0 && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
           </Tabs>
         )}
       </PageSection>
@@ -77,6 +79,7 @@ export function InventoryPage() {
         {inv && tab === "groups" && <GroupsTab inventory={inv} groups={groups.data} onChange={onChange} />}
         {inv && tab === "variables" && <VariablesTab inventory={inv} onChange={reloadInventory} />}
         {inv && tab === "sources" && <SourcesTab inventory={inv} onSynced={onChange} />}
+        {inv && tab === "schedules" && <SchedulesList scope={{ kind: "inventory", id: inv.id }} mayCreate={can(inv, "use")} />}
       </PageSection>
     </>
   );

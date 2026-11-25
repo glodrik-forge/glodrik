@@ -39,3 +39,17 @@ export function formatAgo(iso: string | null | undefined, now = Date.now()): str
   if (d < 31) return d === 1 ? "yesterday" : `${d} days ago`;
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
+
+/** A time to come: "in 5 min", "in 3 h", "tomorrow", "in 4 days", then the date. */
+export function formatIn(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return "";
+  const s = Math.round((Date.parse(iso) - now) / 1000);
+  if (s < 60) return "now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return `in ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `in ${h} h`;
+  const d = Math.floor(h / 24);
+  if (d < 31) return d === 1 ? "tomorrow" : `in ${d} days`;
+  return new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+}

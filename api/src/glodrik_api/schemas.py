@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
@@ -908,8 +908,10 @@ class JobOut(Out):
     number: int
     kind: str
     # manual, relaunch, webhook (a push), launch (the sync a launch waits for), project (an inventory
-    # sync after its project's sync brought a new commit)
+    # sync after its project's sync brought a new commit), schedule
     trigger: str
+    schedule_id: uuid.UUID | None = None
+    schedule_name: str | None = None
     playbook: str | None = None  # the template's at launch
     ee_image: str | None = None
     project_id: uuid.UUID | None
@@ -953,6 +955,88 @@ class JobOut(Out):
     finished_at: datetime | None
     summarized_at: datetime | None
     output_deleted_at: datetime | None  # events deleted after the retention period; summaries remain
+
+
+# --- schedules -----------------------------------------------------------------
+
+
+Overlap = Literal["skip", "run"]
+
+
+class ScheduleIn(In):
+    """One target: a template (with limit, extra variables and survey answers, as a launch takes them), a git
+    project's sync or an inventory source's sync. rule: recurrence.py; timezone: an IANA name."""
+    name: DisplayName
+    description: Description = ""
+    template_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    inventory_source_id: uuid.UUID | None = None
+    enabled: bool = True
+    timezone: str
+    rule: dict[str, Any]
+    overlap: Overlap = "skip"
+    limit: str | None = None
+    extra_vars: Vars = {}
+    survey: dict[str, Any] = {}
+
+
+class SchedulePatch(Patch):
+    """survey: the answers again; secret answers left out keep their stored values."""
+    name: DisplayName | None = None
+    description: Description | None = None
+    enabled: bool | None = None
+    timezone: str | None = None
+    rule: dict[str, Any] | None = None
+    overlap: Overlap | None = None
+    limit: str | None = None
+    extra_vars: Vars | None = None
+    survey: dict[str, Any] | None = None
+
+
+class ScheduleOut(Out):
+    """target_type: template, project or inventory_source; text: the rule in plain words; owner: whose rights
+    it runs with; last_error: why the last due run started no job, until one starts."""
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    name: str
+    description: str
+    target_type: str
+    target_id: uuid.UUID
+    target_name: str
+    inventory_id: uuid.UUID | None = None  # an inventory source's
+    template_id: uuid.UUID | None
+    project_id: uuid.UUID | None
+    inventory_source_id: uuid.UUID | None
+    enabled: bool
+    timezone: str
+    rule: dict[str, Any]
+    text: str
+    overlap: str
+    limit: str | None
+    extra_vars: dict[str, Any]
+    survey: dict[str, Any]
+    secret_var_names: list[str] = []
+    owner: str | None
+    next_run_at: datetime | None
+    last_run_at: datetime | None
+    last_job: LastJob | None = None
+    last_error: str | None
+    created_at: datetime
+    access: Access = []
+
+
+class SchedulePreviewIn(In):
+    timezone: str
+    rule: dict[str, Any]
+    count: int = Field(default=5, ge=1, le=50)
+
+
+class SchedulePreviewOut(BaseModel):
+    """The rule in its normal form and plain words, and its next runs; or what's wrong with it."""
+    rule: dict[str, Any] | None
+    text: str | None
+    runs: list[datetime]
+    error: str | None
 
 
 class HostOutcomes(BaseModel):

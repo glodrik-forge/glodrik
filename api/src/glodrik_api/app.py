@@ -36,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from .topology import Heartbeat
     from .queue import Keys, ensure_groups
     from .summaries import Maintenance
+    from .schedules import Scheduler
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -51,6 +52,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         threads[-1].start()
         threads.append(app.state.dispatcher)
         app.state.dispatcher.start()
+        if settings.scheduler_interval > 0:
+            threads.append(app.state.scheduler)
+            app.state.scheduler.start()
         heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
         heartbeat.start()
         threads.append(heartbeat)
@@ -68,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.keys = Keys(settings.valkey_prefix)
     app.state.dispatcher = Dispatcher(app.state.sessions, app.state.valkey, app.state.keys,
                                       settings.worker_offline_seconds, settings.no_worker_timeout_seconds)
+    app.state.scheduler = Scheduler(app.state, settings.scheduler_interval or 15.0)
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):

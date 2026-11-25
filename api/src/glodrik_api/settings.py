@@ -27,6 +27,7 @@ class Settings:
     # Seconds between summarizing finished jobs (summaries.Maintenance); 0 turns
     # the background work off, for tests that run it themselves.
     maintenance_interval: float = 5.0
+    scheduler_interval: float = 15.0  # seconds between looks for due schedules; 0: no scheduler here
     # A worker without a heartbeat for this long is offline: it gets no jobs, and its pending jobs
     # are assigned again (dispatch.py).
     worker_offline_seconds: float = 60.0
@@ -63,6 +64,7 @@ class Settings:
             cert_validity_hours=float(os.environ.get("GLODRIK_CERT_VALIDITY_HOURS", "8")),
             event_retention_days=int(os.environ.get("GLODRIK_EVENT_RETENTION_DAYS", "90")),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),
+            scheduler_interval=float(os.environ.get("GLODRIK_SCHEDULER_INTERVAL", "15")),
             worker_offline_seconds=float(os.environ.get("GLODRIK_WORKER_OFFLINE_SECONDS", "60")),
             no_worker_timeout_seconds=float(os.environ.get("GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "3600")),
             commit_retention_days=int(os.environ.get("GLODRIK_COMMIT_RETENTION_DAYS", "90")),

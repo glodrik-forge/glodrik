@@ -522,8 +522,10 @@ class Job(Base):
                                         unique=True)
     kind: Mapped[str] = mapped_column(String(20), default="playbook", server_default="playbook")
     # What started it: manual (a user's launch or sync), relaunch, webhook (a push), launch (the sync a
-    # launch waits for).
+    # launch waits for), schedule.
     trigger: Mapped[str] = mapped_column(String(20), default="manual", server_default="manual")
+    schedule_id: Mapped[uuid.UUID | None] = _fk("schedules.id", ondelete="SET NULL")
+    schedule_name: Mapped[str | None] = mapped_column(String(127))  # kept if the schedule is deleted
     # The template's project at launch (or the synced project) and the commit the job ran;
     # a sync sets the commit it fetched. None for local projects.
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="SET NULL")
@@ -608,6 +610,38 @@ class Job(Base):
     @property
     def inventory_sync_ids(self) -> list[uuid.UUID]:
         return [j.id for j in self.inventory_syncs]
+
+
+class Schedule(Base):
+    """Launches a template, or syncs a project or an inventory source, by a rule in a time zone
+    (docs: design/schedules.md; recurrence.py). Exactly one of the targets is set; it runs with its
+    owner's rights (the user who created or last changed it), checked at every run."""
+    __tablename__ = "schedules"
+    id: Mapped[uuid.UUID] = _id()
+    organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False, ondelete="CASCADE")
+    name: Mapped[str] = mapped_column(String(127))
+    description: Mapped[str] = mapped_column(Text, default="")
+    template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="CASCADE")
+    project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="CASCADE")
+    inventory_source_id: Mapped[uuid.UUID | None] = _fk("inventory_sources.id", ondelete="CASCADE")
+    enabled: Mapped[bool] = mapped_column(default=True)
+    timezone: Mapped[str] = mapped_column(String(63))
+    rule: Mapped[dict] = mapped_column(Json)  # recurrence.check's normal form
+    # skip: no run while the schedule's last job hasn't finished; run: start one anyway.
+    overlap: Mapped[str] = mapped_column(String(10), default="skip")
+    # A template's launch: limit (null: the template's), extra variables, survey answers (the secret ones
+    # encrypted with the schedule's id, crypto.encrypt_vars).
+    limit: Mapped[str | None] = mapped_column(Text)
+    extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    survey: Mapped[dict] = mapped_column(Json, default=dict)
+    secret_vars: Mapped[bytes | None] = mapped_column(LargeBinary)
+    owner_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
+    # Why the last due run started no job (skipped, missed, refused), until one starts.
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
 
 
 class Worker(Base):

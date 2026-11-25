@@ -55,7 +55,7 @@ const STATUS_OPTIONS: { value: RunStatus; label: string }[] = [
 const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
   { value: "manual", label: "User" }, { value: "relaunch", label: "Relaunch" },
   { value: "webhook", label: "Webhook" }, { value: "launch", label: "Before a launch" },
-  { value: "project", label: "After a project sync" },
+  { value: "project", label: "After a project sync" }, { value: "schedule", label: "Schedule" },
 ];
 
 /** The browser's time zone, for the footer. */
@@ -150,6 +150,7 @@ function TriggerCell({ j }: { j: Job }) {
     webhook: { icon: <CodeBranchIcon />, label: "Webhook", help: j.launched_by ?? "A push to the repository" },
     launch: { icon: <SyncAltIcon />, label: "Launch", help: `Synced first for a launch${j.launched_by ? ` by ${j.launched_by}` : ""}` },
     project: { icon: <SyncAltIcon />, label: "Project", help: `Synced after its project brought a new commit${j.launched_by ? ` (${j.launched_by})` : ""}` },
+    schedule: { icon: <OutlinedClockIcon />, label: j.schedule_name ?? "Schedule", help: `Started by a schedule, with ${j.launched_by ?? "its owner"}'s rights` },
   };
   const t = look[j.trigger] ?? look.manual;
   return (

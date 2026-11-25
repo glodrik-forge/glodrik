@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
+from . import recurrence
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -1965,7 +1966,11 @@ def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
 
 def _dispatch(request: Request, session=None, job: m.Job | None = None) -> None:
     """Assigns pending jobs to workers now (dispatch.py); job is reloaded to show its worker."""
-    s = request.app.state
+    dispatch_now(request.app.state, session, job)
+
+
+def dispatch_now(s, session=None, job: m.Job | None = None) -> None:
+    """_dispatch with the app's state, for callers without a request (the scheduler)."""
     dispatch.dispatch(s.sessions, s.valkey, s.keys, s.settings.worker_offline_seconds)
     if job is not None:
         session.refresh(job)
@@ -2389,26 +2394,33 @@ def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Reques
     """Creates a pending job and dispatches it to a worker. Needs run on the template, nothing on the
     inventory, project and credentials behind it."""
     t = _template(session, acc, id, RUN)
-    answers, secrets = {}, {}
+    extra_vars, secrets = launch_vars(t, acc.template(t), body.extra_vars, body.survey)
+    return _start(session, request.app.state, found.user, t,
+                  limit=body.limit if body.limit is not None else t.limit, extra_vars=extra_vars, secrets=secrets)
+
+
+def launch_vars(t: m.Template, caps: frozenset[str], extra_vars: dict, answers: dict) -> tuple[dict, dict]:
+    """A launch's extra variables and secret survey answers: the template's, the launch's extra variables, the
+    survey's answers (checked), in that order. With a survey, extra variables at launch need edit."""
+    values, secrets = {}, {}
     if t.survey is not None:
         # The survey's checks would mean little if extra variables could override its answers.
-        if body.extra_vars and EDIT not in acc.template(t):
+        if extra_vars and EDIT not in caps:
             raise HTTPException(status.HTTP_403_FORBIDDEN,
                                 "the template has a survey: extra variables at launch need edit on the template")
         try:
-            answers, secrets = survey_mod.answer(t.survey, body.survey)
+            values, secrets = survey_mod.answer(t.survey, answers)
         except survey_mod.SurveyError as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"survey: {e}") from None
-    elif body.survey:
+    elif answers:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "survey: the template has no survey")
-    extra_vars = {k: v for k, v in {**t.extra_vars, **body.extra_vars, **answers}.items() if k not in secrets}
-    return _start(session, request, found.user, t, limit=body.limit if body.limit is not None else t.limit,
-                  extra_vars=extra_vars, secrets=secrets)
+    return {k: v for k, v in {**t.extra_vars, **extra_vars, **values}.items() if k not in secrets}, secrets
 
 
-def _start(session, request: Request, user: m.User, t: m.Template, limit: str | None, extra_vars: dict,
+def _start(session, state, user: m.User, t: m.Template, limit: str | None, extra_vars: dict,
            revision: str | None = None, branch: str | None = None, submodules: list | None = None,
-           content: str | None = None, trigger: str = "manual", secrets: dict[str, str] | None = None) -> m.Job:
+           content: str | None = None, trigger: str = "manual", secrets: dict[str, str] | None = None,
+           schedule: m.Schedule | None = None) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
@@ -2446,8 +2458,10 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
                 status="waiting" if waits else "pending", timeout_seconds=t.timeout_seconds,
                 launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
                 playbook=t.playbook, ee_image=t.ee_image, trigger=trigger, strict_scope=t.strict_scope)
+    if schedule is not None:
+        job.schedule_id, job.schedule_name = schedule.id, schedule.name
     if secrets:
-        job.secret_vars = crypto.encrypt_vars(request.app.state.settings.secret_key, job.id, secrets)
+        job.secret_vars = crypto.encrypt_vars(state.settings.secret_key, job.id, secrets)
         job.secret_var_names = sorted(secrets)
     session.add(job)
     session.flush()
@@ -2455,7 +2469,7 @@ def _start(session, request: Request, user: m.User, t: m.Template, limit: str | 
         session.execute(m.job_inventory_syncs.insert(), [{"job_id": job.id, "sync_job_id": i.id}
                                                          for i in inventory_syncs])
     commit(session)
-    _dispatch(request, session, job)
+    dispatch_now(state, session, job)
     return job
 
 
@@ -2505,7 +2519,7 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
         revision = job.project_revision
     secrets = (crypto.decrypt_vars(request.app.state.settings.secret_key, job.id, job.secret_vars)
                if job.secret_vars else None)
-    return _start(session, request, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
+    return _start(session, request.app.state, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
                   secrets=secrets, revision=revision, branch=job.project_branch if revision else None,
                   submodules=job.project_submodules if revision else None,
                   content=job.project_content_revision if revision else None, trigger="relaunch")
@@ -3309,6 +3323,257 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
     except jobspec.SpecError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
 
+
+
+# --- schedules ---------------------------------------------------------------------
+# docs: design/schedules.md. A schedule launches a template (run on it) or syncs a project or an inventory
+# source (use on it), with the rights of its owner, the user who created or last changed it.
+
+# A due run later than this (the API was down) is skipped rather than started late.
+MISSED_AFTER = timedelta(hours=1)
+
+
+def _schedule_target(session, sch: m.Schedule):
+    """(kind, object) of the target; the inventory for an inventory source's access."""
+    if sch.template_id:
+        return "template", session.get(m.Template, sch.template_id)
+    if sch.project_id:
+        return "project", session.get(m.Project, sch.project_id)
+    return "inventory_source", session.get(m.InventorySource, sch.inventory_source_id)
+
+
+def _target_caps(acc, session, kind: str, obj) -> frozenset[str]:
+    if kind == "template":
+        return acc.template(obj)
+    if kind == "project":
+        return acc.owned("project", obj)
+    return acc.owned("inventory", session.get(m.Inventory, obj.inventory_id))
+
+
+MANAGE = {"template": RUN, "project": USE, "inventory_source": USE}
+
+
+def _schedule(session, acc, id: uuid.UUID, cap: str | None = None) -> tuple[m.Schedule, str, object, frozenset]:
+    """The schedule, its target and the caps on it; cap: view, or managing it (run on a template, use else)."""
+    sch = get_or_404(session, m.Schedule, id)
+    kind, obj = _schedule_target(session, sch)
+    caps = _target_caps(acc, session, kind, obj)
+    need(caps, VIEW if cap is None else MANAGE[kind], "schedule")
+    return sch, kind, obj, caps
+
+
+def _schedule_out(session, acc, sch: m.Schedule, key: bytes, kind: str | None = None, obj=None, caps=None) -> dict:
+    if kind is None:
+        kind, obj = _schedule_target(session, sch)
+        caps = _target_caps(acc, session, kind, obj)
+    last = session.get(m.Job, sch.last_job_id) if sch.last_job_id else None
+    owner = session.get(m.User, sch.owner_id) if sch.owner_id else None
+    names = []
+    if sch.secret_vars:
+        names = sorted(crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule"))
+    access = ["view"] + (["edit"] if MANAGE[kind] in caps else [])
+    return {**{c.name: getattr(sch, c.name) for c in m.Schedule.__table__.columns if c.name != "secret_vars"},
+            "target_type": kind, "target_id": obj.id, "target_name": obj.name,
+            "inventory_id": obj.inventory_id if kind == "inventory_source" else None,
+            "text": recurrence.describe(sch.rule), "secret_var_names": names,
+            "owner": owner.username if owner else None, "last_job": last, "access": access}
+
+
+def _check_rule(timezone: str, rule: dict) -> dict:
+    try:
+        recurrence.zone(timezone)
+        return recurrence.check(rule)
+    except recurrence.RuleError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"rule: {e}") from None
+
+
+def _schedule_launch(session, sch: m.Schedule, kind: str, obj, caps, key: bytes,
+                     survey: dict | None = None) -> tuple[dict, dict]:
+    """A template schedule's extra variables and secret answers, checked as a launch checks them. survey: new
+    answers (secret ones left out keep the stored ones); None: the stored answers."""
+    if kind != "template":
+        if sch.limit or sch.extra_vars or sch.survey or (survey or {}):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                "limit, extra_vars and survey: only for a template's schedule")
+        return {}, {}
+    stored = crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule") if sch.secret_vars else {}
+    answers = {**(sch.survey or {}), **stored} if survey is None else {**stored, **survey}
+    return launch_vars(obj, caps, sch.extra_vars or {}, answers)
+
+
+def _store_answers(sch: m.Schedule, t: m.Template, answers: dict, key: bytes) -> None:
+    """The survey's answers: plain ones as given (checked again at each run), every answer to a password
+    question encrypted, shown or not."""
+    secret = {q["variable"] for p in (t.survey or {"pages": []})["pages"] for q in p["questions"]
+              if q["type"] == "password"}
+    sch.survey = {k: v for k, v in answers.items() if k not in secret}
+    secrets = {k: v for k, v in answers.items() if k in secret and isinstance(v, str) and v}
+    sch.secret_vars = crypto.encrypt_vars(key, sch.id, secrets, "schedule") if secrets else None
+
+
+@admin.get("/schedules", response_model=list[s.ScheduleOut])
+def list_schedules(session: SessionDep, request: Request, acc: AccessDep, organization: uuid.UUID | None = None,
+                   template: uuid.UUID | None = None, project: uuid.UUID | None = None,
+                   inventory: uuid.UUID | None = None):
+    """The schedules whose target the user sees, soonest first (paused ones last). project: its syncs'
+    schedules; inventory: its sources'."""
+    key = request.app.state.settings.secret_key
+    stmt = select(m.Schedule)
+    if organization:
+        stmt = stmt.where(m.Schedule.organization_id == organization)
+    if template:
+        stmt = stmt.where(m.Schedule.template_id == template)
+    if project:
+        stmt = stmt.where(m.Schedule.project_id == project)
+    if inventory:
+        stmt = stmt.where(m.Schedule.inventory_source_id.in_(
+            select(m.InventorySource.id).where(m.InventorySource.inventory_id == inventory)))
+    out = []
+    for sch in session.scalars(stmt.order_by(m.Schedule.enabled.desc(), m.Schedule.next_run_at.asc().nulls_last(),
+                                             m.Schedule.name)):
+        kind, obj = _schedule_target(session, sch)
+        caps = _target_caps(acc, session, kind, obj)
+        if VIEW in caps:
+            out.append(_schedule_out(session, acc, sch, key, kind, obj, caps))
+    return out
+
+
+@admin.post("/schedules/preview", response_model=s.SchedulePreviewOut)
+def preview_schedule(body: s.SchedulePreviewIn):
+    """A rule's next runs from now, for the form."""
+    try:
+        recurrence.zone(body.timezone)
+        rule = recurrence.check(body.rule)
+    except recurrence.RuleError as e:
+        return {"rule": None, "text": None, "runs": [], "error": str(e)}
+    return {"rule": rule, "text": recurrence.describe(rule), "error": None,
+            "runs": recurrence.upcoming(rule, body.timezone, datetime.now(UTC), body.count)}
+
+
+@admin.post("/schedules", response_model=s.ScheduleOut, status_code=201)
+def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, found: CurrentSession,
+                    acc: AccessDep):
+    """Needs run on the template, or use on the project or the inventory source's inventory."""
+    key = request.app.state.settings.secret_key
+    targets = [(k, v) for k, v in (("template", body.template_id), ("project", body.project_id),
+                                   ("inventory_source", body.inventory_source_id)) if v is not None]
+    if len(targets) != 1:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "one of template_id, project_id and inventory_source_id")
+    kind, target_id = targets[0]
+    model = {"template": m.Template, "project": m.Project, "inventory_source": m.InventorySource}[kind]
+    obj = get_or_404(session, model, target_id)
+    caps = _target_caps(acc, session, kind, obj)
+    need(caps, MANAGE[kind], kind.replace("_", " "))
+    if kind == "project" and obj.kind != "git":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "project_id: only git projects are synced")
+    org = (obj.team.organization_id if kind == "template" else obj.organization_id if kind == "project"
+           else session.get(m.Inventory, obj.inventory_id).organization_id)
+    sch = m.Schedule(id=uuid.uuid4(), organization_id=org, name=body.name, description=body.description,
+                     enabled=body.enabled, timezone=body.timezone, rule=_check_rule(body.timezone, body.rule),
+                     overlap=body.overlap, limit=body.limit, extra_vars=body.extra_vars, owner_id=found.user.id,
+                     **{f"{kind}_id": target_id})
+    _schedule_launch(session, sch, kind, obj, caps, key, survey=body.survey)
+    if kind == "template":
+        _store_answers(sch, obj, body.survey, key)
+    sch.next_run_at = recurrence.next_after(sch.rule, sch.timezone, datetime.now(UTC)) if sch.enabled else None
+    session.add(sch)
+    commit(session)
+    request.app.state.scheduler.wake()
+    return _schedule_out(session, acc, sch, key)
+
+
+@admin.get("/schedules/{id}", response_model=s.ScheduleOut)
+def get_schedule(id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep):
+    sch, kind, obj, caps = _schedule(session, acc, id)
+    return _schedule_out(session, acc, sch, request.app.state.settings.secret_key, kind, obj, caps)
+
+
+@admin.patch("/schedules/{id}", response_model=s.ScheduleOut)
+def update_schedule(id: uuid.UUID, body: s.SchedulePatch, session: SessionDep, request: Request,
+                    found: CurrentSession, acc: AccessDep):
+    """The editor becomes the owner: the schedule runs with their rights from now on."""
+    key = request.app.state.settings.secret_key
+    sch, kind, obj, caps = _schedule(session, acc, id, cap="manage")
+    _no_nulls(body, "name", "enabled", "timezone", "rule", "overlap", "extra_vars", "survey")
+    apply(sch, body, skip=("rule", "survey"))
+    if "rule" in body.model_fields_set or "timezone" in body.model_fields_set:
+        sch.rule = _check_rule(sch.timezone, body.rule if body.rule is not None else sch.rule)
+    survey = body.survey if "survey" in body.model_fields_set else None
+    stored = crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule") if sch.secret_vars else {}
+    _schedule_launch(session, sch, kind, obj, caps, key, survey=survey)
+    if survey is not None:
+        _store_answers(sch, obj, {**stored, **survey}, key)
+    sch.owner_id = found.user.id
+    if body.model_fields_set & {"enabled", "rule", "timezone"}:
+        # When it runs changed: from now on. Other changes keep the next run.
+        sch.next_run_at = recurrence.next_after(sch.rule, sch.timezone, datetime.now(UTC)) if sch.enabled else None
+        sch.last_error = None
+    commit(session)
+    request.app.state.scheduler.wake()
+    return _schedule_out(session, acc, sch, key, kind, obj, caps)
+
+
+@admin.delete("/schedules/{id}", status_code=204)
+def delete_schedule(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    sch, *_ = _schedule(session, acc, id, cap="manage")
+    return delete(session, sch)
+
+
+def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None:
+    """A due schedule (locked by the caller): starts its job, or records why not, and moves on to its next
+    run. The next run is set before the job starts, as starting it commits."""
+    due = sch.next_run_at
+    sch.next_run_at = recurrence.next_after(sch.rule, sch.timezone, max(due, now))
+    session.info["reason"] = f"schedule {sch.name}"
+    kind, obj = _schedule_target(session, sch)
+    error, job = None, None
+    try:
+        last = session.get(m.Job, sch.last_job_id) if sch.last_job_id else None
+        owner = session.get(m.User, sch.owner_id) if sch.owner_id else None
+        if now - due > MISSED_AFTER:
+            error = f"missed the run at {due.astimezone(UTC):%Y-%m-%d %H:%M} UTC: Glodrik wasn't running"
+        elif sch.overlap == "skip" and last is not None and last.status not in FINISHED:
+            error = f"skipped a run: job #{last.number} hadn't finished"
+        elif owner is None or owner.disabled:
+            error = "its owner was deleted or disabled: someone who may run the target must save it again"
+        else:
+            from .access import Access
+            acc = Access(session, owner)
+            caps = _target_caps(acc, session, kind, obj)
+            if MANAGE[kind] not in caps:
+                error = f"its owner {owner.username} may no longer {'run' if kind == 'template' else 'use'} the {kind.replace('_', ' ')}"
+            elif kind == "template":
+                extra_vars, secrets = _schedule_launch(session, sch, kind, obj, caps, state.settings.secret_key)
+                sch.last_run_at, sch.last_error = now, None
+                job = _start(session, state, owner, obj, limit=sch.limit if sch.limit is not None else obj.limit,
+                             extra_vars=extra_vars, secrets=secrets, trigger="schedule", schedule=sch)
+            elif kind == "project":
+                session.refresh(obj, with_for_update=True)
+                if obj.sync_status in ("pending", "running"):
+                    error = "skipped a run: a sync of the project was already running"
+                else:
+                    job = _sync_job(session, obj, owner, trigger="schedule")
+            else:
+                session.refresh(obj, with_for_update=True)
+                if obj.sync_status in ("pending", "running"):
+                    error = "skipped a run: a sync of the source was already running"
+                else:
+                    job = _inventory_sync_job(session, obj, owner, trigger="schedule")
+    except HTTPException as e:
+        session.rollback()
+        sch = session.get(m.Schedule, sch.id, with_for_update=True)
+        sch.next_run_at = recurrence.next_after(sch.rule, sch.timezone, max(due, now))
+        error, job = str(e.detail), None
+    if job is not None:
+        job.schedule_id, job.schedule_name = sch.id, sch.name
+        sch.last_job_id, sch.last_run_at, sch.last_error = job.id, now, None
+    else:
+        sch.last_error = error
+    commit(session)
+    if job is not None and job.status == "pending":
+        dispatch_now(state)
+    return job
 
 router.include_router(admin)
 router.include_router(internal)
