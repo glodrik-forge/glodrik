@@ -36,7 +36,7 @@ export function allLink(kind: SearchKind, q: string): string | null {
   return page ? `${page}?q=${encodeURIComponent(q.trim())}` : null;
 }
 
-export interface Page { to: string; label: string }
+export interface Page { to: string; label: string; icon?: React.ReactNode }
 
 /** The pages (navigation entries) whose name matches q: at the start of a word, case-insensitive. */
 export function matchingPages(pages: Page[], q: string): Page[] {
@@ -46,14 +46,40 @@ export function matchingPages(pages: Page[], q: string): Page[] {
     || p.label.toLowerCase().startsWith(k));
 }
 
-/** Every option in the dialog's order (pages, then each kind's hits, then its "view all"), for the arrow keys. */
+/** Every option in the dialog's visual order, for the arrow keys: pages, then per kind the link to its list
+ * (where it has one) and its hits. */
 export interface Option { key: string; to: string }
 export function options(pages: Page[], groups: SearchGroup[], q: string): Option[] {
   const out: Option[] = pages.map((p) => ({ key: `page:${p.to}`, to: p.to }));
   for (const g of groups) {
+    const list = allLink(g.kind, q);
+    if (list) out.push({ key: `list:${g.kind}`, to: list });
     for (const h of g.hits) out.push({ key: `${g.kind}:${h.id}`, to: hitLink(g.kind, h) });
-    const all = allLink(g.kind, q);
-    if (all && g.total > g.hits.length) out.push({ key: `all:${g.kind}`, to: all });
   }
   return out;
+}
+
+/** More hits of a kind ("Show more": the API's kind and offset) added to the groups so far. Other kinds stay as
+ * they are, a hit already there isn't added again, and the kind's total is the newer one. */
+export function addHits(groups: SearchGroup[], more: SearchGroup[]): SearchGroup[] {
+  return groups.map((group) => {
+    const page = more.find(({ kind }) => kind === group.kind);
+    if (!page) return group;
+    const known = new Set(group.hits.map(({ id }) => id));
+    return { ...group, total: page.total, hits: [...group.hits, ...page.hits.filter(({ id }) => !known.has(id))] };
+  });
+}
+
+/** What "Show more" asks the API for: the next n hits not shown yet, in the dialog's order (a kind's rest before
+ * the next kind's), as one request per kind. With one kind chosen, groups is just that kind. */
+export interface MoreRequest { kind: SearchKind; offset: number; limit: number }
+export function morePlan(groups: SearchGroup[], n: number): MoreRequest[] {
+  const plan: MoreRequest[] = [];
+  for (const g of groups) {
+    if (n <= 0) break;
+    const limit = Math.min(n, g.total - g.hits.length);
+    if (limit > 0) plan.push({ kind: g.kind, offset: g.hits.length, limit });
+    n -= Math.max(limit, 0);
+  }
+  return plan;
 }

@@ -8,6 +8,7 @@
 .glodrik-login-hero {
   position: relative;
   isolation: isolate;
+  border-inline-end: 1px solid var(--glodrik-forge-edge);
   overflow: hidden;
   display: flex;
   flex-direction: column;

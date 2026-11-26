@@ -3,15 +3,15 @@
 GET /api/search?q=…&organization=… finds templates, projects, inventories, hosts, credentials, execution
 environments and jobs the user can see, by name and a few more fields each, case-insensitive, anywhere in the
 text. Per kind: the best few hits (exact name, then names starting with q, then the rest, by name; jobs newest
-first) and how many there are in all. Visibility is the lists' (access.py): nothing the user couldn't open shows
-up, and a kind without hits is left out.
+first) and how many there are in all. offset and kind page through one kind (the dialog's "Show more").
+Visibility is the lists' (access.py): nothing the user couldn't open shows up, and a kind without hits is left out.
 """
 
 from __future__ import annotations
 
 import re
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from sqlalchemy import func, or_, select
@@ -27,6 +27,7 @@ user = APIRouter(dependencies=[SignedIn])
 MIN_LENGTH = 2  # shorter queries only find jobs by number
 JOB_NUMBER = re.compile(r"^#?(\d{1,18})$")
 SYNCS = {"project_sync": "Project sync", "inventory_sync": "Inventory sync"}
+Kind = Literal["template", "project", "inventory", "host", "credential", "execution_environment", "job"]
 
 
 def rank(name: str, q: str) -> tuple[int, str]:
@@ -35,11 +36,11 @@ def rank(name: str, q: str) -> tuple[int, str]:
     return (0 if n == k else 1 if n.startswith(k) else 2, n)
 
 
-def hits_of(kind: str, found: list[tuple[str, s.SearchHit]], q: str, limit: int) -> s.SearchGroup | None:
+def hits_of(kind: str, found: list[tuple[str, s.SearchHit]], q: str, limit: int, offset: int) -> s.SearchGroup | None:
     if not found:
         return None
-    found.sort(key=lambda x: rank(x[0], q))
-    return s.SearchGroup(kind=kind, total=len(found), hits=[h for _, h in found[:limit]])
+    found.sort(key=lambda x: (*rank(x[0], q), x[1].id))
+    return s.SearchGroup(kind=kind, total=len(found), hits=[h for _, h in found[offset:offset + limit]])
 
 
 def matches(q: str, *values: str | None) -> bool:
@@ -49,11 +50,13 @@ def matches(q: str, *values: str | None) -> bool:
 
 @user.get("/search", response_model=s.SearchOut)
 def search(session: SessionDep, acc: AccessDep, q: Annotated[str, Query(max_length=200)],
-           organization: uuid.UUID | None = None, limit: Annotated[int, Query(ge=1, le=20)] = 5):
+           organization: uuid.UUID | None = None, limit: Annotated[int, Query(ge=1, le=20)] = 5,
+           offset: Annotated[int, Query(ge=0)] = 0, kind: Kind | None = None):
     """What the user can see matching q: templates (name, playbook), projects (name, URL, path, branch),
     inventories (name, description), hosts (name, address), credentials (name, username, URL), execution
     environments (name, image) and jobs (#number, or the template's or project's name). organization: only its
-    things. Per kind the best limit hits and the total."""
+    things. Per kind, skip offset hits, then return up to limit hits and the total. kind: only that kind (the
+    dialog's "Show more")."""
     from .routes import _folders, _list_owned, _owned_filter, _path, _templates_in, contains
 
     q = q.strip()
@@ -67,31 +70,35 @@ def search(session: SessionDep, acc: AccessDep, q: Annotated[str, Query(max_leng
     def owner(obj) -> str:
         return names.get(obj.team_id, "") if obj.team_id else orgs.get(obj.organization_id, "")
 
+    def want(k: str) -> bool:
+        return kind is None or kind == k
+
+    def add(k: str, found: list[tuple[str, s.SearchHit]]) -> None:
+        if g := hits_of(k, found, q, limit, offset):
+            groups.append(g)
+
     if len(q) >= MIN_LENGTH:
-        # Templates: the list's own search (name or playbook), with the same visibility.
-        folders = _folders(session)
-        found = [(t.name, s.SearchHit(id=t.id, name=t.name, detail=" / ".join(
-                     [names.get(t.team_id, ""), *_path(folders, t.folder_id)]) + f" · {t.playbook}"))
-                 for t in _templates_in(session, acc, None, False, q, organization, None, None)]
-        if g := hits_of("template", found, q, limit):
-            groups.append(g)
+        if want("template"):  # the list's own search (name or playbook), with the same visibility
+            folders = _folders(session)
+            add("template", [(t.name, s.SearchHit(id=t.id, name=t.name, detail=" / ".join(
+                    [names.get(t.team_id, ""), *_path(folders, t.folder_id)]) + f" · {t.playbook}"))
+                for t in _templates_in(session, acc, None, False, q, organization, None, None)])
 
-        found = [(p.name, s.SearchHit(id=p.id, name=p.name,
-                                      detail=" · ".join(filter(None, (owner(p), p.url or p.path)))))
-                 for p in _list_owned(session, acc, "project", organization, None)
-                 if matches(q, p.name, p.url, p.path, p.branch)]
-        if g := hits_of("project", found, q, limit):
-            groups.append(g)
+        if want("project"):
+            add("project", [(p.name, s.SearchHit(id=p.id, name=p.name,
+                                                 detail=" · ".join(filter(None, (owner(p), p.url or p.path)))))
+                            for p in _list_owned(session, acc, "project", organization, None)
+                            if matches(q, p.name, p.url, p.path, p.branch)])
 
-        inventories = _list_owned(session, acc, "inventory", organization, None)
-        found = [(i.name, s.SearchHit(id=i.id, name=i.name, detail=owner(i)))
-                 for i in inventories if matches(q, i.name, i.description)]
-        if g := hits_of("inventory", found, q, limit):
-            groups.append(g)
+        inventories = (_list_owned(session, acc, "inventory", organization, None)
+                       if want("inventory") or want("host") else [])
+        if want("inventory"):
+            add("inventory", [(i.name, s.SearchHit(id=i.id, name=i.name, detail=owner(i)))
+                              for i in inventories if matches(q, i.name, i.description)])
 
         # Hosts of the inventories the user can see, matched in the database (there may be many).
         by_id = {i.id: i for i in inventories}
-        if by_id:
+        if want("host") and by_id:
             like = contains(q)
             cond = (m.Host.inventory_id.in_(by_id) & (m.Host.name.ilike(like, escape="\\")
                                                       | m.Host.address.ilike(like, escape="\\")))
@@ -99,26 +106,27 @@ def search(session: SessionDep, acc: AccessDep, q: Annotated[str, Query(max_leng
             if total:
                 k = q.casefold()
                 order = (func.lower(m.Host.name) != k, ~func.lower(m.Host.name).startswith(k, autoescape=True),
-                         func.lower(m.Host.name))
-                rows = session.scalars(select(m.Host).where(cond).order_by(*order).limit(limit))
+                         func.lower(m.Host.name), m.Host.id)
+                rows = session.scalars(select(m.Host).where(cond).order_by(*order).offset(offset).limit(limit))
                 groups.append(s.SearchGroup(kind="host", total=total, hits=[
                     s.SearchHit(id=h.id, name=h.name, parent_id=h.inventory_id,
                                 detail=by_id[h.inventory_id].name + (f" · {h.address}" if h.address != h.name else ""))
                     for h in rows]))
 
-        found = [(c.name, s.SearchHit(id=c.id, name=c.name, type=c.kind, detail=owner(c)))
-                 for c in _list_owned(session, acc, "credential", organization, None)
-                 if matches(q, c.name, c.username, c.url)]
-        if g := hits_of("credential", found, q, limit):
-            groups.append(g)
+        if want("credential"):
+            add("credential", [(c.name, s.SearchHit(id=c.id, name=c.name, type=c.kind, detail=owner(c)))
+                               for c in _list_owned(session, acc, "credential", organization, None)
+                               if matches(q, c.name, c.username, c.url)])
 
-        found = [(e.name, s.SearchHit(id=e.id, name=e.name, detail=f"{owner(e)} · {e.image}"))
-                 for e in _list_owned(session, acc, "execution_environment", organization, None)
-                 if matches(q, e.name, e.image)]
-        if g := hits_of("execution_environment", found, q, limit):
-            groups.append(g)
+        if want("execution_environment"):
+            add("execution_environment", [(e.name, s.SearchHit(id=e.id, name=e.name, detail=f"{owner(e)} · {e.image}"))
+                                          for e in _list_owned(session, acc, "execution_environment", organization,
+                                                               None)
+                                          if matches(q, e.name, e.image)])
 
     # Jobs: by number, or by the template's (a sync's: the project's) name; newest first.
+    if not want("job"):
+        return s.SearchOut(q=q, groups=groups)
     J = m.Job
     cond = J.template_name.ilike(contains(q), escape="\\") if len(q) >= MIN_LENGTH else None
     if number:
@@ -128,7 +136,7 @@ def search(session: SessionDep, acc: AccessDep, q: Annotated[str, Query(max_leng
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     if total:
         first = (J.number != int(number.group(1)),) if number else ()
-        rows = session.scalars(stmt.order_by(*first, J.created_at.desc()).limit(limit))
+        rows = session.scalars(stmt.order_by(*first, J.created_at.desc(), J.id).offset(offset).limit(limit))
         groups.append(s.SearchGroup(kind="job", total=total, hits=[
             s.SearchHit(id=j.id, name=j.template_name, number=j.number, type=j.status, time=j.created_at,
                         detail=SYNCS.get(j.kind, j.playbook))

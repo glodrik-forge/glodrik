@@ -59,6 +59,11 @@
   padding-block: 0.65rem 1rem;
 }
 .glodrik-sidebar-bottom > .pf-v6-c-button { display: flex; justify-content: flex-start; gap: 0.9rem; }
+/* The shell's separators, in the theme's colour. */
+.pf-v6-c-masthead.glodrik-masthead { border-block-end: 1px solid var(--glodrik-sidebar-border); }
+.glodrik-shell-footer { border-block-start: 1px solid var(--glodrik-sidebar-border); }
+.glodrik-masthead-actions { border-inline-start: 1px solid var(--glodrik-sidebar-border); }
+.glodrik-sidebar-bottom { border-block-start: 1px solid var(--glodrik-sidebar-border); }
 
 .pf-v6-c-masthead.glodrik-masthead {
   display: flex;
@@ -75,7 +80,7 @@
 .glodrik-masthead-actions { padding-inline-start: 0.75rem; }
 .glodrik-shell-search { display: flex; align-items: center; width: clamp(12rem, 22vw, 19rem); }
 .glodrik-shell-search .pf-v6-c-button__text { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex: 1; }
-.glodrik-shell-search kbd { padding: 0.05rem 0.35rem; }
+.glodrik-shell-search kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--glodrik-sidebar-border); }
 .glodrik-user .pf-v6-c-menu-toggle__text { display: flex; align-items: center; gap: 0.65rem; }
 .glodrik-avatar { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; font-weight: 600; }
 
@@ -222,6 +227,7 @@
 }
 .glodrik-badge > svg { flex: none; font-size: 1em; }
 .glodrik-badge-compact { gap: 0.3rem; padding: 0.05rem 0.45rem; font-size: 0.8rem; }
+.glodrik-job-status { text-transform: capitalize; }
 .glodrik-badge-success { background: var(--glodrik-badge-success-bg); color: var(--glodrik-badge-success-fg); }
 .glodrik-badge-info { background: var(--glodrik-badge-info-bg); color: var(--glodrik-badge-info-fg); }
 .glodrik-badge-danger { background: var(--glodrik-badge-danger-bg); color: var(--glodrik-badge-danger-fg); }
@@ -436,6 +442,16 @@ kbd {
 .glodrik-keys-hint:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; border-radius: 2px; }
 .glodrik-keys-hint kbd { font-size: 0.75rem; }
 
+/* Discrete options that can wrap on separate lines without sharing outlines. */
+.glodrik-toggle-group-spaced.pf-v6-c-toggle-group {
+  --pf-v6-c-toggle-group__item--item--MarginInlineStart: 0;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.glodrik-toggle-group-spaced .pf-v6-c-toggle-group__item .pf-v6-c-toggle-group__button {
+  border-radius: var(--pf-t--global--border--radius--control--default);
+}
+
 /* The footer under every list table (components/TableFooter.tsx). */
 .glodrik-table-footer { padding: 0.25rem 0; }
 .glodrik-table-footer .pf-v6-c-pagination { background: transparent; padding: 0; }
@@ -519,7 +535,7 @@ pre.glodrik-mail-preview {
   text-decoration: underline solid currentColor;
   text-underline-offset: auto;
 }
-.glodrik-sidebar-label, .glodrik-search-kind,
+.glodrik-sidebar-label,
 .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link {
   font-size: var(--pf-t--global--font--size--body--sm);
   font-weight: 700;
@@ -539,7 +555,6 @@ pre.glodrik-mail-preview {
   font-variant-numeric: tabular-nums;
 }
 .glodrik-kpi-note { font-size: var(--pf-t--global--font--size--body--default); line-height: 1.3; }
-.glodrik-summary-table .glodrik-badge { text-transform: capitalize; }
 
 /* Overview: the shell's scale, except its page heading (36 px like every page's). */
 .glodrik-overview { font-size: var(--pf-t--global--font--size--body--default); }

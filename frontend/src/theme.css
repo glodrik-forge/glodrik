@@ -238,7 +238,6 @@ body {
   color: var(--glodrik-forge-text);
   background-color: var(--glodrik-forge-bg);
   background-image: linear-gradient(36deg, transparent 78%, var(--glodrik-forge-steel) 78.1%, transparent 91%);
-  border-inline-end: 1px solid var(--glodrik-forge-edge);
 }
 .glodrik-logo-tagline, .glodrik-login-claim p { color: var(--glodrik-forge-muted); }
 .forge-art { color: var(--glodrik-forge-text); }
@@ -253,16 +252,12 @@ body {
   background: var(--glodrik-chrome-bg);
   color: var(--glodrik-text);
 }
-.pf-v6-c-masthead.glodrik-masthead { border-block-end: 1px solid var(--glodrik-sidebar-border); }
-.glodrik-shell-footer { border-block-start: 1px solid var(--glodrik-sidebar-border); }
-.glodrik-masthead-actions { border-inline-start: 1px solid var(--glodrik-sidebar-border); }
-.glodrik-sidebar-bottom { border-block-start: 1px solid var(--glodrik-sidebar-border); }
 .glodrik-masthead .pf-v6-c-button.pf-m-plain, .glodrik-sidebar-bottom .pf-v6-c-button.pf-m-plain { color: var(--glodrik-text); }
 .glodrik-sidebar .pf-v6-c-nav__link-icon { color: var(--glodrik-text); }
-.glodrik-shell-search kbd { border: 1px solid var(--glodrik-sidebar-border); color: var(--glodrik-muted); }
+.glodrik-shell-search kbd { color: var(--glodrik-muted); }
 .glodrik-avatar { background: var(--glodrik-chrome-avatar); color: var(--glodrik-chrome-avatar-text); }
 .glodrik-shell-footer, .glodrik-footer-links a, .glodrik-footer-links .pf-v6-c-button { color: var(--glodrik-muted); }
-.glodrik-sidebar-label, .glodrik-search-kind, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
+.glodrik-sidebar-label, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
 .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { background: transparent; }
 
 .glodrik-kpi-note { color: var(--glodrik-muted); }
@@ -270,6 +265,11 @@ body {
 .glodrik-kpi-bad { color: var(--glodrik-danger); }
 .glodrik-live-dot.glodrik-live-off { background: var(--glodrik-neutral); animation: none; }
 
-/* The search dialog's options (components/SearchDialog.tsx): the active one as a hovered row. */
+/* The search dialog (components/SearchDialog.tsx): the lists' panel surface and border, and their row hover for
+   the active option. Its separators, focus ring and the active option's edge are in search-dialog.css. */
+:root .glodrik-search-dialog {
+  --pf-v6-c-modal-box--BackgroundColor: var(--glodrik-surface);
+  --pf-v6-c-modal-box--BorderColor: var(--glodrik-border);
+}
 .glodrik-search-option, .glodrik-search-option:hover { color: var(--glodrik-text); }
 .glodrik-search-option[aria-selected="true"] { background: var(--glodrik-row-hover); }

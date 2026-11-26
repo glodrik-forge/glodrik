@@ -6,15 +6,10 @@ import {
   PageSidebar, PageSidebarBody, PageToggleButton, Spinner,
 } from "@patternfly/react-core";
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/outlined-building-icon";
-import FolderIcon from "@patternfly/react-icons/dist/esm/icons/outlined-folder-icon";
-import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
-import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
-import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
+import { KIND_ICONS } from "./kindIcons";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
-import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
-import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
@@ -233,15 +228,15 @@ function Shell({ me }: { me: User }) {
   const groups: { title: string; entries: NavEntry[] }[] = [
     { title: "Workspace", entries: [
       { to: "/overview", label: "Overview", icon: <HomeIcon /> },
-      { to: "/projects", label: "Projects", icon: <FolderIcon /> },
-      { to: "/templates", label: "Templates", icon: <LayerGroupIcon /> },
-      { to: "/jobs", label: "Jobs", icon: <PlayIcon /> },
+      { to: "/projects", label: "Projects", icon: <KIND_ICONS.project /> },
+      { to: "/templates", label: "Templates", icon: <KIND_ICONS.template /> },
+      { to: "/jobs", label: "Jobs", icon: <KIND_ICONS.job /> },
       { to: "/schedules", label: "Schedules", icon: <CalendarIcon /> },
     ] },
     { title: "Infrastructure", entries: [
-      { to: "/inventories", label: "Inventories", icon: <ServerIcon /> },
-      { to: "/credentials", label: "Credentials", icon: <KeyIcon /> },
-      { to: "/environments", label: "Environments", icon: <CubeIcon /> },
+      { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory /> },
+      { to: "/credentials", label: "Credentials", icon: <KIND_ICONS.credential /> },
+      { to: "/environments", label: "Environments", icon: <KIND_ICONS.execution_environment /> },
       { to: "/notifications", label: "Notifications", icon: <BellIcon /> },
     ] },
     { title: "Administration", entries: [
@@ -255,7 +250,7 @@ function Shell({ me }: { me: User }) {
   ];
 
   const pages = groups.flatMap(({ entries }) => entries.filter((entry) => entry.show !== false))
-    .map(({ to, label }) => ({ to, label }));
+    .map(({ to, label, icon }) => ({ to, label, icon }));
   const active = groups.flatMap(({ title, entries }) => entries
     .filter((entry) => entry.show !== false)
     .map((entry) => ({ ...entry, group: title })))

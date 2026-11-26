@@ -22,6 +22,10 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   machine text. Numbers in tables right-aligned with `.glodrik-number`.
 - **Contrast** is WCAG AA (4.5:1) in both themes.
 - **Text helpers:** `.glodrik-muted`, `.glodrik-small`, `.glodrik-strong`, `.glodrik-ellipsis`.
+- **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
+  `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, and anything new. Don't pick
+  an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
+  not from the `@patternfly/react-icons` package as a whole.
 
 ## Type scale
 
@@ -43,7 +47,14 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
   help, the account menu. The inbox, help and Settings open placeholders until those features exist.
 - **Search** (`SearchDialog`, `src/search.ts`, docs `design/search.md`): one dialog over `GET /api/search` and the
   navigation's pages. A new searchable kind goes into the API's search, `KIND_LABELS`, `hitLink` and, if its list
-  can search, `allLink`. Lists take their search text from `?q=` with `useUrlSearch`, so "View all" lands there.
+  can search, `allLink`. Lists take their search text from `?q=` with `useUrlSearch`, so "Open list" lands there.
+  The dialog shows three hits per kind and filter chips by kind (PatternFly's `ToggleGroup` with
+  `.glodrik-toggle-group-spaced`, which wraps). A kind's heading always has "Open list" (not underlined) to its
+  list searched for the query, where the list can search. The footer's "Show 10 more" (fewer at the end) shows the
+  next hits in the dialog's order, a kind's rest before the next kind's (`morePlan`), asking the API kind by kind
+  (`kind`, `offset`) until all are shown. With one kind chosen it loads only that kind's; more of one kind never
+  loads more of another. The dialog's logic (links, option order, adding hits) is in
+  `src/search.ts` with its tests. Arrow keys, Enter and Escape work without visible hints.
 - **Theme:** the header's sun/moon switch changes the theme **for this browser session only** (`toggle` in
   `theme.ts`, sessionStorage). The lasting choice (dark, light, like the system) is a user setting
   (`choose`, localStorage) and belongs on the planned settings page, not in the account menu.
@@ -58,9 +69,19 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
 
 The look is a **theme**, not page CSS. Changing it (other colours, say silver and black) means changing
 `src/theme.css`, and nothing in the pages or components. **`theme.css` holds colours only**: the tokens, font
-families, radius, and colour rules (colour, background, border colour). Sizes, spacing, font sizes and weights go to
+families, radius, and colour rules, meaning only the properties `color`, `background` and `border-color` and
+PatternFly's colour variables (`--pf-v6-c-…--Color`, `--BackgroundColor`, `--BorderColor`). Sizes, spacing, font sizes and weights go to
 `src/app.css` (shared: shell, forms, cards, the type scale) or to a page's CSS (layout). If a restyle seems to need a page file changed, the
 page is doing something it shouldn't: fix that by moving it into the theme, not by styling the page again.
+
+- **Borders, outlines and shadows** have a size, so they're not theme rules: write each whole
+  (`border-block-start: 1px solid var(--glodrik-border)`, a focus ring `outline: 2px solid var(--glodrik-accent)` with
+  its offset, an `inset 3px 0 var(--glodrik-accent)` edge) next to its element's layout in `app.css` or the
+  component's CSS, with a token as its colour. So is a component's width variable (`--pf-v6-c-…--BorderWidth`).
+  The shell's separators in `app.css` are the example.
+- **`app.css` is for what many components share.** A rule only one component or page uses goes into that
+  component's or page's CSS file, also its font sizes (as tokens) and its separators.
+- **Removing a class from the TSX removes its CSS too**, in every file (`grep -rn "the-class" src`).
 
 Where a style goes, in this order. Take the first layer that can do it:
 
@@ -254,6 +275,14 @@ npm test             # vitest
 npm run build        # tsc --noEmit and the production build
 ```
 
-Not `npx tsc -b`: it writes `.js` files next to the sources, and Vite then serves those instead. The system tests in
+Not `npx tsc -b`: it writes `.js` files next to the sources, and Vite then serves those instead.
+
+A change in behaviour comes with its tests and its docs, in the same change:
+
+- Logic (what a link leads to, ordering, merging, parsing) lives in a plain module in `src/*.ts`, not in a
+  component, and gets a vitest next to it (`search.ts` and `search.test.ts`).
+- Anything a user can click or type gets a step in `../deploy/tests/system/test_ui.py`.
+- The feature's design doc in the docs repo (`design/…`, named at the top of the component) says what the UI does
+  now. An `AGENTS.md` bullet isn't a replacement for it. The system tests in
 `../deploy/tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
 clicks. Look at the result in a browser, in both themes, next to an existing page with the same pattern.

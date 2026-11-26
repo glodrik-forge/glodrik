@@ -57,6 +57,16 @@ def test_ranking_limit_and_total(api):
     assert g["total"] == 4 and names(g) == [tok, f"{tok}-a", f"{tok}-b", f"x-{tok}"]  # exact, prefix, the rest
     g = find(api, tok, limit=2)["inventory"]
     assert g["total"] == 4 and names(g) == [tok, f"{tok}-a"]
+    g = find(api, tok, offset=2, limit=2)["inventory"]
+    assert g["total"] == 4 and names(g) == [f"{tok}-b", f"x-{tok}"]
+    assert find(api, tok, offset=4)["inventory"] == {"kind": "inventory", "total": 4, "hits": []}
+    # One kind only (the dialog's "Show more"): the others aren't searched.
+    api.post("/credentials", {"name": f"{tok}-key", "username": "x", "password": "pw-123456"})
+    assert set(find(api, tok)) == {"inventory", "credential"}
+    found = find(api, tok, kind="inventory", offset=1, limit=2)
+    assert set(found) == {"inventory"} and names(found["inventory"]) == [f"{tok}-a", f"{tok}-b"]
+    assert find(api, tok, kind="template") == {}
+    api.get(f"/search?q={tok}&kind=user", expect=422)
     assert find(api, tok.upper())["inventory"]["total"] == 4  # case-insensitive
     api.get(f"/search?q={tok}&limit=21", expect=422)
 
