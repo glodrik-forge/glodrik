@@ -255,7 +255,7 @@ export function PermissionsView({ scope, organizationName, children }: {
             </p>
           )}
         </div>
-        <TableFooter {...paging.footer} noun={["assignment", "assignments"]} />
+        <TableFooter {...paging.footer} />
         {children}
       </div>
       <RolesCard label={label} roles={roles}

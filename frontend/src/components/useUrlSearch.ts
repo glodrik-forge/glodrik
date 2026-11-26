@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
-/** A list's search text, starting from the URL's ?q= (the search dialog's "View all" links there) and following
+/** A list's search text, starting from the URL's ?q= (the search dialog's "Open list" links there) and following
  * it when the URL changes; typing doesn't change the URL. */
 export function useUrlSearch(): [string, (v: string) => void] {
   const [params] = useSearchParams();

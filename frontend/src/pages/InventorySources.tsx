@@ -62,7 +62,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
     return api.post(`${base}/order`, { ids });
   });
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-sources",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
     actions: {
@@ -163,7 +163,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
           </Table>
         )}
       </div>
-      {rows.length > 0 && <TableFooter {...paging.footer} noun={["source", "sources"]} notes={keysHelp.hint} />}
+      {rows.length > 0 && <TableFooter {...paging.footer} />}
       {rows.length > 0 && (
         <div className="pf-v6-u-mt-lg">
           <NotificationsCard scope={{ type: "inventory", id: inventory.id }} organizationId={inventory.organization_id} canEdit={can(inventory, "edit")} />
@@ -179,7 +179,6 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
           {" "}Templates using the inventory no longer get its variables.
         </ConfirmModal>
       )}
-      {keysHelp.dialog}
     </>
   );
 }

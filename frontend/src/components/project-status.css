@@ -1,11 +1,4 @@
-/* A project's state (ProjectStatus.tsx): in the projects list and on the project page. */
-
-/* Status: an icon and a word in the state's colour; a canceled last sync noted below. */
-.glodrik-project-status { display: inline-flex; align-items: center; gap: 0.65rem; color: var(--glodrik-neutral); white-space: nowrap; }
-.glodrik-project-status > svg { flex: none; font-size: 1.2rem; }
-.glodrik-project-status-synced { color: var(--glodrik-success); }
-.glodrik-project-status-syncing { color: var(--glodrik-info); }
-.glodrik-project-status-failed { color: var(--glodrik-danger); }
+/* A sync state (ProjectStatus.tsx) is a badge (app.css .glodrik-badge); linked to its sync job, a canceled last
+   sync noted below it. */
 .glodrik-project-status-link { text-decoration: none; }
-.glodrik-project-status-link:hover .glodrik-project-status { text-decoration: underline; text-underline-offset: 3px; }
-.glodrik-project-status-note { padding-inline-start: 1.85rem; }
+.glodrik-project-status-note { margin-block-start: 0.25rem; }

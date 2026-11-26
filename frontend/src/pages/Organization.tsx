@@ -150,7 +150,7 @@ function MembersModal({ group, canAdmin, onClose }: { group: UserGroup; canAdmin
             </Tbody>
           </Table>
         </div>
-        {!!members.data?.length && <TableFooter {...memberPaging.footer} noun={["member", "members"]} />}
+        {!!members.data?.length && <TableFooter {...memberPaging.footer} />}
         {canAdmin && (
           <form className="glodrik-access-add" aria-label="Add a member" onSubmit={async (e) => {
             e.preventDefault();
@@ -255,7 +255,7 @@ export function OrganizationPage() {
                 </Tbody>
               </Table>
             </div>
-            {teams.data && <TableFooter {...teamPaging.footer} noun={["team", "teams"]} />}
+            {teams.data && <TableFooter {...teamPaging.footer} />}
           </Tab>
           <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>}>
             {groups.error && <Alert variant="danger" isInline title={groups.error} />}
@@ -287,7 +287,7 @@ export function OrganizationPage() {
                 </Tbody>
               </Table>
             </div>
-            {groups.data && <TableFooter {...groupPaging.footer} noun={["group", "groups"]} />}
+            {groups.data && <TableFooter {...groupPaging.footer} />}
           </Tab>
           <Tab eventKey="credentials" title={<TabTitleText>Default credentials</TabTitleText>}>
             <DefaultCredentials org={org} teams={teams.data ?? []} owners={owners}

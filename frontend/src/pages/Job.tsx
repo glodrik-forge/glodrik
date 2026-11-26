@@ -178,7 +178,7 @@ function HostsTable({ hosts, onShow }: { hosts: JobHost[]; onShow: (host: string
           </Tbody>
         </Table>
       </div>
-      <TableFooter {...paging.footer} noun={["host", "hosts"]} notes="Hosts with failures first" />
+      <TableFooter {...paging.footer} notes="Hosts with failures first" />
     </>
   );
 }
@@ -216,7 +216,7 @@ function TasksTable({ tasks, onShow }: { tasks: JobTask[]; onShow: (task: string
           </Tbody>
         </Table>
       </div>
-      <TableFooter {...paging.footer} noun={["task", "tasks"]} notes="In the order they ran" />
+      <TableFooter {...paging.footer} notes="In the order they ran" />
     </>
   );
 }

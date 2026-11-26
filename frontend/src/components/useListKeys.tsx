@@ -1,48 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
-import { Modal, ModalBody, ModalHeader } from "@patternfly/react-core";
-
-/** A key of a list page and what it does there, for the help (`?`). */
-export interface KeyHelp { keys: string[]; label: string }
+import { useCallback, useEffect } from "react";
+import { typing, usePageKeys, type KeyHelp } from "../keys";
 
 /** Keys every list has. */
 const COMMON: KeyHelp[] = [
   { keys: ["j", "↓"], label: "Next row" },
   { keys: ["k", "↑"], label: "Previous row" },
   { keys: ["Enter"], label: "Open the row" },
-  { keys: ["/"], label: "Search" },
-  { keys: ["?"], label: "These keys" },
+  { keys: ["/"], label: "Search the list" },
 ];
-
-/** Typing in a field, or a dialog or menu open: the page's keys stay out of the way. */
-function busy(e: KeyboardEvent): boolean {
-  if (e.ctrlKey || e.metaKey || e.altKey) return true;
-  const t = e.target as HTMLElement | null;
-  if (t?.closest("input, textarea, select, [contenteditable='true'], [role='menu'], [role='listbox']")) return true;
-  return !!document.querySelector(".pf-v6-c-modal-box, .pf-v6-c-menu[role='menu']");
-}
 
 /**
  * Keyboard navigation for a list (docs: design/ui-cli-and-tui.md, "Keyboard first"). The rows are the
  * table body's rows in `table`; moving focuses a row's first link (or its `[data-row-focus]`), so Enter
  * opens it as a click would and screen readers announce it, and the focused row is highlighted (app.css).
  * Further keys act on the focused row: `actions[key](index)`, with `index` into the rows as shown.
- * Returns the help dialog to render and a hint to put under the list (it opens the dialog too).
+ * The keys show in the app's keyboard help (keys.tsx: `?` or the footer's "Keyboard shortcuts") while the list is.
  */
 export function useListKeys({ table, search, onNew, actions = {}, help = [] }: {
   table: string; search?: string; onNew?: () => void;
   actions?: Record<string, (index: number) => void>; help?: KeyHelp[];
 }) {
-  const [helpOpen, setHelpOpen] = useState(false);
   const rows = useCallback(() => [...document.querySelectorAll<HTMLTableRowElement>(`${table} tbody > tr`)], [table]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "?" && !busy(e)) {
-        e.preventDefault();
-        setHelpOpen(true);
-        return;
-      }
-      if (busy(e)) return;
+      if (typing(e)) return;
       const list = rows();
       const current = list.findIndex((r) => r.contains(document.activeElement));
       const focus = (i: number) => {
@@ -77,28 +59,5 @@ export function useListKeys({ table, search, onNew, actions = {}, help = [] }: {
     return () => document.removeEventListener("keydown", onKey);
   }, [rows, search, onNew, actions]);
 
-  const all = [...COMMON.filter((k) => k.keys[0] !== "/" || search), ...help];
-  // A small pointer to the keys under the list, opening the same help.
-  const hint = (
-    <button type="button" className="glodrik-keys-hint" onClick={() => setHelpOpen(true)}>
-      Press <kbd>?</kbd> for keyboard keys
-    </button>
-  );
-  const dialog = helpOpen ? (
-    <Modal isOpen onClose={() => setHelpOpen(false)} variant="small" aria-labelledby="keys-title">
-      <ModalHeader title="Keyboard" labelId="keys-title" />
-      <ModalBody>
-        <dl className="glodrik-keys">
-          {all.map((k) => (
-            <div key={k.label}>
-              <dt>{k.keys.map((key, i) => <span key={key}>{i > 0 && " or "}<kbd>{key}</kbd></span>)}</dt>
-              <dd>{k.label}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="glodrik-muted glodrik-small">Keys don't apply while you type in a field or a dialog is open.</p>
-      </ModalBody>
-    </Modal>
-  ) : null;
-  return { dialog, hint };
+  usePageKeys([...COMMON.filter((k) => k.keys[0] !== "/" || search), ...help]);
 }

@@ -41,7 +41,7 @@
   border: 1px solid var(--glodrik-link);
   border-radius: 4px;
   color: var(--glodrik-text);
-  font-size: 0.85rem;
+  font-size: var(--pf-t--global--font--size--body--default); /* as .glodrik-tag */
   font-weight: 500;
   white-space: nowrap;
 }

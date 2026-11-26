@@ -23,9 +23,11 @@ import { useOwners } from "../owners";
 import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } from "../projects";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
+import { LiveUpdates } from "../components/LiveUpdates";
 import "./project-list.css";
 
-const REFRESH_MS = 2000;
+const LIVE_MS = 15000; // as the Overview
+const SYNCING_MS = 2000; // while syncs run
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
 
@@ -74,7 +76,8 @@ export function ProjectsPage() {
   const navigate = useNavigate();
   const projects = useLoad((s) => (org ? api.get<Project[]>(`/projects?organization=${org.id}`, s)
     : Promise.resolve([])), [org?.id]);
-  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  const [live, setLive] = useState(true);
+  const [tick, setTick] = useState(0);
   const [syncAll, setSyncAll] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useUrlSearch();
@@ -85,31 +88,36 @@ export function ProjectsPage() {
 
   const all = useMemo(() => projects.data ?? [], [projects.data]);
   const busy = all.some((p) => projectState(p) === "syncing");
-  useEffect(() => { if (projects.data) setLoadedAt(Date.now()); }, [projects.data]);
+  // Live updates, as on the Overview: every 15 s, every 2 s while syncs run; not while the tab is hidden.
   useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(projects.reload, REFRESH_MS);
+    if (!live) return;
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      projects.reload();
+      setTick((n) => n + 1);
+    }, busy ? SYNCING_MS : LIVE_MS);
     return () => clearInterval(t);
-  }, [busy, projects.reload]);
-
-  const counts = useMemo(() => {
-    const c: Record<ProjectState, number> = { synced: 0, syncing: 0, failed: 0, never: 0, local: 0 };
-    all.forEach((p) => { c[projectState(p)] += 1; });
-    return c;
-  }, [all]);
+  }, [live, busy, projects.reload]);
   const branchOptions = useMemo(() => [...new Set(all.filter((p) => p.kind === "git").map(branchLabel))].sort()
     .map((b) => ({ value: b, label: b })), [all]);
   const ownerOptions = useMemo(() => [...new Set(all.map((p) => owners.ownerLabel(p)))].sort()
     .map((o) => ({ value: o, label: o })), [all, owners]);
-  const stateOptions = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
-    .filter((s) => s !== "local" || counts.local || states.includes(s)).map((s) => ({ value: s, label: STATE_LABELS[s] }));
 
   const q = search.trim().toLowerCase();
-  const shown = all.filter((p) => (!q || [p.name, p.description, p.url, p.path, p.branch]
+  // The search, branch and owner filters narrow the health card too; its states are the status filter's choices,
+  // so they count without it.
+  const matching = all.filter((p) => (!q || [p.name, p.description, p.url, p.path, p.branch]
     .some((x) => x?.toLowerCase().includes(q)))
-    && (!states.length || states.includes(projectState(p)))
     && (!branches.length || (p.kind === "git" && branches.includes(branchLabel(p))))
     && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(p))));
+  const shown = matching.filter((p) => !states.length || states.includes(projectState(p)));
+  const counts = useMemo(() => {
+    const c: Record<ProjectState, number> = { synced: 0, syncing: 0, failed: 0, never: 0, local: 0 };
+    matching.forEach((p) => { c[projectState(p)] += 1; });
+    return c;
+  }, [matching]);
+  const stateOptions = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
+    .filter((s) => s !== "local" || counts.local || states.includes(s)).map((s) => ({ value: s, label: STATE_LABELS[s] }));
   const paging = usePaging(shown, JSON.stringify([search, states, branches, ownerFilter]));
   const pageRows = paging.shown;
   const selectable = pageRows.filter(mayRun);
@@ -134,7 +142,7 @@ export function ProjectsPage() {
     }
   }
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-projects", search: "input[aria-label='Find a project']",
     onNew: mayCreate ? () => navigate("/projects/new") : undefined,
     actions: {
@@ -153,13 +161,11 @@ export function ProjectsPage() {
       <PageSection>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
           <div>
-            <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
-              <Title headingLevel="h1">Projects</Title>
-              {projects.data && <span className="glodrik-count-chip" aria-label={`${all.length} projects`}>{all.length}</span>}
-            </Flex>
+            <Title headingLevel="h1">Projects</Title>
             <p className="glodrik-muted">Git repositories and local directories with playbooks, roles and collections.</p>
           </div>
-          <Flex gap={{ default: "gapSm" }}>
+          <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
+            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={busy ? SYNCING_MS : LIVE_MS} />
             {all.some(mayRun) && (
               <Button variant="secondary" icon={<SyncIcon />} onClick={() => setSyncAll(all.filter(mayRun))}>
                 Sync all
@@ -169,11 +175,9 @@ export function ProjectsPage() {
           </Flex>
         </Flex>
         {all.length > 0 && (
-          <ProjectCharts counts={counts} total={all.length} states={states} busy={busy} orgId={org?.id}
-            onState={(st) => setStates(states.length === 1 && states[0] === st ? [] : [st])}
-            refresh={busy ? <><span className="glodrik-live-dot" aria-hidden /> Refreshing every {REFRESH_MS / 1000} s while syncs run</>
-              : loadedAt && <>As of {new Date(loadedAt).toLocaleTimeString()}
-                <Button variant="plain" size="sm" aria-label="Refresh" icon={<RedoIcon />} onClick={projects.reload} /></>} />
+          <ProjectCharts counts={counts} states={states} orgId={org?.id}
+            refresh={busy ? "syncing" : tick}
+            onState={(st) => setStates(states.length === 1 && states[0] === st ? [] : [st])} />
         )}
       </PageSection>
       <PageSection isFilled>
@@ -208,18 +212,18 @@ export function ProjectsPage() {
                 )}
               </ToolbarContent>
             </Toolbar>
-            <Table aria-label="Projects" className="glodrik-projects">
+            <Table aria-label="Projects" className="glodrik-projects glodrik-fixed-table">
               <Thead>
                 <Tr>
-                  <Th screenReaderText="Select" select={{
+                  <Th screenReaderText="Select" className="glodrik-col-select" select={{
                     isSelected: allSelected, isHeaderSelectDisabled: !selectable.length,
                     onSelect: (_e, on) => selectable.forEach((p) => toggle(p.id, on)),
                   }} />
-                  <Th width={35}>Project</Th>
-                  <Th modifier="nowrap">Branch and commit</Th>
-                  <Th modifier="nowrap">Last sync</Th>
-                  <Th width={15}>Status</Th>
-                  <Th screenReaderText="Actions" />
+                  <Th>Project</Th>
+                  <Th className="glodrik-col-revision">Branch and commit</Th>
+                  <Th className="glodrik-col-last-sync">Last sync</Th>
+                  <Th className="glodrik-col-sync-status">Status</Th>
+                  <Th screenReaderText="Actions" className="glodrik-col-actions" />
                 </Tr>
               </Thead>
               <Tbody>
@@ -233,8 +237,8 @@ export function ProjectsPage() {
                         <div className="glodrik-project-identity">
                           <span className="glodrik-project-icon" aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
                           <div className="glodrik-project-name">
-                            <Link to={`/projects/${p.id}`} className="glodrik-strong">{p.name}</Link>
-                            <div className="glodrik-muted glodrik-small glodrik-mono glodrik-ellipsis" title={p.url ?? p.path ?? ""}>
+                            <Link to={`/projects/${p.id}`} className="glodrik-name-link">{p.name}</Link>
+                            <div className="glodrik-muted glodrik-mono glodrik-project-source glodrik-ellipsis" title={p.url ?? p.path ?? ""}>
                               {p.kind === "git" ? repoPath(p.url) : p.path}
                             </div>
                             {p.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{p.description}</div>}
@@ -254,7 +258,7 @@ export function ProjectsPage() {
                             ) : <span className="glodrik-muted">default branch</span>}
                             {p.revision && <>
                               <span className="glodrik-muted" aria-hidden="true">/</span>
-                              <span className="glodrik-mono glodrik-muted" title={p.revision}>{shortCommit(p.revision).slice(0, 8)}</span>
+                              <span className="glodrik-mono glodrik-muted glodrik-project-commit" title={p.revision}>{shortCommit(p.revision).slice(0, 7)}</span>
                             </>}
                           </span>
                         ) : <span className="glodrik-muted">–</span>}
@@ -283,7 +287,7 @@ export function ProjectsPage() {
             )}
           </div>
         )}
-        {all.length > 0 && <TableFooter {...paging.footer} noun={["project", "projects"]} notes={keysHelp.hint} />}
+        {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
       {syncAll && (
         <SyncAllModal projects={syncAll} onClose={() => setSyncAll(null)}
@@ -294,16 +298,16 @@ export function ProjectsPage() {
             projects.reload();
           }} />
       )}
-      {keysHelp.dialog}
     </>
   );
 }
 
-/** Above the list: the projects by state as one bar, its legend filtering the list; and the syncs of the last 7
- * days per day by result (GET /api/projects/sync-activity). */
-function ProjectCharts({ counts, total, states, onState, refresh, busy, orgId }: {
-  counts: Record<ProjectState, number>; total: number; states: string[]; onState: (s: ProjectState) => void;
-  refresh: React.ReactNode; busy: boolean; orgId: string | undefined;
+/** Above the list: the projects the search, branch and owner filters leave by state as one bar, its legend
+ * filtering the list; and the syncs of the last 7 days per day by result (GET /api/projects/sync-activity), loaded
+ * again on each live update except while syncs run, and once they're done (refresh). */
+function ProjectCharts({ counts, states, onState, refresh, orgId }: {
+  counts: Record<ProjectState, number>; states: string[]; onState: (s: ProjectState) => void;
+  refresh: unknown; orgId: string | undefined;
 }) {
   const t = useChartTokens();
   const colors: Record<ProjectState, string> = { synced: t.success, syncing: t.info, failed: t.danger, never: t.neutral, local: t.teal };
@@ -312,16 +316,14 @@ function ProjectCharts({ counts, total, states, onState, refresh, busy, orgId }:
     .map((st) => ({ key: st, label: STATE_LABELS[st], color: colors[st], value: counts[st] }));
   return (
     <div className="glodrik-stats-row glodrik-stats-row-two glodrik-project-charts">
-      <ChartCard title="Project sync health" subtitle={<>Current status · {total} project{total === 1 ? "" : "s"}</>}
-        aside={<span className="glodrik-refresh glodrik-small">{refresh}</span>}>
+      <ChartCard title="Project source status">
         <div className="glodrik-share">
           <ShareBar parts={parts} label="Projects by state" onPartClick={(k) => onState(k as ProjectState)} />
           <Legend direction="row" label="Projects by state: filter the list" selected={states}
             items={parts} onSelect={(k) => onState(k as ProjectState)} />
         </div>
       </ChartCard>
-      {/* Again once running syncs are done. */}
-      <ActivityCard title="Sync activity" path="/projects/sync-activity" orgId={orgId} refresh={busy} />
+      <ActivityCard title="Sync activity" path="/projects/sync-activity" orgId={orgId} refresh={refresh} />
     </div>
   );
 }

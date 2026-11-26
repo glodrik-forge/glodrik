@@ -192,7 +192,7 @@ export function TemplatesPage() {
   ] : [];
   const editable = chosen.filter((t) => can(t, "edit"));
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-templates", search: "input[aria-label='Search templates']", onNew: newTemplate,
     actions: {
       l: (i) => { const t = rows[i]; if (t && can(t, "run")) launch(t); },
@@ -278,7 +278,6 @@ export function TemplatesPage() {
                   )}
                   <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
                     <Title headingLevel="h2" size="xl">{scopeName}</Title>
-                    <span className="glodrik-count-chip">{here.length} template{here.length === 1 ? "" : "s"}</span>
                     <RowMenu name={scopeName} items={placeActions} />
                   </Flex>
                   <p className="glodrik-muted glodrik-small">
@@ -393,14 +392,13 @@ export function TemplatesPage() {
                 )}
               </div>
               {shown.length > 0 && (
-                <TableFooter {...paging.footer} noun={["template", "templates"]} notes={keysHelp.hint} />
+                <TableFooter {...paging.footer} />
               )}
             </div>
           </div>
         )}
       </PageSection>
 
-      {keysHelp.dialog}
       {dialog?.kind === "newFolder" && (
         <FolderModal parent={folder} teamId={teamId} owners={owners} onClose={() => setDialog(null)} onDone={reload} />
       )}

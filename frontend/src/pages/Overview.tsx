@@ -12,6 +12,7 @@ import { api, type AttentionItem, type JobRun, type Overview, type Schedule, typ
 import { ChartCard, ShareBar, Sparkline, statusColors, useChartTokens } from "../charts";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { MetricCard } from "../components/MetricCard";
+import { OpenListLink } from "../components/OpenListLink";
 import { ShareSummary } from "../components/ShareSummary";
 import { StatusLabel } from "../components/StatusLabel";
 import { formatDuration, formatSeconds, TIME_ZONE } from "../components/format";
@@ -54,12 +55,13 @@ export function change(now: number, before: number, days: number): string {
   return `${pct > 0 ? "+" : ""}${pct}% vs previous ${days} days`;
 }
 
-function attentionLink(x: AttentionItem): { to: string; label: string } {
+/** Where a problem's name leads: a failed job to its failures, a project, an inventory's sources, a schedule. */
+function attentionLink(x: AttentionItem): string {
   switch (x.kind) {
-    case "template": return { to: `/jobs/${x.job_id}?status=failed&status=unreachable`, label: "View failure" };
-    case "project": return { to: `/projects/${x.id}`, label: "View project" };
-    case "inventory_source": return { to: `/inventories/${x.inventory_id}?tab=sources`, label: "View source" };
-    default: return { to: `/schedules/${x.id}/edit`, label: "View schedule" };
+    case "template": return `/jobs/${x.job_id}?status=failed&status=unreachable`;
+    case "project": return `/projects/${x.id}`;
+    case "inventory_source": return `/inventories/${x.inventory_id}?tab=sources`;
+    default: return `/schedules/${x.id}/edit`;
   }
 }
 
@@ -84,26 +86,24 @@ function NeedsAttention({ items, total, onRetried }: { items: AttentionItem[]; t
     ? <span className="glodrik-badge glodrik-badge-compact glodrik-badge-danger glodrik-overview-count">{total}</span>
     : undefined;
   return (
-    <ChartCard title={title} badge={badge} link={{ to: "/jobs?status=failed", label: "View failed jobs" }}>
+    <ChartCard title={title} badge={badge} link={{ to: "/jobs?status=failed", list: "failed jobs" }}>
       {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-sm" />}
       {!items.length ? <p className="glodrik-muted">Nothing: the latest runs and syncs went well.</p> : (
         <ul className="glodrik-overview-list">
           {items.map((x) => {
-            const link = attentionLink(x);
             return (
               <li key={`${x.kind}-${x.id}`}>
                 <ExclamationCircleIcon className="glodrik-danger-text" aria-label="Problem" />
                 <div className="glodrik-overview-main">
-                  <div className="glodrik-strong">{x.name}</div>
+                  <Link to={attentionLink(x)} className="glodrik-name-link">{x.name}</Link>
                   <div className="glodrik-muted glodrik-small">{x.context}</div>
                 </div>
                 <div className="glodrik-overview-detail" title={x.detail}>{x.detail}</div>
-                <div className="glodrik-overview-actions">
-                  {x.can_retry && (
+                {x.can_retry && (
+                  <div className="glodrik-overview-actions">
                     <Button variant="link" isInline isLoading={busy === x.id} isDisabled={!!busy} onClick={() => void retry(x)}>Retry sync</Button>
-                  )}
-                  <Link to={link.to}>{link.label}{x.kind === "template" && <span aria-hidden> →</span>}</Link>
-                </div>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -113,14 +113,14 @@ function NeedsAttention({ items, total, onRetried }: { items: AttentionItem[]; t
   );
 }
 
-function ActivitySection({ title, to, label, children }: {
-  title: string; to: string; label: string; children: React.ReactNode;
+function ActivitySection({ title, to, list, children }: {
+  title: string; to: string; list: string; children: React.ReactNode;
 }) {
   return (
     <section aria-label={title} className="glodrik-overview-activity-section">
       <header className="glodrik-chart-card-head">
         <h4 className="glodrik-strong">{title}</h4>
-        <Link to={to} className="glodrik-chart-card-link">{label}</Link>
+        <OpenListLink to={to} list={list} className="glodrik-chart-card-link" />
       </header>
       {children}
     </section>
@@ -129,7 +129,7 @@ function ActivitySection({ title, to, label, children }: {
 
 function ActiveJobs({ jobs, total, running, now }: { jobs: JobRun[]; total: number; running: number; now: number }) {
   return (
-    <ActivitySection title="Active jobs" to="/jobs?status=running&status=queued" label="View jobs">
+    <ActivitySection title="Active jobs" to="/jobs?status=running&status=queued" list="active jobs">
       {!jobs.length ? <p className="glodrik-muted">No jobs running or waiting.</p> : (
         <ul className="glodrik-overview-list">
           {jobs.map((j) => {
@@ -139,7 +139,7 @@ function ActiveJobs({ jobs, total, running, now }: { jobs: JobRun[]; total: numb
               <li key={j.id}>
                 <StatusLabel status={j.status} />
                 <div className="glodrik-overview-main">
-                  <Link to={`/jobs/${j.id}`} className="glodrik-strong">{j.template_name}</Link>
+                  <Link to={`/jobs/${j.id}`} className="glodrik-name-link">{j.template_name}</Link>
                   <div className="glodrik-muted glodrik-small">
                     #{j.number}
                     {j.status === "running"
@@ -162,14 +162,14 @@ function ActiveJobs({ jobs, total, running, now }: { jobs: JobRun[]; total: numb
 
 function RecentRuns({ jobs }: { jobs: JobRun[] }) {
   return (
-    <ChartCard title="Recent jobs" link={{ to: "/jobs", label: "View all" }}>
+    <ChartCard title="Recent jobs" link={{ to: "/jobs", list: "jobs" }}>
       {!jobs.length ? <p className="glodrik-muted">No finished jobs yet.</p> : (
         <Table aria-label="Recent jobs" variant="compact" className="glodrik-summary-table">
           <Thead><Tr><Th modifier="wrap">Job</Th><Th modifier="wrap">Inventory</Th><Th modifier="wrap">Result</Th><Th modifier="wrap">Duration</Th></Tr></Thead>
           <Tbody>
             {jobs.map((j) => (
               <Tr key={j.id}>
-                <Td dataLabel="Job run"><Link to={`/jobs/${j.id}`}>{j.template_name}</Link> <span className="glodrik-muted glodrik-small">#{j.number}</span></Td>
+                <Td dataLabel="Job run"><Link to={`/jobs/${j.id}`} className="glodrik-name-link">{j.template_name}</Link> <span className="glodrik-muted glodrik-small">#{j.number}</span></Td>
                 <Td dataLabel="Inventory">{j.inventory_name ?? "–"}</Td>
                 <Td dataLabel="Result"><StatusLabel status={j.status} /></Td>
                 <Td dataLabel="Duration" modifier="nowrap">{formatDuration(j.started_at, j.finished_at)}</Td>
@@ -185,13 +185,13 @@ function RecentRuns({ jobs }: { jobs: JobRun[] }) {
 function UpcomingSchedules({ schedules, now }: { schedules: Schedule[] | undefined; now: number }) {
   const next = (schedules ?? []).filter((x) => x.enabled && x.next_run_at).slice(0, 5);
   return (
-    <ActivitySection title="Upcoming schedules" to="/schedules" label="View schedules">
+    <ActivitySection title="Upcoming schedules" to="/schedules" list="schedules">
       {schedules && !next.length ? <p className="glodrik-muted">No active schedules.</p> : (
         <ul className="glodrik-overview-list">
           {next.map((x) => (
             <li key={x.id}>
               <span className="glodrik-badge glodrik-badge-compact glodrik-overview-when">{whenNext(x.next_run_at!, now)}</span>
-              <Link to={`/schedules/${x.id}/edit`} className="glodrik-overview-main glodrik-strong">{x.name}</Link>
+              <Link to={`/schedules/${x.id}/edit`} className="glodrik-overview-main glodrik-name-link">{x.name}</Link>
               <span className="glodrik-muted glodrik-small">{x.target_name}</span>
             </li>
           ))}
@@ -303,7 +303,7 @@ export function OverviewPage() {
               note={o && `${o.active_running} running · ${o.active_total - o.active_running} waiting`} />
           </div>
           <ActivityCharts days={dayRows} commits={[]} height={155} className="glodrik-overview-charts"
-            link={{ to: runs(period.start, period.end, null), label: "View jobs" }}
+            link={{ to: runs(period.start, period.end, null), list: "jobs" }}
             onDay={(d, status) => navigate(runs(d.start, d.end, status))} />
           <div className="glodrik-overview-grid glodrik-overview-activity">
             <NeedsAttention items={o?.attention ?? []} total={o?.attention_total ?? 0} onRetried={overview.reload} />
@@ -314,14 +314,14 @@ export function OverviewPage() {
           </div>
           <RecentRuns jobs={o?.recent ?? []} />
           <div className="glodrik-overview-grid">
-            <ShareSummary title="Project sources" link={{ to: "/projects", label: "Projects" }} noun="projects" parts={[
+            <ShareSummary title="Project sources" link={{ to: "/projects", list: "projects" }} noun="projects" parts={[
               { key: "synced", label: "Synced", color: colors.successful!, value: o?.projects.synced ?? 0 },
               { key: "syncing", label: "Syncing", color: t.info, value: o?.projects.syncing ?? 0 },
               { key: "failed", label: "Failed", color: colors.failed!, value: o?.projects.failed ?? 0 },
               { key: "never", label: "Never synced", color: t.neutral, value: o?.projects.never ?? 0 },
               { key: "local", label: "Local", color: t.teal, value: o?.projects.local ?? 0 },
             ]} />
-            <ShareSummary title="Inventory sources" link={{ to: "/inventories", label: "Inventories" }} noun="inventory sources and static inventories" parts={[
+            <ShareSummary title="Inventory sources" link={{ to: "/inventories", list: "inventories" }} noun="inventory sources and static inventories" parts={[
               { key: "synced", label: "Synced", color: colors.successful!, value: o?.sources.synced ?? 0 },
               { key: "syncing", label: "Syncing", color: t.info, value: o?.sources.syncing ?? 0 },
               { key: "failed", label: "Failed", color: colors.failed!, value: o?.sources.failed ?? 0 },

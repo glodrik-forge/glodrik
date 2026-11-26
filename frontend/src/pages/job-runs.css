@@ -32,7 +32,7 @@
 .glodrik-hosts-changed { background: var(--glodrik-accent); }
 .glodrik-hosts-failed { background: var(--glodrik-danger); }
 .glodrik-hosts-unreachable { background: var(--glodrik-neutral); }
-.glodrik-tiny { font-size: 0.75rem; }
+.glodrik-tiny { font-size: var(--pf-t--global--font--size--body--sm); }
 .glodrik-runs .glodrik-danger-text { color: var(--glodrik-danger); }
 
 /* Beside the Jobs page's tree: inventory and trigger go under the run's name. */

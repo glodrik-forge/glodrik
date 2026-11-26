@@ -81,7 +81,7 @@ export function SchedulesList({ scope, mayCreate, head }: {
     }
   }
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-schedules", search: "input[aria-label='Find a schedule']", onNew: mayCreate ? create : undefined,
     actions: {
       p: (i) => { const x = rows[i]; if (x && can(x, "edit")) void toggle(x, !x.enabled); },
@@ -199,7 +199,7 @@ export function SchedulesList({ scope, mayCreate, head }: {
           )}
         </div>
       )}
-      {all.length > 0 && <TableFooter {...paging.footer} noun={["schedule", "schedules"]} notes={keysHelp.hint} />}
+      {all.length > 0 && <TableFooter {...paging.footer} />}
       {deleting && (
         <ConfirmModal title={`Delete schedule ${deleting.name}?`} confirm="Delete schedule"
           action={() => api.delete(`/schedules/${deleting.id}`)} onClose={() => setDeleting(null)}
@@ -207,7 +207,6 @@ export function SchedulesList({ scope, mayCreate, head }: {
           Its jobs are kept.
         </ConfirmModal>
       )}
-      {keysHelp.dialog}
     </>
   );
 }

@@ -229,7 +229,7 @@ export function AuditLogPage({ me }: { me: User }) {
     }
   }
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-audit-table", search: "input[aria-label='Find in the audit log']",
     help: [{ keys: ["Enter"], label: "Show the event's details" }],
   });
@@ -347,15 +347,14 @@ export function AuditLogPage({ me }: { me: User }) {
               )}
             </div>
             {data && (
-              <TableFooter total={data.total} page={page} perPage={perPage} noun={["event", "events"]}
+              <TableFooter total={data.total} page={page} perPage={perPage}
                 onPage={(n) => update({ page: n === 1 ? null : String(n) })}
                 onPerPage={(n) => update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })}
-                notes={<>Times shown in {TIME_ZONE} · Secrets and passwords appear only as set or changed · {keysHelp.hint}</>} />
+                notes={<>Times shown in {TIME_ZONE} · Secrets and passwords appear only as set or changed</>} />
             )}
           </div>
           {selected && <EventDetails e={selected} onClose={() => select(null)} />}
         </div>
-        {keysHelp.dialog}
       </PageSection>
     </>
   );

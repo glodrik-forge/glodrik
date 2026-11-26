@@ -22,6 +22,10 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   machine text. Numbers in tables right-aligned with `.glodrik-number`.
 - **Contrast** is WCAG AA (4.5:1) in both themes.
 - **Text helpers:** `.glodrik-muted`, `.glodrik-small`, `.glodrik-strong`, `.glodrik-ellipsis`.
+- **Links:** a link to a whole list (a card's heading, a kind in search) is `OpenListLink`: "Open list →", never
+  underlined, with the list's name for screen readers. An object's name that opens it is the link itself
+  (`.glodrik-name-link`: bold, underlined on hover only), not a separate "View …" link beside it. No "View …"
+  labels.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
   `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
@@ -33,11 +37,13 @@ Three text sizes, the same in both themes, plus the page heading. The rules are 
 
 | Size | PatternFly token | Use |
 | --- | --- | --- |
-| 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, status badges, table headers, chart axes. |
-| 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
+| 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, mono text (`.glodrik-mono`), table headers, chart axes. |
+| 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; status badges and tags (also compact ones in tables: the table's text size); breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
 | 16 px | `--pf-t--global--font--size--body--lg` | Card headings, metric values on the Overview, sidebar navigation links, the account name in the header. |
-| 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview. |
+| 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview and object pages. |
 
+PatternFly's size tokens above 16 px (`lg` to `4xl`, which its titles, modals and empty states use) are set to 16 px in
+`app.css`, so no component brings 18, 20 or 24 px. Write sizes as these tokens, never as `rem` or `px` values.
 Use weight for emphasis within a size, not another size. Logo artwork, icons and the avatar's initials sit outside
 this scale; so does the sign-in page, a branded page whose type grows with the window (`login.css`).
 
@@ -60,7 +66,8 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
   (`choose`, localStorage) and belongs on the planned settings page, not in the account menu.
 - **Sidebar:** the logo, the organization, then the navigation groups (Workspace, Infrastructure, Administration),
   **every group foldable** the same way (`NavExpandable` with `.glodrik-nav-group`). Settings and Collapse at the bottom.
-- **Footer:** the product, documentation, source code, keyboard shortcuts.
+- **Footer:** the product, documentation, source code, "Keyboard shortcuts". That opens the app's one keyboard
+  help (`keys.tsx`), as `?` does on every page: the current page's keys (from `useListKeys`) and those of every page.
 - **Names:** the jobs list is **Jobs** in the navigation, the header and its page heading. An object's tab of its runs
   stays "Job runs" (`JobRunsTab`). The logo is the raster artwork (`glodrik-wordmark.webp`, `glodrik-mark.webp`) in
   both themes.
@@ -92,7 +99,7 @@ Where a style goes, in this order. Take the first layer that can do it:
    `:root.pf-v6-theme-dark`. Every PatternFly component follows them, so a new accent is a handful of lines. Prefer
    these over everything below.
 3. **Glodrik's tokens** (`--glodrik-*`) in `theme.css`, for what PatternFly has no token for: surfaces, the row
-   hover, badges, charts. Every token exists in **both** themes, AA contrast in both. Name a new token for its
+   hover, badges (one pair per tone, teal for local projects and static inventories as in the charts), charts. Every token exists in **both** themes, AA contrast in both. Name a new token for its
    role (`--glodrik-row-hover`), not its colour (`--glodrik-light-grey`).
 4. **Component rules for all instances**: their colours in `theme.css`'s block "Components that don't take the
    tokens above" (secondary buttons, segmented controls, form fields), their spacing and sizes in `app.css` (form
@@ -166,17 +173,19 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   (`src/components/RowMenu.tsx`), with dangerous items last and unavailable ones disabled with their reason. Old
   pages that still use `ActionsColumn` move to it.
 - **Selection:** checkboxes in the first column, bulk actions appear in the toolbar once something is selected.
-- **Footer: always `TableFooter`** (`src/components/TableFooter.tsx`), below the panel. Left: the count ("27 job
-  runs") and notes about the list (time zone, what a row opens, the keyboard hint). Right: PatternFly's compact
-  pagination, "1 - 20 of 27" with rows per page (10, 20, 50, 100; default 20) in its menu, and the arrows. It shows
+- **Footer: always `TableFooter`** (`src/components/TableFooter.tsx`), below the panel. Left: notes about the list,
+  if any (time zone, what a row opens); no count, as the pagination has it, and no keyboard hint. Right:
+  PatternFly's compact pagination, "1 - 20 of 27" with rows per page (10, 20, 50, 100; default 20) in its menu, and the arrows. It shows
   as soon as there's a row, also when everything fits on one page. No numbered page buttons, no second pagination
   on top. Lists the API pages keep `page` and `rows` in the URL (JobRuns, AuditLog); lists the API returns whole
   page in the browser with `usePaging`.
   - Exempt are short lists of a fixed kind inside a form, card or dialog (Galaxy servers, webhook secrets, the
     grant access pickers, recent sign-ins, the topology's components).
-- **Keyboard:** every list takes `useListKeys`: `j`/`k` or arrows to move, `Enter` to open, `/` to search, `?` for
-  help, plus its own keys (`s` sync, `x` select, `n` new). Its hint goes into the footer's notes.
-- **Counts** beside a title or in a tab: `.glodrik-count-chip`.
+- **Keyboard:** every list takes `useListKeys`: `j`/`k` or arrows to move, `Enter` to open, `/` to search, plus its
+  own keys (`s` sync, `x` select, `n` new) with their help. They show in the app's keyboard help (`?` or the
+  footer's "Keyboard shortcuts"); a page has no help dialog or hint of its own.
+- **Counts** in a tab or beside a card's title: `.glodrik-count-chip`. Not beside a page's or a list's heading:
+  the pagination says how many there are.
 - **Lists of things filed in folders** (templates, jobs) sit beside `FolderTree`
   (`src/components/FolderTree.tsx`): everything at the top, then teams and their folders with counts that include
   subfolders, "Find folder…", and "Hide folders" (remembered per browser; `ShowFoldersButton` brings it back). A
@@ -199,12 +208,14 @@ below. The same on the audit log page and on object pages (History cards).
 ## Status and badges
 
 - A status is a **filled badge** (`.glodrik-badge` + `-success`, `-info`, `-danger`, `-neutral`, `-compact` in
-  tables) with its icon: `StatusLabel` for jobs, `ProjectStatus` for projects, `Result` for audit events. One look
-  for every status anywhere; don't use PatternFly `Label` colours for states.
+  tables) with its icon: `StatusLabel` for jobs, `ProjectStatus`/`SyncStatus` for projects, inventories and their
+  sources, `Result` for audit events. One look for every status anywhere: "Synced" has the look and icon of
+  "Successful", "Sync failed" of "Failed". No coloured icon-and-word states; don't use PatternFly `Label` colours
+  for states.
 - Roles are outlined tags (Permissions), not badges.
 - Kinds and names that aren't states (an inventory's type, its sources) are plain outlined tags: `.glodrik-tag`,
   several in a `.glodrik-tags` row.
-- Words, not codes: "Successful", "Failed", "Synced", "Not synced". A failed sync shows its short reason.
+- Words, not codes: "Successful", "Failed", "Synced", "Never synced". A failed sync shows its short reason.
 - Never make up progress: a running sync shows its playbook step ("step 4 of 9") or a bar without a number.
 
 ## Time and numbers
@@ -222,9 +233,13 @@ below. The same on the audit log page and on object pages (History cards).
   narrowed by `params`; the state of a list's objects as one bar is a `ShareBar` with a filtering `Legend`.
 - Use `MetricCard` for dashboard figures (Overview and the Statistics tabs): title, value, a visualization beside it
   (`Sparkline` of the trend, or a `ShareBar`), a `note` and the comparison with the period before (`compare`, toned
-  good or bad where better is clear). Use `LiveUpdates` for poll controls in `src/components`.
+  good or bad where better is clear). Pages whose figures change on their own (Overview, Projects) refresh with
+  `LiveUpdates` at the top right of the page: every 15 s (2 s while syncs run), not while the tab is hidden, and
+  it can be paused. No "As of …" times with a refresh button.
   Use `ActivityCharts` for paired job activity and duration charts and `ShareSummary` for a proportion bar
   with a total and legend. Use `glodrik-summary-table` with a compact PatternFly table for dashboard summaries.
+- A chart above a list counts what the list's search and filters leave (its own filter aside: the health bar's
+  states are the status filter's choices), so a search from the search dialog doesn't show figures for everything.
 - A legend whose items filter the list below (`Legend` with `onSelect`) is the filter's shortcut, not a second
   filter: it sets the same state as the toolbar's filter, which shows it as a removable label. No other chart library, no embedded
   dashboards (Grafana was removed for exactly this).

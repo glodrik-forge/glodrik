@@ -177,7 +177,7 @@ export function HostPage() {
           </div>
         )}
         {rows.length > 0 && (
-          <TableFooter {...paging.footer} noun={["job", "jobs"]}
+          <TableFooter {...paging.footer}
             notes={rows.length >= 100 ? "The newest 100 jobs of this host" : undefined} />
         )}
       </PageSection>

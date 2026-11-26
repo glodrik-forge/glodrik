@@ -467,7 +467,7 @@ export function CredentialsPage() {
             )}
           </div>
         )}
-        {!!creds.data?.length && <TableFooter {...paging.footer} noun={["credential", "credentials"]} />}
+        {!!creds.data?.length && <TableFooter {...paging.footer} />}
       </PageSection>
       {editing && (
         <CredentialModal credential={editing === "new" ? undefined : editing} owners={owners}

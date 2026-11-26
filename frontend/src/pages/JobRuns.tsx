@@ -210,10 +210,10 @@ export type RunsScope = ObjectScope | { kind: "place"; key: string; params: Reco
 export type ObjectScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project };
 
 /** The job runs of a scope, with charts, filters and paging. Filters live in the URL, so a filtered list can be
- * linked to. A place's list takes its heading (head, with the number of runs) and an extra toolbar item from the
+ * linked to. A place's list takes its heading (head) and an extra toolbar item from the
  * page, and tells it when it refreshes (onRefresh). */
 export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
-  scope: RunsScope; head?: (total: number | undefined) => React.ReactNode; toolbar?: React.ReactNode; onRefresh?: () => void;
+  scope: RunsScope; head?: React.ReactNode; toolbar?: React.ReactNode; onRefresh?: () => void;
 }) {
   const p = scope.kind === "place" ? undefined : scope.project;
   const key = scope.kind === "project" ? scope.project.id : scope.kind === "template" ? scope.template.id : scope.key;
@@ -324,7 +324,7 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-runs-table", search: "input[aria-label='Find a job run']",
     actions: { x: (i) => { const j = items[i]; if (j) toggle(j.id, !selected.has(j.id)); } },
     help: [{ keys: ["x"], label: "Select or unselect the run" }],
@@ -364,12 +364,9 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
     <div className="glodrik-runs">
       <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
         flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-        {head ? head(data?.total) : (
+        {head ?? (
           <div>
-            <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
-              <Title headingLevel="h2" size="xl">Job runs</Title>
-              {data && <span className="glodrik-count-chip" aria-label={`${data.total} job runs`}>{data.total}</span>}
-            </Flex>
+            <Title headingLevel="h2" size="xl">Job runs</Title>
             <p className="glodrik-muted">
               {scope.kind === "project" ? "Syncs of this project and the jobs of templates using it." : "Every job of this template."}
             </p>
@@ -483,12 +480,11 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
         )}
       </div>
       {data && (
-        <TableFooter total={data.total} page={page} perPage={perPage} noun={["job run", "job runs"]}
+        <TableFooter total={data.total} page={page} perPage={perPage}
           onPage={(n) => update({ page: n === 1 ? null : String(n) })}
           onPerPage={(n) => update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })}
-          notes={<>Times shown in {TIME_ZONE} · Open a run to see its output and host results · {keysHelp.hint}</>} />
+          notes={<>Times shown in {TIME_ZONE} · Open a run to see its output and host results</>} />
       )}
-      {keysHelp.dialog}
     </div>
   );
 }

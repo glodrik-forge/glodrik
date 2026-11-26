@@ -14,7 +14,7 @@
 .glodrik-event-change { display: grid; gap: 0.6rem; padding-block-start: 1rem; border-block-start: 1px solid var(--glodrik-border); }
 .glodrik-event-change p { margin: 0; }
 .glodrik-event-diff { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--glodrik-border); border-radius: 4px; overflow: hidden; }
-.glodrik-event-diff th, .glodrik-event-diff td { padding: 0.55rem 0.9rem; text-align: start; vertical-align: top; font-size: 0.9rem; }
+.glodrik-event-diff th, .glodrik-event-diff td { padding: 0.55rem 0.9rem; text-align: start; vertical-align: top; font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-event-diff tr + tr > * { border-block-start: 1px solid var(--glodrik-border); }
 .glodrik-event-diff th[scope="row"] { width: 6.5rem; font-weight: 600; }
 .glodrik-event-diff td { color: var(--glodrik-muted); overflow-wrap: anywhere; white-space: pre-wrap; }

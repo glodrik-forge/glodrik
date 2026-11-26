@@ -5,7 +5,7 @@
 // of the list's period.
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Alert, Breadcrumb, BreadcrumbItem, Flex, PageSection, Switch, Title } from "@patternfly/react-core";
+import { Alert, Breadcrumb, BreadcrumbItem, PageSection, Switch, Title } from "@patternfly/react-core";
 import { api, type Folder, type JobPlaceCount } from "../api";
 import { FolderTree, ShowFoldersButton, useTreeHidden } from "../components/FolderTree";
 import { useLoad } from "../components/useLoad";
@@ -74,7 +74,7 @@ export function JobsPage() {
       : sub ? `Jobs of the templates in this ${folder ? "folder and its subfolders" : "team"}, now.`
         : `Only jobs of the templates in this ${folder ? "folder" : "team's top level"}, without subfolders.`;
 
-  const head = (total: number | undefined) => (
+  const head = (
     <div className="glodrik-browse-head">
       {hidden && <ShowFoldersButton onShow={() => setHidden(false)} />}
       {place !== TOP && (
@@ -92,10 +92,7 @@ export function JobsPage() {
           ))}
         </Breadcrumb>
       )}
-      <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
-        <Title headingLevel="h2" size="xl">{scopeName}</Title>
-        {total !== undefined && <span className="glodrik-count-chip">{total} job run{total === 1 ? "" : "s"}</span>}
-      </Flex>
+      <Title headingLevel="h2" size="xl">{scopeName}</Title>
       <p className="glodrik-muted glodrik-small">{describe}</p>
     </div>
   );

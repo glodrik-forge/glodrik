@@ -112,7 +112,7 @@ export function InventoriesPage() {
     reload();
   }
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-inventories", search: "input[aria-label='Find an inventory']",
     onNew: mayCreate ? () => navigate("/inventories/new") : undefined,
     actions: {
@@ -129,10 +129,7 @@ export function InventoriesPage() {
       <PageSection>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
           <div>
-            <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
-              <Title headingLevel="h1">Inventories</Title>
-              {inventories.data && <span className="glodrik-count-chip" aria-label={`${all.length} inventories`}>{all.length}</span>}
-            </Flex>
+            <Title headingLevel="h1">Inventories</Title>
             <p className="glodrik-muted">The hosts and groups your automation targets.</p>
           </div>
           {mayCreate && <Button icon={<PlusIcon />} onClick={() => navigate("/inventories/new")}>New inventory</Button>}
@@ -233,9 +230,9 @@ export function InventoriesPage() {
                           : <span className="glodrik-muted">–</span>}
                       </Td>
                       <Td dataLabel="Source status" modifier="nowrap">
-                        {state === "none" ? <SyncStatus state="never" label={INVENTORY_STATE_LABELS.none} /> : (
+                        {state === "none" ? <SyncStatus state="local" label={INVENTORY_STATE_LABELS.none} compact /> : (
                           <Link to={`/inventories/${inv.id}?tab=sources`} className="glodrik-project-status-link">
-                            <SyncStatus state={state} label={INVENTORY_STATE_LABELS[state]} />
+                            <SyncStatus state={state} label={INVENTORY_STATE_LABELS[state]} compact />
                           </Link>
                         )}
                       </Td>
@@ -268,7 +265,7 @@ export function InventoriesPage() {
             )}
           </div>
         )}
-        {all.length > 0 && <TableFooter {...paging.footer} noun={["inventory", "inventories"]} notes={keysHelp.hint} />}
+        {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
       {access && <InventoryAccess inv={access} owners={owners} onClose={() => setAccess(null)} />}
       {deleting && (
@@ -280,7 +277,6 @@ export function InventoriesPage() {
           use it, it can't be deleted.
         </ConfirmModal>
       )}
-      {keysHelp.dialog}
     </>
   );
 }

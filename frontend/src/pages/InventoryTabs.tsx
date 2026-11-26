@@ -43,7 +43,7 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
       || h.sources.some((x) => x.name.toLowerCase().includes(q))).sort(byName);
   }, [hosts, search]);
   const paging = usePaging(shown, search);
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-inventory-hosts", search: "input[aria-label='Find a host']",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
     actions: { e: (i) => { const h = paging.shown[i]; if (h && mayEdit) navigate(`${base}/${h.id}/edit`); } },
@@ -94,8 +94,8 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
         )}
       </div>
       {hosts && hosts.length > 0 && (
-        <TableFooter {...paging.footer} noun={["host", "hosts"]}
-          notes={<>{search.trim() ? `Matching “${search.trim()}”, of ${hosts.length} in the inventory. ` : ""}{keysHelp.hint}</>} />
+        <TableFooter {...paging.footer}
+          notes={<>{search.trim() ? `Matching “${search.trim()}”, of ${hosts.length} in the inventory. ` : ""}</>} />
       )}
       {deleting && (
         <ConfirmModal title={`Delete host ${deleting.name}?`} confirm="Delete host"
@@ -104,7 +104,6 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
           It leaves its groups. Past jobs keep their results for it.
         </ConfirmModal>
       )}
-      {keysHelp.dialog}
     </>
   );
 }
@@ -122,7 +121,7 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
   }, [groups, search]);
   const paging = usePaging(shown, search);
   const parents = (g: Group) => (groups ?? []).filter((p) => p.children.includes(g.name)).map((p) => p.name);
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-inventory-groups", search: "input[aria-label='Find a group']",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
     actions: { e: (i) => { const g = paging.shown[i]; if (g && mayEdit) navigate(`${base}/${g.id}/edit`); } },
@@ -186,8 +185,8 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
         )}
       </div>
       {groups && groups.length > 0 && (
-        <TableFooter {...paging.footer} noun={["group", "groups"]}
-          notes={<>{search.trim() ? `Matching “${search.trim()}”, of ${groups.length} in the inventory. ` : ""}{keysHelp.hint}</>} />
+        <TableFooter {...paging.footer}
+          notes={<>{search.trim() ? `Matching “${search.trim()}”, of ${groups.length} in the inventory. ` : ""}</>} />
       )}
       {deleting && (
         <ConfirmModal title={`Delete group ${deleting.name}?`} confirm="Delete group"
@@ -197,7 +196,6 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
           no longer match anything.
         </ConfirmModal>
       )}
-      {keysHelp.dialog}
     </>
   );
 }

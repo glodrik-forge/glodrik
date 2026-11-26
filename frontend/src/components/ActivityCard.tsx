@@ -38,7 +38,7 @@ export function ActivityCard({ title, subtitle, path, orgId, params = {}, noun =
     <ChartCard title={title} subtitle={subtitle} aside={subtitle ? undefined : "Last 7 days"}
       legend={series.map((x) => ({ key: x.key, label: x.label, color: x.color, value: sum(x.key) }))}>
       {activity.error ? <p className="glodrik-muted">{activity.error}</p>
-        : <TimeBars labels={days.map((d) => d.label)} series={series} height={150} showValues
+        : <TimeBars labels={days.map((d) => d.label)} series={series} height={110} showValues
             label={`${noun} per day of the last 7 days, by result`} />}
     </ChartCard>
   );

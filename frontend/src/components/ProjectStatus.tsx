@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-check-circle-icon";
+import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
@@ -8,21 +8,21 @@ import type { Project } from "../api";
 import { projectState, STATE_LABELS, type ProjectState } from "../projects";
 import "./project-status.css";
 
-/** A project's state as an icon and a word in its colour: the state it's counted and filtered by. */
-export function ProjectStatus({ p, badge = false }: { p: Project; badge?: boolean }) {
-  return <SyncStatus state={projectState(p)} badge={badge} />;
+/** A project's state as a badge: the state it's counted and filtered by. compact: in a table. */
+export function ProjectStatus({ p, compact = false }: { p: Project; compact?: boolean }) {
+  return <SyncStatus state={projectState(p)} compact={compact} />;
 }
 
-/** A sync state (a project's or an inventory source's) as an icon and a word in its colour, or as a badge. */
-export function SyncStatus({ state, badge = false, label: text }: { state: ProjectState; badge?: boolean; label?: string }) {
+/** A sync state (a project's, an inventory's or an inventory source's) as a filled badge with its icon, the same
+ * look and icons as a job's (StatusLabel): Synced like Successful. Colours as in the charts. compact: in a table. */
+export function SyncStatus({ state, compact = false, label: text }: { state: ProjectState; compact?: boolean; label?: string }) {
   const label = text ?? (state === "failed" ? "Sync failed" : STATE_LABELS[state]);
   const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
     : state === "syncing" ? <InProgressIcon /> : <CircleIcon />;
-  if (badge) {
-    const tone = state === "synced" ? "success" : state === "syncing" ? "info" : state === "failed" ? "danger" : "neutral";
-    return <span className={`glodrik-badge glodrik-badge-${tone}`}>{icon}{label}</span>;
-  }
-  return <span className={`glodrik-project-status glodrik-project-status-${state}`}>{icon}{label}</span>;
+  // Local (and an inventory without sources) needs no sync: teal, as in the charts.
+  const tone = state === "synced" ? "success" : state === "syncing" ? "info" : state === "failed" ? "danger"
+    : state === "local" ? "teal" : "neutral";
+  return <span className={`glodrik-badge${compact ? " glodrik-badge-compact" : ""} glodrik-badge-${tone}`}>{icon}{label}</span>;
 }
 
 /** What CanceledNote and SyncProgress need: a project or an inventory source. */
@@ -64,7 +64,7 @@ export function StateCell({ p }: { p: Project }) {
 /** A list's status cell: the state linking to the latest sync, its progress while it runs, a canceled note.
  * A canceled last sync leaves the result before it in use (synced) or none (not synced). */
 export function SyncStateCell({ state, p }: { state: ProjectState; p: Syncing & { sync_job_id: string | null } }) {
-  const status = <SyncStatus state={state} />;
+  const status = <SyncStatus state={state} compact />;
   return (
     <div>
       {p.sync_job_id ? <Link className="glodrik-project-status-link" to={`/jobs/${p.sync_job_id}`}>{status}</Link> : status}

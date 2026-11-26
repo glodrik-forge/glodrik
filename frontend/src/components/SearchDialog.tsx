@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Alert, Button, Modal, ModalBody, ModalFooter, SearchInput, Spinner, ToggleGroup, ToggleGroupItem } from "@patternfly/react-core";
-import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 import FileAltIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import { api, CREDENTIAL_KINDS, type CredentialKind, type JobStatus, type SearchGroup, type SearchKind, type SearchResult } from "../api";
@@ -13,6 +12,7 @@ import { KIND_ICONS } from "../kindIcons";
 import { useOrg } from "../org";
 import { addHits, allLink, hitLink, KIND_LABELS, matchingPages, morePlan, options, searchable, type Page } from "../search";
 import { formatTime } from "./format";
+import { OpenListLink } from "./OpenListLink";
 import { StatusLabel } from "./StatusLabel";
 import "./search-dialog.css";
 
@@ -135,16 +135,18 @@ function SearchPanel({ organization, pages, onClose }: { organization?: string; 
   }
 
   const index = new Map(all.map(({ key }, i) => [key, i]));
-  function option(key: string, to: string, children: ReactNode, listLink?: string) {
+  // An option of the listbox: a hit or a page, or with `list` a kind's "Open list".
+  function option(key: string, to: string, children: ReactNode | null, list?: string) {
     const i = index.get(key)!;
-    return (
-      <Link key={key} to={to} id={`${RESULTS_ID}-${i}`} role="option" aria-selected={i === active}
-        aria-label={listLink} className={listLink ? "glodrik-search-list" : "glodrik-search-option"} tabIndex={-1}
-        onMouseEnter={() => setSelected(key)}
-        onClick={(event) => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) onClose(); }}>
-        {children}
-      </Link>
-    );
+    const props = {
+      key, to, id: `${RESULTS_ID}-${i}`, role: "option", "aria-selected": i === active, tabIndex: -1,
+      onMouseEnter: () => setSelected(key),
+      onClick: (event: React.MouseEvent) => {
+        if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) onClose();
+      },
+    };
+    return list ? <OpenListLink {...props} list={list} className="glodrik-search-list" />
+      : <Link {...props} className="glodrik-search-option">{children}</Link>;
   }
 
   return (
@@ -203,8 +205,7 @@ function SearchPanel({ organization, pages, onClose }: { organization?: string; 
             return (
               <section key={group.kind} role="group" aria-label={label}>
                 <SearchHeading label={label} total={group.total} icon={<Icon />}>
-                  {listTo && option(`list:${group.kind}`, listTo,
-                    <>Open list<ArrowRightIcon aria-hidden="true" /></>, `Open the ${label.toLowerCase()} list`)}
+                  {listTo && option(`list:${group.kind}`, listTo, null, label.toLowerCase())}
                 </SearchHeading>
                 {group.hits.map((hit) => option(`${group.kind}:${hit.id}`, hitLink(group.kind, hit), (
                   <>

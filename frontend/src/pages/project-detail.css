@@ -10,13 +10,13 @@
 }
 .glodrik-back:hover { text-decoration: underline; }
 .glodrik-project-title { min-width: 0; }
-.glodrik-project-description { margin-block-start: 0.25rem; font-size: 1.05rem; }
-.glodrik-project-path { margin-block-start: 0.35rem; font-size: 0.95rem; }
+.glodrik-project-description { margin-block-start: 0.25rem; font-size: var(--pf-t--global--font--size--body--lg); }
+.glodrik-project-path { margin-block-start: 0.35rem; font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-project-error { margin-block-start: 0.35rem; color: var(--glodrik-danger); }
 .glodrik-project-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.6rem; }
 .glodrik-project-actions .glodrik-sync-progress { padding-inline-start: 0; width: 16rem; }
 .glodrik-project-actions .glodrik-project-status-note { padding-inline-start: 0; }
-.glodrik-project-last { font-size: 0.95rem; }
+.glodrik-project-last { font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-project-tabs { margin-block-start: 1rem; }
 .glodrik-project-tabs, .glodrik-card .pf-v6-c-tabs { --pf-v6-c-tabs--before--BorderColor: var(--glodrik-border); }
 

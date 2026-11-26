@@ -21,7 +21,7 @@ button.glodrik-history-row:focus-visible { outline: 2px solid var(--glodrik-acce
 .glodrik-history-removed { background: var(--glodrik-danger); }
 .glodrik-history-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .glodrik-history-text strong { font-weight: 600; }
-.glodrik-history-meta { flex: none; color: var(--glodrik-muted); font-size: 0.875rem; white-space: nowrap; }
+.glodrik-history-meta { flex: none; color: var(--glodrik-muted); font-size: var(--pf-t--global--font--size--body--default); white-space: nowrap; }
 .glodrik-history-chevron { flex: none; color: var(--glodrik-muted); }
 /* Chosen: as the audit log page's chosen row. */
 .glodrik-history-row[aria-pressed="true"] { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent);

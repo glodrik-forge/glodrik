@@ -332,7 +332,7 @@ export function NotificationsPage() {
     }
   }
 
-  const keysHelp = useListKeys({
+  useListKeys({
     table: "table.glodrik-notifiers", search: "input[aria-label='Find a notifier']", onNew: mayCreate ? () => setEditing("new") : undefined,
     actions: {
       t: (i) => { const n = rows[i]; if (n && can(n, "edit")) void test(n); },
@@ -419,7 +419,7 @@ export function NotificationsPage() {
             </Table>
           </div>
         )}
-        {all.length > 0 && <TableFooter {...paging.footer} noun={["notifier", "notifiers"]} notes={keysHelp.hint} />}
+        {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
       {editing && org && (
         <NotifierModal notifier={editing === "new" ? undefined : editing} owners={owners} organizationId={org.id}
@@ -434,7 +434,6 @@ export function NotificationsPage() {
           It's removed wherever it's attached; nothing more is sent through it.
         </ConfirmModal>
       )}
-      {keysHelp.dialog}
     </>
   );
 }

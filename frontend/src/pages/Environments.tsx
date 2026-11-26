@@ -218,7 +218,7 @@ export function EnvironmentsPage() {
             </Table>
           </div>
         )}
-        {!!ees.data?.length && <TableFooter {...paging.footer} noun={["execution environment", "execution environments"]} />}
+        {!!ees.data?.length && <TableFooter {...paging.footer} />}
       </PageSection>
       {editing && (
         <EnvironmentModal ee={editing === "new" ? undefined : editing} owners={owners} onClose={() => setEditing(null)}

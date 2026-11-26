@@ -37,7 +37,7 @@ const legendOf = (series: { key: string; label: string; color: string }[], value
 /** Job activity by status and execution duration over the days, new commits marked: on the Statistics and
  * the Job runs tab and Overview. onDay: a bar (with its status) or a day's column (without). */
 export function ActivityCharts({ days, commits, link, onDay, height = 190, className = "" }: {
-  days: Day[]; commits: ProjectStats["commits"]; link?: { to: string; label: string }; height?: number; className?: string;
+  days: Day[]; commits: ProjectStats["commits"]; link?: { to: string; list: string }; height?: number; className?: string;
   onDay: (day: Day, status: string | null) => void;
 }) {
   const t = useChartTokens();

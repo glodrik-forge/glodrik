@@ -72,7 +72,7 @@ function ProjectCharts({ scope, st, days, period, template, inventory }: {
   ], [hotspots, colors]);
   return (
     <>
-      <ActivityCharts days={days} commits={st?.commits ?? []} link={{ to: runs(period.start, period.end), label: "View job runs" }}
+      <ActivityCharts days={days} commits={st?.commits ?? []} link={{ to: runs(period.start, period.end), list: "job runs" }}
         onDay={(d, status) => navigate(runs(d.start, d.end, status ? { status } : {}))} />
       <div className="glodrik-stats-row">
         <ChartCard title="Playbook usage" legend={usage}>
@@ -82,7 +82,7 @@ function ProjectCharts({ scope, st, days, period, template, inventory }: {
               onBarClick={(i) => playbooks[i]?.playbook && navigate(runs(period.start, period.end, { q: playbooks[i]!.playbook! }))} />
           ) : <p className="glodrik-muted">No runs in this period.</p>}
         </ChartCard>
-        <ChartCard title="Failure hotspots" link={{ to: runs(period.start, period.end, { status: "failed" }), label: "Inspect failures" }}>
+        <ChartCard title="Failure hotspots" link={{ to: runs(period.start, period.end, { status: "failed" }), list: "failed job runs" }}>
           {hotspots.length ? (
             <HBars label={scope.kind === "project" ? "Failed jobs per template and inventory; select a bar for them"
               : "Failed jobs per inventory; select a bar for them"}

@@ -2,7 +2,7 @@ import { ChartCard, Legend, ShareBar } from "../charts";
 
 /** Shows how a total breaks down, alongside a link to the underlying list. */
 export function ShareSummary({ title, link, parts, noun }: {
-  title: string; link: { to: string; label: string }; noun: string;
+  title: string; link: { to: string; list: string }; noun: string;
   parts: { key: string; label: string; color: string; value: number }[];
 }) {
   const shown = parts.filter((p) => p.value);

@@ -1,5 +1,5 @@
 /* The search dialog (SearchDialog.tsx): the input with the filters and the count, the results by kind (each
-   heading with its "Open list" link, not underlined), the footer with "Show more".
+   heading with its OpenListLink), the footer with "Show more".
    Its colours (the panel surface, the active option's tint) are in theme.css. */
 :root .glodrik-search-dialog { --pf-v6-c-modal-box--BorderWidth: 1px; } /* :root: over PatternFly's own */
 .glodrik-search-header {
@@ -25,7 +25,7 @@
 .glodrik-search-close .pf-v6-svg { display: block; }
 .glodrik-search-filters, .glodrik-search-count, .glodrik-search-error { grid-column: 1 / -1; }
 .glodrik-search-count { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
-.glodrik-search-dialog :is(.glodrik-small, .glodrik-badge) { font-size: var(--pf-t--global--font--size--body--sm); }
+.glodrik-search-dialog .glodrik-small { font-size: var(--pf-t--global--font--size--body--sm); }
 .glodrik-search-dialog > .glodrik-search-body {
   min-height: 0;
   padding: 0.875rem 1.25rem;
@@ -47,15 +47,7 @@
   font-size: var(--pf-t--global--font--size--body--lg);
   font-weight: var(--pf-t--global--font--weight--body--bold);
 }
-.glodrik-search-list {
-  order: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  white-space: nowrap;
-  text-decoration: none;
-}
-.glodrik-search-list:hover { text-decoration: none; }
+.glodrik-search-list { order: 1; } /* OpenListLink, after the heading's rule */
 .glodrik-search-list[aria-selected="true"] { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
 .glodrik-search-option {
   display: flex;

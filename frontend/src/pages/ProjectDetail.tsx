@@ -254,7 +254,7 @@ function ContentCard({ p }: { p: Project }) {
           {total === 0 && <p className="glodrik-muted glodrik-empty-row">{q ? "Nothing matches." : "None in this commit."}</p>}
         </div>
         <TableFooter total={total} page={page} perPage={perPage} onPage={setPage} onPerPage={setPerPage}
-          noun={[noun, `${noun}s`]} />
+          />
         <div className="glodrik-content-note glodrik-small">
           <span className="glodrik-muted"><InfoCircleIcon /> Content of the last successful sync.</span>
           {/* The other tabs' counts: the open tab's is in the footer above. */}
@@ -529,8 +529,8 @@ export function ProjectPage() {
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <Title headingLevel="h1">{p.name}</Title>
-                {p.sync_job_id ? <Link to={`/jobs/${p.sync_job_id}`} className="glodrik-project-status-link"><ProjectStatus p={p} badge /></Link>
-                  : <ProjectStatus p={p} badge />}
+                {p.sync_job_id ? <Link to={`/jobs/${p.sync_job_id}`} className="glodrik-project-status-link"><ProjectStatus p={p} /></Link>
+                  : <ProjectStatus p={p} />}
               </Flex>
               {p.description && <p className="glodrik-project-description">{p.description}</p>}
               <div className="glodrik-muted glodrik-project-path">

@@ -115,7 +115,7 @@ export function UsersPage() {
             </Tbody>
           </Table>
         </div>
-        {users.data && <TableFooter {...paging.footer} noun={["user", "users"]} />}
+        {users.data && <TableFooter {...paging.footer} />}
       </PageSection>
       {dialog?.kind === "create" && <UserModal onClose={close} onDone={users.reload} />}
       {dialog?.kind === "edit" && <UserModal user={dialog.user} self={dialog.user.id === me?.id} onClose={close} onDone={users.reload} />}

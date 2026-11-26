@@ -3,7 +3,6 @@
 
 /* Above the list: sync health and sync activity (ProjectCharts). */
 .glodrik-project-charts { margin-block-start: 1rem; }
-.glodrik-project-charts .glodrik-refresh { margin-inline-start: 0; }
 
 /* Rows: an icon for git or a directory, the name with the repository's path (a failed sync: app.css). */
 .glodrik-projects .pf-v6-c-table__td { vertical-align: middle; }
@@ -14,8 +13,18 @@
 .glodrik-project-identity { display: flex; align-items: center; gap: 1rem; }
 .glodrik-project-icon { flex: none; color: var(--glodrik-muted); font-size: 1.5rem; }
 .glodrik-project-name { min-width: 0; }
-.glodrik-project-name > a { color: var(--glodrik-link); font-size: 1rem; text-decoration: none; }
-.glodrik-project-name > a:hover { color: var(--glodrik-link-hover); text-decoration: underline; }
+/* The repository or directory and the commit: the table's text size (mono is 12 px elsewhere), the whole path
+   on hover (title) and on the project's page. The path may use the column's whole width. */
+.glodrik-projects :is(.glodrik-project-source, .glodrik-project-commit) { font-size: var(--pf-t--global--font--size--body--default); }
+/* Fixed columns (app.css .glodrik-fixed-table): the project takes what the others leave, its path cut to fit. */
+.glodrik-projects .glodrik-col-revision { --glodrik-col: 12rem; }
+.glodrik-projects .glodrik-col-last-sync { --glodrik-col: 7rem; }
+.glodrik-projects .glodrik-col-sync-status { --glodrik-col: 8.5rem; }
+.glodrik-projects :is(.glodrik-col-revision, .glodrik-col-last-sync, .glodrik-col-sync-status) {
+  width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
+}
+.glodrik-projects .glodrik-sync-progress .glodrik-ellipsis { max-width: 15rem; }
+.glodrik-project-name > .glodrik-name-link { font-size: var(--pf-t--global--font--size--body--lg); }
 .glodrik-projects .glodrik-danger-text { color: var(--glodrik-danger); }
 .glodrik-project-revision { display: inline-flex; align-items: center; gap: 0.65rem; }
 .glodrik-project-revision > svg { color: var(--glodrik-muted); }
@@ -25,7 +34,6 @@
 .glodrik-projects .glodrik-bar { height: 5px; }
 
 @media (max-width: 767px) {
-  .glodrik-refresh { margin-inline-start: 0; }
   .glodrik-panel > .pf-v6-c-toolbar { padding: 0.75rem; }
   .glodrik-project-identity { gap: 0.5rem; }
 }

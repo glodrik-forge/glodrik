@@ -25,7 +25,7 @@ function CurrentProject({ p }: { p: Project }) {
     <section className="glodrik-panel glodrik-form-card" aria-label="Current project">
       <header className="glodrik-form-card-head">
         <Title headingLevel="h2" size="xl">Current project</Title>
-        <ProjectStatus p={p} badge />
+        <ProjectStatus p={p} />
       </header>
       <dl className="glodrik-form-facts">
         {p.kind === "git" && (

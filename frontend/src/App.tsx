@@ -8,6 +8,7 @@ import {
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/outlined-building-icon";
 import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
+import { KeysProvider, useKeyboardHelp } from "./keys";
 import { KIND_ICONS } from "./kindIcons";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
@@ -190,7 +191,6 @@ const SHELL_PANELS = {
   notifications: { title: "Notification inbox", message: "The in-app notification inbox is planned." },
   help: { title: "Help", message: "A help center is planned." },
   settings: { title: "Settings", message: "A settings page is planned. Account options are available from the account menu." },
-  shortcuts: { title: "Keyboard shortcuts", message: "On a list page, press ? for the shortcuts available on that page." },
 };
 type ShellPanel = keyof typeof SHELL_PANELS | "search";
 
@@ -206,6 +206,12 @@ function ShellDialog({ panel, onClose }: { panel: Exclude<ShellPanel, "search">;
       </ModalBody>
     </Modal>
   );
+}
+
+/** The footer's "Keyboard shortcuts": the app's keyboard help, with the current page's keys (keys.tsx). */
+function ShortcutsButton() {
+  const openHelp = useKeyboardHelp();
+  return <Button variant="link" isInline onClick={openHelp}>Keyboard shortcuts</Button>;
 }
 
 function Shell({ me }: { me: User }) {
@@ -330,52 +336,54 @@ function Shell({ me }: { me: User }) {
       <nav aria-label="Footer" className="glodrik-footer-links">
         <a href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">Documentation</a>
         <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>
-        <Button variant="link" isInline onClick={() => setPanel("shortcuts")}>Keyboard shortcuts</Button>
+        <ShortcutsButton />
       </nav>
     </PageFooter>
   );
 
   return (
-    <Page masthead={masthead} sidebar={sidebar} footer={footer} isManagedSidebar className="glodrik-page">
-      <Routes>
-        <Route path="/" element={<Navigate to="/overview" replace />} />
-        <Route path="/overview" element={<OverviewPage />} />
-        <Route path="/templates" element={<TemplatesPage />} />
-        <Route path="/templates/new" element={<TemplateFormPage />} />
-        <Route path="/templates/:id" element={<TemplatePage />} />
-        <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
-        <Route path="/jobs" element={<JobsPage />} />
-        <Route path="/jobs/:id" element={<JobPage />} />
-        <Route path="/schedules" element={<SchedulesPage />} />
-        <Route path="/schedules/new" element={<ScheduleFormPage />} />
-        <Route path="/schedules/:id/edit" element={<ScheduleFormPage />} />
-        <Route path="/inventories" element={<InventoriesPage />} />
-        <Route path="/inventories/new" element={<InventoryFormPage />} />
-        <Route path="/inventories/:id/edit" element={<InventoryFormPage />} />
-        <Route path="/inventories/:id" element={<InventoryPage />} />
-        <Route path="/inventories/:inv/hosts/new" element={<HostFormPage />} />
-        <Route path="/inventories/:inv/hosts/:id/edit" element={<HostFormPage />} />
-        <Route path="/inventories/:inv/groups/new" element={<GroupFormPage />} />
-        <Route path="/inventories/:inv/groups/:id/edit" element={<GroupFormPage />} />
-        <Route path="/inventories/:inv/sources/new" element={<SourceFormPage />} />
-        <Route path="/inventories/:inv/sources/:id/edit" element={<SourceFormPage />} />
-        <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
-        <Route path="/projects" element={<ProjectsPage />} />
-        <Route path="/projects/new" element={<ProjectFormPage />} />
-        <Route path="/projects/:id" element={<ProjectPage />} />
-        <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
-        <Route path="/credentials" element={<CredentialsPage />} />
-        <Route path="/environments" element={<EnvironmentsPage />} />
-        <Route path="/environments/:id" element={<EnvironmentPage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/organization" element={<OrganizationPage />} />
-        {me.is_admin && <Route path="/users" element={<UsersPage />} />}
-        {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
-        {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
-        <Route path="*" element={<Navigate to="/overview" replace />} />
-      </Routes>
-      {panel === "search" && <SearchDialog pages={pages} onClose={() => setPanel(null)} />}
-      {panel && panel !== "search" && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
-    </Page>
+    <KeysProvider>
+      <Page masthead={masthead} sidebar={sidebar} footer={footer} isManagedSidebar className="glodrik-page">
+        <Routes>
+          <Route path="/" element={<Navigate to="/overview" replace />} />
+          <Route path="/overview" element={<OverviewPage />} />
+          <Route path="/templates" element={<TemplatesPage />} />
+          <Route path="/templates/new" element={<TemplateFormPage />} />
+          <Route path="/templates/:id" element={<TemplatePage />} />
+          <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
+          <Route path="/jobs" element={<JobsPage />} />
+          <Route path="/jobs/:id" element={<JobPage />} />
+          <Route path="/schedules" element={<SchedulesPage />} />
+          <Route path="/schedules/new" element={<ScheduleFormPage />} />
+          <Route path="/schedules/:id/edit" element={<ScheduleFormPage />} />
+          <Route path="/inventories" element={<InventoriesPage />} />
+          <Route path="/inventories/new" element={<InventoryFormPage />} />
+          <Route path="/inventories/:id/edit" element={<InventoryFormPage />} />
+          <Route path="/inventories/:id" element={<InventoryPage />} />
+          <Route path="/inventories/:inv/hosts/new" element={<HostFormPage />} />
+          <Route path="/inventories/:inv/hosts/:id/edit" element={<HostFormPage />} />
+          <Route path="/inventories/:inv/groups/new" element={<GroupFormPage />} />
+          <Route path="/inventories/:inv/groups/:id/edit" element={<GroupFormPage />} />
+          <Route path="/inventories/:inv/sources/new" element={<SourceFormPage />} />
+          <Route path="/inventories/:inv/sources/:id/edit" element={<SourceFormPage />} />
+          <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/new" element={<ProjectFormPage />} />
+          <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
+          <Route path="/credentials" element={<CredentialsPage />} />
+          <Route path="/environments" element={<EnvironmentsPage />} />
+          <Route path="/environments/:id" element={<EnvironmentPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/organization" element={<OrganizationPage />} />
+          {me.is_admin && <Route path="/users" element={<UsersPage />} />}
+          {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
+          {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
+          <Route path="*" element={<Navigate to="/overview" replace />} />
+        </Routes>
+        {panel === "search" && <SearchDialog pages={pages} onClose={() => setPanel(null)} />}
+        {panel && panel !== "search" && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
+      </Page>
+    </KeysProvider>
   );
 }

@@ -102,6 +102,8 @@
   --glodrik-badge-danger-fg: #a82730;
   --glodrik-badge-neutral-bg: #e7eaea;
   --glodrik-badge-neutral-fg: #4f5759;
+  --glodrik-badge-teal-bg: #d6eeee; /* local projects, static inventories: as --glodrik-chart-teal */
+  --glodrik-badge-teal-fg: #0d5f5f;
 
   --pf-t--global--background--color--primary--default: var(--glodrik-surface);
   --pf-t--global--background--color--control--default: var(--glodrik-surface);
@@ -162,6 +164,8 @@
   --glodrik-badge-danger-fg: #ffb8b5;
   --glodrik-badge-neutral-bg: #3a3e3e;
   --glodrik-badge-neutral-fg: #d3d7d7;
+  --glodrik-badge-teal-bg: #1b4545;
+  --glodrik-badge-teal-fg: #a8e4e4;
   --pf-t--global--background--color--floating--default: #2b3035;
   /* Repeated: PatternFly's dark tokens would win over the mapping in :root. */
   --pf-t--global--background--color--primary--default: var(--glodrik-surface);
@@ -260,6 +264,14 @@ body {
 .glodrik-sidebar-label, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
 .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { background: transparent; }
 
+.glodrik-open-list, .glodrik-name-link { color: var(--glodrik-link); }
+.glodrik-open-list:hover, .glodrik-name-link:hover { color: var(--glodrik-link-hover); }
+/* Status badges (app.css .glodrik-badge): one colour pair per tone. */
+.glodrik-badge-success { background: var(--glodrik-badge-success-bg); color: var(--glodrik-badge-success-fg); }
+.glodrik-badge-info { background: var(--glodrik-badge-info-bg); color: var(--glodrik-badge-info-fg); }
+.glodrik-badge-danger { background: var(--glodrik-badge-danger-bg); color: var(--glodrik-badge-danger-fg); }
+.glodrik-badge-neutral { background: var(--glodrik-badge-neutral-bg); color: var(--glodrik-badge-neutral-fg); }
+.glodrik-badge-teal { background: var(--glodrik-badge-teal-bg); color: var(--glodrik-badge-teal-fg); }
 .glodrik-kpi-note { color: var(--glodrik-muted); }
 .glodrik-kpi-good { color: var(--glodrik-success); }
 .glodrik-kpi-bad { color: var(--glodrik-danger); }

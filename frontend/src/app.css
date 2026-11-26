@@ -141,6 +141,15 @@
 }
 .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:first-child { --pf-v6-c-page__main-section--PaddingBlockStart: 1.75rem; }
 .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:last-child { --pf-v6-c-page__main-section--PaddingBlockEnd: 1.75rem; }
+/* The type scale (AGENTS.md): 12, 14 and 16 px, and 36 px for page headings (below). PatternFly's own size tokens
+   go onto it, so its titles, modals and empty states don't bring 18, 20 or 24 px; xs/sm/md keep their 12/14/16. */
+:root {
+  --pf-t--global--font--size--lg: var(--pf-t--global--font--size--md);
+  --pf-t--global--font--size--xl: var(--pf-t--global--font--size--md);
+  --pf-t--global--font--size--2xl: var(--pf-t--global--font--size--md);
+  --pf-t--global--font--size--3xl: var(--pf-t--global--font--size--md);
+  --pf-t--global--font--size--4xl: var(--pf-t--global--font--size--md);
+}
 .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section h1.pf-v6-c-title {
   font-size: 2.25rem;
   font-weight: 650;
@@ -200,16 +209,16 @@
   border: 1px solid var(--glodrik-border);
   border-radius: 4px;
   color: var(--glodrik-text);
-  font-size: 0.85rem;
+  font-size: var(--pf-t--global--font--size--body--default);
   white-space: nowrap;
 }
 .glodrik-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .glodrik-tag-count { display: inline-flex; align-items: center; gap: 0.3rem; margin-inline-end: 0.5rem; }
 
 /* A variable's value in a table (host page): YAML as written, blocks kept; the values it replaced beneath. */
-.glodrik-var-value { display: inline; margin: 0; white-space: pre-wrap; font-size: 0.9rem; }
-.glodrik-var-overridden { margin-top: 0.2rem; font-size: 0.85rem; }
-.glodrik-var-overridden .glodrik-var-value { font-size: 0.85rem; color: var(--glodrik-muted); }
+.glodrik-var-value { display: inline; margin: 0; white-space: pre-wrap; font-size: var(--pf-t--global--font--size--body--default); }
+.glodrik-var-overridden { margin-top: 0.2rem; font-size: var(--pf-t--global--font--size--body--sm); }
+.glodrik-var-overridden .glodrik-var-value { font-size: var(--pf-t--global--font--size--body--sm); color: var(--glodrik-muted); }
 
 /* Badges: a state as a filled tag (job and project status), colours in theme.css. */
 .glodrik-badge {
@@ -220,18 +229,14 @@
   border: 0;
   border-radius: 4px;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: var(--pf-t--global--font--size--body--default);
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
 }
 .glodrik-badge > svg { flex: none; font-size: 1em; }
-.glodrik-badge-compact { gap: 0.3rem; padding: 0.05rem 0.45rem; font-size: 0.8rem; }
+.glodrik-badge-compact { gap: 0.35rem; padding: 0.125rem 0.5rem; } /* in tables: the table's text size, less padding */
 .glodrik-job-status { text-transform: capitalize; }
-.glodrik-badge-success { background: var(--glodrik-badge-success-bg); color: var(--glodrik-badge-success-fg); }
-.glodrik-badge-info { background: var(--glodrik-badge-info-bg); color: var(--glodrik-badge-info-fg); }
-.glodrik-badge-danger { background: var(--glodrik-badge-danger-bg); color: var(--glodrik-badge-danger-fg); }
-.glodrik-badge-neutral { background: var(--glodrik-badge-neutral-bg); color: var(--glodrik-badge-neutral-fg); }
 button.glodrik-badge { cursor: pointer; }
 button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underline; text-underline-offset: 2px; }
 .glodrik-badge:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
@@ -290,11 +295,10 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 
 /* --- lists: helpers (the projects list's own look: pages/project-list.css) --- */
 
-.glodrik-small { font-size: var(--pf-t--global--font--size--sm); }
+.glodrik-small { font-size: var(--pf-t--global--font--size--body--sm); }
 .glodrik-strong { font-weight: var(--pf-t--global--font--weight--body--bold); }
 .glodrik-ellipsis { max-width: 32rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.glodrik-refresh { display: inline-flex; align-items: center; gap: var(--pf-t--global--spacer--xs); margin-inline-start: auto; }
 .glodrik-live-dot {
   display: inline-block;
   width: 0.5rem; height: 0.5rem; border-radius: 50%;
@@ -346,8 +350,6 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */
 .glodrik-sync-progress { margin-top: var(--pf-t--global--spacer--xs); padding-inline-start: 1.85rem; max-width: 15rem; }
-.glodrik-projects .glodrik-ellipsis { max-width: 22rem; }
-.glodrik-projects .glodrik-sync-progress .glodrik-ellipsis, .glodrik-projects .glodrik-danger-text.glodrik-ellipsis { max-width: 15rem; }
 .glodrik-bar {
   position: relative; height: 4px; overflow: hidden; margin-block: var(--pf-t--global--spacer--xs);
   border-radius: 2px; background: var(--glodrik-control-border);
@@ -371,7 +373,7 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   --pf-v6-c-page__main-section--PaddingBlockStart: 1rem;
 }
 .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:has(.glodrik-back) h1.pf-v6-c-title {
-  font-size: 1.75rem;
+  font-size: 2.25rem; /* 36 px like every page's */
 }
 
 .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:has(.glodrik-back) .pf-v6-c-tabs {
@@ -423,24 +425,19 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 /* Things a confirmation is about (ConfirmModal). */
 .glodrik-confirm-list { margin-block: 0.5rem 0; padding-inline-start: 1.25rem; list-style: disc; }
 
-/* Keyboard navigation (useListKeys): the row holding the focus stands out, with the brand edge. */
+/* Keyboard navigation (useListKeys, keys.tsx): the row holding the focus stands out, with the brand edge. */
 .glodrik-panel > .pf-v6-c-table > tbody > tr:focus-within { background: var(--glodrik-row-hover); }
 .glodrik-panel > .pf-v6-c-table > tbody > tr:focus-within > td:first-child { box-shadow: inset 3px 0 var(--glodrik-accent); }
 .glodrik-keys { display: grid; gap: 0.5rem; margin-block-end: 1rem; }
-.glodrik-keys > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; }
+.glodrik-keys > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: center; }
 .glodrik-keys dd { margin: 0; }
 kbd {
   display: inline-block; min-width: 1.6em; padding: 0.05rem 0.4rem; text-align: center;
   border: 1px solid var(--glodrik-control-border); border-block-end-width: 2px; border-radius: 4px;
-  background: var(--glodrik-chip); color: var(--glodrik-text); font: 600 0.8rem/1.4 var(--pf-t--global--font--family--mono);
+  background: var(--glodrik-chip); color: var(--glodrik-text); font: 600 var(--pf-t--global--font--size--body--sm)/1.4 var(--pf-t--global--font--family--mono);
 }
-.glodrik-keys-hint {
-  padding: 0; border: 0; background: none; color: var(--glodrik-muted); font: inherit; font-size: var(--pf-t--global--font--size--sm);
-  cursor: pointer;
-}
-.glodrik-keys-hint:hover { color: var(--glodrik-text); }
-.glodrik-keys-hint:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; border-radius: 2px; }
-.glodrik-keys-hint kbd { font-size: 0.75rem; }
+/* The keyboard help's groups (keys.tsx): "On this page", "Everywhere"; their look is the sidebar label's. */
+.glodrik-keys-group { margin-block-end: 0.5rem; }
 
 /* Discrete options that can wrap on separate lines without sharing outlines. */
 .glodrik-toggle-group-spaced.pf-v6-c-toggle-group {
@@ -451,6 +448,13 @@ kbd {
 .glodrik-toggle-group-spaced .pf-v6-c-toggle-group__item .pf-v6-c-toggle-group__button {
   border-radius: var(--pf-t--global--border--radius--control--default);
 }
+
+/* Links. A whole list from a card's or a search group's heading: OpenListLink, "Open list →", never underlined.
+   An object's name that opens it (Overview, lists): .glodrik-name-link, underlined on hover only. Colours in theme.css. */
+.glodrik-open-list { display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+.glodrik-open-list, .glodrik-open-list:hover { text-decoration: none; }
+.glodrik-name-link { font-weight: 600; text-decoration: none; }
+.glodrik-name-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* The footer under every list table (components/TableFooter.tsx). */
 .glodrik-table-footer { padding: 0.25rem 0; }
@@ -549,7 +553,7 @@ pre.glodrik-mail-preview {
 .glodrik-kpi-title { font-weight: 600; line-height: 1.3; }
 .glodrik-kpi-value {
   white-space: nowrap;
-  font-size: var(--pf-t--global--font--size--2xl);
+  font-size: var(--pf-t--global--font--size--body--lg);
   font-weight: 700;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -563,4 +567,4 @@ pre.glodrik-mail-preview {
 .glodrik-overview :is(.glodrik-legend, .glodrik-chart-card-link, .pf-v6-c-button, .pf-v6-c-toggle-group__button, .pf-v6-c-table__td) {
   font-size: var(--pf-t--global--font--size--body--default);
 }
-.glodrik-overview :is(.glodrik-small, .glodrik-badge) { font-size: var(--pf-t--global--font--size--body--sm); }
+.glodrik-overview .glodrik-small { font-size: var(--pf-t--global--font--size--body--sm); }
