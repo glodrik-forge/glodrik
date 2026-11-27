@@ -1381,6 +1381,13 @@ class SchedulePreviewIn(In):
     count: int = Field(default=5, ge=1, le=50)
 
 
+class PlannedRunsOut(BaseModel):
+    """A schedule's planned runs in a period; more: it has more than were listed."""
+    schedule_id: uuid.UUID
+    runs: list[datetime]
+    more: bool = False
+
+
 class SchedulePreviewOut(BaseModel):
     """The rule in its normal form and plain words, and its next runs; or what's wrong with it."""
     rule: dict[str, Any] | None

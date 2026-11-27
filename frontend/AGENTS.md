@@ -183,7 +183,8 @@ only layout and padding.
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
-  Schedules tab of templates, git projects and inventories with sources (scope).
+  Schedules tab of templates, git projects and inventories with sources (scope); it starts with `PlannedRunsCard` (the next
+  seven days of its enabled schedules, `GET /schedules/planned`), whose days narrow the list as a chart's bars do.
   `NotificationsTab` is the Notifications tab of every details page that has one (templates, git projects, inventories
   with sources, the organization), beside Schedules; never a card. `NotificationsModal` is for places without a page
   (teams and folders in the Templates tree).

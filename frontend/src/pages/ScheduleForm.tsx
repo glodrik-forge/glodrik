@@ -68,11 +68,28 @@ export function ScheduleFormPage() {
     : params.get("project") ? { kind: "project", id: params.get("project")!, inventory: "" }
       : params.get("inventory") ? { kind: "inventory_source", id: params.get("source") ?? "", inventory: params.get("inventory")! }
         : { kind: "template", id: params.get("template") ?? "", inventory: "" };
-  return <ScheduleForm key={id ?? "new"} schedule={s} initial={initial} organizationId={s?.organization_id ?? org?.id} />;
+  // Opened from an object's Schedules tab (a new one with its target, an edit with ?from=tab): the way back is that tab.
+  const origin: Origin | null = s
+    ? (params.get("from") === "tab"
+      ? (s.target_type === "inventory_source" ? { kind: "inventory", id: s.inventory_id ?? "" } : { kind: s.target_type, id: s.target_id })
+      : null)
+    : params.get("project") ? { kind: "project", id: params.get("project")! }
+      : params.get("inventory") ? { kind: "inventory", id: params.get("inventory")! }
+        : params.get("template") ? { kind: "template", id: params.get("template")! } : null;
+  return <ScheduleForm key={id ?? "new"} schedule={s} initial={initial} origin={origin} organizationId={s?.organization_id ?? org?.id} />;
 }
 
-function ScheduleForm({ schedule, initial, organizationId }: {
-  schedule?: Schedule; initial: { kind: ScheduleTarget; id: string; inventory: string }; organizationId?: string;
+/** The object whose Schedules tab the form was opened from. */
+type Origin = { kind: "template" | "project" | "inventory"; id: string };
+const ORIGINS = {
+  template: { path: "/templates", label: "Templates" },
+  project: { path: "/projects", label: "Projects" },
+  inventory: { path: "/inventories", label: "Inventories" },
+} as const;
+
+function ScheduleForm({ schedule, initial, origin, organizationId }: {
+  schedule?: Schedule; initial: { kind: ScheduleTarget; id: string; inventory: string }; origin: Origin | null;
+  organizationId?: string;
 }) {
   const navigate = useNavigate();
   const [kind, setKind] = useState<ScheduleTarget>(initial.kind);
@@ -142,12 +159,13 @@ function ScheduleForm({ schedule, initial, organizationId }: {
   const needsAnswers = surveyed && !schedule && answers === null;
   const valid = !!form.name.trim() && !!targetId && !!preview?.rule && times !== null && monthdays !== null
     && extraVars !== null && !needsAnswers;
-  const back = schedule ? "/schedules" : kind === "template" && targetId ? `/templates/${targetId}?tab=schedules` : "/schedules";
-  // Made from a template's Schedules tab: the way back is through the template.
-  const fromTemplate = !schedule && initial.kind === "template" && !!initial.id;
-  useBreadcrumb(schedule ? [{ label: `Edit ${schedule.name}` }]
-    : fromTemplate ? [{ label: t?.name ?? "…", to: `/templates/${initial.id}?tab=schedules` }, { label: "New schedule" }]
-    : [{ label: "New schedule" }], fromTemplate ? { label: "Templates", to: "/templates" } : undefined);
+  // Back to where it was opened: an object's Schedules tab, through the object in the breadcrumb, or the Schedules page.
+  const originName = useLoad((sig) => (origin ? api.get<{ name: string }>(`${ORIGINS[origin.kind].path}/${origin.id}`, sig)
+    .then((o) => o.name) : Promise.resolve(undefined)), [origin?.kind, origin?.id]);
+  const back = origin ? `${ORIGINS[origin.kind].path}/${origin.id}?tab=schedules` : "/schedules";
+  const last = { label: schedule ? `Edit ${schedule.name}` : "New schedule" };
+  useBreadcrumb(origin ? [{ label: originName.data ?? "…", to: back }, last] : [last],
+    origin ? { label: ORIGINS[origin.kind].label, to: ORIGINS[origin.kind].path } : undefined);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

@@ -4105,7 +4105,15 @@ def list_schedules(session: SessionDep, request: Request, acc: AccessDep, organi
     """The schedules whose target the user sees, soonest first (paused ones last). project: its syncs'
     schedules; inventory: its sources'."""
     key = request.app.state.settings.secret_key
+    return [_schedule_out(session, acc, sch, key, kind, obj, caps)
+            for sch, kind, obj, caps in _visible_schedules(session, acc, organization, template, project, inventory)]
+
+
+def _visible_schedules(session, acc, organization, template, project, inventory, enabled_only: bool = False):
+    """The schedules of the list's scope whose target the user sees, with the target and the user's rights on it."""
     stmt = select(m.Schedule)
+    if enabled_only:
+        stmt = stmt.where(m.Schedule.enabled)
     if organization:
         stmt = stmt.where(m.Schedule.organization_id == organization)
     if template:
@@ -4115,13 +4123,42 @@ def list_schedules(session: SessionDep, request: Request, acc: AccessDep, organi
     if inventory:
         stmt = stmt.where(m.Schedule.inventory_source_id.in_(
             select(m.InventorySource.id).where(m.InventorySource.inventory_id == inventory)))
-    out = []
     for sch in session.scalars(stmt.order_by(m.Schedule.enabled.desc(), m.Schedule.next_run_at.asc().nulls_last(),
                                              m.Schedule.name)):
         kind, obj = _schedule_target(session, sch)
         caps = _target_caps(acc, session, kind, obj)
         if VIEW in caps:
-            out.append(_schedule_out(session, acc, sch, key, kind, obj, caps))
+            yield sch, kind, obj, caps
+
+
+MAX_PLANNED_DAYS = 14
+MAX_PLANNED_RUNS = 500  # per schedule: an every-minute rule would plan 10,080 in a week
+
+
+@admin.get("/schedules/planned", response_model=list[s.PlannedRunsOut])
+def planned_runs(session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
+                 organization: uuid.UUID | None = None, template: uuid.UUID | None = None,
+                 project: uuid.UUID | None = None, inventory: uuid.UUID | None = None):
+    """The planned runs of the list's enabled schedules (the scope as for GET /schedules) from now or start,
+    whichever is later, until end (at most 14 days on): per schedule its runs, at most 500 (more: there are more)."""
+    if start.tzinfo is None or end.tzinfo is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start and end: with a time zone")
+    if not start < end or end - start > timedelta(days=MAX_PLANNED_DAYS):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"start before end, at most {MAX_PLANNED_DAYS} days apart")
+    after = max(start - timedelta(microseconds=1), datetime.now(UTC))
+    out = []
+    for sch, *_ in _visible_schedules(session, acc, organization, template, project, inventory, enabled_only=True):
+        runs: list[datetime] = []
+        at = after
+        more = False
+        while (at := recurrence.next_after(sch.rule, sch.timezone, at)) is not None and at < end:
+            if len(runs) == MAX_PLANNED_RUNS:
+                more = True
+                break
+            runs.append(at)
+        if runs:
+            out.append(s.PlannedRunsOut(schedule_id=sch.id, runs=runs, more=more))
     return out
 
 

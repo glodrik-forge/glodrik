@@ -51,6 +51,18 @@ def test_preview(api):
     assert "time zone" in api.post("/schedules/preview", {"timezone": "Nowhere", "rule": DAILY}, expect=200)["error"]
 
 
+def test_planned_runs(api, template):
+    """A list's planned runs: its enabled schedules' runs in the period, per schedule."""
+    sch = schedule(api, template)
+    q = f"template={template['id']}&start=2030-01-01T00:00:00Z&end=2030-01-04T00:00:00Z"
+    out = api.get(f"/schedules/planned?{q}")
+    assert out == [{"schedule_id": sch["id"], "more": False,
+                    "runs": ["2030-01-01T03:00:00Z", "2030-01-02T03:00:00Z", "2030-01-03T03:00:00Z"]}]
+    api.patch(f"/schedules/{sch['id']}", {"enabled": False})
+    assert api.get(f"/schedules/planned?{q}") == []  # paused: nothing planned
+    api.get("/schedules/planned?start=2030-01-01T00:00:00Z&end=2030-02-01T00:00:00Z", expect=422)  # at most 14 days
+
+
 def test_saved_with_answers_and_secrets_apart(api, template):
     sch = schedule(api, template)
     assert sch["next_run_at"] == "2030-01-01T03:00:00Z" and sch["text"] == "every day at 03:00"

@@ -5,21 +5,27 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, Flex, SearchInput, Switch, Toolbar, ToolbarContent, ToolbarGroup,
-  ToolbarItem, Tooltip,
+  ToolbarFilter, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
+import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Schedule, type ScheduleTarget } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
+import { PlannedRunsCard, runningOn, usePlannedRuns } from "./PlannedRuns";
 import { formatAgo, formatIn, formatTime } from "./format";
+import { toneClass } from "../kindIcons";
 import { RowActions } from "./RowActions";
 import { StatusLabel } from "./StatusLabel";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useListKeys } from "./useListKeys";
 import { useLoad } from "./useLoad";
+
+/** "28 Nov, 03:00": a planned run, in the browser's time. */
+const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export const TARGET_LABELS: Record<ScheduleTarget, string> = {
   template: "Launch", project: "Project sync", inventory_source: "Inventory sync",
@@ -57,19 +63,26 @@ export function SchedulesList({ scope, mayCreate, head }: {
   const [search, setSearch] = useState("");
   const [targets, setTargets] = useState<string[]>([]);
   const [states, setStates] = useState<string[]>([]);
+  // A day of the planned runs narrows the list to the schedules running on it.
+  const [day, setDay] = useState<number | null>(null);
+  const planned = usePlannedRuns(query, schedules.data);
+  const onDay = useMemo(() => (day === null ? null : runningOn(planned.data, day)), [planned.data, day]);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Schedule | null>(null);
   const all = useMemo(() => schedules.data ?? [], [schedules.data]);
   const q = search.trim().toLowerCase();
   const shown = all.filter((x) => (!q || [x.name, x.description, x.target_name, x.text].some((v) => v.toLowerCase().includes(q)))
-    && (!targets.length || targets.includes(x.target_type)) && (!states.length || states.includes(state(x))));
-  const paging = usePaging(shown, JSON.stringify([search, targets, states]));
+    && (!targets.length || targets.includes(x.target_type)) && (!states.length || states.includes(state(x)))
+    && (!onDay || onDay.has(x.id)));
+  const paging = usePaging(shown, JSON.stringify([search, targets, states, day]));
   const rows = paging.shown;
-  const filtered = !!(q || targets.length || states.length);
-  const clearFilters = () => { setSearch(""); setTargets([]); setStates([]); };
+  const filtered = !!(q || targets.length || states.length || day !== null);
+  const clearFilters = () => { setSearch(""); setTargets([]); setStates([]); setDay(null); };
   const wide = scope.kind === "organization" || scope.kind === "inventory";
   const create = () => navigate(newScheduleUrl(scope));
-  const edit = (x: Schedule) => navigate(`/schedules/${x.id}/edit`);
+  // From an object's tab, the form goes back there (?from=tab); from the Schedules page, to it.
+  const editUrl = (x: Schedule) => `/schedules/${x.id}/edit${scope.kind === "organization" ? "" : "?from=tab"}`;
+  const edit = (x: Schedule) => navigate(editUrl(x));
 
   async function toggle(x: Schedule, on: boolean) {
     setError(null);
@@ -103,6 +116,8 @@ export function SchedulesList({ scope, mayCreate, head }: {
           {mayCreate && <Button onClick={create}>New schedule</Button>}
         </EmptyState>
       ) : (
+        <>
+        <PlannedRunsCard planned={planned.data} schedules={all} chosen={day} onDay={setDay} />
         <div className="glodrik-panel">
           <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
             <ToolbarContent>
@@ -113,6 +128,12 @@ export function SchedulesList({ scope, mayCreate, head }: {
               <ToolbarGroup variant="filter-group">
                 {scope.kind === "organization" && <FilterSelect category="Runs" options={TARGET_OPTIONS} chosen={targets} onChange={setTargets} />}
                 <FilterSelect category="State" options={STATE_OPTIONS} chosen={states} onChange={setStates} />
+                {day !== null && (
+                  <ToolbarFilter categoryName="Runs on" showToolbarItem={false} deleteLabel={() => setDay(null)}
+                    labels={[{ key: "day", node: new Date(day).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) }]}>
+                    {null}
+                  </ToolbarFilter>
+                )}
               </ToolbarGroup>
               {mayCreate && scope.kind !== "organization" && (
                 <ToolbarItem align={{ default: "alignEnd" }}>
@@ -138,7 +159,10 @@ export function SchedulesList({ scope, mayCreate, head }: {
                 <Tr key={x.id} isClickable onRowClick={(e) => { if (!(e?.target as HTMLElement).closest("a,button,input,label")) edit(x); }}
                   className={x.enabled && x.last_error ? "glodrik-row-failed" : undefined}>
                   <Td dataLabel="Schedule">
-                    <Link to={`/schedules/${x.id}/edit`} className="glodrik-strong">{x.name}</Link>
+                    <span className="glodrik-schedule-name">
+                      <CalendarIcon className={`glodrik-file-icon ${toneClass(x.target_type === "inventory_source" ? "infra" : "automation")}`} aria-hidden />
+                      <Link to={editUrl(x)} className="glodrik-strong">{x.name}</Link>
+                    </span>
                     {x.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{x.description}</div>}
                     {x.enabled && x.last_error && (
                       <div className="glodrik-danger-text glodrik-small glodrik-ellipsis" title={x.last_error}>{x.last_error}</div>
@@ -157,9 +181,12 @@ export function SchedulesList({ scope, mayCreate, head }: {
                     )}
                   </Td>
                   <Td dataLabel="Next run" modifier="nowrap">
-                    {x.enabled && x.next_run_at
-                      ? <Tooltip content={formatTime(x.next_run_at)}><span tabIndex={0}>{formatIn(x.next_run_at)}</span></Tooltip>
-                      : <span className="glodrik-muted">{x.enabled ? "no more runs" : "paused"}</span>}
+                    {x.enabled && x.next_run_at ? (
+                      <>
+                        <div>{formatWhen(x.next_run_at)}</div>
+                        <div className="glodrik-muted glodrik-small">{formatIn(x.next_run_at)}</div>
+                      </>
+                    ) : <span className="glodrik-muted">{x.enabled ? "no more runs" : "paused"}</span>}
                   </Td>
                   <Td dataLabel="Last run" modifier="nowrap">
                     {x.last_job ? (
@@ -176,7 +203,7 @@ export function SchedulesList({ scope, mayCreate, head }: {
                       isDisabled={!can(x, "edit")} onChange={(_e, on) => void toggle(x, on)} />
                   </Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                    <RowActions name={x.name} edit={can(x, "edit") && `/schedules/${x.id}/edit`}
+                    <RowActions name={x.name} edit={can(x, "edit") && editUrl(x)}
                       remove={can(x, "edit") && (() => setDeleting(x))}
                       more={[can(x, "edit") && { label: x.enabled ? "Pause" : "Resume", onClick: () => void toggle(x, !x.enabled) }]}>
                       <AngleRightIcon className="glodrik-row-chevron" aria-hidden />
@@ -194,6 +221,7 @@ export function SchedulesList({ scope, mayCreate, head }: {
             </EmptyState>
           )}
         </div>
+        </>
       )}
       {all.length > 0 && <TableFooter {...paging.footer} />}
       {deleting && (
