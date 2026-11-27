@@ -43,6 +43,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
     track_submodules: project?.track_submodules ?? false, lfs: project?.lfs ?? false,
     install_requirements: project?.install_requirements ?? true, sync_on_push: project?.sync_on_push ?? false,
     update_on_launch: project?.update_on_launch ?? false, allow_branch_override: project?.allow_branch_override ?? false,
+    skip_tls_verify: project?.skip_tls_verify ?? false, proxy_direct: project?.proxy_direct ?? false,
   });
   const [cache, setCache] = useState(String(project?.update_cache_seconds ?? 0));
   const [syncTimeout, setSyncTimeout] = useState(String(project?.sync_timeout_seconds ?? 300));
@@ -106,6 +107,12 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
   }
 
   const proxyName = proxies.find((c) => c.id === form.proxy_credential_id)?.name;
+  // The proxy: the worker's settings (""), none ("direct") or a proxy credential.
+  const proxyChoice = form.proxy_credential_id || (flags.proxy_direct ? "direct" : "");
+  const chooseProxy = (v: string) => {
+    setForm((f) => ({ ...f, proxy_credential_id: v === "direct" ? "" : v }));
+    setFlags((f) => ({ ...f, proxy_direct: v === "direct" }));
+  };
   const caName = cas.find((c) => c.id === form.ca_credential_id)?.name;
   const gitOptions = [flags.allow_branch_override && "Branch override", flags.track_submodules && "Track submodules",
     flags.lfs && "Git LFS"].filter(Boolean);
@@ -177,22 +184,32 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                   <TextInput id="p-branch" value={form.branch} onChange={set("branch")} className="glodrik-mono" />
                 </FormGroup>
                 <div className="glodrik-form-wide glodrik-form-mores">
-                  <MoreOptions title="Connection settings" set={!!(form.proxy_credential_id || form.ca_credential_id)}
-                    summary={[proxyName ? `Proxy: ${proxyName}` : "Proxy", caName ? `Certificate authorities: ${caName}` : "Certificate authorities"].join(" · ")}>
+                  <MoreOptions title="Connection settings"
+                    set={!!(proxyChoice || form.ca_credential_id || flags.skip_tls_verify)}
+                    summary={[proxyName ? `Proxy: ${proxyName}` : flags.proxy_direct ? "Proxy: none" : "Proxy",
+                      caName ? `Certificate authorities: ${caName}` : "Certificate authorities",
+                      flags.skip_tls_verify ? "Certificate validation: ignored" : "Certificate validation"].join(" · ")}>
                     <div className="glodrik-form-grid">
                       <FormGroup label="Proxy" fieldId="p-proxy"
-                        labelHelp={<FieldHelp label="Proxy">For HTTP(S); SSH connects directly.</FieldHelp>}>
-                        <MenuSelect id="p-proxy" value={form.proxy_credential_id} onChange={(v) => set("proxy_credential_id")(null, v)}
-                          options={[{ value: "", label: "None: git connects directly" },
+                        labelHelp={<FieldHelp label="Proxy">For HTTP(S); SSH connects directly. The worker's settings: the
+                          proxy its host passes into containers, if any. None: no proxy, even when the host has one.</FieldHelp>}>
+                        <MenuSelect id="p-proxy" value={proxyChoice} onChange={chooseProxy}
+                          options={[{ value: "", label: "The worker's settings" }, { value: "direct", label: "None: git connects directly" },
                             ...proxies.map((c) => ({ value: c.id, label: `${c.name}: ${c.url} (${owners.ownerLabel(c)})` }))]} />
                       </FormGroup>
-                      <FormGroup label="Certificate authorities" fieldId="p-cas"
-                        labelHelp={<FieldHelp label="Certificate authorities">For git servers with a private CA; added to
-                          the management EE's.</FieldHelp>}>
-                        <MenuSelect id="p-cas" value={form.ca_credential_id} onChange={(v) => set("ca_credential_id")(null, v)}
-                          options={[{ value: "", label: "None: the management EE's" },
-                            ...cas.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
-                      </FormGroup>
+                      <div className="glodrik-form-stack">
+                        <FormGroup label="Certificate authorities" fieldId="p-cas"
+                          labelHelp={<FieldHelp label="Certificate authorities">For git servers with a private CA; added to
+                            the management EE's.</FieldHelp>}>
+                          <MenuSelect id="p-cas" value={form.ca_credential_id} onChange={(v) => set("ca_credential_id")(null, v)}
+                            options={[{ value: "", label: "None: the management EE's" },
+                              ...cas.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
+                        </FormGroup>
+                        <HelpCheckbox id="p-skip-tls" label="Ignore certificate validation" isChecked={flags.skip_tls_verify}
+                          onChange={flag("skip_tls_verify")} help={<>git doesn't check the HTTPS server's certificate, so
+                            it can't tell the server from an impostor. Prefer adding the server's CA under Certificate
+                            authorities.</>} />
+                      </div>
                     </div>
                   </MoreOptions>
                   <MoreOptions title="Advanced Git options" set={gitOptions.length > 0}

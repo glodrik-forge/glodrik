@@ -55,7 +55,7 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
 def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
     """A project sync: the git URL, the job's branch (the project's when the sync was created, or a
     template's), the source control credential, the submodule and LFS options, the proxy with its
-    credential and the extra CAs. Nothing else."""
+    credential, the extra CAs or skipping the certificate check. Nothing else."""
     project = session.get(m.Project, job.project_id) if job.project_id else None
     if project is None or project.kind != "git":
         raise SpecError("the project no longer exists or isn't a git project")
@@ -84,6 +84,8 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
         "project": {"id": str(project.id), "url": project.url, "branch": job.project_branch,
                     "credential": decrypted(project.credential), "track_submodules": project.track_submodules,
                     "lfs": project.lfs, "proxy": proxy, "ca_certificates": ca,
+                    "skip_tls_verify": project.skip_tls_verify,
+                    "proxy_direct": project.proxy_direct and project.proxy_credential is None,
                     "install_requirements": project.install_requirements, "galaxy": galaxy},
     }
 

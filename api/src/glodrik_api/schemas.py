@@ -805,6 +805,8 @@ class ProjectIn(OwnerIn, In):
     sync_on_push: bool = False
     track_submodules: bool = False
     lfs: bool = False
+    skip_tls_verify: bool = False
+    proxy_direct: bool = False
     sync_timeout_seconds: SyncTimeout = 300
     install_requirements: bool = True
     proxy_credential_id: uuid.UUID | None = None
@@ -824,6 +826,8 @@ class ProjectPatch(OwnerPatch, Patch):
     sync_on_push: bool | None = None
     track_submodules: bool | None = None
     lfs: bool | None = None
+    skip_tls_verify: bool | None = None
+    proxy_direct: bool | None = None
     sync_timeout_seconds: SyncTimeout | None = None
     install_requirements: bool | None = None
     proxy_credential_id: uuid.UUID | None = None
@@ -852,6 +856,8 @@ class ProjectOut(OwnerOut):
     allow_branch_override: bool
     track_submodules: bool
     lfs: bool
+    skip_tls_verify: bool
+    proxy_direct: bool
     sync_timeout_seconds: int
     install_requirements: bool
     content_revision: str | None

@@ -760,6 +760,8 @@ export interface Project extends Owned {
   /** Submodules follow their branch instead of the pinned commit. */
   track_submodules: boolean;
   lfs: boolean;
+  skip_tls_verify: boolean;
+  proxy_direct: boolean;
   /** Seconds a sync may run; 0: no limit. */
   sync_timeout_seconds: number;
   /** Install collections/requirements.yml and roles/requirements.yml into a content commit. */

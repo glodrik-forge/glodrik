@@ -94,11 +94,15 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
       </Row>
       <Row term="Proxy">
         {p.proxy_credential_id ? (proxy.data ? <span className="glodrik-mono">{proxy.data.name}: {proxy.data.url}</span> : hidden)
-          : <span className="glodrik-muted">None: git connects directly</span>}
+          : p.proxy_direct ? "None: git connects directly" : <span className="glodrik-muted">The worker's settings</span>}
       </Row>
       <Row term="Certificate authorities">
         {p.ca_credential_id ? (ca.data ? `${ca.data.name} (${countCertificates(ca.data.certificates)})` : hidden)
           : <span className="glodrik-muted">None: the management EE's</span>}
+      </Row>
+      <Row term="Ignore certificate validation">
+        <SettingStatus enabled={p.skip_tls_verify} />
+        {p.skip_tls_verify && <span className="glodrik-muted">git doesn't check the server's certificate</span>}
       </Row>
       <Row term="Allow branch override"><SettingStatus enabled={p.allow_branch_override} /></Row>
       <Row term="Track submodules"><SettingStatus enabled={p.track_submodules} /></Row>

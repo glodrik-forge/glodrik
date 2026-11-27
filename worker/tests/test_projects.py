@@ -119,6 +119,34 @@ def test_syncs_lock_the_project(tmp_path, monkeypatch):
 CA = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
 
 
+def test_skip_tls_verify(tmp_path):
+    """The project's choice: git (and git-lfs, through it) doesn't check the server's certificate."""
+    spec = parse_any(sync(skip_tls_verify=True))
+    d = tmp_path / "ee"
+    projects.render_sync(spec, d)
+    env = json.loads((d / "env" / "envvars").read_text())
+    assert (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) == ("http.sslVerify", "false")
+    plain = tmp_path / "plain"
+    projects.render_sync(parse_any(sync()), plain)
+    assert "http.sslVerify" not in (plain / "env" / "envvars").read_text()
+
+
+def test_proxy_direct(tmp_path):
+    """Connecting directly: podman doesn't pass the worker's proxy in, and an image's proxy is emptied."""
+    spec = parse_any(sync(proxy_direct=True))
+    assert "--http-proxy=false" in projects.sync_command(spec, tmp_path, tmp_path, 1000)
+    d = tmp_path / "ee"
+    projects.render_sync(spec, d)
+    env = json.loads((d / "env" / "envvars").read_text())
+    assert env["https_proxy"] == env["HTTPS_PROXY"] == env["http_proxy"] == ""
+    # The worker's settings (the default): as the host passes them.
+    plain = parse_any(sync())
+    assert "--http-proxy=false" not in projects.sync_command(plain, tmp_path, tmp_path, 1000)
+    # A proxy credential wins: then it's the proxy.
+    both = parse_any(sync(proxy_direct=True, proxy={"url": "http://proxy.corp:3128"}))
+    assert not both.proxy_direct
+
+
 def test_proxy_and_cas(tmp_path):
     spec = parse_any(sync(proxy={"url": "http://proxy.corp:3128", "username": "CORP\\svc", "password": "p@ss w"},
                           ca_certificates=CA, lfs=True, track_submodules=True))

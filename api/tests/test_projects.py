@@ -70,6 +70,7 @@ def test_project_validation(api, scm, setup):
     api.post("/projects", {"name": f"g-{uid()}", "url": "https://h/r.git", "branch": "-x"}, expect=422)
     api.post("/projects", {"name": f"g-{uid()}", "kind": "git"}, expect=422)  # no url
     api.post("/projects", {"name": f"g-{uid()}", "url": "https://h/r.git", "path": "/srv"}, expect=422)
+    api.post("/projects", {"name": f"l-{uid()}", "path": "/srv", "skip_tls_verify": True}, expect=422)  # git only
     api.post("/projects", {"name": f"g-{uid()}", "url": "https://h/r.git",
                            "credential_id": setup["deploy"]["id"]}, expect=422)  # machine credential
     api.patch(f"/projects/{p['id']}", {"url": None}, expect=422)
@@ -90,7 +91,7 @@ def test_sync_is_a_job(api, git, client, worker, admin):
     assert spec["project"] == {"id": p["id"], "url": p["url"], "branch": "main",
                                "credential": {"kind": "scm", "username": "bot", "password": "t0ken"},
                                "track_submodules": False, "lfs": False, "proxy": None, "ca_certificates": None,
-                               "install_requirements": True, "galaxy": []}
+                               "skip_tls_verify": False, "proxy_direct": False, "install_requirements": True, "galaxy": []}
     assert "inventory" not in spec and "credentials" not in spec
 
     finish_sync(client, worker, job["id"], playbooks=["site.yml", "deploy/app.yml"])
@@ -374,7 +375,22 @@ def test_proxy_and_ca_credentials(api, git, client, worker, scm):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["project"]
     assert spec["proxy"] == {"url": "http://proxy.corp:3128", "username": "CORP\\svc-git", "password": "pr0xy"}
     assert spec["ca_certificates"] == ca2 and spec["lfs"] and spec["track_submodules"]
+    assert spec["skip_tls_verify"] is False  # checked unless the project says otherwise
     finish_sync(client, worker, job["id"])
+    # Skipping the certificate check: the project's choice, in its sync's spec.
+    assert api.patch(f"/projects/{p['id']}", {"skip_tls_verify": True})["skip_tls_verify"] is True
+    skipped = api.post(f"/projects/{p['id']}/sync", {})
+    assert client.get(f"/api/internal/jobs/{skipped['id']}/spec", headers=worker).json()["project"]["skip_tls_verify"]
+    finish_sync(client, worker, skipped["id"])
+    api.patch(f"/projects/{p['id']}", {"skip_tls_verify": False})
+    # Connecting directly: not with a proxy credential; without one, not through the worker host's proxy either.
+    api.patch(f"/projects/{p['id']}", {"proxy_direct": True}, expect=422)  # the proxy credential is still set
+    out = api.patch(f"/projects/{p['id']}", {"proxy_direct": True, "proxy_credential_id": None})
+    assert (out["proxy_direct"], out["proxy_credential_id"]) == (True, None)
+    direct = api.post(f"/projects/{p['id']}/sync", {})
+    assert client.get(f"/api/internal/jobs/{direct['id']}/spec", headers=worker).json()["project"]["proxy_direct"]
+    finish_sync(client, worker, direct["id"])
+    api.patch(f"/projects/{p['id']}", {"proxy_direct": False, "proxy_credential_id": proxy["id"]})
     # A proxy without a login.
     api.patch(f"/projects/{p['id']}", {"proxy_credential_id": open_proxy["id"]})
     job2 = api.post(f"/projects/{p['id']}/sync", {})

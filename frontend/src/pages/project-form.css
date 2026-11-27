@@ -92,3 +92,5 @@
 .glodrik-form-more { padding: 0.25rem 1rem; }
 .glodrik-form-more.pf-m-expanded { padding-block-end: 1rem; }
 .glodrik-form-more-toggle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; }
+/* Fields one below the other in a grid's cell (a choice and its checkbox). */
+.glodrik-form-stack { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }

@@ -498,6 +498,10 @@ class Project(Owned, Base):
     # Submodules follow their branch instead of the pinned commit; Git LFS files are fetched.
     track_submodules: Mapped[bool] = mapped_column(default=False)
     lfs: Mapped[bool] = mapped_column(default=False)
+    # git doesn't check the server's TLS certificate (http.sslVerify false); a CA credential is the better way.
+    skip_tls_verify: Mapped[bool] = mapped_column(default=False)
+    # Without a proxy credential: connect directly, not through the proxy the worker host passes into containers.
+    proxy_direct: Mapped[bool] = mapped_column(default=False)
     sync_timeout_seconds: Mapped[int] = mapped_column(default=300)  # 0: none
     # Install collections/requirements.yml and roles/requirements.yml into a content commit (docs: design/projects.md).
     install_requirements: Mapped[bool] = mapped_column(default=True)

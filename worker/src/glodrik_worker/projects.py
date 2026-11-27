@@ -146,6 +146,8 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
     if spec.ca_certificates is not None:
         _write(eedir / "files" / "project-ca.pem", spec.ca_certificates)
         git_config["http.sslCAInfo"] = "/runner/files/ca-bundle.pem"  # the EE's CAs and these, see sync.yml
+    if spec.skip_tls_verify:
+        git_config["http.sslVerify"] = "false"  # the project's choice: git and git-lfs don't check the certificate
     # ansible-galaxy (requirements files): the organization's servers in order, through the project's proxy,
     # trusting its CAs (see sync.yml for the bundle).
     if spec.galaxy:
@@ -160,6 +162,10 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
                 env[f"{prefix}_AUTH_URL"] = g.auth_url
     if spec.proxy is not None:
         env["https_proxy"] = env["http_proxy"] = proxy_url(spec.proxy)
+    elif spec.proxy_direct:
+        # Connect directly: empty, so neither git (curl) nor ansible-galaxy use a proxy the image may set.
+        for name in PROXY_VARS:
+            env[name] = ""
     if spec.ca_certificates is not None:
         env["SSL_CERT_FILE"] = env["REQUESTS_CA_BUNDLE"] = "/runner/files/ca-bundle.pem"
     if git_config:
@@ -191,8 +197,13 @@ def proxy_url(proxy) -> str:
     return f"{scheme}://{quote(proxy.username, safe='')}:{quote(proxy.password or '', safe='')}@{rest}"
 
 
+PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
+
+
 def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> list[str]:
-    return [podman(), "run", "--rm", "--name", f"glodrik-job-{spec.job_id}-sync", "--pull=never",
+    # podman passes the worker's proxy variables into containers unless told not to; a direct sync doesn't take them.
+    direct = ["--http-proxy=false"] if spec.proxy_direct else []
+    return [podman(), "run", "--rm", "--name", f"glodrik-job-{spec.job_id}-sync", "--pull=never", *direct,
             "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}",
             "-v", f"{eedir}:/runner:Z", "-v", f"{cache}:{CACHE_MOUNT}:z",
             management_ee(), "ansible-runner", "run", "/runner", "--ident", spec.job_id,

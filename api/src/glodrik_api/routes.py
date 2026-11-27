@@ -1842,9 +1842,12 @@ def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
         if p.url is not None or p.branch is not None or p.credential_id is not None:
             refuse("url, branch and credential_id: only for git projects")
         if (p.update_on_launch or p.allow_branch_override or p.track_submodules or p.lfs
-                or p.proxy_credential_id or p.ca_credential_id or p.sync_on_push):
-            refuse("update_on_launch, allow_branch_override, track_submodules, lfs, proxy_credential_id, "
-                   "ca_credential_id and sync_on_push: only for git projects")
+                or p.proxy_credential_id or p.proxy_direct or p.ca_credential_id or p.skip_tls_verify
+                or p.sync_on_push):
+            refuse("update_on_launch, allow_branch_override, track_submodules, lfs, proxy_credential_id, proxy_direct, "
+                   "ca_credential_id, skip_tls_verify and sync_on_push: only for git projects")
+    if p.proxy_direct and p.proxy_credential_id:
+        refuse("proxy_direct and proxy_credential_id: one or the other")
 
 
 MAX_CA_CERTIFICATES = 64

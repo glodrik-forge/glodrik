@@ -207,6 +207,8 @@ class SyncSpec:
     lfs: bool = False
     proxy: Proxy | None = None
     ca_certificates: str | None = None
+    skip_tls_verify: bool = False  # git doesn't check the server's certificate
+    proxy_direct: bool = False  # no proxy at all, not even the one the worker host passes into containers
     timeout: int = 0  # seconds; 0: none
     install_requirements: bool = False
     galaxy: list[GalaxyServer] = field(default_factory=list)
@@ -433,7 +435,9 @@ def parse_sync(data: dict) -> SyncSpec:
         galaxy.append(server)
     return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred,
                     track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
-                    proxy=proxy, ca_certificates=cas, timeout=_timeout(data),
+                    proxy=proxy, ca_certificates=cas, skip_tls_verify=_bool(p, "skip_tls_verify", "project"),
+                    proxy_direct=_bool(p, "proxy_direct", "project") and proxy is None,
+                    timeout=_timeout(data),
                     install_requirements=_bool(p, "install_requirements", "project"), galaxy=galaxy)
 
 
