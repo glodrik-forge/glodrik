@@ -1694,6 +1694,8 @@ class CatalogItem(In):
     # A role's meta/main.yml (galaxy_info, dependencies) or a collection's manifest, beyond the fields above
     # (catalog.py, bounded there). Workers before 2026-11-27 don't send it.
     meta: dict | None = None
+    # A role of a collection: the collection's name (the role's is <collection>.<role>). Since 2026-11-27.
+    collection: Annotated[str, Field(max_length=255)] | None = None
 
 
 class Catalog(In):

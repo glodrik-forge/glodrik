@@ -12,8 +12,9 @@ import { Value } from "./PlaybookDetails";
 import "../components/event-details.css";
 import "./playbook-details.css";
 
-export function ContentItemDetails({ item, noun, icon: Icon, href, onClose }: {
-  item: ContentItem; noun: string; icon: typeof FileIcon;
+export function ContentItemDetails({ item, roles = [], noun, icon: Icon, href, onClose }: {
+  /** roles: a collection's roles. */
+  item: ContentItem; roles?: ContentItem[]; noun: string; icon: typeof FileIcon;
   href: string | null; onClose: () => void;
 }) {
   const repository = item.source === "repository";
@@ -31,8 +32,11 @@ export function ContentItemDetails({ item, noun, icon: Icon, href, onClose }: {
         <dl className="glodrik-event-facts">
           <div><dt>Version</dt><dd className="glodrik-mono">{item.version ?? "–"}</dd></div>
           <div><dt>Source</dt><dd>{repository ? "Repository" : "Requirements file"}</dd></div>
+          {item.collection && <div><dt>Collection</dt><dd className="glodrik-mono">{item.collection}</dd></div>}
           {repository && <div><dt>Directory</dt><dd className="glodrik-mono">{directoryLabel(directoryOf(item.path))}</dd></div>}
           {item.description && <div><dt>Description</dt><dd>{item.description}</dd></div>}
+          {roles.length > 0 && <div><dt>Roles</dt><dd className="glodrik-mono">
+            {roles.map((r) => r.name.slice(item.name.length + 1)).join(", ")}</dd></div>}
         </dl>
         {item.meta === undefined && <p className="glodrik-muted">Sync the project again to see its metadata.</p>}
         {meta.length > 0 && (

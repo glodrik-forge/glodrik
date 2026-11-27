@@ -184,7 +184,8 @@ export function ProjectContentCard({ project }: { project: Project }) {
         </div>
         {chosen && <PlaybookDetails playbook={chosen} revision={data.revision}
           href={fileUrl(project.url, data.revision, chosen.path)} onClose={() => choose(null)} />}
-        {chosenItem && <ContentItemDetails item={chosenItem} noun={tab.noun} icon={TILE_ICONS[tab.key]}
+        {chosenItem && <ContentItemDetails item={chosenItem} noun={tab.noun}
+          roles={tab.key === "collections" ? data.roles.filter((r) => r.collection === chosenItem.name && r.source === chosenItem.source) : []} icon={TILE_ICONS[tab.key]}
           href={chosenItem.source === "repository" ? fileUrl(project.url, data.revision, chosenItem.path) : null}
           onClose={() => choose(null)} />}
       </div>

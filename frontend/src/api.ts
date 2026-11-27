@@ -313,6 +313,8 @@ export interface ContentItem {
   /** A role's meta/main.yml (galaxy_info and dependencies) or a collection's manifest beyond the fields above;
    * syncs before 2026-11-27 have none. */
   meta?: Record<string, unknown> | null;
+  /** A role of a collection: the collection's name. */
+  collection?: string | null;
 }
 
 /** A playbook of a synced commit. */

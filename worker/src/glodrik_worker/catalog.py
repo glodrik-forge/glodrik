@@ -199,11 +199,13 @@ def repo_roles(repo: Path) -> list[dict]:
     return found
 
 
-def _collections_in(root: Path, base: Path, source: str) -> list[dict]:
-    """Collections under root (an ansible_collections directory): <namespace>/<name>."""
+def _collections_in(root: Path, base: Path, source: str) -> tuple[list[dict], list[dict]]:
+    """Collections under root (an ansible_collections directory): <namespace>/<name>; and their roles, by their
+    full name (<namespace>.<name>.<role>) with the collection's version unless the role was installed with its own."""
     found: list[dict] = []
+    roles: list[dict] = []
     if not root.is_dir() or root.is_symlink():
-        return found
+        return found, roles
     for ns in sorted(root.iterdir()):
         if ns.is_symlink() or not ns.is_dir() or ns.name.startswith("."):
             continue
@@ -216,19 +218,26 @@ def _collections_in(root: Path, base: Path, source: str) -> list[dict]:
                 info = _yaml(coll / "galaxy.yml")
             if not isinstance(info, dict):
                 continue
-            found.append({"name": f"{ns.name}.{coll.name}", "path": coll.relative_to(base).as_posix(),
-                          "source": source, "version": _text(info.get("version")),
+            name, version = f"{ns.name}.{coll.name}", _text(info.get("version"))
+            found.append({"name": name, "path": coll.relative_to(base).as_posix(),
+                          "source": source, "version": version,
                           "description": _text(info.get("description")), "meta": _meta(info)})
+            roles_dir = coll / "roles"
+            if roles_dir.is_dir() and not roles_dir.is_symlink():
+                for d in sorted(roles_dir.iterdir()):
+                    if len(roles) < MAX_ENTRIES and (role := _role(d, base, source)) is not None:
+                        roles.append({**role, "name": f"{name}.{d.name}", "version": role["version"] or version,
+                                      "collection": name})
             if len(found) >= MAX_ENTRIES:
-                return found
-    return found
+                return found, roles
+    return found, roles
 
 
 def scan(repo: Path, installed: Path | None = None) -> dict:
     """The automation content of a checkout and, if given, of the requirements installed for it (the
     install directory, holding .glodrik/collections and .glodrik/roles)."""
     roles = repo_roles(repo)
-    collections = _collections_in(repo / "collections" / "ansible_collections", repo, "repository")
+    collections, collection_roles = _collections_in(repo / "collections" / "ansible_collections", repo, "repository")
     if installed is not None:
         content = installed / ".glodrik"
         roles_dir = content / "roles"
@@ -236,5 +245,8 @@ def scan(repo: Path, installed: Path | None = None) -> dict:
             for d in sorted(roles_dir.iterdir()):
                 if (role := _role(d, installed, "requirements")) is not None:
                     roles.append(role)
-        collections += _collections_in(content / "collections" / "ansible_collections", installed, "requirements")
+        more, more_roles = _collections_in(content / "collections" / "ansible_collections", installed, "requirements")
+        collections += more
+        collection_roles += more_roles
+    roles += collection_roles  # after the repository's and the installed ones
     return {"playbooks": playbooks(repo), "roles": roles[:MAX_ENTRIES], "collections": collections[:MAX_ENTRIES]}

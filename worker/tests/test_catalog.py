@@ -44,7 +44,11 @@ def test_scan(tmp_path):
     assert names == {"all.yml": "imports site.yml, other.yml", "site.yml": "Apply the complete Linux baseline",
                      "playbooks/patch.yml": None}
     roles = {r["name"]: r for r in got["roles"]}
-    assert set(roles) == {"baseline", "local", "myrole"}  # not inside collections, not hidden
+    assert set(roles) == {"baseline", "local", "myrole", "acme.tools.inner"}  # not hidden
+    # A collection's roles by their full name, with the collection's version.
+    assert {k: roles["acme.tools.inner"][k] for k in ("path", "source", "version", "collection")} == {
+        "path": "collections/ansible_collections/acme/tools/roles/inner", "source": "repository",
+        "version": "0.3.0", "collection": "acme.tools"}
     assert roles["baseline"] == {"name": "baseline", "path": "roles/baseline", "source": "repository",
                                  "version": None, "description": "Linux baseline for RHEL",
                                  "meta": {"author": "ops", "license": "MIT", "min_ansible_version": "2.15",
