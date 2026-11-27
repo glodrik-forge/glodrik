@@ -10,6 +10,9 @@ import {
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
+import EnvelopeIcon from "@patternfly/react-icons/dist/esm/icons/envelope-icon";
+import HashtagIcon from "@patternfly/react-icons/dist/esm/icons/hashtag-icon";
+import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
@@ -48,6 +51,8 @@ const EVENT_ICONS: Record<NotifyEvent, React.ReactNode> = {
   started: <InProgressIcon className="glodrik-event-started" />, succeeded: <CheckCircleIcon className="glodrik-event-succeeded" />,
   failed: <ExclamationCircleIcon className="glodrik-event-failed" />, not_started: <BanIcon className="glodrik-event-not-started" />,
 };
+/** A notifier's type: generic icons, not the services' logos (their brand rules forbid recolouring them). */
+const KIND_ICONS: Record<Notifier["kind"], typeof BellIcon> = { email: EnvelopeIcon, teams: UsersIcon, slack: HashtagIcon };
 const KIND_LABELS: Record<Notifier["kind"], string> = { email: "E-mail", teams: "Microsoft Teams", slack: "Slack" };
 
 /** A place's notifiers as a list: search, an Event filter and Add notifier, one column per event (a checkbox
@@ -150,11 +155,12 @@ export function NotificationsTable({ scope, organizationId, canEdit, note = true
             <Tbody>
               {paging.shown.map((x) => {
                 const n = byId.get(x.notifier_id);
+                const Icon = n ? KIND_ICONS[n.kind] : BellIcon;
                 return (
                   <Tr key={x.id}>
                     <Td dataLabel="Notifier">
                       <span className="glodrik-notify-name">
-                        <BellIcon className={`glodrik-file-icon ${toneClass("admin")}`} aria-hidden />
+                        <Icon className={`glodrik-file-icon ${toneClass("automation")}`} aria-hidden />
                         <span>
                           {x.notifier_name ? <Link to={`/notifications?notifier=${x.notifier_id}`} className="glodrik-strong">{x.notifier_name}</Link>
                             : <span className="glodrik-muted">not visible to you</span>}
