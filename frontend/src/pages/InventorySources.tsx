@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Alert, Button, EmptyState, EmptyStateBody, Flex, Toolbar,
+  Alert, Button, EmptyState, EmptyStateBody, Toolbar,
   ToolbarContent, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -12,7 +12,7 @@ import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { api, can, shortCommit, type Inventory, type InventorySource, type Project } from "../api";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { RowMenu } from "../components/RowMenu";
+import { RowActions } from "../components/RowActions";
 import { SyncStateCell } from "../components/ProjectStatus";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime } from "../components/format";
@@ -141,20 +141,15 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
                     <Td dataLabel="Status"><SyncStateCell state={state} p={x} /></Td>
                     <Td dataLabel="Hosts" className="glodrik-number">{x.host_count}</Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                      <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-                        {mayUse && (state === "failed"
-                          ? <Button variant="secondary" size="sm" icon={<RedoIcon />} onClick={() => void sync(x)}>Retry</Button>
-                          : <Button variant="secondary" size="sm" icon={<SyncIcon />} isDisabled={state === "syncing"}
-                              onClick={() => void sync(x)}>Sync</Button>)}
-                        {mayEdit && (
-                          <RowMenu name={x.name} items={[
-                            { label: "Edit", onClick: () => navigate(`${base}/${x.id}/edit`) },
-                            { label: "Move up", onClick: () => void move(i, -1), disabled: i === 0 && "It's first" },
-                            { label: "Move down", onClick: () => void move(i, 1), disabled: i === rows.length - 1 && "It's last" },
-                            { label: "Remove", onClick: () => setRemoving(x), danger: true },
-                          ]} />
-                        )}
-                      </Flex>
+                      <RowActions name={x.name}
+                        main={mayUse && (state === "failed"
+                          ? { label: "Retry sync", icon: <RedoIcon />, onClick: () => void sync(x) }
+                          : { label: "Sync", icon: <SyncIcon />, onClick: () => void sync(x), disabled: state === "syncing" })}
+                        edit={mayEdit && `${base}/${x.id}/edit`} remove={mayEdit && (() => setRemoving(x))}
+                        more={mayEdit ? [
+                          { label: "Move up", onClick: () => void move(i, -1), disabled: i === 0 && "It's first" },
+                          { label: "Move down", onClick: () => void move(i, 1), disabled: i === rows.length - 1 && "It's last" },
+                        ] : []} />
                     </Td>
                   </Tr>
                 );

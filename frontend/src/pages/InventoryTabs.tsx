@@ -12,7 +12,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Group, type Host, type Inventory, type SourceRef } from "../api";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { Card, Row } from "../components/DetailCard";
-import { RowMenu } from "../components/RowMenu";
+import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { parseVars, VarsField, varsText, VarsView } from "../components/VarsField";
@@ -81,10 +81,8 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
                   <Td dataLabel="From"><Origin manual={h.manual} sources={h.sources} /></Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                     {mayEdit && (
-                      <RowMenu name={h.name} items={[
-                        { label: "Edit", onClick: () => navigate(`${base}/${h.id}/edit`) },
-                        { label: "Delete", onClick: () => setDeleting(h), danger: true, disabled: h.sources.length > 0 && SOURCED },
-                      ]} />
+                      <RowActions name={h.name} edit={`${base}/${h.id}/edit`}
+                        remove={h.sources.length > 0 ? { disabled: SOURCED } : () => setDeleting(h)} />
                     )}
                   </Td>
                 </Tr>
@@ -171,10 +169,8 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
                     <Td dataLabel="From"><Origin manual={g.manual} sources={g.sources} /></Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                       {mayEdit && (
-                        <RowMenu name={g.name} items={[
-                          { label: "Edit", onClick: () => navigate(`${base}/${g.id}/edit`) },
-                          { label: "Delete", onClick: () => setDeleting(g), danger: true, disabled: g.sources.length > 0 && SOURCED },
-                        ]} />
+                        <RowActions name={g.name} edit={`${base}/${g.id}/edit`}
+                          remove={g.sources.length > 0 ? { disabled: SOURCED } : () => setDeleting(g)} />
                       )}
                     </Td>
                   </Tr>

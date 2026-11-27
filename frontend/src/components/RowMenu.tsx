@@ -1,8 +1,8 @@
-/** A table row's "…" (AGENTS.md, "Tables": one visible action at most, the rest here). Items can be disabled with
+/** A table row's "⋮" (AGENTS.md, "Tables": one visible action at most, the rest here). Items can be disabled with
  * a reason, shown as the item's description; danger items come last, after a divider. */
 import { useState } from "react";
 import { Divider, Dropdown, DropdownItem, DropdownList, MenuToggle } from "@patternfly/react-core";
-import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 
 export interface RowMenuItem { label: string; onClick: () => void; danger?: boolean; disabled?: string | false }
 
@@ -19,8 +19,8 @@ export function RowMenu({ name, items }: { name: string; items: (RowMenuItem | f
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
       toggle={(ref) => (
-        <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label={`More actions for ${name}`}
-          isExpanded={open} onClick={() => setOpen((o) => !o)}><EllipsisHIcon /></MenuToggle>
+        <MenuToggle ref={ref} variant="plain" aria-label={`More actions for ${name}`}
+          isExpanded={open} onClick={() => setOpen((o) => !o)}><EllipsisVIcon /></MenuToggle>
       )}>
       <DropdownList>
         {plain.map(item)}

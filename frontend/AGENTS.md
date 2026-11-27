@@ -134,7 +134,7 @@ only layout and padding.
   below it, the page's actions top right.
 - Object pages: a back link to the list, the name with its status badge, a description and owner line, the main
   action plus secondary actions, then tabs. **Tabs are in the URL** (`?tab=`), like every other state worth linking.
-- The object's "…" menu (horizontal ellipsis, `EllipsisHIcon`) holds only rarely used or dangerous actions. On a
+- The object's "⋮" menu (vertical ellipsis, `EllipsisVIcon`, on objects and rows alike) holds only rarely used or dangerous actions. On a
   project it holds only Delete.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions in `.glodrik-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
@@ -169,9 +169,12 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
 - **Rows that open something** end with a chevron (`AngleRightIcon` with `.glodrik-row-chevron`, muted, accent on hover and when chosen). The
   first column holds the link or button that opens it.
-- **Row actions:** one visible action at most (Sync, Relaunch), the rest in a "…" menu: `RowMenu`
-  (`src/components/RowMenu.tsx`), with dangerous items last and unavailable ones disabled with their reason. Old
-  pages that still use `ActionsColumn` move to it.
+- **Row actions: always `RowActions`** (`src/components/RowActions.tsx`), all icons: the row's main action if it has
+  one (Sync, Retry sync, Launch, Send a test) and Edit as a pencil, plain icon buttons with a tooltip, then the "⋮"
+  (`RowMenu`, plain like them) with the rarer actions (Access, Move, Members) and Delete last, in red after a
+  divider: never one click away. Edit and Delete only where the user may; a Delete that can't be done now is
+  disabled with its reason. The pencil opens the edit page itself (a link) or the edit dialog, so nobody goes
+  through the object's page to fix a field; Delete asks with `ConfirmModal`. No text buttons in rows.
 - **Selection:** checkboxes in the first column, bulk actions appear in the toolbar once something is selected.
 - **Footer: always `TableFooter`** (`src/components/TableFooter.tsx`), below the panel. Left: notes about the list,
   if any (time zone, what a row opens); no count, as the pagination has it, and no keyboard hint. Right:

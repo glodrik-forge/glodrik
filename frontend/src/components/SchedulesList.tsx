@@ -15,7 +15,7 @@ import { api, can, type Schedule, type ScheduleTarget } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
 import { formatAgo, formatIn, formatTime } from "./format";
-import { RowMenu } from "./RowMenu";
+import { RowActions } from "./RowActions";
 import { StatusLabel } from "./StatusLabel";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useListKeys } from "./useListKeys";
@@ -176,15 +176,11 @@ export function SchedulesList({ scope, mayCreate, head }: {
                       isDisabled={!can(x, "edit")} onChange={(_e, on) => void toggle(x, on)} />
                   </Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                    <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}
-                      alignItems={{ default: "alignItemsCenter" }}>
-                      <RowMenu name={x.name} items={[
-                        can(x, "edit") && { label: "Edit", onClick: () => edit(x) },
-                        can(x, "edit") && { label: x.enabled ? "Pause" : "Resume", onClick: () => void toggle(x, !x.enabled) },
-                        can(x, "edit") && { label: "Delete", onClick: () => setDeleting(x), danger: true },
-                      ]} />
+                    <RowActions name={x.name} edit={can(x, "edit") && `/schedules/${x.id}/edit`}
+                      remove={can(x, "edit") && (() => setDeleting(x))}
+                      more={[can(x, "edit") && { label: x.enabled ? "Pause" : "Resume", onClick: () => void toggle(x, !x.enabled) }]}>
                       <AngleRightIcon className="glodrik-row-chevron" aria-hidden />
-                    </Flex>
+                    </RowActions>
                   </Td>
                 </Tr>
               ))}

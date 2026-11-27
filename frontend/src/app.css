@@ -326,7 +326,7 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 .glodrik-fixed-table { table-layout: fixed; }
 .glodrik-fixed-table .glodrik-col-select { width: 3rem; }
 /* PatternFly sizes an action header by its cell variables (fit content), so they set the width. */
-.glodrik-fixed-table .glodrik-col-actions { --glodrik-col: 6.5rem; }
+.glodrik-fixed-table .glodrik-col-actions { --glodrik-col: 7.5rem; } /* RowActions: the main action, Edit and "⋮" as icons */
 .glodrik-fixed-table .glodrik-col-actions, .glodrik-fixed-table .glodrik-col-run-status, .glodrik-fixed-table .glodrik-col-hosts {
   width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
 }

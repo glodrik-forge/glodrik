@@ -7,7 +7,7 @@ import {
   Tooltip,
 } from "@patternfly/react-core";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
-import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { api, can, FINISHED, type Folder, type Named, type Project, type Template } from "../api";
@@ -144,7 +144,7 @@ export function TemplatePage() {
                   <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
                     toggle={(ref) => (
                       <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                        onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
+                        onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
                     )}>
                     <DropdownList>
                       <DropdownItem onClick={() => { setMenu(false); setDialog("move"); }}>Move template</DropdownItem>

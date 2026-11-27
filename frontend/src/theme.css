@@ -79,6 +79,8 @@
   --glodrik-success: #23752b;
   --glodrik-info: #1768ba;
   --glodrik-danger: #bd3039;
+  /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
+  --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
   --glodrik-warning: #9a5b00;
   --glodrik-neutral: #626b6d;
   --glodrik-failed-bg: #fff0f0;
@@ -143,6 +145,8 @@
   --glodrik-success: #58e34d;
   --glodrik-info: #479eff;
   --glodrik-danger: #ff6865;
+  /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
+  --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
   --glodrik-warning: #f0b450;
   --glodrik-neutral: #b4b9b9;
   --glodrik-failed-bg: #322425;

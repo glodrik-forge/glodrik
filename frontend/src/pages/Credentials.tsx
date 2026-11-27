@@ -11,6 +11,7 @@ import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal } from "../components/Access";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { RowActions } from "../components/RowActions";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
@@ -447,12 +448,10 @@ export function CredentialsPage() {
                         ))}
                       </LabelGroup>
                     </Td>
-                    <Td dataLabel="Actions" isActionCell>
-                      <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                        {can(c, "edit") && <Button variant="link" isInline onClick={() => setEditing(c)}>Edit</Button>}
-                        <Button variant="link" isInline onClick={() => setAccess(c)}>Access</Button>
-                        {can(c, "edit") && <Button variant="link" isInline isDanger onClick={() => setDeleting(c)}>Delete</Button>}
-                      </Flex>
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                      <RowActions name={c.name} edit={can(c, "edit") && (() => setEditing(c))}
+                        remove={can(c, "edit") && (() => setDeleting(c))}
+                        more={[{ label: "Access", onClick: () => setAccess(c) }]} />
                     </Td>
                   </Tr>
                 ))}

@@ -19,7 +19,8 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { EVENT_LABELS } from "../components/NotificationsCard";
 import { Helper } from "../components/FormCard";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
-import { RowMenu } from "../components/RowMenu";
+import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-icon";
+import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime, TIME_ZONE, ZONES } from "../components/format";
 import { useListKeys } from "../components/useListKeys";
@@ -402,16 +403,12 @@ export function NotificationsPage() {
                     )}
                     <Td dataLabel="Owner" modifier="nowrap">{owners.ownerLabel(n)}</Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                      <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}
-                        alignItems={{ default: "alignItemsCenter" }}>
-                        {can(n, "edit") && <Button variant="secondary" size="sm" onClick={() => void test(n)}>Send a test</Button>}
-                        <RowMenu name={n.name} items={[
-                          { label: n.kind !== "email" ? "Preview the message" : "Preview the mail", onClick: () => setPreviewing(n) },
-                          can(n, "edit") && { label: "Edit", onClick: () => setEditing(n) },
-                          can(n, "edit") && { label: "Delete", onClick: () => setDeleting(n), danger: true },
-                        ]} />
+                      <RowActions name={n.name}
+                        main={can(n, "edit") && { label: "Send a test", icon: <PaperPlaneIcon />, onClick: () => void test(n) }}
+                        edit={can(n, "edit") && (() => setEditing(n))} remove={can(n, "edit") && (() => setDeleting(n))}
+                        more={[{ label: n.kind !== "email" ? "Preview the message" : "Preview the mail", onClick: () => setPreviewing(n) }]}>
                         <AngleRightIcon className="glodrik-row-chevron" aria-hidden />
-                      </Flex>
+                      </RowActions>
                     </Td>
                   </Tr>
                 ))}

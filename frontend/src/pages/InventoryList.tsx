@@ -15,7 +15,7 @@ import { api, can, type Inventory } from "../api";
 import { categorical, ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { AccessModal } from "../components/Access";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { RowMenu } from "../components/RowMenu";
+import { RowActions } from "../components/RowActions";
 import { FilterSelect } from "../components/FilterSelect";
 import { SyncStatus } from "../components/ProjectStatus";
 import { ActivityCard } from "../components/ActivityCard";
@@ -174,22 +174,20 @@ export function InventoriesPage() {
                 )}
               </ToolbarContent>
             </Toolbar>
-            <Table aria-label="Inventories" className="glodrik-inventories">
+            <Table aria-label="Inventories" className="glodrik-inventories glodrik-fixed-table">
               <Thead>
                 <Tr>
-                  <Th screenReaderText="Select" select={{
+                  <Th screenReaderText="Select" className="glodrik-col-select" select={{
                     isSelected: allSelected, isHeaderSelectDisabled: !selectable.length,
                     onSelect: (_e, on) => selectable.forEach((i) => toggle(i.id, on)),
                   }} />
                   <Th>Inventory</Th>
-                  <Th modifier="nowrap">Type</Th>
-                  <Th modifier="nowrap" className="glodrik-number">Hosts</Th>
-                  <Th modifier="nowrap" className="glodrik-number">Groups</Th>
-                  <Th>Sources</Th>
-                  <Th modifier="nowrap">Last sync</Th>
-                  <Th modifier="nowrap">Source status</Th>
-                  <Th modifier="nowrap">Owner</Th>
-                  <Th screenReaderText="Actions" />
+                  <Th className="glodrik-col-type">Type</Th>
+                  <Th className="glodrik-number glodrik-col-count">Hosts</Th>
+                  <Th className="glodrik-number glodrik-col-count">Groups</Th>
+                  <Th className="glodrik-col-sources">Sources</Th>
+                  <Th className="glodrik-col-last-sync">Last sync</Th>
+                  <Th screenReaderText="Actions" className="glodrik-col-actions" />
                 </Tr>
               </Thead>
               <Tbody>
@@ -203,7 +201,8 @@ export function InventoriesPage() {
                         onSelect: (_e, on) => toggle(inv.id, on) }} />
                       <Td dataLabel="Inventory">
                         <div className="glodrik-inventory-name">
-                          <Link to={`/inventories/${inv.id}`} className="glodrik-strong">{inv.name}</Link>
+                          <Link to={`/inventories/${inv.id}`} className="glodrik-name-link">{inv.name}</Link>
+                          <div className="glodrik-muted glodrik-ellipsis">{owners.ownerLabel(inv)}</div>
                           {inv.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{inv.description}</div>}
                           {failed?.sync_error && (
                             <div className="glodrik-danger-text glodrik-small glodrik-ellipsis" title={failed.sync_error}>
@@ -218,38 +217,31 @@ export function InventoriesPage() {
                       </Td>
                       <Td dataLabel="Groups" className="glodrik-number">{inv.group_count}</Td>
                       <Td dataLabel="Sources">
-                        {inv.sources.length ? (
-                          <Link to={`/inventories/${inv.id}?tab=sources`} className="glodrik-tags glodrik-inventory-sources"
-                            aria-label={`Sources of ${inv.name}`}>
-                            {inv.sources.map((x) => <span key={x.id} className="glodrik-tag glodrik-mono">{x.name}</span>)}
-                          </Link>
-                        ) : <span className="glodrik-muted">–</span>}
-                      </Td>
-                      <Td dataLabel="Last sync" modifier="nowrap">
-                        {last ? <Tooltip content={`Started ${formatTime(last)}`}><span tabIndex={0}>{formatAgo(last)}</span></Tooltip>
-                          : <span className="glodrik-muted">–</span>}
-                      </Td>
-                      <Td dataLabel="Source status" modifier="nowrap">
+                        {/* Their state, and below it the sources by name; both open the inventory's sources. */}
                         {state === "none" ? <SyncStatus state="local" label={INVENTORY_STATE_LABELS.none} compact /> : (
                           <Link to={`/inventories/${inv.id}?tab=sources`} className="glodrik-project-status-link">
                             <SyncStatus state={state} label={INVENTORY_STATE_LABELS[state]} compact />
                           </Link>
                         )}
+                        {inv.sources.length > 0 && (
+                          <Link to={`/inventories/${inv.id}?tab=sources`} className="glodrik-tags glodrik-inventory-sources"
+                            aria-label={`Sources of ${inv.name}`}>
+                            {inv.sources.map((x) => <span key={x.id} className="glodrik-tag glodrik-mono">{x.name}</span>)}
+                          </Link>
+                        )}
                       </Td>
-                      <Td dataLabel="Owner" modifier="nowrap">{owners.ownerLabel(inv)}</Td>
+                      <Td dataLabel="Last sync" modifier="nowrap">
+                        {last ? <Tooltip content={`Started ${formatTime(last)}`}><span tabIndex={0}>{formatAgo(last)}</span></Tooltip>
+                          : <span className="glodrik-muted">–</span>}
+                      </Td>
                       <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                        <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-                          {maySync(inv) && (state === "failed"
-                            ? <Button variant="secondary" size="sm" icon={<RedoIcon />} isDisabled={busy}
-                                onClick={() => void sync([inv], true)}>Retry</Button>
-                            : <Button variant="secondary" size="sm" icon={<SyncIcon />} isDisabled={busy || state === "syncing"}
-                                onClick={() => void sync([inv])}>Sync</Button>)}
-                          <RowMenu name={inv.name} items={[
-                            can(inv, "edit") && { label: "Edit", onClick: () => navigate(`/inventories/${inv.id}/edit`) },
-                            { label: "Access", onClick: () => setAccess(inv) },
-                            can(inv, "edit") && { label: "Delete", onClick: () => setDeleting(inv), danger: true },
-                          ]} />
-                        </Flex>
+                        <RowActions name={inv.name}
+                          main={maySync(inv) && (state === "failed"
+                            ? { label: "Retry sync", icon: <RedoIcon />, onClick: () => void sync([inv], true), disabled: busy }
+                            : { label: "Sync", icon: <SyncIcon />, onClick: () => void sync([inv]), disabled: busy || state === "syncing" })}
+                          edit={can(inv, "edit") && `/inventories/${inv.id}/edit`}
+                          remove={can(inv, "edit") && (() => setDeleting(inv))}
+                          more={[{ label: "Access", onClick: () => setAccess(inv) }]} />
                       </Td>
                     </Tr>
                   );

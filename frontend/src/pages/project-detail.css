@@ -76,6 +76,7 @@
   .glodrik-content-note > span + span { padding-inline-start: 0; border-inline-start: 0; }
 }
 
+/* An object page's "…" beside its bordered buttons (Edit, Sync); a row's "…" (RowMenu) stays plain like its icons. */
 .pf-v6-c-menu-toggle.pf-m-plain.glodrik-kebab {
   border: 1px solid var(--glodrik-control-border);
   border-radius: var(--pf-t--global--border--radius--small);

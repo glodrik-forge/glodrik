@@ -4,7 +4,8 @@ import {
   Alert, Button, Content, EmptyState, EmptyStateBody, Flex, Form, FormGroup, FormHelperText, HelperText, HelperTextItem, Label, LabelGroup, Modal, ModalBody, ModalFooter,
   ModalHeader, PageSection, Tab, Tabs, TabTitleText, TextArea, TextInput, Title, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
-import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@patternfly/react-table";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { RowActions } from "../components/RowActions";
 import { api, can, type Member, type Organization, type Team, type UserGroup } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal, AccessPanel } from "../components/Access";
@@ -201,19 +202,16 @@ export function OrganizationPage() {
   const close = () => setDialog(null);
   const names = { [org.id]: org.name, ...Object.fromEntries((teams.data ?? []).map((t) => [t.id, t.name])) };
 
-  const teamActions = (t: Team): IAction[] => [
-    { title: "Access", onClick: () => setDialog({ kind: "teamAccess", team: t }) },
-    ...(can(t, "admin") ? [{ title: "Edit", onClick: () => setDialog({ kind: "editTeam", team: t }) }] : []),
-    ...(orgAdmin ? [{ isSeparator: true }, { title: "Delete", isDanger: true, onClick: () => setDialog({ kind: "deleteTeam", team: t }) }] : []),
-  ];
-  const groupActions = (g: UserGroup): IAction[] => [
-    { title: "Members", onClick: () => setDialog({ kind: "members", group: g }) },
-    ...(orgAdmin ? [
-      { title: "Edit", onClick: () => setDialog({ kind: "editGroup", group: g }) },
-      { isSeparator: true },
-      { title: "Delete", isDanger: true, onClick: () => setDialog({ kind: "deleteGroup", group: g }) },
-    ] : []),
-  ];
+  const teamActions = (t: Team) => (
+    <RowActions name={t.name} edit={can(t, "admin") && (() => setDialog({ kind: "editTeam", team: t }))}
+      remove={orgAdmin && (() => setDialog({ kind: "deleteTeam", team: t }))}
+      more={[{ label: "Access", onClick: () => setDialog({ kind: "teamAccess", team: t }) }]} />
+  );
+  const groupActions = (g: UserGroup) => (
+    <RowActions name={g.name} edit={orgAdmin && (() => setDialog({ kind: "editGroup", group: g }))}
+      remove={orgAdmin && (() => setDialog({ kind: "deleteGroup", group: g }))}
+      more={[{ label: "Members", onClick: () => setDialog({ kind: "members", group: g }) }]} />
+  );
 
   return (
     <>
@@ -249,7 +247,7 @@ export function OrganizationPage() {
                       </Td>
                       <Td dataLabel="Description">{t.description}</Td>
                       <Td dataLabel="Your role">{roleLabel(t.access)}</Td>
-                      <Td isActionCell><ActionsColumn items={teamActions(t)} /></Td>
+                      <Td dataLabel="Actions" isActionCell className="glodrik-row-action">{teamActions(t)}</Td>
                     </Tr>
                   ))}
                 </Tbody>
@@ -281,7 +279,7 @@ export function OrganizationPage() {
                           {g.directory_groups.map((d) => <Label key={d} isCompact color="teal">{d}</Label>)}
                         </LabelGroup>
                       </Td>
-                      <Td isActionCell><ActionsColumn items={groupActions(g)} /></Td>
+                      <Td dataLabel="Actions" isActionCell className="glodrik-row-action">{groupActions(g)}</Td>
                     </Tr>
                   ))}
                 </Tbody>

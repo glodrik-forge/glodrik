@@ -17,6 +17,7 @@ import {
 } from "../api";
 import { AccessModal } from "../components/Access";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { RowActions } from "../components/RowActions";
 import { Card, Row } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
@@ -205,12 +206,10 @@ export function EnvironmentsPage() {
                     <Td dataLabel="Owner">{owners.ownerLabel(e)}</Td>
                     <Td dataLabel="Pull">{PULL_POLICIES[e.pull]}</Td>
                     <Td dataLabel="State"><InspectionLabel ee={e} /></Td>
-                    <Td dataLabel="Actions" isActionCell>
-                      <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                        {can(e, "edit") && <Button variant="link" isInline onClick={() => setEditing(e)}>Edit</Button>}
-                        <Button variant="link" isInline onClick={() => setAccess(e)}>Access</Button>
-                        {can(e, "edit") && <Button variant="link" isInline isDanger onClick={() => setDeleting(e)}>Delete</Button>}
-                      </Flex>
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                      <RowActions name={e.name} edit={can(e, "edit") && (() => setEditing(e))}
+                        remove={can(e, "edit") && (() => setDeleting(e))}
+                        more={[{ label: "Access", onClick: () => setAccess(e) }]} />
                     </Td>
                   </Tr>
                 ))}

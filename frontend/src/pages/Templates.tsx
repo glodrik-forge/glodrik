@@ -24,6 +24,7 @@ import { useLaunch } from "../components/SurveyWizard";
 import { NotificationsModal } from "../components/NotificationsCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { FolderTree, ShowFoldersButton, useTreeHidden } from "../components/FolderTree";
+import { RowActions } from "../components/RowActions";
 import { RowMenu, type RowMenuItem } from "../components/RowMenu";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -170,12 +171,8 @@ export function TemplatesPage() {
   const launcher = useLaunch((t, message) => setLaunchError(`${t.name}: ${message}`));
   const launch = (t: Template) => { setLaunchError(null); launcher.launch(t); };
   const templateActions = (t: Template): RowMenuItem[] => [
-    ...(can(t, "edit") ? [
-      { label: "Edit", onClick: () => navigate(`/templates/${t.id}/edit`) },
-      { label: "Move", onClick: () => setDialog({ kind: "moveTemplates", templates: [t] }) },
-    ] : []),
+    ...(can(t, "edit") ? [{ label: "Move", onClick: () => setDialog({ kind: "moveTemplates", templates: [t] }) }] : []),
     { label: "Access", onClick: () => setDialog({ kind: "templateAccess", template: t }) },
-    ...(can(t, "edit") ? [{ label: "Delete", danger: true, onClick: () => setDialog({ kind: "deleteTemplates", templates: [t] }) }] : []),
   ];
   const placeActions: RowMenuItem[] = folder ? [
     { label: "Access", onClick: () => setDialog({ kind: "folderAccess", folder }) },
@@ -374,15 +371,11 @@ export function TemplatesPage() {
                               ) : <span className="glodrik-muted">never run</span>}
                             </Td>
                             <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                              <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-                                {can(t, "run") && (
-                                  <Tooltip content="Launch">
-                                    <Button variant="secondary" size="sm" icon={<PlayIcon />} onClick={() => launch(t)}
-                                      aria-label={`Launch ${t.name}`} />
-                                  </Tooltip>
-                                )}
-                                <RowMenu name={t.name} items={templateActions(t)} />
-                              </Flex>
+                              <RowActions name={t.name}
+                                main={can(t, "run") && { label: "Launch", icon: <PlayIcon />, onClick: () => launch(t) }}
+                                edit={can(t, "edit") && `/templates/${t.id}/edit`}
+                                remove={can(t, "edit") && (() => setDialog({ kind: "deleteTemplates", templates: [t] }))}
+                                more={templateActions(t)} />
                             </Td>
                           </Tr>
                         ))}

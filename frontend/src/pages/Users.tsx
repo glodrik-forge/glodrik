@@ -3,7 +3,8 @@ import {
   Alert, Button, Checkbox, Content, Form, FormGroup, FormHelperText, HelperText, HelperTextItem, Label, Modal,
   ModalBody, ModalFooter, ModalHeader, PageSection, TextInput, Title, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
-import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr, type IAction } from "@patternfly/react-table";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { RowActions } from "../components/RowActions";
 import { api, type User } from "../api";
 import { useLoad } from "../components/useLoad";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -60,18 +61,19 @@ export function UsersPage() {
     }
   }
 
-  function actions(user: User): IAction[] {
+  function actions(user: User) {
     const self = user.id === me?.id;
-    return [
-      { title: "Edit", onClick: () => setDialog({ kind: "edit", user }) },
-      // Single sign-on users have no password in Glodrik (the API refuses one).
-      ...(user.sso ? [] : [{ title: "Set password", onClick: () => setDialog({ kind: "password", user }) }]),
-      user.disabled
-        ? { title: "Enable", onClick: () => void setDisabled(user, false) }
-        : { title: "Disable", onClick: () => void setDisabled(user, true), isDisabled: self },
-      { isSeparator: true },
-      { title: "Delete", onClick: () => setDialog({ kind: "delete", user }), isDisabled: self, isDanger: true },
-    ];
+    return (
+      <RowActions name={user.username} edit={() => setDialog({ kind: "edit", user })}
+        remove={self ? { disabled: "You can't delete yourself" } : () => setDialog({ kind: "delete", user })}
+        more={[
+          // Single sign-on users have no password in Glodrik (the API refuses one).
+          !user.sso && { label: "Set password", onClick: () => setDialog({ kind: "password", user }) },
+          user.disabled
+            ? { label: "Enable", onClick: () => void setDisabled(user, false) }
+            : { label: "Disable", onClick: () => void setDisabled(user, true), disabled: self && "You can't disable yourself" },
+        ]} />
+    );
   }
 
   return (
@@ -109,7 +111,7 @@ export function UsersPage() {
                   <Td dataLabel="Email">{u.email}</Td>
                   <Td dataLabel="Role">{u.is_admin ? <Label isCompact color="blue">System admin</Label> : "User"}</Td>
                   <Td dataLabel="Last sign-in">{u.last_login_at ? formatTime(u.last_login_at) : "never"}</Td>
-                  <Td isActionCell><ActionsColumn items={actions(u)} /></Td>
+                  <Td dataLabel="Actions" isActionCell className="glodrik-row-action">{actions(u)}</Td>
                 </Tr>
               ))}
             </Tbody>

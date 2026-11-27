@@ -15,6 +15,8 @@ import { FilterSelect } from "../components/FilterSelect";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { StateCell } from "../components/ProjectStatus";
+import { RowActions } from "../components/RowActions";
+import { DeleteProjectModal } from "./ProjectDetail";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
@@ -79,6 +81,7 @@ export function ProjectsPage() {
   const [live, setLive] = useState(true);
   const [tick, setTick] = useState(0);
   const [syncAll, setSyncAll] = useState<Project[] | null>(null);
+  const [deleting, setDeleting] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useUrlSearch();
   const [states, setStates] = useState<string[]>([]);
@@ -268,12 +271,12 @@ export function ProjectsPage() {
                       <Td dataLabel="Last sync" modifier="nowrap"><LastSyncCell p={p} /></Td>
                       <Td dataLabel="Status"><StateCell p={p} /></Td>
                       <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                        {p.kind === "git" && can(p, "use") && (
-                          state === "failed"
-                            ? <Button variant="secondary" size="sm" icon={<RedoIcon />} onClick={() => void sync(p)}>Retry</Button>
-                            : <Button variant="secondary" size="sm" icon={<SyncIcon />} isDisabled={state === "syncing"}
-                                onClick={() => void sync(p)}>Sync</Button>
-                        )}
+                        <RowActions name={p.name}
+                          main={p.kind === "git" && can(p, "use") && (state === "failed"
+                            ? { label: "Retry sync", icon: <RedoIcon />, onClick: () => void sync(p) }
+                            : { label: "Sync", icon: <SyncIcon />, onClick: () => void sync(p), disabled: state === "syncing" })}
+                          edit={can(p, "edit") && `/projects/${p.id}/edit`}
+                          remove={can(p, "edit") && (() => setDeleting(p))} />
                       </Td>
                     </Tr>
                   );
@@ -291,6 +294,10 @@ export function ProjectsPage() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
+      {deleting && (
+        <DeleteProjectModal p={deleting} onClose={() => setDeleting(null)}
+          onDone={() => { setDeleting(null); projects.reload(); }} />
+      )}
       {syncAll && (
         <SyncAllModal projects={syncAll} onClose={() => setSyncAll(null)}
           onDone={(failed) => {

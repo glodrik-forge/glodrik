@@ -11,7 +11,7 @@ import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
-import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
@@ -558,7 +558,7 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
           <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
             toggle={(ref) => (
               <MenuToggle ref={ref} variant="plain" aria-label={`More for #${j.number}`} isExpanded={menu}
-                onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
+                onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
             )}>
             <DropdownList>
               <DropdownItem onClick={() => navigate(`/jobs/${j.id}`)}>Output and host results</DropdownItem>

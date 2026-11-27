@@ -7,7 +7,7 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
-import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import InfoCircleIcon from "@patternfly/react-icons/dist/esm/icons/info-circle-icon";
@@ -367,7 +367,7 @@ function SecretMenu({ w, onRemove }: { w: WebhookSecret; onRemove: () => void })
     <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
       toggle={(ref) => (
         <MenuToggle ref={ref} variant="plain" aria-label={`More for ${w.name}`} isExpanded={open}
-          onClick={() => setOpen((o) => !o)}><EllipsisHIcon /></MenuToggle>
+          onClick={() => setOpen((o) => !o)}><EllipsisVIcon /></MenuToggle>
       )}>
       <DropdownList>
         <DropdownItem isDanger onClick={() => { setOpen(false); onRemove(); }}>Remove secret</DropdownItem>
@@ -465,7 +465,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
 }
 
 /** Deleting a project: refused while templates use it, so those are listed and Delete waits for them to go. */
-function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose: () => void; onDone: () => void }) {
+export function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose: () => void; onDone: () => void }) {
   const templates = useLoad((s) => api.get<Template[]>(`/templates?project=${p.id}`, s), [p.id]);
   const using = templates.data ?? [];
   return (
@@ -553,7 +553,7 @@ export function ProjectPage() {
                   <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
                     toggle={(ref) => (
                       <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                        onClick={() => setMenu((o) => !o)}><EllipsisHIcon /></MenuToggle>
+                        onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
                     )}>
                     <DropdownList>
                       <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete project</DropdownItem>

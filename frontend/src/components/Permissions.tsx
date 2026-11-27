@@ -5,7 +5,7 @@ import {
   ModalFooter, ModalHeader, Radio, SearchInput, Select, SelectList, SelectOption, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import EllipsisHIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-h-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
@@ -125,7 +125,7 @@ function RowMenu({ g, onRemove }: { g: Grant; onRemove: () => void }) {
     <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
       toggle={(ref) => (
         <MenuToggle ref={ref} variant="plain" aria-label={`More for ${who(g)}`} isExpanded={open}
-          onClick={() => setOpen((o) => !o)}><EllipsisHIcon /></MenuToggle>
+          onClick={() => setOpen((o) => !o)}><EllipsisVIcon /></MenuToggle>
       )}>
       <DropdownList>
         <DropdownItem isDanger onClick={() => { setOpen(false); onRemove(); }}>Remove access</DropdownItem>
