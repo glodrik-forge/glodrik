@@ -90,8 +90,10 @@ export const projectContentLink = (tab: ContentTab) => (tab === "playbooks" ? "?
 type ContentRow = {
   key: string; name: string; path: string; description: string | null;
   source: ContentItem["source"] | null; version: string | null;
-  /** A playbook's directory, "" at the repository's top. */
-  directory: string;
+  /** The directory it's in, "" at the repository's top; null for what the requirements installed. */
+  directory: string | null;
+  /** A role's or collection's metadata (ContentItem.meta). */
+  item?: ContentItem;
 };
 
 /** A path's directory and its top-level directory; "" at the repository's top. */
@@ -126,7 +128,8 @@ export function projectContentRows(content: ProjectContent | null | undefined, t
   }
   return content[tab].filter((item) => matches(item.name, item.description, item.path)).map((item) => ({
     key: `${item.source}:${item.path}`, name: item.name, path: item.path, description: item.description,
-    source: item.source, version: item.version, directory: directoryOf(item.path),
+    source: item.source, version: item.version,
+    directory: item.source === "repository" ? directoryOf(item.path) : null, item,
   }));
 }
 

@@ -612,9 +612,9 @@ CATALOG = {"playbooks": [{"path": "site.yml", "name": "Apply the complete Linux 
                                      "roles": ["common", {"role": "nginx", "tags": ["web"]}]}],
                           "plays_more": 0}],
            "roles": [{"name": "baseline", "path": "roles/baseline", "source": "repository", "version": None,
-                      "description": "Linux baseline"},
+                      "description": "Linux baseline", "meta": {"author": "ops", "dependencies": ["common"]}},
                      {"name": "myrole", "path": ".glodrik/roles/myrole", "source": "requirements", "version": "v2.1",
-                      "description": None}],
+                      "description": None, "meta": None}],
            "collections": [{"name": "ansible.posix", "path": ".glodrik/collections/ansible_collections/ansible/posix",
                             "source": "requirements", "version": "1.6.2", "description": "POSIX"}]}
 

@@ -54,3 +54,8 @@
 .glodrik-warning-text { color: var(--pf-t--global--text--color--status--warning--default); }
 .glodrik-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) { margin-block-end: 1rem; }
 .glodrik-webhooks .pf-v6-c-table__td { vertical-align: middle; }
+/* A description in the content list: one line of at most 60 characters, the rest in its tooltip and the
+   details; version, source and directory are never cut (fitContent, nowrap). */
+.glodrik-content-description {
+  display: block; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

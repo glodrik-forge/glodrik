@@ -22,12 +22,15 @@ def test_scan(tmp_path):
     write(repo / "vars.yml", "a: 1\n")  # not a playbook
     write(repo / "roles" / "baseline" / "tasks" / "main.yml", "- debug: {}\n")
     write(repo / "roles" / "baseline" / "meta" / "main.yml",
-          "galaxy_info:\n  description: |\n    Linux   baseline\n    for RHEL\n")
+          "galaxy_info:\n  description: |\n    Linux   baseline\n    for RHEL\n  author: ops\n  license: MIT\n"
+          "  min_ansible_version: '2.15'\n  platforms:\n    - name: EL\n      versions: ['9']\n  galaxy_tags: []\n"
+          "dependencies:\n  - common\n  - role: ssh\n    vars: {port: 22}\n")
     write(repo / "roles" / "README.md", "not a role\n")
     (repo / "roles" / "empty").mkdir()  # no role directories: not a role
     write(repo / "playbooks" / "roles" / "local" / "handlers" / "main.yml", "[]\n")
     write(repo / "collections" / "ansible_collections" / "acme" / "tools" / "galaxy.yml",
-          "namespace: acme\nname: tools\nversion: 0.3.0\ndescription: Vendored tools\n")
+          "namespace: acme\nname: tools\nversion: 0.3.0\ndescription: Vendored tools\nauthors: [ops]\n"
+          "dependencies: {ansible.posix: '>=1.5'}\nbuild_ignore: [tests]\nrepository: https://example.org/tools\n")
     write(repo / "collections" / "ansible_collections" / "acme" / "tools" / "roles" / "inner" / "tasks" / "main.yml", "[]\n")
     write(repo / ".hidden" / "roles" / "secret" / "tasks" / "main.yml", "[]\n")
     write(inst / ".glodrik" / "collections" / "ansible_collections" / "ansible" / "posix" / "MANIFEST.json",
@@ -43,13 +46,19 @@ def test_scan(tmp_path):
     roles = {r["name"]: r for r in got["roles"]}
     assert set(roles) == {"baseline", "local", "myrole"}  # not inside collections, not hidden
     assert roles["baseline"] == {"name": "baseline", "path": "roles/baseline", "source": "repository",
-                                 "version": None, "description": "Linux baseline for RHEL"}
+                                 "version": None, "description": "Linux baseline for RHEL",
+                                 "meta": {"author": "ops", "license": "MIT", "min_ansible_version": "2.15",
+                                          "platforms": [{"name": "EL", "versions": ["9"]}],
+                                          "dependencies": ["common", {"role": "ssh"}]}}
     assert roles["local"]["path"] == "playbooks/roles/local"
     assert (roles["myrole"]["source"], roles["myrole"]["version"]) == ("requirements", "v2.1")
     colls = {c["name"]: c for c in got["collections"]}
     assert (colls["acme.tools"]["source"], colls["acme.tools"]["version"]) == ("repository", "0.3.0")
     assert (colls["ansible.posix"]["source"], colls["ansible.posix"]["version"]) == ("requirements", "1.6.2")
     assert len(colls["ansible.posix"]["description"]) == catalog.MAX_TEXT
+    assert colls["acme.tools"]["meta"] == {"authors": ["ops"], "dependencies": {"ansible.posix": ">=1.5"},
+                                           "repository": "https://example.org/tools"}
+    assert colls["ansible.posix"]["meta"] is None and roles["local"]["meta"] is None
 
 
 def test_links_and_broken_files_are_ignored(tmp_path):

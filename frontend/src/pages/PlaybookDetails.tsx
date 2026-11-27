@@ -12,11 +12,13 @@ import { playTitle } from "../projects";
 import "../components/event-details.css";
 import "./playbook-details.css";
 
-/** A scalar as text, a list of scalars comma-separated, anything else as YAML. */
-function Value({ value }: { value: unknown }) {
+/** A scalar as text (a web address as a link), a list of scalars comma-separated, anything else as YAML. */
+export function Value({ value }: { value: unknown }) {
   const scalar = (v: unknown) => v === null || ["string", "number", "boolean"].includes(typeof v);
-  if (scalar(value)) return <>{String(value)}</>;
-  if (Array.isArray(value) && value.every(scalar)) return <>{value.map(String).join(", ")}</>;
+  const text = (v: unknown) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v)
+    ? <a href={v} target="_blank" rel="noopener noreferrer">{v}</a> : String(v));
+  if (scalar(value)) return <>{text(value)}</>;
+  if (Array.isArray(value) && value.every(scalar)) return <>{value.map((v, i) => <span key={i}>{i > 0 && ", "}{text(v)}</span>)}</>;
   return <pre className="glodrik-mono glodrik-playbook-yaml">{yamlValue(value)}</pre>;
 }
 

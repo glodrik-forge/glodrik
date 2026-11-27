@@ -1691,6 +1691,9 @@ class CatalogItem(In):
     source: str = Field(pattern="^(repository|requirements)$")
     version: CatalogText | None = None
     description: CatalogText | None = None
+    # A role's meta/main.yml (galaxy_info, dependencies) or a collection's manifest, beyond the fields above
+    # (catalog.py, bounded there). Workers before 2026-11-27 don't send it.
+    meta: dict | None = None
 
 
 class Catalog(In):

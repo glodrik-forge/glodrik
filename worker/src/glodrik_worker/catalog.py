@@ -36,6 +36,10 @@ MAX_PLAYS = 50
 MAX_ITEMS = 50
 MAX_DEPTH = 4
 MAX_PLAYS_JSON = 16 * 1024
+# What a role's meta/main.yml or a collection's manifest says beyond name, version and description, as the
+# file has it; keys left out are in the columns already or say nothing to a reader (build settings, file names).
+META_SKIP = {"namespace", "name", "version", "description", "readme", "license_file", "build_ignore", "manifest"}
+MAX_META_JSON = 8 * 1024
 
 
 def _text(value) -> str | None:
@@ -145,6 +149,26 @@ def playbooks(repo: Path) -> list[dict]:
     return found
 
 
+def _meta(info, dependencies=None) -> dict | None:
+    """A role's galaxy_info or a collection's collection_info, bounded and without META_SKIP and empty values,
+    with the role's dependencies; keys past MAX_META_JSON left out. None when nothing is left."""
+    out: dict = {}
+    size = 0
+    items = list(info.items()) if isinstance(info, dict) else []
+    if isinstance(dependencies, list) and dependencies:
+        items.append(("dependencies", [_role_ref(d) for d in dependencies[:MAX_ITEMS]]))
+    for key, value in items[:MAX_ITEMS]:
+        key = str(key)[:100]
+        if key in META_SKIP or value is None or value == "" or value == [] or value == {}:
+            continue
+        value = _value(value)
+        size += len(json.dumps({key: value}, default=str))
+        if size > MAX_META_JSON:
+            break
+        out[key] = value
+    return out or None
+
+
 def _role(path: Path, base: Path, source: str) -> dict | None:
     if path.is_symlink() or not path.is_dir() or not any((path / part).is_dir() for part in ROLE_PARTS):
         return None
@@ -153,7 +177,8 @@ def _role(path: Path, base: Path, source: str) -> dict | None:
     installed = _yaml(path / "meta" / ".galaxy_install_info")
     return {"name": path.name, "path": path.relative_to(base).as_posix(), "source": source,
             "version": _text(installed.get("version")) if isinstance(installed, dict) else None,
-            "description": _text(info.get("description")) if isinstance(info, dict) else None}
+            "description": _text(info.get("description")) if isinstance(info, dict) else None,
+            "meta": _meta(info, meta.get("dependencies") if isinstance(meta, dict) else None)}
 
 
 def repo_roles(repo: Path) -> list[dict]:
@@ -193,7 +218,7 @@ def _collections_in(root: Path, base: Path, source: str) -> list[dict]:
                 continue
             found.append({"name": f"{ns.name}.{coll.name}", "path": coll.relative_to(base).as_posix(),
                           "source": source, "version": _text(info.get("version")),
-                          "description": _text(info.get("description"))})
+                          "description": _text(info.get("description")), "meta": _meta(info)})
             if len(found) >= MAX_ENTRIES:
                 return found
     return found

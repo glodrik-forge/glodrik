@@ -310,6 +310,9 @@ export interface ContentItem {
   source: "repository" | "requirements";
   version: string | null;
   description: string | null;
+  /** A role's meta/main.yml (galaxy_info and dependencies) or a collection's manifest beyond the fields above;
+   * syncs before 2026-11-27 have none. */
+  meta?: Record<string, unknown> | null;
 }
 
 /** A playbook of a synced commit. */
