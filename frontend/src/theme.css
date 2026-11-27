@@ -77,7 +77,11 @@
   --glodrik-text: #202424;
   --glodrik-muted: #586163;
   --glodrik-success: #23752b;
-  --glodrik-info: #1768ba;
+  --glodrik-progress: #c2410c; /* in progress: running, syncing, waiting to send */
+  /* Kinds (kindIcons.ts KIND_TONES): their icons in the navigation, search and content, and their charts. */
+  --glodrik-kind-automation: #1768ba; /* projects, templates, jobs, schedules, automation content */
+  --glodrik-kind-infra: #127a7a; /* inventories, hosts, credentials, execution environments */
+  --glodrik-kind-admin: #5f6a72; /* overview, notifications, administration */
   --glodrik-danger: #bd3039;
   /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
   --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
@@ -98,8 +102,8 @@
   /* Badges (app.css .glodrik-badge): filled, text on its fill 5.4:1 or more. */
   --glodrik-badge-success-bg: #dcefdc;
   --glodrik-badge-success-fg: #1d6a25;
-  --glodrik-badge-info-bg: #dbe9f8;
-  --glodrik-badge-info-fg: #155da6;
+  --glodrik-badge-progress-bg: #fde4d3;
+  --glodrik-badge-progress-fg: #9a3412;
   --glodrik-badge-danger-bg: #fbe1e1;
   --glodrik-badge-danger-fg: #a82730;
   --glodrik-badge-neutral-bg: #e7eaea;
@@ -143,7 +147,10 @@
   --glodrik-text: #f2f4f6;
   --glodrik-muted: #bdc3ca;
   --glodrik-success: #58e34d;
-  --glodrik-info: #479eff;
+  --glodrik-progress: #fb923c;
+  --glodrik-kind-automation: #5aa7ff;
+  --glodrik-kind-infra: #4fc1c1;
+  --glodrik-kind-admin: #c4cad0;
   --glodrik-danger: #ff6865;
   /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
   --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
@@ -162,8 +169,8 @@
   --glodrik-chart-median: var(--glodrik-accent);
   --glodrik-badge-success-bg: #204b25;
   --glodrik-badge-success-fg: #b0efaa;
-  --glodrik-badge-info-bg: #1d3a5c;
-  --glodrik-badge-info-fg: #b3d4ff;
+  --glodrik-badge-progress-bg: #4a2a14;
+  --glodrik-badge-progress-fg: #fdc49a;
   --glodrik-badge-danger-bg: #55232a;
   --glodrik-badge-danger-fg: #ffb8b5;
   --glodrik-badge-neutral-bg: #3a3e3e;
@@ -272,7 +279,7 @@ body {
 .glodrik-open-list:hover, .glodrik-name-link:hover { color: var(--glodrik-link-hover); }
 /* Status badges (app.css .glodrik-badge): one colour pair per tone. */
 .glodrik-badge-success { background: var(--glodrik-badge-success-bg); color: var(--glodrik-badge-success-fg); }
-.glodrik-badge-info { background: var(--glodrik-badge-info-bg); color: var(--glodrik-badge-info-fg); }
+.glodrik-badge-progress { background: var(--glodrik-badge-progress-bg); color: var(--glodrik-badge-progress-fg); }
 .glodrik-badge-danger { background: var(--glodrik-badge-danger-bg); color: var(--glodrik-badge-danger-fg); }
 .glodrik-badge-neutral { background: var(--glodrik-badge-neutral-bg); color: var(--glodrik-badge-neutral-fg); }
 .glodrik-badge-teal { background: var(--glodrik-badge-teal-bg); color: var(--glodrik-badge-teal-fg); }
@@ -294,3 +301,15 @@ body {
 .glodrik-card-rows > dt { color: var(--glodrik-muted); }
 .glodrik-row-chosen > td { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent); }
 .glodrik-row-button { color: var(--glodrik-text); }
+
+/* Kinds' tones (kindIcons.ts): their icons in the navigation, search and content. */
+.glodrik-tone-automation { color: var(--glodrik-kind-automation); }
+.glodrik-tone-infra { color: var(--glodrik-kind-infra); }
+.glodrik-tone-admin { color: var(--glodrik-kind-admin); }
+/* The Content tab's count tiles (pages/project-detail.css): the chosen one in the automation tone. */
+.glodrik-content-tile { background: var(--glodrik-surface); color: var(--glodrik-text); border-color: var(--glodrik-border); }
+.glodrik-content-tile:hover { background: var(--glodrik-row-hover); }
+.glodrik-content-tile[aria-pressed="true"] {
+  border-color: var(--glodrik-kind-automation);
+  background: color-mix(in srgb, var(--glodrik-kind-automation) 10%, var(--glodrik-surface));
+}

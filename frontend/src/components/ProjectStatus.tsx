@@ -20,7 +20,7 @@ export function SyncStatus({ state, compact = false, label: text }: { state: Pro
   const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
     : state === "syncing" ? <InProgressIcon /> : <CircleIcon />;
   // Local (and an inventory without sources) needs no sync: teal, as in the charts.
-  const tone = state === "synced" ? "success" : state === "syncing" ? "info" : state === "failed" ? "danger"
+  const tone = state === "synced" ? "success" : state === "syncing" ? "progress" : state === "failed" ? "danger"
     : state === "local" ? "teal" : "neutral";
   return <span className={`glodrik-badge${compact ? " glodrik-badge-compact" : ""} glodrik-badge-${tone}`}>{icon}{label}</span>;
 }

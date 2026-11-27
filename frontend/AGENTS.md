@@ -30,6 +30,13 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
   not from the `@patternfly/react-icons` package as a whole.
+- **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
+  automation (projects, templates, jobs, schedules, automation content), **teal** for infrastructure (inventories,
+  hosts, credentials, execution environments), **silver** for administration and utilities (overview,
+  notifications, organization, users, topology, audit log). They colour a kind's icons (navigation, search, project
+  rows, the Content tiles) and its charts (`t.blue`), never states: badges keep the status colours, and "in
+  progress" (running, syncing) is orange (`--glodrik-progress`). The whole palette with samples:
+  `design/colors.md` in the docs repo, written by `scripts/palette.py` from theme.css: run it after changing a colour.
 
 ## Type scale
 
@@ -40,7 +47,7 @@ Three text sizes, the same in both themes, plus the page heading. The rules are 
 | 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, mono text (`.glodrik-mono`) outside a detail card's values, table headers, chart axes. |
 | 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; everything in a detail card's values (DetailCard) and in a details panel's body (EventDetails, PlaybookDetails: its headings too, only the panel's title is 16 px), mono text and notes too, so a card has one size; status badges and tags (also compact ones in tables: the table's text size); breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
 | 16 px | `--pf-t--global--font--size--body--lg` | Card headings, metric values on the Overview, sidebar navigation links, the account name in the header. |
-| 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview and object pages. |
+| 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview and object pages; the counts of the Content tab's tiles. |
 
 PatternFly's size tokens above 16 px (`lg` to `4xl`, which its titles, modals and empty states use) are set to 16 px in
 `app.css`, so no component brings 18, 20 or 24 px. Write sizes as these tokens, never as `rem` or `px` values.
@@ -166,7 +173,7 @@ only layout and padding.
   templates, inventories (with their hosts, groups and sources), hosts and execution environments; their
   Permissions tab has Recent access changes. A new details page comes with its `/history` endpoint (`_history`).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
-  `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; with an entry open beside it, displays narrower than 1600px show only Change), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
+  `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope).
@@ -223,12 +230,12 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 ## Details beside the list
 
 Choosing a row that has details (an audit event, a history entry) opens them **beside the list**, not in a dialog,
-a drawer or below: `.glodrik-details-split` (app.css) with the details panel (`EventDetails`, `PlaybookDetails` on its look). Where the list must keep its columns and row height (the automation content), the panel lies over the list's right side instead (`.glodrik-details-overlay` with `.glodrik-details-float`), staying in view while the list scrolls; the rows' first column stays visible. The row is `isClickable`, its first cell a `.glodrik-row-button`, and it ends with the chevron; the chosen row is `.glodrik-row-chosen`: tinted and outlined in the accent, which also colours its chevron. Every row with a chevron opens something: no chevron that does nothing. The URL names the chosen entry (`?event=`, `?playbook=`), so it can be linked. On narrow screens the details go
+a drawer or below: `.glodrik-details-split` (app.css) with the details panel (`EventDetails`, `PlaybookDetails` on its look). Columns the list can do without while details are open take `.glodrik-split-hide` (hidden beside them on displays narrower than 1600px; `.glodrik-split-wide` on the split up to 1920px for long values), and `.glodrik-split-show` what stands in for them (a playbook's whole path for its name). No overlays. The row is `isClickable`, its first cell a `.glodrik-row-button`, and it ends with the chevron; the chosen row is `.glodrik-row-chosen`: tinted and outlined in the accent, which also colours its chevron. Every row with a chevron opens something: no chevron that does nothing. The URL names the chosen entry (`?event=`, `?playbook=`), so it can be linked. On narrow screens the details go
 below. The same on the audit log page and on object pages (History cards).
 
 ## Status and badges
 
-- A status is a **filled badge** (`.glodrik-badge` + `-success`, `-info`, `-danger`, `-neutral`, `-compact` in
+- A status is a **filled badge** (`.glodrik-badge` + `-success`, `-progress`, `-danger`, `-neutral`, `-compact` in
   tables) with its icon: `StatusLabel` for jobs, `ProjectStatus`/`SyncStatus` for projects, inventories and their
   sources, `Result` for audit events. One look for every status anywhere: "Synced" has the look and icon of
   "Successful", "Sync failed" of "Failed". No coloured icon-and-word states; don't use PatternFly `Label` colours
@@ -285,7 +292,8 @@ its legend swatch have the same colour. Status badges use their own tokens.
 | Failed runs and syncs | `--glodrik-chart-failure` (`danger`) | `#dc5b62` | `#db777c` |
 | Canceled runs, never synced | `--glodrik-chart-neutral` (`neutral`) | `#848e95` | `#b4b9b9` |
 | Local projects, static inventories | `--glodrik-chart-teal` (`teal`) | `#127a7a` | `#4fc1c1` |
-| Syncing | `--glodrik-info` (`info`) | `#1768ba` | `#479eff` |
+| Running, syncing (in progress) | `--glodrik-progress` (`progress`) | `#c2410c` | `#fb923c` |
+| Automation content (playbooks by directory), audit access, Ansible's skipped | `--glodrik-kind-automation` (`blue`) | `#1768ba` | `#5aa7ff` |
 | Typical run (the median duration) | `--glodrik-chart-median` (`median`) | `#74818d` | `#d7dbe0` |
 | 95% finish within (the 95th percentile) | `--glodrik-chart-teal` (`teal`) | `#127a7a` | `#4fc1c1` |
 

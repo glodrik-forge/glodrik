@@ -14,8 +14,3 @@
 .glodrik-history-text { font-weight: 400; overflow-wrap: anywhere; }
 .glodrik-history-text strong { font-weight: 600; }
 .glodrik-history-more { padding: 0.5rem 1.1rem 0.75rem; border-block-start: 1px solid var(--glodrik-border); }
-/* With an entry open beside the table, smaller displays show only the changes: long user names and IPv6
-   addresses would squeeze them. Below 1151px the details go under the table, so everything stays. */
-@media (min-width: 1151px) and (max-width: 1599px) {
-  .glodrik-details-split .glodrik-history-meta { display: none; }
-}

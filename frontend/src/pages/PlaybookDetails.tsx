@@ -1,11 +1,13 @@
 /** One playbook of a synced commit in full, beside the automation content's list (AGENTS.md, "Details beside the
- * list"): its path, a link to the file at the synced commit, and every play's options as the file has them,
+ * list"): its name and path, every play's options as the file has them, and the file at the synced commit,
  * without tasks, handlers and variables (the worker leaves them out: they can be long). */
 import { Button, Title } from "@patternfly/react-core";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
+import FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import { shortCommit, type ContentPlaybook } from "../api";
 import { yamlValue } from "../components/VarsField";
+import { toneClass } from "../kindIcons";
 import { playTitle } from "../projects";
 import "../components/event-details.css";
 import "./playbook-details.css";
@@ -26,20 +28,17 @@ export function PlaybookDetails({ playbook, revision, href, onClose }: {
   return (
     <section className="glodrik-panel glodrik-event glodrik-playbook" aria-label="Playbook details">
       <header className="glodrik-event-head">
-        <Title headingLevel="h2" size="lg">Playbook details</Title>
+        <Title headingLevel="h2" size="lg" className="glodrik-playbook-title">
+          <FileIcon className={toneClass("automation")} aria-hidden />
+          <span>{playbook.path.split("/").pop()}</span>
+        </Title>
         <Button variant="plain" aria-label="Close the details" icon={<TimesIcon />} onClick={onClose} />
       </header>
       <div className="glodrik-event-body">
         <dl className="glodrik-event-facts">
           <div><dt>Path</dt><dd className="glodrik-mono">{playbook.path}</dd></div>
           {plays && <div><dt>Plays</dt><dd>{plays.length + more}</dd></div>}
-          {href && (
-            <div><dt>File</dt><dd>
-              <a href={href} target="_blank" rel="noopener noreferrer" className="glodrik-event-view">
-                At commit {shortCommit(revision).slice(0, 8)} <ExternalLinkAltIcon />
-              </a>
-            </dd></div>
-          )}
+          <div><dt>Revision</dt><dd className="glodrik-mono" title={revision}>{shortCommit(revision).slice(0, 8)}</dd></div>
         </dl>
         {!plays && <p className="glodrik-muted">Sync the project again to see its plays.</p>}
         {plays?.map((play, i) => (
@@ -53,8 +52,14 @@ export function PlaybookDetails({ playbook, revision, href, onClose }: {
           </section>
         ))}
         {more > 0 && <p className="glodrik-muted">{more} more play{more === 1 ? " isn't" : "s aren't"} shown.</p>}
-        {plays && <p className="glodrik-muted">Tasks, handlers and variables aren't shown.</p>}
       </div>
+      {href && (
+        <footer className="glodrik-event-foot">
+          <a href={href} target="_blank" rel="noopener noreferrer" className="pf-v6-c-button pf-m-secondary glodrik-event-view">
+            View source <ExternalLinkAltIcon />
+          </a>
+        </footer>
+      )}
     </section>
   );
 }

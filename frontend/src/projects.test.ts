@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project, ProjectContent } from "./api";
 import { formatAgo } from "./components/format";
-import { branchLabel, fileUrl, playTitle, projectContentLink, projectActivityLink, projectContentRows, projectState, repoPath, webUrl } from "./projects";
+import { branchLabel, directoryOf, fileUrl, playbooksByDirectory, playTitle, projectContentLink, topDirectoryOf, projectActivityLink, projectContentRows, projectState, repoPath, webUrl } from "./projects";
 
 describe("repoPath", () => {
   it("reads https, scp-like and ssh URLs", () => {
@@ -99,4 +99,15 @@ it("names a play by its name, its import or its place", () => {
 it("links a content count to its category on the Content tab", () => {
   expect(projectContentLink("playbooks")).toBe("?tab=content");
   expect(projectContentLink("roles")).toBe("?tab=content&content=roles");
+});
+
+it("groups playbooks by top-level directory, the rest in one bucket, and filters by it", () => {
+  expect([directoryOf("a/b/site.yml"), topDirectoryOf("a/b/site.yml"), directoryOf("site.yml")]).toEqual(["a/b", "a", ""]);
+  const pbs = ["a/1.yml", "a/x/2.yml", "a/3.yml", "b/1.yml", "b/2.yml", "c/1.yml", "d/1.yml", "top.yml"].map((path) => ({ path, name: null }));
+  expect(playbooksByDirectory(pbs, 6)).toEqual([{ dir: "a", count: 3 }, { dir: "b", count: 2 }, { dir: "", count: 1 },
+    { dir: "c", count: 1 }, { dir: "d", count: 1 }]);
+  expect(playbooksByDirectory(pbs, 3)).toEqual([{ dir: "a", count: 3 }, { dir: "b", count: 2 }, { dir: null, count: 3 }]);
+  const content = { branch: null, revision: "r", content_revision: null, synced_at: "", job_id: "", playbooks: pbs, roles: [], collections: [] };
+  expect(projectContentRows(content, "playbooks", "", ["a", ""]).map((r) => [r.path, r.directory]))
+    .toEqual([["a/1.yml", "a"], ["a/x/2.yml", "a/x"], ["a/3.yml", "a"], ["top.yml", ""]]);
 });

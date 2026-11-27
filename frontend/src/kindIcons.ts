@@ -1,5 +1,5 @@
-/** One icon per kind of object, wherever a kind is shown: the navigation and search. A kind's icon
- * is chosen here only, so it can't differ between places. */
+/** One icon and one colour (tone) per kind of object, wherever a kind is shown: the navigation, search and
+ * content. A kind's icon and tone are chosen here only, so they can't differ between places. */
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/outlined-folder-icon";
@@ -8,6 +8,18 @@ import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-i
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import type { SearchKind } from "./api";
+
+/** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure
+ * (where and with what it runs), neutral silver for administration and utilities. */
+export type KindTone = "automation" | "infra" | "admin";
+
+export const KIND_TONES: Record<SearchKind, KindTone> = {
+  template: "automation", project: "automation", job: "automation",
+  inventory: "infra", host: "infra", credential: "infra", execution_environment: "infra",
+};
+
+/** An icon in its tone's colour (theme.css .glodrik-tone-*). */
+export const toneClass = (tone: KindTone) => `glodrik-tone-${tone}`;
 
 export const KIND_ICONS: Record<SearchKind, typeof CubeIcon> = {
   template: LayerGroupIcon, project: FolderIcon, inventory: ServerIcon, host: DesktopIcon, credential: KeyIcon,

@@ -90,21 +90,43 @@ export const projectContentLink = (tab: ContentTab) => (tab === "playbooks" ? "?
 type ContentRow = {
   key: string; name: string; path: string; description: string | null;
   source: ContentItem["source"] | null; version: string | null;
+  /** A playbook's directory, "" at the repository's top. */
+  directory: string;
 };
 
-export function projectContentRows(content: ProjectContent | null | undefined, tab: ContentTab, search: string): ContentRow[] {
+/** A path's directory and its top-level directory; "" at the repository's top. */
+export const directoryOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+export const topDirectoryOf = (path: string) => (path.includes("/") ? path.slice(0, path.indexOf("/")) : "");
+/** How a directory reads: "" is the repository's top. */
+export const directoryLabel = (dir: string) => dir || "(top level)";
+
+/** Playbooks per top-level directory, most first (then by name); past `max` directories the rest in one bucket
+ * (dir null, "Other directories"). */
+export function playbooksByDirectory(playbooks: { path: string }[], max = 6): { dir: string | null; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const pb of playbooks) counts.set(topDirectoryOf(pb.path), (counts.get(topDirectoryOf(pb.path)) ?? 0) + 1);
+  const sorted = [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).map(([dir, count]) => ({ dir, count }));
+  if (sorted.length <= max) return sorted;
+  const rest = sorted.slice(max - 1).reduce((n, d) => n + d.count, 0);
+  return [...sorted.slice(0, max - 1), { dir: null, count: rest }];
+}
+
+/** A tab's rows matching the search (and, for playbooks, the chosen top-level directories). */
+export function projectContentRows(content: ProjectContent | null | undefined, tab: ContentTab, search: string,
+  dirs: string[] = []): ContentRow[] {
   const q = search.trim().toLowerCase();
   const matches = (...fields: (string | null)[]) => fields.some((field) => field?.toLowerCase().includes(q));
   if (!content) return [];
   if (tab === "playbooks") {
-    return content.playbooks.filter((item) => matches(item.path, item.name)).map((item) => ({
+    return content.playbooks.filter((item) => matches(item.path, item.name)
+      && (!dirs.length || dirs.includes(topDirectoryOf(item.path)))).map((item) => ({
       key: item.path, name: item.path.split("/").pop() ?? item.path, path: item.path, description: item.name,
-      source: null, version: null,
+      source: null, version: null, directory: directoryOf(item.path),
     }));
   }
   return content[tab].filter((item) => matches(item.name, item.description, item.path)).map((item) => ({
     key: `${item.source}:${item.path}`, name: item.name, path: item.path, description: item.description,
-    source: item.source, version: item.version,
+    source: item.source, version: item.version, directory: directoryOf(item.path),
   }));
 }
 

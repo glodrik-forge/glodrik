@@ -8,7 +8,7 @@ import { Alert, Button, Modal, ModalBody, ModalFooter, SearchInput, Spinner, Tog
 import FileAltIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import { api, CREDENTIAL_KINDS, type CredentialKind, type JobStatus, type SearchGroup, type SearchKind, type SearchResult } from "../api";
-import { KIND_ICONS } from "../kindIcons";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { useOrg } from "../org";
 import { addHits, allLink, hitLink, KIND_LABELS, matchingPages, morePlan, options, searchable, type Page } from "../search";
 import { formatTime } from "./format";
@@ -201,15 +201,16 @@ function SearchPanel({ organization, pages, onClose }: { organization?: string; 
           {shownGroups.map((group) => {
             const label = KIND_LABELS[group.kind];
             const Icon = KIND_ICONS[group.kind];
+            const tone = toneClass(KIND_TONES[group.kind]);
             const listTo = allLink(group.kind, query);
             return (
               <section key={group.kind} role="group" aria-label={label}>
-                <SearchHeading label={label} total={group.total} icon={<Icon />}>
+                <SearchHeading label={label} total={group.total} icon={<Icon className={tone} />}>
                   {listTo && option(`list:${group.kind}`, listTo, null, label.toLowerCase())}
                 </SearchHeading>
                 {group.hits.map((hit) => option(`${group.kind}:${hit.id}`, hitLink(group.kind, hit), (
                   <>
-                    <span className="glodrik-search-icon" aria-hidden="true"><Icon /></span>
+                    <span className="glodrik-search-icon" aria-hidden="true"><Icon className={tone} /></span>
                     <span className="glodrik-search-text">
                       <span className="glodrik-search-name">
                         <span className="glodrik-strong glodrik-ellipsis">{hit.name}</span>

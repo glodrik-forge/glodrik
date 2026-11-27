@@ -66,7 +66,7 @@ function HealthCard({ rows, scope, chosen, onChoose }: {
   rows: Template[]; scope: string; chosen: string[]; onChoose: (h: Health) => void;
 }) {
   const t = useChartTokens();
-  const colors: Record<Health, string> = { successful: t.success, failed: t.danger, running: t.info, canceled: t.warning, never: t.neutral };
+  const colors: Record<Health, string> = { successful: t.success, failed: t.danger, running: t.progress, canceled: t.neutral, never: t.neutral };
   const count = (h: Health) => rows.filter((r) => health(r) === h).length;
   const parts = HEALTH.filter((h) => ["successful", "failed", "never"].includes(h.key) || count(h.key) > 0)
     .map((h) => ({ key: h.key, label: h.label, color: colors[h.key], value: count(h.key) }));

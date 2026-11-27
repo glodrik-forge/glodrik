@@ -11,7 +11,7 @@
   --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem;
 }
 .glodrik-project-identity { display: flex; align-items: center; gap: 1rem; }
-.glodrik-project-icon { flex: none; color: var(--glodrik-muted); font-size: 1.5rem; }
+.glodrik-project-icon { flex: none; font-size: 1.5rem; } /* its colour: the automation tone (theme.css) */
 .glodrik-project-name { min-width: 0; }
 /* The repository or directory and the commit: the table's text size (mono is 12 px elsewhere), the whole path
    on hover (title) and on the project's page. The path may use the column's whole width. */

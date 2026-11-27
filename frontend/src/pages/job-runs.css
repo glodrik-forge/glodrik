@@ -14,9 +14,9 @@
 /* Status: icon and word in the state's colour. */
 .glodrik-run-status { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 500; white-space: nowrap; }
 .glodrik-run-status > svg { flex: none; width: 1.1em; height: 1.1em; }
-.glodrik-run-status .pf-v6-c-spinner { --pf-v6-c-spinner--Color: var(--glodrik-info); --pf-v6-c-spinner--diameter: 1.1em; }
+.glodrik-run-status .pf-v6-c-spinner { --pf-v6-c-spinner--Color: var(--glodrik-progress); --pf-v6-c-spinner--diameter: 1.1em; }
 .glodrik-run-status-success { color: var(--glodrik-success); }
-.glodrik-run-status-info { color: var(--glodrik-info); }
+.glodrik-run-status-progress { color: var(--glodrik-progress); }
 .glodrik-run-status-danger { color: var(--glodrik-danger); }
 .glodrik-run-status-warning { color: var(--glodrik-warning); }
 .glodrik-run-status-neutral { color: var(--glodrik-muted); }

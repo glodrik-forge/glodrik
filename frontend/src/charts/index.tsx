@@ -277,9 +277,9 @@ export function Sparkline({ values, width = 120, height = 32 }: { values: number
 export function statusColors(t: ChartTokens): Record<string, string> {
   return {
     successful: t.success, failed: t.danger, canceled: t.neutral,
-    ok: t.success, changed: t.warning, ignored: t.teal, unreachable: t.darkDanger, skipped: t.info,
+    ok: t.success, changed: t.warning, ignored: t.teal, unreachable: t.darkDanger, skipped: t.blue,
   };
 }
 
 /** Colours for categories without a meaning of their own, in this order. */
-export const categorical = (t: ChartTokens) => [t.accent, t.info, t.neutral, t.teal, t.success, t.warning];
+export const categorical = (t: ChartTokens) => [t.accent, t.blue, t.neutral, t.teal, t.success, t.warning];

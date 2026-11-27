@@ -9,7 +9,7 @@ import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/outlined-buildi
 import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
 import { KeysProvider, useKeyboardHelp } from "./keys";
-import { KIND_ICONS } from "./kindIcons";
+import { KIND_ICONS, toneClass, type KindTone } from "./kindIcons";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
@@ -80,7 +80,7 @@ function useMe(token: string | null): { me: User | null; error: string | null } 
   return { me, error };
 }
 
-type NavEntry = { to: string; label: string; icon: React.ReactNode; show?: boolean };
+type NavEntry = { to: string; label: string; icon: React.ReactNode; tone: KindTone; show?: boolean };
 
 function UserMenu({ me }: { me: User }) {
   const [open, setOpen] = useState(false);
@@ -237,30 +237,32 @@ function Shell({ me }: { me: User }) {
   }, []);
   const groups: { title: string; entries: NavEntry[] }[] = [
     { title: "Workspace", entries: [
-      { to: "/overview", label: "Overview", icon: <HomeIcon /> },
-      { to: "/projects", label: "Projects", icon: <KIND_ICONS.project /> },
-      { to: "/templates", label: "Templates", icon: <KIND_ICONS.template /> },
-      { to: "/jobs", label: "Jobs", icon: <KIND_ICONS.job /> },
-      { to: "/schedules", label: "Schedules", icon: <CalendarIcon /> },
+      { to: "/overview", label: "Overview", icon: <HomeIcon />, tone: "admin" },
+      { to: "/projects", label: "Projects", icon: <KIND_ICONS.project />, tone: "automation" },
+      { to: "/templates", label: "Templates", icon: <KIND_ICONS.template />, tone: "automation" },
+      { to: "/jobs", label: "Jobs", icon: <KIND_ICONS.job />, tone: "automation" },
+      { to: "/schedules", label: "Schedules", icon: <CalendarIcon />, tone: "automation" },
     ] },
     { title: "Infrastructure", entries: [
-      { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory /> },
-      { to: "/credentials", label: "Credentials", icon: <KIND_ICONS.credential /> },
-      { to: "/environments", label: "Environments", icon: <KIND_ICONS.execution_environment /> },
-      { to: "/notifications", label: "Notifications", icon: <BellIcon /> },
+      { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory />, tone: "infra" },
+      { to: "/credentials", label: "Credentials", icon: <KIND_ICONS.credential />, tone: "infra" },
+      { to: "/environments", label: "Environments", icon: <KIND_ICONS.execution_environment />, tone: "infra" },
+      { to: "/notifications", label: "Notifications", icon: <BellIcon />, tone: "admin" },
     ] },
     { title: "Administration", entries: [
-      { to: "/organization", label: "Organization", icon: <BuildingIcon />, show: Boolean(current) },
+      { to: "/organization", label: "Organization", icon: <BuildingIcon />, tone: "admin", show: Boolean(current) },
       // Users are global, the infrastructure only for system admins.
-      { to: "/users", label: "Users", icon: <UsersIcon />, show: me.is_admin },
-      { to: "/topology", label: "Topology", icon: <TopologyIcon />, show: me.is_admin },
+      { to: "/users", label: "Users", icon: <UsersIcon />, tone: "admin", show: me.is_admin },
+      { to: "/topology", label: "Topology", icon: <TopologyIcon />, tone: "admin", show: me.is_admin },
       // System admins see everything, organization admins their organizations' entries.
-      { to: "/audit", label: "Audit log", icon: <HistoryIcon />, show: mayAudit },
+      { to: "/audit", label: "Audit log", icon: <HistoryIcon />, tone: "admin", show: mayAudit },
     ] },
   ];
 
+  // An entry's icon in its kind's tone (kindIcons.ts), in the navigation and the search dialog's pages.
+  const toned = (entry: NavEntry) => <span className={toneClass(entry.tone)}>{entry.icon}</span>;
   const pages = groups.flatMap(({ entries }) => entries.filter((entry) => entry.show !== false))
-    .map(({ to, label, icon }) => ({ to, label, icon }));
+    .map((entry) => ({ to: entry.to, label: entry.label, icon: toned(entry) }));
   const active = groups.flatMap(({ title, entries }) => entries
     .filter((entry) => entry.show !== false)
     .map((entry) => ({ ...entry, group: title })))
@@ -336,7 +338,7 @@ function Shell({ me }: { me: User }) {
             const entries = group.entries.filter((entry) => entry.show !== false);
             if (!entries.length) return null;
             const items = entries.map((entry) => (
-              <NavItem key={entry.to} isActive={active?.to === entry.to} icon={entry.icon} to={entry.to} component={ShellNavLink}>
+              <NavItem key={entry.to} isActive={active?.to === entry.to} icon={toned(entry)} to={entry.to} component={ShellNavLink}>
                 {entry.label}
               </NavItem>
             ));

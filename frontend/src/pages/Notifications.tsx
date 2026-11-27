@@ -242,7 +242,7 @@ function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifie
   );
 }
 
-const STATUS_TONE: Record<Notification["status"], string> = { sent: "success", failed: "danger", pending: "info" };
+const STATUS_TONE: Record<Notification["status"], string> = { sent: "success", failed: "danger", pending: "progress" };
 
 function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier; onPreview: () => void; onClose: () => void }) {
   const subs = useLoad((s) => api.get<Subscription[]>(`/notification-subscriptions?notifier=${notifier.id}`, s), [notifier.id]);

@@ -5,12 +5,12 @@ import PendingIcon from "@patternfly/react-icons/dist/esm/icons/pending-icon";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import type { JobStatus } from "../api";
 
-type Tone = "success" | "info" | "danger" | "neutral";
+type Tone = "success" | "progress" | "danger" | "neutral";
 
 const LOOK: Record<JobStatus, { tone: Tone; icon: React.ReactNode }> = {
   waiting: { tone: "neutral", icon: <PendingIcon /> },
   pending: { tone: "neutral", icon: <PendingIcon /> },
-  running: { tone: "info", icon: <InProgressIcon /> },
+  running: { tone: "progress", icon: <InProgressIcon /> },
   successful: { tone: "success", icon: <CheckCircleIcon /> },
   failed: { tone: "danger", icon: <ExclamationCircleIcon /> },
   error: { tone: "danger", icon: <ExclamationCircleIcon /> },

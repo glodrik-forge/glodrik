@@ -12,6 +12,7 @@ import { api, can, shortCommit, type Job, type Project } from "../api";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import { FilterSelect } from "../components/FilterSelect";
+import { toneClass } from "../kindIcons";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { StateCell } from "../components/ProjectStatus";
@@ -232,7 +233,7 @@ export function ProjectsPage() {
                         onSelect: (_e, on) => toggle(p.id, on) }} />
                       <Td dataLabel="Project">
                         <div className="glodrik-project-identity">
-                          <span className="glodrik-project-icon" aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
+                          <span className={`glodrik-project-icon ${toneClass("automation")}`} aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
                           <div className="glodrik-project-name">
                             <Link to={`/projects/${p.id}`} className="glodrik-name-link">{p.name}</Link>
                             <div className="glodrik-muted glodrik-mono glodrik-project-source glodrik-ellipsis" title={p.url ?? p.path ?? ""}>
@@ -311,7 +312,7 @@ function ProjectCharts({ counts, hasLocal, only, states, onState, refresh, orgId
   refresh: unknown; orgId: string | undefined;
 }) {
   const t = useChartTokens();
-  const colors: Record<ProjectState, string> = { synced: t.success, syncing: t.info, failed: t.danger, never: t.neutral, local: t.teal };
+  const colors: Record<ProjectState, string> = { synced: t.success, syncing: t.progress, failed: t.danger, never: t.neutral, local: t.teal };
   const parts = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
     .filter((st) => st !== "local" || hasLocal) // also at 0 under a status filter, to switch to it
     .map((st) => ({ key: st, label: STATE_LABELS[st], color: colors[st], value: counts[st] }));

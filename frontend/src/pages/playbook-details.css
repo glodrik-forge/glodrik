@@ -3,3 +3,5 @@
 .glodrik-playbook .glodrik-event-facts > div { grid-template-columns: 8.5rem minmax(0, 1fr); }
 .glodrik-playbook-yaml { font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-playbook-yaml { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The playbook's icon and file name as the panel's title. */
+.glodrik-playbook-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0; overflow-wrap: anywhere; }

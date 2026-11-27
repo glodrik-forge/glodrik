@@ -23,8 +23,8 @@ export function useAuditLink(obj: { id: string; name: string; organization_id: s
   if (!obj || !(me?.is_admin || can(orgs.find((o) => o.id === obj.organization_id), "admin"))) return null;
   return `/audit?${new URLSearchParams({ object: obj.id, object_name: obj.name, range: "all" })}`;
 }
-/** User, IP address and Date: hidden beside open details on smaller displays (history.css). */
-const META = "glodrik-history-meta";
+/** User, IP address and Date: hidden beside open details on smaller displays (app.css). */
+const META = "glodrik-split-hide";
 
 /** An object's recent configuration and access changes in the audit log (path: its history endpoint), newest
  * first: the change as a sentence, who, from where and when; one opens in full (EventDetails) beside the list,
