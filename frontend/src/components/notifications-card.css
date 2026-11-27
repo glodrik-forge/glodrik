@@ -1,0 +1,8 @@
+/* A place's notifiers (NotificationsCard.tsx): the events' tiles, then the list. */
+.glodrik-notify { display: flex; flex-direction: column; gap: 0.75rem; }
+.glodrik-notify-name { display: inline-flex; align-items: baseline; gap: 0.5rem; }
+/* An event's icon in the colour of the state it reports. */
+.glodrik-event-started { color: var(--glodrik-progress); }
+.glodrik-event-succeeded { color: var(--glodrik-success); }
+.glodrik-event-failed { color: var(--glodrik-danger); }
+.glodrik-event-not-started { color: var(--glodrik-neutral); }

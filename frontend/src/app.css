@@ -614,3 +614,16 @@ pre.glodrik-mail-preview {
 
 /* A details page's kind icon before its name (components/KindTitle.tsx). */
 .glodrik-kind-title-icon { width: 0.7em; height: 0.7em; margin-inline-end: 0.6rem; vertical-align: -0.02em; }
+
+/* Count tiles that choose what the list below shows (the Content tab's kinds, the Notifications tab's events):
+   an icon, the count (36 px) and a word; the chosen one has the automation edge and tint (theme.css). */
+.glodrik-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; padding: 1rem; }
+.glodrik-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem;
+  padding: 1.25rem 0.75rem; border-width: 1px; border-style: solid; border-radius: var(--pf-t--global--border--radius--small);
+  font: inherit; font-size: var(--pf-t--global--font--size--body--lg); cursor: pointer;
+}
+.glodrik-tile[aria-pressed="true"] { border-width: 2px; padding: calc(1.25rem - 1px) calc(0.75rem - 1px); }
+.glodrik-tile:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
+.glodrik-tile > svg { width: 2rem; height: 2rem; }
+.glodrik-tile-count { font-size: 2.25rem; font-weight: 650; line-height: 1.1; } /* 36 px: AGENTS.md type scale */

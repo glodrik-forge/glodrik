@@ -354,9 +354,9 @@ body {
 .glodrik-tone-infra { color: var(--glodrik-kind-infra); }
 .glodrik-tone-admin { color: var(--glodrik-kind-admin); }
 /* The Content tab's count tiles (pages/project-detail.css): the chosen one in the automation tone. */
-.glodrik-content-tile { background: var(--glodrik-surface); color: var(--glodrik-text); border-color: var(--glodrik-border); }
-.glodrik-content-tile:hover { background: var(--glodrik-row-hover); }
-.glodrik-content-tile[aria-pressed="true"] {
+.glodrik-tile { background: var(--glodrik-surface); color: var(--glodrik-text); border-color: var(--glodrik-border); }
+.glodrik-tile:hover { background: var(--glodrik-row-hover); }
+.glodrik-tile[aria-pressed="true"] {
   border-color: var(--glodrik-kind-automation);
   background: color-mix(in srgb, var(--glodrik-kind-automation) 10%, var(--glodrik-surface));
 }

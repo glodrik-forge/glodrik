@@ -186,8 +186,10 @@ only layout and padding.
   Schedules tab of templates, git projects and inventories with sources (scope); it starts with `PlannedRunsCard` (the next
   seven days of its enabled schedules, `GET /schedules/planned`), whose days narrow the list as a chart's bars do.
   `NotificationsTab` is the Notifications tab of every details page that has one (templates, git projects, inventories
-  with sources, the organization), beside Schedules; never a card. `NotificationsModal` is for places without a page
-  (teams and folders in the Templates tree).
+  with sources, the organization), beside Schedules; never a card. It starts with the events as count tiles (notifiers
+  per event, choosing the Event filter), then the list: search, Event filter, Add notifier, a checkbox column per event,
+  Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab.
+  `NotificationsModal` is for places without a page (teams and folders in the Templates tree): the same list, no tiles.
 
 ## Tables
 

@@ -98,14 +98,14 @@ export function ProjectContentCard({ project }: { project: Project }) {
     <div className="glodrik-content">
       {content.error && <Alert variant="danger" isInline title={content.error} />}
       <div className="glodrik-content-overview">
-        <section className="glodrik-panel glodrik-content-tiles" aria-label="Kinds of content">
+        <section className="glodrik-panel glodrik-tiles" aria-label="Kinds of content">
           {CONTENT_TABS.map(({ key, label }) => {
             const Icon = TILE_ICONS[key];
             return (
-              <button key={key} type="button" className="glodrik-content-tile" aria-pressed={tab.key === key}
+              <button key={key} type="button" className="glodrik-tile" aria-pressed={tab.key === key}
                 aria-label={`${label}: ${data[key].length}`} onClick={() => showKind(key)}>
                 <Icon className={AUTOMATION} aria-hidden />
-                <span className="glodrik-content-tile-count">{data[key].length}</span>
+                <span className="glodrik-tile-count">{data[key].length}</span>
                 <span>{label}</span>
               </button>
             );
