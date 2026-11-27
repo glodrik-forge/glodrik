@@ -158,6 +158,18 @@ only layout and padding.
   project it holds only Delete.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions in `.glodrik-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
+- **The blueprint is the project form** (`ProjectForm.tsx`, since 2026-11-27); the others follow as they're redone:
+  one centred column (`.glodrik-form-narrow`, 60rem) with no side cards, the kind's icon in the heading
+  (`KindTitle`) and "* Required" beside it, no description line. Field help sits beside the label as an info icon with
+  a popover (`FieldHelp` as FormGroup's `labelHelp`, `HelpCheckbox` for checkboxes); only what's needed to fill a field
+  in stays below it (units, "0: no time limit", warnings). Less common options fold (`MoreOptions`), with their names
+  beside the title, their values once set, and open from the start when one is set. A field that only matters with
+  another option shows with it (Cache timeout with Update on launch). The actions follow the last card, no bar and
+  no divider: an option about saving ("Sync after creating") on the left, Cancel (secondary) and the action at the
+  right. Fields and menus are taller (about 40px) and empty: no example values as placeholders, help is in the popovers.
+  Choices are `MenuSelect` (PatternFly's Select, `OwnerSelect menu`), not the browser's `<select>`, whose list takes
+  the system's colours whatever the theme; the other forms' `FormSelect`s move over as they're redone. Details
+  pages keep the form's labels (Sync timeout).
 - No "unsaved changes" or "pending changes" texts, and no notes explaining the obvious under a list or card
   ("All changes are recorded in the audit log", "the file has them"): they talk down to users.
 - Form pieces (`src/components`): `Section` and `Helper` (FormCard), `Seconds` for durations, `VarsField` for

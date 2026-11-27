@@ -160,7 +160,7 @@ function SyncCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
         {!p.update_on_launch ? <span className="glodrik-muted">only with update on launch</span>
           : p.update_cache_seconds ? `${p.update_cache_seconds} seconds` : "0: every launch syncs"}
       </Row>
-      <Row term="Timeout">{p.sync_timeout_seconds ? `${p.sync_timeout_seconds} seconds` : "None: no time limit"}</Row>
+      <Row term="Sync timeout">{p.sync_timeout_seconds ? `${p.sync_timeout_seconds} seconds` : "None: no time limit"}</Row>
     </Card>
   );
 }

@@ -1,5 +1,6 @@
-/* The project's create and edit page (ProjectForm.tsx): form cards on the left, the project as it is on the
-   right, the actions in a bar at the bottom. */
+/* The object form pages (ProjectForm.tsx and the others): form cards, the actions in a bar at the bottom. The
+   project form is the blueprint (AGENTS.md, "Page frame"): one centred column, no side cards, help beside the labels,
+   less common options folded. The other forms still have cards beside theirs. */
 
 .glodrik-form-page-head .pf-v6-c-title { margin-block-start: 0.25rem; }
 .glodrik-form-page-body { padding-block-end: 5rem; } /* room above the footer bar */
@@ -47,16 +48,7 @@
   .glodrik-form-sync-side { padding-inline-start: 0; border-inline-start: 0; }
 }
 
-/* The project as it is: rows of term and value, values to the right. */
-.glodrik-form-facts {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0;
-}
-.glodrik-form-facts > dt, .glodrik-form-facts > dd {
-  padding-block: 0.4rem; border-block-end: 1px solid var(--glodrik-border);
-}
-.glodrik-form-facts > dd { margin: 0; display: flex; justify-content: flex-end; gap: 1rem; text-align: end; }
 .glodrik-form-note { margin-block-start: 0.75rem; line-height: 1.5; }
-.glodrik-form-templates { margin: 0; padding-inline-start: 1rem; list-style: disc; }
 
 /* The tooltip wraps the button in a display: contents element, so no child combinator. */
 .glodrik-form-with-button .pf-v6-c-button { padding-block: 0.2rem; padding-inline: 0.5rem; }
@@ -72,3 +64,31 @@
 .glodrik-form-current { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; margin: 0.75rem 0; }
 .glodrik-form-current dt { color: var(--glodrik-muted); }
 .glodrik-form-current dd { margin: 0; }
+
+/* The blueprint's column: centred, its heading aligned with it. */
+.glodrik-form-narrow { inline-size: 100%; max-inline-size: 60rem; margin-inline: auto; }
+.glodrik-form-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.pf-v6-c-form.glodrik-form-main.glodrik-form-narrow { gap: 1.25rem; }
+.glodrik-form-narrow .glodrik-form-card { padding: 1rem 1.5rem 1.25rem; }
+.glodrik-form-narrow .glodrik-form-grid { gap: 1rem 1.5rem; }
+/* Taller fields and menus (about 40px): easier to read and hit. On the control itself, where PatternFly sets them. */
+.glodrik-form-narrow .pf-v6-c-form-control {
+  --pf-v6-c-form-control--PaddingBlockStart--base: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-form-control--PaddingBlockEnd--base: var(--pf-t--global--spacer--sm);
+}
+.glodrik-form-narrow .pf-v6-c-menu-toggle.glodrik-menu-select {
+  --pf-v6-c-menu-toggle--PaddingBlockStart: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-menu-toggle--PaddingBlockEnd: var(--pf-t--global--spacer--sm);
+}
+/* The actions right below the last card, no bar: an option about saving on the left, Cancel and the action right. */
+.glodrik-form-actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; }
+.glodrik-form-actions-start { margin-inline-end: auto; }
+
+/* A checkbox with its help icon beside the label (FormCard.tsx HelpCheckbox). */
+.glodrik-check-help { display: inline-flex; align-items: center; gap: 0.25rem; }
+
+/* Folded options (FormCard.tsx MoreOptions): a bordered row with the title and what's set, the fields below. */
+.glodrik-form-mores { display: flex; flex-direction: column; gap: 0.5rem; }
+.glodrik-form-more { padding: 0.25rem 1rem; }
+.glodrik-form-more.pf-m-expanded { padding-block-end: 1rem; }
+.glodrik-form-more-toggle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; }

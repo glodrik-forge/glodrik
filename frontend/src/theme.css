@@ -281,6 +281,16 @@ body {
   --pf-v6-c-form-control--m-disabled--BackgroundColor: var(--glodrik-chip);
   --pf-v6-c-form-control--m-disabled--Color: var(--glodrik-muted);
 }
+/* A form's menu (MenuSelect) looks like its fields, disabled too. */
+:root .pf-v6-c-menu-toggle {
+  --pf-v6-c-menu-toggle--disabled--BackgroundColor: var(--glodrik-chip);
+  --pf-v6-c-menu-toggle--disabled--Color: var(--glodrik-muted);
+}
+
+/* Native menus (a select's options, date pickers, scrollbars) follow the app's theme, not the system's. */
+:root { color-scheme: light; }
+:root.pf-v6-theme-dark { color-scheme: dark; }
+:root .pf-v6-c-form-control option { background-color: var(--glodrik-surface); color: var(--glodrik-text); }
 
 /* The sign-in hero is a branded surface in both themes. The form follows the active theme. */
 :root {

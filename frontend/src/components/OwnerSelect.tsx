@@ -1,4 +1,5 @@
 import { FormSelect, FormSelectOption } from "@patternfly/react-core";
+import { MenuSelect } from "./FormCard";
 import { can } from "../api";
 import type { Owners } from "../owners";
 
@@ -15,11 +16,19 @@ export function ownerFields(v: OwnerValue): { team_id: string | null; organizati
 }
 
 /** Teams and organizations the user may create in (edit), plus the current owner. */
-export function OwnerSelect({ id, owners, value, onChange }: {
+export function OwnerSelect({ id, owners, value, onChange, menu }: {
   id: string; owners: Owners; value: OwnerValue; onChange: (v: OwnerValue) => void;
+  /** Glodrik's own menu (MenuSelect) instead of the browser's, as on the blueprint form. */
+  menu?: boolean;
 }) {
   const orgs = owners.organizations.filter((o) => can(o, "edit") || `org:${o.id}` === value);
   const teams = owners.teams.filter((t) => can(t, "edit") || `team:${t.id}` === value);
+  if (menu) {
+    return <MenuSelect id={id} value={value} onChange={onChange} placeholder="Select a team" options={[
+      ...teams.map((t) => ({ value: `team:${t.id}`, label: owners.teamLabel(t.id) })),
+      ...orgs.map((o) => ({ value: `org:${o.id}`, label: `${o.name} (whole organization)` })),
+    ]} />;
+  }
   return (
     <FormSelect id={id} value={value} onChange={(_e, v) => onChange(v)} isRequired>
       <FormSelectOption value="" label="Select a team" isPlaceholder />

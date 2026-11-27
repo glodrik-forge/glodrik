@@ -1,63 +1,19 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import {
-  Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption,
-  PageSection, Popover, TextArea, TextInput, Title, Tooltip,
+  Alert, Button, Checkbox, Form, FormGroup,
+  PageSection, TextArea, TextInput, Tooltip,
 } from "@patternfly/react-core";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
-import { api, can, shortCommit, type Credential, type Job, type Project, type Template } from "../api";
-import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
+import { api, can, type Credential, type Job, type Project } from "../api";
+import { FieldHelp, HelpCheckbox, Helper, MAX_SECONDS, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
-import { ProjectStatus } from "../components/ProjectStatus";
-import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
-import { branchLabel } from "../projects";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
 
-
-/** The project as it is now, beside the form: status, last sync and the templates using it. */
-function CurrentProject({ p }: { p: Project }) {
-  const templates = useLoad((s) => api.get<Template[]>(`/templates?project=${p.id}`, s), [p.id]);
-  const list = templates.data ?? [];
-  return (
-    <section className="glodrik-panel glodrik-form-card" aria-label="Current project">
-      <header className="glodrik-form-card-head">
-        <Title headingLevel="h2" size="xl">Current project</Title>
-        <ProjectStatus p={p} />
-      </header>
-      <dl className="glodrik-form-facts">
-        {p.kind === "git" && (
-          <>
-            <dt>Last successful sync</dt>
-            <dd>{p.synced_at ? <Tooltip content={formatTime(p.synced_at)}><span tabIndex={0}>{formatAgo(p.synced_at)}</span></Tooltip> : "never"}</dd>
-            <dt>Branch</dt><dd className="glodrik-mono">{branchLabel(p)}</dd>
-            <dt>Revision</dt><dd className="glodrik-mono">{p.revision ? shortCommit(p.revision).slice(0, 8) : "–"}</dd>
-          </>
-        )}
-        <dt>Linked templates</dt>
-        <dd>
-          {templates.data ? list.length : "…"}
-          {list.length > 0 && (
-            <Popover aria-label="Templates using this project" headerContent="Templates using this project"
-              bodyContent={(
-                <ul className="glodrik-form-templates">
-                  {list.map((t) => <li key={t.id}><Link to={`/templates/${t.id}`}>{t.name}</Link>
-                    <span className="glodrik-muted"> · {t.playbook}</span></li>)}
-                </ul>
-              )}>
-              <Button variant="link" isInline>View templates</Button>
-            </Popover>
-          )}
-        </dd>
-      </dl>
-      <p className="glodrik-muted glodrik-form-note">
-        Saved changes apply to future syncs and launches. Existing job runs keep what they ran.
-      </p>
-    </section>
-  );
-}
 
 /** Create a git project or edit one: a page of its own (/projects/new, /projects/:id/edit). */
 export function ProjectFormPage() {
@@ -149,166 +105,154 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
     }
   }
 
+  const proxyName = proxies.find((c) => c.id === form.proxy_credential_id)?.name;
+  const caName = cas.find((c) => c.id === form.ca_credential_id)?.name;
+  const gitOptions = [flags.allow_branch_override && "Branch override", flags.track_submodules && "Track submodules",
+    flags.lfs && "Git LFS"].filter(Boolean);
+  const noSecret = project && flags.sync_on_push && project.webhook_secret_count === 0;
+
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Title headingLevel="h1">{project ? "Edit project" : "New project"}</Title>
-        <p className="glodrik-muted">
-          {project ? "Update the repository settings and how the project syncs."
-            : "A git repository with playbooks, roles and collections, for templates to run."}
-        </p>
+        <div className="glodrik-form-narrow glodrik-form-head">
+          <KindTitle kind="project">{project ? "Edit project" : "New project"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
-        <Form id="project-form" onSubmit={save} className="glodrik-form-layout">
-          <div className="glodrik-form-main">
-            {(error || creds.error) && <Alert variant="danger" isInline title={error ?? creds.error} />}
-            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
+        <Form id="project-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {(error || creds.error) && <Alert variant="danger" isInline title={error ?? creds.error} />}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="p-name">
+                <TextInput id="p-name" value={form.name} onChange={set("name")} isRequired maxLength={63} autoFocus={!project} />
+              </FormGroup>
+              <FormGroup label="Owner" isRequired fieldId="p-owner" labelHelp={<FieldHelp label="Owner">
+                The team (or the whole organization) it belongs to; credentials come from its organization.</FieldHelp>}>
+                <OwnerSelect id="p-owner" menu owners={owners} value={owner} onChange={(v) => {
+                  setOwner(v);
+                  setForm((f) => ({ ...f, credential_id: "", proxy_credential_id: "", ca_credential_id: "" }));
+                }} />
+              </FormGroup>
+              <FormGroup label="Description" fieldId="p-description" className="glodrik-form-wide">
+                <TextArea id="p-description" value={form.description} onChange={set("description")} maxLength={500}
+                  resizeOrientation="vertical" rows={2} />
+              </FormGroup>
+            </div>
+          </Section>
+
+          <Section title="Source control">
+            {local ? (
               <div className="glodrik-form-grid">
-                <FormGroup label="Name" isRequired fieldId="p-name">
-                  <TextInput id="p-name" value={form.name} onChange={set("name")} isRequired maxLength={63} autoFocus={!project} />
-                  <Helper>A recognizable name for the project.</Helper>
+                <FormGroup label="Source type" fieldId="p-kind">
+                  <MenuSelect id="p-kind" value="local" isDisabled options={[{ value: "local", label: "Local directory" }]} onChange={() => {}} />
                 </FormGroup>
-                <FormGroup label="Owner" isRequired fieldId="p-owner">
-                  <OwnerSelect id="p-owner" owners={owners} value={owner} onChange={(v) => {
-                    setOwner(v);
-                    setForm((f) => ({ ...f, credential_id: "", proxy_credential_id: "", ca_credential_id: "" }));
-                  }} />
-                  <Helper>The team (or the whole organization) it belongs to; credentials come from its organization.</Helper>
-                </FormGroup>
-                <FormGroup label="Description" fieldId="p-description" className="glodrik-form-wide">
-                  <TextArea id="p-description" value={form.description} onChange={set("description")} maxLength={500}
-                    resizeOrientation="vertical" rows={2} placeholder="What it automates" />
+                <FormGroup label="Path on the worker" fieldId="p-path">
+                  <TextInput id="p-path" value={project?.path ?? ""} isDisabled className="glodrik-mono" />
                 </FormGroup>
               </div>
-            </Section>
-
-            <Section title="Source control">
-              {local ? (
-                <div className="glodrik-form-grid">
-                  <FormGroup label="Source type" fieldId="p-kind">
-                    <FormSelect id="p-kind" value="local" isDisabled><FormSelectOption value="local" label="Local directory" /></FormSelect>
-                  </FormGroup>
-                  <FormGroup label="Path on the worker" fieldId="p-path">
-                    <TextInput id="p-path" value={project?.path ?? ""} isDisabled className="glodrik-mono" />
-                  </FormGroup>
-                </div>
-              ) : (
-                <div className="glodrik-form-grid glodrik-form-grid-source">
-                  <FormGroup label="Source type" fieldId="p-kind">
-                    <FormSelect id="p-kind" value="git" isDisabled><FormSelectOption value="git" label="Git" /></FormSelect>
-                  </FormGroup>
-                  <FormGroup label="Source credential" fieldId="p-cred">
-                    <div className="glodrik-form-with-button">
-                      <FormSelect id="p-cred" value={form.credential_id} onChange={set("credential_id")}>
-                        <FormSelectOption value="" label="None (public repository)" />
-                        {scm.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${owners.ownerLabel(c)})`} />)}
-                      </FormSelect>
-                      <Tooltip content="Credentials, in a new tab">
-                        <Button variant="secondary" component="a" href="/credentials" target="_blank" rel="noopener noreferrer"
-                          aria-label="Open credentials in a new tab" icon={<ExternalLinkAltIcon />} />
-                      </Tooltip>
+            ) : (
+              <div className="glodrik-form-grid glodrik-form-grid-source">
+                <FormGroup label="Source type" fieldId="p-kind">
+                  <MenuSelect id="p-kind" value="git" isDisabled options={[{ value: "git", label: "Git" }]} onChange={() => {}} />
+                </FormGroup>
+                <FormGroup label="Source credential" fieldId="p-cred">
+                  <div className="glodrik-form-with-button">
+                    <MenuSelect id="p-cred" value={form.credential_id} onChange={(v) => set("credential_id")(null, v)}
+                      options={[{ value: "", label: "None (public repository)" },
+                        ...scm.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
+                    <Tooltip content="Credentials, in a new tab">
+                      <Button variant="secondary" component="a" href="/credentials" target="_blank" rel="noopener noreferrer"
+                        aria-label="Open credentials in a new tab" icon={<ExternalLinkAltIcon />} />
+                    </Tooltip>
+                  </div>
+                </FormGroup>
+                <FormGroup label="Repository URL" isRequired fieldId="p-url" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Repository URL">An HTTPS or SSH URL: https://, ssh:// or git@host:path.</FieldHelp>}>
+                  <TextInput id="p-url" value={form.url} onChange={set("url")} isRequired className="glodrik-mono" />
+                </FormGroup>
+                <FormGroup label="Branch / tag / commit" fieldId="p-branch" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Branch / tag / commit">What a sync checks out. Empty: the repository's
+                    default branch.</FieldHelp>}>
+                  <TextInput id="p-branch" value={form.branch} onChange={set("branch")} className="glodrik-mono" />
+                </FormGroup>
+                <div className="glodrik-form-wide glodrik-form-mores">
+                  <MoreOptions title="Connection settings" set={!!(form.proxy_credential_id || form.ca_credential_id)}
+                    summary={[proxyName ? `Proxy: ${proxyName}` : "Proxy", caName ? `Certificate authorities: ${caName}` : "Certificate authorities"].join(" · ")}>
+                    <div className="glodrik-form-grid">
+                      <FormGroup label="Proxy" fieldId="p-proxy"
+                        labelHelp={<FieldHelp label="Proxy">For HTTP(S); SSH connects directly.</FieldHelp>}>
+                        <MenuSelect id="p-proxy" value={form.proxy_credential_id} onChange={(v) => set("proxy_credential_id")(null, v)}
+                          options={[{ value: "", label: "None: git connects directly" },
+                            ...proxies.map((c) => ({ value: c.id, label: `${c.name}: ${c.url} (${owners.ownerLabel(c)})` }))]} />
+                      </FormGroup>
+                      <FormGroup label="Certificate authorities" fieldId="p-cas"
+                        labelHelp={<FieldHelp label="Certificate authorities">For git servers with a private CA; added to
+                          the management EE's.</FieldHelp>}>
+                        <MenuSelect id="p-cas" value={form.ca_credential_id} onChange={(v) => set("ca_credential_id")(null, v)}
+                          options={[{ value: "", label: "None: the management EE's" },
+                            ...cas.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
+                      </FormGroup>
                     </div>
-                  </FormGroup>
-                  <FormGroup label="Repository URL" isRequired fieldId="p-url" className="glodrik-form-wide">
-                    <TextInput id="p-url" value={form.url} onChange={set("url")} isRequired className="glodrik-mono"
-                      placeholder="https://git.example.com/infra/ansible.git" />
-                    <Helper>An HTTPS or SSH URL: https://, ssh:// or git@host:path.</Helper>
-                  </FormGroup>
-                  <FormGroup label="Branch / tag / commit" fieldId="p-branch">
-                    <TextInput id="p-branch" value={form.branch} onChange={set("branch")} className="glodrik-mono" />
-                    <Helper>Empty: the repository's default branch.</Helper>
-                  </FormGroup>
-                  <FormGroup label="Proxy" fieldId="p-proxy">
-                    <FormSelect id="p-proxy" value={form.proxy_credential_id} onChange={set("proxy_credential_id")}>
-                      <FormSelectOption value="" label="None: git connects directly" />
-                      {proxies.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name}: ${c.url} (${owners.ownerLabel(c)})`} />)}
-                    </FormSelect>
-                    <Helper>For HTTP(S); SSH connects directly.</Helper>
-                  </FormGroup>
-                  <FormGroup label="Certificate authorities" fieldId="p-cas" className="glodrik-form-wide">
-                    <FormSelect id="p-cas" value={form.ca_credential_id} onChange={set("ca_credential_id")}>
-                      <FormSelectOption value="" label="None: the management EE's" />
-                      {cas.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${owners.ownerLabel(c)})`} />)}
-                    </FormSelect>
-                    <Helper>For git servers with a private CA; added to the management EE's.</Helper>
-                  </FormGroup>
-                  <div className="glodrik-form-wide glodrik-form-checks glodrik-form-checks-row" role="group" aria-label="Repository options">
-                    <Checkbox id="p-branch-override" label="Allow branch override" isChecked={flags.allow_branch_override}
-                      description="Templates may name their own branch, tag or commit; their launches sync it first."
-                      onChange={flag("allow_branch_override")} />
-                    <Checkbox id="p-track" label="Track submodules" isChecked={flags.track_submodules}
-                      description="Follow their branch instead of the pinned commit."
-                      onChange={flag("track_submodules")} />
-                    <Checkbox id="p-lfs" label="Git LFS" isChecked={flags.lfs}
-                      description="Fetch LFS files; the management EE has git-lfs."
-                      onChange={flag("lfs")} />
-                  </div>
+                  </MoreOptions>
+                  <MoreOptions title="Advanced Git options" set={gitOptions.length > 0}
+                    summary={gitOptions.length ? `On: ${gitOptions.join(" · ")}` : "Branch override · Submodules · Git LFS"}>
+                    <div className="glodrik-form-checks glodrik-form-checks-row" role="group" aria-label="Repository options">
+                      <HelpCheckbox id="p-branch-override" label="Allow branch override" isChecked={flags.allow_branch_override}
+                        onChange={flag("allow_branch_override")} help="Templates may name their own branch, tag or commit; their launches sync it first." />
+                      <HelpCheckbox id="p-track" label="Track submodules" isChecked={flags.track_submodules}
+                        onChange={flag("track_submodules")} help="Follow their branch instead of the pinned commit." />
+                      <HelpCheckbox id="p-lfs" label="Git LFS" isChecked={flags.lfs}
+                        onChange={flag("lfs")} help="Fetch LFS files; the management EE has git-lfs." />
+                    </div>
+                  </MoreOptions>
                 </div>
-              )}
+              </div>
+            )}
+          </Section>
+
+          {!local && (
+            <Section title="Sync behavior">
+              <div className="glodrik-form-sync">
+                <div className="glodrik-form-checks" role="group" aria-label="Sync options">
+                  <HelpCheckbox id="p-on-launch" label="Update on launch" isChecked={flags.update_on_launch}
+                    onChange={flag("update_on_launch")} help="Sync before a launch unless a sync within the cache timeout has the branch." />
+                  <HelpCheckbox id="p-requirements" label="Install requirements" isChecked={flags.install_requirements}
+                    onChange={flag("install_requirements")} help="Install collections and roles from requirements.yml with each sync." />
+                  <HelpCheckbox id="p-push" label="Sync on push" isChecked={flags.sync_on_push}
+                    onChange={flag("sync_on_push")} help="A push to the branch syncs it, through a webhook of GitHub, GitLab, Gitea or Forgejo; its secrets are on the Permissions tab." />
+                  {noSecret && <Helper variant="warning">No webhook secret yet: pushes are refused until one is made on the
+                    Permissions tab.</Helper>}
+                </div>
+                <div className="glodrik-form-sync-side">
+                  {flags.update_on_launch && (
+                    <FormGroup label="Cache timeout" fieldId="p-cache" labelHelp={<FieldHelp label="Cache timeout">
+                      A launch reuses a sync of its branch younger than this.</FieldHelp>}>
+                      <Seconds id="p-cache" value={cache} onChange={setCache} valid={seconds(cache)} />
+                      <Helper>0: always sync.</Helper>
+                    </FormGroup>
+                  )}
+                  <FormGroup label="Sync timeout" fieldId="p-timeout"
+                    labelHelp={<FieldHelp label="Sync timeout">A longer sync fails.</FieldHelp>}>
+                    <Seconds id="p-timeout" value={syncTimeout} onChange={setSyncTimeout} valid={seconds(syncTimeout)} />
+                    <Helper>0: no time limit.</Helper>
+                  </FormGroup>
+                </div>
+              </div>
             </Section>
-
+          )}
+          <div className="glodrik-form-actions">
             {!local && (
-              <Section title="Sync behavior">
-                <div className="glodrik-form-sync">
-                  <div className="glodrik-form-checks" role="group" aria-label="Sync options">
-                    <Checkbox id="p-on-launch" label="Update on launch" isChecked={flags.update_on_launch}
-                      description="Sync before a launch unless a sync within the cache timeout has the branch."
-                      onChange={flag("update_on_launch")} />
-                    <Checkbox id="p-requirements" label="Install requirements" isChecked={flags.install_requirements}
-                      description="Install collections and roles from requirements.yml with each sync."
-                      onChange={flag("install_requirements")} />
-                    <Checkbox id="p-push" label="Sync on push" isChecked={flags.sync_on_push}
-                      description={<>A push to the branch syncs it, through a webhook of GitHub, GitLab, Gitea or Forgejo; its
-                        secrets are on the Permissions tab
-                        {project && flags.sync_on_push && project.webhook_secret_count === 0
-                          ? <strong>: there is none yet, so pushes are refused until one is made.</strong> : "."}</>}
-                      onChange={flag("sync_on_push")} />
-                  </div>
-                  <div className="glodrik-form-sync-side">
-                    <FormGroup label="Cache timeout" fieldId="p-cache">
-                      <Seconds id="p-cache" value={cache} onChange={setCache} valid={seconds(cache)} disabled={!flags.update_on_launch} />
-                      <Helper>{flags.update_on_launch ? "A launch reuses a younger sync of its branch. 0: always sync."
-                        : "With update on launch."}</Helper>
-                    </FormGroup>
-                    <FormGroup label="Timeout" fieldId="p-timeout">
-                      <Seconds id="p-timeout" value={syncTimeout} onChange={setSyncTimeout} valid={seconds(syncTimeout)} />
-                      <Helper>A longer sync fails. 0 disables the time limit.</Helper>
-                    </FormGroup>
-                    <Checkbox id="p-sync-after" label="Sync after saving" isChecked={syncAfter}
-                      onChange={(_e, v) => setSyncAfter(v)} />
-                  </div>
-                </div>
-              </Section>
+              <Checkbox id="p-sync-after" label={project ? "Sync after saving" : "Sync after creating"} isChecked={syncAfter}
+                onChange={(_e, v) => setSyncAfter(v)} className="glodrik-form-actions-start" />
             )}
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {project ? "Save changes" : "Create project"}
+            </Button>
           </div>
-
-          <aside className="glodrik-form-side">
-            {project ? <CurrentProject p={project} /> : (
-              <section className="glodrik-panel glodrik-form-card" aria-label="After creating">
-                <Title headingLevel="h2" size="xl">After creating</Title>
-                <p className="glodrik-form-note">
-                  Templates can use the project once a sync succeeded: it fetches the repository, finds the playbooks
-                  and installs the requirements. Keep "Sync after saving" on to start it right away.
-                </p>
-              </section>
-            )}
-            {project && !local && (
-              <section className="glodrik-panel glodrik-form-card" aria-label="Before you save">
-                <Title headingLevel="h2" size="xl">Before you save</Title>
-                <p className="glodrik-form-note">
-                  Changing the repository or branch may change which playbooks are available after the next sync.
-                </p>
-              </section>
-            )}
-          </aside>
         </Form>
       </PageSection>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="project-form" isLoading={busy} isDisabled={busy || !valid}>
-          {project ? "Save changes" : "Create project"}
-        </Button>
-      </div>
     </>
   );
 }
