@@ -1736,18 +1736,21 @@ def list_projects(session: SessionDep, acc: AccessDep, organization: uuid.UUID |
 
 @admin.get("/projects/sync-activity", response_model=list[s.DayFigures])
 def projects_sync_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
-                           organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
+                           organization: uuid.UUID | None = None, team: uuid.UUID | None = None,
+                           by_project: bool = False):
     """The projects list's sync activity: the syncs of the projects the user can see (organization, team: as for
-    the list) between start and end, per day in tz, by how they ended. Days without syncs are left out."""
+    the list) between start and end, per day in tz, by how they ended. Days without syncs are left out.
+    by_project: per day and project (object_id), so the list can add up the projects its filters leave."""
     ids = [p.id for p in _list_owned(session, acc, "project", organization, team)]
     return _sync_activity(session, m.Job.kind == "project_sync", m.Job.project_id.in_(ids), start=start, end=end,
-                          tz=tz)
+                          tz=tz, by=m.Job.project_id if by_project else None)
 
 
 def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str,
-                   durations: bool = False) -> list[s.DayFigures]:
+                   durations: bool = False, by=None) -> list[s.DayFigures]:
     """The jobs matching conds created between start and end, per day in tz, by how they ended (and with
-    durations, the median and 95th percentile of the finished ones). Days without any are left out."""
+    durations, the median and 95th percentile of the finished ones). Days without any are left out. by: a
+    column (a job's project) to count per day and its value too, as object_id."""
     try:
         ZoneInfo(tz)
     except (ValueError, ZoneInfoNotFoundError):
@@ -1762,14 +1765,21 @@ def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str,
     took, done = func.extract("epoch", J.finished_at - J.started_at), J.finished_at.is_not(None)
     timing = [func.percentile_cont(0.5).within_group(took).filter(done),
               func.percentile_cont(0.95).within_group(took).filter(done)] if durations else []
+    per = [by] if by is not None else []
     rows = session.execute(
-        select(day, func.count(), func.count().filter(J.status == "successful"),
+        select(day, *per, func.count(), func.count().filter(J.status == "successful"),
                func.count().filter(J.status.in_(("failed", "error"))), func.count().filter(J.status == "canceled"),
                *timing)
         .where(*conds, J.created_at >= start, J.created_at < end)
-        .group_by(day).order_by(day))
-    return [s.DayFigures(day=d, runs=n, median_duration=(rest or [None])[0], p95_duration=rest[1] if rest else None,
-                         successful=ok, failed=bad, canceled=gone) for d, n, ok, bad, gone, *rest in rows]
+        .group_by(day, *per).order_by(day, *per))
+    out = []
+    for d, *row in rows:
+        of = row.pop(0) if per else None
+        n, ok, bad, gone, *rest = row
+        out.append(s.DayFigures(day=d, runs=n, median_duration=(rest or [None])[0],
+                                p95_duration=rest[1] if rest else None, successful=ok, failed=bad, canceled=gone,
+                                object_id=of))
+    return out
 
 
 def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:

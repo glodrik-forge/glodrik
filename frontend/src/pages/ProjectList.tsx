@@ -20,7 +20,7 @@ import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
-import { branchLabel, projectState, repoPath, STATE_LABELS, type ProjectState } from "../projects";
+import { branchLabel, projectState, STATE_LABELS, type ProjectState } from "../projects";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
 import { LiveUpdates } from "../components/LiveUpdates";
@@ -104,18 +104,20 @@ export function ProjectsPage() {
     .map((o) => ({ value: o, label: o })), [all, owners]);
 
   const q = search.trim().toLowerCase();
-  // The search, branch and owner filters narrow the health card too; its states are the status filter's choices,
-  // so they count without it.
+  // The charts count what all the filters leave, the status filter too (its legend sets it); the status filter's
+  // choices count without it, so choosing one doesn't hide the others.
   const matching = all.filter((p) => (!q || [p.name, p.description, p.url, p.path, p.branch]
     .some((x) => x?.toLowerCase().includes(q)))
     && (!branches.length || (p.kind === "git" && branches.includes(branchLabel(p))))
     && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(p))));
   const shown = matching.filter((p) => !states.length || states.includes(projectState(p)));
-  const counts = useMemo(() => {
+  const countOf = (list: Project[]) => {
     const c: Record<ProjectState, number> = { synced: 0, syncing: 0, failed: 0, never: 0, local: 0 };
-    matching.forEach((p) => { c[projectState(p)] += 1; });
+    list.forEach((p) => { c[projectState(p)] += 1; });
     return c;
-  }, [matching]);
+  };
+  const counts = countOf(matching);
+  const shownCounts = countOf(shown);
   const stateOptions = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
     .filter((s) => s !== "local" || counts.local || states.includes(s)).map((s) => ({ value: s, label: STATE_LABELS[s] }));
   const paging = usePaging(shown, JSON.stringify([search, states, branches, ownerFilter]));
@@ -175,7 +177,7 @@ export function ProjectsPage() {
           </Flex>
         </Flex>
         {all.length > 0 && (
-          <ProjectCharts counts={counts} states={states} orgId={org?.id}
+          <ProjectCharts counts={shownCounts} hasLocal={counts.local > 0} only={shown.map((p) => p.id)} states={states} orgId={org?.id}
             refresh={busy ? "syncing" : tick}
             onState={(st) => setStates(states.length === 1 && states[0] === st ? [] : [st])} />
         )}
@@ -239,7 +241,7 @@ export function ProjectsPage() {
                           <div className="glodrik-project-name">
                             <Link to={`/projects/${p.id}`} className="glodrik-name-link">{p.name}</Link>
                             <div className="glodrik-muted glodrik-mono glodrik-project-source glodrik-ellipsis" title={p.url ?? p.path ?? ""}>
-                              {p.kind === "git" ? repoPath(p.url) : p.path}
+                              {p.kind === "git" ? p.url : p.path}
                             </div>
                             {p.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{p.description}</div>}
                             {state === "failed" && p.sync_error && (
@@ -302,17 +304,17 @@ export function ProjectsPage() {
   );
 }
 
-/** Above the list: the projects the search, branch and owner filters leave by state as one bar, its legend
- * filtering the list; and the syncs of the last 7 days per day by result (GET /api/projects/sync-activity), loaded
+/** Above the list, for the projects the search and filters leave: their states as one bar, its legend setting the
+ * status filter; and their syncs of the last 7 days per day by result (GET /api/projects/sync-activity), loaded
  * again on each live update except while syncs run, and once they're done (refresh). */
-function ProjectCharts({ counts, states, onState, refresh, orgId }: {
-  counts: Record<ProjectState, number>; states: string[]; onState: (s: ProjectState) => void;
+function ProjectCharts({ counts, hasLocal, only, states, onState, refresh, orgId }: {
+  counts: Record<ProjectState, number>; hasLocal: boolean; only: string[]; states: string[]; onState: (s: ProjectState) => void;
   refresh: unknown; orgId: string | undefined;
 }) {
   const t = useChartTokens();
   const colors: Record<ProjectState, string> = { synced: t.success, syncing: t.info, failed: t.danger, never: t.neutral, local: t.teal };
   const parts = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
-    .filter((st) => st !== "local" || counts.local)
+    .filter((st) => st !== "local" || hasLocal) // also at 0 under a status filter, to switch to it
     .map((st) => ({ key: st, label: STATE_LABELS[st], color: colors[st], value: counts[st] }));
   return (
     <div className="glodrik-stats-row glodrik-stats-row-two glodrik-project-charts">
@@ -323,7 +325,7 @@ function ProjectCharts({ counts, states, onState, refresh, orgId }: {
             items={parts} onSelect={(k) => onState(k as ProjectState)} />
         </div>
       </ChartCard>
-      <ActivityCard title="Sync activity" path="/projects/sync-activity" orgId={orgId} refresh={refresh} />
+      <ActivityCard title="Sync activity" path="/projects/sync-activity" orgId={orgId} refresh={refresh} only={only} />
     </div>
   );
 }

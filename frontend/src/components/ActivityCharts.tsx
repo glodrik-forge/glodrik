@@ -26,6 +26,20 @@ export function dayList(days: ProjectStats["days"] | undefined, start: number, e
   return out;
 }
 
+/** Per-object figures (the API's by_project: a row per day and project) added up per day for the objects in
+ * `only`, as the days the API gives without it. Durations don't add up, so they're left out. */
+export function sumDays(rows: ProjectStats["days"] | undefined, only: Set<string>): ProjectStats["days"] | undefined {
+  if (!rows) return rows;
+  const byDay = new Map<string, ProjectStats["days"][number]>();
+  for (const r of rows) {
+    if (!r.object_id || !only.has(r.object_id)) continue;
+    const d = byDay.get(r.day) ?? { day: r.day, runs: 0, successful: 0, failed: 0, canceled: 0, median_duration: null, p95_duration: null };
+    byDay.set(r.day, { ...d, runs: d.runs + r.runs, successful: d.successful + r.successful,
+      failed: d.failed + r.failed, canceled: d.canceled + r.canceled });
+  }
+  return [...byDay.values()];
+}
+
 export type Day = {
   key: string; start: number; end: number; label: string; runs: number; successful: number; failed: number;
   canceled: number; median: number | null; p95: number | null;

@@ -238,8 +238,10 @@ below. The same on the audit log page and on object pages (History cards).
   it can be paused. No "As of …" times with a refresh button.
   Use `ActivityCharts` for paired job activity and duration charts and `ShareSummary` for a proportion bar
   with a total and legend. Use `glodrik-summary-table` with a compact PatternFly table for dashboard summaries.
-- A chart above a list counts what the list's search and filters leave (its own filter aside: the health bar's
-  states are the status filter's choices), so a search from the search dialog doesn't show figures for everything.
+- A chart above a list counts what the list's search and filters leave, its status filter too, so a search from
+  the search dialog doesn't show figures for everything. A filter's own choices keep their counts without it, and a
+  legend keeps its items at 0, so another can be chosen. Activity charts take the list's object ids (`ActivityCard`
+  `only`, the API's `by_project`) and add them up in the browser: one request, whatever the filters.
 - A legend whose items filter the list below (`Legend` with `onSelect`) is the filter's shortcut, not a second
   filter: it sets the same state as the toolbar's filter, which shows it as a removable label. No other chart library, no embedded
   dashboards (Grafana was removed for exactly this).

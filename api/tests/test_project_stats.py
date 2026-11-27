@@ -133,4 +133,10 @@ def test_sync_activity(api, git, client):
     assert str(START.date() - timedelta(days=1)) not in mine
     other = api.get(f"/projects/sync-activity?{q.replace(org, str(uuid.uuid4()))}")
     assert other == []
+    # Per project (the list adds up what its filters leave): the same syncs, each day split by project.
+    rows = api.get(f"/projects/sync-activity?{q}&by_project=true")
+    assert sum(r["runs"] for r in rows) == sum(d["runs"] for d in days)
+    ours = [r for r in rows if r["object_id"] == git["project"]["id"]]
+    assert {r["day"] for r in ours} >= {"2026-11-04", "2026-11-05", "2026-11-06"}
+    assert all(d["object_id"] is None for d in days)
     api.get(f"/projects/sync-activity?{q}&tz=Nowhere/Else", expect=422)

@@ -819,6 +819,8 @@ export interface ProjectStats {
   days: {
     day: string; runs: number; median_duration: number | null; p95_duration: number | null;
     successful: number; failed: number; canceled: number;
+    /** Asked per project (sync activity's by_project): the project. */
+    object_id?: string | null;
   }[];
   /** Job starts per weekday (Monday first) and hour, in the time zone asked for. */
   heatmap: number[][];

@@ -1578,6 +1578,7 @@ class DayFigures(BaseModel):
     failed: int = 0
     canceled: int = 0
     p95_duration: float | None = None
+    object_id: uuid.UUID | None = None  # asked per object (by_project): the project these are of
 
 
 class PlaybookUse(BaseModel):
