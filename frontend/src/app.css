@@ -379,7 +379,6 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   .glodrik-live-dot { animation: none; }
 }
 
-.glodrik-sync-list { margin-block-start: var(--pf-t--global--spacer--sm); padding-inline-start: 1.25rem; list-style: disc; }
 
 /* Object and form page headers (the way back is in the breadcrumb) stay compact across tabs. */
 .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) {
@@ -630,3 +629,6 @@ pre.glodrik-mail-preview {
 .glodrik-tile:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
 .glodrik-tile > svg { width: 2rem; height: 2rem; }
 .glodrik-tile-count { font-size: 2.25rem; font-weight: 650; line-height: 1.1; } /* 36 px: AGENTS.md type scale */
+
+/* Dialogs: the body starts below the close button, which is taller than the title's line. */
+.pf-v6-c-modal-box__body { --pf-v6-c-modal-box__header--body--PaddingBlockStart: var(--pf-t--global--spacer--lg); }

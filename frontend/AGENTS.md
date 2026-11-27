@@ -339,6 +339,10 @@ lowercase words.
 
 ## Dialogs and confirmations
 
+- **The blueprint is "Sync all"** (`SyncAllModal`, since 2026-11-27): the title says what it's about once (with a
+  count chip where it lists things), the buttons sit at the right, Cancel (secondary) then the action (primary, with
+  its icon). Other dialogs follow it as they're redone. The body starts below the close button (app.css).
+
 - Things that can't be undone ask first with `ConfirmModal`: the title names the object, the button names the
   action ("Delete project", "Remove access"), the dialog stays open with the API's error if it fails.
 - Errors from the API show as an inline `Alert` where the action happened.

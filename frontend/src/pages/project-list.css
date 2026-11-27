@@ -51,3 +51,27 @@
   }
   .glodrik-project-revision { flex-wrap: wrap; }
 }
+
+/* "Sync all" (SyncAllModal): the projects to sync as a bordered list, scrolling when long. */
+.glodrik-sync-all {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.glodrik-sync-all-head { display: inline-flex; align-items: center; gap: 0.5rem; }
+.glodrik-sync-all-list { margin: 0; padding: 0; list-style: none; max-block-size: min(18rem, 40dvh); overflow-y: auto; }
+.glodrik-sync-all-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(40%);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.glodrik-sync-all-list > li + li { border-block-start: 1px solid var(--glodrik-border); }
+.glodrik-sync-all-branch { justify-self: end; min-width: 0; font-size: inherit; } /* one size in the list */
+.glodrik-sync-all-footer { justify-content: flex-end; }
+
+@media (max-width: 36rem) {
+  .glodrik-sync-all-list > li { grid-template-columns: auto minmax(0, 1fr); gap: 0.375rem 0.75rem; }
+  .glodrik-sync-all-branch { grid-column: 2; justify-self: start; max-inline-size: 100%; }
+}

@@ -32,9 +32,10 @@ import "./project-list.css";
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
 
-/** "Sync all": only the projects the user may sync and that aren't syncing, after asking. */
-function SyncAllModal({ projects, onClose, onDone }: {
-  projects: Project[]; onClose: () => void; onDone: (failed: string[]) => void;
+/** "Sync all" and "Sync … selected": the projects the user may sync and that aren't syncing, listed before they
+ * start; skipped: the git projects left out (syncing, or not the user's to sync). */
+function SyncAllModal({ projects, skipped, onClose, onDone }: {
+  projects: Project[]; skipped: number; onClose: () => void; onDone: (failed: string[]) => void;
 }) {
   const [busy, setBusy] = useState(false);
   async function run() {
@@ -44,21 +45,32 @@ function SyncAllModal({ projects, onClose, onDone }: {
       ? [`${projects[i].name}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`] : []));
     onDone(failed);
   }
+  // The count is in the title only ("Sync N projects" in title, heading and button said it thrice). The dialog
+  // blueprint (AGENTS.md, "Dialogs"): buttons at the right, Cancel then the action.
   return (
     <Modal variant="small" isOpen onClose={onClose} aria-labelledby="sync-all-title">
-      <ModalHeader title={`Sync ${projects.length} ${projects.length === 1 ? "project" : "projects"}?`}
-        labelId="sync-all-title" />
-      <ModalBody>
-        Each sync is a job of its own on a worker. Projects you may not sync and those already syncing are
-        left out.
-        <ul className="glodrik-sync-list">
-          {projects.slice(0, 8).map((p) => <li key={p.id}>{p.name}</li>)}
-          {projects.length > 8 && <li className="glodrik-muted">and {projects.length - 8} more</li>}
+      <ModalHeader labelId="sync-all-title" title={
+        <span className="glodrik-sync-all-head">
+          Projects to sync <span className="glodrik-count-chip">{projects.length}</span>
+        </span>
+      } />
+      <ModalBody className="glodrik-sync-all">
+        <ul className="glodrik-panel glodrik-sync-all-list" aria-label="Projects to sync">
+          {projects.map((p) => (
+            <li key={p.id}>
+              <GitIcon className={toneClass("automation")} aria-hidden />
+              <span className="glodrik-strong glodrik-break">{p.name}</span>
+              <span className="glodrik-sync-all-branch glodrik-chip glodrik-mono glodrik-break">{branchLabel(p)}</span>
+            </li>
+          ))}
         </ul>
+        {skipped > 0 && (
+          <p className="glodrik-muted">{skipped} more {skipped === 1 ? "is" : "are"} left out: already syncing or not yours to sync.</p>
+        )}
       </ModalBody>
-      <ModalFooter>
-        <Button onClick={() => void run()} isLoading={busy} isDisabled={busy}>Sync</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
+      <ModalFooter className="glodrik-sync-all-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button icon={<SyncIcon />} onClick={() => void run()} isLoading={busy} isDisabled={busy}>Sync all</Button>
       </ModalFooter>
     </Modal>
   );
@@ -79,7 +91,7 @@ export function ProjectsPage() {
     : Promise.resolve([])), [org?.id]);
   const [live, setLive] = useState(true);
   const [tick, setTick] = useState(0);
-  const [syncAll, setSyncAll] = useState<Project[] | null>(null);
+  const [syncAll, setSyncAll] = useState<{ projects: Project[]; skipped: number } | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useUrlSearch();
@@ -165,7 +177,8 @@ export function ProjectsPage() {
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
             <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS} />
             {all.some(mayRun) && (
-              <Button variant="secondary" icon={<SyncIcon />} onClick={() => setSyncAll(all.filter(mayRun))}>
+              <Button variant="secondary" icon={<SyncIcon />} onClick={() => setSyncAll({ projects: all.filter(mayRun),
+                skipped: all.filter((p) => p.kind === "git" && !mayRun(p)).length })}>
                 Sync all
               </Button>
             )}
@@ -203,7 +216,7 @@ export function ProjectsPage() {
                 </ToolbarGroup>
                 {chosen.length > 0 && (
                   <ToolbarItem>
-                    <Button variant="secondary" icon={<SyncIcon />} onClick={() => setSyncAll(chosen)}>
+                    <Button variant="secondary" icon={<SyncIcon />} onClick={() => setSyncAll({ projects: chosen, skipped: 0 })}>
                       Sync {chosen.length} selected
                     </Button>
                   </ToolbarItem>
@@ -292,7 +305,7 @@ export function ProjectsPage() {
           onDone={() => { setDeleting(null); projects.reload(); }} />
       )}
       {syncAll && (
-        <SyncAllModal projects={syncAll} onClose={() => setSyncAll(null)}
+        <SyncAllModal projects={syncAll.projects} skipped={syncAll.skipped} onClose={() => setSyncAll(null)}
           onDone={(failed) => {
             setSyncAll(null);
             setSelected(new Set());
