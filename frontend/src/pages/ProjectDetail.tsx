@@ -287,20 +287,13 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   return (
     <section className="glodrik-panel glodrik-card glodrik-webhooks" aria-label="Webhook secrets">
       <header className="glodrik-card-head glodrik-card-head-tall">
-        <div>
-          <Title headingLevel="h2" size="lg">Webhook secrets</Title>
-          <div className="glodrik-muted glodrik-small">
-            For sync on push: a git server that signs its push webhooks with one of these may start syncs of this
-            project. Several are allowed, to replace one without a gap and for mirrors.
-          </div>
-        </div>
-        {admin && h && <Button icon={<PlusIcon />} onClick={() => setCreating(true)}>New secret</Button>}
+        <Title headingLevel="h2" size="lg">Webhook secrets</Title>
+        {admin && h && <Button variant="secondary" icon={<PlusIcon />} onClick={() => setCreating(true)}>New secret</Button>}
       </header>
       <div className="glodrik-card-body">
         {hooks.error && <Alert variant="danger" isInline isPlain title={hooks.error} />}
         {h && !h.sync_on_push && (
-          <Alert variant="info" isInline isPlain className="pf-v6-u-mb-sm"
-            title="Sync on push is off: pushes are refused. Turn it on with Edit project." />
+          <Alert variant="warning" isInline title="Sync on push is off: pushes are refused. Turn it on with Edit project." />
         )}
         {h && (
           <dl className="glodrik-card-rows glodrik-card-rows-flat">

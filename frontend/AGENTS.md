@@ -190,6 +190,11 @@ only layout and padding.
   per event, choosing the Event filter), then the list: search, Event filter, Add notifier, a checkbox column per event,
   Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab.
   `NotificationsModal` is for places without a page (teams and folders in the Templates tree): the same list, no tiles.
+  `PermissionsView` starts the same way: tiles of direct, inherited, user and group assignments (each choosing its
+  Source or Type filter) beside Assignments by role (a bar chooses the Role filter), then the list: search, Type, Role
+  and Source filters, "About … roles" (a popover with the type's roles, inheritance and the admins who have access
+  anyway; no roles card, no banner), Grant access, Edit and Remove access in the row's actions. The role menus of Grant
+  access and Edit show what each role allows below it. A tab's tiles and chart share `.glodrik-tab-overview`.
 
 ## Tables
 

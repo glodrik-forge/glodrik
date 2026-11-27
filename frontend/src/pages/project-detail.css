@@ -18,8 +18,6 @@
 .glodrik-project-details > .glodrik-history-wrap { margin-block: 0; }
 /* The Content tab (ProjectContentCard.tsx): count tiles choosing the kind beside the directory chart, then the list. */
 .glodrik-content { display: grid; gap: 1rem; }
-.glodrik-content-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; align-items: stretch; }
-@media (max-width: 1100px) { .glodrik-content-overview { grid-template-columns: minmax(0, 1fr); } }
 .glodrik-repository-address { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .glodrik-repository-address > .pf-v6-l-flex { flex: none; }
 .glodrik-file-icon { flex: none; }

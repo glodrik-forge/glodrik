@@ -97,7 +97,7 @@ export function ProjectContentCard({ project }: { project: Project }) {
   return (
     <div className="glodrik-content">
       {content.error && <Alert variant="danger" isInline title={content.error} />}
-      <div className="glodrik-content-overview">
+      <div className="glodrik-tab-overview">
         <section className="glodrik-panel glodrik-tiles" aria-label="Kinds of content">
           {CONTENT_TABS.map(({ key, label }) => {
             const Icon = TILE_ICONS[key];
