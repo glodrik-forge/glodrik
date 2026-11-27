@@ -15,7 +15,7 @@ import {
   type Webhooks,
 } from "../api";
 import { PermissionsView } from "../components/Permissions";
-import { JobRunsTab } from "./JobRuns";
+import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
@@ -439,7 +439,9 @@ export function ProjectPage() {
             <div className="glodrik-project-actions">
               <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "wrap" }}
                 justifyContent={{ default: "justifyContentFlexEnd" }}>
-                {tab === "details" && <LiveUpdates active={live} interval={interval} onToggle={() => setLive((value) => !value)} />}
+                {(tab === "details" || tab === "jobs") && (
+                  <LiveUpdates active={live} interval={tab === "jobs" ? JOBS_LIVE_MS : interval} onToggle={() => setLive((value) => !value)} />
+                )}
                 {p.kind === "git" && can(p, "use") && (
                   <Button variant="secondary" icon={<SyncIcon />} isDisabled={state === "syncing"} onClick={() => void sync(p)}>
                     {state === "syncing" ? "Syncing" : "Sync project"}
@@ -507,7 +509,7 @@ export function ProjectPage() {
               auditLink={auditLink} />
           </>}
           {tab === "content" && p.kind === "git" && <ProjectContentCard project={p} />}
-          {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} />}
+          {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} live={live} />}
           {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")} />}
           {tab === "notifications" && p.kind === "git"
             && <NotificationsTab scope={{ type: "project", id: p.id }} organizationId={p.organization_id} canEdit={can(p, "edit")} />}

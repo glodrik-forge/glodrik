@@ -160,7 +160,7 @@ function RecentRuns({ jobs }: { jobs: JobRun[] }) {
           <Tbody>
             {jobs.map((j) => (
               <Tr key={j.id}>
-                <Td dataLabel="Job run"><Link to={`/jobs/${j.id}`} className="glodrik-name-link">{j.template_name}</Link> <span className="glodrik-muted glodrik-small">#{j.number}</span></Td>
+                <Td dataLabel="Job"><Link to={`/jobs/${j.id}`} className="glodrik-name-link">{j.template_name}</Link> <span className="glodrik-muted glodrik-small">#{j.number}</span></Td>
                 <Td dataLabel="Inventory">{j.inventory_name ?? "–"}</Td>
                 <Td dataLabel="Result"><StatusLabel status={j.status} /></Td>
                 <Td dataLabel="Duration" modifier="nowrap">{formatDuration(j.started_at, j.finished_at)}</Td>

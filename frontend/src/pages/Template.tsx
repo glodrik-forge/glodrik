@@ -26,7 +26,8 @@ import { branchLabel } from "../projects";
 import { useTeamsShown } from "../teamsShown";
 import { placeLabel } from "../tree";
 import { DeleteModal, MoveModal } from "./FolderModals";
-import { JobRunsTab } from "./JobRuns";
+import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
+import { LiveUpdates } from "../components/LiveUpdates";
 import { StatsTab } from "./ProjectStats";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
@@ -96,6 +97,7 @@ export function TemplatePage() {
   const folders = useLoad((s) => (organizationId ? api.get<Folder[]>(`/folders?organization=${organizationId}`, s)
     : Promise.resolve([])), [organizationId]);
   const [dialog, setDialog] = useState<"move" | "delete" | null>(null);
+  const [live, setLive] = useState(true);
   const [menu, setMenu] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const auditLink = useAuditLink(t && organizationId ? { id: t.id, name: t.name, organization_id: organizationId } : null);
@@ -133,6 +135,7 @@ export function TemplatePage() {
             </div>
             <div className="glodrik-project-actions">
               <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+                {tab === "jobs" && <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((value) => !value)} />}
                 {can(t, "run") && <Button icon={<PlayIcon />} onClick={launch}>Launch</Button>}
                 {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit template</Button>}
                 {can(t, "edit") && (
@@ -194,7 +197,7 @@ export function TemplatePage() {
                 auditLink={auditLink} />
             </>
           )}
-          {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
+          {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} live={live} />}
           {tab === "schedules" && <SchedulesList scope={{ kind: "template", id: t.id }} mayCreate={can(t, "run")} />}
           {tab === "notifications" && organizationId
             && <NotificationsTab scope={{ type: "template", id: t.id }} organizationId={organizationId} canEdit={can(t, "edit")} />}

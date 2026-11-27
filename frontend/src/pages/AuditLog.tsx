@@ -350,7 +350,7 @@ export function AuditLogPage({ me }: { me: User }) {
               <TableFooter total={data.total} page={page} perPage={perPage}
                 onPage={(n) => update({ page: n === 1 ? null : String(n) })}
                 onPerPage={(n) => update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })}
-                notes={<>Times shown in {TIME_ZONE} · Secrets and passwords appear only as set or changed</>} />
+                notes="Secrets and passwords appear only as set or changed" />
             )}
           </div>
           {selected && <EventDetails e={selected} onClose={() => select(null)} />}

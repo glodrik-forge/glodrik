@@ -85,8 +85,10 @@ export function DurationCard({ days, title, label, subtitle, link, height, marks
 }
 
 /** Paired charts with new commits marked, on Statistics, Job runs and Overview. */
-export function ActivityCharts({ days, commits, link, onDay, height = 190, className = "" }: {
+export function ActivityCharts({ days, commits, link, onDay, height = 190, className = "", subtitle }: {
   days: Day[]; commits: ProjectStats["commits"]; link?: { to: string; list: string }; height?: number; className?: string;
+  /** What the charts count ("Jobs and syncs"), where it can differ. */
+  subtitle?: string;
   onDay: (day: Day, status: string | null) => void;
 }) {
   const marks = useMemo(() => commits.flatMap((c) => {
@@ -95,9 +97,9 @@ export function ActivityCharts({ days, commits, link, onDay, height = 190, class
   }), [commits, days]);
   return (
     <div className={`glodrik-stats-row glodrik-stats-row-wide ${className}`}>
-      <OutcomeCard title="Job activity" days={days} link={link} marks={marks} height={height} onDay={onDay}
+      <OutcomeCard title="Job activity" subtitle={subtitle} days={days} link={link} marks={marks} height={height} onDay={onDay}
         label="Finished jobs per day by status; select a bar for its job runs" />
-      <DurationCard title="Execution duration" days={days} marks={marks} height={height}
+      <DurationCard title="Execution duration" subtitle={subtitle} days={days} marks={marks} height={height}
         label="Typical run and the time 95% of runs finish within, per day" />
     </div>
   );

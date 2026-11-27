@@ -28,7 +28,7 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   (`.glodrik-name-link`: bold, underlined on hover only), not a separate "View …" link beside it. No "View …"
   labels. Links in a detail card's values (DetailCard) are underlined on hover only too.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
-  `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), and anything new. Don't pick
+  `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), a job's row (`RunIcon`: a sync has the sync icon), and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
   not from the `@patternfly/react-icons` package as a whole.
 - **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
@@ -112,8 +112,8 @@ Where a style goes, in this order. Take the first layer that can do it:
    meaningful graphics). Name a new token for its role (`--glodrik-row-hover`), not its colour
    (`--glodrik-light-grey`), and give each use its own token even when it shares a value
    (`--glodrik-result-skipped: var(--glodrik-kind-automation)`): Ansible's results `--glodrik-result-*`, the audit
-   log's categories `--glodrik-audit-*`, durations `--glodrik-chart-median`/`-p95`, local `--glodrik-chart-local`,
-   waiting `--glodrik-queued`. In charts: `t.result`, `t.audit`, `t.p95`, `t.local`.
+   log's categories `--glodrik-audit-*`, durations `--glodrik-chart-median`/`-p95`, local `--glodrik-chart-local`.
+   In charts: `t.result`, `t.audit`, `t.p95`, `t.local`.
 4. **Component rules for all instances**: their colours in `theme.css`'s block "Components that don't take the
    tokens above" (secondary buttons, segmented controls, form fields), their spacing and sizes in `app.css` (form
    spacing, the shell's type scale, dashboard figures). Such a rule applies to the component everywhere, never to
@@ -181,7 +181,7 @@ only layout and padding.
   Permissions tab has Recent access changes. A new details page comes with its `/history` endpoint (`_history`).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
-  scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
+  scope: a project's runs or a template's. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope).
   `NotificationsTab` is the Notifications tab of every details page that has one (templates, git projects, inventories
@@ -250,8 +250,10 @@ below. The same on the audit log page and on object pages (History cards).
   "Successful", "Sync failed" of "Failed". No coloured icon-and-word states; don't use PatternFly `Label` colours
   for states.
 - **Progress is only what runs** (orange: running, syncing). Waiting (queued, pending, waiting to be sent) is grey
-  with a clock icon (`OutlinedClockIcon`, `--glodrik-queued`); local projects and static inventories need no sync
+  with a clock icon (`OutlinedClockIcon`, the neutral badge); local projects and static inventories need no sync
   and are grey with a minus-circle icon. Grey states differ by icon: canceled ban, never synced circle.
+- A job's status is `StatusLabel`'s compact badge wherever it shows: the Overview, the Jobs lists, a job's and a
+  template's header (pending reads "queued", a running job being canceled "canceling").
 - Ansible's results (ok 5, changed 2, …) are compact badges in their result colours (`ResultLabels`,
   `.glodrik-result-*`, `--glodrik-result-*-bg/-fg`), the same mapping as their charts.
 - Roles are outlined tags (Permissions), not badges.
@@ -286,6 +288,8 @@ below. The same on the audit log page and on object pages (History cards).
   the search dialog doesn't show figures for everything. A filter's own choices keep their counts without it, and a
   legend keeps its items at 0, so another can be chosen. Activity charts take the list's object ids (`ActivityCard`
   `only`, the API's `by_project`) and add them up in the browser: one request, whatever the filters.
+  The Jobs lists' charts (`JobRunsTab`, every scope) come from `GET /job-runs/activity` with the list's query, syncs
+  and jobs alike, never from the Statistics endpoint (playbook jobs only); their subtitle says what they count.
 - A legend whose items filter the list below (`Legend` with `onSelect`) is the filter's shortcut, not a second
   filter: it sets the same state as the toolbar's filter, which shows it as a removable label. No other chart library, no embedded
   dashboards (Grafana was removed for exactly this).

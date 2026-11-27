@@ -73,7 +73,6 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("--glodrik-danger", "text", "Failed, errors, Delete in menus, form errors (also PatternFly's danger text); bad figures."),
         ("--glodrik-warning", "text", "Warnings (e.g. \"no webhook secret yet: pushes are refused\"); the base of Ansible's changed."),
         ("--glodrik-neutral", "text", "Canceled, never synced, local, paused; the live dot when paused."),
-        ("--glodrik-queued", "text", "Waiting: queued and pending jobs, notifications waiting to be sent; always with a clock icon (shares the neutral value)."),
     ]),
     ("Kinds", "One colour family per kind of object (kindIcons.ts KIND_TONES), for its icons and charts, never for states.", [
         ("--glodrik-kind-automation", "text", "Automation: projects, templates, jobs, schedules, automation content (icons in the navigation, search, project rows, Content tiles; the playbooks-by-directory chart; the chosen tile's border and tint)."),

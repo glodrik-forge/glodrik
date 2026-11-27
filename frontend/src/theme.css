@@ -89,7 +89,6 @@
   --glodrik-neutral: #626b6d;
   /* Waiting (queued, pending, waiting to be sent): grey with a clock icon, apart from running (orange) and from
      warnings (amber). Its own token, so it can change without canceled or never synced. */
-  --glodrik-queued: var(--glodrik-neutral);
   --glodrik-failed-bg: #fff0f0;
   --glodrik-chip: #edf0f0;
   --glodrik-hover: #f1f4f4;

@@ -8,7 +8,7 @@ import type { JobStatus } from "../api";
 type Tone = "success" | "progress" | "danger" | "neutral";
 
 const LOOK: Record<JobStatus, { tone: Tone; icon: React.ReactNode }> = {
-  // Waiting isn't running: grey with a clock (theme.css --glodrik-queued), as in the jobs list.
+  // Waiting isn't running: grey with a clock.
   waiting: { tone: "neutral", icon: <OutlinedClockIcon /> },
   pending: { tone: "neutral", icon: <OutlinedClockIcon /> },
   running: { tone: "progress", icon: <InProgressIcon /> },
@@ -18,11 +18,16 @@ const LOOK: Record<JobStatus, { tone: Tone; icon: React.ReactNode }> = {
   canceled: { tone: "neutral", icon: <BanIcon /> },
 };
 
-/** A job's status as a compact badge (app.css .glodrik-badge); with onClick a button. */
-export function StatusLabel({ status, onClick }: { status: JobStatus; onClick?: () => void }) {
+/** The word for a status where it isn't the status itself. */
+const WORDS: Partial<Record<JobStatus, string>> = { pending: "queued" };
+
+/** A job's status as a compact badge (app.css .glodrik-badge), everywhere a job's status shows; with onClick a
+ * button. label: another word for it (a running job being canceled: "canceling"). */
+export function StatusLabel({ status, label, onClick }: { status: JobStatus; label?: string; onClick?: () => void }) {
   const look = LOOK[status] ?? LOOK.pending;
+  const word = label ?? WORDS[status] ?? status;
   const className = `glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone} glodrik-job-status`;
   return onClick
-    ? <button type="button" className={className} onClick={onClick}>{look.icon}{status}</button>
-    : <span className={className}>{look.icon}{status}</span>;
+    ? <button type="button" className={className} onClick={onClick}>{look.icon}{word}</button>
+    : <span className={className}>{look.icon}{word}</span>;
 }

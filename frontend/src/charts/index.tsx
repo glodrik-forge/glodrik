@@ -139,7 +139,7 @@ export function Lines({ labels, titles, series, height = 200, marks = [], label,
     xAxis: { type: "category", data: labels, boundaryGap: false, ...axis(t, { splitLine: { show: false } }) },
     yAxis: { type: "value", ...axis(t, { axisLine: { show: false }, axisLabel: { color: t.muted, formatter: format } }) },
     series: series.map((s, n) => ({
-      type: "line", name: s.label, data: s.data, connectNulls: true, symbol: "circle", symbolSize: 5, showSymbol: true,
+      type: "line", name: s.label, data: s.data, connectNulls: true, symbol: "circle", symbolSize: 7, showSymbol: true,
       lineStyle: { color: s.color, width: 2 }, itemStyle: { color: s.color },
       ...(n === 0 && marks.length ? {
         markLine: { symbol: ["none", "none"], silent: true, animation: false, label: { show: false },
