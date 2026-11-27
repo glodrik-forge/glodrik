@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
+import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import type { Project } from "../api";
@@ -18,10 +19,9 @@ export function ProjectStatus({ p, compact = false }: { p: Project; compact?: bo
 export function SyncStatus({ state, compact = false, label: text }: { state: ProjectState; compact?: boolean; label?: string }) {
   const label = text ?? (state === "failed" ? "Sync failed" : STATE_LABELS[state]);
   const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
-    : state === "syncing" ? <InProgressIcon /> : <CircleIcon />;
-  // Local (and an inventory without sources) needs no sync: teal, as in the charts.
-  const tone = state === "synced" ? "success" : state === "syncing" ? "progress" : state === "failed" ? "danger"
-    : state === "local" ? "teal" : "neutral";
+    : state === "syncing" ? <InProgressIcon /> : state === "local" ? <MinusCircleIcon /> : <CircleIcon />;
+  // Local (and an inventory without sources) needs no sync: grey like never synced, told apart by its icon.
+  const tone = state === "synced" ? "success" : state === "syncing" ? "progress" : state === "failed" ? "danger" : "neutral";
   return <span className={`glodrik-badge${compact ? " glodrik-badge-compact" : ""} glodrik-badge-${tone}`}>{icon}{label}</span>;
 }
 

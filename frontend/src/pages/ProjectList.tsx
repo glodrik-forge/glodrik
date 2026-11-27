@@ -312,7 +312,7 @@ function ProjectCharts({ counts, hasLocal, only, states, onState, refresh, orgId
   refresh: unknown; orgId: string | undefined;
 }) {
   const t = useChartTokens();
-  const colors: Record<ProjectState, string> = { synced: t.success, syncing: t.progress, failed: t.danger, never: t.neutral, local: t.teal };
+  const colors: Record<ProjectState, string> = { synced: t.success, syncing: t.progress, failed: t.danger, never: t.neutral, local: t.local };
   const parts = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
     .filter((st) => st !== "local" || hasLocal) // also at 0 under a status filter, to switch to it
     .map((st) => ({ key: st, label: STATE_LABELS[st], color: colors[st], value: counts[st] }));

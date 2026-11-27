@@ -72,6 +72,10 @@ export function ProjectContentCard({ project }: { project: Project }) {
     next.delete("item");
     setParams(next, { replace: true });
   };
+  // The bars of the chosen directories ("Other directories" for one it groups), highlighted in the chart.
+  const chosenBars = byDir.flatMap((d, i) => (d.dir === null
+    ? (dirs.some((dir) => !byDir.some((b) => b.dir === dir)) ? [i] : [])
+    : (dirs.includes(d.dir) ? [i] : [])));
   // The chart's bars set the toolbar's Directory filter (AGENTS.md, "Charts"); "Other directories" isn't one.
   const pickDir = (index: number) => {
     const dir = byDir[index]?.dir;
@@ -112,7 +116,8 @@ export function ProjectContentCard({ project }: { project: Project }) {
             <HBars label="Playbooks per top-level directory; select one to filter the list"
               categories={byDir.map((d) => (d.dir === null ? "Other directories" : directoryLabel(d.dir)))}
               series={[{ key: "playbooks", label: "Playbooks", color: t.blue, data: byDir.map((d) => d.count) }]}
-              height={Math.max(80, byDir.length * 26)} onBarClick={pickDir} />
+              height={Math.max(80, byDir.length * 26)} onBarClick={pickDir}
+              chosen={chosenBars} />
           ) : <p className="glodrik-muted">No playbooks in this commit.</p>}
         </ChartCard>
       </div>

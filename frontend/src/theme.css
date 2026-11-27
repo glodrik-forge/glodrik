@@ -77,7 +77,7 @@
   --glodrik-text: #202424;
   --glodrik-muted: #586163;
   --glodrik-success: #23752b;
-  --glodrik-progress: #c2410c; /* in progress: running, syncing, waiting to send */
+  --glodrik-progress: #c2410c; /* in progress: running, syncing; nothing that only waits */
   /* Kinds (kindIcons.ts KIND_TONES): their icons in the navigation, search and content, and their charts. */
   --glodrik-kind-automation: #1768ba; /* projects, templates, jobs, schedules, automation content */
   --glodrik-kind-infra: #127a7a; /* inventories, hosts, credentials, execution environments */
@@ -87,6 +87,9 @@
   --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
   --glodrik-warning: #9a5b00;
   --glodrik-neutral: #626b6d;
+  /* Waiting (queued, pending, waiting to be sent): grey with a clock icon, apart from running (orange) and from
+     warnings (amber). Its own token, so it can change without canceled or never synced. */
+  --glodrik-queued: var(--glodrik-neutral);
   --glodrik-failed-bg: #fff0f0;
   --glodrik-chip: #edf0f0;
   --glodrik-hover: #f1f4f4;
@@ -99,6 +102,26 @@
   --glodrik-chart-failure: #dc5b62;
   --glodrik-chart-neutral: #848e95;
   --glodrik-chart-median: #74818d;
+  /* Local projects and static inventories: nothing to sync, a grey apart from "never synced" in the same chart. */
+  --glodrik-chart-local: #4f5a61;
+  /* One token per use (names, not colours), so changing one doesn't recolour the others; most share a base above.
+     Set here once: they follow the dark theme's base values. Ansible's results: */
+  --glodrik-result-ok: var(--glodrik-chart-success);
+  --glodrik-result-changed: var(--glodrik-warning);
+  --glodrik-result-failed: var(--glodrik-chart-failure);
+  --glodrik-result-unreachable: var(--glodrik-chart-dark-danger);
+  --glodrik-result-skipped: var(--glodrik-kind-automation);
+  --glodrik-result-ignored: var(--glodrik-chart-teal);
+  /* The audit log's categories. */
+  --glodrik-audit-configuration: var(--glodrik-accent);
+  --glodrik-audit-access: var(--glodrik-kind-automation);
+  --glodrik-audit-authentication: var(--glodrik-chart-neutral);
+  --glodrik-audit-runs: var(--glodrik-chart-teal);
+  /* Durations: "95% finish within" (the median is --glodrik-chart-median). */
+  --glodrik-chart-p95: var(--glodrik-chart-teal);
+  /* Values inside chart bars: the one of these two with more contrast on the bar's colour (charts/index.tsx). */
+  --glodrik-chart-label-light: #ffffff;
+  --glodrik-chart-label-dark: #14171a;
   /* Badges (app.css .glodrik-badge): filled, text on its fill 5.4:1 or more. */
   --glodrik-badge-success-bg: #dcefdc;
   --glodrik-badge-success-fg: #1d6a25;
@@ -108,8 +131,20 @@
   --glodrik-badge-danger-fg: #a82730;
   --glodrik-badge-neutral-bg: #e7eaea;
   --glodrik-badge-neutral-fg: #4f5759;
-  --glodrik-badge-teal-bg: #d6eeee; /* local projects, static inventories: as --glodrik-chart-teal */
-  --glodrik-badge-teal-fg: #0d5f5f;
+  /* Ansible's results as badges (Results.tsx): text pairs in the results' colours, as --glodrik-result-*. */
+  --glodrik-result-changed-bg: #fbeccb;
+  --glodrik-result-changed-fg: #7a4800;
+  --glodrik-result-unreachable-bg: #7d1d24;
+  --glodrik-result-unreachable-fg: #ffffff;
+  --glodrik-result-skipped-bg: #dbe9f8;
+  --glodrik-result-skipped-fg: #124f8c;
+  --glodrik-result-ignored-bg: #d6eeee;
+  --glodrik-result-ignored-fg: #0d5f5f;
+  /* Set here once, following the dark theme's status pairs: */
+  --glodrik-result-ok-bg: var(--glodrik-badge-success-bg);
+  --glodrik-result-ok-fg: var(--glodrik-badge-success-fg);
+  --glodrik-result-failed-bg: var(--glodrik-badge-danger-bg);
+  --glodrik-result-failed-fg: var(--glodrik-badge-danger-fg);
 
   --pf-t--global--background--color--primary--default: var(--glodrik-surface);
   --pf-t--global--background--color--control--default: var(--glodrik-surface);
@@ -167,6 +202,7 @@
   --glodrik-chart-failure: #db777c;
   --glodrik-chart-neutral: var(--glodrik-neutral);
   --glodrik-chart-median: var(--glodrik-accent);
+  --glodrik-chart-local: #7d858c;
   --glodrik-badge-success-bg: #204b25;
   --glodrik-badge-success-fg: #b0efaa;
   --glodrik-badge-progress-bg: #4a2a14;
@@ -175,8 +211,14 @@
   --glodrik-badge-danger-fg: #ffb8b5;
   --glodrik-badge-neutral-bg: #3a3e3e;
   --glodrik-badge-neutral-fg: #d3d7d7;
-  --glodrik-badge-teal-bg: #1b4545;
-  --glodrik-badge-teal-fg: #a8e4e4;
+  --glodrik-result-changed-bg: #4a3710;
+  --glodrik-result-changed-fg: #f5d38a;
+  --glodrik-result-unreachable-bg: #8f2a32;
+  --glodrik-result-unreachable-fg: #ffffff;
+  --glodrik-result-skipped-bg: #16355a;
+  --glodrik-result-skipped-fg: #b5d6ff;
+  --glodrik-result-ignored-bg: #1b4545;
+  --glodrik-result-ignored-fg: #a8e4e4;
   --pf-t--global--background--color--floating--default: #2b3035;
   /* Repeated: PatternFly's dark tokens would win over the mapping in :root. */
   --pf-t--global--background--color--primary--default: var(--glodrik-surface);
@@ -282,7 +324,13 @@ body {
 .glodrik-badge-progress { background: var(--glodrik-badge-progress-bg); color: var(--glodrik-badge-progress-fg); }
 .glodrik-badge-danger { background: var(--glodrik-badge-danger-bg); color: var(--glodrik-badge-danger-fg); }
 .glodrik-badge-neutral { background: var(--glodrik-badge-neutral-bg); color: var(--glodrik-badge-neutral-fg); }
-.glodrik-badge-teal { background: var(--glodrik-badge-teal-bg); color: var(--glodrik-badge-teal-fg); }
+/* Ansible's results (Results.tsx), in the colours of their charts. */
+.glodrik-result-ok { background: var(--glodrik-result-ok-bg); color: var(--glodrik-result-ok-fg); }
+.glodrik-result-changed { background: var(--glodrik-result-changed-bg); color: var(--glodrik-result-changed-fg); }
+.glodrik-result-failed { background: var(--glodrik-result-failed-bg); color: var(--glodrik-result-failed-fg); }
+.glodrik-result-unreachable { background: var(--glodrik-result-unreachable-bg); color: var(--glodrik-result-unreachable-fg); }
+.glodrik-result-skipped { background: var(--glodrik-result-skipped-bg); color: var(--glodrik-result-skipped-fg); }
+.glodrik-result-ignored { background: var(--glodrik-result-ignored-bg); color: var(--glodrik-result-ignored-fg); }
 .glodrik-kpi-note { color: var(--glodrik-muted); }
 .glodrik-kpi-good { color: var(--glodrik-success); }
 .glodrik-kpi-bad { color: var(--glodrik-danger); }

@@ -75,7 +75,7 @@ export function DurationCard({ days, title, label, subtitle, link, height, marks
   const t = useChartTokens();
   const typical = { key: "median", label: sync ? "Typical sync" : "Typical run", color: t.median, data: days.map((day) => day.median) };
   const series = sync ? [typical] : [
-    typical, { key: "p95", label: "95% finish within", color: t.teal, data: days.map((day) => day.p95) },
+    typical, { key: "p95", label: "95% finish within", color: t.p95, data: days.map((day) => day.p95) },
   ];
   return (
     <ChartCard title={title} subtitle={subtitle} link={link} legend={legendOf(series)}>

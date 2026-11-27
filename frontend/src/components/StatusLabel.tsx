@@ -1,15 +1,16 @@
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
-import PendingIcon from "@patternfly/react-icons/dist/esm/icons/pending-icon";
+import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import type { JobStatus } from "../api";
 
 type Tone = "success" | "progress" | "danger" | "neutral";
 
 const LOOK: Record<JobStatus, { tone: Tone; icon: React.ReactNode }> = {
-  waiting: { tone: "neutral", icon: <PendingIcon /> },
-  pending: { tone: "neutral", icon: <PendingIcon /> },
+  // Waiting isn't running: grey with a clock (theme.css --glodrik-queued), as in the jobs list.
+  waiting: { tone: "neutral", icon: <OutlinedClockIcon /> },
+  pending: { tone: "neutral", icon: <OutlinedClockIcon /> },
   running: { tone: "progress", icon: <InProgressIcon /> },
   successful: { tone: "success", icon: <CheckCircleIcon /> },
   failed: { tone: "danger", icon: <ExclamationCircleIcon /> },

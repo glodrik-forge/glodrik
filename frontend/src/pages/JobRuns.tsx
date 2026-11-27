@@ -79,8 +79,8 @@ export function formatStart(iso: string, now = new Date()): string {
 
 const STATUS_LOOK: Record<JobStatus, { label: string; tone: string; icon: React.ReactNode }> = {
   running: { label: "Running", tone: "progress", icon: <Spinner size="md" aria-hidden /> },
-  pending: { label: "Queued", tone: "warning", icon: <OutlinedClockIcon /> },
-  waiting: { label: "Waiting", tone: "warning", icon: <OutlinedClockIcon /> },
+  pending: { label: "Queued", tone: "queued", icon: <OutlinedClockIcon /> },
+  waiting: { label: "Waiting", tone: "queued", icon: <OutlinedClockIcon /> },
   successful: { label: "Successful", tone: "success", icon: <CheckCircleIcon /> },
   failed: { label: "Failed", tone: "danger", icon: <ExclamationCircleIcon /> },
   error: { label: "Error", tone: "danger", icon: <ExclamationCircleIcon /> },

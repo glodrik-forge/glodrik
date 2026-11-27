@@ -15,7 +15,8 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   `--glodrik-border`, `--glodrik-row-hover`, `--glodrik-badge-*`, `--glodrik-chart-*`, …). Never hard-code a colour in a
   component; add a token to both themes instead.
 - **No purple, violet or lilac anywhere** in the project: not as a token, a chart colour, a PatternFly label colour
-  or an icon. The user doesn't want it. For one more distinct colour use teal (`--glodrik-chart-teal`).
+  or an icon. The user doesn't want it. For one more distinct colour use teal (`--glodrik-chart-teal`), through a
+  token named for its use.
 - **The accent marks the one main action** of a page or dialog (a primary button). Everything else is secondary,
   plain or a link. Links are in the accent too. The accent is silver in dark mode and graphite in light mode (`--glodrik-accent*`).
 - **Fonts:** Inter for text, JetBrains Mono (`.glodrik-mono`) for paths, commits, branches, URLs, modules and other
@@ -35,7 +36,8 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   hosts, credentials, execution environments), **silver** for administration and utilities (overview,
   notifications, organization, users, topology, audit log). They colour a kind's icons (navigation, search, project
   rows, the Content tiles) and its charts (`t.blue`), never states: badges keep the status colours, and "in
-  progress" (running, syncing) is orange (`--glodrik-progress`). The whole palette with samples:
+  progress" (running, syncing) is orange (`--glodrik-progress`). Playbooks, roles and collections are all blue,
+  told apart by their icons. The whole palette with samples:
   `design/colors.md` in the docs repo, written by `scripts/palette.py` from theme.css: run it after changing a colour.
 
 ## Type scale
@@ -106,8 +108,12 @@ Where a style goes, in this order. Take the first layer that can do it:
    `:root.pf-v6-theme-dark`. Every PatternFly component follows them, so a new accent is a handful of lines. Prefer
    these over everything below.
 3. **Glodrik's tokens** (`--glodrik-*`) in `theme.css`, for what PatternFly has no token for: surfaces, the row
-   hover, badges (one pair per tone, teal for local projects and static inventories as in the charts), charts. Every token exists in **both** themes, AA contrast in both. Name a new token for its
-   role (`--glodrik-row-hover`), not its colour (`--glodrik-light-grey`).
+   hover, badges (one pair per tone), charts. Every token exists in **both** themes, AA contrast in both (3:1 for
+   meaningful graphics). Name a new token for its role (`--glodrik-row-hover`), not its colour
+   (`--glodrik-light-grey`), and give each use its own token even when it shares a value
+   (`--glodrik-result-skipped: var(--glodrik-kind-automation)`): Ansible's results `--glodrik-result-*`, the audit
+   log's categories `--glodrik-audit-*`, durations `--glodrik-chart-median`/`-p95`, local `--glodrik-chart-local`,
+   waiting `--glodrik-queued`. In charts: `t.result`, `t.audit`, `t.p95`, `t.local`.
 4. **Component rules for all instances**: their colours in `theme.css`'s block "Components that don't take the
    tokens above" (secondary buttons, segmented controls, form fields), their spacing and sizes in `app.css` (form
    spacing, the shell's type scale, dashboard figures). Such a rule applies to the component everywhere, never to
@@ -125,7 +131,8 @@ Not allowed:
 - Colour values (`#hex`, `rgb()`, `hsl()`, colour names) outside `theme.css`, and inline `style={{ color: … }}`
   in TSX. `!important`.
 - Local copies of tokens. The marketing logos and the sign-in illustration are brand assets with their own colours.
-  The chart kit's fallbacks and its white value labels in `src/charts` are also exceptions.
+  The chart kit's fallbacks in `src/charts` are also exceptions. Values inside bars take `labelOn(fill, t)`: the
+  theme's light or dark label, whichever contrasts more with that bar.
 - PatternFly label or badge colours for states: see "Status and badges".
 
 If you need something that doesn't exist yet, add it once in the right layer, use it everywhere it applies, and add
@@ -191,7 +198,9 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   natural order, empty values last). With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
 - **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
 - **Rows:** hover is `--glodrik-row-hover` (a subtle graphite tint, from the panel CSS, don't override it). A failed row is
-  `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look.
+  `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look, an accent edge
+  and the focus ring on its focused element; a failed row keeps its red edge, tint and badge when focused or
+  chosen.
 - **Rows that open something** end with a chevron (`AngleRightIcon` with `.glodrik-row-chevron`, muted, accent on hover and when chosen). The
   first column holds the link or button that opens it.
 - **Row actions: always `RowActions`** (`src/components/RowActions.tsx`), all icons: the row's main action if it has
@@ -230,7 +239,7 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 ## Details beside the list
 
 Choosing a row that has details (an audit event, a history entry) opens them **beside the list**, not in a dialog,
-a drawer or below: `.glodrik-details-split` (app.css) with the details panel (`EventDetails`, `PlaybookDetails` on its look). Columns the list can do without while details are open take `.glodrik-split-hide` (hidden beside them on displays narrower than 1600px; `.glodrik-split-wide` on the split up to 1920px for long values), and `.glodrik-split-show` what stands in for them (a playbook's whole path for its name). No overlays. The row is `isClickable`, its first cell a `.glodrik-row-button`, and it ends with the chevron; the chosen row is `.glodrik-row-chosen`: tinted and outlined in the accent, which also colours its chevron. Every row with a chevron opens something: no chevron that does nothing. The URL names the chosen entry (`?event=`, `?playbook=`), so it can be linked. On narrow screens the details go
+a drawer or below: `.glodrik-details-split` (app.css) with the details panel (`EventDetails`; `PlaybookDetails` and `ContentItemDetails` on its look). Columns the list can do without while details are open take `.glodrik-split-hide` (hidden beside them on displays from 1151 to 1599px wide). No overlays. The row is `isClickable`, its first cell a `.glodrik-row-button`, and it ends with the chevron; the chosen row is `.glodrik-row-chosen`: tinted and outlined in the accent, which also colours its chevron. Every row with a chevron opens something: no chevron that does nothing. The URL names the chosen entry (`?event=`, `?playbook=`, `?item=`), so it can be linked. On narrow screens the details go
 below. The same on the audit log page and on object pages (History cards).
 
 ## Status and badges
@@ -240,6 +249,11 @@ below. The same on the audit log page and on object pages (History cards).
   sources, `Result` for audit events. One look for every status anywhere: "Synced" has the look and icon of
   "Successful", "Sync failed" of "Failed". No coloured icon-and-word states; don't use PatternFly `Label` colours
   for states.
+- **Progress is only what runs** (orange: running, syncing). Waiting (queued, pending, waiting to be sent) is grey
+  with a clock icon (`OutlinedClockIcon`, `--glodrik-queued`); local projects and static inventories need no sync
+  and are grey with a minus-circle icon. Grey states differ by icon: canceled ban, never synced circle.
+- Ansible's results (ok 5, changed 2, …) are compact badges in their result colours (`ResultLabels`,
+  `.glodrik-result-*`, `--glodrik-result-*-bg/-fg`), the same mapping as their charts.
 - Roles are outlined tags (Permissions), not badges.
 - Kinds and names that aren't states (an inventory's type, its sources) are plain outlined tags: `.glodrik-tag`,
   several in a `.glodrik-tags` row.
@@ -291,11 +305,13 @@ its legend swatch have the same colour. Status badges use their own tokens.
 | Successful runs, synced projects and sources | `--glodrik-chart-success` (`success`) | `#41a354` | `#65b76b` |
 | Failed runs and syncs | `--glodrik-chart-failure` (`danger`) | `#dc5b62` | `#db777c` |
 | Canceled runs, never synced | `--glodrik-chart-neutral` (`neutral`) | `#848e95` | `#b4b9b9` |
-| Local projects, static inventories | `--glodrik-chart-teal` (`teal`) | `#127a7a` | `#4fc1c1` |
+| Local projects, static inventories | `--glodrik-chart-local` (`local`) | `#4f5a61` | `#7d858c` |
 | Running, syncing (in progress) | `--glodrik-progress` (`progress`) | `#c2410c` | `#fb923c` |
-| Automation content (playbooks by directory), audit access, Ansible's skipped | `--glodrik-kind-automation` (`blue`) | `#1768ba` | `#5aa7ff` |
+| Automation content (playbooks by directory) | `--glodrik-kind-automation` (`blue`) | `#1768ba` | `#5aa7ff` |
 | Typical run (the median duration) | `--glodrik-chart-median` (`median`) | `#74818d` | `#d7dbe0` |
-| 95% finish within (the 95th percentile) | `--glodrik-chart-teal` (`teal`) | `#127a7a` | `#4fc1c1` |
+| 95% finish within (the 95th percentile) | `--glodrik-chart-p95` (`p95`) | `#127a7a` | `#4fc1c1` |
+| Ansible's ok, changed, failed, unreachable, skipped, ignored | `--glodrik-result-*` (`result.…`, in `statusColors`) | see colors.md | |
+| Audit log categories | `--glodrik-audit-*` (`audit.…`) | see colors.md | |
 
 Labels in legends and filters are capitalised (Successful, Failed, Canceled, Synced, Never synced, Local); a project
 or source that never synced is "Never synced" everywhere. Durations are "Typical run" (median) and "95% finish

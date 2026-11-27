@@ -61,7 +61,7 @@ export function TimeBars({ labels, titles, series, height = 200, onBarClick, mar
       type: "bar", name: s.label, stack: "all", data: s.data, barMaxWidth: 64, cursor: onBarClick ? "pointer" : "default",
       itemStyle: { color: s.color }, emphasis: { focus: "none" },
       ...(showValues ? {
-        label: { show: true, position: "inside", color: "#ffffff", fontFamily: t.font, fontWeight: 600, fontSize: 12,
+        label: { show: true, position: "inside", color: labelOn(s.color, t), fontFamily: t.font, fontWeight: 600, fontSize: 12,
                  formatter: (p: { value: number }) => (p.value && fits(p.value) ? format(p.value) : "") },
       } : {}),
       ...(n === 0 && marks.length ? {
@@ -151,14 +151,21 @@ export function Lines({ labels, titles, series, height = 200, marks = [], label,
 }
 
 /** Horizontal bars, one per category, stacked by series; the categories read top down. */
-export function HBars({ categories, series, height, onBarClick, label }: {
+export function HBars({ categories, series, height, onBarClick, label, chosen = [] }: {
   categories: string[]; series: Series[]; height?: number; label: string;
   onBarClick?: (index: number, series: string) => void;
+  /** The bars a filter has chosen (their indexes): the others fade until it's cleared. */
+  chosen?: number[];
 }) {
   const t = useChartTokens();
-  const option = useMemo(() => ({
+  const chosenKey = chosen.join(",");
+  const option = useMemo(() => {
+    // Each bar's total at its end, so it reads without the axis.
+    const totals = categories.map((_, i) => series.reduce((n, s) => n + (s.data[i] ?? 0), 0));
+    const faded = (i: number) => chosen.length > 0 && !chosen.includes(i);
+    return {
     ...baseOption(t),
-    grid: { left: 8, right: 24, top: 4, bottom: 4, containLabel: true },
+    grid: { left: 8, right: 40, top: 4, bottom: 4, containLabel: true },
     tooltip: {
       ...(baseOption(t).tooltip as object), trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: t.grid, opacity: 0.5 } },
       formatter: (ps: { name: string; seriesName: string; value: number; color: string }[]) =>
@@ -170,11 +177,17 @@ export function HBars({ categories, series, height, onBarClick, label }: {
       type: "category", data: categories, inverse: true,
       ...axis(t, { splitLine: { show: false }, axisLabel: { color: t.text, fontFamily: t.font, width: 160, overflow: "truncate" } }),
     },
-    series: series.map((s) => ({
-      type: "bar", name: s.label, stack: "all", data: s.data, barMaxWidth: 22, cursor: onBarClick ? "pointer" : "default",
+    series: series.map((s, n) => ({
+      type: "bar", name: s.label, stack: "all", barMaxWidth: 22, cursor: onBarClick ? "pointer" : "default",
       itemStyle: { color: s.color },
+      data: s.data.map((value, i) => ({ value, itemStyle: { opacity: faded(i) ? 0.35 : 1 } })),
+      ...(n === series.length - 1 ? {
+        label: { show: true, position: "right", color: t.text, fontFamily: t.font, fontSize: 12,
+                 formatter: (p: { dataIndex: number }) => String(totals[p.dataIndex] ?? "") },
+      } : {}),
     })),
-  }), [t, categories, series, onBarClick]);
+    };
+  }, [t, categories, series, onBarClick, chosenKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const click = useCallback((e: ECElementEvent) => {
     const key = series.find((s) => s.label === e.seriesName)?.key;
     if (onBarClick && key) onBarClick(e.dataIndex, key);
@@ -276,9 +289,27 @@ export function Sparkline({ values, width = 120, height = 32 }: { values: number
 /** Job and result statuses in their colours, for every chart that shows them. */
 export function statusColors(t: ChartTokens): Record<string, string> {
   return {
-    successful: t.success, failed: t.danger, canceled: t.neutral,
-    ok: t.success, changed: t.warning, ignored: t.teal, unreachable: t.darkDanger, skipped: t.blue,
+    ...t.result, successful: t.success, failed: t.danger, canceled: t.neutral,
   };
+}
+
+/** WCAG's relative luminance of a #rrggbb colour (null for anything else). */
+function luminance(hex: string): number | null {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(m[1]!.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** The value label colour for a bar: the theme's light or dark label, whichever contrasts more with it. */
+export function labelOn(fill: string, t: ChartTokens): string {
+  const [f, light, dark] = [luminance(fill), luminance(t.labelLight), luminance(t.labelDark)];
+  if (f === null || light === null || dark === null) return t.labelLight;
+  const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  return ratio(f, light) >= ratio(f, dark) ? t.labelLight : t.labelDark;
 }
 
 /** Colours for categories without a meaning of their own, in this order. */

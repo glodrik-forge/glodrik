@@ -13,6 +13,12 @@ export interface ChartTokens {
   text: string; muted: string; border: string; grid: string; surface: string;
   accent: string; median: string; progress: string; blue: string; success: string; danger: string; warning: string; neutral: string;
   teal: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
+  /** One per use (theme.css), most sharing a base colour above. */
+  local: string; p95: string;
+  result: Record<"ok" | "changed" | "failed" | "unreachable" | "skipped" | "ignored", string>;
+  audit: Record<"configuration" | "access" | "authentication" | "runs", string>;
+  /** Values inside bars: whichever has more contrast on the bar (labelOn). */
+  labelLight: string; labelDark: string;
 }
 
 function read(): ChartTokens {
@@ -26,6 +32,16 @@ function read(): ChartTokens {
     tooltipBg: v("--pf-t--global--background--color--inverse--default", "#151515"),
     tooltipText: v("--pf-t--global--text--color--inverse", "#ffffff"),
     font: v("--pf-t--global--font--family--body", "sans-serif"),
+    local: v("--glodrik-chart-local"), p95: v("--glodrik-chart-p95"),
+    result: {
+      ok: v("--glodrik-result-ok"), changed: v("--glodrik-result-changed"), failed: v("--glodrik-result-failed"),
+      unreachable: v("--glodrik-result-unreachable"), skipped: v("--glodrik-result-skipped"), ignored: v("--glodrik-result-ignored"),
+    },
+    audit: {
+      configuration: v("--glodrik-audit-configuration"), access: v("--glodrik-audit-access"),
+      authentication: v("--glodrik-audit-authentication"), runs: v("--glodrik-audit-runs"),
+    },
+    labelLight: v("--glodrik-chart-label-light", "#ffffff"), labelDark: v("--glodrik-chart-label-dark", "#14171a"),
   };
 }
 

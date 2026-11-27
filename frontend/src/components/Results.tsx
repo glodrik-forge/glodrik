@@ -1,13 +1,14 @@
-import { Label, LabelGroup } from "@patternfly/react-core";
 import type { Counts, ResultStatus } from "../api";
 
-export const RESULT_LOOK: Record<ResultStatus, { color: "green" | "yellow" | "red" | "teal" | "orangered" | "blue" | "grey"; label: string }> = {
-  ok: { color: "green", label: "ok" },
-  changed: { color: "yellow", label: "changed" },
-  failed: { color: "red", label: "failed" },
-  ignored: { color: "teal", label: "ignored" },
-  unreachable: { color: "orangered", label: "unreachable" },
-  skipped: { color: "blue", label: "skipped" },
+/** Ansible's words for its results; their colours are theme.css's --glodrik-result-* (badges .glodrik-result-*,
+ * charts statusColors), the same in both. */
+export const RESULT_LOOK: Record<ResultStatus, { label: string }> = {
+  ok: { label: "ok" },
+  changed: { label: "changed" },
+  failed: { label: "failed" },
+  ignored: { label: "ignored" },
+  unreachable: { label: "unreachable" },
+  skipped: { label: "skipped" },
 };
 
 /** Recap counts split so they add up: ok here excludes changed. */
@@ -22,13 +23,15 @@ export function sum<T extends Counts>(rows: T[]): Counts {
   return out;
 }
 
-/** The non-zero results as compact labels, e.g. "ok 5  changed 2  failed 1". */
+/** The non-zero results as compact badges in their colours, e.g. "ok 5  changed 2  failed 1". */
 export function ResultLabels({ counts }: { counts: Counts }) {
   const parts = Object.entries(split(counts)).filter(([, n]) => n > 0) as [ResultStatus, number][];
   if (!parts.length) return <span className="glodrik-muted">no results</span>;
   return (
-    <LabelGroup numLabels={6}>
-      {parts.map(([s, n]) => <Label key={s} color={RESULT_LOOK[s].color} isCompact>{RESULT_LOOK[s].label} {n}</Label>)}
-    </LabelGroup>
+    <span className="glodrik-result-badges">
+      {parts.map(([s, n]) => (
+        <span key={s} className={`glodrik-badge glodrik-badge-compact glodrik-result-${s}`}>{RESULT_LOOK[s].label} {n}</span>
+      ))}
+    </span>
   );
 }

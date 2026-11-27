@@ -11,6 +11,9 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
+import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
+import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription } from "../api";
 import { AdaptiveCardView } from "../components/AdaptiveCardView";
@@ -242,7 +245,12 @@ function PreviewModal({ notifier, organizationId, onClose }: { notifier: Notifie
   );
 }
 
-const STATUS_TONE: Record<Notification["status"], string> = { sent: "success", failed: "danger", pending: "progress" };
+// Badges with their icons, as a job's (StatusLabel): waiting to be sent is grey with a clock, not "running".
+const STATUS_LOOK: Record<Notification["status"], { tone: string; icon: React.ReactNode }> = {
+  sent: { tone: "success", icon: <CheckCircleIcon /> },
+  failed: { tone: "danger", icon: <ExclamationCircleIcon /> },
+  pending: { tone: "neutral", icon: <OutlinedClockIcon /> },
+};
 
 function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier; onPreview: () => void; onClose: () => void }) {
   const subs = useLoad((s) => api.get<Subscription[]>(`/notification-subscriptions?notifier=${notifier.id}`, s), [notifier.id]);
@@ -284,7 +292,7 @@ function NotifierDetails({ notifier, onPreview, onClose }: { notifier: Notifier;
                   </Td>
                   <Td dataLabel="To" className="glodrik-small">{n.recipients.join(", ") || "–"}</Td>
                   <Td dataLabel="Result">
-                    <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${STATUS_TONE[n.status]}`}>{n.status}</span>
+                    <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${STATUS_LOOK[n.status].tone}`}>{STATUS_LOOK[n.status].icon}{n.status}</span>
                     {n.last_error && <div className="glodrik-danger-text glodrik-small">{n.attempts > 1 ? `${n.attempts} attempts: ` : ""}{n.last_error}</div>}
                   </Td>
                 </Tr>

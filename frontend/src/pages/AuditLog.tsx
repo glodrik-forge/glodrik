@@ -87,7 +87,7 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
     return weeks;
   }, [activity, start]);
   const t = useChartTokens();
-  const colors: Record<keyof Counts, string> = { configuration: t.accent, access: t.blue, authentication: t.neutral, runs: t.teal };
+  const colors: Record<keyof Counts, string> = t.audit;
   const series = useMemo(() => CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],
     data: bars.map((b) => b.counts[c.key]) })), [bars, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const totals = CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],

@@ -305,14 +305,14 @@ export function OverviewPage() {
               { key: "syncing", label: "Syncing", color: t.progress, value: o?.projects.syncing ?? 0 },
               { key: "failed", label: "Failed", color: colors.failed!, value: o?.projects.failed ?? 0 },
               { key: "never", label: "Never synced", color: t.neutral, value: o?.projects.never ?? 0 },
-              { key: "local", label: "Local", color: t.teal, value: o?.projects.local ?? 0 },
+              { key: "local", label: "Local", color: t.local, value: o?.projects.local ?? 0 },
             ]} />
             <ShareSummary title="Inventory sources" link={{ to: "/inventories", list: "inventories" }} noun="inventory sources and static inventories" parts={[
               { key: "synced", label: "Synced", color: colors.successful!, value: o?.sources.synced ?? 0 },
               { key: "syncing", label: "Syncing", color: t.progress, value: o?.sources.syncing ?? 0 },
               { key: "failed", label: "Failed", color: colors.failed!, value: o?.sources.failed ?? 0 },
               { key: "never", label: "Never synced", color: t.neutral, value: o?.sources.never ?? 0 },
-              { key: "static", label: "Static inventories", color: t.teal, value: o?.sources.static ?? 0 },
+              { key: "static", label: "Static inventories", color: t.local, value: o?.sources.static ?? 0 },
             ]} />
           </div>
         </PageSection>
