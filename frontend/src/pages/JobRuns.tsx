@@ -367,7 +367,7 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
         flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
         {head ?? (
           <div>
-            <Title headingLevel="h2" size="xl">Job runs</Title>
+            <Title headingLevel="h2" size="xl">Jobs</Title>
             <p className="glodrik-muted">
               {scope.kind === "project" ? "Syncs of this project and the jobs of templates using it." : "Every job of this template."}
             </p>
@@ -448,7 +448,7 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
             </ToolbarGroup>
           </ToolbarContent>
         </Toolbar>
-        <Table aria-label="Job runs" variant="compact" className={narrow ? "glodrik-runs-table glodrik-fixed-table" : "glodrik-runs-table"}>
+        <Table aria-label="Jobs" variant="compact" className={narrow ? "glodrik-runs-table glodrik-fixed-table" : "glodrik-runs-table"}>
           <Thead>
             <Tr>
               <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(items.map((j) => j.id)) : new Set()) }}

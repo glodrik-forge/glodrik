@@ -64,3 +64,55 @@ def test_links_and_broken_files_are_ignored(tmp_path):
     got = catalog.scan(repo)
     assert got["playbooks"] == [] and [r["name"] for r in got["roles"]] == ["x"]
     assert got["roles"][0]["description"] is None and got["collections"] == []
+
+
+def test_play_options(tmp_path):
+    """Every play's options in the file's order, without tasks, handlers and variables; roles by name and how
+    they're applied; values bounded and plain JSON."""
+    repo = tmp_path / "repo"
+    write(repo / "site.yml", """\
+- name: Web servers
+  hosts: web
+  become: true
+  gather_facts: false
+  serial: [1, "30%"]
+  tags: [web]
+  vars: {secret: s3cr3t}
+  vars_prompt: [{name: pw, prompt: "Password?"}]
+  vars_files: [vars/web.yml]
+  roles:
+    - common
+    - role: nginx
+      vars: {port: 8080}
+      listen: 8080
+      tags: [nginx]
+  pre_tasks: [{debug: {}}]
+  tasks: [{debug: {}}]
+  post_tasks: [{debug: {}}]
+  handlers: [{name: restart, service: {}}]
+  environment: {PATH: /usr/bin}
+  timeout: .nan
+  when: ansible_date == 2024-01-02
+- import_playbook: other.yml
+""")
+    plays = catalog.scan(repo)["playbooks"][0]
+    assert plays["plays_more"] == 0
+    first, second = plays["plays"]
+    assert list(first) == ["name", "hosts", "become", "gather_facts", "serial", "tags", "vars_files", "roles",
+                           "environment", "timeout", "when"]
+    assert first["roles"] == ["common", {"role": "nginx", "tags": ["nginx"]}]
+    assert first["timeout"] == "nan"
+    assert json.dumps(plays)  # plain JSON
+    assert second == {"import_playbook": "other.yml"}
+
+
+def test_play_options_are_bounded(tmp_path):
+    repo = tmp_path / "repo"
+    play = "- name: Play\n  hosts: all\n  module_defaults: {big: '" + "x" * 2000 + "'}\n  tags: [" + ", ".join(
+        f"t{i}" for i in range(200)) + "]\n"
+    write(repo / "many.yml", play * 80)
+    got = catalog.scan(repo)["playbooks"][0]
+    assert len(got["plays"]) < 80 and got["plays_more"] == 80 - len(got["plays"])
+    assert len(json.dumps(got["plays"])) <= catalog.MAX_PLAYS_JSON + 2000
+    assert len(got["plays"][0]["tags"]) == catalog.MAX_ITEMS
+    assert len(got["plays"][0]["module_defaults"]["big"]) == catalog.MAX_TEXT

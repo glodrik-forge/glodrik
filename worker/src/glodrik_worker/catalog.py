@@ -1,6 +1,7 @@
 """What a synced commit offers (docs: design/projects.md, "What a sync shows: automation content").
 
-After a successful sync the worker lists the checkout's playbooks (with the first play's name), its roles
+After a successful sync the worker lists the checkout's playbooks (with the first play's name and every play's
+options but its tasks, handlers and variables, which can be long), its roles
 and vendored collections, and the roles and collections the sync installed from the requirements files
 (read from the install directory before it's removed, so they're exactly what the content commit holds).
 
@@ -11,6 +12,7 @@ capped, links not followed, and YAML is read with safe_load.
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 
@@ -26,6 +28,14 @@ SKIP_DIRS = {"roles", "collections", "group_vars", "host_vars", "tasks", "handle
              "node_modules", "venv"}
 ROLE_PARTS = {"tasks", "handlers", "meta", "defaults", "vars", "templates", "files", "library"}
 WALK_SKIP = {"node_modules", "venv", ".venv", "collections"}
+# A play's options are shown, not its task lists and variables: those can be long (and variables secret-ish).
+PLAY_SKIP = {"tasks", "pre_tasks", "post_tasks", "handlers", "vars", "vars_prompt"}
+# A role in a play's roles: its name and how it's applied, not its parameters (variables too).
+ROLE_KEEP = {"role", "name", "tags", "when", "become", "become_user", "delegate_to"}
+MAX_PLAYS = 50
+MAX_ITEMS = 50
+MAX_DEPTH = 4
+MAX_PLAYS_JSON = 16 * 1024
 
 
 def _text(value) -> str | None:
@@ -73,15 +83,63 @@ def playbook_name(plays: list) -> str | None:
     return None
 
 
+def _value(value, depth: int = 0):
+    """A YAML value as plain JSON, bounded: texts shortened, lists and mappings capped, nesting cut."""
+    if value is None or isinstance(value, bool) or isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else str(value)
+    if isinstance(value, str):
+        return value[:MAX_TEXT]
+    if depth >= MAX_DEPTH:
+        return "…"
+    if isinstance(value, list):
+        return [_value(x, depth + 1) for x in value[:MAX_ITEMS]]
+    if isinstance(value, dict):
+        return {str(k)[:100]: _value(v, depth + 1) for k, v in list(value.items())[:MAX_ITEMS]}
+    return _text(value) or str(value)[:MAX_TEXT]  # dates and the like
+
+
+def _role_ref(role):
+    if isinstance(role, dict):
+        return _value({k: v for k, v in role.items() if k in ROLE_KEEP})
+    return _value(role)
+
+
+def play_options(play: dict) -> dict:
+    """A play's options, in the file's order, without PLAY_SKIP; roles by name."""
+    out = {}
+    for key, value in list(play.items())[:MAX_ITEMS]:
+        key = str(key)[:100]
+        if key in PLAY_SKIP:
+            continue
+        out[key] = [_role_ref(r) for r in value[:MAX_ITEMS]] if key == "roles" and isinstance(value, list) else _value(value)
+    return out
+
+
+def playbook_details(plays: list) -> dict:
+    """{"plays": [options], "plays_more": n}: the plays that fit MAX_PLAYS_JSON, and how many didn't."""
+    shown: list[dict] = []
+    size = 0
+    for play in plays[:MAX_PLAYS]:
+        options = play_options(play)
+        size += len(json.dumps(options, default=str))
+        if size > MAX_PLAYS_JSON and shown:
+            break
+        shown.append(options)
+    return {"plays": shown, "plays_more": len(plays) - len(shown)}
+
+
 def playbooks(repo: Path) -> list[dict]:
-    """[{"path", "name"}] for every playbook in the checkout. Links aren't followed."""
+    """[{"path", "name", "plays", "plays_more"}] for every playbook in the checkout. Links aren't followed."""
     found: list[dict] = []
     for dirpath, dirnames, filenames in os.walk(repo, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in SKIP_DIRS)
         for name in sorted(filenames):
             p = Path(dirpath) / name
             if p.suffix in (".yml", ".yaml") and not p.is_symlink() and (plays := playbook_plays(p)) is not None:
-                found.append({"path": p.relative_to(repo).as_posix(), "name": playbook_name(plays)})
+                found.append({"path": p.relative_to(repo).as_posix(), "name": playbook_name(plays),
+                              **playbook_details(plays)})
                 if len(found) >= MAX_ENTRIES:
                     return found
     return found

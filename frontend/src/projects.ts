@@ -84,6 +84,9 @@ export const CONTENT_TABS = [
 ] as const;
 export type ContentTab = (typeof CONTENT_TABS)[number]["key"];
 
+/** The project page's Content tab at a category (playbooks: the tab's own default). */
+export const projectContentLink = (tab: ContentTab) => (tab === "playbooks" ? "?tab=content" : `?tab=content&content=${tab}`);
+
 type ContentRow = {
   key: string; name: string; path: string; description: string | null;
   source: ContentItem["source"] | null; version: string | null;
@@ -103,4 +106,12 @@ export function projectContentRows(content: ProjectContent | null | undefined, t
     key: `${item.source}:${item.path}`, name: item.name, path: item.path, description: item.description,
     source: item.source, version: item.version,
   }));
+}
+
+/** A play's heading: its name, what it imports, or its place in the playbook. */
+export function playTitle(play: Record<string, unknown>, index: number): string {
+  const imported = play.import_playbook ?? play["ansible.builtin.import_playbook"];
+  if (typeof play.name === "string" && play.name.trim()) return play.name;
+  if (typeof imported === "string") return `Imports ${imported}`;
+  return `Play ${index + 1}`;
 }

@@ -292,3 +292,5 @@ body {
 
 .glodrik-chip { background: var(--glodrik-chip); }
 .glodrik-card-rows > dt { color: var(--glodrik-muted); }
+.glodrik-row-chosen > td { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent); }
+.glodrik-row-button { color: var(--glodrik-text); }

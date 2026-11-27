@@ -2057,7 +2057,7 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
 @admin.get("/projects/{id}/content", response_model=s.ContentOut)
 def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: str | None = None):
     """What the latest successful sync of branch (without: the project's own branch) found: playbooks with
-    their first play's name, roles and collections (docs: design/projects.md). 404 before a sync that
+    their first play's name and their plays' options, roles and collections (docs: design/projects.md). 404 before a sync that
     reported it."""
     project = _owned(session, acc, "project", id, VIEW)
     branch = branch or project.branch

@@ -312,6 +312,14 @@ export interface ContentItem {
   description: string | null;
 }
 
+/** A playbook of a synced commit. */
+export interface ContentPlaybook {
+  path: string;
+  name: string | null;
+  plays?: Record<string, unknown>[];
+  plays_more?: number;
+}
+
 /** What a branch's latest successful sync found (GET /projects/{id}/content?branch=). */
 export interface ProjectContent {
   branch: string | null;
@@ -319,8 +327,9 @@ export interface ProjectContent {
   content_revision: string | null;
   synced_at: string;
   job_id: string;
-  /** name: the first play's name. */
-  playbooks: { path: string; name: string | null }[];
+  /** name: the first play's name; plays: every play's options but tasks, handlers and variables (syncs before
+   * 2026-11-27 have none); plays_more: the plays that didn't fit. */
+  playbooks: ContentPlaybook[];
   roles: ContentItem[];
   collections: ContentItem[];
 }

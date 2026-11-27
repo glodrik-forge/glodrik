@@ -29,16 +29,16 @@ import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { useBreadcrumb } from "../breadcrumb";
 import { useOwners } from "../owners";
-import { branchLabel, projectState, webUrl } from "../projects";
+import { branchLabel, CONTENT_TABS, projectContentLink, projectState, webUrl } from "../projects";
 import { useSync } from "./Projects";
 import { CopyButton } from "../components/CopyButton";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { ProjectActivity } from "./ProjectActivity";
-import { ProjectContentCard } from "./ProjectContentCard";
+import { ProjectContentCard, useProjectContent } from "./ProjectContentCard";
 import "./project-detail.css";
 
-type TabKey = "details" | "permissions" | "jobs" | "schedules" | "notifications" | "stats";
+type TabKey = "details" | "content" | "permissions" | "jobs" | "schedules" | "notifications" | "stats";
 /** The edit form's "Source control" section, option by option with the form's labels (AGENTS.md: every
  * option the form sets shows on the details page), then what the last sync found: its commit and submodules. */
 function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
@@ -46,6 +46,7 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
     ? api.get<Credential>(`/credentials/${id}`, s).catch(() => null) : Promise.resolve(null));
   const credential = useLoad(load(p.credential_id), [p.credential_id]);
   const proxy = useLoad(load(p.proxy_credential_id), [p.proxy_credential_id]);
+  const content = useProjectContent(p);
   const ca = useLoad(load(p.ca_credential_id), [p.ca_credential_id]);
   const hidden = <span className="glodrik-muted">not visible to you</span>;
   if (p.kind !== "git") {
@@ -109,6 +110,18 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
           </>
         ) : <span className="glodrik-muted">not synced yet</span>}
       </Row>
+      {content.data && (
+        <Row term="Automation content">
+          {/* Each count opens its category on the Content tab; one span, so the row's gap doesn't space the dots. */}
+          <span>
+            {CONTENT_TABS.map(({ key, noun }, n) => (
+              <span key={key}>{n > 0 && <span className="glodrik-muted" aria-hidden> · </span>}
+                <Link to={projectContentLink(key)}>{content.data![key].length} {content.data![key].length === 1 ? noun : `${noun}s`}</Link>
+              </span>
+            ))}
+          </span>
+        </Row>
+      )}
       {p.submodules.length > 0 && (
         <Row term="Submodules">
           <ul className="glodrik-plain-list">
@@ -370,7 +383,7 @@ export function ProjectPage() {
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const owners = useOwners();
   const [params, setParams] = useSearchParams();
-  const tab = (["details", "permissions", "jobs", "schedules", "notifications", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
+  const tab = (["details", "content", "permissions", "jobs", "schedules", "notifications", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
   const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
   const [menu, setMenu] = useState(false);
   const { sync, error: syncError } = useSync(project.reload);
@@ -380,7 +393,7 @@ export function ProjectPage() {
   const [live, setLive] = useState(true);
   const [now, setNow] = useState(Date.now);
   const interval = state === "syncing" ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
-  // Live on Details, where the toggle is (Job runs has its own); on other tabs only while a sync runs, for the header.
+  // Live on Details, where the toggle is (Jobs has its own); on other tabs only while a sync runs, for the header.
   useLiveRefresh(Boolean(p) && (tab === "details" ? live : state === "syncing"), interval, () => {
     project.reload();
     setNow(Date.now());
@@ -459,10 +472,11 @@ export function ProjectPage() {
           <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Project"
             className="glodrik-project-tabs" isOverflowHorizontal>
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
-            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
-            <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
+            {p.kind === "git" && <Tab eventKey="content" title={<TabTitleText>Content</TabTitleText>} />}
+            <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             {p.kind === "git" && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
             {p.kind === "git" && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
+            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
@@ -476,7 +490,6 @@ export function ProjectPage() {
                 <SourceCard p={p} onEdit={edit} />
                 {p.kind === "git" && <SyncCard p={p} onEdit={edit} />}
               </div>
-              {p.kind === "git" && <ProjectContentCard project={p} />}
               <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink} refresh={now}
                 note="All changes, syncs and access changes are recorded in the audit log." />
             </div>
@@ -491,6 +504,7 @@ export function ProjectPage() {
             <History title="Recent access changes" owner="project" path={`/projects/${p.id}/history?access=true`}
               auditLink={auditLink} note="All permission changes are recorded in the audit log." />
           </>}
+          {tab === "content" && p.kind === "git" && <ProjectContentCard project={p} />}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} />}
           {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")} />}
           {tab === "notifications" && p.kind === "git"

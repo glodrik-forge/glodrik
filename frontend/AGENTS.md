@@ -68,8 +68,8 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
   **every group foldable** the same way (`NavExpandable` with `.glodrik-nav-group`). Settings and Collapse at the bottom.
 - **Footer:** the product, documentation, source code, "Keyboard shortcuts". That opens the app's one keyboard
   help (`keys.tsx`), as `?` does on every page: the current page's keys (from `useListKeys`) and those of every page.
-- **Names:** the jobs list is **Jobs** in the navigation, the header and its page heading. An object's tab of its runs
-  stays "Job runs" (`JobRunsTab`). The logo is the raster artwork (`glodrik-wordmark.webp`, `glodrik-mark.webp`) in
+- **Names:** the jobs list is **Jobs** in the navigation, the header and its page heading. An object's tab of its runs is
+  **Jobs** too (`JobRunsTab`, since 2026-11-27; "Job runs" stays only a count, as on Statistics). The logo is the raster artwork (`glodrik-wordmark.webp`, `glodrik-mark.webp`) in
   both themes.
 
 ## Theme and styling
@@ -162,7 +162,7 @@ only layout and padding.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
   wizard with one. The same wizard is the survey's preview.
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent changes from the object's
-  `/history` endpoint, below Details and Permissions), `JobRunsTab` (Job runs) and `StatsTab` (Statistics), both with a
+  `/history` endpoint, below Details and Permissions), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope).
@@ -219,7 +219,7 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 ## Details beside the list
 
 Choosing a row that has details (an audit event, a history entry) opens them **beside the list**, not in a dialog,
-a drawer or below: `.glodrik-audit-split` with `EventDetails`. The chosen row is tinted and outlined in the accent, which also colours its chevron. The URL names the chosen entry (`?event=`), so it can be linked. On narrow screens the details go
+a drawer or below: `.glodrik-details-split` (app.css) with the details panel (`EventDetails`, `PlaybookDetails` on its look). Where the list must keep its columns and row height (the automation content), the panel lies over the list's right side instead (`.glodrik-details-overlay` with `.glodrik-details-float`), staying in view while the list scrolls; the rows' first column stays visible. The row is `isClickable`, its first cell a `.glodrik-row-button`, and it ends with the chevron; the chosen row is `.glodrik-row-chosen`: tinted and outlined in the accent, which also colours its chevron. Every row with a chevron opens something: no chevron that does nothing. The URL names the chosen entry (`?event=`, `?playbook=`), so it can be linked. On narrow screens the details go
 below. The same on the audit log page and on object pages (History cards).
 
 ## Status and badges

@@ -1678,6 +1678,10 @@ CatalogText = Annotated[str, Field(max_length=300)]
 class CatalogPlaybook(In):
     path: Playbook
     name: CatalogText | None = None
+    # Every play's options but its tasks, handlers and variables (catalog.py, bounded there); plays_more:
+    # the plays that didn't fit. Workers before 2026-11-27 send neither.
+    plays: list[dict] = Field(default=[], max_length=50)
+    plays_more: int = Field(default=0, ge=0)
 
 
 class CatalogItem(In):

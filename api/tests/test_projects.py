@@ -607,7 +607,10 @@ def test_sync_error_on_the_project(api, git, client, worker):
     assert api.get(f"/projects/{p['id']}")["sync_error"] is None
 
 
-CATALOG = {"playbooks": [{"path": "site.yml", "name": "Apply the complete Linux baseline"}],
+CATALOG = {"playbooks": [{"path": "site.yml", "name": "Apply the complete Linux baseline",
+                          "plays": [{"name": "Apply the complete Linux baseline", "hosts": "all", "become": True,
+                                     "roles": ["common", {"role": "nginx", "tags": ["web"]}]}],
+                          "plays_more": 0}],
            "roles": [{"name": "baseline", "path": "roles/baseline", "source": "repository", "version": None,
                       "description": "Linux baseline"},
                      {"name": "myrole", "path": ".glodrik/roles/myrole", "source": "requirements", "version": "v2.1",
@@ -636,6 +639,8 @@ def test_automation_content_descriptions_and_project_jobs(api, git, client, work
     assert client.post(f"/api/internal/jobs/{bad['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
     for catalog in ({"roles": [{**CATALOG["roles"][0], "source": "elsewhere"}]},
                     {"playbooks": [{"path": "/etc/passwd"}]},
+                    {"playbooks": [{"path": "site.yml", "plays": [{}] * 51}]},
+                    {"playbooks": [{"path": "site.yml", "plays_more": -1}]},
                     {"collections": [{**CATALOG["collections"][0], "description": "x" * 301}]}):
         r = client.post(f"/api/internal/jobs/{bad['id']}/finish", headers=worker,
                         json={"status": "successful", "project_revision": C1, "catalog": catalog})

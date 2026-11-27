@@ -301,7 +301,7 @@ export function AuditLogPage({ me }: { me: User }) {
             </ToolbarGroup>
           </ToolbarContent>
         </Toolbar>
-        <div className={selected ? "glodrik-audit-split" : undefined}>
+        <div className={selected ? "glodrik-details-split" : undefined}>
           <div>
             <div className="glodrik-panel glodrik-audit-list">
               <Table aria-label="Audit log" variant="compact" className="glodrik-audit-table">
@@ -320,11 +320,11 @@ export function AuditLogPage({ me }: { me: User }) {
                     const chosen = e.id === selected?.id;
                     return (
                       <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => select(e.id)}
-                        className={chosen ? "glodrik-audit-selected" : undefined}>
+                        className={chosen ? "glodrik-row-chosen" : undefined}>
                         <Td dataLabel="Time" className="glodrik-audit-time">{formatWhen(e.time)}</Td>
                         <Td dataLabel="Actor"><ActorCell e={e} /></Td>
                         <Td dataLabel="Action / resource">
-                          <button type="button" className="glodrik-audit-action" data-row-focus aria-pressed={chosen}
+                          <button type="button" className="glodrik-row-button" data-row-focus aria-pressed={chosen}
                             onClick={(ev) => { ev.stopPropagation(); select(e.id); }}>
                             {eventTitle(e.action)}
                           </button>

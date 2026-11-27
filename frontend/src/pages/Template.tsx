@@ -1,5 +1,5 @@
 // A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
-// and the tabs Details, Permissions, Job runs and Statistics (in the URL, ?tab=).
+// and the tabs Details, Permissions, Jobs and Statistics (in the URL, ?tab=).
 import { useContext, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
@@ -166,7 +166,7 @@ export function TemplatePage() {
           <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Template" className="glodrik-project-tabs">
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
-            <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
+            <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
             {!!organizationId && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />

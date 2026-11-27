@@ -15,23 +15,14 @@
 .glodrik-audit-toolbar { padding: 0; background: transparent; }
 
 /* The list, with the event's details beside it once one is chosen. */
-.glodrik-audit-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
-@media (max-width: 1150px) { .glodrik-audit-split { grid-template-columns: minmax(0, 1fr); } }
 .glodrik-audit-table { --pf-v6-c-table--cell--PaddingBlockStart: 0.55rem; --pf-v6-c-table--cell--PaddingBlockEnd: 0.55rem; }
 .glodrik-audit-table .pf-v6-c-table__td { vertical-align: middle; }
-.glodrik-audit-table tbody tr { cursor: pointer; }
-.glodrik-audit-table tbody tr.glodrik-audit-selected > td { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent); }
-.glodrik-audit-table tbody tr.glodrik-audit-selected { box-shadow: inset 0 0 0 1px var(--glodrik-accent); }
 .glodrik-audit-time { white-space: nowrap; }
 .glodrik-audit-actor { display: inline-flex; align-items: center; gap: 0.75rem; }
 .glodrik-audit-actor > span:last-child { display: grid; }
 .glodrik-audit-actor-icon { color: var(--glodrik-muted); font-size: 1.1rem; }
-.glodrik-audit-action {
-  padding: 0; border: 0; background: none; color: var(--glodrik-text); font: inherit; font-weight: 600; text-align: start; cursor: pointer;
-}
-.glodrik-audit-action:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
 
 /* Result at the right edge, then the arrow that says the row opens. */
 .glodrik-audit-table .glodrik-audit-result { text-align: end; }
 .glodrik-audit-table .glodrik-audit-open { width: 2.5rem; color: var(--glodrik-muted); text-align: end; }
-.glodrik-audit-table tr:hover .glodrik-audit-open, .glodrik-audit-selected .glodrik-audit-open { color: var(--glodrik-accent); }
+.glodrik-audit-table tr:hover .glodrik-audit-open, .glodrik-row-chosen .glodrik-audit-open { color: var(--glodrik-accent); }

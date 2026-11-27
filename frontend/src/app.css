@@ -494,6 +494,28 @@ kbd {
 .glodrik-row-chevron { color: var(--glodrik-muted); flex: none; }
 tr:hover .glodrik-row-chevron, tr:focus-within .glodrik-row-chevron { color: var(--glodrik-accent); }
 
+/* Details beside the list (AGENTS.md): the list and the chosen row's details side by side, below each other on
+   narrow screens. The chosen row is tinted (theme.css) and outlined; its first cell opens it as a button. */
+.glodrik-details-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
+.glodrik-details-split > * { min-width: 0; }
+/* Or over the list's right side, where the list keeps its columns (the automation content): the details stay in
+   view while the list scrolls (sticky in a layer as tall as the list); on narrow screens below the list. */
+.glodrik-details-overlay { position: relative; }
+@media (min-width: 1151px) {
+  .glodrik-details-float { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 1; width: min(26rem, 100%); }
+  .glodrik-details-float > .glodrik-panel {
+    position: sticky; inset-block-start: 0; max-height: min(100%, calc(100vh - 8rem)); overflow-y: auto;
+    box-shadow: var(--pf-t--global--box-shadow--lg);
+  }
+}
+@media (max-width: 1150px) { .glodrik-details-float { margin-block-start: 1rem; } }
+@media (max-width: 1150px) { .glodrik-details-split { grid-template-columns: minmax(0, 1fr); } }
+tr.pf-m-clickable { cursor: pointer; }
+tr.glodrik-row-chosen { box-shadow: inset 0 0 0 1px var(--glodrik-accent); }
+tr.glodrik-row-chosen .glodrik-row-chevron { color: var(--glodrik-accent); }
+.glodrik-row-button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.glodrik-row-button:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
+
 /* A schedule's next runs beside its form. */
 .glodrik-schedule-runs { list-style: none; padding: 0; margin: var(--pf-t--global--spacer--sm) 0 0; display: grid; gap: var(--pf-t--global--spacer--xs); }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project, ProjectContent } from "./api";
 import { formatAgo } from "./components/format";
-import { branchLabel, fileUrl, projectActivityLink, projectContentRows, projectState, repoPath, webUrl } from "./projects";
+import { branchLabel, fileUrl, playTitle, projectContentLink, projectActivityLink, projectContentRows, projectState, repoPath, webUrl } from "./projects";
 
 describe("repoPath", () => {
   it("reads https, scp-like and ssh URLs", () => {
@@ -87,4 +87,16 @@ it("finds synced content by path or description and keeps the commit-relative pa
   expect(projectContentRows(content, "playbooks", " linux ")).toMatchObject([{ path: "linux/site.yml" }]);
   expect(projectContentRows(content, "roles", "requirements")).toMatchObject([{ name: "common", source: "requirements" }]);
   expect(projectContentRows(content, "collections", "")).toEqual([]);
+});
+
+it("names a play by its name, its import or its place", () => {
+  expect(playTitle({ name: "Web servers", hosts: "web" }, 0)).toBe("Web servers");
+  expect(playTitle({ import_playbook: "db.yml" }, 1)).toBe("Imports db.yml");
+  expect(playTitle({ "ansible.builtin.import_playbook": "db.yml" }, 1)).toBe("Imports db.yml");
+  expect(playTitle({ name: " ", hosts: "all" }, 2)).toBe("Play 3");
+});
+
+it("links a content count to its category on the Content tab", () => {
+  expect(projectContentLink("playbooks")).toBe("?tab=content");
+  expect(projectContentLink("roles")).toBe("?tab=content&content=roles");
 });
