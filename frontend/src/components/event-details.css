@@ -29,3 +29,6 @@
 .glodrik-result { flex: none; }
 
 
+/* One text size in the panel's body, machine text and its headings too; only the panel's title is a card heading
+   (16 px). Also the playbook details (PlaybookDetails.tsx), on this look. */
+.glodrik-event-body :is(.pf-v6-c-title, .glodrik-mono) { font-size: var(--pf-t--global--font--size--body--default); }

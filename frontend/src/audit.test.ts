@@ -42,7 +42,7 @@ describe("audit log labels", () => {
     expect(text({ action: "grant.updated", object_type: "grant", object_name: "editor for user anna on project web",
       changes: { role: { old: "viewer", new: "editor" } } })).toBe("anna changed from *Viewer* to *Editor*");
     expect(text({ action: "grant.deleted", object_type: "grant", object_name: "admin for user bob on project web" }))
-      .toBe("bob lost *Admin*");
+      .toBe("*Admin* revoked from bob");
     expect(text({ changes: { description: { old: "", new: "x" }, branch: { old: null, new: "main" } } }))
       .toBe("Changed *description, branch*");
     expect(text({ action: "project.synced", changes: { trigger: "webhook", branch: "main" } })).toBe("Sync started on push of *main*");

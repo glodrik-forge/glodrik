@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert, Button, Title, Tooltip } from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import { api, type AuditEntry, type AuditPage } from "../api";
 import { historySentence, historyTone } from "../audit";
@@ -11,30 +12,14 @@ import { useLoad } from "./useLoad";
 import "./history.css";
 
 const PAGE = 5;
+/** User, IP address and Date: hidden beside open details on smaller displays (history.css). */
+const META = "glodrik-history-meta";
 
-function Entry({ e, owner, selected, onSelect }: {
-  e: AuditEntry; owner: string; selected: boolean; onSelect: (e: AuditEntry) => void;
-}) {
-  const sentence = historySentence(e, owner).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>));
-  return (
-    <li>
-      <button type="button" className="glodrik-history-row" aria-pressed={selected} onClick={() => onSelect(e)}>
-        <span className={`glodrik-history-dot glodrik-history-${historyTone(e)}`} aria-hidden />
-        <span className="glodrik-history-text">{sentence}</span>
-        <span className="glodrik-history-meta">
-          {e.actor_name} · <Tooltip content={formatTime(e.time)}><span>{formatStart(e.time)}</span></Tooltip>
-        </span>
-        <AngleRightIcon className="glodrik-history-chevron" aria-hidden />
-      </button>
-    </li>
-  );
-}
-
-/** An object's recent entries in the audit log (path: its history endpoint), newest first, one sentence
- * each; one opens in full (EventDetails) beside the list, as on the audit log page. The audit log page is linked for those who may open
- * it; others page through here. */
-export function History({ title, path, owner, auditLink, note, refresh }: {
-  title: string; path: string; owner: string; auditLink?: string | null; note: string; refresh?: number;
+/** An object's recent configuration and access changes in the audit log (path: its history endpoint), newest
+ * first: the change as a sentence, who, from where and when; one opens in full (EventDetails) beside the list,
+ * as on the audit log page. The audit log page is linked for those who may open it; others page through here. */
+export function History({ title, path, owner, auditLink, refresh }: {
+  title: string; path: string; owner: string; auditLink?: string | null; refresh?: number;
 }) {
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<AuditEntry | null>(null);
@@ -44,8 +29,7 @@ export function History({ title, path, owner, auditLink, note, refresh }: {
   const items = log.data?.items ?? [];
   const more = (log.data?.total ?? 0) > items.length;
   return (
-    <div className={`glodrik-history-wrap${selected ? " glodrik-history-split" : ""}`}>
-      <div>
+    <div className={`glodrik-history-wrap${selected ? " glodrik-details-split" : ""}`}>
       <section className="glodrik-panel glodrik-history" aria-label={title}>
         <header className="glodrik-history-head">
           <Title headingLevel="h2" size="lg">{title}</Title>
@@ -53,17 +37,45 @@ export function History({ title, path, owner, auditLink, note, refresh }: {
         </header>
         {log.error && <Alert variant="danger" isInline isPlain title={log.error} className="glodrik-history-empty" />}
         {log.data && !items.length && <p className="glodrik-history-empty glodrik-muted">Nothing recorded yet.</p>}
-        <ol className="glodrik-history-list">
-          {items.map((e) => <Entry key={e.id} e={e} owner={owner} selected={e.id === selected?.id} onSelect={onSelect} />)}
-        </ol>
+        {items.length > 0 && (
+          <Table aria-label={title} variant="compact" className="glodrik-history-table">
+            <Thead>
+              <Tr><Th>Change</Th><Th modifier="nowrap" className={META}>User</Th><Th modifier="nowrap" className={META}>IP address</Th><Th modifier="nowrap" className={META}>Date</Th><Th screenReaderText="Details" /></Tr>
+            </Thead>
+            <Tbody>
+              {items.map((e) => {
+                const chosen = e.id === selected?.id;
+                const sentence = historySentence(e, owner).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>));
+                return (
+                  <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => onSelect(e)}
+                    className={chosen ? "glodrik-row-chosen" : undefined}>
+                    <Td dataLabel="Change">
+                      <span className="glodrik-history-change">
+                        <span className={`glodrik-history-dot glodrik-history-${historyTone(e)}`} aria-hidden />
+                        <button type="button" className="glodrik-row-button glodrik-history-text" data-row-focus aria-pressed={chosen}
+                          onClick={(ev) => { ev.stopPropagation(); onSelect(e); }}>{sentence}</button>
+                      </span>
+                    </Td>
+                    <Td dataLabel="User" modifier="nowrap" className={META}>{e.actor_name}</Td>
+                    <Td dataLabel="IP address" modifier="nowrap" className={META}>
+                      {e.source ?? <span className="glodrik-muted">–</span>}
+                    </Td>
+                    <Td dataLabel="Date" modifier="nowrap" className={META}>
+                      <Tooltip content={formatTime(e.time)}><span tabIndex={0}>{formatStart(e.time)}</span></Tooltip>
+                    </Td>
+                    <Td isActionCell><AngleRightIcon className="glodrik-row-chevron" aria-hidden /></Td>
+                  </Tr>
+                );
+              })}
+            </Tbody>
+          </Table>
+        )}
         {more && !auditLink && (
           <div className="glodrik-history-more">
             <Button variant="link" isInline onClick={() => setLimit((l) => l + PAGE * 2)}>Show more</Button>
           </div>
         )}
       </section>
-      <p className="glodrik-history-note glodrik-muted glodrik-small">{note}</p>
-      </div>
       {selected && <EventDetails e={selected} onClose={() => setSelected(null)} />}
     </div>
   );

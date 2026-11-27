@@ -188,8 +188,7 @@ export function TemplatePage() {
                   </Row>
                 </Card>
               </div>
-              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink}
-                note="All changes, launches and access changes are recorded in the audit log." />
+              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink} />
             </>
           )}
           {tab === "permissions" && organizationId && (
@@ -197,7 +196,7 @@ export function TemplatePage() {
               <PermissionsView organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}
                 scope={{ type: "template", id: t.id, name: t.name, organizationId, canAdmin: can(t, "admin") }} />
               <History title="Recent access changes" owner="template" path={`/templates/${t.id}/history?access=true`}
-                auditLink={auditLink} note="All permission changes are recorded in the audit log." />
+                auditLink={auditLink} />
             </>
           )}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}

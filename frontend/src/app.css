@@ -496,13 +496,13 @@ tr:hover .glodrik-row-chevron, tr:focus-within .glodrik-row-chevron { color: var
 
 /* Details beside the list (AGENTS.md): the list and the chosen row's details side by side, below each other on
    narrow screens. The chosen row is tinted (theme.css) and outlined; its first cell opens it as a button. */
-.glodrik-details-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
+.glodrik-details-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 28rem); gap: 1rem; align-items: start; }
 .glodrik-details-split > * { min-width: 0; }
 /* Or over the list's right side, where the list keeps its columns (the automation content): the details stay in
    view while the list scrolls (sticky in a layer as tall as the list); on narrow screens below the list. */
 .glodrik-details-overlay { position: relative; }
 @media (min-width: 1151px) {
-  .glodrik-details-float { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 1; width: min(26rem, 100%); }
+  .glodrik-details-float { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 1; width: min(28rem, 100%); }
   .glodrik-details-float > .glodrik-panel {
     position: sticky; inset-block-start: 0; max-height: min(100%, calc(100vh - 8rem)); overflow-y: auto;
     box-shadow: var(--pf-t--global--box-shadow--lg);

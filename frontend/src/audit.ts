@@ -76,8 +76,8 @@ function grantParts(name: string): { role: string; principal: string } {
   return m ? { role: ROLE_WORDS[m[1]!] ?? m[1]!, principal: m[2]! } : { role: "", principal: name };
 }
 
-/** One entry of an object's history as a sentence: "Linux operations granted Use", "Changed description,
- * branch", "Sync started on push". owner: the object's own type, whose name needn't be repeated. */
+/** One entry of an object's history as a sentence: "Linux operations granted Use", "Editor revoked from
+ * linux-admins", "Changed description, branch" (the audit log page also names syncs: "Sync started on push"). owner: the object's own type, whose name needn't be repeated. */
 export function historySentence(e: AuditEntry, owner: string): Part[] {
   const [type, verb = ""] = e.action.split(".", 2) as [string, string?];
   const c = e.changes;
@@ -86,7 +86,7 @@ export function historySentence(e: AuditEntry, owner: string): Part[] {
     const { role, principal } = grantParts(e.object_name);
     const r = c.role as { old?: string; new?: string } | undefined;
     if (verb === "created") return [{ text: `${principal} granted ` }, b(role)];
-    if (verb === "deleted") return [{ text: `${principal} lost ` }, b(role)];
+    if (verb === "deleted") return [b(role), { text: ` revoked from ${principal}` }];
     if (verb === "updated" && r?.old && r.new) {
       return [{ text: `${principal} changed from ` }, b(ROLE_WORDS[r.old] ?? r.old), { text: " to " }, b(ROLE_WORDS[r.new] ?? r.new)];
     }

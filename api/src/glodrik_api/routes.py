@@ -1705,9 +1705,10 @@ def _sync_step(session, job_id: uuid.UUID, *earlier) -> s.SyncStep | None:
     return s.SyncStep(step=min(step, steps) if steps else step, steps=steps or None, task=current.task)
 
 
-# A project's history: changes of it, its syncs, its access and webhook secrets (not the launches of
-# templates using it).
+# A project's history: changes of it, its access and webhook secrets. Only configuration: runs (its syncs,
+# a template's launches) are on the object's Jobs tab and in the audit log, and would push changes out of it.
 PROJECT_ACTIVITY = ("project", "grant", "webhook_secret")
+RUN_ACTIONS = ("project.synced", "template.launched")
 
 
 def _project_entries(ids: list[str], access_only: bool = False):
@@ -1856,11 +1857,11 @@ def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 @admin.get("/projects/{id}/history", response_model=s.AuditOut)
 def project_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
                     limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
-    """The project's entries in the audit log, newest first: its changes, syncs, access and webhook
-    secrets (access: only those two). For everyone who sees the project."""
+    """The project's entries in the audit log, newest first: its changes, access and webhook secrets
+    (access: only those two); not its syncs (RUN_ACTIONS). For everyone who sees the project."""
     _owned(session, acc, "project", id, VIEW)
     A = m.AuditEntry
-    cond = _project_entries([str(id)], access_only=access)
+    cond = and_(_project_entries([str(id)], access_only=access), A.action.not_in(RUN_ACTIONS))
     total = session.scalar(select(func.count()).select_from(A).where(cond))
     items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit).offset(offset)).all()
     return {"total": total, "items": items, "object_types": []}
@@ -2574,12 +2575,13 @@ def get_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 @admin.get("/templates/{id}/history", response_model=s.AuditOut)
 def template_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
                      limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
-    """The template's entries in the audit log, newest first: its changes, launches and relaunches, and its
-    access (access: only that). For everyone who sees the template."""
+    """The template's entries in the audit log, newest first: its changes and its access (access: only
+    that); not its launches (RUN_ACTIONS). For everyone who sees the template."""
     _template(session, acc, id, VIEW)
     A = m.AuditEntry
     grants = and_(A.parent_type == "template", A.parent_id == str(id), A.object_type == "grant")
-    cond = grants if access else or_(and_(A.object_type == "template", A.object_id == str(id)), grants)
+    cond = grants if access else and_(or_(and_(A.object_type == "template", A.object_id == str(id)), grants),
+                                      A.action.not_in(RUN_ACTIONS))
     total = session.scalar(select(func.count()).select_from(A).where(cond))
     items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit).offset(offset)).all()
     return {"total": total, "items": items, "object_types": []}

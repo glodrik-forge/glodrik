@@ -490,8 +490,7 @@ export function ProjectPage() {
                 <SourceCard p={p} onEdit={edit} />
                 {p.kind === "git" && <SyncCard p={p} onEdit={edit} />}
               </div>
-              <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink} refresh={now}
-                note="All changes, syncs and access changes are recorded in the audit log." />
+              <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink} refresh={now} />
             </div>
           )}
           {tab === "permissions" && <>
@@ -502,7 +501,7 @@ export function ProjectPage() {
             </PermissionsView>
             {/* Full width below the access and roles, so an entry's details fit beside the list. */}
             <History title="Recent access changes" owner="project" path={`/projects/${p.id}/history?access=true`}
-              auditLink={auditLink} note="All permission changes are recorded in the audit log." />
+              auditLink={auditLink} />
           </>}
           {tab === "content" && p.kind === "git" && <ProjectContentCard project={p} />}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} />}

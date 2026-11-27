@@ -1,33 +1,21 @@
-/* An object's recent entries in the audit log (History.tsx): one line each, as in the access mockup. */
+/* An object's recent changes in the audit log (History.tsx): a table of change, user, IP address and date; the
+   chosen entry opens beside it (.glodrik-details-split, app.css). */
 .glodrik-history-wrap { margin-block-start: 1rem; }
 .glodrik-history-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
   padding: 0.9rem 1.1rem; border-block-end: 1px solid var(--glodrik-border);
 }
 .glodrik-history-empty { margin: 0; padding: 0.75rem 1.1rem; }
-.glodrik-history-list { list-style: none; margin: 0; padding: 0; }
-.glodrik-history-list > li + li { border-block-start: 1px solid var(--glodrik-border); }
-.glodrik-history-row {
-  display: flex; align-items: center; gap: 0.85rem; width: 100%; padding: 0.6rem 1.1rem;
-  border: 0; background: none; color: inherit; font: inherit; text-align: start;
-}
-.glodrik-history-row { cursor: pointer; }
-button.glodrik-history-row:hover { background: var(--glodrik-row-hover); }
-button.glodrik-history-row:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: -2px; }
+.glodrik-history-table .pf-v6-c-table__td { vertical-align: middle; }
+.glodrik-history-change { display: inline-flex; align-items: center; gap: 0.85rem; }
 .glodrik-history-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--glodrik-neutral); }
 .glodrik-history-added { background: var(--glodrik-accent); }
 .glodrik-history-removed { background: var(--glodrik-danger); }
-.glodrik-history-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.glodrik-history-text { font-weight: 400; overflow-wrap: anywhere; }
 .glodrik-history-text strong { font-weight: 600; }
-.glodrik-history-meta { flex: none; color: var(--glodrik-muted); font-size: var(--pf-t--global--font--size--body--default); white-space: nowrap; }
-.glodrik-history-chevron { flex: none; color: var(--glodrik-muted); }
-/* Chosen: as the audit log page's chosen row. */
-.glodrik-history-row[aria-pressed="true"] { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent);
-  box-shadow: inset 0 0 0 1px var(--glodrik-accent); }
 .glodrik-history-more { padding: 0.5rem 1.1rem 0.75rem; border-block-start: 1px solid var(--glodrik-border); }
-.glodrik-history-note { margin: 0.6rem 0 0 0.25rem; }
-
-/* An entry in full beside the list, as on the audit log page. */
-.glodrik-history-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem); gap: 1rem; align-items: start; }
-@media (max-width: 1150px) { .glodrik-history-split { grid-template-columns: minmax(0, 1fr); } }
-.glodrik-history-row:hover .glodrik-history-chevron, .glodrik-history-row[aria-pressed="true"] .glodrik-history-chevron { color: var(--glodrik-accent); }
+/* With an entry open beside the table, smaller displays show only the changes: long user names and IPv6
+   addresses would squeeze them. Below 1151px the details go under the table, so everything stays. */
+@media (min-width: 1151px) and (max-width: 1599px) {
+  .glodrik-details-split .glodrik-history-meta { display: none; }
+}

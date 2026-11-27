@@ -1,5 +1,5 @@
 /* A playbook in full (PlaybookDetails.tsx), on the panel of EventDetails (event-details.css). Ansible's keywords
-   are wider than the event's terms; one text size, YAML too. */
+   are wider than the event's terms; YAML in the panel's one text size (event-details.css). */
 .glodrik-playbook .glodrik-event-facts > div { grid-template-columns: 8.5rem minmax(0, 1fr); }
-.glodrik-playbook :is(.glodrik-mono, .glodrik-playbook-yaml) { font-size: var(--pf-t--global--font--size--body--default); }
+.glodrik-playbook-yaml { font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-playbook-yaml { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

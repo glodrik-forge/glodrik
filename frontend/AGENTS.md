@@ -38,7 +38,7 @@ Three text sizes, the same in both themes, plus the page heading. The rules are 
 | Size | PatternFly token | Use |
 | --- | --- | --- |
 | 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, mono text (`.glodrik-mono`) outside a detail card's values, table headers, chart axes. |
-| 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; everything in a detail card's values (DetailCard), mono text and notes too, so a card has one size; status badges and tags (also compact ones in tables: the table's text size); breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
+| 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; everything in a detail card's values (DetailCard) and in a details panel's body (EventDetails, PlaybookDetails: its headings too, only the panel's title is 16 px), mono text and notes too, so a card has one size; status badges and tags (also compact ones in tables: the table's text size); breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
 | 16 px | `--pf-t--global--font--size--body--lg` | Card headings, metric values on the Overview, sidebar navigation links, the account name in the header. |
 | 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview and object pages. |
 
@@ -144,7 +144,8 @@ only layout and padding.
   project it holds only Delete.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions in `.glodrik-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
-- No "unsaved changes" or "pending changes" texts.
+- No "unsaved changes" or "pending changes" texts, and no notes explaining the obvious under a list or card
+  ("All changes are recorded in the audit log", "the file has them"): they talk down to users.
 - Form pieces (`src/components`): `Section` and `Helper` (FormCard), `Seconds` for durations, `VarsField` for
   variables (YAML, everywhere, checked as it's typed: errors by line in plain words, warnings for YAML 1.1
   surprises, Glodrik's reserved names; `VarsView` to show them), `SurveyField` for a template's survey (YAML checked by the
@@ -161,8 +162,8 @@ only layout and padding.
   comes with its row.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
   wizard with one. The same wizard is the survey's preview.
-- Shared object tabs: `PermissionsView` (Permissions), `History` (recent changes from the object's
-  `/history` endpoint, below Details and Permissions), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
+- Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
+  `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; with an entry open beside it, displays narrower than 1600px show only Change), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope).
