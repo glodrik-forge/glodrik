@@ -33,10 +33,18 @@ import { CopyButton } from "../components/CopyButton";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { ProjectActivity } from "./ProjectActivity";
-import { ProjectContentCard, useProjectContent } from "./ProjectContentCard";
+import { ProjectContentCard, TILE_ICONS, useProjectContent } from "./ProjectContentCard";
+import { toneClass } from "../kindIcons";
 import "./project-detail.css";
+import { KindTitle } from "../components/KindTitle";
 
 type TabKey = "details" | "content" | "permissions" | "jobs" | "schedules" | "notifications" | "stats";
+/** A content kind's icon in the automation colour, as on the Content tab's tiles. */
+function ContentIcon({ kind }: { kind: keyof typeof TILE_ICONS }) {
+  const Icon = TILE_ICONS[kind];
+  return <Icon className={toneClass("automation")} aria-hidden />;
+}
+
 /** The edit form's "Source control" section, option by option with the form's labels (AGENTS.md: every
  * option the form sets shows on the details page), then what the last sync found: its commit and submodules. */
 function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
@@ -114,7 +122,9 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
           <span>
             {CONTENT_TABS.map(({ key, noun }, n) => (
               <span key={key}>{n > 0 && <span className="glodrik-muted" aria-hidden> · </span>}
-                <Link to={projectContentLink(key)}>{content.data![key].length} {content.data![key].length === 1 ? noun : `${noun}s`}</Link>
+                <Link to={projectContentLink(key)} className="glodrik-content-count">
+                  <ContentIcon kind={key} />{content.data![key].length} {content.data![key].length === 1 ? noun : `${noun}s`}
+                </Link>
               </span>
             ))}
           </span>
@@ -414,7 +424,7 @@ export function ProjectPage() {
             flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-                <Title headingLevel="h1">{p.name}</Title>
+                <KindTitle kind="project">{p.name}</KindTitle>
                 {p.sync_job_id ? <Link to={`/jobs/${p.sync_job_id}`} className="glodrik-project-status-link"><ProjectStatus p={p} /></Link>
                   : <ProjectStatus p={p} />}
               </Flex>

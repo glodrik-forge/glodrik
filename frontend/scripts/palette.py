@@ -116,7 +116,7 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("--glodrik-result-skipped-bg", "badge", "skipped as a badge."),
         ("--glodrik-result-ignored-bg", "badge", "ignored as a badge."),
     ]),
-    ("Audit log categories", "The audit log's activity chart and legend.", [
+    ("Audit log categories", "The audit log's activity chart and legend, and the dot of each change in Recent changes.", [
         ("--glodrik-audit-configuration", "bar", "Configuration changes (the accent)."),
         ("--glodrik-audit-access", "bar", "Access: grants, tokens, memberships (the automation value for now)."),
         ("--glodrik-audit-authentication", "bar", "Sign-ins and sign-outs (the chart neutral)."),

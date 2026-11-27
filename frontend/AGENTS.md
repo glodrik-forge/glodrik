@@ -28,7 +28,7 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   (`.glodrik-name-link`: bold, underlined on hover only), not a separate "View …" link beside it. No "View …"
   labels. Links in a detail card's values (DetailCard) are underlined on hover only too.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
-  `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, and anything new. Don't pick
+  `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
   not from the `@patternfly/react-icons` package as a whole.
 - **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
@@ -180,7 +180,7 @@ only layout and padding.
   templates, inventories (with their hosts, groups and sources), hosts and execution environments; their
   Permissions tab has Recent access changes. A new details page comes with its `/history` endpoint (`_history`).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
-  `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
+  `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope).

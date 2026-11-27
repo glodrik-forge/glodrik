@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText, Title,
+  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText,
   Tooltip,
 } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
@@ -30,6 +30,7 @@ import { JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
+import { KindTitle } from "../components/KindTitle";
 
 const TABS = ["details", "permissions", "jobs", "schedules", "notifications", "stats"] as const;
 type TabKey = (typeof TABS)[number];
@@ -121,7 +122,7 @@ export function TemplatePage() {
             flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-                <Title headingLevel="h1">{t.name}</Title>
+                <KindTitle kind="template">{t.name}</KindTitle>
                 {t.last_job && <StatusLabel status={t.last_job.status} onClick={() => navigate(`/jobs/${t.last_job!.id}`)} />}
               </Flex>
               {t.description && <p className="glodrik-project-description">{t.description}</p>}

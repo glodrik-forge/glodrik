@@ -108,9 +108,15 @@ export function historySentence(e: AuditEntry, owner: string): Part[] {
   return [{ text: `${actionLabel(e.action)} ${typeLabel(e.object_type).toLowerCase()} ` }, b(e.object_name)];
 }
 
-/** How a history entry is marked: something added or given, taken away, or else. */
-export function historyTone(e: AuditEntry): "added" | "removed" | "other" {
-  return e.action.endsWith(".created") ? "added" : e.action.endsWith(".deleted") ? "removed" : "other";
+/** Running things: launches, syncs, cancels, certificates (the API's RUN_ACTIONS, routes.py). */
+const RUN_ACTIONS = new Set(["template.launched", "job.relaunched", "project.synced", "inventory_source.synced", "job.canceled",
+  "job.certificate_issued", "job.reported", "job.test_run"]);
+
+/** An entry's category, as the API counts it for the audit log's chart: a history entry's dot has its colour. */
+export function auditCategory(e: Pick<AuditEntry, "action" | "object_type">): "configuration" | "access" | "authentication" | "runs" {
+  if (e.action.startsWith("session.")) return "authentication";
+  if (e.object_type === "grant" || e.action.startsWith("user_group.member_")) return "access";
+  return RUN_ACTIONS.has(e.action) ? "runs" : "configuration";
 }
 
 const EVENT_TITLES: Record<string, string> = {

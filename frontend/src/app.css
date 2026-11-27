@@ -611,3 +611,6 @@ pre.glodrik-mail-preview {
   font-size: var(--pf-t--global--font--size--body--default);
 }
 .glodrik-overview .glodrik-small { font-size: var(--pf-t--global--font--size--body--sm); }
+
+/* A details page's kind icon before its name (components/KindTitle.tsx). */
+.glodrik-kind-title-icon { width: 0.7em; height: 0.7em; margin-inline-end: 0.6rem; vertical-align: -0.02em; }

@@ -5,7 +5,7 @@ import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-i
 import { api, can, type AuditEntry, type AuditPage } from "../api";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
-import { historySentence, historyTone } from "../audit";
+import { auditCategory, historySentence } from "../audit";
 import { formatStart } from "../pages/JobRuns";
 import { EventDetails } from "./EventDetails";
 import { OpenListLink } from "./OpenListLink";
@@ -62,7 +62,7 @@ export function History({ title, path, owner, auditLink, refresh }: {
                     className={chosen ? "glodrik-row-chosen" : undefined}>
                     <Td dataLabel="Change">
                       <span className="glodrik-history-change">
-                        <span className={`glodrik-history-dot glodrik-history-${historyTone(e)}`} aria-hidden />
+                        <span className={`glodrik-history-dot glodrik-history-${auditCategory(e)}`} aria-hidden />
                         <button type="button" className="glodrik-row-button glodrik-history-text" data-row-focus aria-pressed={chosen}
                           onClick={(ev) => { ev.stopPropagation(); onSelect(e); }}>{sentence}</button>
                       </span>

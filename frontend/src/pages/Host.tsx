@@ -20,6 +20,7 @@ import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../cha
 import { RESULT_LOOK, split } from "../components/Results";
 import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
+import { KindTitle } from "../components/KindTitle";
 
 const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
 const SHOWN_RUNS = 50;
@@ -77,7 +78,7 @@ export function HostPage() {
     <>
       <PageSection>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
-          <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
+          <KindTitle kind="host">{h?.name ?? "Host"}</KindTitle>
           {h && can(inventory.data, "edit") && (
             <Button icon={<PencilAltIcon />} onClick={() => navigate(`/inventories/${inv}/hosts/${h.id}/edit`)}>Edit host</Button>
           )}

@@ -35,7 +35,8 @@ export function useProjectContent(project: Project) {
   }, [project.id, project.revision, project.synced_at]);
 }
 
-const TILE_ICONS: Record<ContentTab, typeof FileIcon> = { playbooks: FileIcon, roles: CubesIcon, collections: ArchiveIcon };
+/** A content kind's icon: the tiles, the rows and the Details tab's counts. */
+export const TILE_ICONS: Record<ContentTab, typeof FileIcon> = { playbooks: FileIcon, roles: CubesIcon, collections: ArchiveIcon };
 const AUTOMATION = toneClass("automation");
 
 export function ProjectContentCard({ project }: { project: Project }) {

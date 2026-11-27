@@ -5,7 +5,7 @@ import {
   Alert, Button, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList, DescriptionListDescription,
   DescriptionListGroup, DescriptionListTerm, Dropdown, DropdownItem, DropdownList, Flex, FlexItem, FormSelect, Label,
   FormSelectOption, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput,
-  Switch, Tab, Tabs, TabTitleText, Title, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarItem,
+  Switch, Tab, Tabs, TabTitleText, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { LogViewer } from "@patternfly/react-log-viewer";
@@ -26,6 +26,7 @@ import { useLoad } from "../components/useLoad";
 import { streamEvents } from "../sse";
 import { pathLabel } from "../tree";
 import { useBreadcrumb } from "../breadcrumb";
+import { KindTitle } from "../components/KindTitle";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -428,7 +429,7 @@ export function JobPage() {
         <PageSection>
           <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
             <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-              <Title headingLevel="h1">{j ? j.template_name : "Job"}{j && <span className="glodrik-muted"> #{j.number}</span>}</Title>
+              <KindTitle kind="job">{j ? j.template_name : "Job"}{j && <span className="glodrik-muted"> #{j.number}</span>}</KindTitle>
               {j && <StatusLabel status={j.status} />}
               {j?.external && <Label color="teal">External</Label>}
               {j?.trigger === "cli" && <Label color="grey">Test run</Label>}

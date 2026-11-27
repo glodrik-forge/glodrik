@@ -28,6 +28,7 @@ import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners, type Owners } from "../owners";
+import { KindTitle } from "../components/KindTitle";
 
 const PULL_HELP: Record<PullPolicy, string> = {
   missing: "Workers pull it the first time they need it, and when an inspection is asked for.",
@@ -293,7 +294,7 @@ export function EnvironmentPage() {
             flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-                <Title headingLevel="h1">{e.name}</Title>
+                <KindTitle kind="execution_environment">{e.name}</KindTitle>
                 <InspectionLabel ee={e} />
               </Flex>
               {e.description && <p className="glodrik-project-description">{e.description}</p>}

@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Flex, PageSection, Tab, Tabs, TabTitleText, Title,
+  Alert, Button, Flex, PageSection, Tab, Tabs, TabTitleText,
 } from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, type Group, type Host, type Inventory } from "../api";
@@ -19,6 +19,7 @@ import { useBreadcrumb } from "../breadcrumb";
 import { Card, Row } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import "./project-detail.css";
+import { KindTitle } from "../components/KindTitle";
 
 const TABS = ["details", "hosts", "groups", "variables", "sources", "schedules", "notifications"] as const;
 type TabKey = (typeof TABS)[number];
@@ -50,7 +51,7 @@ export function InventoryPage() {
     <>
       <PageSection>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }}>
-          <Title headingLevel="h1">{inv?.name ?? "Inventory"}</Title>
+          <KindTitle kind="inventory">{inv?.name ?? "Inventory"}</KindTitle>
           {inv && (
             <Flex gap={{ default: "gapSm" }}>
               <Button variant="secondary" onClick={() => setAccess(true)}>Access</Button>

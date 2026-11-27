@@ -59,3 +59,4 @@
 .glodrik-content-description {
   display: block; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.glodrik-content-count { display: inline-flex; align-items: center; gap: 0.35rem; }
