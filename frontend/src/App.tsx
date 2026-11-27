@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ComponentProps } from "react";
+import { useContext, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
   Alert, Breadcrumb, BreadcrumbItem, Bullseye, Button, Dropdown, DropdownItem, DropdownList,
@@ -27,6 +27,7 @@ import { useTheme } from "./theme";
 import { api, getToken, onTokenChange, signOut, type User } from "./api";
 import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
+import { BreadcrumbContext, type Crumb, type Tail, type Trail } from "./breadcrumb";
 import { NewOrganizationModal, OrganizationPage } from "./pages/Organization";
 import { ChangePasswordModal, UsersPage } from "./pages/Users";
 import { TopologyPage } from "./pages/Topology";
@@ -216,6 +217,9 @@ function ShortcutsButton() {
 
 function Shell({ me }: { me: User }) {
   const location = useLocation();
+  const [trail, setTrail] = useState<Trail | null>(null);
+  const [tail, setTail] = useState<Tail | null>(null);
+  const breadcrumb = useMemo(() => ({ setTrail, setTail }), []);
   const { current, orgs, loaded } = useOrg();
   const mayAudit = me.is_admin || orgs.some((o) => o.access.includes("admin"));
 
@@ -262,6 +266,18 @@ function Shell({ me }: { me: User }) {
     .map((entry) => ({ ...entry, group: title })))
     .find((entry) => location.pathname === entry.to || location.pathname.startsWith(entry.to + "/"));
 
+  // An object or form page's way there (breadcrumb.ts): its section, then its steps, a view inside it last.
+  const steps: Crumb[] | null = (() => {
+    if (trail?.pathname !== location.pathname) return null;
+    const section = trail.section ?? (active ? { label: active.label, to: active.to } : null);
+    const items = [...(section ? [section] : []), ...trail.items];
+    if (tail?.pathname === location.pathname && items.length) {
+      items[items.length - 1] = { label: items[items.length - 1]!.label, onClick: tail.onBack };
+      items.push({ label: tail.label });
+    }
+    return items.length > 1 ? items : null;
+  })();
+
   const masthead = (
     <Masthead className="glodrik-masthead" display={{ default: "inline" }}>
       <MastheadMain>
@@ -270,9 +286,20 @@ function Shell({ me }: { me: User }) {
         </MastheadToggle>
       </MastheadMain>
       <OrgSwitcher me={me} compact />
-      <Breadcrumb className="glodrik-shell-crumb" aria-label="Current section">
-        {active && <BreadcrumbItem>{active.group}</BreadcrumbItem>}
-        <BreadcrumbItem isActive>{active?.label ?? "Glodrik"}</BreadcrumbItem>
+      <Breadcrumb className={`glodrik-shell-crumb${steps ? " glodrik-shell-crumb-trail" : ""}`} aria-label="Current section">
+        {/* The navigation group names where a list is; on an object page its steps need the room. */}
+        {active && !steps && <BreadcrumbItem>{active.group}</BreadcrumbItem>}
+        {steps ? steps.map((c, i) => i < steps.length - 1 ? (
+          // The step before the current page stays on narrow screens: the way back.
+          <BreadcrumbItem key={i} className={i === steps.length - 2 ? "glodrik-shell-crumb-back" : undefined}
+            render={({ className }) => (
+              // A view inside the page (onClick) goes back without leaving it; still a link, like every step.
+              <Link to={c.to ?? `${location.pathname}${location.search}`} className={className} title={c.label}
+                onClick={c.onClick && ((e) => { e.preventDefault(); c.onClick!(); })}>{c.label}</Link>
+            )} />
+        ) : (
+          <BreadcrumbItem key={i} className="glodrik-shell-crumb-current" aria-current="page"><span title={c.label}>{c.label}</span></BreadcrumbItem>
+        )) : <BreadcrumbItem aria-current="page">{active?.label ?? "Glodrik"}</BreadcrumbItem>}
       </Breadcrumb>
       <div className="glodrik-masthead-tools">
         <Button variant="secondary" className="glodrik-shell-search" icon={<SearchIcon />} aria-label="Search Glodrik"
@@ -343,47 +370,49 @@ function Shell({ me }: { me: User }) {
 
   return (
     <KeysProvider>
-      <Page masthead={masthead} sidebar={sidebar} footer={footer} isManagedSidebar className="glodrik-page">
-        <Routes>
-          <Route path="/" element={<Navigate to="/overview" replace />} />
-          <Route path="/overview" element={<OverviewPage />} />
-          <Route path="/templates" element={<TemplatesPage />} />
-          <Route path="/templates/new" element={<TemplateFormPage />} />
-          <Route path="/templates/:id" element={<TemplatePage />} />
-          <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
-          <Route path="/jobs" element={<JobsPage />} />
-          <Route path="/jobs/:id" element={<JobPage />} />
-          <Route path="/schedules" element={<SchedulesPage />} />
-          <Route path="/schedules/new" element={<ScheduleFormPage />} />
-          <Route path="/schedules/:id/edit" element={<ScheduleFormPage />} />
-          <Route path="/inventories" element={<InventoriesPage />} />
-          <Route path="/inventories/new" element={<InventoryFormPage />} />
-          <Route path="/inventories/:id/edit" element={<InventoryFormPage />} />
-          <Route path="/inventories/:id" element={<InventoryPage />} />
-          <Route path="/inventories/:inv/hosts/new" element={<HostFormPage />} />
-          <Route path="/inventories/:inv/hosts/:id/edit" element={<HostFormPage />} />
-          <Route path="/inventories/:inv/groups/new" element={<GroupFormPage />} />
-          <Route path="/inventories/:inv/groups/:id/edit" element={<GroupFormPage />} />
-          <Route path="/inventories/:inv/sources/new" element={<SourceFormPage />} />
-          <Route path="/inventories/:inv/sources/:id/edit" element={<SourceFormPage />} />
-          <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
-          <Route path="/projects" element={<ProjectsPage />} />
-          <Route path="/projects/new" element={<ProjectFormPage />} />
-          <Route path="/projects/:id" element={<ProjectPage />} />
-          <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
-          <Route path="/credentials" element={<CredentialsPage />} />
-          <Route path="/environments" element={<EnvironmentsPage />} />
-          <Route path="/environments/:id" element={<EnvironmentPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/organization" element={<OrganizationPage />} />
-          {me.is_admin && <Route path="/users" element={<UsersPage />} />}
-          {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
-          {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
-          <Route path="*" element={<Navigate to="/overview" replace />} />
-        </Routes>
-        {panel === "search" && <SearchDialog pages={pages} onClose={() => setPanel(null)} />}
-        {panel && panel !== "search" && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
-      </Page>
+      <BreadcrumbContext.Provider value={breadcrumb}>
+        <Page masthead={masthead} sidebar={sidebar} footer={footer} isManagedSidebar className="glodrik-page">
+          <Routes>
+            <Route path="/" element={<Navigate to="/overview" replace />} />
+            <Route path="/overview" element={<OverviewPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/templates/new" element={<TemplateFormPage />} />
+            <Route path="/templates/:id" element={<TemplatePage />} />
+            <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
+            <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/jobs/:id" element={<JobPage />} />
+            <Route path="/schedules" element={<SchedulesPage />} />
+            <Route path="/schedules/new" element={<ScheduleFormPage />} />
+            <Route path="/schedules/:id/edit" element={<ScheduleFormPage />} />
+            <Route path="/inventories" element={<InventoriesPage />} />
+            <Route path="/inventories/new" element={<InventoryFormPage />} />
+            <Route path="/inventories/:id/edit" element={<InventoryFormPage />} />
+            <Route path="/inventories/:id" element={<InventoryPage />} />
+            <Route path="/inventories/:inv/hosts/new" element={<HostFormPage />} />
+            <Route path="/inventories/:inv/hosts/:id/edit" element={<HostFormPage />} />
+            <Route path="/inventories/:inv/groups/new" element={<GroupFormPage />} />
+            <Route path="/inventories/:inv/groups/:id/edit" element={<GroupFormPage />} />
+            <Route path="/inventories/:inv/sources/new" element={<SourceFormPage />} />
+            <Route path="/inventories/:inv/sources/:id/edit" element={<SourceFormPage />} />
+            <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/new" element={<ProjectFormPage />} />
+            <Route path="/projects/:id" element={<ProjectPage />} />
+            <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
+            <Route path="/credentials" element={<CredentialsPage />} />
+            <Route path="/environments" element={<EnvironmentsPage />} />
+            <Route path="/environments/:id" element={<EnvironmentPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/organization" element={<OrganizationPage />} />
+            {me.is_admin && <Route path="/users" element={<UsersPage />} />}
+            {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
+            {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
+            <Route path="*" element={<Navigate to="/overview" replace />} />
+          </Routes>
+          {panel === "search" && <SearchDialog pages={pages} onClose={() => setPanel(null)} />}
+          {panel && panel !== "search" && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
+        </Page>
+      </BreadcrumbContext.Provider>
     </KeysProvider>
   );
 }

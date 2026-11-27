@@ -48,37 +48,57 @@ export type Day = {
 const legendOf = (series: { key: string; label: string; color: string }[], values?: number[]) =>
   series.map((x, i) => ({ key: x.key, label: x.label, color: x.color, value: values?.[i] }));
 
-/** Job activity by status and execution duration over the days, new commits marked: on the Statistics and
- * the Job runs tab and Overview. onDay: a bar (with its status) or a day's column (without). */
+type ChartProps = {
+  days: Day[]; title: string; label: string; subtitle?: React.ReactNode;
+  link?: { to: string; list: string }; aside?: React.ReactNode;
+  height?: number; marks?: { index: number; label: string }[];
+};
+type Outcome = "successful" | "failed" | "canceled";
+
+/** Stacked daily outcomes with the same colors on lists, details and Overview. */
+export function OutcomeCard({ days, title, label, subtitle, link, aside, height, marks, statuses, showValues, onDay }:
+  ChartProps & { statuses?: readonly Outcome[]; showValues?: boolean; onDay?: (day: Day, status: string | null) => void }) {
+  const colors = statusColors(useChartTokens());
+  const series = (statuses ?? ["successful", "failed", "canceled"]).map((key) => ({
+    key, label: key[0]!.toUpperCase() + key.slice(1), color: colors[key]!, data: days.map((day) => day[key]),
+  }));
+  return (
+    <ChartCard title={title} subtitle={subtitle} link={link} aside={aside}
+      legend={legendOf(series, series.map(({ data }) => data.reduce((sum, value) => sum + value, 0)))}>
+      <TimeBars label={label} labels={days.map((day) => day.label)} series={series} marks={marks} height={height}
+        showValues={showValues} onBarClick={onDay ? (index, status) => onDay(days[index]!, status) : undefined} />
+    </ChartCard>
+  );
+}
+
+export function DurationCard({ days, title, label, subtitle, link, height, marks, sync }: ChartProps & { sync?: boolean }) {
+  const t = useChartTokens();
+  const typical = { key: "median", label: sync ? "Typical sync" : "Typical run", color: t.median, data: days.map((day) => day.median) };
+  const series = sync ? [typical] : [
+    typical, { key: "p95", label: "95% finish within", color: t.teal, data: days.map((day) => day.p95) },
+  ];
+  return (
+    <ChartCard title={title} subtitle={subtitle} link={link} legend={legendOf(series)}>
+      <Lines label={label} labels={days.map((day) => day.label)} series={series} marks={marks} height={height} format={formatSeconds} />
+    </ChartCard>
+  );
+}
+
+/** Paired charts with new commits marked, on Statistics, Job runs and Overview. */
 export function ActivityCharts({ days, commits, link, onDay, height = 190, className = "" }: {
   days: Day[]; commits: ProjectStats["commits"]; link?: { to: string; list: string }; height?: number; className?: string;
   onDay: (day: Day, status: string | null) => void;
 }) {
-  const t = useChartTokens();
-  const colors = statusColors(t);
-  const labels = days.map((d) => d.label);
   const marks = useMemo(() => commits.flatMap((c) => {
     const index = days.findIndex((d) => d.key === isoDate(new Date(c.time)));
     return index < 0 ? [] : [{ index, label: `New commit ${c.revision.slice(0, 10)}${c.branch ? ` on ${c.branch}` : ""}` }];
   }), [commits, days]);
-  const activity = useMemo(() => (["successful", "failed", "canceled"] as const).map((k) => ({
-    key: k, label: k[0]!.toUpperCase() + k.slice(1), color: colors[k]!, data: days.map((d) => d[k]),
-  })), [days, colors]);
-  const durations = useMemo(() => [
-    { key: "median", label: "Typical run", color: t.median, data: days.map((d) => d.median) },
-    { key: "p95", label: "95% finish within", color: t.teal, data: days.map((d) => d.p95) },
-  ], [days, t]);
-  const total = (k: "successful" | "failed" | "canceled") => days.reduce((n, d) => n + d[k], 0);
   return (
     <div className={`glodrik-stats-row glodrik-stats-row-wide ${className}`}>
-      <ChartCard title="Job activity" link={link} legend={legendOf(activity, [total("successful"), total("failed"), total("canceled")])}>
-        <TimeBars label="Finished jobs per day by status; select a bar for its job runs" labels={labels} series={activity}
-          marks={marks} height={height} onBarClick={(i, k) => onDay(days[i]!, k)} />
-      </ChartCard>
-      <ChartCard title="Execution duration" legend={legendOf(durations)}>
-        <Lines label="Typical run and the time 95% of runs finish within, per day" labels={labels} series={durations} marks={marks}
-          height={height} format={(n) => formatSeconds(n)} />
-      </ChartCard>
+      <OutcomeCard title="Job activity" days={days} link={link} marks={marks} height={height} onDay={onDay}
+        label="Finished jobs per day by status; select a bar for its job runs" />
+      <DurationCard title="Execution duration" days={days} marks={marks} height={height}
+        label="Typical run and the time 95% of runs finish within, per day" />
     </div>
   );
 }

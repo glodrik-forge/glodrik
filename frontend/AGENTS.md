@@ -25,7 +25,7 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 - **Links:** a link to a whole list (a card's heading, a kind in search) is `OpenListLink`: "Open list →", never
   underlined, with the list's name for screen readers. An object's name that opens it is the link itself
   (`.glodrik-name-link`: bold, underlined on hover only), not a separate "View …" link beside it. No "View …"
-  labels.
+  labels. Links in a detail card's values (DetailCard) are underlined on hover only too.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
   `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
@@ -37,8 +37,8 @@ Three text sizes, the same in both themes, plus the page heading. The rules are 
 
 | Size | PatternFly token | Use |
 | --- | --- | --- |
-| 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, mono text (`.glodrik-mono`), table headers, chart axes. |
-| 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; status badges and tags (also compact ones in tables: the table's text size); breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
+| 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, mono text (`.glodrik-mono`) outside a detail card's values, table headers, chart axes. |
+| 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; everything in a detail card's values (DetailCard), mono text and notes too, so a card has one size; status badges and tags (also compact ones in tables: the table's text size); breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
 | 16 px | `--pf-t--global--font--size--body--lg` | Card headings, metric values on the Overview, sidebar navigation links, the account name in the header. |
 | 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview and object pages. |
 
@@ -132,8 +132,14 @@ only layout and padding.
 
 - Every page: `PageSection`s on the page backdrop (no PatternFly sheet), a large `h1` with a one-line description
   below it, the page's actions top right.
-- Object pages: a back link to the list, the name with its status badge, a description and owner line, the main
-  action plus secondary actions, then tabs. **Tabs are in the URL** (`?tab=`), like every other state worth linking.
+- Object pages: the name with its status badge, a description and owner line, the main action plus secondary
+  actions, then tabs. **Tabs are in the URL** (`?tab=`), like every other state worth linking.
+- **The way back is the shell's breadcrumb, never a back link** (since 2026-11-27): object and form pages call
+  `useBreadcrumb` (`breadcrumb.ts`) with their steps after the section ("Projects › ansible-examples › Edit"), every
+  step but the last a link (the navigation group is left out for the room); a view inside a page (Grant access)
+  adds one with `useBreadcrumbTail`. No back links
+  and no breadcrumbs inside the page; on narrow screens only the step back shows. Lists that browse a tree (the
+  folders on Templates and Jobs) keep their own path, which is navigation within the list.
 - The object's "⋮" menu (vertical ellipsis, `EllipsisVIcon`, on objects and rows alike) holds only rarely used or dangerous actions. On a
   project it holds only Delete.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
@@ -146,7 +152,13 @@ only layout and padding.
   entries with `custom`),
   with rows a source put there locked, `MachineCredentialSelect` for a machine credential (hosts, groups, templates,
   defaults). Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
-  `after`.
+  `after`. Use `SettingStatus` for on/off options (Enabled/Disabled) and `.glodrik-card-grid-even` for
+  equal-width cards that stack on narrower screens.
+- **Every option the edit form sets shows on the details page**, none hidden behind a disclosure: cards named like
+  the form's sections, rows with the form's labels in its order, and an unset option says what it means ("None:
+  git connects directly", "0: every launch syncs"), as the form's choice or helper does. Name, description and
+  owner are in the header. What a sync or run found (commit, submodules) follows the options. A new form field
+  comes with its row.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
   wizard with one. The same wizard is the survey's preview.
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent changes from the object's
@@ -154,7 +166,9 @@ only layout and padding.
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
   with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope).
-  `NotificationsCard` (or `NotificationsTable`/`NotificationsModal` where there's no card) attaches notifiers to a place.
+  `NotificationsTab` is the Notifications tab of every details page that has one (templates, git projects, inventories
+  with sources, the organization), beside Schedules; never a card. `NotificationsModal` is for places without a page
+  (teams and folders in the Templates tree).
 
 ## Tables
 
@@ -239,7 +253,9 @@ below. The same on the audit log page and on object pages (History cards).
   good or bad where better is clear). Pages whose figures change on their own (Overview, Projects) refresh with
   `LiveUpdates` at the top right of the page: every 15 s (2 s while syncs run), not while the tab is hidden, and
   it can be paused. No "As of …" times with a refresh button.
-  Use `ActivityCharts` for paired job activity and duration charts and `ShareSummary` for a proportion bar
+  Use `useLiveRefresh` to share the polling behaviour across Overview, Projects and project details.
+  Use `OutcomeCard` and `DurationCard` for individual daily charts, `ActivityCharts` for the paired job
+  charts, and `ShareSummary` for a proportion bar
   with a total and legend. Use `glodrik-summary-table` with a compact PatternFly table for dashboard summaries.
 - A chart above a list counts what the list's search and filters leave, its status filter too, so a search from
   the search dialog doesn't show figures for everything. A filter's own choices keep their counts without it, and a

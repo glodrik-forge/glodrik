@@ -1,61 +1,57 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
-  ModalFooter, ModalHeader, PageSection, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
+  ModalFooter, ModalHeader, PageSection, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
-import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
-import FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
-import InfoCircleIcon from "@patternfly/react-icons/dist/esm/icons/info-circle-icon";
-import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
-  api, can, countCertificates, shortCommit, type Credential, type Project, type Template, type ProjectContent, type WebhookSecret,
+  api, can, countCertificates, shortCommit, type Credential, type Project, type Template, type WebhookSecret,
   type Webhooks,
 } from "../api";
 import { PermissionsView } from "../components/Permissions";
-import { DEFAULT_PER_PAGE, TableFooter } from "../components/TableFooter";
 import { JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { Card, Row } from "../components/DetailCard";
+import { Card, Row, SettingStatus } from "../components/DetailCard";
 import { History } from "../components/History";
-import { NotificationsCard } from "../components/NotificationsCard";
+import { NotificationsTab } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
+import { useBreadcrumb } from "../breadcrumb";
 import { useOwners } from "../owners";
-import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "../projects";
+import { branchLabel, projectState, webUrl } from "../projects";
 import { useSync } from "./Projects";
 import { CopyButton } from "../components/CopyButton";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { ProjectActivity } from "./ProjectActivity";
+import { ProjectContentCard } from "./ProjectContentCard";
 import "./project-detail.css";
 
-type TabKey = "details" | "permissions" | "jobs" | "schedules" | "stats";
-const REFRESH_MS = 2000;
-
-function OnOff({ on, children }: { on: boolean; children?: React.ReactNode }) {
-  return on
-    ? <span className="glodrik-on"><CheckIcon /> {children ?? "Enabled"}</span>
-    : <span className="glodrik-off"><MinusCircleIcon /> {children ?? "Disabled"}</span>;
-}
-
+type TabKey = "details" | "permissions" | "jobs" | "schedules" | "notifications" | "stats";
+/** The edit form's "Source control" section, option by option with the form's labels (AGENTS.md: every
+ * option the form sets shows on the details page), then what the last sync found: its commit and submodules. */
 function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
-  const credential = useLoad((s) => (p.credential_id
-    ? api.get<Credential>(`/credentials/${p.credential_id}`, s).catch(() => null) : Promise.resolve(null)),
-  [p.credential_id]);
+  const load = (id: string | null) => (s: AbortSignal) => (id
+    ? api.get<Credential>(`/credentials/${id}`, s).catch(() => null) : Promise.resolve(null));
+  const credential = useLoad(load(p.credential_id), [p.credential_id]);
+  const proxy = useLoad(load(p.proxy_credential_id), [p.proxy_credential_id]);
+  const ca = useLoad(load(p.ca_credential_id), [p.ca_credential_id]);
+  const hidden = <span className="glodrik-muted">not visible to you</span>;
   if (p.kind !== "git") {
     return (
-      <Card title="Source" onEdit={onEdit}>
-        <Row term="Type">Local directory</Row>
+      <Card title="Source control" onEdit={onEdit}>
+        <Row term="Source type">Local directory</Row>
         <Row term="Path on the worker">
           <span className="glodrik-mono">{p.path}</span>{p.path && <CopyButton text={p.path} label="path" />}
         </Row>
@@ -65,39 +61,53 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   const web = webUrl(p.url);
   return (
     <Card title="Source control" onEdit={onEdit}>
-      <Row term="Repository">
-        <span className="glodrik-mono glodrik-break">{p.url}</span>
-        {p.url && <CopyButton text={p.url} label="repository URL" />}
-        {web && (
-          <Tooltip content="Open the repository">
-            <Button component="a" href={web} target="_blank" rel="noopener noreferrer" variant="plain" size="sm"
-              aria-label="Open the repository" icon={<ExternalLinkAltIcon />} />
-          </Tooltip>
-        )}
+      <Row term="Source type">Git</Row>
+      <Row term="Source credential">
+        {p.credential_id ? (credential.data?.name ?? hidden) : <span className="glodrik-muted">None (public repository)</span>}
       </Row>
-      <Row term="Type">Git</Row>
-      <Row term="Branch">
+      <Row term="Repository URL">
+        <div className="glodrik-repository-address">
+          <span className="glodrik-mono glodrik-break">{p.url}</span>
+          <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
+            {p.url && <CopyButton text={p.url} label="repository URL" />}
+            {web && (
+              <Tooltip content="Open the repository">
+                <Button component="a" href={web} target="_blank" rel="noopener noreferrer" variant="plain" size="sm"
+                  aria-label="Open the repository" icon={<ExternalLinkAltIcon />} />
+              </Tooltip>
+            )}
+          </Flex>
+        </div>
+      </Row>
+      <Row term="Branch / tag / commit">
         {p.branch || p.synced_branch
           ? <span className="glodrik-chip glodrik-mono">{branchLabel(p)}</span>
           : <span className="glodrik-muted">the repository's default branch</span>}
-        {!p.branch && p.synced_branch && <span className="glodrik-muted glodrik-small"> (the repository's default)</span>}
+        {!p.branch && p.synced_branch && <span className="glodrik-muted"> (the repository's default)</span>}
       </Row>
+      <Row term="Proxy">
+        {p.proxy_credential_id ? (proxy.data ? <span className="glodrik-mono">{proxy.data.name}: {proxy.data.url}</span> : hidden)
+          : <span className="glodrik-muted">None: git connects directly</span>}
+      </Row>
+      <Row term="Certificate authorities">
+        {p.ca_credential_id ? (ca.data ? `${ca.data.name} (${countCertificates(ca.data.certificates)})` : hidden)
+          : <span className="glodrik-muted">None: the management EE's</span>}
+      </Row>
+      <Row term="Allow branch override"><SettingStatus enabled={p.allow_branch_override} /></Row>
+      <Row term="Track submodules"><SettingStatus enabled={p.track_submodules} /></Row>
+      <Row term="Git LFS"><SettingStatus enabled={p.lfs} /></Row>
       <Row term="Revision">
         {p.revision ? (
           <>
             <span className="glodrik-mono" title={p.revision}>{shortCommit(p.revision).slice(0, 8)}</span>
             <CopyButton text={p.revision} label="commit" />
             {p.content_revision && (
-              <span className="glodrik-muted glodrik-small">
+              <span className="glodrik-muted">
                 with requirements <span className="glodrik-mono" title={p.content_revision}>{shortCommit(p.content_revision).slice(0, 8)}</span>
               </span>
             )}
           </>
         ) : <span className="glodrik-muted">not synced yet</span>}
-      </Row>
-      <Row term="Source credential">
-        {p.credential_id ? (credential.data?.name ?? <span className="glodrik-muted">not visible to you</span>)
-          : <span className="glodrik-muted">none</span>}
       </Row>
       {p.submodules.length > 0 && (
         <Row term="Submodules">
@@ -113,157 +123,24 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   );
 }
 
-/** Glodrik's sync options. Sync on push is set in the edit form; its secrets are on the Permissions tab. */
-function SettingsCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
-  const owners = useOwners();
-  const load = (id: string | null) => (s: AbortSignal) => (id
-    ? api.get<Credential>(`/credentials/${id}`, s).catch(() => null) : Promise.resolve(null));
-  const proxy = useLoad(load(p.proxy_credential_id), [p.proxy_credential_id]);
-  const ca = useLoad(load(p.ca_credential_id), [p.ca_credential_id]);
-  const owner = owners.ownerLabel(p);
-  if (p.kind !== "git") {
-    return <Card title="Project settings" onEdit={onEdit}><Row term="Owner">{owner}</Row></Card>;
-  }
+/** The edit form's "Sync behavior" section (git), with its labels. Sync on push's secrets are on the Permissions tab. */
+function SyncCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   return (
-    <Card title="Project settings" onEdit={onEdit}>
-      <Row term="Owner">{owner}</Row>
-      <Row term="Update on launch">
-        <OnOff on={p.update_on_launch} />
-        {p.update_on_launch && p.update_cache_seconds > 0 &&
-          <span className="glodrik-muted glodrik-small">reuses syncs younger than {p.update_cache_seconds} s</span>}
-      </Row>
-      <Row term="Branch per template"><OnOff on={p.allow_branch_override}>{p.allow_branch_override ? "Allowed" : "Not allowed"}</OnOff></Row>
-      <Row term="Submodules">{p.track_submodules ? "Follow their branch" : "At the pinned commit"}</Row>
-      <Row term="Git LFS"><OnOff on={p.lfs} /></Row>
-      <Row term="Install requirements"><OnOff on={p.install_requirements} /></Row>
-      <Row term="Sync timeout">{p.sync_timeout_seconds ? `${p.sync_timeout_seconds} seconds` : "none"}</Row>
-      <Row term="Proxy">
-        {p.proxy_credential_id ? (proxy.data ? <span className="glodrik-mono">{proxy.data.name}: {proxy.data.url}</span>
-          : <span className="glodrik-muted">not visible to you</span>) : <span className="glodrik-muted">none</span>}
-      </Row>
-      <Row term="Certificate authorities">
-        {p.ca_credential_id ? (ca.data ? `${ca.data.name} (${countCertificates(ca.data.certificates)})`
-          : <span className="glodrik-muted">not visible to you</span>) : <span className="glodrik-muted">the management EE's</span>}
-      </Row>
+    <Card title="Sync behavior" onEdit={onEdit}>
+      <Row term="Update on launch"><SettingStatus enabled={p.update_on_launch} /></Row>
+      <Row term="Install requirements"><SettingStatus enabled={p.install_requirements} /></Row>
       <Row term="Sync on push">
-        <OnOff on={p.sync_on_push}>{p.sync_on_push ? "On" : "Off"}</OnOff>
+        <SettingStatus enabled={p.sync_on_push} />
         {p.sync_on_push && (p.webhook_secret_count
-          ? <Link to="?tab=permissions" className="glodrik-small">{p.webhook_secret_count} webhook secret{p.webhook_secret_count === 1 ? "" : "s"}</Link>
-          : <Link to="?tab=permissions" className="glodrik-small glodrik-warning-text">no webhook secret yet: pushes are refused</Link>)}
+          ? <Link to="?tab=permissions">{p.webhook_secret_count} webhook secret{p.webhook_secret_count === 1 ? "" : "s"}</Link>
+          : <Link to="?tab=permissions" className="glodrik-warning-text">no webhook secret yet: pushes are refused</Link>)}
       </Row>
+      <Row term="Cache timeout">
+        {!p.update_on_launch ? <span className="glodrik-muted">only with update on launch</span>
+          : p.update_cache_seconds ? `${p.update_cache_seconds} seconds` : "0: every launch syncs"}
+      </Row>
+      <Row term="Timeout">{p.sync_timeout_seconds ? `${p.sync_timeout_seconds} seconds` : "None: no time limit"}</Row>
     </Card>
-  );
-}
-
-/** What the last sync of the project's branch found: playbooks, roles and collections. No rescan: content
- * belongs to a sync, so rescanning is syncing. */
-function ContentCard({ p }: { p: Project }) {
-  const content = useLoad((s) => api.get<ProjectContent>(`/projects/${p.id}/content`, s).catch(() => null),
-    [p.id, p.revision, p.synced_at]);
-  const [tab, setTab] = useState<"playbooks" | "roles" | "collections">("playbooks");
-  const [filter, setFilter] = useState("");
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
-  useEffect(() => setPage(1), [tab, filter, perPage]);
-  const c = content.data;
-  if (c === undefined) return null; // loading
-  const head = (sub: React.ReactNode) => (
-    <header className="glodrik-card-head glodrik-card-head-tall">
-      <div>
-        <Title headingLevel="h2" size="lg">Automation content</Title>
-        <div className="glodrik-muted glodrik-small">{sub}</div>
-      </div>
-    </header>
-  );
-  if (!c) {
-    return (
-      <section className="glodrik-panel glodrik-card" aria-label="Automation content">
-        {head(p.revision ? "The last sync didn't list its content: sync the project to see its playbooks, roles and collections."
-          : "Sync the project to see its playbooks, roles and collections.")}
-      </section>
-    );
-  }
-  const q = filter.trim().toLowerCase();
-  const hit = (...texts: (string | null)[]) => !q || texts.some((x) => x?.toLowerCase().includes(q));
-  const playbooks = c.playbooks.filter((pb) => hit(pb.path, pb.name));
-  const items = (tab === "roles" ? c.roles : c.collections).filter((i) => hit(i.name, i.description, i.path));
-  const total = tab === "playbooks" ? playbooks.length : items.length;
-  const noun = tab === "playbooks" ? "playbook" : tab === "roles" ? "role" : "collection";
-  const from = (page - 1) * perPage;
-  return (
-    <section className="glodrik-panel glodrik-card" aria-label="Automation content">
-      {head(<>From the synced repository · revision <span className="glodrik-mono" title={c.revision}>{shortCommit(c.revision).slice(0, 8)}</span>
-        {c.content_revision && <>, with requirements <span className="glodrik-mono">{shortCommit(c.content_revision).slice(0, 8)}</span></>}
-        {" · "}{formatAgo(c.synced_at)}</>)}
-      <div className="glodrik-card-body">
-        <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as typeof tab)} aria-label="Automation content">
-          {(["playbooks", "roles", "collections"] as const).map((k) => (
-            <Tab key={k} eventKey={k} title={<TabTitleText>{k[0].toUpperCase() + k.slice(1)}{" "}
-              <span className="glodrik-count-chip">{c[k].length}</span></TabTitleText>} />
-          ))}
-        </Tabs>
-        <Flex className="glodrik-content-filter" justifyContent={{ default: "justifyContentSpaceBetween" }}
-          alignItems={{ default: "alignItemsCenter" }}>
-          <SearchInput style={{ maxWidth: "26rem", flex: 1 }} aria-label={`Find a ${noun}`} placeholder={`Find a ${noun}…`}
-            value={filter} onChange={(_e, v) => setFilter(v)} onClear={() => setFilter("")} />
-        </Flex>
-        <div className="glodrik-panel">
-          {tab === "playbooks" ? (
-            <Table aria-label="Playbooks" variant="compact">
-              <Thead><Tr><Th width={25}>Playbook</Th><Th width={30}>Path</Th><Th>Description</Th><Th screenReaderText="View" /></Tr></Thead>
-              <Tbody>
-                {playbooks.slice(from, from + perPage).map((pb) => {
-                  const href = fileUrl(p.url, c.revision, pb.path);
-                  return (
-                    <Tr key={pb.path}>
-                      <Td dataLabel="Playbook" className="glodrik-mono glodrik-strong">
-                        <FileIcon className="glodrik-file-icon" /> {pb.path.split("/").pop()}
-                      </Td>
-                      <Td dataLabel="Path" className="glodrik-mono">{pb.path}</Td>
-                      <Td dataLabel="Description">{pb.name ?? <span className="glodrik-muted">–</span>}</Td>
-                      <Td dataLabel="View" isActionCell>
-                        {href && (
-                          <Button component="a" href={href} target="_blank" rel="noopener noreferrer" variant="link"
-                            isInline icon={<ExternalLinkAltIcon />} aria-label={`View ${pb.path}`}>View</Button>
-                        )}
-                      </Td>
-                    </Tr>
-                  );
-                })}
-              </Tbody>
-            </Table>
-          ) : (
-            <Table aria-label={tab === "roles" ? "Roles" : "Collections"} variant="compact">
-              <Thead><Tr><Th width={25}>Name</Th><Th>Version</Th><Th>Source</Th><Th>Description</Th></Tr></Thead>
-              <Tbody>
-                {items.slice(from, from + perPage).map((i) => (
-                  <Tr key={`${i.source}:${i.path}`}>
-                    <Td dataLabel="Name" className="glodrik-mono glodrik-strong">
-                      {i.name}
-                      {tab === "roles" && i.source === "repository" && i.path !== `roles/${i.name}` &&
-                        <div className="glodrik-muted glodrik-small">{i.path}</div>}
-                    </Td>
-                    <Td dataLabel="Version" className="glodrik-mono">{i.version ?? "–"}</Td>
-                    <Td dataLabel="Source">{i.source === "repository" ? "repository" : "requirements file"}</Td>
-                    <Td dataLabel="Description">{i.description ?? <span className="glodrik-muted">–</span>}</Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
-          )}
-          {total === 0 && <p className="glodrik-muted glodrik-empty-row">{q ? "Nothing matches." : "None in this commit."}</p>}
-        </div>
-        <TableFooter total={total} page={page} perPage={perPage} onPage={setPage} onPerPage={setPerPage}
-          />
-        <div className="glodrik-content-note glodrik-small">
-          <span className="glodrik-muted"><InfoCircleIcon /> Content of the last successful sync.</span>
-          {/* The other tabs' counts: the open tab's is in the footer above. */}
-          {(["playbooks", "roles", "collections"] as const).filter((k) => k !== tab).map((k) => (
-            <span key={k}><strong>{k[0].toUpperCase() + k.slice(1)}:</strong> {c[k].length}</span>
-          ))}
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -493,17 +370,21 @@ export function ProjectPage() {
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const owners = useOwners();
   const [params, setParams] = useSearchParams();
-  const tab = (["details", "permissions", "jobs", "schedules", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
+  const tab = (["details", "permissions", "jobs", "schedules", "notifications", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
   const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
   const [menu, setMenu] = useState(false);
   const { sync, error: syncError } = useSync(project.reload);
-  const p = project.data;
+  const p = project.data?.id === id ? project.data : undefined;
+  useBreadcrumb([{ label: p?.name ?? "…" }]);
   const state = p ? projectState(p) : null;
-  useEffect(() => {
-    if (state !== "syncing") return;
-    const t = setInterval(project.reload, REFRESH_MS);
-    return () => clearInterval(t);
-  }, [state, project.reload]);
+  const [live, setLive] = useState(true);
+  const [now, setNow] = useState(Date.now);
+  const interval = state === "syncing" ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
+  // Live on Details, where the toggle is (Job runs has its own); on other tabs only while a sync runs, for the header.
+  useLiveRefresh(Boolean(p) && (tab === "details" ? live : state === "syncing"), interval, () => {
+    project.reload();
+    setNow(Date.now());
+  });
 
   const [deleting, setDeleting] = useState(false);
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
@@ -518,7 +399,6 @@ export function ProjectPage() {
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
-        <Link to="/projects" className="glodrik-back"><ArrowLeftIcon /> Projects</Link>
         {(project.error || syncError) && (
           <Alert variant="danger" isInline title={project.error ?? syncError} className="pf-v6-u-my-sm" />
         )}
@@ -533,15 +413,17 @@ export function ProjectPage() {
                   : <ProjectStatus p={p} />}
               </Flex>
               {p.description && <p className="glodrik-project-description">{p.description}</p>}
-              <div className="glodrik-muted glodrik-project-path">
-                {owners.ownerLabel(p)} / <span>{p.kind === "git" ? repoPath(p.url) : p.path}</span>
-              </div>
+              <div className="glodrik-muted glodrik-project-path">Owner: {owners.ownerLabel(p)}</div>
               {state === "failed" && p.sync_error && (
-                <div className="glodrik-project-error">{p.sync_error} · <Link to={`/jobs/${p.sync_job_id}`}>see the sync</Link></div>
+                <div className="glodrik-project-error">{p.sync_error}
+                  {p.sync_job_id && <> · <Link to={`/jobs/${p.sync_job_id}`}>Open sync job</Link></>}
+                </div>
               )}
             </div>
             <div className="glodrik-project-actions">
-              <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+              <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "wrap" }}
+                justifyContent={{ default: "justifyContentFlexEnd" }}>
+                {tab === "details" && <LiveUpdates active={live} interval={interval} onToggle={() => setLive((value) => !value)} />}
                 {p.kind === "git" && can(p, "use") && (
                   <Button variant="secondary" icon={<SyncIcon />} isDisabled={state === "syncing"} onClick={() => void sync(p)}>
                     {state === "syncing" ? "Syncing" : "Sync project"}
@@ -574,11 +456,13 @@ export function ProjectPage() {
           </Flex>
         )}
         {p && (
-          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Project" className="glodrik-project-tabs">
+          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Project"
+            className="glodrik-project-tabs" isOverflowHorizontal>
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
             {p.kind === "git" && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
+            {p.kind === "git" && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
@@ -586,16 +470,16 @@ export function ProjectPage() {
       {p && (
         <PageSection isFilled>
           {tab === "details" && (
-            <>
-              <div className="glodrik-card-grid">
+            <div className="glodrik-project-details" key={p.id}>
+              <ProjectActivity project={p} now={now} />
+              <div className="glodrik-card-grid glodrik-card-grid-even">
                 <SourceCard p={p} onEdit={edit} />
-                <SettingsCard p={p} onEdit={edit} />
-                {p.kind === "git" && <NotificationsCard scope={{ type: "project", id: p.id }} organizationId={p.organization_id} canEdit={can(p, "edit")} />}
+                {p.kind === "git" && <SyncCard p={p} onEdit={edit} />}
               </div>
-              {p.kind === "git" && <ContentCard p={p} />}
-              <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink}
+              {p.kind === "git" && <ProjectContentCard project={p} />}
+              <History title="Recent changes" owner="project" path={`/projects/${p.id}/history`} auditLink={auditLink} refresh={now}
                 note="All changes, syncs and access changes are recorded in the audit log." />
-            </>
+            </div>
           )}
           {tab === "permissions" && <>
             <PermissionsView
@@ -609,6 +493,8 @@ export function ProjectPage() {
           </>}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} />}
           {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")} />}
+          {tab === "notifications" && p.kind === "git"
+            && <NotificationsTab scope={{ type: "project", id: p.id }} organizationId={p.organization_id} canEdit={can(p, "edit")} />}
           {tab === "stats" && <StatsTab scope={{ kind: "project", project: p }} />}
         </PageSection>
       )}

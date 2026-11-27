@@ -4,7 +4,6 @@ import {
   Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption,
   PageSection, Popover, TextArea, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import { api, can, shortCommit, type Credential, type Job, type Project, type Template } from "../api";
 import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
@@ -15,6 +14,7 @@ import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { branchLabel } from "../projects";
 import "./project-form.css";
+import { useBreadcrumb } from "../breadcrumb";
 
 
 /** The project as it is now, beside the form: status, last sync and the templates using it. */
@@ -110,6 +110,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
   const flag = (field: keyof typeof flags) => (_e: unknown, v: boolean) => setFlags((f) => ({ ...f, [field]: v }));
   const back = project ? `/projects/${project.id}` : "/projects";
+  useBreadcrumb(project ? [{ label: project.name, to: back }, { label: "Edit" }] : [{ label: "New project" }]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -151,7 +152,6 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {project ? project.name : "Projects"}</Link>
         <Title headingLevel="h1">{project ? "Edit project" : "New project"}</Title>
         <p className="glodrik-muted">
           {project ? "Update the repository settings and how the project syncs."

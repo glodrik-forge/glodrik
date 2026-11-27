@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
-  Alert, Button, Flex, Breadcrumb, BreadcrumbItem, Card, CardBody, DescriptionList,
+  Alert, Button, Flex, Card, CardBody, DescriptionList,
   DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, EmptyState, EmptyStateBody, PageSection,
   Title,
 } from "@patternfly/react-core";
@@ -18,6 +18,7 @@ import { formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
 import { RESULT_LOOK, split } from "../components/Results";
+import { useBreadcrumb } from "../breadcrumb";
 
 const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
 const SHOWN_RUNS = 50;
@@ -64,6 +65,7 @@ export function HostPage() {
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
   const navigate = useNavigate();
   const h = host.data;
+  useBreadcrumb([{ label: inventory.data?.name ?? "…", to: `/inventories/${inv}` }, { label: h?.name ?? "…" }]);
   const inGroups = useMemo(() => (h ? hostGroups(h.name, groups.data ?? []) : []), [h, groups.data]);
   const rows = jobs.data ?? [];
   const paging = usePaging(rows);
@@ -72,11 +74,6 @@ export function HostPage() {
   return (
     <>
       <PageSection>
-        <Breadcrumb>
-          <BreadcrumbItem><Link to="/inventories">Inventories</Link></BreadcrumbItem>
-          <BreadcrumbItem><Link to={`/inventories/${inv}`}>{inventory.data?.name ?? "…"}</Link></BreadcrumbItem>
-          <BreadcrumbItem isActive>{h?.name ?? "…"}</BreadcrumbItem>
-        </Breadcrumb>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
           <Title headingLevel="h1">{h?.name ?? "Host"}</Title>
           {h && can(inventory.data, "edit") && (

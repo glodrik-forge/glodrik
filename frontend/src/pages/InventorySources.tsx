@@ -18,7 +18,6 @@ import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime } from "../components/format";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
-import { NotificationsCard } from "../components/NotificationsCard";
 import { sourceState, sourceTriggers } from "../sources";
 
 const REFRESH_MS = 2000;
@@ -159,11 +158,6 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
         )}
       </div>
       {rows.length > 0 && <TableFooter {...paging.footer} />}
-      {rows.length > 0 && (
-        <div className="pf-v6-u-mt-lg">
-          <NotificationsCard scope={{ type: "inventory", id: inventory.id }} organizationId={inventory.organization_id} canEdit={can(inventory, "edit")} />
-        </div>
-      )}
       {removing && (
         <ConfirmModal title={`Remove the source ${removing.name}?`} confirm="Remove source"
           action={() => api.delete(`${base}/${removing.id}`)} onClose={() => setRemoving(null)}

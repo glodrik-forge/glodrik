@@ -1,8 +1,8 @@
 // An inventory's page: its hosts, groups, own variables and sources, each a tab (in the URL, ?tab=).
 import { useCallback, useState } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Breadcrumb, BreadcrumbItem, Button, Flex, PageSection, Tab, Tabs, TabTitleText, Title,
+  Alert, Button, Flex, PageSection, Tab, Tabs, TabTitleText, Title,
 } from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, type Group, type Host, type Inventory } from "../api";
@@ -11,9 +11,11 @@ import { SchedulesList } from "../components/SchedulesList";
 import { AccessModal } from "../components/Access";
 import { useOwners } from "../owners";
 import { SourcesTab } from "./InventorySources";
+import { NotificationsTab } from "../components/NotificationsCard";
 import { GroupsTab, HostsTab, VariablesTab } from "./InventoryTabs";
+import { useBreadcrumb } from "../breadcrumb";
 
-const TABS = ["hosts", "groups", "variables", "sources", "schedules"] as const;
+const TABS = ["hosts", "groups", "variables", "sources", "schedules", "notifications"] as const;
 type TabKey = (typeof TABS)[number];
 
 export function InventoryPage() {
@@ -35,15 +37,12 @@ export function InventoryPage() {
   const onChange = useCallback(() => { reloadHosts(); reloadGroups(); reloadInventory(); },
     [reloadHosts, reloadGroups, reloadInventory]);
   const inv = inventory.data;
+  useBreadcrumb([{ label: inv?.name ?? "…" }]);
   const count = (n: number | undefined) => <span className="glodrik-count-chip">{n ?? "…"}</span>;
   const error = inventory.error ?? hosts.error ?? groups.error;
   return (
     <>
       <PageSection>
-        <Breadcrumb>
-          <BreadcrumbItem><Link to="/inventories">Inventories</Link></BreadcrumbItem>
-          <BreadcrumbItem isActive>{inv?.name ?? "…"}</BreadcrumbItem>
-        </Breadcrumb>
         <Flex justifyContent={{ default: "justifyContentSpaceBetween" }}>
           <Title headingLevel="h1">{inv?.name ?? "Inventory"}</Title>
           {inv && (
@@ -70,6 +69,7 @@ export function InventoryPage() {
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
             <Tab eventKey="sources" title={<TabTitleText>Sources {count(inv.sources.length)}</TabTitleText>} />
             {inv.sources.length > 0 && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
+            {inv.sources.length > 0 && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
           </Tabs>
         )}
       </PageSection>
@@ -80,6 +80,8 @@ export function InventoryPage() {
         {inv && tab === "variables" && <VariablesTab inventory={inv} onChange={reloadInventory} />}
         {inv && tab === "sources" && <SourcesTab inventory={inv} onSynced={onChange} />}
         {inv && tab === "schedules" && <SchedulesList scope={{ kind: "inventory", id: inv.id }} mayCreate={can(inv, "use")} />}
+        {inv && tab === "notifications"
+          && <NotificationsTab scope={{ type: "inventory", id: inv.id }} organizationId={inv.organization_id} canEdit={can(inv, "edit")} />}
       </PageSection>
     </>
   );

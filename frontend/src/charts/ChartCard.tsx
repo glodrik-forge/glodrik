@@ -9,18 +9,18 @@ export function ChartCard({ title, subtitle, badge, link, aside, legend, childre
   className?: string; legend?: { key: string; label: string; color: string; value?: number | string }[];
   children: React.ReactNode;
 }) {
+  const legendContent = legend && legend.length > 0 && <Legend items={legend} direction="row" label={`${title}: legend`} />;
   return (
     <section className={`glodrik-panel glodrik-chart-card ${className}`} aria-label={title}>
       <header className="glodrik-chart-card-head">
-        {subtitle ? (
-          <div>
-            <Title headingLevel="h3" size="md">{title}{badge}</Title>
-            <div className="glodrik-muted glodrik-small">{subtitle}</div>
-          </div>
-        ) : <Title headingLevel="h3" size="md">{title}{badge}</Title>}
-        {legend && legend.length > 0 && <Legend items={legend} direction="row" label={`${title}: legend`} />}
+        <Title headingLevel="h3" size="md">{title}{badge}</Title>
+        {!subtitle && legendContent}
         {link && <OpenListLink to={link.to} list={link.list} className="glodrik-chart-card-link" />}
         {aside && <div className="glodrik-chart-card-aside">{aside}</div>}
+        {subtitle && <div className="glodrik-chart-card-subhead">
+          <span className="glodrik-muted glodrik-small">{subtitle}</span>
+          {legendContent}
+        </div>}
       </header>
       {children}
     </section>

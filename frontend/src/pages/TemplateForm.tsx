@@ -7,7 +7,6 @@ import {
   Alert, Button, Checkbox, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem, PageSection,
   TextInput, Title,
 } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
   api, can, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
@@ -27,6 +26,7 @@ import { environmentLabel } from "./Environments";
 import { LocationSelect, type Location } from "./FolderModals";
 import { placeUrl } from "./Template";
 import "./project-form.css";
+import { useBreadcrumb } from "../breadcrumb";
 
 /** A job may run a week at most (the API's limit). */
 const MAX_TIMEOUT = 604800;
@@ -154,6 +154,8 @@ function TemplateForm({ template, location, folders, owners }: {
     && !!form.execution_environment_id && extraVars !== null && timeoutValid && (survey.state === "ok" || survey.state === "empty");
   const back = template ? `/templates/${template.id}`
     : place ? placeUrl(place, showTeams) : "/templates";
+  useBreadcrumb(template ? [{ label: template.name, to: back }, { label: "Edit" }] : [{ label: "New template" }],
+    template ? undefined : { label: "Templates", to: back });
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -192,7 +194,6 @@ function TemplateForm({ template, location, folders, owners }: {
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {template ? template.name : "Templates"}</Link>
         <Title headingLevel="h1">{template ? `Edit template ${template.name}` : "New template"}</Title>
         <p className="glodrik-muted">A playbook of a project, run against an inventory, launched as often as needed.</p>
       </PageSection>

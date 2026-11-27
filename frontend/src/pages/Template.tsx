@@ -6,7 +6,6 @@ import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText, Title,
   Tooltip,
 } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
@@ -17,7 +16,7 @@ import { History } from "../components/History";
 import { PermissionsView } from "../components/Permissions";
 import { StatusLabel } from "../components/StatusLabel";
 import { VarsView } from "../components/VarsField";
-import { NotificationsCard } from "../components/NotificationsCard";
+import { NotificationsTab } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
 import { SurveyWizard, useLaunch } from "../components/SurveyWizard";
 import { formatAgo, formatSeconds, formatTime } from "../components/format";
@@ -32,8 +31,9 @@ import { DeleteModal, MoveModal } from "./FolderModals";
 import { JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import "./project-detail.css";
+import { useBreadcrumb } from "../breadcrumb";
 
-const TABS = ["details", "permissions", "jobs", "schedules", "stats"] as const;
+const TABS = ["details", "permissions", "jobs", "schedules", "notifications", "stats"] as const;
 type TabKey = (typeof TABS)[number];
 const REFRESH_MS = 2000;
 
@@ -88,6 +88,7 @@ export function TemplatePage() {
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const template = useLoad((s) => api.get<Template>(`/templates/${id}`, s), [id]);
   const t = template.data;
+  useBreadcrumb([{ label: t?.name ?? "…" }], t ? { label: "Templates", to: placeUrl(t, showTeams) } : undefined);
   const project = useLoad((s) => (t ? api.get<Project>(`/projects/${t.project_id}`, s).catch(() => null) : Promise.resolve(undefined)),
     [t?.project_id]);
   const inventory = useLoad((s) => (t ? api.get<Named>(`/inventories/${t.inventory_id}`, s).catch(() => null) : Promise.resolve(undefined)),
@@ -118,7 +119,6 @@ export function TemplatePage() {
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
-        <Link to={t ? placeUrl(t, showTeams) : "/templates"} className="glodrik-back"><ArrowLeftIcon /> Templates</Link>
         {(template.error || launchError) && (
           <Alert variant="danger" isInline title={template.error ?? `Launch failed: ${launchError}`} className="pf-v6-u-my-sm" />
         )}
@@ -168,6 +168,7 @@ export function TemplatePage() {
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Job runs</TabTitleText>} />
             <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
+            {!!organizationId && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
@@ -180,7 +181,6 @@ export function TemplatePage() {
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
                 {organizationId && <CredentialsCard t={t} organizationId={organizationId} owners={owners} onEdit={edit} />}
                 <SurveyCard t={t} onEdit={edit} />
-                {organizationId && <NotificationsCard scope={{ type: "template", id: t.id }} organizationId={organizationId} canEdit={can(t, "edit")} />}
                 <Card title="Extra variables" onEdit={edit}>
                   <Row term="For">every job, winning over the inventory's and the playbook's variables</Row>
                   <Row term="Variables">
@@ -202,6 +202,8 @@ export function TemplatePage() {
           )}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
           {tab === "schedules" && <SchedulesList scope={{ kind: "template", id: t.id }} mayCreate={can(t, "run")} />}
+          {tab === "notifications" && organizationId
+            && <NotificationsTab scope={{ type: "template", id: t.id }} organizationId={organizationId} canEdit={can(t, "edit")} />}
           {tab === "stats" && <StatsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
         </PageSection>
       )}

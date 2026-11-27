@@ -1,11 +1,10 @@
 // Adding and editing an inventory source: a page of its own, like the project form (AGENTS.md, "Page frame").
 // Docs: design/inventory-sources.md.
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import {
   Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption, PageSection, TextArea, TextInput, Title,
 } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
   api, can, CREDENTIAL_KINDS, type Capability, type Credential, type ExecutionEnvironment, type Inventory, type InventorySource,
   type Job, type Project,
@@ -15,6 +14,7 @@ import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { useBreadcrumb } from "../breadcrumb";
 
 /** The credential kinds a source takes: plugins read their settings from the environment. */
 const SOURCE_KINDS: Credential["kind"][] = ["netbox", "environment"];
@@ -73,6 +73,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
   const flag = (field: keyof typeof flags) => (_e: unknown, v: boolean) => setFlags((f) => ({ ...f, [field]: v }));
   const back = `/inventories/${inventory.id}?tab=sources`;
+  useBreadcrumb([{ label: inventory.name, to: back }, { label: source ? `Edit ${source.name}` : "New source" }]);
   const base = `/inventories/${inventory.id}/sources`;
 
   async function save(e: React.FormEvent) {
@@ -108,7 +109,6 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {inventory.name}</Link>
         <Title headingLevel="h1">{source ? `Edit source ${source.name}` : "New inventory source"}</Title>
         <p className="glodrik-muted">
           Hosts and groups from a project: inventory files, or a plugin configuration such as netbox_inventory.yml,

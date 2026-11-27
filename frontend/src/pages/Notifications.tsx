@@ -1,6 +1,6 @@
 // The Notifications page (docs: design/notifications.md): the organization's notifiers, where each is attached,
 // and what it sent. Notifiers are owned like credentials; they're attached on the places they report on
-// (NotificationsCard). ?notifier= opens one.
+// (NotificationsTab). ?notifier= opens one.
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {

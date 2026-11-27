@@ -1,5 +1,14 @@
 /** The viewer's time zone: days in charts and lists are its days. */
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Today and the preceding days in local time, through the next full minute. */
+export function recentDays(days: number, now: number) {
+  const end = Math.ceil(now / 60e3) * 60e3;
+  const first = new Date(end - 1);
+  first.setDate(first.getDate() - (days - 1));
+  first.setHours(0, 0, 0, 0);
+  return { start: first.getTime(), end };
+}
 /** The browser's IANA time zones, for choosing one (schedules, notifiers). */
 export const ZONES = (() => { try { return Intl.supportedValuesOf("timeZone"); } catch { return [TIME_ZONE]; } })();
 

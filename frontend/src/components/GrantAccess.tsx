@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Alert, Button, FormSelect, FormSelectOption, SearchInput, Title } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import InfoCircleIcon from "@patternfly/react-icons/dist/esm/icons/info-circle-icon";
 import ShieldIcon from "@patternfly/react-icons/dist/esm/icons/shield-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
@@ -11,6 +10,7 @@ import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type Grant, type Role, type UserGroup } from "../api";
 import { ROLE_LABELS, type Scope } from "./Access";
 import { useLoad } from "./useLoad";
+import { useBreadcrumbTail } from "../breadcrumb";
 
 interface UserBrief { id: string; username: string; name: string }
 type Group = UserGroup & { member_count?: number | null };
@@ -94,10 +94,11 @@ function RoleSelect({ id, roles, value, onChange, label }: {
  * Grant roles to several users and groups at once (POST /grants/batch: all or none). Only principals
  * without a direct role on the scope are offered; theirs are changed in the list.
  */
-export function GrantAccessView({ scope, roles, grants, organizationName, backLabel, onBack, onDone }: {
+export function GrantAccessView({ scope, roles, grants, organizationName, onBack, onDone }: {
   scope: Scope; roles: { role: Role; help: string }[]; grants: Grant[]; organizationName?: string;
-  backLabel: string; onBack: () => void; onDone: () => void;
+  onBack: () => void; onDone: () => void;
 }) {
+  useBreadcrumbTail("Grant access", onBack);
   const first = roles[0]!.role;
   const [users, setUsers] = useState<Chosen<UserBrief>[]>([]);
   const [groups, setGroups] = useState<Chosen<Group>[]>([]);
@@ -143,7 +144,6 @@ export function GrantAccessView({ scope, roles, grants, organizationName, backLa
       <div className="glodrik-permissions glodrik-grant-page">
         <div className="glodrik-permissions-main">
           <div>
-            <Button variant="link" isInline icon={<ArrowLeftIcon />} onClick={onBack} className="glodrik-back">{backLabel}</Button>
             <Title headingLevel="h2" size="2xl">Grant access</Title>
             <p className="glodrik-muted">Add users and groups and choose their {label} roles.</p>
           </div>

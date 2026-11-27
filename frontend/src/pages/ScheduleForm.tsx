@@ -6,7 +6,6 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Checkbox, Flex, Form, FormGroup, FormSelect, FormSelectOption, PageSection, Radio, TextInput, Title,
 } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import {
   api, can, type Frequency, type InventorySource, type Named, type Project, type Rule, type Schedule, type ScheduleTarget,
   type Template, type Weekday,
@@ -20,6 +19,7 @@ import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { SECRET } from "../survey";
 import "./project-form.css";
+import { useBreadcrumb } from "../breadcrumb";
 
 const FREQUENCIES: { value: Frequency; label: string; unit?: [string, string] }[] = [
   { value: "once", label: "Once" },
@@ -143,6 +143,11 @@ function ScheduleForm({ schedule, initial, organizationId }: {
   const valid = !!form.name.trim() && !!targetId && !!preview?.rule && times !== null && monthdays !== null
     && extraVars !== null && !needsAnswers;
   const back = schedule ? "/schedules" : kind === "template" && targetId ? `/templates/${targetId}?tab=schedules` : "/schedules";
+  // Made from a template's Schedules tab: the way back is through the template.
+  const fromTemplate = !schedule && initial.kind === "template" && !!initial.id;
+  useBreadcrumb(schedule ? [{ label: `Edit ${schedule.name}` }]
+    : fromTemplate ? [{ label: t?.name ?? "…", to: `/templates/${initial.id}?tab=schedules` }, { label: "New schedule" }]
+    : [{ label: "New schedule" }], fromTemplate ? { label: "Templates", to: "/templates" } : undefined);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -169,7 +174,6 @@ function ScheduleForm({ schedule, initial, organizationId }: {
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {back === "/schedules" ? "Schedules" : t?.name ?? "Back"}</Link>
         <Title headingLevel="h1">{schedule ? `Edit schedule ${schedule.name}` : "New schedule"}</Title>
         <p className="glodrik-muted">Launches a template or syncs a project or inventory source at set times, with the rights of whoever saves it.</p>
       </PageSection>

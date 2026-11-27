@@ -190,7 +190,7 @@ export function PermissionsView({ scope, organizationName, children }: {
   if (granting) {
     return (
       <GrantAccessView scope={scope} roles={roles} grants={grants.data ?? []} organizationName={organizationName}
-        backLabel={`${label} access`} onBack={() => setGranting(false)}
+        onBack={() => setGranting(false)}
         onDone={() => { setGranting(false); grants.reload(); }} />
     );
   }

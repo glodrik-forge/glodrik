@@ -2844,7 +2844,7 @@ MAX_EXPORT = 10000
 class RunFilter:
     """The job runs list's filters, shared with its CSV export: project (its syncs and the jobs that ran it),
     a place (team, folder "top" or an id, recursive: as for the templates list), a period of creation, status
-    (RUN_STATUSES), template ("sync": project syncs, "external": external runs), inventory, trigger, q (the template, playbook, who
+    (RUN_STATUSES), template ("sync": syncs, "playbook": playbook jobs, "external": external runs), inventory, trigger, q (the template, playbook, who
     launched it or #number), id (just those jobs). A job's place is its template's now; syncs and jobs whose
     template is gone are at their team's top level. resolve() before where() when there's a folder."""
 
@@ -2865,15 +2865,16 @@ class RunFilter:
                 raise HTTPException(status_code=422, detail=f"{name}: one of {list(allowed)}, not {bad[0]!r}")
         templates = []
         for v in template or []:
-            if v not in ("sync", "external"):
+            if v not in ("sync", "playbook", "external"):
                 try:
                     templates.append(uuid.UUID(v))
                 except ValueError:
-                    raise HTTPException(status_code=422, detail=f"template: an id, sync or external, not {v!r}") from None
+                    raise HTTPException(status_code=422, detail=f"template: an id, sync, playbook or external, not {v!r}") from None
         self.project, self.organization, self.start, self.end = project, organization, start, end
         self.status, self.trigger, self.q, self.ids, self.sort = status, trigger, (q or "").strip(), id, sort
         self.templates, self.syncs = templates, "sync" in (template or [])
         self.external = "external" in (template or [])
+        self.playbooks = "playbook" in (template or [])
         self.inventory = inventory
         self.team, self.folder, self.recursive = team, folder, recursive
         self.folder_ids: set[uuid.UUID] | None = None
@@ -2918,9 +2919,10 @@ class RunFilter:
             conds.append(J.created_at < self.end)
         if with_status and self.status:
             conds.append(J.status.in_([x for v in self.status for x in RUN_STATUSES[v]]))
-        if self.templates or self.syncs or self.external:
+        if self.templates or self.syncs or self.external or self.playbooks:
             conds.append(or_(J.template_id.in_(self.templates) if self.templates else false(),
                              J.kind.in_(SYNC_KINDS) if self.syncs else false(),
+                             J.kind == "playbook" if self.playbooks else false(),
                              J.kind == "external" if self.external else false()))
         if self.inventory:
             conds.append(J.inventory_id.in_(self.inventory))

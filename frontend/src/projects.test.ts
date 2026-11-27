@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Project } from "./api";
+import type { Project, ProjectContent } from "./api";
 import { formatAgo } from "./components/format";
-import { branchLabel, fileUrl, projectState, repoPath, webUrl } from "./projects";
+import { branchLabel, fileUrl, projectActivityLink, projectContentRows, projectState, repoPath, webUrl } from "./projects";
 
 describe("repoPath", () => {
   it("reads https, scp-like and ssh URLs", () => {
@@ -68,4 +68,23 @@ describe("webUrl and fileUrl", () => {
       .toBe("https://codeberg.org/acme/infra/src/commit/abc/a%20b.yml");
     expect(fileUrl("https://github.com/acme/infra.git", null, "site.yml")).toBeNull();
   });
+});
+
+it("links activity to the matching project, type, period and status", () => {
+  const span = { start: 1000, end: 2000 };
+  expect(projectActivityLink("id", "sync", span, "failed")).toBe("/projects/id?tab=jobs&template=sync&from=1000&to=2000&status=failed");
+  expect(projectActivityLink("id", "playbook", span)).toBe("/projects/id?tab=jobs&template=playbook&from=1000&to=2000");
+});
+
+it("finds synced content by path or description and keeps the commit-relative path", () => {
+  const content: ProjectContent = {
+    branch: "main", revision: "abc", content_revision: null, synced_at: "", job_id: "",
+    playbooks: [{ path: "network/site.yml", name: "Setup routers" }, { path: "linux/site.yml", name: null }],
+    roles: [{ source: "requirements", path: "requirements.yml", name: "common", version: "1.0", description: null }],
+    collections: [],
+  };
+  expect(projectContentRows(content, "playbooks", "ROUTERS")).toMatchObject([{ name: "site.yml", path: "network/site.yml" }]);
+  expect(projectContentRows(content, "playbooks", " linux ")).toMatchObject([{ path: "linux/site.yml" }]);
+  expect(projectContentRows(content, "roles", "requirements")).toMatchObject([{ name: "common", source: "requirements" }]);
+  expect(projectContentRows(content, "collections", "")).toEqual([]);
 });

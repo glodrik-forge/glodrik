@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, Flex, Modal, ModalBody, ModalFooter, ModalHeader,
@@ -7,10 +7,10 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
-import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, can, shortCommit, type Job, type Project } from "../api";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import { FilterSelect } from "../components/FilterSelect";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
@@ -26,10 +26,8 @@ import { branchLabel, projectState, STATE_LABELS, type ProjectState } from "../p
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import "./project-list.css";
-
-const LIVE_MS = 15000; // as the Overview
-const SYNCING_MS = 2000; // while syncs run
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
 
@@ -91,16 +89,10 @@ export function ProjectsPage() {
 
   const all = useMemo(() => projects.data ?? [], [projects.data]);
   const busy = all.some((p) => projectState(p) === "syncing");
-  // Live updates, as on the Overview: every 15 s, every 2 s while syncs run; not while the tab is hidden.
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => {
-      if (document.hidden) return;
-      projects.reload();
-      setTick((n) => n + 1);
-    }, busy ? SYNCING_MS : LIVE_MS);
-    return () => clearInterval(t);
-  }, [live, busy, projects.reload]);
+  useLiveRefresh(live, busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS, () => {
+    projects.reload();
+    setTick((n) => n + 1);
+  });
   const branchOptions = useMemo(() => [...new Set(all.filter((p) => p.kind === "git").map(branchLabel))].sort()
     .map((b) => ({ value: b, label: b })), [all]);
   const ownerOptions = useMemo(() => [...new Set(all.map((p) => owners.ownerLabel(p)))].sort()
@@ -170,7 +162,7 @@ export function ProjectsPage() {
             <p className="glodrik-muted">Git repositories and local directories with playbooks, roles and collections.</p>
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={busy ? SYNCING_MS : LIVE_MS} />
+            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS} />
             {all.some(mayRun) && (
               <Button variant="secondary" icon={<SyncIcon />} onClick={() => setSyncAll(all.filter(mayRun))}>
                 Sync all
@@ -258,7 +250,7 @@ export function ProjectsPage() {
                           <span className="glodrik-project-revision">
                             <CodeBranchIcon aria-hidden="true" />
                             {p.branch || p.synced_branch ? (
-                              <span className="glodrik-project-branch glodrik-mono"
+                              <span className="glodrik-chip glodrik-mono"
                                 title={p.branch ? undefined : "The repository's default branch"}>{branchLabel(p)}</span>
                             ) : <span className="glodrik-muted">default branch</span>}
                             {p.revision && <>

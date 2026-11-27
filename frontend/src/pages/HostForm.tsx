@@ -1,11 +1,10 @@
 // Adding and editing a host: a page of its own, like the other object forms (AGENTS.md, "Page frame"). A host a
 // source reports changes only its credential, gateway and hand-made groups (docs: design/inventory-sources.md).
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import {
   Alert, Button, Form, FormGroup, FormSelect, FormSelectOption, PageSection, TextInput, Title,
 } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import { api, can, type Credential, type Gateway, type Group, type Host, type Inventory } from "../api";
 import { Helper, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
@@ -13,6 +12,7 @@ import { PickList } from "../components/PickList";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { useBreadcrumb } from "../breadcrumb";
 
 export function HostFormPage() {
   const { inv = "", id } = useParams();
@@ -93,6 +93,8 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
   const valid = !!form.name.trim() && vars !== null && portOk;
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
   const back = host ? `/inventories/${inventory.id}/hosts/${host.id}` : `/inventories/${inventory.id}`;
+  useBreadcrumb([{ label: inventory.name, to: `/inventories/${inventory.id}` },
+    ...(host ? [{ label: host.name, to: back }, { label: "Edit" }] : [{ label: "New host" }])]);
   const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
   const shownGroups = [...lockedIn, ...groupIds];
 
@@ -128,7 +130,6 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {host ? host.name : inventory.name}</Link>
         <Title headingLevel="h1">{host ? `Edit host ${host.name}` : "New host"}</Title>
         <p className="glodrik-muted">{host ? `In the inventory ${inventory.name}.` : `A host for the inventory ${inventory.name}.`}</p>
       </PageSection>

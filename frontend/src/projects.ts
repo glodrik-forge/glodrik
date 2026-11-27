@@ -1,4 +1,4 @@
-import { FINISHED, type Project } from "./api";
+import { FINISHED, type ContentItem, type Project, type ProjectContent } from "./api";
 
 /** A project's state on the projects list: from its last sync, or local. */
 export type ProjectState = "synced" | "syncing" | "failed" | "never" | "local";
@@ -40,6 +40,14 @@ export function repoPath(url: string | null): string {
  * found it, else (never synced) "default branch". */
 export const branchLabel = (p: Project) => (p.kind !== "git" ? "" : p.branch ?? p.synced_branch ?? "default branch");
 
+/** A project chart drills into the same run type, time window and outcome on its Job runs tab. */
+export function projectActivityLink(id: string, template: "sync" | "playbook",
+  span: { start: number; end: number }, status?: string | null) {
+  const q = new URLSearchParams({ tab: "jobs", template, from: String(span.start), to: String(span.end) });
+  if (status) q.set("status", status);
+  return `/projects/${id}?${q}`;
+}
+
 /** The repository's web address, derived from its git URL: https URLs without ".git" and credentials,
  * SSH URLs (user@host:path, ssh://) as https on the same host. null for what can't be derived. */
 export function webUrl(url: string | null): string | null {
@@ -67,4 +75,32 @@ export function fileUrl(url: string | null, revision: string | null, path: strin
   const file = path.split("/").map(encodeURIComponent).join("/");
   return /gitea|forgejo|codeberg/i.test(new URL(base).hostname)
     ? `${base}/src/commit/${revision}/${file}` : `${base}/blob/${revision}/${file}`;
+}
+
+export const CONTENT_TABS = [
+  { key: "playbooks", label: "Playbooks", noun: "playbook" },
+  { key: "roles", label: "Roles", noun: "role" },
+  { key: "collections", label: "Collections", noun: "collection" },
+] as const;
+export type ContentTab = (typeof CONTENT_TABS)[number]["key"];
+
+type ContentRow = {
+  key: string; name: string; path: string; description: string | null;
+  source: ContentItem["source"] | null; version: string | null;
+};
+
+export function projectContentRows(content: ProjectContent | null | undefined, tab: ContentTab, search: string): ContentRow[] {
+  const q = search.trim().toLowerCase();
+  const matches = (...fields: (string | null)[]) => fields.some((field) => field?.toLowerCase().includes(q));
+  if (!content) return [];
+  if (tab === "playbooks") {
+    return content.playbooks.filter((item) => matches(item.path, item.name)).map((item) => ({
+      key: item.path, name: item.path.split("/").pop() ?? item.path, path: item.path, description: item.name,
+      source: null, version: null,
+    }));
+  }
+  return content[tab].filter((item) => matches(item.name, item.description, item.path)).map((item) => ({
+    key: `${item.source}:${item.path}`, name: item.name, path: item.path, description: item.description,
+    source: item.source, version: item.version,
+  }));
 }

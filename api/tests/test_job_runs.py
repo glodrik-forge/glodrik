@@ -76,6 +76,8 @@ def test_job_runs(api, git, client):
     assert runs(api, p, start=start, status="failed")["statuses"]["successful"] == 2  # ignores the status filter
     assert runs(api, p, start=start, status=["queued", "canceled"])["total"] == 2
     assert [j["id"] for j in runs(api, p, start=start, template="sync")["items"]] == [ids["push"]]
+    assert runs(api, p, start=start, template="playbook")["total"] == 4
+    assert runs(api, p, start=start, template=["playbook", "sync"])["total"] == 5
     assert runs(api, p, start=start, template=git["template"]["id"])["total"] == 4
     assert runs(api, p, start=start, inventory=git["template"]["inventory_id"])["total"] == 4
     assert runs(api, p, start=start, trigger="webhook")["total"] == 1

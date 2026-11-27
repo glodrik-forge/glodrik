@@ -28,7 +28,6 @@
 .glodrik-projects .glodrik-danger-text { color: var(--glodrik-danger); }
 .glodrik-project-revision { display: inline-flex; align-items: center; gap: 0.65rem; }
 .glodrik-project-revision > svg { color: var(--glodrik-muted); }
-.glodrik-project-branch { padding: 0.125rem 0.5rem; border-radius: 4px; background: var(--glodrik-chip); }
 
 .glodrik-projects .glodrik-sync-progress { max-width: 13rem; }
 .glodrik-projects .glodrik-bar { height: 5px; }

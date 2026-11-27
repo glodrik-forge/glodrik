@@ -1,13 +1,13 @@
 // Creating and editing an inventory: a page of its own, like the project form (AGENTS.md, "Page frame").
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { Alert, Button, Form, FormGroup, PageSection, TextArea, TextInput, Title } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import { api, type Inventory } from "../api";
 import { Helper, Section } from "../components/FormCard";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { useBreadcrumb } from "../breadcrumb";
 
 export function InventoryFormPage() {
   const { id } = useParams();
@@ -32,6 +32,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
   const [busy, setBusy] = useState(false);
   const valid = !!name.trim() && !!owner;
   const back = inventory ? `/inventories/${inventory.id}` : "/inventories";
+  useBreadcrumb(inventory ? [{ label: inventory.name, to: back }, { label: "Edit" }] : [{ label: "New inventory" }]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -57,7 +58,6 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {inventory ? inventory.name : "Inventories"}</Link>
         <Title headingLevel="h1">{inventory ? "Edit inventory" : "New inventory"}</Title>
         <p className="glodrik-muted">
           {inventory ? "Change its name, description or owner." : "Hosts and groups for templates to run against."}

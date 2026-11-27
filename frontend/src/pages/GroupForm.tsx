@@ -1,9 +1,8 @@
 // Adding and editing a group of an inventory: a page of its own, like the host form. A group a source reports
 // changes only its credential, gateway and hand-made members (docs: design/inventory-sources.md).
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { Alert, Button, Form, FormGroup, PageSection, TextInput, Title } from "@patternfly/react-core";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import { api, type Group, type Host, type Inventory } from "../api";
 import { Helper, Section } from "../components/FormCard";
 import { PickList } from "../components/PickList";
@@ -11,6 +10,7 @@ import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { ConnectionFields, SourcedNote, useConnectionChoices } from "./HostForm";
+import { useBreadcrumb } from "../breadcrumb";
 
 export function GroupFormPage() {
   const { inv = "", id } = useParams();
@@ -68,6 +68,7 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
   const valid = !!form.name.trim() && vars !== null && priorityOk;
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
   const back = `/inventories/${inventory.id}?tab=groups`;
+  useBreadcrumb([{ label: inventory.name, to: back }, { label: group ? `Edit ${group.name}` : "New group" }]);
   const shownHosts = [...lockedHosts, ...memberHosts];
   const shownChildren = [...lockedChildren, ...children];
   const noCycle = ancestors(group, groups);
@@ -97,7 +98,6 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Link to={back} className="glodrik-back"><ArrowLeftIcon /> {inventory.name}</Link>
         <Title headingLevel="h1">{group ? `Edit group ${group.name}` : "New group"}</Title>
         <p className="glodrik-muted">Hosts and child groups of the inventory {inventory.name}, with variables for all of them.</p>
       </PageSection>

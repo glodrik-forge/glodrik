@@ -26,6 +26,9 @@
 .glodrik-chart-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.9rem 1.1rem; min-width: 0; }
 .glodrik-chart-card-head { display: flex; align-items: center; gap: 0.5rem 1.25rem; flex-wrap: wrap; }
 .glodrik-chart-card-head .glodrik-legend { font-size: var(--pf-t--global--font--size--body--default); }
+.glodrik-chart-card-subhead { flex-basis: 100%; display: flex; gap: 0.25rem 0.75rem; align-items: baseline; flex-wrap: wrap; }
+.glodrik-chart-card-subhead .glodrik-legend { gap: 0.25rem 0.75rem; }
+.glodrik-chart-card:has(.glodrik-chart-card-subhead) > [role="img"] { margin-block-start: auto; }
 .glodrik-chart-card-link { margin-inline-start: auto; } /* OpenListLink */
 .glodrik-chart-card-aside { margin-inline-start: auto; align-self: flex-start; color: var(--glodrik-muted); font-size: var(--pf-t--global--font--size--body--default); }
 

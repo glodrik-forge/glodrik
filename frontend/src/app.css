@@ -74,6 +74,14 @@
 }
 .glodrik-shell-crumb { min-width: 0; overflow: hidden; }
 .glodrik-shell-crumb .pf-v6-c-breadcrumb__item { white-space: nowrap; }
+/* An object page's steps (breadcrumb.ts): links cut to fit, the current page taking what's left. */
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__list { flex-wrap: nowrap; min-width: 0; }
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__item { min-width: 0; }
+.glodrik-shell-crumb :is(.pf-v6-c-breadcrumb__link, .glodrik-shell-crumb-current > span:last-child) {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__link { max-width: 14rem; }
+.glodrik-shell-crumb-current { flex: none; max-width: 16rem; }
 .glodrik-masthead-tools, .glodrik-masthead-actions { display: flex; align-items: center; gap: 0.5rem; }
 .glodrik-masthead-tools { flex: none; margin-inline-start: auto; gap: 1rem; }
 .glodrik-org-compact { flex: none; max-width: 9rem; }
@@ -104,16 +112,19 @@
 }
 @media (max-width: 36rem) {
   .glodrik-masthead .pf-v6-c-masthead__main { margin-inline-end: 0; }
-  .glodrik-shell-crumb .pf-v6-c-breadcrumb__item:not(:last-child),
+  /* Narrow: the current section, or on an object page only the way back, marked as such. */
+  .glodrik-shell-crumb:not(.glodrik-shell-crumb-trail) .pf-v6-c-breadcrumb__item:not(:last-child),
+  .glodrik-shell-crumb-trail .pf-v6-c-breadcrumb__item:not(.glodrik-shell-crumb-back),
   .glodrik-shell-crumb .pf-v6-c-breadcrumb__item-divider,
   .glodrik-user-chevron { display: none; }
+  .glodrik-shell-crumb-back .pf-v6-c-breadcrumb__link::before { content: "‹ "; }
   .glodrik-masthead-tools .pf-v6-c-button, .glodrik-user, .glodrik-masthead .glodrik-org-compact { padding-inline: 0.4rem; }
   .glodrik-footer-links { gap: 0.5rem 1rem; }
 }
 
 @media (max-width: 28rem) {
   .pf-v6-c-masthead.glodrik-masthead { gap: 0.25rem; padding-inline: 0.25rem; }
-  .glodrik-shell-crumb { display: none; }
+  .glodrik-shell-crumb:not(.glodrik-shell-crumb-trail) { display: none; }
 }
 
 /* --- the page frame, on every page: the content on the page backdrop, without PatternFly's rounded sheet;
@@ -155,7 +166,7 @@
   font-weight: 650;
   letter-spacing: -0.025em;
 }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section h1.pf-v6-c-title + p { margin-block-start: 0.25rem; font-size: 1rem; }
+.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section h1.pf-v6-c-title + p { margin-block-start: 0.25rem; font-size: var(--pf-t--global--font--size--body--lg); }
 @media (max-width: 767px) {
   .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section {
     --pf-v6-c-page__main-section--PaddingInlineStart: 1rem;
@@ -187,7 +198,7 @@
 .glodrik-panel > .pf-v6-c-table > tbody > tr:not(.pf-v6-c-table__expandable-row):hover { background: var(--glodrik-row-hover); }
 .pf-v6-c-page.glodrik-page .pf-v6-c-table > thead th {
   color: var(--glodrik-muted);
-  font-size: 0.75rem;
+  font-size: var(--pf-t--global--font--size--body--sm);
   font-weight: 600;
   letter-spacing: 0.045em;
   text-transform: uppercase;
@@ -368,15 +379,15 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 
 .glodrik-sync-list { margin-block-start: var(--pf-t--global--spacer--sm); padding-inline-start: 1.25rem; list-style: disc; }
 
-/* Detail headers stay compact across tabs; list page titles keep their larger size. */
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:has(.glodrik-back) {
+/* Object and form page headers (the way back is in the breadcrumb) stay compact across tabs. */
+.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) {
   --pf-v6-c-page__main-section--PaddingBlockStart: 1rem;
 }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:has(.glodrik-back) h1.pf-v6-c-title {
+.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) h1.pf-v6-c-title {
   font-size: 2.25rem; /* 36 px like every page's */
 }
 
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:has(.glodrik-back) .pf-v6-c-tabs {
+.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) .pf-v6-c-tabs {
   margin-block-start: 0.5rem;
   --pf-v6-c-tabs__link--PaddingBlockStart: 0.5rem;
   --pf-v6-c-tabs__link--PaddingBlockEnd: 0.5rem;
@@ -414,6 +425,13 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   padding: 0.75rem var(--pf-t--global--spacer--lg, 1.5rem);
   border-block-start: 1px solid var(--glodrik-border);
   background: var(--glodrik-page);
+}
+
+.glodrik-break { overflow-wrap: anywhere; }
+.glodrik-empty-row { padding: 1rem; }
+.glodrik-chip {
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--pf-t--global--border--radius--small);
 }
 
 /* A count beside a title (Job runs 248, Users 2). */
@@ -534,7 +552,10 @@ pre.glodrik-mail-preview {
 .glodrik-shell-crumb .pf-v6-c-breadcrumb__item:last-child { font-weight: 650; }
 .glodrik-shell-search kbd { border-radius: var(--pf-t--global--border--radius--small); font: inherit; }
 .glodrik-shell-footer { font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { font: inherit; text-decoration: none; }
+.glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { font: inherit; }
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__link,
+.glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { text-decoration: none; }
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__link:is(:hover, :focus-visible),
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link):is(:hover, :focus-visible) {
   text-decoration: underline solid currentColor;
   text-underline-offset: auto;

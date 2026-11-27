@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { Alert, Button, Title, Tooltip } from "@patternfly/react-core";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import { api, type AuditEntry, type AuditPage } from "../api";
 import { historySentence, historyTone } from "../audit";
 import { formatStart } from "../pages/JobRuns";
 import { EventDetails } from "./EventDetails";
+import { OpenListLink } from "./OpenListLink";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
 import "./history.css";
@@ -33,14 +33,14 @@ function Entry({ e, owner, selected, onSelect }: {
 /** An object's recent entries in the audit log (path: its history endpoint), newest first, one sentence
  * each; one opens in full (EventDetails) beside the list, as on the audit log page. The audit log page is linked for those who may open
  * it; others page through here. */
-export function History({ title, path, owner, auditLink, note }: {
-  title: string; path: string; owner: string; auditLink?: string | null; note: string;
+export function History({ title, path, owner, auditLink, note, refresh }: {
+  title: string; path: string; owner: string; auditLink?: string | null; note: string; refresh?: number;
 }) {
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<AuditEntry | null>(null);
   const onSelect = (e: AuditEntry) => setSelected((cur) => (cur?.id === e.id ? null : e));
   const sep = path.includes("?") ? "&" : "?";
-  const log = useLoad((s) => api.get<AuditPage>(`${path}${sep}limit=${limit}`, s), [path, limit]);
+  const log = useLoad((s) => api.get<AuditPage>(`${path}${sep}limit=${limit}`, s), [path, limit, refresh]);
   const items = log.data?.items ?? [];
   const more = (log.data?.total ?? 0) > items.length;
   return (
@@ -49,7 +49,7 @@ export function History({ title, path, owner, auditLink, note }: {
       <section className="glodrik-panel glodrik-history" aria-label={title}>
         <header className="glodrik-history-head">
           <Title headingLevel="h2" size="lg">{title}</Title>
-          {auditLink && <Link to={auditLink} className="glodrik-history-link">View audit log</Link>}
+          {auditLink && <OpenListLink to={auditLink} list="audit log" />}
         </header>
         {log.error && <Alert variant="danger" isInline isPlain title={log.error} className="glodrik-history-empty" />}
         {log.data && !items.length && <p className="glodrik-history-empty glodrik-muted">Nothing recorded yet.</p>}

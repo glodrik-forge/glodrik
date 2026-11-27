@@ -2,7 +2,7 @@
 // (job runs, success rate, typical run, active jobs, each compared with the period before), the job activity and duration charts, what needs
 // attention, what runs now, the latest runs, the next schedules and how syncs stand. Live: it reloads every
 // 15 seconds while the tab is visible.
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Alert, Button, EmptyState, EmptyStateBody, Flex, PageSection, Progress, ProgressSize, Title, ToggleGroup, ToggleGroupItem } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -11,11 +11,12 @@ import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type AttentionItem, type JobRun, type Overview, type Schedule, type Team } from "../api";
 import { ChartCard, ShareBar, Sparkline, statusColors, useChartTokens } from "../charts";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { MetricCard } from "../components/MetricCard";
 import { OpenListLink } from "../components/OpenListLink";
 import { ShareSummary } from "../components/ShareSummary";
 import { StatusLabel } from "../components/StatusLabel";
-import { formatDuration, formatSeconds, TIME_ZONE } from "../components/format";
+import { formatDuration, formatSeconds, recentDays, TIME_ZONE } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
@@ -23,17 +24,7 @@ import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import "./overview.css";
 
 const DAY = 24 * 3600e3;
-const LIVE_MS = 15000;
 const RANGES = [{ days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: 90, label: "90 days" }];
-
-/** The last n days: today and the n-1 before, in the viewer's time zone, to the next minute. */
-function span(days: number, now: number) {
-  const end = Math.ceil(now / 60e3) * 60e3;
-  const first = new Date(end - 1);
-  first.setDate(first.getDate() - (days - 1));
-  first.setHours(0, 0, 0, 0);
-  return { start: first.getTime(), end };
-}
 
 const periodFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -209,7 +200,7 @@ export function OverviewPage() {
   const [days, setDays] = useState(7);
   const [now, setNow] = useState(() => Date.now());
   const [live, setLive] = useState(true);
-  const period = useMemo(() => span(days, now), [days, now]);
+  const period = useMemo(() => recentDays(days, now), [days, now]);
   const overview = useLoad((s) => {
     if (!org) return Promise.resolve(undefined);
     const q = new URLSearchParams({ organization: org.id, start: new Date(period.start).toISOString(),
@@ -222,16 +213,11 @@ export function OverviewPage() {
   const teams = useLoad((s) => (org ? api.get<Team[]>(`/teams?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const noAccess = !me?.is_admin && teams.data !== undefined && teams.data.length === 0;
 
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      setNow(Date.now());
-      overview.reload();
-      schedules.reload();
-    }, LIVE_MS);
-    return () => clearInterval(timer);
-  }, [live, overview.reload, schedules.reload]);
+  useLiveRefresh(live, LIVE_REFRESH_MS, () => {
+    setNow(Date.now());
+    overview.reload();
+    schedules.reload();
+  });
 
   const o = overview.data;
   const dayRows = useMemo(() => dayList(o?.days, period.start, period.end), [o?.days, period]);
@@ -260,7 +246,7 @@ export function OverviewPage() {
           </div>
           <div className="glodrik-overview-controls">
             <div className="glodrik-overview-control-row">
-              <LiveUpdates active={live} onToggle={() => setLive((active) => !active)} interval={LIVE_MS} />
+              <LiveUpdates active={live} onToggle={() => setLive((active) => !active)} interval={LIVE_REFRESH_MS} />
               <ToggleGroup aria-label="Period" isCompact>
                 {RANGES.map((r) => (
                   <ToggleGroupItem key={r.days} text={r.label} buttonId={`range-${r.days}`} isSelected={days === r.days}

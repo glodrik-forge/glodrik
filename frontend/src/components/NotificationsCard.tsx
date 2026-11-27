@@ -1,5 +1,6 @@
-/** Which notifiers a place sends to, and for which events (docs: design/notifications.md): a card on templates,
- * projects, inventories and the organization, and a dialog for teams and folders (NotificationsModal). Attaching
+/** Which notifiers a place sends to, and for which events (docs: design/notifications.md): a tab of its own on the
+ * template, project, inventory and organization pages, beside Schedules (NotificationsTab), and a dialog for teams
+ * and folders (NotificationsModal). Attaching
  * needs edit on the place and use on the notifier. */
 import { useState } from "react";
 import { Link } from "react-router";
@@ -8,7 +9,6 @@ import {
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, can, type Notifier, type NotifyEvent, type Subscription, type SubscriptionScope } from "../api";
-import { Card, Row } from "./DetailCard";
 import { useLoad } from "./useLoad";
 
 export const EVENT_LABELS: Record<NotifyEvent, string> = {
@@ -21,7 +21,7 @@ const EVENT_HELP: Record<NotifyEvent, string> = {
 
 /** What a place's events are, in words, for the card's note. */
 const SCOPE_NOTES: Record<SubscriptionScope, string> = {
-  organization: "Every job and sync of the organization.",
+  organization: "Every job and sync of the organization; attach notifiers closer (a template, folder, project or inventory) for less.",
   team: "Every job and sync of the team.",
   folder: "Jobs of the templates in this folder and its subfolders.",
   template: "This template's jobs, and its schedules' runs that didn't start.",
@@ -116,13 +116,15 @@ export function NotificationsTable({ scope, organizationId, canEdit, note = true
   );
 }
 
-export function NotificationsCard({ scope, organizationId, canEdit }: {
+/** A details page's Notifications tab: what the place's events are, then its notifiers. */
+export function NotificationsTab({ scope, organizationId, canEdit }: {
   scope: { type: SubscriptionScope; id: string }; organizationId: string; canEdit: boolean;
 }) {
   return (
-    <Card title="Notifications" after={<NotificationsTable scope={scope} organizationId={organizationId} canEdit={canEdit} note={false} />}>
-      <Row term="For">{SCOPE_NOTES[scope.type]}</Row>
-    </Card>
+    <>
+      <p className="glodrik-muted pf-v6-u-mb-md">{SCOPE_NOTES[scope.type]} Added notifiers start with "Failed".</p>
+      <NotificationsTable scope={scope} organizationId={organizationId} canEdit={canEdit} note={false} />
+    </>
   );
 }
 

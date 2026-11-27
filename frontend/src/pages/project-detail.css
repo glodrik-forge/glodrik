@@ -2,14 +2,7 @@
    are shared (app.css, theme.css). */
 
 .pf-v6-c-page.glodrik-page .glodrik-project-detail-head { --pf-v6-c-page__main-section--PaddingBlockEnd: 0; }
-.glodrik-back {
-  display: inline-flex; align-items: center; gap: 0.4rem;
-  margin-block-end: 0.5rem;
-  color: var(--glodrik-link);
-  text-decoration: none;
-}
-.glodrik-back:hover { text-decoration: underline; }
-.glodrik-project-title { min-width: 0; }
+.glodrik-project-title { min-width: 0; overflow-wrap: anywhere; }
 .glodrik-project-description { margin-block-start: 0.25rem; font-size: var(--pf-t--global--font--size--body--lg); }
 .glodrik-project-path { margin-block-start: 0.35rem; font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-project-error { margin-block-start: 0.35rem; color: var(--glodrik-danger); }
@@ -20,60 +13,16 @@
 .glodrik-project-tabs { margin-block-start: 1rem; }
 .glodrik-project-tabs, .glodrik-card .pf-v6-c-tabs { --pf-v6-c-tabs--before--BorderColor: var(--glodrik-border); }
 
-/* Cards: a panel with a title row and rows of term and value. */
-.glodrik-card-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 1.25rem;
-  margin-block-end: 1.25rem;
-  align-items: start;
-}
-@media (max-width: 1100px) { .glodrik-card-grid { grid-template-columns: minmax(0, 1fr); } }
-.glodrik-card-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  padding: 0.75rem 1.25rem;
-  border-block-end: 1px solid var(--glodrik-border);
-}
-.glodrik-card-head-tall { border-block-end: 0; padding-block: 1rem 0.25rem; }
-.glodrik-card-rows {
-  display: grid;
-  grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr);
-  gap: 0.55rem 2rem;
-  padding: 1rem 1.25rem;
-}
-.glodrik-card-rows > dt { color: var(--glodrik-muted); }
-.glodrik-card-rows > dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
-.glodrik-card-rows .pf-v6-c-button.pf-m-plain { padding: 0.15rem 0.3rem; }
-.glodrik-card-wide { grid-column: 1 / -1; margin: 0 1.25rem 1rem; }
-.glodrik-card-wide .glodrik-card-rows { padding: 0.5rem 0 0; }
-.glodrik-card-body { padding: 0.5rem 1.25rem 1.25rem; }
-.glodrik-card-after { padding: 0 1.25rem 1rem; }
-.glodrik-break { overflow-wrap: anywhere; }
-.glodrik-chip { padding: 0.1rem 0.5rem; border-radius: 4px; background: var(--glodrik-chip); }
-.glodrik-on { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--glodrik-success); }
-.glodrik-off { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--glodrik-neutral); }
-.glodrik-plain-list { display: flex; flex-direction: column; gap: 0.15rem; }
-
-/* Automation content */
-.glodrik-content-filter { margin-block: 1rem; }
-.glodrik-file-icon { margin-inline-end: 0.5rem; color: var(--glodrik-muted); vertical-align: -0.125em; }
-.glodrik-card .glodrik-panel > .pf-v6-c-table { border-radius: 6px 6px 0 0; }
-.glodrik-empty-row { padding: 1rem; }
-.glodrik-content-note {
-  display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem;
-  margin-block-start: 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--glodrik-border);
-  border-radius: 6px;
-}
-.glodrik-content-note > span + span { padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--glodrik-border); }
-.glodrik-content-note svg { vertical-align: -0.125em; margin-inline-end: 0.35rem; }
+.glodrik-project-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.glodrik-project-details > .glodrik-card-grid,
+.glodrik-project-details > .glodrik-history-wrap { margin-block: 0; }
+.glodrik-project-content-panel { margin-block-start: 0.75rem; }
+.glodrik-repository-address { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.glodrik-repository-address > .pf-v6-l-flex { flex: none; }
+.glodrik-file-icon { margin-inline-end: 0.5rem; vertical-align: -0.125em; }
 
 @media (max-width: 767px) {
   .glodrik-project-actions { align-items: flex-start; }
-  .glodrik-card-rows { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
-  .glodrik-card-rows > dd { margin-block-end: 0.5rem; }
-  .glodrik-content-note > span + span { padding-inline-start: 0; border-inline-start: 0; }
 }
 
 /* An object page's "…" beside its bordered buttons (Edit, Sync); a row's "…" (RowMenu) stays plain like its icons. */
@@ -88,6 +37,4 @@
 .glodrik-card-rows-flat { padding: 0 0 1rem; }
 .glodrik-warning-text { color: var(--pf-t--global--text--color--status--warning--default); }
 .glodrik-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) { margin-block-end: 1rem; }
-.glodrik-card-head > div { min-width: 0; }
-.glodrik-card-head > .pf-v6-c-button { flex: none; align-self: flex-start; }
 .glodrik-webhooks .pf-v6-c-table__td { vertical-align: middle; }

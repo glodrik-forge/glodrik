@@ -25,6 +25,7 @@ import { formatBytes, formatDuration, formatSeconds, formatTime } from "../compo
 import { useLoad } from "../components/useLoad";
 import { streamEvents } from "../sse";
 import { pathLabel } from "../tree";
+import { useBreadcrumb } from "../breadcrumb";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -419,6 +420,7 @@ export function JobPage() {
   }
 
   const j = job.data;
+  useBreadcrumb([{ label: j ? `${j.template_name} #${j.number}` : "…" }]);
   const hostRows = hosts.data ?? [];
   const taskRows = tasks.data ?? [];
   return (

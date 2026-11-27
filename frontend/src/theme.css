@@ -289,3 +289,6 @@ body {
 }
 .glodrik-search-option, .glodrik-search-option:hover { color: var(--glodrik-text); }
 .glodrik-search-option[aria-selected="true"] { background: var(--glodrik-row-hover); }
+
+.glodrik-chip { background: var(--glodrik-chip); }
+.glodrik-card-rows > dt { color: var(--glodrik-muted); }

@@ -332,13 +332,14 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh }: {
 
   const templateOptions = [
     ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
+    ...(p ? [{ value: "playbook", label: "Playbook jobs" }] : []),
     ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : scope.kind === "place" ? [{ value: "sync", label: "Syncs" }] : []),
     ...(scope.kind === "place" ? [{ value: "external", label: "External runs" }] : []),
   ];
   const inventoryOptions = (data?.inventories ?? []).map((i) => ({ value: i.id, label: i.name }));
   const statusOptions = STATUS_OPTIONS.map((o) => ({ ...o, label: data ? `${o.label} (${data.statuses[o.value]})` : o.label }));
   // The charts filter by one template and inventory; with several chosen they show all.
-  const one = (vs: string[]) => (vs.length === 1 && vs[0] !== "sync" && vs[0] !== "external" ? vs[0]! : null);
+  const one = (vs: string[]) => (vs.length === 1 && !["sync", "external", "playbook"].includes(vs[0]!) ? vs[0]! : null);
   const chartQuery = (() => {
     if (!per.chart) return null;
     const qs = new URLSearchParams({ start: new Date(per.chart.start).toISOString(), end: new Date(per.chart.end).toISOString(),

@@ -1,0 +1,44 @@
+/* An object page's cards (DetailCard.tsx): side by side, each as tall as its content. */
+.glodrik-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  margin-block-end: 1.25rem;
+  align-items: start;
+}
+.glodrik-card-grid-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1100px) {
+  .glodrik-card-grid, .glodrik-card-grid-even { grid-template-columns: minmax(0, 1fr); }
+}
+.glodrik-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-block-end: 1px solid var(--glodrik-border);
+}
+.glodrik-card-head-tall { border-block-end: 0; padding-block: 1rem 0.25rem; }
+.glodrik-card-rows {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, max-content) minmax(0, 1fr);
+  gap: 0.55rem 2rem;
+  padding: 1rem 1.25rem;
+}
+.glodrik-card-rows > dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
+.glodrik-card-rows .pf-v6-c-button.pf-m-plain { padding: 0.15rem 0.3rem; }
+.glodrik-card-body { padding: 0.5rem 1.25rem 1.25rem; }
+.glodrik-card-after { padding: 0 1.25rem 1rem; }
+.glodrik-plain-list { display: flex; flex-direction: column; gap: 0.15rem; }
+
+.glodrik-card-head > div { min-width: 0; }
+.glodrik-card-head > .pf-v6-c-button { flex: none; align-self: flex-start; }
+
+@media (max-width: 767px) {
+  .glodrik-card-rows { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+  .glodrik-card-rows > dd { margin-block-end: 0.5rem; }
+}
+
+/* Links in a card's values (a project, a credential, "2 webhook secrets"): as name links, underlined on hover only. */
+.glodrik-card-rows a { text-decoration: none; }
+.glodrik-card-rows a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* One text size in a card's values: machine text (URLs, branches, commits) too, at the body size. */
+.glodrik-card-rows .glodrik-mono { font-size: var(--pf-t--global--font--size--body--default); }

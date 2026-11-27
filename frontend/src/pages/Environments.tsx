@@ -8,7 +8,6 @@ import {
   TextArea, TextInput, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
@@ -19,6 +18,8 @@ import { AccessModal } from "../components/Access";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { Card, Row } from "../components/DetailCard";
+import { useBreadcrumb } from "../breadcrumb";
+import "./project-detail.css";
 import { formatAgo, formatTime } from "../components/format";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { PermissionsView } from "../components/Permissions";
@@ -256,6 +257,7 @@ export function EnvironmentPage() {
   const workers = useLoad((s) => api.get<EnvironmentWorker[]>(`/execution-environments/${id}/workers`, s), [id]);
   const usage = useLoad((s) => api.get<EnvironmentUse[]>(`/execution-environments/${id}/usage`, s), [id]);
   const e = env.data;
+  useBreadcrumb([{ label: e?.name ?? "…" }]);
   const creds = useLoad((s) => (e?.registry_credential_id ? api.get<Credential>(`/credentials/${e.registry_credential_id}`, s)
     .catch(() => null) : Promise.resolve(null)), [e?.registry_credential_id]);
   const [editing, setEditing] = useState(false);
@@ -283,7 +285,6 @@ export function EnvironmentPage() {
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
-        <Link to="/environments" className="glodrik-back"><ArrowLeftIcon /> Execution environments</Link>
         {(env.error || error) && <Alert variant="danger" isInline title={env.error ?? error} className="pf-v6-u-my-sm" />}
         {e && (
           <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}

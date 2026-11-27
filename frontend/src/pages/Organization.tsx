@@ -15,7 +15,7 @@ import { GalaxyServers } from "../components/GalaxyServers";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
-import { NotificationsTable } from "../components/NotificationsCard";
+import { NotificationsTab } from "../components/NotificationsCard";
 import { useOwners } from "../owners";
 
 function useSubmit(onClose: () => void, onDone: () => void) {
@@ -295,11 +295,7 @@ export function OrganizationPage() {
             <GalaxyServers org={org} onChange={reloadOrgs} />
           </Tab>
           <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>}>
-            <Content component="p" className="glodrik-muted">
-              Notifiers attached here hear about every job and sync of the organization; attach them closer (a template,
-              folder, project or inventory) for less.
-            </Content>
-            <NotificationsTable scope={{ type: "organization", id: org.id }} organizationId={org.id} canEdit={can(org, "edit")} note={false} />
+            <NotificationsTab scope={{ type: "organization", id: org.id }} organizationId={org.id} canEdit={can(org, "edit")} />
           </Tab>
           {(orgAdmin || (teams.data ?? []).some((t) => can(t, "admin"))) && (
             <Tab eventKey="external" title={<TabTitleText>External runs</TabTitleText>}>
