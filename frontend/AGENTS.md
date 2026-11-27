@@ -197,6 +197,10 @@ only layout and padding.
   and Source filters, "About … roles" (a popover with the type's roles, inheritance and the admins who have access
   anyway; no roles card, no banner), Grant access, Edit and Remove access in the row's actions. The role menus of Grant
   access and Edit show what each role allows below it. A tab's tiles and chart share `.glodrik-tab-overview`.
+  `StatsTab` starts with its toolbar (Template, Inventory, Branch and Environment as `FilterSelect`, a git project's
+  "Incl. sync jobs" switch, on by default as its Jobs tab lists them, the period's segmented control at its end; no
+  heading, no date-range line), then the figures and charts. With syncs, they count everywhere but Playbook usage, and
+  their failures are the "Project syncs" hotspot; without, the charts' links open the playbook jobs only.
 
 ## Tables
 
@@ -322,7 +326,8 @@ its legend swatch have the same colour. Status badges use their own tokens.
 | Local projects, static inventories | `--glodrik-chart-local` (`local`) | `#4f5a61` | `#7d858c` |
 | Running, syncing (in progress) | `--glodrik-progress` (`progress`) | `#c2410c` | `#fb923c` |
 | Automation content (playbooks by directory) | `--glodrik-kind-automation` (`blue`) | `#1768ba` | `#5aa7ff` |
-| Typical run (the median duration) | `--glodrik-chart-median` (`median`) | `#74818d` | `#d7dbe0` |
+| Typical run and Typical sync (the median duration) | `--glodrik-chart-median` (`median`) | `#1768ba` | `#5aa7ff` |
+| A metric's trend (sparklines), the activity heatmap | `--glodrik-chart-trend`, `--glodrik-chart-heatmap` (`trend`, `heatmap`) | `#1768ba` | `#5aa7ff` |
 | 95% finish within (the 95th percentile) | `--glodrik-chart-p95` (`p95`) | `#127a7a` | `#4fc1c1` |
 | Ansible's ok, changed, failed, unreachable, skipped, ignored | `--glodrik-result-*` (`result.…`, in `statusColors`) | see colors.md | |
 | Audit log categories | `--glodrik-audit-*` (`audit.…`) | see colors.md | |

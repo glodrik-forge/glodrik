@@ -246,10 +246,10 @@ export function Heatmap({ rows, columns, values, height, label, cellTitle }: {
     yAxis: { type: "category", data: rows, inverse: true,
              ...axis(t, { axisLine: { show: false }, splitLine: { show: false }, axisLabel: { color: t.muted, interval: 0 } }) },
     // Empty cells in the chip colour, the others in accent, more opaque for more.
-    // Empty cells in the chip colour; the others in accent, in four steps up to the most.
+    // Empty cells in the chip colour; the others in the heatmap colour, in four steps up to the most.
     visualMap: { show: false, type: "piecewise", dimension: 2, pieces: [
       { value: 0, color: t.chip },
-      ...[0.35, 0.55, 0.78, 1].map((a, i) => ({ gt: (max * i) / 4, lte: (max * (i + 1)) / 4, color: withAlpha(t.accent, a) })),
+      ...[0.35, 0.55, 0.78, 1].map((a, i) => ({ gt: (max * i) / 4, lte: (max * (i + 1)) / 4, color: withAlpha(t.heatmap, a) })),
     ] },
     series: [{
       type: "heatmap",
@@ -280,7 +280,7 @@ export function Sparkline({ values, width = 120, height = 32 }: { values: number
     animation: false, grid: { left: 1, right: 1, top: 3, bottom: 3 },
     xAxis: { type: "category", show: false, data: values.map((_, i) => i), boundaryGap: false },
     yAxis: { type: "value", show: false, min: 0 },
-    series: [{ type: "line", data: values, symbol: "none", silent: true, lineStyle: { color: t.accent, width: 1.5 } }],
+    series: [{ type: "line", data: values, symbol: "none", silent: true, lineStyle: { color: t.trend, width: 1.5 } }],
   }), [t, values]);
   if (values.length < 2 || values.every((v) => v === 0)) return null;
   return <div className="glodrik-sparkline" style={{ width, height }}><EChart option={option} height={height} label="Trend" /></div>;

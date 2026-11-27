@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
-  Alert, Button, EmptyState, EmptyStateBody, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader,
-  Popover, Radio, SearchInput, Select, SelectList, SelectOption, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
+  Alert, Button, EmptyState, EmptyStateBody, Flex, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader,
+  Popover, Radio, SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
@@ -59,24 +59,6 @@ function Principal({ g }: { g: Grant }) {
         <div className="glodrik-muted glodrik-small">{sub}</div>
       </div>
     </Flex>
-  );
-}
-
-/** A single choice filter in the toolbar: "Type: All". */
-export function ChoiceFilter({ label, value, options, onChange }: {
-  label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Select isOpen={open} onOpenChange={setOpen} selected={value}
-      onSelect={(_e, v) => { onChange(String(v)); setOpen(false); }}
-      toggle={(ref) => (
-        <MenuToggle ref={ref} onClick={() => setOpen((o) => !o)} isExpanded={open} style={{ minWidth: "10rem" }}>
-          {label}: {options.find((o) => o.value === value)?.label}
-        </MenuToggle>
-      )}>
-      <SelectList>{options.map((o) => <SelectOption key={o.value} value={o.value}>{o.label}</SelectOption>)}</SelectList>
-    </Select>
   );
 }
 

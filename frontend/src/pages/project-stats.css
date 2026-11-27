@@ -1,8 +1,8 @@
 /* The project's statistics tab (ProjectStats.tsx): Glodrik's figures and charts (src/charts). */
 
 .glodrik-stats { display: flex; flex-direction: column; gap: 0.75rem; }
-.glodrik-stats-filters .pf-v6-c-menu-toggle { min-width: 11rem; }
-.glodrik-stats-period { margin-inline-start: auto; font-size: var(--pf-t--global--font--size--body--default); }
+/* The filters and the period: no panel of their own, as they set the whole tab. */
+.glodrik-stats-toolbar { padding: 0; }
 
 .glodrik-chart { overflow: hidden; }
 
@@ -22,5 +22,3 @@
 
 .pf-v6-c-form-control.glodrik-date { width: 10.5rem; flex: none; }
 
-/* The weekday and hour heatmap: the kit's Heatmap in a panel. */
-.glodrik-heatmap { padding: 0.9rem 1.1rem; display: flex; flex-direction: column; gap: 0.15rem; }

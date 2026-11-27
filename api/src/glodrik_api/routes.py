@@ -1939,37 +1939,48 @@ def sync_project(id: uuid.UUID, session: SessionDep, request: Request, found: Cu
 
 
 MAX_STATS_DAYS = 400
+T_ = TypeVar("T_")
+# A Statistics tab's filter: any of the values given (?inventory=a&inventory=b), all without.
+StatsFilter = Annotated[list[T_] | None, Query()]
 
 
 @admin.get("/projects/{id}/stats", response_model=s.ProjectStatsOut)
 def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
-                  template: uuid.UUID | None = None, inventory: uuid.UUID | None = None,
-                  branch: str | None = None, ee: str | None = None, tz: str = "UTC"):
+                  template: StatsFilter[uuid.UUID] = None, inventory: StatsFilter[uuid.UUID] = None,
+                  branch: StatsFilter[str] = None, ee: StatsFilter[str] = None, tz: str = "UTC", syncs: bool = False):
     """The project's statistics tab: the playbook jobs that ran the project between start and end, each
     figure against the period of the same length before; per day (in tz) by result and duration; by weekday
     and hour; the most run playbooks and the templates and inventories that fail most; new commits; and the
-    health of its syncs. branch "default": jobs without a branch."""
+    health of its syncs. Each filter may be given several times (any of them); branch "default": jobs without a
+    branch. syncs: its syncs count too (not in playbook usage), as on its Jobs tab."""
     project = _owned(session, acc, "project", id, VIEW)
-    return _stats(session, [m.Job.project_id == project.id], project, start, end, template, inventory, branch, ee, tz)
+    return _stats(session, [m.Job.project_id == project.id], project, start, end, template, inventory, branch, ee, tz,
+                  kinds=("playbook", "project_sync") if syncs else ("playbook",))
 
 
 @admin.get("/templates/{id}/stats", response_model=s.ProjectStatsOut)
 def template_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
-                   inventory: uuid.UUID | None = None, branch: str | None = None, ee: str | None = None,
-                   tz: str = "UTC"):
+                   inventory: StatsFilter[uuid.UUID] = None, branch: StatsFilter[str] = None,
+                   ee: StatsFilter[str] = None, tz: str = "UTC"):
     """The template's statistics, as the project's: its jobs (with any project it used), and the new commits
     and sync health of its project now (of its own branch, if it has one, unless branch is given)."""
     t = _template(session, acc, id, VIEW)
     project = session.get(m.Project, t.project_id)
-    syncs_branch = branch if branch is not None else (t.branch or None)
+    syncs_branch = branch or ([t.branch] if t.branch else None)
     return _stats(session, [m.Job.template_id == t.id], project, start, end, None, inventory, branch, ee, tz,
                   syncs_branch=syncs_branch)
 
 
-def _stats(session, own: list, project: m.Project, start: datetime, end: datetime, template: uuid.UUID | None,
-           inventory: uuid.UUID | None, branch: str | None, ee: str | None, tz: str,
-           syncs_branch: str | None = None) -> s.ProjectStatsOut:
-    """Statistics of the playbook jobs matching own (and the filters), with project's commits and syncs."""
+def _branches(column, branches: list[str]):
+    """Any of the branches; "default": none given (the project's own)."""
+    return or_(*[column.is_(None) if b == "default" else column == b for b in branches])
+
+
+def _stats(session, own: list, project: m.Project, start: datetime, end: datetime, template: list[uuid.UUID] | None,
+           inventory: list[uuid.UUID] | None, branch: list[str] | None, ee: list[str] | None, tz: str,
+           syncs_branch: list[str] | None = None, kinds: tuple[str, ...] = ("playbook",)) -> s.ProjectStatsOut:
+    """Statistics of the jobs of kinds (playbook jobs, and a project's syncs) matching own (and the filters), with
+    project's commits and syncs."""
     syncs_branch = branch if syncs_branch is None else syncs_branch
     try:
         ZoneInfo(tz)
@@ -1985,15 +1996,15 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
     finished = J.status.in_(("successful", "failed", "error"))
 
     def jobs(lo: datetime, hi: datetime):
-        conds = [J.kind == "playbook", *own, J.created_at >= lo, J.created_at < hi]
-        if template is not None:
-            conds.append(J.template_id == template)
-        if inventory is not None:
-            conds.append(J.inventory_id == inventory)
-        if branch is not None:
-            conds.append(J.project_branch.is_(None) if branch == "default" else J.project_branch == branch)
-        if ee is not None:
-            conds.append(J.ee_image == ee)
+        conds = [J.kind.in_(kinds), *own, J.created_at >= lo, J.created_at < hi]
+        if template:
+            conds.append(J.template_id.in_(template))
+        if inventory:
+            conds.append(J.inventory_id.in_(inventory))
+        if branch:
+            conds.append(_branches(J.project_branch, branch))
+        if ee:
+            conds.append(J.ee_image.in_(ee))
         return conds
 
     def figures(lo: datetime, hi: datetime) -> tuple:
@@ -2020,7 +2031,7 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
                 .where(*jobs(start, end)).group_by(day).order_by(day))]
     bad = J.status.in_(("failed", "error"))
     playbooks = [s.PlaybookUse(playbook=pb, runs=n, failed=f) for pb, n, f in session.execute(
-        select(J.playbook, func.count(), func.count().filter(bad)).where(*jobs(start, end))
+        select(J.playbook, func.count(), func.count().filter(bad)).where(*jobs(start, end), J.kind == "playbook")
         .group_by(J.playbook).order_by(func.count().desc(), J.playbook).limit(8))]
     I = m.Inventory
     hotspots = [s.Hotspot(template_id=t, template_name=tn, inventory_id=i, inventory_name=iname, failed=n)
@@ -2033,8 +2044,7 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
     previous = func.lag(J.project_revision).over(partition_by=J.project_branch, order_by=J.created_at).label("previous")
     synced = select(J.id, J.created_at, J.project_revision, J.project_branch, previous).where(
         J.kind == "project_sync", J.project_id == project.id, J.status == "successful", J.project_revision.is_not(None),
-        *([J.project_branch.is_(None) if syncs_branch == "default" else J.project_branch == syncs_branch]
-          if syncs_branch is not None else [])
+        *([_branches(J.project_branch, syncs_branch)] if syncs_branch else [])
     ).subquery()
     commits = [s.NewCommit(time=c, revision=r, branch=b, job_id=i) for i, c, r, b in session.execute(
         select(synced.c.id, synced.c.created_at, synced.c.project_revision, synced.c.project_branch)

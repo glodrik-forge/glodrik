@@ -100,7 +100,6 @@
   --glodrik-chart-success: #41a354;
   --glodrik-chart-failure: #dc5b62;
   --glodrik-chart-neutral: #848e95;
-  --glodrik-chart-median: #74818d;
   /* Local projects and static inventories: nothing to sync, a grey apart from "never synced" in the same chart. */
   --glodrik-chart-local: #4f5a61;
   /* One token per use (names, not colours), so changing one doesn't recolour the others; most share a base above.
@@ -116,8 +115,12 @@
   --glodrik-audit-access: var(--glodrik-kind-automation);
   --glodrik-audit-authentication: var(--glodrik-chart-neutral);
   --glodrik-audit-runs: var(--glodrik-chart-teal);
-  /* Durations: "95% finish within" (the median is --glodrik-chart-median). */
+  /* Durations: "Typical run" (the median) and "95% finish within" (the 95th percentile). */
+  --glodrik-chart-median: var(--glodrik-kind-automation);
   --glodrik-chart-p95: var(--glodrik-chart-teal);
+  /* A metric's trend (Sparkline) and the weekday and hour heatmap's cells. */
+  --glodrik-chart-trend: var(--glodrik-kind-automation);
+  --glodrik-chart-heatmap: var(--glodrik-kind-automation);
   /* Values inside chart bars: the one of these two with more contrast on the bar's colour (charts/index.tsx). */
   --glodrik-chart-label-light: #ffffff;
   --glodrik-chart-label-dark: #14171a;
@@ -200,7 +203,6 @@
   --glodrik-chart-success: #65b76b;
   --glodrik-chart-failure: #db777c;
   --glodrik-chart-neutral: var(--glodrik-neutral);
-  --glodrik-chart-median: var(--glodrik-accent);
   --glodrik-chart-local: #7d858c;
   --glodrik-badge-success-bg: #204b25;
   --glodrik-badge-success-fg: #b0efaa;

@@ -1,12 +1,15 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Alert, Flex, TextInput, Title, ToggleGroup, ToggleGroupItem, Tooltip } from "@patternfly/react-core";
+import {
+  Alert, Flex, Switch, TextInput, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
+} from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, type Compared, type ProjectStats } from "../api";
 import { ChartCard, Heatmap, HBars, Sparkline, statusColors, useChartTokens } from "../charts";
 import { ActivityCharts, dayList, type Day } from "../components/ActivityCharts";
 import { MetricCard } from "../components/MetricCard";
-import { ChoiceFilter } from "../components/Permissions";
+import { FilterSelect } from "../components/FilterSelect";
+import { OpenListLink } from "../components/OpenListLink";
 import { formatSeconds } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import "./project-stats.css";
@@ -36,18 +39,18 @@ function ActivityHeatmap({ counts, tz }: { counts: number[][]; tz: string }) {
   const cellTitle = useCallback((d: number, h: number, n: number) =>
     `${WEEKDAYS[d]} ${HOURS[h]}:00: ${n} job${n === 1 ? "" : "s"}`, []);
   return (
-    <section className="glodrik-panel glodrik-heatmap" aria-label="Activity heatmap">
-      <Title headingLevel="h3" size="md">Activity heatmap</Title>
-      <div className="glodrik-muted glodrik-small">Job starts · {tz}</div>
+    <ChartCard title="Activity heatmap" subtitle={`Job starts · ${tz}`}>
       <Heatmap rows={WEEKDAYS} columns={HOURS} values={counts} label="Job starts per weekday and hour" cellTitle={cellTitle} />
-    </section>
+    </ChartCard>
   );
 }
 
 /** The tab's charts, Glodrik's own (src/charts): bars and lines over the period's days with new commits marked,
  * playbooks and failure hotspots; a bar opens its job runs on the Job runs tab. */
-function ProjectCharts({ scope, st, days, period, template, inventory }: {
-  scope: ObjectScope; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string; inventory: string;
+function ProjectCharts({ scope, st, days, period, template, inventory, syncs }: {
+  scope: ObjectScope; st?: ProjectStats; days: Day[]; period: { start: number; end: number }; template: string[]; inventory: string[];
+  /** The project's syncs count too; without, the charts' links open its playbook jobs only. */
+  syncs: boolean;
 }) {
   const page = scope.kind === "project" ? `/projects/${scope.project.id}` : `/templates/${scope.template.id}`;
   const navigate = useNavigate();
@@ -56,11 +59,16 @@ function ProjectCharts({ scope, st, days, period, template, inventory }: {
   // The job runs tab with this tab's template and inventory, for a span of time and more filters.
   const runs = useCallback((from: number, to: number, more: Record<string, string> = {}) => {
     const q = new URLSearchParams({ tab: "jobs", from: String(from), to: String(to) });
-    if (template !== "all") q.set("template", template);
-    if (inventory !== "all") q.set("inventory", inventory);
+    for (const v of template) q.append("template", v);
+    if (scope.kind === "project" && !syncs && !template.length) q.set("template", "playbook");
+    for (const v of inventory) q.append("inventory", v);
     for (const [k, v] of Object.entries(more)) q.set(k, v);
     return `${page}?${q}`;
-  }, [page, template, inventory]);
+  }, [page, scope.kind, syncs, template, inventory]);
+  // A hotspot without a template is the project's own syncs.
+  const hotspotName = (h: { template_id: string | null; template_name: string | null; inventory_name: string | null }) =>
+    (h.template_id === null ? "Project syncs"
+      : (scope.kind === "project" ? `${h.template_name} / ` : "") + (h.inventory_name ?? "(inventory gone)"));
   const playbooks = st?.playbooks ?? [];
   const usage = useMemo(() => [
     { key: "other", label: "Other runs", color: t.accent, data: playbooks.map((x) => x.runs - x.failed) },
@@ -86,13 +94,13 @@ function ProjectCharts({ scope, st, days, period, template, inventory }: {
           {hotspots.length ? (
             <HBars label={scope.kind === "project" ? "Failed jobs per template and inventory; select a bar for them"
               : "Failed jobs per inventory; select a bar for them"}
-              categories={hotspots.map((h) => (scope.kind === "project" ? `${h.template_name} / ` : "") + (h.inventory_name ?? "(inventory gone)"))}
+              categories={hotspots.map(hotspotName)}
               series={failures}
               onBarClick={(i) => {
                 const h = hotspots[i];
                 if (!h) return;
                 const more: Record<string, string> = { status: "failed" };
-                if (h.template_id && scope.kind === "project") more.template = h.template_id;
+                if (scope.kind === "project") more.template = h.template_id ?? "sync";
                 if (h.inventory_id) more.inventory = h.inventory_id;
                 navigate(runs(period.start, period.end, more));
               }} />
@@ -128,10 +136,14 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
   const statsPath = scope.kind === "project" ? `/projects/${scope.project.id}/stats` : `/templates/${scope.template.id}/stats`;
   const [range, setRange] = useState<Range>("30d");
   const [custom, setCustom] = useState(() => ({ from: isoDate(new Date(Date.now() - 30 * DAY)), to: isoDate(new Date()) }));
-  const [template, setTemplate] = useState("all");
-  const [inventory, setInventory] = useState("all");
-  const [branch, setBranch] = useState("all");
-  const [ee, setEe] = useState("all");
+  const [template, setTemplate] = useState<string[]>([]);
+  const [inventory, setInventory] = useState<string[]>([]);
+  const [branch, setBranch] = useState<string[]>([]);
+  const [ee, setEe] = useState<string[]>([]);
+  const mayHaveSyncs = scope.kind === "project" && p?.kind === "git";
+  const [withSyncs, setWithSyncs] = useState(true);
+  const syncs = mayHaveSyncs && withSyncs;
+  const clearFilters = () => { setTemplate([]); setInventory([]); setBranch([]); setEe([]); };
   // The period: presets end now, rounded up to the minute (so it doesn't change on every render, and the
   // jobs of this minute count).
   const [now] = useState(() => Math.ceil(Date.now() / 60e3) * 60e3);
@@ -147,72 +159,68 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
   const valid = Number.isFinite(period.start) && Number.isFinite(period.end) && period.start < period.end;
 
   const params = new URLSearchParams({ start: new Date(period.start).toISOString(), end: new Date(period.end).toISOString() });
-  if (template !== "all") params.set("template", template);
-  if (inventory !== "all") params.set("inventory", inventory);
-  if (branch !== "all") params.set("branch", branch);
-  if (ee !== "all") params.set("ee", ee);
+  for (const [k, vs] of [["template", template], ["inventory", inventory], ["branch", branch], ["ee", ee]] as const) {
+    for (const v of vs) params.append(k, v);
+  }
   params.set("tz", timeZone());
+  if (syncs) params.set("syncs", "true");
   const query = params.toString();
   const stats = useLoad((s) => (valid ? api.get<ProjectStats>(`${statsPath}?${query}`, s)
     : Promise.resolve(undefined)), [statsPath, query, valid]);
   const st = stats.data;
 
   const days = useMemo(() => dayList(st?.days, period.start, period.end), [st, period]);
-  const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const label = range === "custom" ? `${Math.round((period.end - period.start) / DAY)} days`
-    : RANGES.find((r) => r.key === range)!.label;
-  const option = (all: string, list: { value: string; label: string }[], chosen: string) =>
-    [{ value: "all", label: all }, ...list, ...(chosen !== "all" && !list.some((o) => o.value === chosen)
-      ? [{ value: chosen, label: chosen }] : [])];
+  // A filter's options, and its choices the period has no runs of, so they stay removable.
+  const options = (list: { value: string; label: string }[], chosen: string[]) =>
+    [...list, ...chosen.filter((c) => !list.some((o) => o.value === c)).map((c) => ({ value: c, label: c }))];
   const branchName = (b: string | null) => b ?? `${p?.synced_branch ?? "default branch"} (default)`;
   const sy = st?.syncs;
 
   return (
     <div className="glodrik-stats">
-      <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-        flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-        <div>
-          <Title headingLevel="h2" size="xl">{scope.kind === "project" ? "Project statistics" : "Template statistics"}</Title>
-          <p className="glodrik-muted">
-            {scope.kind === "project" ? "Job runs of this project and the health of its syncs."
-              : "Jobs of this template, with its project's new commits and the health of its syncs."}
-          </p>
-        </div>
-        <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-          <ToggleGroup aria-label="Period">
-            {RANGES.map((r) => (
-              <ToggleGroupItem key={r.key} text={r.label} isSelected={range === r.key} onChange={() => setRange(r.key)} />
-            ))}
-            <ToggleGroupItem text="Custom" isSelected={range === "custom"} onChange={() => setRange("custom")} />
-          </ToggleGroup>
-        </Flex>
-      </Flex>
-
-      <Flex className="glodrik-stats-filters" gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}
-        flexWrap={{ default: "wrap" }}>
-        {scope.kind === "project" && (
-          <ChoiceFilter label="Template" value={template} onChange={setTemplate}
-            options={option("All", (st?.filters.templates ?? []).map((t) => ({ value: t.id, label: t.name })), template)} />
-        )}
-        <ChoiceFilter label="Inventory" value={inventory} onChange={setInventory}
-          options={option("All", (st?.filters.inventories ?? []).map((i) => ({ value: i.id, label: i.name })), inventory)} />
-        <ChoiceFilter label="Branch" value={branch} onChange={setBranch}
-          options={option("All", (st?.filters.branches ?? []).map((b) => ({ value: b ?? "default", label: branchName(b) })), branch)} />
-        <ChoiceFilter label="Environment" value={ee} onChange={setEe}
-          options={option("All", (st?.filters.ee_images ?? []).map((e) => ({ value: e, label: e })), ee)} />
-        {range === "custom" && (
-          <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-            <TextInput type="date" aria-label="From" value={custom.from} className="glodrik-date"
-              onChange={(_e, v) => setCustom((c) => ({ ...c, from: v }))} />
-            <span className="glodrik-muted">to</span>
-            <TextInput type="date" aria-label="To" value={custom.to} className="glodrik-date"
-              onChange={(_e, v) => setCustom((c) => ({ ...c, to: v }))} />
-          </Flex>
-        )}
-        <span className="glodrik-muted glodrik-stats-period">
-          {valid ? <>{fmtDate(period.start)} – {fmtDate(period.end - 1)} · Compared with the previous {label}</> : "Choose a start before the end"}
-        </span>
-      </Flex>
+      <Toolbar clearAllFilters={clearFilters} className="glodrik-stats-toolbar">
+        <ToolbarContent alignItems="center">
+          <ToolbarGroup variant="filter-group">
+            {scope.kind === "project" && (
+              <FilterSelect category="Template" chosen={template} onChange={setTemplate}
+                options={options((st?.filters.templates ?? []).map((t) => ({ value: t.id, label: t.name })), template)} />
+            )}
+            <FilterSelect category="Inventory" chosen={inventory} onChange={setInventory}
+              options={options((st?.filters.inventories ?? []).map((i) => ({ value: i.id, label: i.name })), inventory)} />
+            <FilterSelect category="Branch" chosen={branch} onChange={setBranch}
+              options={options((st?.filters.branches ?? []).map((b) => ({ value: b ?? "default", label: branchName(b) })), branch)} />
+            <FilterSelect category="Environment" chosen={ee} onChange={setEe}
+              options={options((st?.filters.ee_images ?? []).map((e) => ({ value: e, label: e })), ee)} />
+          </ToolbarGroup>
+          {mayHaveSyncs && (
+            <ToolbarItem>
+              <Switch id="stats-syncs" label="Incl. sync jobs" isChecked={withSyncs} onChange={(_e, on) => setWithSyncs(on)} />
+            </ToolbarItem>
+          )}
+          <ToolbarGroup align={{ default: "alignEnd" }}>
+            {range === "custom" && (
+              <ToolbarItem>
+                <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
+                  <TextInput type="date" aria-label="From" value={custom.from} className="glodrik-date"
+                    onChange={(_e, v) => setCustom((c) => ({ ...c, from: v }))} />
+                  <span className="glodrik-muted">to</span>
+                  <TextInput type="date" aria-label="To" value={custom.to} className="glodrik-date"
+                    onChange={(_e, v) => setCustom((c) => ({ ...c, to: v }))} />
+                </Flex>
+              </ToolbarItem>
+            )}
+            <ToolbarItem>
+              <ToggleGroup aria-label="Period">
+                {RANGES.map((r) => (
+                  <ToggleGroupItem key={r.key} text={r.label} isSelected={range === r.key} onChange={() => setRange(r.key)} />
+                ))}
+                <ToggleGroupItem text="Custom" isSelected={range === "custom"} onChange={() => setRange("custom")} />
+              </ToggleGroup>
+            </ToolbarItem>
+          </ToolbarGroup>
+        </ToolbarContent>
+      </Toolbar>
+      {!valid && <Alert variant="warning" isInline isPlain title="Choose a start before the end" />}
 
       {stats.error && <Alert variant="danger" isInline isPlain title={stats.error} />}
 
@@ -232,7 +240,7 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
           delta={(c, pv) => `${signed(c - pv)} host${Math.abs(c - pv) === 1 ? "" : "s"}`} />
       </div>
 
-      {valid && <ProjectCharts scope={scope} st={st} days={days} period={period} template={template} inventory={inventory} />}
+      {valid && <ProjectCharts scope={scope} st={st} days={days} period={period} template={template} inventory={inventory} syncs={syncs} />}
 
       {p?.kind === "git" && sy && (
         <section className="glodrik-panel glodrik-sync-health" aria-label="Repository sync health">
@@ -254,8 +262,8 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
               Last failure: {sy.last_failure_job_id ? <Link to={`/jobs/${sy.last_failure_job_id}`}>{sy.last_failure}</Link> : sy.last_failure}
             </span>
           )}
-          <Link to={scope.kind === "project" ? "?tab=jobs&template=sync" : `/projects/${p.id}?tab=jobs&template=sync`}
-            className="glodrik-sync-health-link">View sync history</Link>
+          <OpenListLink to={scope.kind === "project" ? "?tab=jobs&template=sync" : `/projects/${p.id}?tab=jobs&template=sync`}
+            list="syncs" className="glodrik-sync-health-link" />
         </section>
       )}
     </div>

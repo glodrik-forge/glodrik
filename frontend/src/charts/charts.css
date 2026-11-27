@@ -17,7 +17,7 @@
 
 .glodrik-heatmap-kit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; }
 .glodrik-heatmap-scale { display: grid; justify-items: center; gap: 0.3rem; color: var(--glodrik-muted); font-size: var(--pf-t--global--font--size--body--sm); }
-.glodrik-heatmap-ramp { width: 0.6rem; height: 6rem; border-radius: 2px; background: linear-gradient(var(--glodrik-accent), var(--glodrik-chip)); }
+.glodrik-heatmap-ramp { width: 0.6rem; height: 6rem; border-radius: 2px; background: linear-gradient(var(--glodrik-chart-heatmap), var(--glodrik-chip)); }
 
 .glodrik-sparkline { flex: 0 1 auto; min-width: 0; }
 .glodrik-legend li { white-space: nowrap; }

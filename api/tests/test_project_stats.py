@@ -104,6 +104,14 @@ def test_template_stats(api, git, client):
     assert [c["revision"] for c in st["commits"]] == ["bbb"] and st["syncs"]["count"] == 3
     assert get(api, p)["runs"]["current"] == 6
     assert api.get(f"/templates/{t['id']}/stats?{q}&branch=feature")["runs"]["current"] == 1
+    # A filter given several times: any of them.
+    assert api.get(f"/templates/{t['id']}/stats?{q}&branch=feature&branch=main")["runs"]["current"] == 5
+    assert api.get(f"/projects/{p['id']}/stats?{q}&template={t['id']}&template={other['id']}")["runs"]["current"] == 6
+    assert api.get(f"/projects/{p['id']}/stats?{q}&template={other['id']}")["runs"]["current"] == 1
+    # With its syncs, as its Jobs tab shows them: they count, but aren't a playbook.
+    with_syncs = api.get(f"/projects/{p['id']}/stats?{q}&syncs=true")
+    assert with_syncs["runs"]["current"] == 6 + with_syncs["syncs"]["count"]
+    assert sum(x["runs"] for x in with_syncs["playbooks"]) == 6
     api.get(f"/templates/{uuid.uuid4()}/stats?{q}", expect=404)
 
 
