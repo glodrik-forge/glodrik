@@ -193,14 +193,16 @@ export function TemplatePage() {
             <>
               <PermissionsView organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}
                 scope={{ type: "template", id: t.id, name: t.name, organizationId, canAdmin: can(t, "admin") }} />
-              <History title="Recent access changes" owner="template" path={`/templates/${t.id}/history?access=true`}
+              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history?topic=access`}
                 auditLink={auditLink} />
             </>
           )}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} live={live} />}
-          {tab === "schedules" && <SchedulesList scope={{ kind: "template", id: t.id }} mayCreate={can(t, "run")} />}
+          {tab === "schedules" && <SchedulesList scope={{ kind: "template", id: t.id }} mayCreate={can(t, "run")}
+            history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }} />}
           {tab === "notifications" && organizationId
-            && <NotificationsTab scope={{ type: "template", id: t.id }} organizationId={organizationId} canEdit={can(t, "edit")} />}
+            && <NotificationsTab scope={{ type: "template", id: t.id }} organizationId={organizationId} canEdit={can(t, "edit")}
+              history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }} />}
           {tab === "stats" && <StatsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
         </PageSection>
       )}

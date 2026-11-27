@@ -411,8 +411,8 @@ export function EnvironmentPage() {
           <PermissionsView organizationName={owners.organizations.find((o) => o.id === e.organization_id)?.name}
             scope={{ type: "execution_environment", id: e.id, name: e.name, organizationId: e.organization_id,
               canAdmin: can(e, "admin") }} />
-          <History title="Recent access changes" owner="execution_environment"
-            path={`/execution-environments/${e.id}/history?access=true`} auditLink={auditLink} />
+          <History title="Recent changes" owner="execution_environment"
+            path={`/execution-environments/${e.id}/history?topic=access`} auditLink={auditLink} />
         </PageSection>
       )}
       {editing && e && <EnvironmentModal ee={e} owners={owners} onClose={() => setEditing(false)} onDone={() => { env.reload(); workers.reload(); }} />}

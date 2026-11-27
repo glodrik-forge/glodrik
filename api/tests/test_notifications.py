@@ -432,3 +432,24 @@ def test_a_slack_message(api, setup, client, worker, state, fake_teams, monkeypa
     for s_ in api.get(f"/notification-subscriptions?notifier={n['id']}"):
         api.delete(f"/notification-subscriptions/{s_['id']}")
     api.delete(f"/notifiers/{n['id']}")
+
+
+def test_history_of_schedules_and_notifications(api, setup, notifier):
+    """A page's Schedules and Notifications tabs show their changes (history?topic=), the organization's only its own."""
+    t = api.post("/templates", {"name": f"topics-{datetime.now().timestamp()}", "playbook": "site.yml",
+                                "project_id": setup["project"]["id"], "inventory_id": setup["inv"]["id"],
+                                "execution_environment_id": setup["template"]["execution_environment_id"]})
+    sch = api.post("/schedules", {"name": "Nightly", "template_id": t["id"], "timezone": "UTC",
+                                  "rule": {"frequency": "days", "start": "2030-01-01T03:00"}})
+    api.patch(f"/schedules/{sch['id']}", {"enabled": False})
+    sub = api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
+                                                    "scope_id": t["id"], "events": ["failed"]})
+    actions = lambda topic: [e["action"] for e in api.get(f"/templates/{t['id']}/history?topic={topic}")["items"]]
+    assert actions("schedules") == ["schedule.updated", "schedule.created"]
+    assert actions("notifications") == ["notification_subscription.created"]
+    assert actions("access") == []
+    org = api.get(f"/teams/{t['team_id']}")["organization_id"] if t["team_id"] else t["organization_id"]
+    mine = api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "organization",
+                                                     "scope_id": org, "events": ["failed"]})
+    ids = [e["object_id"] for e in api.get(f"/organizations/{org}/history?topic=notifications&limit=100")["items"]]
+    assert mine["id"] in ids and sub["id"] not in ids

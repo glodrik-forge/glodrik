@@ -195,7 +195,7 @@ def test_project_history(api, client, tmp_path):
     history = api.get(f"/projects/{p['id']}/history")
     assert [e["action"] for e in history["items"]] == ["project.updated", "grant.created", "project.created"]
     assert history["items"][1]["object_name"] == f"viewer for user viewer-{n} on project history-{n}"
-    assert [e["action"] for e in api.get(f"/projects/{p['id']}/history?access=true")["items"]] == ["grant.created"]
+    assert [e["action"] for e in api.get(f"/projects/{p['id']}/history?topic=access")["items"]] == ["grant.created"]
     # Everyone who sees the project reads its history; others don't learn it exists.
     h = sign_in(client, f"viewer-{n}", PASSWORD)
     assert client.get(f"/api/projects/{p['id']}/history", headers=h).json()["total"] == 3
@@ -224,7 +224,7 @@ def test_template_history(api, client, setup):
     assert entries(api, object=t["id"], action="template.launched")
     history = api.get(f"/templates/{t['id']}/history")
     assert [e["action"] for e in history["items"]] == ["template.updated", "grant.created", "template.created"]
-    assert [e["action"] for e in api.get(f"/templates/{t['id']}/history?access=true")["items"]] == ["grant.created"]
+    assert [e["action"] for e in api.get(f"/templates/{t['id']}/history?topic=access")["items"]] == ["grant.created"]
     h = sign_in(client, f"tviewer-{n}", PASSWORD)
     assert client.get(f"/api/templates/{t['id']}/history", headers=h).json()["total"] == 3
     other = api.post("/users", {"username": f"tstranger-{n}", "password": PASSWORD})
@@ -283,7 +283,7 @@ def test_inventory_host_and_environment_history(api, client):
     history = api.get(f"/inventories/{inv['id']}/history?limit=100")["items"]
     assert [e["action"] for e in history] == ["grant.created", "host.updated", "host.created", "host.created",
                                               "inventory.created"]
-    assert [e["action"] for e in api.get(f"/inventories/{inv['id']}/history?access=true")["items"]] == ["grant.created"]
+    assert [e["action"] for e in api.get(f"/inventories/{inv['id']}/history?topic=access")["items"]] == ["grant.created"]
     own = api.get(f"/inventories/{inv['id']}/hosts/{host['id']}/history")["items"]
     assert [(e["action"], e["object_id"]) for e in own] == [("host.updated", host["id"]), ("host.created", host["id"])]
     assert other["id"] not in {e["object_id"] for e in own}

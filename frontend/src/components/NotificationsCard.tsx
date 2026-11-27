@@ -24,6 +24,7 @@ import { FilterSelect } from "./FilterSelect";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
+import { History, type TabHistory } from "./History";
 import "./notifications-card.css";
 
 export const EVENT_LABELS: Record<NotifyEvent, string> = {
@@ -57,8 +58,10 @@ const KIND_LABELS: Record<Notifier["kind"], string> = { email: "E-mail", teams: 
 
 /** A place's notifiers as a list: search, an Event filter and Add notifier, one column per event (a checkbox
  * each), Remove in the row's menu. tiles: the events' counts above it, choosing the Event filter (the tab). */
-export function NotificationsTable({ scope, organizationId, canEdit, note = true, tiles = false }: {
+export function NotificationsTable({ scope, organizationId, canEdit, note = true, tiles = false, history }: {
   scope: { type: SubscriptionScope; id: string }; organizationId: string; canEdit: boolean; note?: boolean; tiles?: boolean;
+  /** Below the list on a tab: its notifiers' Recent changes. */
+  history?: TabHistory;
 }) {
   const subs = useLoad((s) => api.get<Subscription[]>(`/notification-subscriptions?scope_type=${scope.type}&scope_id=${scope.id}`, s),
     [scope.type, scope.id]);
@@ -195,15 +198,16 @@ export function NotificationsTable({ scope, organizationId, canEdit, note = true
         <TableFooter {...paging.footer} />
       </div>
       {note && <p className="glodrik-muted glodrik-small">{SCOPE_NOTES[scope.type]} Added notifiers start with "Failed".</p>}
+      {history && <History title="Recent changes" {...history} path={`${history.path}?topic=notifications`} refresh={subs.data} />}
     </div>
   );
 }
 
 /** A details page's Notifications tab: the events' counts, then its notifiers. */
-export function NotificationsTab({ scope, organizationId, canEdit }: {
-  scope: { type: SubscriptionScope; id: string }; organizationId: string; canEdit: boolean;
+export function NotificationsTab({ scope, organizationId, canEdit, history }: {
+  scope: { type: SubscriptionScope; id: string }; organizationId: string; canEdit: boolean; history?: TabHistory;
 }) {
-  return <NotificationsTable scope={scope} organizationId={organizationId} canEdit={canEdit} note={false} tiles />;
+  return <NotificationsTable scope={scope} organizationId={organizationId} canEdit={canEdit} note={false} tiles history={history} />;
 }
 
 export function NotificationsModal({ scope, name, organizationId, canEdit, onClose }: {

@@ -498,14 +498,16 @@ export function ProjectPage() {
               {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
             </PermissionsView>
             {/* Full width below the access and roles, so an entry's details fit beside the list. */}
-            <History title="Recent access changes" owner="project" path={`/projects/${p.id}/history?access=true`}
+            <History title="Recent changes" owner="project" path={`/projects/${p.id}/history?topic=access`}
               auditLink={auditLink} />
           </>}
           {tab === "content" && p.kind === "git" && <ProjectContentCard project={p} />}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} live={live} />}
-          {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")} />}
+          {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")}
+            history={{ path: `/projects/${p.id}/history`, owner: "project", auditLink }} />}
           {tab === "notifications" && p.kind === "git"
-            && <NotificationsTab scope={{ type: "project", id: p.id }} organizationId={p.organization_id} canEdit={can(p, "edit")} />}
+            && <NotificationsTab scope={{ type: "project", id: p.id }} organizationId={p.organization_id} canEdit={can(p, "edit")}
+              history={{ path: `/projects/${p.id}/history`, owner: "project", auditLink }} />}
           {tab === "stats" && <StatsTab scope={{ kind: "project", project: p }} />}
         </PageSection>
       )}

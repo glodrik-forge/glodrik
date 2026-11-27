@@ -177,8 +177,10 @@ only layout and padding.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
   wizard with one. The same wizard is the survey's preview.
 - **Every details page has Recent changes** (`History`, at the end of Details; `useAuditLink` for its link): projects,
-  templates, inventories (with their hosts, groups and sources), hosts and execution environments; their
-  Permissions tab has Recent access changes. A new details page comes with its `/history` endpoint (`_history`).
+  templates, inventories (with their hosts, groups and sources), hosts and execution environments. Their Permissions,
+  Schedules and Notifications tabs end with Recent changes, too, limited to the tab (`?topic=access`, `schedules`,
+  `notifications`; `history` of `SchedulesList` and `NotificationsTab`); the organization's Notifications tab reads
+  `/organizations/{id}/history?topic=notifications`. A new details page comes with its `/history` endpoint (`_history`).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",

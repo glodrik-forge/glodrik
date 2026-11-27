@@ -29,8 +29,11 @@ const META = "glodrik-split-hide";
 /** An object's recent configuration and access changes in the audit log (path: its history endpoint), newest
  * first: the change as a sentence, who, from where and when; one opens in full (EventDetails) beside the list,
  * as on the audit log page. The audit log page is linked for those who may open it; others page through here. */
+/** A tab's Recent changes: its owner's history endpoint, limited to the tab's topic. */
+export type TabHistory = { path: string; owner: string; auditLink?: string | null };
+
 export function History({ title, path, owner, auditLink, refresh }: {
-  title: string; path: string; owner: string; auditLink?: string | null; refresh?: number;
+  title: string; path: string; owner: string; auditLink?: string | null; refresh?: unknown;
 }) {
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<AuditEntry | null>(null);

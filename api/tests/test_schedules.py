@@ -149,6 +149,8 @@ def test_syncs(api, inv, state):
                                   "rule": {"frequency": "hours", "start": "2030-01-01T00:00"}})
     assert sch["target_type"] == "inventory_source" and sch["inventory_id"] == inv["id"]
     assert sch["id"] in {x["id"] for x in api.get(f"/schedules?inventory={inv['id']}")}
+    # On the inventory's Schedules tab's Recent changes, as its sources' schedules are on the tab.
+    assert sch["id"] in {e["object_id"] for e in api.get(f"/inventories/{inv['id']}/history?topic=schedules")["items"]}
     run_due(state, at("2030-01-01T00:00:05"))
     job = api.get(f"/jobs/{api.get(f'/schedules/{sch['id']}')['last_job']['id']}")
     assert (job["kind"], job["trigger"]) == ("inventory_sync", "schedule")

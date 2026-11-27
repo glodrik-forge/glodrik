@@ -524,6 +524,18 @@ def get_organization(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _org_out(acc, [org])[0]
 
 
+@admin.get("/organizations/{id}/history", response_model=s.AuditOut)
+def organization_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: Literal["notifications"],
+                         limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The organization's own notification subscriptions' entries (its Notifications tab), newest first: not
+    those of its teams, folders, templates, projects and inventories. For everyone who sees the organization."""
+    get_or_404(session, m.Organization, id)
+    _need_org(acc, id, VIEW)
+    A = m.AuditEntry
+    return _history(session, and_(A.object_type == "notification_subscription", A.parent_id.is_(None),
+                                  A.organization_id == id), limit, offset)
+
+
 @admin.patch("/organizations/{id}", response_model=s.OrganizationOut)
 def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: SessionDep, acc: AccessDep):
     org = get_or_404(session, m.Organization, id)
@@ -1720,12 +1732,18 @@ def _history(session, cond, limit: int, offset: int) -> dict:
     return {"total": total, "items": items, "object_types": []}
 
 
-def _project_entries(ids: list[str], access_only: bool = False):
+HistoryTopic = Literal["access", "schedules", "notifications"]
+# A tab's Recent changes (topic): the parts of an object its entries are about.
+TOPICS: dict[str, tuple[str, ...]] = {"access": ("grant",), "schedules": ("schedule",),
+                                      "notifications": ("notification_subscription",)}
+
+
+def _project_entries(ids: list[str], topic: HistoryTopic | None = None):
     A = m.AuditEntry
     own = and_(A.object_type == "project", A.object_id.in_(ids))
-    parts = and_(A.parent_type == "project", A.parent_id.in_(ids),
-                 A.object_type.in_(("grant", "webhook_secret") if access_only else PROJECT_ACTIVITY))
-    return parts if access_only else or_(own, parts)
+    types = (("grant", "webhook_secret") if topic == "access" else TOPICS[topic]) if topic else PROJECT_ACTIVITY
+    parts = and_(A.parent_type == "project", A.parent_id.in_(ids), A.object_type.in_(types))
+    return parts if topic else or_(own, parts)
 
 
 def _sync_started(session, projects: list[m.Project]) -> list[m.Project]:
@@ -1864,12 +1882,13 @@ def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/projects/{id}/history", response_model=s.AuditOut)
-def project_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+def project_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
                     limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
-    """The project's entries in the audit log, newest first: its changes, access and webhook secrets
-    (access: only those two); not its syncs (RUN_ACTIONS). For everyone who sees the project."""
+    """The project's entries in the audit log, newest first: its changes, access and webhook secrets; topic: only
+    access and webhook secrets, its schedules or its notifications. Not its syncs (RUN_ACTIONS). For everyone who
+    sees the project."""
     _owned(session, acc, "project", id, VIEW)
-    return _history(session, _project_entries([str(id)], access_only=access), limit, offset)
+    return _history(session, _project_entries([str(id)], topic), limit, offset)
 
 
 @admin.get("/projects/{id}/playbooks", response_model=s.BranchPlaybooks)
@@ -2578,33 +2597,34 @@ def get_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/templates/{id}/history", response_model=s.AuditOut)
-def template_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+def template_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
                      limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
-    """The template's entries in the audit log, newest first: its changes and its access (access: only
-    that); not its launches (RUN_ACTIONS). For everyone who sees the template."""
+    """The template's entries in the audit log, newest first: its changes and its access (topic: only its access,
+    schedules or notifications); not its launches (RUN_ACTIONS). For everyone who sees the template."""
     _template(session, acc, id, VIEW)
-    return _history(session, _own_and_grants("template", id, access), limit, offset)
+    return _history(session, _own_and_grants("template", id, topic), limit, offset)
 
 
-def _own_and_grants(kind: str, id: uuid.UUID, access_only: bool = False, parts: tuple[str, ...] = ()):
+def _own_and_grants(kind: str, id: uuid.UUID, topic: HistoryTopic | None = None, parts: tuple[str, ...] = ()):
     """An object's own entries, those of its parts (rows whose parent it is: an inventory's hosts) and its
-    grants; access_only: the grants alone."""
+    grants; topic: only its grants, schedules or notification subscriptions."""
     A = m.AuditEntry
     child = and_(A.parent_type == kind, A.parent_id == str(id))
     grants = and_(child, A.object_type == "grant")
-    if access_only:
-        return grants
+    if topic:
+        return and_(child, A.object_type.in_(TOPICS[topic]))
     return or_(and_(A.object_type == kind, A.object_id == str(id)), grants,
                *([and_(child, A.object_type.in_(parts))] if parts else []))
 
 
 @admin.get("/inventories/{id}/history", response_model=s.AuditOut)
-def inventory_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+def inventory_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
                       limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
     """The inventory's configuration entries, newest first: its changes, its hosts', groups' and sources', and its
-    access (access: only that); not its sources' syncs. For everyone who sees the inventory."""
+    access (topic: only its access, its sources' schedules or its notifications); not its sources' syncs. For
+    everyone who sees the inventory."""
     _owned(session, acc, "inventory", id, VIEW)
-    return _history(session, _own_and_grants("inventory", id, access,
+    return _history(session, _own_and_grants("inventory", id, topic,
                                              parts=("host", "inventory_group", "inventory_source")), limit, offset)
 
 
@@ -2618,12 +2638,13 @@ def host_history(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acc
 
 
 @admin.get("/execution-environments/{id}/history", response_model=s.AuditOut)
-def environment_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+def environment_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                        topic: Literal["access"] | None = None,
                         limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
-    """The execution environment's changes and its access (access: only that), newest first. For everyone who
+    """The execution environment's changes and its access (topic: only that), newest first. For everyone who
     sees it."""
     _owned(session, acc, "execution_environment", id, VIEW)
-    return _history(session, _own_and_grants("execution_environment", id, access), limit, offset)
+    return _history(session, _own_and_grants("execution_environment", id, topic), limit, offset)
 
 
 @admin.patch("/templates/{id}", response_model=s.TemplateOut)

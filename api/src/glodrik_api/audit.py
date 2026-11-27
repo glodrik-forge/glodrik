@@ -211,6 +211,8 @@ def _object_record(session: Session, obj, action: str, changes: dict) -> Record:
     if spec.parent:
         r.parent_type, pid = spec.parent[0], getattr(obj, spec.parent[1])
         r.parent_id = str(pid) if pid else None
+    elif isinstance(obj, m.Schedule | m.NotificationSubscription):
+        r.parent_type, r.parent_id = _owner_of(session, obj)
     _place(session, obj, r)
     if isinstance(obj, m.Grant):
         kind, scope_id = obj.scope
@@ -218,6 +220,20 @@ def _object_record(session: Session, obj, action: str, changes: dict) -> Record:
             r.parent_type, r.parent_id = kind, str(scope_id)
         r.resolve = _grant_name
     return r
+
+
+def _owner_of(session: Session, obj) -> tuple[str | None, str | None]:
+    """The page a schedule or notification subscription belongs to, for its history (its Schedules or
+    Notifications tab): a source's schedule its inventory's; the organization's subscriptions have none, as grants."""
+    for kind in ("team", "folder", "template", "project", "inventory"):
+        if (value := getattr(obj, f"{kind}_id", None)) is not None:
+            return kind, str(value)
+    if (source_id := getattr(obj, "inventory_source_id", None)) is not None:
+        with session.no_autoflush:
+            source = session.get(m.InventorySource, source_id)
+        if source is not None:
+            return "inventory", str(source.inventory_id)
+    return None, None
 
 
 SCOPES = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,

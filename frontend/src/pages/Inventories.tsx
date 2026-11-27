@@ -88,9 +88,11 @@ export function InventoryPage() {
         {inv && tab === "groups" && <GroupsTab inventory={inv} groups={groups.data} onChange={onChange} />}
         {inv && tab === "variables" && <VariablesTab inventory={inv} onChange={reloadInventory} />}
         {inv && tab === "sources" && <SourcesTab inventory={inv} onSynced={onChange} />}
-        {inv && tab === "schedules" && <SchedulesList scope={{ kind: "inventory", id: inv.id }} mayCreate={can(inv, "use")} />}
+        {inv && tab === "schedules" && <SchedulesList scope={{ kind: "inventory", id: inv.id }} mayCreate={can(inv, "use")}
+          history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }} />}
         {inv && tab === "notifications"
-          && <NotificationsTab scope={{ type: "inventory", id: inv.id }} organizationId={inv.organization_id} canEdit={can(inv, "edit")} />}
+          && <NotificationsTab scope={{ type: "inventory", id: inv.id }} organizationId={inv.organization_id} canEdit={can(inv, "edit")}
+            history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }} />}
       </PageSection>
     </>
   );

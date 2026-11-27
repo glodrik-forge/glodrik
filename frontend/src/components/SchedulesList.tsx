@@ -22,6 +22,7 @@ import { StatusLabel } from "./StatusLabel";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useListKeys } from "./useListKeys";
 import { useLoad } from "./useLoad";
+import { History, type TabHistory } from "./History";
 
 /** "28 Nov, 03:00": a planned run, in the browser's time. */
 const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -51,8 +52,10 @@ export type ScheduleScope =
   | { kind: "organization"; id: string } | { kind: "template"; id: string } | { kind: "project"; id: string }
   | { kind: "inventory"; id: string };
 
-export function SchedulesList({ scope, mayCreate, head }: {
+export function SchedulesList({ scope, mayCreate, head, history }: {
   scope: ScheduleScope; mayCreate: boolean;
+  /** Below the list on a tab: its schedules' Recent changes. */
+  history?: TabHistory;
   /** Above the panel on a tab: the tab's own heading. */
   head?: React.ReactNode;
 }) {
@@ -211,6 +214,7 @@ export function SchedulesList({ scope, mayCreate, head }: {
         )}
       </div>
       <TableFooter {...paging.footer} />
+      {history && <History title="Recent changes" {...history} path={`${history.path}?topic=schedules`} refresh={schedules.data} />}
       {deleting && (
         <ConfirmModal title={`Delete schedule ${deleting.name}?`} confirm="Delete schedule"
           action={() => api.delete(`/schedules/${deleting.id}`)} onClose={() => setDeleting(null)}
