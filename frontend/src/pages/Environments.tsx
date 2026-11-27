@@ -19,6 +19,7 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { Card, Row } from "../components/DetailCard";
 import { useBreadcrumb } from "../breadcrumb";
+import { History, useAuditLink } from "../components/History";
 import "./project-detail.css";
 import { formatAgo, formatTime } from "../components/format";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
@@ -258,6 +259,7 @@ export function EnvironmentPage() {
   const usage = useLoad((s) => api.get<EnvironmentUse[]>(`/execution-environments/${id}/usage`, s), [id]);
   const e = env.data;
   useBreadcrumb([{ label: e?.name ?? "…" }]);
+  const auditLink = useAuditLink(e);
   const creds = useLoad((s) => (e?.registry_credential_id ? api.get<Credential>(`/credentials/${e.registry_credential_id}`, s)
     .catch(() => null) : Promise.resolve(null)), [e?.registry_credential_id]);
   const [editing, setEditing] = useState(false);
@@ -399,6 +401,8 @@ export function EnvironmentPage() {
               </Table>
             </div>
           )}
+          <History title="Recent changes" owner="execution_environment" path={`/execution-environments/${e.id}/history`}
+            auditLink={auditLink} />
         </PageSection>
       )}
       {e && tab === "permissions" && (
@@ -406,6 +410,8 @@ export function EnvironmentPage() {
           <PermissionsView organizationName={owners.organizations.find((o) => o.id === e.organization_id)?.name}
             scope={{ type: "execution_environment", id: e.id, name: e.name, organizationId: e.organization_id,
               canAdmin: can(e, "admin") }} />
+          <History title="Recent access changes" owner="execution_environment"
+            path={`/execution-environments/${e.id}/history?access=true`} auditLink={auditLink} />
         </PageSection>
       )}
       {editing && e && <EnvironmentModal ee={e} owners={owners} onClose={() => setEditing(false)} onDone={() => { env.reload(); workers.reload(); }} />}

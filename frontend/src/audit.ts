@@ -33,8 +33,8 @@ export function objectLink(e: AuditEntry): string | null {
     case "execution_environment": return `/environments/${e.object_id}`;
     case "inventory": return `/inventories/${e.object_id}`;
     case "host": return e.parent_id ? `/inventories/${e.parent_id}/hosts/${e.object_id}` : null;
-    case "inventory_group": return e.parent_id ? `/inventories/${e.parent_id}` : null;
-    case "inventory_source": return e.parent_id ? `/inventories/${e.parent_id}` : null;
+    case "inventory_group": return e.parent_id ? `/inventories/${e.parent_id}?tab=groups` : null;
+    case "inventory_source": return e.parent_id ? `/inventories/${e.parent_id}?tab=sources` : null;
     case "job": return `/jobs/${e.object_id}`;
     case "schedule": return `/schedules/${e.object_id}/edit`;
     case "webhook_secret": return e.parent_id ? `/projects/${e.parent_id}?tab=permissions` : null;

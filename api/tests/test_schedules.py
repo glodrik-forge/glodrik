@@ -83,7 +83,7 @@ def test_scheduler_launches_and_moves_on(api, template, state, client, worker):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["secret_vars"] == {"token": "s3cret-token"}
     assert job["launched_by"] == out["owner"]
-    entries = api.get(f"/templates/{template['id']}/history")["items"]
+    entries = api.get(f"/audit?limit=500&object={template['id']}&action=template.launched")["items"]  # runs: the audit log, not the history
     assert any(e["action"] == "template.launched" and e["actor_name"] == "schedule Nightly" for e in entries)
 
     # The job hasn't finished: the next run is skipped (overlap "skip"), and noted.

@@ -1705,10 +1705,19 @@ def _sync_step(session, job_id: uuid.UUID, *earlier) -> s.SyncStep | None:
     return s.SyncStep(step=min(step, steps) if steps else step, steps=steps or None, task=current.task)
 
 
-# A project's history: changes of it, its access and webhook secrets. Only configuration: runs (its syncs,
-# a template's launches) are on the object's Jobs tab and in the audit log, and would push changes out of it.
+# A project's history: changes of it, its access and webhook secrets.
 PROJECT_ACTIVITY = ("project", "grant", "webhook_secret")
-RUN_ACTIONS = ("project.synced", "template.launched")
+
+
+def _history(session, cond, limit: int, offset: int) -> dict:
+    """An object's history (its Recent changes): the audit entries of cond, newest first, configuration and
+    access only. Runs (RUN_ACTIONS: syncs, launches) are on the object's Jobs tab and in the audit log, and
+    would push the changes out of the short list."""
+    A = m.AuditEntry
+    cond = and_(cond, A.action.not_in(RUN_ACTIONS))
+    total = session.scalar(select(func.count()).select_from(A).where(cond))
+    items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit).offset(offset)).all()
+    return {"total": total, "items": items, "object_types": []}
 
 
 def _project_entries(ids: list[str], access_only: bool = False):
@@ -1860,11 +1869,7 @@ def project_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: 
     """The project's entries in the audit log, newest first: its changes, access and webhook secrets
     (access: only those two); not its syncs (RUN_ACTIONS). For everyone who sees the project."""
     _owned(session, acc, "project", id, VIEW)
-    A = m.AuditEntry
-    cond = and_(_project_entries([str(id)], access_only=access), A.action.not_in(RUN_ACTIONS))
-    total = session.scalar(select(func.count()).select_from(A).where(cond))
-    items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit).offset(offset)).all()
-    return {"total": total, "items": items, "object_types": []}
+    return _history(session, _project_entries([str(id)], access_only=access), limit, offset)
 
 
 @admin.get("/projects/{id}/playbooks", response_model=s.BranchPlaybooks)
@@ -2578,13 +2583,47 @@ def template_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access:
     """The template's entries in the audit log, newest first: its changes and its access (access: only
     that); not its launches (RUN_ACTIONS). For everyone who sees the template."""
     _template(session, acc, id, VIEW)
+    return _history(session, _own_and_grants("template", id, access), limit, offset)
+
+
+def _own_and_grants(kind: str, id: uuid.UUID, access_only: bool = False, parts: tuple[str, ...] = ()):
+    """An object's own entries, those of its parts (rows whose parent it is: an inventory's hosts) and its
+    grants; access_only: the grants alone."""
     A = m.AuditEntry
-    grants = and_(A.parent_type == "template", A.parent_id == str(id), A.object_type == "grant")
-    cond = grants if access else and_(or_(and_(A.object_type == "template", A.object_id == str(id)), grants),
-                                      A.action.not_in(RUN_ACTIONS))
-    total = session.scalar(select(func.count()).select_from(A).where(cond))
-    items = session.scalars(select(A).where(cond).order_by(A.id.desc()).limit(limit).offset(offset)).all()
-    return {"total": total, "items": items, "object_types": []}
+    child = and_(A.parent_type == kind, A.parent_id == str(id))
+    grants = and_(child, A.object_type == "grant")
+    if access_only:
+        return grants
+    return or_(and_(A.object_type == kind, A.object_id == str(id)), grants,
+               *([and_(child, A.object_type.in_(parts))] if parts else []))
+
+
+@admin.get("/inventories/{id}/history", response_model=s.AuditOut)
+def inventory_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+                      limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The inventory's configuration entries, newest first: its changes, its hosts', groups' and sources', and its
+    access (access: only that); not its sources' syncs. For everyone who sees the inventory."""
+    _owned(session, acc, "inventory", id, VIEW)
+    return _history(session, _own_and_grants("inventory", id, access,
+                                             parts=("host", "inventory_group", "inventory_source")), limit, offset)
+
+
+@admin.get("/inventories/{inv_id}/hosts/{id}/history", response_model=s.AuditOut)
+def host_history(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                 limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The host's changes, newest first. For everyone who sees its inventory."""
+    _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
+    A = m.AuditEntry
+    return _history(session, and_(A.object_type == "host", A.object_id == str(id)), limit, offset)
+
+
+@admin.get("/execution-environments/{id}/history", response_model=s.AuditOut)
+def environment_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, access: bool = False,
+                        limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The execution environment's changes and its access (access: only that), newest first. For everyone who
+    sees it."""
+    _owned(session, acc, "execution_environment", id, VIEW)
+    return _history(session, _own_and_grants("execution_environment", id, access), limit, offset)
 
 
 @admin.patch("/templates/{id}", response_model=s.TemplateOut)
@@ -3337,8 +3376,8 @@ MAX_AUDIT_EXPORT = 100_000
 
 # The audit activity chart's categories (and the export's): sign-ins, access (grants, group members),
 # running things (launches, syncs, cancels, certificates), and every other change: configuration.
-RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued",
-               "job.reported", "job.test_run")
+RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "inventory_source.synced", "job.canceled",
+               "job.certificate_issued", "job.reported", "job.test_run")
 
 
 def _audit_category():

@@ -19,6 +19,7 @@ import { useLoad } from "../components/useLoad";
 import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
 import { RESULT_LOOK, split } from "../components/Results";
 import { useBreadcrumb } from "../breadcrumb";
+import { History, useAuditLink } from "../components/History";
 
 const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
 const SHOWN_RUNS = 50;
@@ -66,6 +67,7 @@ export function HostPage() {
   const navigate = useNavigate();
   const h = host.data;
   useBreadcrumb([{ label: inventory.data?.name ?? "…", to: `/inventories/${inv}` }, { label: h?.name ?? "…" }]);
+  const auditLink = useAuditLink(h && inventory.data ? { id: h.id, name: h.name, organization_id: inventory.data.organization_id } : null);
   const inGroups = useMemo(() => (h ? hostGroups(h.name, groups.data ?? []) : []), [h, groups.data]);
   const rows = jobs.data ?? [];
   const paging = usePaging(rows);
@@ -177,6 +179,7 @@ export function HostPage() {
           <TableFooter {...paging.footer}
             notes={rows.length >= 100 ? "The newest 100 jobs of this host" : undefined} />
         )}
+        {h && <History title="Recent changes" owner="host" path={`/inventories/${inv}/hosts/${h.id}/history`} auditLink={auditLink} />}
       </PageSection>
     </>
   );

@@ -268,3 +268,35 @@ def test_one_entry(api, client):
     assert api.get(f"/audit/{newest['id']}") == newest
     api.get("/audit/999999999", expect=404)
     assert api.get("/audit/verify")["ok"] is True  # not taken for an id
+
+
+def test_inventory_host_and_environment_history(api, client):
+    """Every details page has its recent changes: an inventory's (with its hosts, groups and sources, without
+    their syncs), a host's own, an execution environment's; each with its access, for whoever sees it."""
+    n = uuid.uuid4().hex[:6]
+    inv = api.post("/inventories", {"name": f"hist-{n}"})
+    host = api.post(f"/inventories/{inv['id']}/hosts", {"name": f"h-{n}", "address": "10.0.0.1"})
+    other = api.post(f"/inventories/{inv['id']}/hosts", {"name": f"o-{n}", "address": "10.0.0.2"})
+    api.patch(f"/inventories/{inv['id']}/hosts/{host['id']}", {"vars": {"a": 1}})
+    u = api.post("/users", {"username": f"iviewer-{n}", "password": PASSWORD})
+    api.post("/grants", {"scope_type": "inventory", "scope_id": inv["id"], "user_id": u["id"], "role": "viewer"})
+    history = api.get(f"/inventories/{inv['id']}/history?limit=100")["items"]
+    assert [e["action"] for e in history] == ["grant.created", "host.updated", "host.created", "host.created",
+                                              "inventory.created"]
+    assert [e["action"] for e in api.get(f"/inventories/{inv['id']}/history?access=true")["items"]] == ["grant.created"]
+    own = api.get(f"/inventories/{inv['id']}/hosts/{host['id']}/history")["items"]
+    assert [(e["action"], e["object_id"]) for e in own] == [("host.updated", host["id"]), ("host.created", host["id"])]
+    assert other["id"] not in {e["object_id"] for e in own}
+    h = sign_in(client, f"iviewer-{n}", PASSWORD)
+    assert client.get(f"/api/inventories/{inv['id']}/history", headers=h).json()["total"] == 5
+    assert client.get(f"/api/inventories/{inv['id']}/hosts/{host['id']}/history", headers=h).status_code == 200
+    stranger = api.post("/users", {"username": f"istranger-{n}", "password": PASSWORD})
+    h = sign_in(client, stranger["username"], PASSWORD)
+    assert client.get(f"/api/inventories/{inv['id']}/history", headers=h).status_code == 404
+    assert client.get(f"/api/inventories/{inv['id']}/hosts/{host['id']}/history", headers=h).status_code == 404
+
+    ee = api.post("/execution-environments", {"name": f"ee-{n}", "image": "quay.io/example/ee:1"})
+    api.patch(f"/execution-environments/{ee['id']}", {"description": "later"})
+    assert [e["action"] for e in api.get(f"/execution-environments/{ee['id']}/history")["items"]] == \
+        ["execution_environment.updated", "execution_environment.created"]
+    assert client.get(f"/api/execution-environments/{ee['id']}/history", headers=h).status_code == 404

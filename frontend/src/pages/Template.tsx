@@ -1,6 +1,6 @@
 // A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
 // and the tabs Details, Permissions, Jobs and Statistics (in the URL, ?tab=).
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText, Title,
@@ -12,7 +12,7 @@ import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { api, can, FINISHED, type Folder, type Named, type Project, type Template } from "../api";
 import { CredentialsCard } from "../components/CredentialsCard";
 import { Card, Row } from "../components/DetailCard";
-import { History } from "../components/History";
+import { History, useAuditLink } from "../components/History";
 import { PermissionsView } from "../components/Permissions";
 import { StatusLabel } from "../components/StatusLabel";
 import { VarsView } from "../components/VarsField";
@@ -21,8 +21,6 @@ import { SchedulesList } from "../components/SchedulesList";
 import { SurveyWizard, useLaunch } from "../components/SurveyWizard";
 import { formatAgo, formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { MeContext } from "../me";
-import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { branchLabel } from "../projects";
 import { useTeamsShown } from "../teamsShown";
@@ -99,11 +97,7 @@ export function TemplatePage() {
   const [dialog, setDialog] = useState<"move" | "delete" | null>(null);
   const [menu, setMenu] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const me = useContext(MeContext);
-  const { orgs } = useOrg();
-  const mayAudit = !!t && (!!me?.is_admin || can(orgs.find((o) => o.id === organizationId), "admin"));
-  const auditLink = t && mayAudit
-    ? `/audit?${new URLSearchParams({ object: t.id, object_name: t.name, range: "all" })}` : null;
+  const auditLink = useAuditLink(t && organizationId ? { id: t.id, name: t.name, organization_id: organizationId } : null);
   const edit = t && can(t, "edit") ? () => navigate(`/templates/${t.id}/edit`) : undefined;
   // While its last job runs, the header follows it.
   const running = !!t?.last_job && !FINISHED.includes(t.last_job.status);

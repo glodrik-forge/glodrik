@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Alert, Button, Title, Tooltip } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
-import { api, type AuditEntry, type AuditPage } from "../api";
+import { api, can, type AuditEntry, type AuditPage } from "../api";
+import { MeContext } from "../me";
+import { useOrg } from "../org";
 import { historySentence, historyTone } from "../audit";
 import { formatStart } from "../pages/JobRuns";
 import { EventDetails } from "./EventDetails";
@@ -12,6 +14,15 @@ import { useLoad } from "./useLoad";
 import "./history.css";
 
 const PAGE = 5;
+
+/** The audit log page with an object's entries, for system and organization admins (who may open it); null
+ * for everyone else, who page through its history here. */
+export function useAuditLink(obj: { id: string; name: string; organization_id: string } | null | undefined): string | null {
+  const me = useContext(MeContext);
+  const { orgs } = useOrg();
+  if (!obj || !(me?.is_admin || can(orgs.find((o) => o.id === obj.organization_id), "admin"))) return null;
+  return `/audit?${new URLSearchParams({ object: obj.id, object_name: obj.name, range: "all" })}`;
+}
 /** User, IP address and Date: hidden beside open details on smaller displays (history.css). */
 const META = "glodrik-history-meta";
 

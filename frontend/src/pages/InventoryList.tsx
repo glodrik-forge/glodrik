@@ -213,7 +213,7 @@ export function InventoriesPage() {
                       </Td>
                       <Td dataLabel="Type"><span className="glodrik-tag">{TYPE_LABELS[inventoryType(inv)]}</span></Td>
                       <Td dataLabel="Hosts" className="glodrik-number">
-                        <Link to={`/inventories/${inv.id}`} aria-label={`${inv.host_count} hosts of ${inv.name}`}>{inv.host_count}</Link>
+                        <Link to={`/inventories/${inv.id}?tab=hosts`} aria-label={`${inv.host_count} hosts of ${inv.name}`}>{inv.host_count}</Link>
                       </Td>
                       <Td dataLabel="Groups" className="glodrik-number">{inv.group_count}</Td>
                       <Td dataLabel="Sources">

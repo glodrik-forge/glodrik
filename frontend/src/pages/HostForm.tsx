@@ -92,7 +92,7 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
   const portOk = Number.isInteger(port) && port >= 1 && port <= 65535;
   const valid = !!form.name.trim() && vars !== null && portOk;
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
-  const back = host ? `/inventories/${inventory.id}/hosts/${host.id}` : `/inventories/${inventory.id}`;
+  const back = host ? `/inventories/${inventory.id}/hosts/${host.id}` : `/inventories/${inventory.id}?tab=hosts`;
   useBreadcrumb([{ label: inventory.name, to: `/inventories/${inventory.id}` },
     ...(host ? [{ label: host.name, to: back }, { label: "Edit" }] : [{ label: "New host" }])]);
   const byId = Object.fromEntries(groups.map((g) => [g.id, g]));

@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
@@ -22,11 +22,9 @@ import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { Card, Row, SettingStatus } from "../components/DetailCard";
-import { History } from "../components/History";
+import { History, useAuditLink } from "../components/History";
 import { NotificationsTab } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
-import { MeContext } from "../me";
-import { useOrg } from "../org";
 import { useBreadcrumb } from "../breadcrumb";
 import { useOwners } from "../owners";
 import { branchLabel, CONTENT_TABS, projectContentLink, projectState, webUrl } from "../projects";
@@ -402,12 +400,7 @@ export function ProjectPage() {
   const [deleting, setDeleting] = useState(false);
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const edit = p && can(p, "edit") ? () => navigate(`/projects/${p.id}/edit`) : undefined;
-  // The audit log page is for system and organization admins; everyone who sees the project, its history here.
-  const me = useContext(MeContext);
-  const { orgs } = useOrg();
-  const mayAudit = !!p && (!!me?.is_admin || can(orgs.find((o) => o.id === p.organization_id), "admin"));
-  const auditLink = p && mayAudit
-    ? `/audit?${new URLSearchParams({ object: p.id, object_name: p.name, range: "all" })}` : null;
+  const auditLink = useAuditLink(p);
 
   return (
     <>

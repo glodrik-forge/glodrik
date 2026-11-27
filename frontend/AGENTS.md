@@ -162,6 +162,9 @@ only layout and padding.
   comes with its row.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
   wizard with one. The same wizard is the survey's preview.
+- **Every details page has Recent changes** (`History`, at the end of Details; `useAuditLink` for its link): projects,
+  templates, inventories (with their hosts, groups and sources), hosts and execution environments; their
+  Permissions tab has Recent access changes. A new details page comes with its `/history` endpoint (`_history`).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; with an entry open beside it, displays narrower than 1600px show only Change), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
