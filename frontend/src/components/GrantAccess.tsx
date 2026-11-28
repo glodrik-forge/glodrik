@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
-import { Alert, Button, MenuToggle, SearchInput, Select, SelectList, SelectOption, Title } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import InfoCircleIcon from "@patternfly/react-icons/dist/esm/icons/info-circle-icon";
-import ShieldIcon from "@patternfly/react-icons/dist/esm/icons/shield-alt-icon";
+import {
+  Alert, Button, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, SearchInput, Select, SelectList, SelectOption, Title,
+} from "@patternfly/react-core";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
-import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type Grant, type Role, type UserGroup } from "../api";
 import { ROLE_LABELS, shareable, type Scope } from "./Access";
 import { useOwners } from "../owners";
 import { useLoad } from "./useLoad";
-import { useBreadcrumbTail } from "../breadcrumb";
+import { FieldHelp } from "./FormCard";
 
 interface UserBrief { id: string; username: string; name: string }
 type Group = UserGroup & { member_count?: number | null };
@@ -63,7 +61,6 @@ function Picker<T>({ label, placeholder, search, keyOf, render, onPick }: {
             else if (e.key === "Enter") { e.preventDefault(); pick(found[active]); }
             else if (e.key === "Escape") setOpen(false);
           }} />
-        <Button variant="secondary" isDisabled={!q.trim() || !found.length} onClick={() => pick(found[active])}>Add</Button>
       </div>
       {open && (found.length > 0 || (q.trim() && !error)) && (
         <ul className="glodrik-picker-menu" id={listId} role="listbox" aria-label="Matches">
@@ -101,14 +98,14 @@ function RoleSelect({ id, roles, value, onChange, label }: {
 }
 
 /**
- * Grant roles to several users and groups at once (POST /grants/batch: all or none). Only principals
+ * Grant roles to several users and groups at once, and share with teams (POST /grants/batch: all or none), in a
+ * dialog after the blueprint (SyncAllModal): a part per kind, the chosen as a bordered list. Only principals
  * without a direct role on the scope are offered; theirs are changed in the list.
  */
-export function GrantAccessView({ scope, roles, grants, organizationName, onBack, onDone }: {
-  scope: Scope; roles: { role: Role; help: string }[]; grants: Grant[]; organizationName?: string;
-  onBack: () => void; onDone: () => void;
+export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
+  scope: Scope; roles: { role: Role; help: string }[]; grants: Grant[];
+  onClose: () => void; onDone: () => void;
 }) {
-  useBreadcrumbTail("Grant access", onBack);
   const first = roles[0]!.role;
   const [users, setUsers] = useState<Chosen<UserBrief>[]>([]);
   const [groups, setGroups] = useState<Chosen<Group>[]>([]);
@@ -160,152 +157,103 @@ export function GrantAccessView({ scope, roles, grants, organizationName, onBack
     }
   }
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const remove = (name: string, onClick: () => void) => (
+    <Button variant="plain" aria-label={`Remove ${name}`} icon={<TimesIcon />} onClick={onClick} />
+  );
 
   return (
-    <>
-      <div className="glodrik-permissions">
-        <div>
-          <Title headingLevel="h2" size="2xl">Grant access</Title>
-          <p className="glodrik-muted">Add users and groups and choose their {label} roles.</p>
-        </div>
-        <div className="glodrik-panel glodrik-permissions-banner">
-          <ShieldIcon />
-          <span>Organization admins already have access through {organizationName ?? "the organization"}, and system admins everywhere.</span>
-          <Link to="/organization">View organization</Link>
-        </div>
-        {error && <Alert variant="danger" isInline title={error} />}
-        <section className="glodrik-panel glodrik-grant-card" aria-label="New assignments">
-          <Title headingLevel="h3" size="xl">New assignments</Title>
+    <Modal variant="medium" isOpen onClose={busy ? undefined : onClose} aria-labelledby="grant-title">
+      <ModalHeader title="Grant access" labelId="grant-title" />
+      <ModalBody className="glodrik-dialog-body glodrik-grant">
+      {error && <Alert variant="danger" isInline title={error} />}
+      <Part title="Users" count={users.length} help={<>Only users without a direct {label} role are offered; change
+        existing ones in the access list.</>}>
+        <Picker<UserBrief> label="Find a user" placeholder="Search users by name or username…" search={searchUsers}
+          keyOf={(u) => u.id}
+          render={(u) => <><span className="glodrik-avatar" aria-hidden>{initials(u.name || u.username)}</span>
+            <span><span className="glodrik-strong">{u.name || u.username}</span>
+              {u.name && <span className="glodrik-muted"> · {u.username}</span>}</span></>}
+          onPick={(u) => setUsers((l) => [...l, { item: u, role: first }])} />
+        {users.length > 0 && (
+          <ul className="glodrik-panel glodrik-dialog-list glodrik-grant-list" aria-label="Users to add">
+            {users.map((u, i) => (
+              <li key={u.item.id}>
+                <span className="glodrik-avatar" aria-hidden>{initials(u.item.name || u.item.username)}</span>
+                <span className="glodrik-break"><span className="glodrik-strong">{u.item.name || u.item.username}</span>
+                  {u.item.name && <span className="glodrik-muted"> · {u.item.username}</span>}</span>
+                <RoleSelect id={`grant-user-${i}`} roles={roles} value={u.role} label={`Role of ${u.item.username}`}
+                  onChange={(r) => setUsers((l) => l.map((x) => (x === u ? { ...x, role: r } : x)))} />
+                {remove(u.item.username, () => setUsers((l) => l.filter((x) => x !== u)))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Part>
 
-          <div className="glodrik-grant-section">
-            <Title headingLevel="h4" size="lg" className="glodrik-grant-section-title">
-              <UserIcon /> Users <span className="glodrik-count-chip">{users.length}</span>
-            </Title>
-            <Picker<UserBrief> label="Find a user" placeholder="Search users by name or username…" search={searchUsers}
-              keyOf={(u) => u.id}
-              render={(u) => <><span className="glodrik-avatar" aria-hidden>{initials(u.name || u.username)}</span>
-                <span><span className="glodrik-strong">{u.name || u.username}</span>
-                  {u.name && <span className="glodrik-muted"> · {u.username}</span>}</span></>}
-              onPick={(u) => setUsers((l) => [...l, { item: u, role: first }])} />
-            {users.length > 0 && (
-              <Table aria-label="Users to add" variant="compact" className="glodrik-grant-table">
-                <Thead><Tr><Th>User</Th><Th width={30}>{scope.type === "project" ? "Project role" : "Role"}</Th><Th modifier="fitContent">Remove</Th></Tr></Thead>
-                <Tbody>
-                  {users.map((u, i) => (
-                    <Tr key={u.item.id}>
-                      <Td dataLabel="User">
-                        <span className="glodrik-grant-who">
-                          <span className="glodrik-avatar" aria-hidden>{initials(u.item.name || u.item.username)}</span>
-                          <span><span className="glodrik-strong">{u.item.name || u.item.username}</span>
-                            {u.item.name && <span className="glodrik-muted glodrik-small glodrik-block">{u.item.username}</span>}</span>
-                        </span>
-                      </Td>
-                      <Td dataLabel="Role">
-                        <RoleSelect id={`grant-user-${i}`} roles={roles} value={u.role} label={`Role of ${u.item.username}`}
-                          onChange={(r) => setUsers((l) => l.map((x) => (x === u ? { ...x, role: r } : x)))} />
-                      </Td>
-                      <Td dataLabel="Remove" className="glodrik-row-action">
-                        <Button variant="plain" aria-label={`Remove ${u.item.username}`} icon={<TimesIcon />}
-                          onClick={() => setUsers((l) => l.filter((x) => x !== u))} />
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-            )}
-          </div>
+      <Part title="Groups" count={groups.length} help="A group's role applies to all its members, current and future.">
+        <Picker<Group> label="Find a group" placeholder="Search groups…" search={searchGroups} keyOf={(g) => g.id}
+          render={(g) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+            <span><span className="glodrik-strong">{g.name}</span>
+              {g.member_count != null && <span className="glodrik-muted"> · {plural(g.member_count, "member")}</span>}</span></>}
+          onPick={(g) => setGroups((l) => [...l, { item: g, role: first }])} />
+        {allGroups.error && <Alert variant="danger" isInline isPlain title={allGroups.error} />}
+        {groups.length > 0 && (
+          <ul className="glodrik-panel glodrik-dialog-list glodrik-grant-list" aria-label="Groups to add">
+            {groups.map((g, i) => (
+              <li key={g.item.id}>
+                <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+                <span className="glodrik-break"><span className="glodrik-strong">{g.item.name}</span>
+                  {g.item.member_count != null && <span className="glodrik-muted"> · {plural(g.item.member_count, "member")}</span>}</span>
+                <RoleSelect id={`grant-group-${i}`} roles={roles} value={g.role} label={`Role of ${g.item.name}`}
+                  onChange={(r) => setGroups((l) => l.map((x) => (x === g ? { ...x, role: r } : x)))} />
+                {remove(g.item.name, () => setGroups((l) => l.filter((x) => x !== g)))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Part>
 
-          <div className="glodrik-grant-section">
-            <Title headingLevel="h4" size="lg" className="glodrik-grant-section-title">
-              <UsersIcon /> Groups <span className="glodrik-count-chip">{groups.length}</span>
-            </Title>
-            <Picker<Group> label="Find a group" placeholder="Search groups…" search={searchGroups} keyOf={(g) => g.id}
-              render={(g) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
-                <span><span className="glodrik-strong">{g.name}</span>
-                  {g.member_count != null && <span className="glodrik-muted"> · {plural(g.member_count, "member")}</span>}</span></>}
-              onPick={(g) => setGroups((l) => [...l, { item: g, role: first }])} />
-            {allGroups.error && <Alert variant="danger" isInline isPlain title={allGroups.error} />}
-            {groups.length > 0 && (
-              <Table aria-label="Groups to add" variant="compact" className="glodrik-grant-table">
-                <Thead><Tr><Th>Group</Th><Th width={30}>{scope.type === "project" ? "Project role" : "Role"}</Th><Th modifier="fitContent">Remove</Th></Tr></Thead>
-                <Tbody>
-                  {groups.map((g, i) => (
-                    <Tr key={g.item.id}>
-                      <Td dataLabel="Group">
-                        <span className="glodrik-grant-who">
-                          <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
-                          <span><span className="glodrik-strong">{g.item.name}</span>
-                            {g.item.member_count != null && (
-                              <span className="glodrik-muted glodrik-small glodrik-block">{plural(g.item.member_count, "member")}</span>
-                            )}</span>
-                        </span>
-                      </Td>
-                      <Td dataLabel="Role">
-                        <RoleSelect id={`grant-group-${i}`} roles={roles} value={g.role} label={`Role of ${g.item.name}`}
-                          onChange={(r) => setGroups((l) => l.map((x) => (x === g ? { ...x, role: r } : x)))} />
-                      </Td>
-                      <Td dataLabel="Remove" className="glodrik-row-action">
-                        <Button variant="plain" aria-label={`Remove ${g.item.name}`} icon={<TimesIcon />}
-                          onClick={() => setGroups((l) => l.filter((x) => x !== g))} />
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-            )}
-          </div>
-
-          {canShare && (
-            <div className="glodrik-grant-section">
-              <Title headingLevel="h4" size="lg" className="glodrik-grant-section-title">
-                <UsersIcon /> Teams <span className="glodrik-count-chip">{teams.length}</span>
-              </Title>
-              <Picker<{ id: string; name: string }> label="Find a team" placeholder="Search teams…" search={searchTeams}
-                keyOf={(t) => t.id}
-                render={(t) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
-                  <span className="glodrik-strong">{t.name}</span></>}
-                onPick={(t) => setTeams((l) => [...l, t])} />
-              {teams.length > 0 && (
-                <Table aria-label="Teams to share with" variant="compact" className="glodrik-grant-table">
-                  <Thead><Tr><Th>Team</Th><Th width={30}>Role</Th><Th modifier="fitContent">Remove</Th></Tr></Thead>
-                  <Tbody>
-                    {teams.map((t) => (
-                      <Tr key={t.id}>
-                        <Td dataLabel="Team">
-                          <span className="glodrik-grant-who">
-                            <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
-                            <span><span className="glodrik-strong">{t.name}</span>
-                              <span className="glodrik-muted glodrik-small glodrik-block">its objects may use it</span></span>
-                          </span>
-                        </Td>
-                        <Td dataLabel="Role"><span className="glodrik-role">{ROLE_LABELS.use}</span></Td>
-                        <Td dataLabel="Remove" className="glodrik-row-action">
-                          <Button variant="plain" aria-label={`Remove ${t.name}`} icon={<TimesIcon />}
-                            onClick={() => setTeams((l) => l.filter((x) => x !== t))} />
-                        </Td>
-                      </Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              )}
-            </div>
+      {canShare && (
+        <Part title="Teams" count={teams.length} help={<>Shared with a team, its objects may use this {label}; teams
+          always get the Use role.</>}>
+          <Picker<{ id: string; name: string }> label="Find a team" placeholder="Search teams…" search={searchTeams}
+            keyOf={(t) => t.id}
+            render={(t) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+              <span className="glodrik-strong">{t.name}</span></>}
+            onPick={(t) => setTeams((l) => [...l, t])} />
+          {teams.length > 0 && (
+            <ul className="glodrik-panel glodrik-dialog-list glodrik-grant-list" aria-label="Teams to share with">
+              {teams.map((t) => (
+                <li key={t.id}>
+                  <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+                  <span className="glodrik-strong glodrik-break">{t.name}</span>
+                  <span className="glodrik-role">{ROLE_LABELS.use}</span>
+                  {remove(t.name, () => setTeams((l) => l.filter((x) => x !== t)))}
+                </li>
+              ))}
+            </ul>
           )}
+        </Part>
+      )}
 
-          <p className="glodrik-muted glodrik-small glodrik-grant-note">
-            <InfoCircleIcon /> Only new, direct {label} assignments are added; change existing ones in the access list. Group roles apply
-            to all current and future members.
-          </p>
-        </section>
-        <p className="glodrik-grant-summary">
-          {plural(count, "new assignment")}
-          {count > 0 && <span className="glodrik-muted"> · {plural(users.length, "user")} · {plural(groups.length, "group")}
-            {canShare && <> · {plural(teams.length, "team")}</>}</span>}
-        </p>
-      </div>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={onBack} isDisabled={busy}>Cancel</Button>
-        <Button onClick={() => void grant()} isLoading={busy} isDisabled={busy || !count}>Grant access</Button>
-      </div>
-    </>
+      </ModalBody>
+      <ModalFooter className="glodrik-dialog-footer">
+        <span className="glodrik-muted glodrik-grant-summary">{plural(count, "new assignment")}</span>
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button icon={<PlusIcon />} onClick={() => void grant()} isLoading={busy} isDisabled={busy || !count}>Grant access</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+/** A part of the dialog: its title with how many are chosen and its help, then the picker and the chosen. */
+function Part({ title, count, help, children }: { title: string; count: number; help: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="glodrik-grant-part" aria-label={title}>
+      <Title headingLevel="h3" size="md" className="glodrik-form-card-title">
+        {title}<span className="glodrik-count-chip">{count}</span><FieldHelp label={title}>{help}</FieldHelp>
+      </Title>
+      {children}
+    </section>
   );
 }

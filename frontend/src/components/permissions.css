@@ -7,13 +7,6 @@
 .glodrik-access-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .glodrik-access-tiles.glodrik-access-tiles-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } /* with Teams */
 
-.glodrik-permissions-banner {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.75rem 1rem;
-}
-.glodrik-permissions-banner > svg { flex: none; color: var(--glodrik-muted); font-size: 1.1rem; }
-.glodrik-permissions-banner > span { flex: 1; }
-
 .glodrik-panel > .glodrik-permissions-table { border-radius: 0; }
 .glodrik-permissions-table .pf-v6-c-table__td { vertical-align: middle; }
 
@@ -57,25 +50,31 @@
   border-inline-start: 1px solid var(--glodrik-border);
 }
 
-/* The grant access page (GrantAccess.tsx). */
-.glodrik-grant-card { padding: 0.75rem 1.25rem 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
-.glodrik-grant-section { display: flex; flex-direction: column; gap: 0.5rem; padding-block-start: 0.5rem; border-block-start: 1px solid var(--glodrik-border); }
-.glodrik-grant-section-title { display: flex; align-items: center; gap: 0.5rem; }
-.glodrik-grant-section-title > svg { color: var(--glodrik-muted); }
-.glodrik-grant-table .pf-v6-c-table__td { vertical-align: middle; }
-.glodrik-grant-who { display: inline-flex; align-items: center; gap: 0.75rem; }
+/* The grant access dialog (GrantAccess.tsx), after the dialog blueprint: the chosen as a bordered list (app.css
+   .glodrik-dialog-list) with their role menu and remove at the right. */
+.glodrik-grant { gap: 1.25rem; }
+.glodrik-grant-part { display: flex; flex-direction: column; gap: 0.5rem; }
+.glodrik-grant-summary { margin-inline-end: auto; }
+.glodrik-grant-list > li { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: 0.5rem; }
+.glodrik-grant-list { max-block-size: none; }
+@media (max-width: 36rem) {
+  .glodrik-grant-list > li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .glodrik-grant-list > li > .glodrik-role-select, .glodrik-grant-list > li > .glodrik-role { grid-column: 2; justify-self: start; }
+  .glodrik-grant-list > li > .pf-v6-c-button:last-child { grid-row: 1; grid-column: 3; }
+}
 .glodrik-group-icon { border-radius: 6px; background: var(--glodrik-chip); }
-.glodrik-block { display: block; }
 .glodrik-role-select { max-width: 14rem; }
-.glodrik-grant-note { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
-.glodrik-grant-summary { margin: 0; font-weight: 500; }
+/* Taller search fields, as the forms' fields. */
+.glodrik-grant .glodrik-picker .pf-v6-c-text-input-group__text-input {
+  padding-block: var(--pf-t--global--spacer--sm);
+}
 
 /* A search field with its matches in a list below. */
 .glodrik-picker { position: relative; }
 .glodrik-picker-row { display: flex; gap: 0.5rem; }
 .glodrik-picker-row > .pf-v6-c-text-input-group { flex: 1; }
 .glodrik-picker-menu {
-  position: absolute; inset-inline: 0 5rem; top: calc(100% + 2px); z-index: 20;
+  position: absolute; inset-inline: 0; top: calc(100% + 2px); z-index: 20;
   max-height: 18rem; overflow-y: auto; padding-block: 0.25rem;
   border: 1px solid var(--glodrik-border); border-radius: 6px; background: var(--glodrik-surface);
   box-shadow: var(--pf-t--global--box-shadow--md);
@@ -86,6 +85,9 @@
 }
 .glodrik-picker-menu button.glodrik-picker-active { background: var(--glodrik-hover); }
 .glodrik-picker-none { padding: 0.4rem 0.75rem; }
+/* In the grant dialog the matches open in the flow, below the field: the dialog's body would cut a floating list off
+   at its end (the last part, Teams). */
+.glodrik-grant .glodrik-picker-menu { position: static; margin-block-start: 2px; box-shadow: none; }
 .glodrik-permissions > .glodrik-webhooks { margin-block-start: 0; }
 .glodrik-roles-help .glodrik-role { font-size: inherit; }
 .glodrik-roles-help .glodrik-open-list { align-self: flex-start; }

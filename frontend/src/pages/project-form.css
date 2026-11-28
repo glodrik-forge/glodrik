@@ -21,6 +21,7 @@
   min-height: 1.75rem;
   display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-block-end: 0.5rem;
 }
+.glodrik-form-card-title { display: inline-flex; align-items: center; gap: 0.5rem; }
 .glodrik-required { color: var(--pf-t--global--text--color--status--danger--default, var(--glodrik-danger)); }
 
 .glodrik-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1.5rem; }
@@ -83,6 +84,10 @@
 /* The actions right below the last card, no bar: an option about saving on the left, Cancel and the action right. */
 .glodrik-form-actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; }
 .glodrik-form-actions-start { margin-inline-end: auto; }
+@media (max-width: 36rem) {
+  .glodrik-form-actions { flex-wrap: wrap; }
+  .glodrik-form-actions-start { flex-basis: 100%; }
+}
 
 /* A checkbox with its help icon beside the label (FormCard.tsx HelpCheckbox). */
 .glodrik-check-help { display: inline-flex; align-items: center; gap: 0.25rem; }

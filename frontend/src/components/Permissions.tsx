@@ -19,7 +19,7 @@ import { FilterSelect } from "./FilterSelect";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { principalName, ROLE_LABELS, shareable, type Scope } from "./Access";
-import { GrantAccessView, initials } from "./GrantAccess";
+import { GrantAccessModal, initials } from "./GrantAccess";
 import { useLoad } from "./useLoad";
 import { ConfirmModal } from "./ConfirmModal";
 import "./permissions.css";
@@ -210,16 +210,12 @@ export function PermissionsView({ scope, organizationName, children }: {
     );
   };
 
-  if (granting) {
-    return (
-      <GrantAccessView scope={scope} roles={roles} grants={all} organizationName={organizationName}
-        onBack={() => setGranting(false)}
-        onDone={() => { setGranting(false); grants.reload(); }} />
-    );
-  }
-
   return (
     <div className="glodrik-permissions">
+      {granting && (
+        <GrantAccessModal scope={scope} roles={roles} grants={all} onClose={() => setGranting(false)}
+          onDone={() => { setGranting(false); grants.reload(); }} />
+      )}
       {grants.error && <Alert variant="danger" isInline isPlain title={grants.error} />}
       <div className="glodrik-tab-overview glodrik-access-overview">
         <section className={`glodrik-panel glodrik-tiles glodrik-access-tiles${canShare ? " glodrik-access-tiles-5" : ""}`}
