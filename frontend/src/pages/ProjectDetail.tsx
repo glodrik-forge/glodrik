@@ -8,6 +8,8 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
+import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
@@ -23,6 +25,7 @@ import { CanceledNote, ProjectStatus, SyncProgress } from "../components/Project
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { FieldHelp } from "../components/FormCard";
 import { Card, Row, SettingStatus } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -171,7 +174,24 @@ function SyncCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   );
 }
 
-/** A new webhook secret: a name, then the secret, shown once. */
+const SECRET_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+const NAME_HELP = "Letters, digits, dots, dashes and underscores, such as github or gitea-mirror: which git server uses it.";
+
+/** A webhook secret in its dialogs (New, Rename, Remove; the dialog blueprint): a bordered row, when it was last used
+ * at the right. */
+function SecretRow({ w }: { w: WebhookSecret }) {
+  return (
+    <ul className="glodrik-panel glodrik-dialog-list" aria-label="Webhook secret">
+      <li>
+        <KeyIcon className={toneClass("automation")} aria-hidden />
+        <span className="glodrik-strong glodrik-break">{w.name}</span>
+        <span className="glodrik-dialog-chip glodrik-chip">{w.last_used_at ? `used ${formatAgo(w.last_used_at)}` : "never used"}</span>
+      </li>
+    </ul>
+  );
+}
+
+/** A new webhook secret: a name, then the secret, shown once, with what the git server needs beside it. */
 function NewSecretModal({ p, url, onClose, onMade }: {
   p: Project; url: string; onClose: () => void; onMade: () => void;
 }) {
@@ -179,7 +199,7 @@ function NewSecretModal({ p, url, onClose, onMade }: {
   const [made, setMade] = useState<WebhookSecret | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const valid = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name.trim());
+  const valid = SECRET_NAME.test(name.trim());
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -194,31 +214,35 @@ function NewSecretModal({ p, url, onClose, onMade }: {
     }
   }
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="secret-title">
-      <ModalHeader labelId="secret-title" title={made ? `Webhook secret ${made.name}` : "New webhook secret"}
-        description={made ? "Enter it at the git server now: it isn't shown again." : undefined} />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="small" aria-labelledby="secret-title">
+      <ModalHeader labelId="secret-title" title={made ? "Webhook secret created" : "New webhook secret"} />
+      <ModalBody className="glodrik-dialog-body">
+        {error && <Alert variant="danger" isInline isPlain title={error} />}
         {made?.secret ? (
-          <dl className="glodrik-card-rows glodrik-card-rows-flat">
-            <Row term="Payload URL"><span className="glodrik-mono glodrik-break">{url}</span><CopyButton text={url} label="payload URL" /></Row>
-            <Row term="Secret"><span className="glodrik-mono glodrik-break">{made.secret}</span><CopyButton text={made.secret} label="secret" /></Row>
-            <Row term="Content type">application/json</Row>
-          </dl>
+          <>
+            <Alert variant="warning" isInline isPlain title="Enter it at the git server now: it isn't shown again." />
+            <ul className="glodrik-panel glodrik-dialog-list glodrik-secret-values" aria-label={`Webhook for ${made.name}`}>
+              <li><span className="glodrik-muted">Payload URL</span><span className="glodrik-mono glodrik-break">{url}</span>
+                <CopyButton text={url} label="payload URL" /></li>
+              <li><span className="glodrik-muted">Secret</span><span className="glodrik-mono glodrik-break">{made.secret}</span>
+                <CopyButton text={made.secret} label="secret" /></li>
+              <li><span className="glodrik-muted">Content type</span><span className="glodrik-mono">application/json</span><span /></li>
+            </ul>
+          </>
         ) : (
           <Form id="secret-form" onSubmit={(e) => void create(e)}>
-            <FormGroup label="Name" fieldId="w-name" isRequired>
-              <TextInput id="w-name" value={name} placeholder="e.g. github or gitea-mirror" onChange={(_e, v) => setName(v)}
+            <FormGroup label="Name" fieldId="w-name" isRequired labelHelp={<FieldHelp label="Name">{NAME_HELP}</FieldHelp>}>
+              <TextInput id="w-name" value={name} onChange={(_e, v) => setName(v)} autoFocus
                 validated={name && !valid ? "error" : "default"} />
             </FormGroup>
           </Form>
         )}
       </ModalBody>
-      <ModalFooter>
+      <ModalFooter className="glodrik-dialog-footer">
         {made ? <Button onClick={onClose}>Done</Button> : (
           <>
-            <Button type="submit" form="secret-form" isLoading={busy} isDisabled={busy || !valid}>Create secret</Button>
-            <Button variant="link" onClick={onClose}>Cancel</Button>
+            <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" form="secret-form" icon={<PlusIcon />} isLoading={busy} isDisabled={busy || !valid}>Create secret</Button>
           </>
         )}
       </ModalFooter>
@@ -233,7 +257,7 @@ function RenameSecretModal({ p, secret, onClose, onDone }: {
   const [name, setName] = useState(secret.name);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const valid = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name.trim());
+  const valid = SECRET_NAME.test(name.trim());
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -247,19 +271,22 @@ function RenameSecretModal({ p, secret, onClose, onDone }: {
     }
   }
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="rename-title">
-      <ModalHeader labelId="rename-title" title={`Rename ${secret.name}`} description="The secret itself stays the same." />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="small" aria-labelledby="rename-title">
+      <ModalHeader labelId="rename-title" title="Rename webhook secret" />
+      <ModalBody className="glodrik-dialog-body">
+        {error && <Alert variant="danger" isInline isPlain title={error} />}
+        <SecretRow w={secret} />
         <Form id="rename-form" onSubmit={(e) => void save(e)}>
-          <FormGroup label="Name" fieldId="w-rename" isRequired>
-            <TextInput id="w-rename" value={name} onChange={(_e, v) => setName(v)} validated={valid ? "default" : "error"} />
+          <FormGroup label="New name" fieldId="w-rename" isRequired labelHelp={<FieldHelp label="New name">{NAME_HELP} The
+            secret itself stays the same.</FieldHelp>}>
+            <TextInput id="w-rename" value={name} onChange={(_e, v) => setName(v)} autoFocus validated={valid ? "default" : "error"} />
           </FormGroup>
         </Form>
       </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="rename-form" isLoading={busy} isDisabled={busy || !valid || name.trim() === secret.name}>Save</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button type="submit" form="rename-form" icon={<CheckIcon />} isLoading={busy}
+          isDisabled={busy || !valid || name.trim() === secret.name}>Save</Button>
       </ModalFooter>
     </Modal>
   );
@@ -349,12 +376,15 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
           onMade={() => { hooks.reload(); onChange(); }} />
       )}
       {removing && (
-        <ConfirmModal title={`Remove the webhook secret ${removing.name}?`} confirm="Remove secret"
+        <ConfirmModal title="Remove webhook secret?" confirm="Remove secret" icon={<TrashIcon />}
           action={() => api.delete(`/projects/${p.id}/webhook-secrets/${removing.id}`)} onClose={() => setRemoving(null)}
           onDone={() => { setRemoving(null); hooks.reload(); onChange(); }}>
-          Pushes signed with it are refused from now on. Update the webhook at the git server first if it still uses
-          this secret{h && h.secrets.length === 1 && h.sync_on_push ? <>; it's the only one, so <strong>sync on push stops
-          working</strong> until a new secret is made</> : ""}.
+          <SecretRow w={removing} />
+          <p>Pushes signed with it are refused from now on. Update the webhook at the git server first if it still uses
+            this secret.</p>
+          {h && h.secrets.length === 1 && h.sync_on_push && (
+            <Alert variant="warning" isInline isPlain title="It's the only one: sync on push stops working until a new secret is made." />
+          )}
         </ConfirmModal>
       )}
     </section>

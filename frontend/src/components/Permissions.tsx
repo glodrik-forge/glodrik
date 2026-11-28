@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
-  Alert, Button, EmptyState, EmptyStateBody, Flex, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader,
+  Alert, Button, EmptyState, EmptyStateBody, Flex, Form, Modal, ModalBody, ModalFooter, ModalHeader,
   Popover, Radio, SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
+import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import OutlinedQuestionCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
@@ -62,7 +64,24 @@ function Principal({ g }: { g: Grant }) {
   );
 }
 
-/** Change the role of a direct grant. */
+/** A dialog's grant (Remove access, Edit role): who, as a bordered row, with the role at the right. */
+function GrantRow({ g, label }: { g: Grant; label: string }) {
+  return (
+    <ul className="glodrik-panel glodrik-dialog-list" aria-label={label}>
+      <li>
+        {g.group_id || g.grantee_team_id
+          ? <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+          : <span className="glodrik-avatar" aria-hidden>{initials(who(g))}</span>}
+        <span className="glodrik-break"><span className="glodrik-strong">{who(g)}</span>
+          {g.user_id && g.username !== who(g) && <span className="glodrik-muted"> · {g.username}</span>}
+          {g.group_id && <span className="glodrik-muted"> · {g.group_member_count ?? 0} member{g.group_member_count === 1 ? "" : "s"}</span>}</span>
+        <span className="glodrik-dialog-chip"><RoleTag role={g.role} /></span>
+      </li>
+    </ul>
+  );
+}
+
+/** Change the role of a direct grant, after the dialog blueprint: the grant, then the roles to choose from. */
 function RoleModal({ roles, grant, onClose, onDone }: {
   roles: { role: Role; help: string }[]; grant: Grant; onClose: () => void; onDone: () => void;
 }) {
@@ -85,22 +104,25 @@ function RoleModal({ roles, grant, onClose, onDone }: {
   const choices = !roles.some((r) => r.role === grant.role)
     ? [{ role: grant.role, help: "As given; on this type it adds nothing to the role below it." }, ...roles] : roles;
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="grant-title">
-      <ModalHeader labelId="grant-title" title={`Role of ${who(grant)}`} />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="small" aria-labelledby="grant-title">
+      <ModalHeader labelId="grant-title" title="Edit role" />
+      <ModalBody className="glodrik-dialog-body">
+        {error && <Alert variant="danger" isInline isPlain title={error} />}
+        <GrantRow g={grant} label="Assignment" />
         <Form id="grant-form" onSubmit={(e) => void submit(e)}>
-          <FormGroup label="Role" fieldId="grant-role" role="radiogroup">
+          <ul className="glodrik-panel glodrik-dialog-list glodrik-role-choices" role="radiogroup" aria-label="Role">
             {choices.map((r) => (
-              <Radio key={r.role} id={`grant-role-${r.role}`} name="grant-role" label={ROLE_LABELS[r.role]}
-                description={r.help} isChecked={role === r.role} onChange={() => setRole(r.role)} />
+              <li key={r.role} className={role === r.role ? "glodrik-role-chosen" : undefined}>
+                <Radio id={`grant-role-${r.role}`} name="grant-role" label={ROLE_LABELS[r.role]}
+                  description={r.help} isChecked={role === r.role} onChange={() => setRole(r.role)} />
+              </li>
             ))}
-          </FormGroup>
+          </ul>
         </Form>
       </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="grant-form" isLoading={busy} isDisabled={busy || role === grant.role}>Save</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button type="submit" form="grant-form" icon={<CheckIcon />} isLoading={busy} isDisabled={busy || role === grant.role}>Save</Button>
       </ModalFooter>
     </Modal>
   );
@@ -299,20 +321,16 @@ export function PermissionsView({ scope, organizationName, children }: {
       </div>
       {children}
       {removing && (
-        removing.grantee_team_id ? (
-          <ConfirmModal title={`Stop sharing with team ${who(removing)}?`} confirm="Stop sharing"
-            action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
-            onDone={() => { setRemoving(null); grants.reload(); }}>
-            Its objects can't use {scope.name} anymore; while one does, it stays shared.
-          </ConfirmModal>
-        ) : (
-          <ConfirmModal title={`Remove the role of ${who(removing)}?`} confirm="Remove access"
-            action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
-            onDone={() => { setRemoving(null); grants.reload(); }}>
-            {who(removing)} loses the {ROLE_LABELS[removing.role]} role on {scope.name}
-            {removing.group_id ? ", for all its members" : ""}. Roles from the organization, team or a group stay.
-          </ConfirmModal>
-        )
+        <ConfirmModal title={removing.grantee_team_id ? "Stop sharing?" : "Remove access?"}
+          confirm={removing.grantee_team_id ? "Stop sharing" : "Remove access"} icon={<TrashIcon />}
+          action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
+          onDone={() => { setRemoving(null); grants.reload(); }}>
+          <GrantRow g={removing} label={removing.grantee_team_id ? "Team" : "Assignment"} />
+          <p>{removing.grantee_team_id ? <>Its objects can't use {scope.name} anymore; while one does, it stays shared.</>
+            : removing.group_id ? <>All its members lose this role on {scope.name}; their roles from the organization, a team
+              or another group stay.</>
+              : <>The role on {scope.name} goes; roles from the organization, a team or a group stay.</>}</p>
+        </ConfirmModal>
       )}
       {editing && (
         <RoleModal roles={roles} grant={editing} onClose={() => setEditing(null)}

@@ -91,3 +91,12 @@
 .glodrik-permissions > .glodrik-webhooks { margin-block-start: 0; }
 .glodrik-roles-help .glodrik-role { font-size: inherit; }
 .glodrik-roles-help .glodrik-open-list { align-self: flex-start; }
+
+/* Edit role (Permissions.tsx RoleModal): the roles as rows of the bordered list, the whole row choosing, the chosen
+   one marked. */
+.glodrik-role-choices { max-block-size: none; } /* a few roles: all of them, no scrolling */
+.glodrik-role-choices > li { display: block; padding: 0; }
+.glodrik-role-choices .pf-v6-c-radio { padding: 0.75rem 1rem; cursor: pointer; }
+.glodrik-role-choices .pf-v6-c-radio__label { font-weight: 600; }
+.glodrik-role-choices > li.glodrik-role-chosen { background: var(--glodrik-row-hover); box-shadow: inset 3px 0 var(--glodrik-accent); }
+.glodrik-role-choices .pf-v6-c-radio__description { font-size: inherit; } /* one size in the list */

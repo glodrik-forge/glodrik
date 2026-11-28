@@ -455,6 +455,8 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   padding: 0.75rem 1rem;
 }
 .glodrik-dialog-list > li + li { border-block-start: 1px solid var(--glodrik-border); }
+/* Labelled values with a copy button (a new webhook secret): the label, the value, the button. */
+.glodrik-dialog-list.glodrik-secret-values > li { grid-template-columns: 7.5rem minmax(0, 1fr) auto; padding-block: 0.5rem; }
 .glodrik-dialog-chip { justify-self: end; min-width: 0; font-size: inherit; } /* one size in the list */
 .glodrik-dialog-footer { justify-content: flex-end; }
 @media (max-width: 36rem) {
