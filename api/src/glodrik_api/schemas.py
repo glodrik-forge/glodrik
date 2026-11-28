@@ -1305,6 +1305,7 @@ class SubscriptionOut(BaseModel):
     events: list[str]
     created_at: datetime
     editable: bool
+    inherited: bool = False  # set on a place above the one asked for (inherited=true)
 
 
 class NotificationOut(Out):

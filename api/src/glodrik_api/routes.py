@@ -4014,9 +4014,12 @@ def _subscription_out(session, acc, sub: m.NotificationSubscription) -> dict:
 
 @admin.get("/notification-subscriptions", response_model=list[s.SubscriptionOut])
 def list_subscriptions(session: SessionDep, acc: AccessDep, notifier: uuid.UUID | None = None,
-                       scope_type: s.ScopeType | None = None, scope_id: uuid.UUID | None = None):
+                       scope_type: s.ScopeType | None = None, scope_id: uuid.UUID | None = None,
+                       inherited: bool = False):
     """A place's subscriptions (scope_type and scope_id; for everyone who sees the place), or a notifier's
-    (for everyone who sees the notifier; places the user doesn't see are left out)."""
+    (for everyone who sees the notifier; places the user doesn't see are left out). With inherited, a place's
+    also those of the places above it whose subscriptions reach its jobs (organization, team, folders),
+    marked inherited and listed after its own: whoever sees the place sees what notifies about it."""
     S = m.NotificationSubscription
     if notifier is not None:
         _owned(session, acc, "notifier", notifier, VIEW)
@@ -4024,15 +4027,20 @@ def list_subscriptions(session: SessionDep, acc: AccessDep, notifier: uuid.UUID 
     elif scope_type is not None and scope_id is not None:
         obj = get_or_404(session, SUBSCRIPTION_SCOPES[scope_type], scope_id)
         need(_scope_caps(session, acc, scope_type, obj), VIEW, scope_type)
-        subs = session.scalars(select(S).where(getattr(S, f"{scope_type}_id") == scope_id)).all()
+        scopes = notifications.place_scopes(session, scope_type, obj) if inherited else {f"{scope_type}_id": [scope_id]}
+        subs = session.scalars(select(S).where(or_(*(getattr(S, k).in_(v) for k, v in scopes.items() if v)))).all()
     else:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "notifier, or scope_type with scope_id")
     out = []
     for sub in sorted(subs, key=lambda x: x.created_at):
         kind, sid = _subscription_scope(sub)
-        if VIEW in _scope_caps(session, acc, kind, session.get(SUBSCRIPTION_SCOPES[kind], sid)):
-            out.append(_subscription_out(session, acc, sub))
-    return out
+        above = notifier is None and (kind, sid) != (scope_type, scope_id)
+        if above or VIEW in _scope_caps(session, acc, kind, session.get(SUBSCRIPTION_SCOPES[kind], sid)):
+            row = _subscription_out(session, acc, sub)
+            if above:
+                row.update(inherited=True, editable=False)
+            out.append(row)
+    return sorted(out, key=lambda r: r.get("inherited", False))
 
 
 @admin.post("/notification-subscriptions", response_model=s.SubscriptionOut, status_code=201)

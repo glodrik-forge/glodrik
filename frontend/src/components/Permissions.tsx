@@ -34,7 +34,7 @@ export const TYPE_ROLES: Partial<Record<ScopeType, { role: Role; help: string }[
   ],
 };
 
-const SCOPE_LABELS: Record<ScopeType, string> = {
+export const SCOPE_LABELS: Record<ScopeType, string> = {
   organization: "Organization", team: "Team", folder: "Folder", template: "Template", credential: "Credential",
   gateway: "Gateway", inventory: "Inventory", project: "Project", execution_environment: "Execution environment",
 };

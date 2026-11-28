@@ -958,6 +958,8 @@ export interface Subscription {
   notifier_name: string | null;
   scope_type: SubscriptionScope; scope_id: string; scope_name: string; events: NotifyEvent[]; created_at: string;
   editable: boolean;
+  /** Set on a place above the one listed (?inherited=true): its jobs notify through it too. */
+  inherited?: boolean;
 }
 export interface Notification {
   id: string; notifier_id: string; event: NotifyEvent | "test"; job_id: string | null; schedule_id: string | null;

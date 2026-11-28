@@ -15,11 +15,12 @@ import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, usableBy, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription } from "../api";
 import { AdaptiveCardView } from "../components/AdaptiveCardView";
 import { SlackMessageView } from "../components/SlackMessageView";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { EVENT_LABELS } from "../components/NotificationsCard";
+import { EVENT_LABELS, NOTIFIER_LABELS, NotifierIcon } from "../components/NotificationsCard";
 import { Helper } from "../components/FormCard";
 import { OwnerSelect, ownerFields, ownerTeam, ownerValue } from "../components/OwnerSelect";
 import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-icon";
@@ -433,10 +434,17 @@ export function NotificationsPage() {
       {open && <NotifierDetails notifier={open} onPreview={() => { show(null); setPreviewing(open); }} onClose={() => show(null)} />}
       {previewing && org && <PreviewModal notifier={previewing} organizationId={org.id} onClose={() => setPreviewing(null)} />}
       {deleting && (
-        <ConfirmModal title={`Delete notifier ${deleting.name}?`} confirm="Delete notifier"
+        <ConfirmModal title="Delete notifier?" confirm="Delete notifier" icon={<TrashIcon />}
           action={() => api.delete(`/notifiers/${deleting.id}`)} onClose={() => setDeleting(null)}
           onDone={() => { setDeleting(null); notifiers.reload(); }}>
-          It's removed wherever it's attached; nothing more is sent through it.
+          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Notifier">
+            <li>
+              <NotifierIcon kind={deleting.kind} />
+              <span className="glodrik-strong glodrik-break">{deleting.name}</span>
+              <span className="glodrik-dialog-chip glodrik-chip">{NOTIFIER_LABELS[deleting.kind]}</span>
+            </li>
+          </ul>
+          <p>It's removed wherever it's attached; nothing more is sent through it.</p>
         </ConfirmModal>
       )}
     </>

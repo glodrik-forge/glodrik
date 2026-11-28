@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import {
-  Alert, Button, Checkbox, EmptyState, EmptyStateBody, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, SearchInput,
+  Alert, Button, Checkbox, EmptyState, EmptyStateBody, Flex, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, SearchInput,
   Select, SelectList, SelectOption, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -18,9 +18,13 @@ import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, usableBy, type Notifier, type NotifyEvent, type Subscription, type SubscriptionScope } from "../api";
 import { toneClass } from "../kindIcons";
+import { ConfirmModal } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
+import { SCOPE_LABELS } from "./Permissions";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
@@ -53,8 +57,13 @@ const EVENT_ICONS: Record<NotifyEvent, React.ReactNode> = {
   failed: <ExclamationCircleIcon className="glodrik-event-failed" />, not_started: <BanIcon className="glodrik-event-not-started" />,
 };
 /** A notifier's type: generic icons, not the services' logos (their brand rules forbid recolouring them). */
-const KIND_ICONS: Record<Notifier["kind"], typeof BellIcon> = { email: EnvelopeIcon, teams: UsersIcon, slack: HashtagIcon };
-const KIND_LABELS: Record<Notifier["kind"], string> = { email: "E-mail", teams: "Microsoft Teams", slack: "Slack" };
+/** A notifier kind's icon and name, wherever a notifier shows. */
+export const NOTIFIER_ICONS: Record<Notifier["kind"], typeof BellIcon> = { email: EnvelopeIcon, teams: UsersIcon, slack: HashtagIcon };
+export const NOTIFIER_LABELS: Record<Notifier["kind"], string> = { email: "E-mail", teams: "Microsoft Teams", slack: "Slack" };
+export function NotifierIcon({ kind }: { kind?: Notifier["kind"] }) {
+  const Icon = kind ? NOTIFIER_ICONS[kind] : BellIcon;
+  return <Icon className={toneClass("automation")} aria-hidden />;
+}
 
 /** A place's notifiers as a list: search, an Event filter and Add notifier, one column per event (a checkbox
  * each), Remove in the row's menu. tiles: the events' counts above it, choosing the Event filter (the tab). */
@@ -65,23 +74,28 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
   /** Below the list on a tab: its notifiers' Recent changes. */
   history?: TabHistory;
 }) {
-  const subs = useLoad((s) => api.get<Subscription[]>(`/notification-subscriptions?scope_type=${scope.type}&scope_id=${scope.id}`, s),
+  const subs = useLoad((s) => api.get<Subscription[]>(`/notification-subscriptions?scope_type=${scope.type}&scope_id=${scope.id}&inherited=true`, s),
     [scope.type, scope.id]);
   const notifiers = useLoad((s) => api.get<Notifier[]>(`/notifiers?organization=${organizationId}`, s), [organizationId]);
   const [addOpen, setAddOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [events, setEvents] = useState<string[]>([]);
+  const [sources, setSources] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Subscription | null>(null);
   const all = subs.data ?? [];
   const byId = new Map((notifiers.data ?? []).map((n) => [n.id, n]));
-  const attached = new Set(all.map((x) => x.notifier_id));
+  const attached = new Set(all.filter((x) => !x.inherited).map((x) => x.notifier_id));
+  // The organization has nothing above it; elsewhere notifiers set above show too, read-only, with where they're set.
+  const inherits = scope.type !== "organization";
   const choices = (notifiers.data ?? []).filter((n) => can(n, "use") && usableBy(n, ownerTeam) && !attached.has(n.id));
   const q = search.trim().toLowerCase();
   const shown = all.filter((x) => (!q || (x.notifier_name ?? "").toLowerCase().includes(q))
-    && (!events.length || events.some((e) => x.events.includes(e as NotifyEvent))));
-  const paging = usePaging(shown, JSON.stringify([search, events]));
-  const filtered = !!(q || events.length);
-  const clearFilters = () => { setSearch(""); setEvents([]); };
+    && (!events.length || events.some((e) => x.events.includes(e as NotifyEvent)))
+    && (!sources.length || sources.includes(x.inherited ? "inherited" : "direct")));
+  const paging = usePaging(shown, JSON.stringify([search, events, sources]));
+  const filtered = !!(q || events.length || sources.length);
+  const clearFilters = () => { setSearch(""); setEvents([]); setSources([]); };
 
   async function run(f: () => Promise<unknown>) {
     setError(null);
@@ -106,7 +120,7 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
       {tiles && (
         <section className="glodrik-panel glodrik-tiles" aria-label="Notifiers per event">
           {EVENTS.map((e) => {
-            const n = all.filter((x) => x.events.includes(e)).length;
+            const n = new Set(all.filter((x) => x.events.includes(e)).map((x) => x.notifier_id)).size; // once per notifier, as sent
             return (
               <Tooltip key={e} content={EVENT_HELP[e]}>
                 <button type="button" className="glodrik-tile" aria-pressed={events.length === 1 && events[0] === e}
@@ -131,6 +145,7 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
               </ToolbarItem>
               <ToolbarGroup variant="filter-group">
                 <FilterSelect category="Event" options={EVENT_OPTIONS} chosen={events} onChange={setEvents} />
+                {inherits && <FilterSelect category="Source" options={SOURCE_OPTIONS} chosen={sources} onChange={setSources} />}
               </ToolbarGroup>
               {canEdit && (
                 <ToolbarItem align={{ default: "alignEnd" }}>
@@ -141,7 +156,7 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
                         isDisabled={!choices.length} onClick={() => setAddOpen((o) => !o)}>Add notifier</MenuToggle>
                     )}>
                     <SelectList aria-label="Notifier to add">
-                      {choices.map((n) => <SelectOption key={n.id} value={n.id} description={KIND_LABELS[n.kind]}>{n.name}</SelectOption>)}
+                      {choices.map((n) => <SelectOption key={n.id} value={n.id} description={NOTIFIER_LABELS[n.kind]}>{n.name}</SelectOption>)}
                     </SelectList>
                   </Select>
                 </ToolbarItem>
@@ -153,6 +168,7 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
               <Tr>
                 <Th>Notifier</Th>
                 <Th modifier="nowrap">Type</Th>
+                {inherits && <Th modifier="nowrap">Source</Th>}
                 {EVENTS.map((e) => <Th key={e} modifier="nowrap" textCenter info={{ tooltip: EVENT_HELP[e] }}>{EVENT_LABELS[e]}</Th>)}
                 <Th screenReaderText="Actions" />
               </Tr>
@@ -160,7 +176,7 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
             <Tbody>
               {paging.shown.map((x) => {
                 const n = byId.get(x.notifier_id);
-                const Icon = n ? KIND_ICONS[n.kind] : BellIcon;
+                const Icon = n ? NOTIFIER_ICONS[n.kind] : BellIcon;
                 return (
                   <Tr key={x.id}>
                     <Td dataLabel="Notifier">
@@ -172,16 +188,17 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
                         </span>
                       </span>
                     </Td>
-                    <Td dataLabel="Type" modifier="nowrap">{n ? KIND_LABELS[n.kind] : <span className="glodrik-muted">–</span>}</Td>
+                    <Td dataLabel="Type" modifier="nowrap">{n ? NOTIFIER_LABELS[n.kind] : <span className="glodrik-muted">–</span>}</Td>
+                    {inherits && <Td dataLabel="Source" modifier="nowrap"><Source x={x} /></Td>}
                     {EVENTS.map((e) => (
                       <Td key={e} dataLabel={EVENT_LABELS[e]} textCenter>
                         <Checkbox id={`sub-${x.id}-${e}`} aria-label={`${EVENT_LABELS[e]} to ${x.notifier_name ?? "notifier"}`}
-                          isChecked={x.events.includes(e)} isDisabled={!x.editable} onChange={(_ev, on) => toggle(x, e, on)} />
+                          isChecked={x.events.includes(e)} isDisabled={!x.editable || x.inherited} onChange={(_ev, on) => toggle(x, e, on)} />
                       </Td>
                     ))}
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                      <RowActions name={x.notifier_name ?? "notifier"} more={[x.editable && {
-                        label: "Remove", danger: true, onClick: () => void run(() => api.delete(`/notification-subscriptions/${x.id}`)),
+                      <RowActions name={x.notifier_name ?? "notifier"} more={[x.editable && !x.inherited && {
+                        label: "Remove", danger: true, onClick: () => setRemoving(x),
                       }]} />
                     </Td>
                   </Tr>
@@ -198,6 +215,10 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
           )}
         </div>
         <TableFooter {...paging.footer} />
+        {removing && (
+          <RemoveSubscription x={removing} notifier={byId.get(removing.notifier_id)} onClose={() => setRemoving(null)}
+            onDone={() => { setRemoving(null); subs.reload(); }} />
+        )}
       </div>
       {note && <p className="glodrik-muted glodrik-small">{SCOPE_NOTES[scope.type]} Added notifiers start with "Failed".</p>}
       {history && <History title="Recent changes" {...history} path={`${history.path}?topic=notifications`} refresh={subs.data} />}
@@ -224,5 +245,43 @@ export function NotificationsModal({ scope, name, organizationId, ownerTeam, can
       <ModalBody><NotificationsTable scope={scope} organizationId={organizationId} ownerTeam={ownerTeam} canEdit={canEdit} /></ModalBody>
       <ModalFooter><Button variant="secondary" onClick={onClose}>Close</Button></ModalFooter>
     </Modal>
+  );
+}
+
+/** Removing a notifier from an object (the blueprint of "Delete project"): the notifier, and what stops. */
+function RemoveSubscription({ x, notifier, onClose, onDone }: {
+  x: Subscription; notifier?: Notifier; onClose: () => void; onDone: () => void;
+}) {
+  const events = x.events.map((e) => EVENT_LABELS[e]);
+  return (
+    <ConfirmModal title="Remove notification?" confirm="Remove notification" icon={<TrashIcon />}
+      action={() => api.delete(`/notification-subscriptions/${x.id}`)} onClose={onClose} onDone={onDone}>
+      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Notifier">
+        <li>
+          <NotifierIcon kind={notifier?.kind} />
+          <span className="glodrik-strong glodrik-break">{x.notifier_name ?? "A notifier not visible to you"}</span>
+          {notifier && <span className="glodrik-dialog-chip glodrik-chip">{NOTIFIER_LABELS[notifier.kind]}</span>}
+        </li>
+      </ul>
+      <p>{events.length ? `No more messages go to it from here for: ${events.join(", ")}.` : "No more messages go to it from here."}
+        {" "}The notifier itself stays.</p>
+    </ConfirmModal>
+  );
+}
+
+const SOURCE_OPTIONS = [{ value: "direct", label: "Direct" }, { value: "inherited", label: "Inherited" }];
+
+/** Where a row's notifier is attached: here, or above (as the Permissions tab's access source). */
+function Source({ x }: { x: Subscription }) {
+  if (!x.inherited) return <>Direct</>;
+  const label = SCOPE_LABELS[x.scope_type];
+  const text = <>{label} · {x.scope_name}</>;
+  return (
+    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
+      <Tooltip content={`Changed on the ${label.toLowerCase()}`}>
+        <LockIcon className={toneClass("automation")} tabIndex={0} aria-label="Inherited" />
+      </Tooltip>
+      {x.scope_type === "organization" ? <Link to="/organization?tab=notifications">{text}</Link> : <span>{text}</span>}
+    </Flex>
   );
 }

@@ -89,6 +89,25 @@ def _template_scopes(session, t: m.Template | None) -> dict[str, list]:
     return {"template_id": [t.id], "folder_id": _folder_chain(session, t.folder_id), "team_id": [t.team_id]}
 
 
+def place_scopes(session, kind: str, obj) -> dict[str, list]:
+    """A place and those above it whose subscriptions reach its jobs too, as job_scopes counts them: the
+    organization, the team, a template's or folder's folders up to the top."""
+    if kind == "organization":
+        return {"organization_id": [obj.id]}
+    if kind == "team":
+        return {"organization_id": [obj.organization_id], "team_id": [obj.id]}
+    team = session.get(m.Team, obj.team_id) if obj.team_id else None
+    org = obj.organization_id if kind in ("project", "inventory") else team.organization_id
+    scopes: dict[str, list] = {"organization_id": [org], "team_id": [obj.team_id] if obj.team_id else []}
+    if kind == "folder":
+        scopes["folder_id"] = _folder_chain(session, obj.id)
+    elif kind == "template":
+        scopes.update(_template_scopes(session, obj))
+    else:
+        scopes[f"{kind}_id"] = [obj.id]
+    return scopes
+
+
 def job_scopes(session, job: m.Job) -> dict[str, list]:
     """The places whose subscriptions a job's events go to: its organization and team, and its template
     with the template's folders now (a playbook job), its project (a project sync) or inventory (an

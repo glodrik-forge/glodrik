@@ -165,6 +165,32 @@ def test_subscribing_needs_edit_on_the_place(world, api, smtp):
     assert code == 201
 
 
+def test_a_places_list_shows_whats_inherited(world, api, smtp):
+    """With inherited, a place's list has the subscriptions above it too (organization, team, folders),
+    read-only, after its own; those of other places aren't in it."""
+    cred = api.post("/credentials", {"name": "mail", "kind": "smtp", "url": smtp.url, "organization_id": world["org"]})
+    n = api.post("/notifiers", {"name": "all", "organization_id": world["org"], "credential_id": cred["id"],
+                                "sender": "g@example.com", "recipients": ["l@example.com"]})
+    sub = lambda kind, sid, events: api.post("/notification-subscriptions", {  # noqa: E731
+        "notifier_id": n["id"], "scope_type": kind, "scope_id": sid, "events": events})
+    org = sub("organization", world["org"], ["failed"])
+    team = sub("team", world["linux"], ["succeeded"])
+    sub("team", world["network"], ["failed"])  # another team's: not Linux's
+    own = sub("project", world["linux_proj"], ["started"])
+    ro = world["as"]["ro"]
+    code, rows = ro("GET", f"/notification-subscriptions?scope_type=project&scope_id={world['linux_proj']}&inherited=true")
+    assert code == 200
+    assert [(r["id"], r["inherited"]) for r in rows] == [(own["id"], False), (org["id"], True), (team["id"], True)]
+    assert not any(r["editable"] for r in rows if r["inherited"])
+    assert {r["scope_type"] for r in rows if r["inherited"]} == {"organization", "team"}
+    # Without inherited, only its own; a template gets its folders' too.
+    rows = api.get(f"/notification-subscriptions?scope_type=project&scope_id={world['linux_proj']}")
+    assert [r["id"] for r in rows] == [own["id"]]
+    folder = sub("folder", world["patching"], ["failed"])
+    rows = api.get(f"/notification-subscriptions?scope_type=folder&scope_id={world['monthly']}&inherited=true")
+    assert {r["id"] for r in rows} == {org["id"], team["id"], folder["id"]}
+
+
 def test_task_output():
     from glodrik_api.mail import task_output
     res = {"cmd": ["/usr/sbin/sshd", "-t"], "rc": 255, "msg": "non-zero return code",
