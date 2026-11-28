@@ -274,6 +274,7 @@ class OwnerPatch(BaseModel):
 class OwnerOut(Out):
     organization_id: uuid.UUID
     team_id: uuid.UUID | None  # None: owned by the organization
+    shared_team_ids: list[uuid.UUID] = []  # the teams it's shared with: their objects may use it
     access: Access = []
 
 
@@ -322,21 +323,24 @@ class MemberOut(BaseModel):
 
 
 class GrantIn(In):
-    """A role for a user (user_id or username) or a group on a scope."""
+    """A role for a user (user_id or username) or a group on a scope, or sharing it with a team (grantee_team_id,
+    role "use")."""
     role: str = Field(pattern=ROLE_PATTERN)
     scope_type: str = Field(pattern=SCOPE_PATTERN)
     scope_id: uuid.UUID
     user_id: uuid.UUID | None = None
     username: Annotated[str | None, BeforeValidator(_lower), Field(max_length=63)] = None
     group_id: uuid.UUID | None = None
+    grantee_team_id: uuid.UUID | None = None
 
 
 class GrantItem(In):
-    """One grant of a batch: a user (user_id or username) or a group, and the role."""
+    """One grant of a batch: a user (user_id or username), a group or a team, and the role."""
     role: str = Field(pattern=ROLE_PATTERN)
     user_id: uuid.UUID | None = None
     username: Annotated[str | None, BeforeValidator(_lower), Field(max_length=63)] = None
     group_id: uuid.UUID | None = None
+    grantee_team_id: uuid.UUID | None = None
 
 
 class GrantsIn(In):
@@ -366,6 +370,8 @@ class GrantOut(BaseModel):
     username: str | None
     group_id: uuid.UUID | None
     group_name: str | None
+    grantee_team_id: uuid.UUID | None = None  # shared with this team
+    grantee_team_name: str | None = None
     inherited: bool = False  # from a scope above the one asked for
     user_display_name: str | None = None  # the user's full name, if set
     group_member_count: int | None = None

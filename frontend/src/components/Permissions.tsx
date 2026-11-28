@@ -18,7 +18,7 @@ import { toneClass } from "../kindIcons";
 import { FilterSelect } from "./FilterSelect";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
-import { ROLE_LABELS, type Scope } from "./Access";
+import { principalName, ROLE_LABELS, shareable, type Scope } from "./Access";
 import { GrantAccessView, initials } from "./GrantAccess";
 import { useLoad } from "./useLoad";
 import { ConfirmModal } from "./ConfirmModal";
@@ -39,19 +39,19 @@ const SCOPE_LABELS: Record<ScopeType, string> = {
   gateway: "Gateway", inventory: "Inventory", project: "Project", execution_environment: "Execution environment",
 };
 
-const who = (g: Grant) => g.group_name ?? g.user_display_name ?? g.username ?? "?";
+const who = principalName;
 
 function RoleTag({ role }: { role: Role }) {
   return <span className="glodrik-role">{ROLE_LABELS[role]}</span>;
 }
 
 function Principal({ g }: { g: Grant }) {
-  const sub = g.group_id
-    ? `Group · ${g.group_member_count ?? 0} member${g.group_member_count === 1 ? "" : "s"}`
-    : `User · ${g.username}`;
+  const sub = g.grantee_team_id ? "Team · its objects may use it"
+    : g.group_id ? `Group · ${g.group_member_count ?? 0} member${g.group_member_count === 1 ? "" : "s"}`
+      : `User · ${g.username}`;
   return (
     <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
-      {g.group_id
+      {g.group_id || g.grantee_team_id
         ? <span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
         : <span className="glodrik-avatar" aria-hidden>{initials(who(g))}</span>}
       <div>
@@ -129,6 +129,7 @@ function RolesHelp({ label, roles, organizationName }: {
 }
 
 const TYPE_OPTIONS = [{ value: "user", label: "Users" }, { value: "group", label: "Groups" }];
+const TEAM_OPTION = { value: "team", label: "Teams" };
 const SOURCE_OPTIONS = [{ value: "direct", label: "Direct" }, { value: "inherited", label: "Inherited" }];
 const ALL_ROLES: Role[] = ["viewer", "use", "operator", "tester", "editor", "admin"];
 /** The overview's tiles: each sets its filter to itself, or clears it. */
@@ -138,8 +139,9 @@ const TILES = [
   { value: "user", label: "Users", icon: UserIcon, filter: "type" },
   { value: "group", label: "Groups", icon: UsersIcon, filter: "type" },
 ] as const;
+const TEAM_TILE = { value: "team", label: "Teams", icon: UsersIcon, filter: "type" } as const;
 const ACCESS = toneClass("automation");
-const typeOf = (g: Grant) => (g.group_id ? "group" : "user");
+const typeOf = (g: Grant) => (g.grantee_team_id ? "team" : g.group_id ? "group" : "user");
 const sourceOf = (g: Grant) => (g.inherited ? "inherited" : "direct");
 
 /**
@@ -170,6 +172,7 @@ export function PermissionsView({ scope, organizationName, children }: {
   });
   const label = SCOPE_LABELS[scope.type];
   const all = grants.data ?? [];
+  const canShare = shareable(scope);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -219,8 +222,9 @@ export function PermissionsView({ scope, organizationName, children }: {
     <div className="glodrik-permissions">
       {grants.error && <Alert variant="danger" isInline isPlain title={grants.error} />}
       <div className="glodrik-tab-overview glodrik-access-overview">
-        <section className="glodrik-panel glodrik-tiles glodrik-access-tiles" aria-label="Assignments">
-          {TILES.map((x) => {
+        <section className={`glodrik-panel glodrik-tiles glodrik-access-tiles${canShare ? " glodrik-access-tiles-5" : ""}`}
+          aria-label="Assignments">
+          {(canShare ? [...TILES, TEAM_TILE] : TILES).map((x) => {
             const n = all.filter((g) => (x.filter === "type" ? typeOf(g) : sourceOf(g)) === x.value).length;
             const [chosen, set] = x.filter === "type" ? [types, setTypes] : [sources, setSources];
             const on = chosen.length === 1 && chosen[0] === x.value;
@@ -253,7 +257,8 @@ export function PermissionsView({ scope, organizationName, children }: {
                   onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
               </ToolbarItem>
               <ToolbarGroup variant="filter-group">
-                <FilterSelect category="Type" options={TYPE_OPTIONS} chosen={types} onChange={setTypes} />
+                <FilterSelect category="Type" options={canShare ? [...TYPE_OPTIONS, TEAM_OPTION] : TYPE_OPTIONS}
+                  chosen={types} onChange={setTypes} />
                 <FilterSelect category="Role" options={roleOptions} chosen={chosenRoles} onChange={setChosenRoles} />
                 <FilterSelect category="Source" options={SOURCE_OPTIONS} chosen={sources} onChange={setSources} />
               </ToolbarGroup>
@@ -277,8 +282,9 @@ export function PermissionsView({ scope, organizationName, children }: {
                   <Td dataLabel="Access source">{source(g)}</Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                     {!g.inherited && scope.canAdmin && (
-                      <RowActions name={who(g)} edit={() => setEditing(g)}
-                        more={[{ label: "Remove access", danger: true, onClick: () => setRemoving(g) }]} />
+                      <RowActions name={who(g)} edit={!g.grantee_team_id && (() => setEditing(g))}
+                        more={[{ label: g.grantee_team_id ? "Stop sharing" : "Remove access", danger: true,
+                          onClick: () => setRemoving(g) }]} />
                     )}
                   </Td>
                 </Tr>
@@ -297,12 +303,20 @@ export function PermissionsView({ scope, organizationName, children }: {
       </div>
       {children}
       {removing && (
-        <ConfirmModal title={`Remove the role of ${who(removing)}?`} confirm="Remove access"
-          action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
-          onDone={() => { setRemoving(null); grants.reload(); }}>
-          {who(removing)} loses the {ROLE_LABELS[removing.role]} role on {scope.name}
-          {removing.group_id ? ", for all its members" : ""}. Roles from the organization, team or a group stay.
-        </ConfirmModal>
+        removing.grantee_team_id ? (
+          <ConfirmModal title={`Stop sharing with team ${who(removing)}?`} confirm="Stop sharing"
+            action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
+            onDone={() => { setRemoving(null); grants.reload(); }}>
+            Its objects can't use {scope.name} anymore; while one does, it stays shared.
+          </ConfirmModal>
+        ) : (
+          <ConfirmModal title={`Remove the role of ${who(removing)}?`} confirm="Remove access"
+            action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
+            onDone={() => { setRemoving(null); grants.reload(); }}>
+            {who(removing)} loses the {ROLE_LABELS[removing.role]} role on {scope.name}
+            {removing.group_id ? ", for all its members" : ""}. Roles from the organization, team or a group stay.
+          </ConfirmModal>
+        )
       )}
       {editing && (
         <RoleModal roles={roles} grant={editing} onClose={() => setEditing(null)}

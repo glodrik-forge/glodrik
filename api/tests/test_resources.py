@@ -250,7 +250,11 @@ def test_default_credentials(api, setup, client, worker):
     team = api.get(f"/teams/{t['team_id']}")
     org_id = team["organization_id"]
     mk = lambda name: api.post("/credentials", {"name": f"{name}-{uid()}", "username": name, "ssh_private_key": KEY})  # noqa: E731
-    tpl, team_cred, org_cred = mk("tpl"), mk("team"), mk("org")
+    tpl, team_cred = mk("tpl"), mk("team")
+    # The organization's default is every team's: one the organization owns.
+    org_cred = api.post("/credentials", {"name": f"org-{uid()}", "username": "org", "ssh_private_key": KEY,
+                                         "organization_id": org_id})
+    api.patch(f"/organizations/{org_id}", {"default_credential_id": team_cred["id"]}, expect=422)
 
     def spec():
         job = api.post(f"/templates/{t['id']}/launch", {})

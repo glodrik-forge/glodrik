@@ -187,27 +187,47 @@ def test_editors_create_in_their_team_with_what_they_may_use(world):
     assert rw("PATCH", f"/gateways/{world['shared_gw']}", {"port": 2200})[0] == 403
 
 
-def test_keeping_a_reference_needs_no_use(world, api):
-    """An editor can change a template that uses something they can't use, as long as it stays."""
-    rw = world["as"]["rw"]
-    t = api.post("/templates", {"name": "Mixed", "team_id": world["linux"], "playbook": "x.yml",
-                                "execution_environment_id": world["ee"],
-                                "project_id": world["network_proj"], "inventory_id": world["linux_inv"]})
+def test_references_stay_with_their_owner(world, api):
+    """A team's template may use another team's project only once it's shared with the team: not even a system
+    admin links it otherwise. Unsharing it while it's used is refused."""
+    body = {"name": "Mixed", "team_id": world["linux"], "playbook": "x.yml", "execution_environment_id": world["ee"],
+            "project_id": world["network_proj"], "inventory_id": world["linux_inv"]}
+    refused = api.post("/templates", body, expect=422)
+    assert "isn't shared with team" in str(refused)
+    share = api.post("/grants", {"grantee_team_id": world["linux"], "role": "use", "scope_type": "project",
+                                 "scope_id": world["network_proj"]})
+    assert (share["grantee_team_id"], share["grantee_team_name"]) == (world["linux"], "Linux")
+    t = api.post("/templates", body)
+    rw = world["as"]["rw"]  # the Linux editors: use on it through their team
     assert rw("PATCH", f"/templates/{t['id']}", {"limit": "linux1"})[0] == 200
+    api.delete(f"/grants/{share['id']}", expect=422)  # Mixed uses it
     assert rw("PATCH", f"/templates/{t['id']}", {"project_id": world["linux_proj"]})[0] == 200
-    assert rw("PATCH", f"/templates/{t['id']}", {"project_id": world["network_proj"]})[0] == 422
+    api.delete(f"/grants/{share['id']}", expect=204)
+    assert rw("PATCH", f"/templates/{t['id']}", {"project_id": world["network_proj"]})[0] in (404, 422)
+    # Moving the template to a team it isn't shared with: refused while it uses the Linux team's inventory.
+    api.patch(f"/templates/{t['id']}", {"team_id": world["network"]}, expect=422)
 
 
-def test_sharing_with_use(world, api):
-    """The network team shares its credential with the Linux editors."""
+def test_sharing_with_a_team(world, api):
+    """The network team shares its credential with the Linux team: its people may use it in the team's things.
+    A grant to the Linux editors alone doesn't let the Linux team's inventory refer to it."""
     rw = world["as"]["rw"]
+    host = {"name": "h4", "address": "192.0.2.4", "credential_id": world["network_cred"]}
     assert rw("GET", f"/credentials/{world['network_cred']}")[0] == 404
     api.post("/grants", {"group_id": world["groups"]["linux-rw"], "role": "use", "scope_type": "credential",
                          "scope_id": world["network_cred"]})
+    assert rw("POST", f"/inventories/{world['linux_inv']}/hosts", host)[0] == 422
+    for bad in ({"role": "editor"}, {"scope_type": "template", "scope_id": world["t_top"]}):
+        api.post("/grants", {"grantee_team_id": world["linux"], "role": "use", "scope_type": "credential",
+                             "scope_id": world["network_cred"], **bad}, expect=422)
+    api.post("/grants", {"grantee_team_id": world["network"], "role": "use", "scope_type": "credential",
+                         "scope_id": world["network_cred"]}, expect=422)  # its own team
+    api.post("/grants", {"grantee_team_id": world["linux"], "role": "use", "scope_type": "credential",
+                         "scope_id": world["network_cred"]})
     cred = rw.get(f"/credentials/{world['network_cred']}")
     assert cred["access"] == ["use", "view"] and "ssh_private_key" not in cred
-    assert rw("POST", f"/inventories/{world['linux_inv']}/hosts", {"name": "h4", "address": "192.0.2.4",
-                                                                     "credential_id": world["network_cred"]})[0] == 201
+    assert cred["shared_team_ids"] == [world["linux"]]  # for the forms' pickers
+    assert rw("POST", f"/inventories/{world['linux_inv']}/hosts", host)[0] == 201
     assert rw("PATCH", f"/credentials/{world['network_cred']}", {"username": "x"})[0] == 403  # use isn't manage
 
 

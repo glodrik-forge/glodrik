@@ -143,7 +143,7 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
               <ConnectionFields prefix="g" credentialId={form.credential_id} gatewayId={form.gateway_id}
                 onCredential={(v) => setForm((f) => ({ ...f, credential_id: v }))}
                 onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
-                choices={choices} owners={owners} current={group} />
+                choices={choices} owners={owners} owner={inventory.team_id} current={group} />
             </Section>
 
             <Section title="Variables">

@@ -6,7 +6,7 @@ import {
   Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption, PageSection, TextArea, TextInput, Title,
 } from "@patternfly/react-core";
 import {
-  api, can, CREDENTIAL_KINDS, type Capability, type Credential, type ExecutionEnvironment, type Inventory, type InventorySource,
+  api, can, usableBy, CREDENTIAL_KINDS, type Capability, type Credential, type ExecutionEnvironment, type Inventory, type InventorySource,
   type Job, type Project,
 } from "../api";
 import { environmentLabel } from "./Environments";
@@ -57,13 +57,15 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
   const projects = useLoad((s) => api.get<Project[]>(`/projects?organization=${org}`, s), [org]);
   const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${org}`, s), [org]);
   const ees = useLoad((s) => api.get<ExecutionEnvironment[]>(`/execution-environments?organization=${org}`, s), [org]);
-  const usable = (c: { id: string; access?: Capability[] }, current: string[]) => can(c, "use") || current.includes(c.id);
+  // What the user may use and the inventory's team may refer to (usableBy), and what's set now.
+  const usable = (c: { id: string; access?: Capability[]; team_id: string | null; shared_team_ids?: string[] },
+    current: string[]) => (can(c, "use") && usableBy(c, inventory.team_id)) || current.includes(c.id);
   const projectChoices = (projects.data ?? []).filter((p) => usable(p, [source?.project_id ?? ""]));
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
     (creds.data ?? []).filter((c) => c.kind === kind && usable(c, [current ?? ""]));
   const pluginCreds = (creds.data ?? []).filter((c) => SOURCE_KINDS.includes(c.kind));
   const byId = Object.fromEntries(pluginCreds.map((c) => [c.id, c]));
-  const addable = pluginCreds.filter((c) => !credentialIds.includes(c.id) && can(c, "use"));
+  const addable = pluginCreds.filter((c) => !credentialIds.includes(c.id) && can(c, "use") && usableBy(c, inventory.team_id));
   const proxies = ofKind("proxy", source?.proxy_credential_id);
   const cas = ofKind("ca", source?.ca_credential_id);
   const project = projects.data?.find((p) => p.id === form.project_id);

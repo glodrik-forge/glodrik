@@ -39,6 +39,10 @@ describe("audit log labels", () => {
     const text = (e: Partial<AuditEntry>) => historySentence(entry(e), "project").map((p) => (p.strong ? `*${p.text}*` : p.text)).join("");
     expect(text({ action: "grant.created", object_type: "grant", object_name: "use for group Linux operations on project web" }))
       .toBe("Linux operations granted *Use*");
+    expect(text({ action: "grant.created", object_type: "grant", object_name: "use for team Linux on credential jump" }))
+      .toBe("Shared with team *Linux*");
+    expect(text({ action: "grant.deleted", object_type: "grant", object_name: "use for team Linux on credential jump" }))
+      .toBe("No longer shared with team *Linux*");
     expect(text({ action: "grant.updated", object_type: "grant", object_name: "editor for user anna on project web",
       changes: { role: { old: "viewer", new: "editor" } } })).toBe("anna changed from *Viewer* to *Editor*");
     expect(text({ action: "grant.deleted", object_type: "grant", object_name: "admin for user bob on project web" }))

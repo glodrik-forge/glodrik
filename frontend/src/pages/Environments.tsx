@@ -11,7 +11,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
-  api, can, PULL_POLICIES, type Credential, type EnvironmentUse, type EnvironmentWorker, type ExecutionEnvironment,
+  api, can, usableBy, PULL_POLICIES, type Credential, type EnvironmentUse, type EnvironmentWorker, type ExecutionEnvironment,
   type PullPolicy,
 } from "../api";
 import { AccessModal } from "../components/Access";
@@ -22,7 +22,7 @@ import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
 import "./project-detail.css";
 import { formatAgo, formatTime } from "../components/format";
-import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, ownerTeam, ownerValue } from "../components/OwnerSelect";
 import { PermissionsView } from "../components/Permissions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
@@ -78,7 +78,7 @@ function EnvironmentModal({ ee, owners, onClose, onDone }: {
   const organizationId = owner ? (owner.startsWith("org:") ? owner.slice(4) : owners.team(owner.slice(5))?.organization_id) : ee?.organization_id;
   const creds = useLoad((s) => (organizationId ? api.get<Credential[]>(`/credentials?organization=${organizationId}`, s)
     : Promise.resolve([])), [organizationId]);
-  const registries = (creds.data ?? []).filter((c) => c.kind === "registry" && (can(c, "use") || c.id === ee?.registry_credential_id));
+  const registries = (creds.data ?? []).filter((c) => c.kind === "registry" && ((can(c, "use") && usableBy(c, ownerTeam(owner))) || c.id === ee?.registry_credential_id));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const image = form.image.trim();
@@ -238,7 +238,7 @@ export function EnvironmentsPage() {
         <AccessModal onClose={() => setAccess(null)}
           scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
             ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
-          scope={{ type: "execution_environment", id: access.id, name: access.name, organizationId: access.organization_id,
+          scope={{ type: "execution_environment", id: access.id, name: access.name, organizationId: access.organization_id, ownerTeam: access.team_id,
             canAdmin: can(access, "admin") }} />
       )}
     </>
@@ -409,7 +409,7 @@ export function EnvironmentPage() {
       {e && tab === "permissions" && (
         <PageSection isFilled>
           <PermissionsView organizationName={owners.organizations.find((o) => o.id === e.organization_id)?.name}
-            scope={{ type: "execution_environment", id: e.id, name: e.name, organizationId: e.organization_id,
+            scope={{ type: "execution_environment", id: e.id, name: e.name, organizationId: e.organization_id, ownerTeam: e.team_id,
               canAdmin: can(e, "admin") }} />
           <History title="Recent changes" owner="execution_environment"
             path={`/execution-environments/${e.id}/history?topic=access`} auditLink={auditLink} />

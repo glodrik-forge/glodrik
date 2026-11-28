@@ -15,13 +15,13 @@ import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
-import { api, can, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription } from "../api";
+import { api, can, usableBy, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription } from "../api";
 import { AdaptiveCardView } from "../components/AdaptiveCardView";
 import { SlackMessageView } from "../components/SlackMessageView";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EVENT_LABELS } from "../components/NotificationsCard";
 import { Helper } from "../components/FormCard";
-import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, ownerTeam, ownerValue } from "../components/OwnerSelect";
 import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-icon";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -67,8 +67,8 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   const [output, setOutput] = useState(notifier?.include_output ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const smtp = (creds.data ?? []).filter((c) => c.kind === "smtp" && (can(c, "use") || c.id === notifier?.credential_id));
-  const entra = (creds.data ?? []).filter((c) => c.kind === "entra" && (can(c, "use") || c.id === notifier?.credential_id));
+  const smtp = (creds.data ?? []).filter((c) => c.kind === "smtp" && ((can(c, "use") && usableBy(c, ownerTeam(owner))) || c.id === notifier?.credential_id));
+  const entra = (creds.data ?? []).filter((c) => c.kind === "entra" && ((can(c, "use") && usableBy(c, ownerTeam(owner))) || c.id === notifier?.credential_id));
   const list = parseRecipients(recipients);
   const pattern = kind === "slack" ? SLACK_WEBHOOK : WEBHOOK;
   const webhookOk = webhook.trim() ? pattern.test(webhook.trim()) : !!notifier?.has_webhook_url;

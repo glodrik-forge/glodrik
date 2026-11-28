@@ -128,8 +128,11 @@ def test_who_may_use_them(api, setup, client, make_user):  # noqa: F811
     assert client.patch(path, json={"execution_environment_id": theirs["id"]}, headers=headers).status_code in (403, 422)
     assert client.patch(path, json={"execution_environment_id": ours["id"]}, headers=headers).status_code == 200
     assert client.get(f"/api/execution-environments/{theirs['id']}", headers=headers).status_code == 404
-    # A grant on it gives use.
+    # A grant to the user isn't enough: the template's team may not use it. Shared with the team, it is.
     api.post("/grants", {"user_id": user["id"], "role": "use", "scope_type": "execution_environment",
+                         "scope_id": theirs["id"]})
+    assert client.patch(path, json={"execution_environment_id": theirs["id"]}, headers=headers).status_code == 422
+    api.post("/grants", {"grantee_team_id": api.team["id"], "role": "use", "scope_type": "execution_environment",
                          "scope_id": theirs["id"]})
     r = client.patch(path, json={"execution_environment_id": theirs["id"]}, headers=headers)
     assert r.status_code == 200, r.text

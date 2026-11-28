@@ -28,10 +28,12 @@ def smtp():
 
 @pytest.fixture
 def notifier(api, smtp):
+    """The organization's: attached to the organization as well as to a team's templates."""
+    org = {"organization_id": api.team["organization_id"]}
     cred = api.post("/credentials", {"name": f"mail-{datetime.now().timestamp()}", "kind": "smtp", "url": smtp.url,
-                                     "username": "glodrik", "password": "mail-pw"})
+                                     "username": "glodrik", "password": "mail-pw", **org})
     return api.post("/notifiers", {"name": f"ops-{datetime.now().timestamp()}", "credential_id": cred["id"],
-                                   "sender": "glodrik@example.com", "recipients": ["ops@example.com"]})
+                                   "sender": "glodrik@example.com", "recipients": ["ops@example.com"], **org})
 
 
 @pytest.fixture

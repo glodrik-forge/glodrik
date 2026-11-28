@@ -248,6 +248,9 @@ def _grant_name(session: Session, r: Record) -> None:
         if g.user_id is not None:
             who = session.get(m.User, g.user_id)
             principal = f"user {who.username}" if who else "a deleted user"
+        elif g.grantee_team_id is not None:
+            team = session.get(m.Team, g.grantee_team_id)
+            principal = f"team {team.name}" if team else "a deleted team"
         else:
             grp = session.get(m.UserGroup, g.group_id)
             principal = f"group {grp.name}" if grp else "a deleted group"

@@ -35,7 +35,7 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
       {(error || creds.error) && <Alert variant="danger" isInline title={error ?? creds.error} />}
       <FormGroup label="The organization's default" fieldId="org-default-credential" className="glodrik-narrow-field">
         <MachineCredentialSelect id="org-default-credential" creds={creds.data} value={org.default_credential_id ?? ""}
-          current={org.default_credential_id} owners={owners} none="None" isDisabled={!can(org, "admin")}
+          current={org.default_credential_id} owners={owners} owner={null} none="None" isDisabled={!can(org, "admin")}
           onChange={(v) => void save(`/organizations/${org.id}`, v)} />
       </FormGroup>
       <div className="glodrik-panel">
@@ -47,7 +47,7 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
                 <Td dataLabel="Team">{t.name}</Td>
                 <Td dataLabel="Default credential">
                   <MachineCredentialSelect id={`team-default-${t.id}`} creds={creds.data} value={t.default_credential_id ?? ""}
-                    current={t.default_credential_id} owners={owners} none="None: the organization's"
+                    current={t.default_credential_id} owners={owners} owner={t.id} none="None: the organization's"
                     isDisabled={!can(t, "admin")} label={`Default credential of ${t.name}`}
                     onChange={(v) => void save(`/teams/${t.id}`, v)} />
                 </Td>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Button, Content, Flex, FormSelect, FormSelectOption } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, can, type Credential, type Organization } from "../api";
+import { api, can, usableBy, type Credential, type Organization } from "../api";
 import { useLoad } from "./useLoad";
 
 /** The organization's Galaxy and Automation Hub servers, in order: credentials of kind galaxy. Syncs install
@@ -29,7 +29,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
     [next[i], next[i + d]] = [next[i + d], next[i]];
     void save(next);
   };
-  const addable = galaxy.filter((c) => !ids.includes(c.id) && can(c, "use"));
+  const addable = galaxy.filter((c) => !ids.includes(c.id) && can(c, "use") && usableBy(c, null));
 
   return (
     <>

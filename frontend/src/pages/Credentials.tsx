@@ -483,7 +483,7 @@ export function CredentialsPage() {
         <AccessModal onClose={() => setAccess(null)}
           scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
             ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
-          scope={{ type: "credential", id: access.id, name: access.name, organizationId: access.organization_id,
+          scope={{ type: "credential", id: access.id, name: access.name, organizationId: access.organization_id, ownerTeam: access.team_id,
             canAdmin: can(access, "admin") }} />
       )}
     </>

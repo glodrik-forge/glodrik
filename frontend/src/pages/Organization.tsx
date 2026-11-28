@@ -295,7 +295,7 @@ export function OrganizationPage() {
             <GalaxyServers org={org} onChange={reloadOrgs} />
           </Tab>
           <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>}>
-            <NotificationsTab scope={{ type: "organization", id: org.id }} organizationId={org.id} canEdit={can(org, "edit")}
+            <NotificationsTab scope={{ type: "organization", id: org.id }} organizationId={org.id} ownerTeam={null} canEdit={can(org, "edit")}
               history={{ path: `/organizations/${org.id}/history`, owner: "organization" }} />
           </Tab>
           {(orgAdmin || (teams.data ?? []).some((t) => can(t, "admin"))) && (

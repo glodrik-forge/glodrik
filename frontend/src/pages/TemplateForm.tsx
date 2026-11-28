@@ -8,7 +8,7 @@ import {
   TextInput, Title,
 } from "@patternfly/react-core";
 import {
-  api, can, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
+  api, can, usableBy, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
 import { Helper, Seconds, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
@@ -231,7 +231,7 @@ function TemplateForm({ template, location, folders, owners }: {
                 <FormGroup label="Project" isRequired fieldId="t-project">
                   <FormSelect id="t-project" value={form.project_id} onChange={set("project_id")} isRequired>
                     <FormSelectOption value="" label={place ? "Select a project" : "Choose the team first"} isPlaceholder />
-                    {(projects.data ?? []).filter((p) => can(p, "use") || p.id === template?.project_id)
+                    {(projects.data ?? []).filter((p) => (can(p, "use") && usableBy(p, place?.team_id)) || p.id === template?.project_id)
                       .map((p) => <FormSelectOption key={p.id} value={p.id} label={`${p.name} (${owners.ownerLabel(p)})`} />)}
                   </FormSelect>
                   <Helper>Projects of the organization you may use.</Helper>
@@ -281,7 +281,7 @@ function TemplateForm({ template, location, folders, owners }: {
                 <FormGroup label="Inventory" isRequired fieldId="t-inventory">
                   <FormSelect id="t-inventory" value={form.inventory_id} onChange={set("inventory_id")} isRequired>
                     <FormSelectOption value="" label={place ? "Select an inventory" : "Choose the team first"} isPlaceholder />
-                    {(inventories.data ?? []).filter((i) => can(i, "use") || i.id === template?.inventory_id)
+                    {(inventories.data ?? []).filter((i) => (can(i, "use") && usableBy(i, place?.team_id)) || i.id === template?.inventory_id)
                       .map((i) => <FormSelectOption key={i.id} value={i.id} label={`${i.name} (${owners.ownerLabel(i)})`} />)}
                   </FormSelect>
                   <Helper>Inventories of the organization you may use.</Helper>
@@ -294,6 +294,7 @@ function TemplateForm({ template, location, folders, owners }: {
                 <FormGroup label="Machine credential" fieldId="t-credential" className="glodrik-form-wide">
                   <MachineCredentialSelect id="t-credential" creds={creds.data} value={form.credential_id}
                     current={template?.credential_id} onChange={(v) => setForm((f) => ({ ...f, credential_id: v }))} owners={owners}
+                    owner={place?.team_id}
                     none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None: hosts without one can't be reached"} isDisabled={!place} />
                   <Helper>For hosts without a credential of their own or from their groups; it doesn't win over those.</Helper>
                 </FormGroup>
@@ -304,7 +305,7 @@ function TemplateForm({ template, location, folders, owners }: {
                       return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
                         detail: c ? vaultIdOf(c) : undefined };
                     })}
-                    options={vaults.filter((c) => !vaultIds.includes(c.id) && can(c, "use") && !vaultIdsTaken.has(vaultIdOf(c)))
+                    options={vaults.filter((c) => !vaultIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id) && !vaultIdsTaken.has(vaultIdOf(c)))
                       .map((c) => ({ id: c.id, label: `${c.name}: ${vaultIdOf(c)} (${owners.ownerLabel(c)})` }))}
                     onAdd={(v) => setVaultIds((xs) => [...xs, v])}
                     onRemove={(v) => setVaultIds((xs) => xs.filter((x) => x !== v))}
@@ -343,7 +344,7 @@ function TemplateForm({ template, location, folders, owners }: {
                   <FormSelect id="t-ee" value={form.execution_environment_id} onChange={set("execution_environment_id")} isRequired
                     isDisabled={!place}>
                     <FormSelectOption value="" label={place ? "Select an execution environment" : "Choose the team first"} isPlaceholder />
-                    {(ees.data ?? []).filter((x) => can(x, "use") || x.id === template?.execution_environment_id)
+                    {(ees.data ?? []).filter((x) => (can(x, "use") && usableBy(x, place?.team_id)) || x.id === template?.execution_environment_id)
                       .map((x) => <FormSelectOption key={x.id} value={x.id} label={environmentLabel(x, owners)} />)}
                   </FormSelect>
                   <Helper>

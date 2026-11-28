@@ -278,7 +278,7 @@ function InventoryAccess({ inv, owners, onClose }: { inv: Inventory; owners: Own
     <AccessModal onClose={onClose}
       scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
         ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
-      scope={{ type: "inventory", id: inv.id, name: inv.name, organizationId: inv.organization_id,
+      scope={{ type: "inventory", id: inv.id, name: inv.name, organizationId: inv.organization_id, ownerTeam: inv.team_id,
         canAdmin: can(inv, "admin") }} />
   );
 }

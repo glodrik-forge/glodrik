@@ -65,7 +65,7 @@ export function InventoryPage() {
           <AccessModal onClose={() => setAccess(false)}
             scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
               ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
-            scope={{ type: "inventory", id: id, name: inv.name, organizationId: inv.organization_id,
+            scope={{ type: "inventory", id: id, name: inv.name, organizationId: inv.organization_id, ownerTeam: inv.team_id,
               canAdmin: can(inv, "admin") }} />
         )}
         {notice && <Alert variant="warning" isInline title={notice} className="pf-v6-u-my-sm" />}
@@ -91,7 +91,7 @@ export function InventoryPage() {
         {inv && tab === "schedules" && <SchedulesList scope={{ kind: "inventory", id: inv.id }} mayCreate={can(inv, "use")}
           history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }} />}
         {inv && tab === "notifications"
-          && <NotificationsTab scope={{ type: "inventory", id: inv.id }} organizationId={inv.organization_id} canEdit={can(inv, "edit")}
+          && <NotificationsTab scope={{ type: "inventory", id: inv.id }} organizationId={inv.organization_id} ownerTeam={inv.team_id} canEdit={can(inv, "edit")}
             history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }} />}
       </PageSection>
     </>

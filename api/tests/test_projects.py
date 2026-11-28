@@ -519,18 +519,23 @@ C3 = "3" * 40
 
 def test_galaxy_servers_per_organization(api, git, client, worker, default_team):
     p = git["project"]
+    org = default_team["organization_id"]
+    # The organization's servers serve every team's syncs: credentials the organization owns.
     hub = api.post("/credentials", {"name": f"hub-{uid()}", "kind": "galaxy", "url": "https://hub.corp/api/galaxy/",
-                                    "auth_url": "https://sso.corp/auth/realms/x/token", "password": "hub-t0ken"})
+                                    "auth_url": "https://sso.corp/auth/realms/x/token", "password": "hub-t0ken",
+                                    "organization_id": org})
     assert (hub["url"], hub["auth_url"], hub["has_password"]) == ("https://hub.corp/api/galaxy/",
                                                                   "https://sso.corp/auth/realms/x/token", True)
-    public = api.post("/credentials", {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/"})
+    public = api.post("/credentials", {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/",
+                                       "organization_id": org})
+    teams_own = api.post("/credentials", {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/"})
+    api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [teams_own["id"]]}, expect=422)
     for bad in ({}, {"url": "ftp://x"}, {"url": "https://h/", "username": "u", "password": "p"},
                 {"url": "https://h/", "ssh_private_key": KEY}):
         api.post("/credentials", {"name": f"x-{uid()}", "kind": "galaxy", **bad}, expect=422)
     api.post("/credentials", {"name": f"x-{uid()}", "kind": "proxy", "url": "http://p:1",
                               "auth_url": "https://sso/"}, expect=422)
 
-    org = default_team["organization_id"]
     out = api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [hub["id"], public["id"]]})
     assert out["galaxy_credential_ids"] == [hub["id"], public["id"]]
     api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [hub["id"], hub["id"]]}, expect=422)

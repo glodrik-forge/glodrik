@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import {
   Alert, Button, Form, FormGroup, FormSelect, FormSelectOption, PageSection, TextInput, Title,
 } from "@patternfly/react-core";
-import { api, can, type Credential, type Gateway, type Group, type Host, type Inventory } from "../api";
+import { api, can, usableBy, type Credential, type Gateway, type Group, type Host, type Inventory } from "../api";
 import { Helper, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
@@ -39,16 +39,18 @@ export function useConnectionChoices(organizationId: string) {
 }
 
 /** Credential and gateway selects; what's set now stays choosable even without use on it. */
-export function ConnectionFields({ prefix, credentialId, gatewayId, onCredential, onGateway, choices, owners, current }: {
+export function ConnectionFields({ prefix, credentialId, gatewayId, onCredential, onGateway, choices, owners, owner, current }: {
   prefix: string; credentialId: string; gatewayId: string; onCredential: (v: string) => void; onGateway: (v: string) => void;
   choices: ReturnType<typeof useConnectionChoices>; owners: Owners; current?: { credential_id: string | null; gateway_id: string | null };
+  /** The inventory's team (null: the organization's): only what it may use is offered. */
+  owner: string | null;
 }) {
-  const gws = (choices.gateways.data ?? []).filter((g) => can(g, "use") || g.id === current?.gateway_id);
+  const gws = (choices.gateways.data ?? []).filter((g) => (can(g, "use") && usableBy(g, owner)) || g.id === current?.gateway_id);
   return (
     <div className="glodrik-form-grid">
       <FormGroup label="Machine credential" fieldId={`${prefix}-credential`}>
         <MachineCredentialSelect id={`${prefix}-credential`} creds={choices.creds.data} value={credentialId}
-          current={current?.credential_id} onChange={onCredential} owners={owners}
+          current={current?.credential_id} onChange={onCredential} owners={owners} owner={owner}
           none="None: from its groups, the template, team or organization" />
         <Helper>The first set wins: host, groups, template, team, organization.</Helper>
       </FormGroup>
@@ -163,7 +165,7 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
               <ConnectionFields prefix="h" credentialId={form.credential_id} gatewayId={form.gateway_id}
                 onCredential={(v) => setForm((f) => ({ ...f, credential_id: v }))}
                 onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
-                choices={choices} owners={owners} current={host} />
+                choices={choices} owners={owners} owner={inventory.team_id} current={host} />
             </Section>
 
             <Section title="Groups">

@@ -22,9 +22,9 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (JSON, BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer,
-                        LargeBinary, String, Table, Text, UniqueConstraint, false, func, text, true)
+                        LargeBinary, String, Table, Text, UniqueConstraint, false, func, select, text, true)
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, object_session, relationship
 
 Json = JSON().with_variant(JSONB(), "postgresql")
 
@@ -187,17 +187,20 @@ GRANT_SCOPES = ("team", "folder", "template", "credential", "gateway", "inventor
 
 
 class Grant(Base):
-    """A role for a user or a group on the organization or one thing in it (access.py).
+    """A role for a user or a group on the organization or one thing in it (access.py), or a team's use of
+    another team's credential, gateway, inventory, project or execution environment (grantee_team_id: sharing,
+    role "use" only), so the team's objects may refer to it.
 
-    Exactly one of user_id and group_id; at most one scope column, none meaning
-    the whole organization. Deleting the user, group or scope deletes the grant.
+    Exactly one of user_id, group_id and grantee_team_id; at most one scope column, none meaning
+    the whole organization. Deleting the user, group, team or scope deletes the grant.
     """
     __tablename__ = "grants"
     __table_args__ = (
-        CheckConstraint("num_nonnulls(user_id, group_id) = 1", name="grants_one_principal"),
+        CheckConstraint("num_nonnulls(user_id, group_id, grantee_team_id) = 1", name="grants_one_principal"),
+        CheckConstraint("grantee_team_id IS NULL OR role = 'use'", name="grants_team_use_only"),
         CheckConstraint(f"num_nonnulls({', '.join(f'{x}_id' for x in GRANT_SCOPES)}) <= 1",
                         name="grants_one_scope"),
-        UniqueConstraint("user_id", "group_id", "organization_id", *(f"{x}_id" for x in GRANT_SCOPES),
+        UniqueConstraint("user_id", "group_id", "grantee_team_id", "organization_id", *(f"{x}_id" for x in GRANT_SCOPES),
                          postgresql_nulls_not_distinct=True, name="grants_principal_scope_key"),
     )
     id: Mapped[uuid.UUID] = _id()
@@ -206,6 +209,8 @@ class Grant(Base):
     user: Mapped[User | None] = relationship()
     group_id: Mapped[uuid.UUID | None] = _fk("user_groups.id", ondelete="CASCADE")
     group: Mapped[UserGroup | None] = relationship()
+    grantee_team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="CASCADE")
+    grantee_team: Mapped[Team | None] = relationship(foreign_keys=[grantee_team_id])
     role: Mapped[str] = mapped_column(String(20))
     team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="CASCADE")
     folder_id: Mapped[uuid.UUID | None] = _fk("folders.id", ondelete="CASCADE")
@@ -229,6 +234,17 @@ class Owned:
     """Owned by a team, or by the organization if team_id is null. Names are unique per owner."""
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)
     team_id: Mapped[uuid.UUID | None] = _fk("teams.id")
+
+    @property
+    def shared_team_ids(self) -> list[uuid.UUID]:
+        """The teams it's shared with (grants to a team), so their objects may refer to it."""
+        column = {"credentials": "credential_id", "gateways": "gateway_id", "inventories": "inventory_id",
+                  "projects": "project_id", "execution_environments": "execution_environment_id"}.get(self.__tablename__)
+        session = object_session(self)
+        if column is None or session is None:
+            return []
+        return list(session.scalars(select(Grant.grantee_team_id).where(
+            getattr(Grant, column) == self.id, Grant.grantee_team_id.is_not(None))))
 
     @classmethod
     def _owner_unique(cls) -> UniqueConstraint:

@@ -18,6 +18,12 @@ organization itself can be seen and used by every member of the
 organization; changing them needs edit on the organization. Inventory hosts
 and groups count as their inventory.
 
+A team's credential, gateway, inventory, project or execution environment can be shared with another
+team (a grant to the team, "use" only). Whoever has view or use on that team gets them on the shared
+object too, and the team's objects may refer to it. An object may only refer to what its owner may use
+(owner_may_use; checked for every save in references.py): what the organization owns, what its own team
+owns, and what's shared with its team. Objects the organization owns may only refer to the organization's.
+
 Launching only needs run on the template, not use on the credentials and
 inventory behind it: that's what templates are for.
 
@@ -78,6 +84,7 @@ class Access:
             key = g.scope
             self.by_scope[key] = self.by_scope[key] | ROLES[g.role]
         self.member_orgs = self.group_orgs | {g.organization_id for g in self.grants}
+        self.shares = team_shares(session)
         self._folders: dict[uuid.UUID, m.Folder] | None = None
         self._team_orgs: dict[uuid.UUID, uuid.UUID] | None = None
 
@@ -133,6 +140,8 @@ class Access:
             caps |= self.by_scope.get(("team", obj.team_id), NONE)
         elif obj.organization_id in self.member_orgs:
             caps |= MEMBER
+        for team_id in self.shares.get((kind, obj.id), ()):  # shared with a team: what its people have, up to use
+            caps |= self.team(team_id) & MEMBER
         return caps
 
     def job(self, job: m.Job) -> frozenset[str]:
@@ -210,6 +219,22 @@ class Access:
         if folders:
             conditions.append(m.Job.template_id.in_(select(m.Template.id).where(m.Template.folder_id.in_(folders))))
         return or_(*conditions)
+
+
+def team_shares(session: Session) -> dict[tuple[str, uuid.UUID], set[uuid.UUID]]:
+    """The teams each object is shared with: (kind, id) → team ids."""
+    out: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
+    for g in session.scalars(select(m.Grant).where(m.Grant.grantee_team_id.is_not(None))):
+        out[g.scope].add(g.grantee_team_id)
+    return out
+
+
+def owner_may_use(owner_team: uuid.UUID | None, target_team: uuid.UUID | None, target_teams_shared: set) -> bool:
+    """May an object owned by owner_team (None: the organization) refer to one owned by target_team (None: the
+    organization) and shared with target_teams_shared?"""
+    if target_team is None:
+        return True
+    return owner_team is not None and (owner_team == target_team or owner_team in target_teams_shared)
 
 
 def subtree(folders: dict[uuid.UUID, m.Folder], id: uuid.UUID) -> set[uuid.UUID]:

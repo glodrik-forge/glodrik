@@ -776,6 +776,8 @@ def _grant_out(g: m.Grant, inherited: bool = False) -> s.GrantOut:
     return s.GrantOut(id=g.id, organization_id=g.organization_id, role=g.role, scope_type=kind, scope_id=id,
                       user_id=g.user_id, username=g.user.username if g.user else None, group_id=g.group_id,
                       group_name=g.group.name if g.group else None, inherited=inherited,
+                      grantee_team_id=g.grantee_team_id,
+                      grantee_team_name=g.grantee_team.name if g.grantee_team else None,
                       user_display_name=(g.user.name or None) if g.user else None,
                       group_member_count=len(g.group.members) if g.group else None,
                       scope_name=getattr(scope, "name", None))
@@ -807,11 +809,15 @@ def list_grants(session: SessionDep, acc: AccessDep,
 
 def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID, body) -> m.Grant:
     """A grant for body's principal (user_id, username or group_id) and role, added to the session."""
-    principals = [x for x in (body.user_id, body.username, body.group_id) if x is not None]
+    principals = [x for x in (body.user_id, body.username, body.group_id, body.grantee_team_id) if x is not None]
     if len(principals) != 1:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "one of user_id, username or group_id")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "one of user_id, username, group_id or grantee_team_id")
     grant = m.Grant(id=uuid.uuid4(), organization_id=org_id, role=body.role)
-    if body.group_id is not None:
+    if body.grantee_team_id is not None:
+        _share_check(session, org_id, scope_type, scope_id, body.grantee_team_id, body.role)
+        grant.grantee_team_id = body.grantee_team_id
+    elif body.group_id is not None:
         group = session.get(m.UserGroup, body.group_id)
         if group is None or group.organization_id != org_id:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -830,7 +836,29 @@ def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID,
     return grant
 
 
-DUPLICATE_GRANT = "this user or group already has a role here; change that one"
+DUPLICATE_GRANT = "this user, group or team already has a role here; change that one"
+SHAREABLE = ("credential", "gateway", "inventory", "project", "execution_environment")
+
+
+def _share_check(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID, team_id: uuid.UUID,
+                 role: str) -> None:
+    """Sharing with a team: a team's credential, gateway, inventory, project or execution environment, with another
+    team of its organization, for use."""
+    if scope_type not in SHAREABLE:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "grantee_team_id: only credentials, gateways, inventories, projects and execution "
+                            "environments are shared with teams")
+    if role != "use":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: a team gets use, nothing else")
+    team = session.get(m.Team, team_id)
+    if team is None or team.organization_id != org_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: no such team in the organization")
+    owner = session.get(SCOPE_MODELS[scope_type], scope_id).team_id
+    if owner is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "grantee_team_id: the organization's objects are every team's already")
+    if owner == team_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: the team owns it")
 
 
 @admin.post("/grants", response_model=s.GrantOut, status_code=201)
@@ -850,7 +878,7 @@ def create_grants(body: s.GrantsIn, session: SessionDep, acc: AccessDep):
     _, org_id = _scope(session, acc, body.scope_type, body.scope_id, ADMIN)
     seen = set()
     for g in body.grants:
-        key = g.group_id or g.user_id or g.username
+        key = g.grantee_team_id or g.group_id or g.user_id or g.username
         if key in seen:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{key} is in the list twice")
         seen.add(key)
@@ -902,6 +930,8 @@ def update_grant(id: uuid.UUID, body: s.GrantPatch, session: SessionDep, acc: Ac
     g = _grant(session, acc, id)
     _no_nulls(body, "role")
     if body.role is not None:
+        if g.grantee_team_id is not None and body.role != "use":
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "role: a team gets use, nothing else")
         g.role = body.role
     commit(session)
     return _grant_out(g)

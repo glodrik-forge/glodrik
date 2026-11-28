@@ -5,10 +5,10 @@ import {
   PageSection, TextArea, TextInput, Tooltip,
 } from "@patternfly/react-core";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
-import { api, can, type Credential, type Job, type Project } from "../api";
+import { api, can, usableBy, type Credential, type Job, type Project } from "../api";
 import { FieldHelp, HelpCheckbox, Helper, MAX_SECONDS, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, ownerTeam, ownerValue } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import "./project-form.css";
@@ -60,7 +60,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
   const creds = useLoad((s) => (organizationId ? api.get<Credential[]>(`/credentials?organization=${organizationId}`, s)
     : Promise.resolve([])), [organizationId]);
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
-    (creds.data ?? []).filter((c) => c.kind === kind && (can(c, "use") || c.id === current));
+    (creds.data ?? []).filter((c) => c.kind === kind && ((can(c, "use") && usableBy(c, ownerTeam(owner))) || c.id === current));
   const scm = ofKind("scm", project?.credential_id);
   const proxies = ofKind("proxy", project?.proxy_credential_id);
   const cas = ofKind("ca", project?.ca_credential_id);

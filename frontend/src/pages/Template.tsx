@@ -201,7 +201,7 @@ export function TemplatePage() {
           {tab === "schedules" && <SchedulesList scope={{ kind: "template", id: t.id }} mayCreate={can(t, "run")}
             history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }} />}
           {tab === "notifications" && organizationId
-            && <NotificationsTab scope={{ type: "template", id: t.id }} organizationId={organizationId} canEdit={can(t, "edit")}
+            && <NotificationsTab scope={{ type: "template", id: t.id }} organizationId={organizationId} ownerTeam={t.team_id} canEdit={can(t, "edit")}
               history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }} />}
           {tab === "stats" && <StatsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
         </PageSection>

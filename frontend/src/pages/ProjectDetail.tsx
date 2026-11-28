@@ -498,7 +498,8 @@ export function ProjectPage() {
           {tab === "permissions" && <>
             <PermissionsView
               organizationName={owners.organizations.find((o) => o.id === p.organization_id)?.name}
-              scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, canAdmin: can(p, "admin") }}>
+              scope={{ type: "project", id: p.id, name: p.name, organizationId: p.organization_id, ownerTeam: p.team_id,
+                canAdmin: can(p, "admin") }}>
               {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
             </PermissionsView>
             {/* Full width below the access and roles, so an entry's details fit beside the list. */}
@@ -510,7 +511,7 @@ export function ProjectPage() {
           {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")}
             history={{ path: `/projects/${p.id}/history`, owner: "project", auditLink }} />}
           {tab === "notifications" && p.kind === "git"
-            && <NotificationsTab scope={{ type: "project", id: p.id }} organizationId={p.organization_id} canEdit={can(p, "edit")}
+            && <NotificationsTab scope={{ type: "project", id: p.id }} organizationId={p.organization_id} ownerTeam={p.team_id} canEdit={can(p, "edit")}
               history={{ path: `/projects/${p.id}/history`, owner: "project", auditLink }} />}
           {tab === "stats" && <StatsTab scope={{ kind: "project", project: p }} />}
         </PageSection>

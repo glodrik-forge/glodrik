@@ -18,7 +18,7 @@ import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
-import { api, can, type Notifier, type NotifyEvent, type Subscription, type SubscriptionScope } from "../api";
+import { api, can, usableBy, type Notifier, type NotifyEvent, type Subscription, type SubscriptionScope } from "../api";
 import { toneClass } from "../kindIcons";
 import { FilterSelect } from "./FilterSelect";
 import { RowActions } from "./RowActions";
@@ -58,8 +58,10 @@ const KIND_LABELS: Record<Notifier["kind"], string> = { email: "E-mail", teams: 
 
 /** A place's notifiers as a list: search, an Event filter and Add notifier, one column per event (a checkbox
  * each), Remove in the row's menu. tiles: the events' counts above it, choosing the Event filter (the tab). */
-export function NotificationsTable({ scope, organizationId, canEdit, note = true, tiles = false, history }: {
+export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, note = true, tiles = false, history }: {
   scope: { type: SubscriptionScope; id: string }; organizationId: string; canEdit: boolean; note?: boolean; tiles?: boolean;
+  /** The place's team (null: the organization's): only notifiers it may use are offered (usableBy). */
+  ownerTeam: string | null;
   /** Below the list on a tab: its notifiers' Recent changes. */
   history?: TabHistory;
 }) {
@@ -73,7 +75,7 @@ export function NotificationsTable({ scope, organizationId, canEdit, note = true
   const all = subs.data ?? [];
   const byId = new Map((notifiers.data ?? []).map((n) => [n.id, n]));
   const attached = new Set(all.map((x) => x.notifier_id));
-  const choices = (notifiers.data ?? []).filter((n) => can(n, "use") && !attached.has(n.id));
+  const choices = (notifiers.data ?? []).filter((n) => can(n, "use") && usableBy(n, ownerTeam) && !attached.has(n.id));
   const q = search.trim().toLowerCase();
   const shown = all.filter((x) => (!q || (x.notifier_name ?? "").toLowerCase().includes(q))
     && (!events.length || events.some((e) => x.events.includes(e as NotifyEvent))));
@@ -204,19 +206,22 @@ export function NotificationsTable({ scope, organizationId, canEdit, note = true
 }
 
 /** A details page's Notifications tab: the events' counts, then its notifiers. */
-export function NotificationsTab({ scope, organizationId, canEdit, history }: {
-  scope: { type: SubscriptionScope; id: string }; organizationId: string; canEdit: boolean; history?: TabHistory;
+export function NotificationsTab({ scope, organizationId, ownerTeam, canEdit, history }: {
+  scope: { type: SubscriptionScope; id: string }; organizationId: string; ownerTeam: string | null; canEdit: boolean;
+  history?: TabHistory;
 }) {
-  return <NotificationsTable scope={scope} organizationId={organizationId} canEdit={canEdit} note={false} tiles history={history} />;
+  return <NotificationsTable scope={scope} organizationId={organizationId} ownerTeam={ownerTeam} canEdit={canEdit}
+    note={false} tiles history={history} />;
 }
 
-export function NotificationsModal({ scope, name, organizationId, canEdit, onClose }: {
-  scope: { type: SubscriptionScope; id: string }; name: string; organizationId: string; canEdit: boolean; onClose: () => void;
+export function NotificationsModal({ scope, name, organizationId, ownerTeam, canEdit, onClose }: {
+  scope: { type: SubscriptionScope; id: string }; name: string; organizationId: string; ownerTeam: string | null;
+  canEdit: boolean; onClose: () => void;
 }) {
   return (
     <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="notify-title">
       <ModalHeader title={`Notifications for ${name}`} labelId="notify-title" />
-      <ModalBody><NotificationsTable scope={scope} organizationId={organizationId} canEdit={canEdit} /></ModalBody>
+      <ModalBody><NotificationsTable scope={scope} organizationId={organizationId} ownerTeam={ownerTeam} canEdit={canEdit} /></ModalBody>
       <ModalFooter><Button variant="secondary" onClick={onClose}>Close</Button></ModalFooter>
     </Modal>
   );

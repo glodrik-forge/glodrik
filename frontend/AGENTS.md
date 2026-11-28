@@ -364,6 +364,10 @@ lowercase words.
 - Secrets are never shown or sent back. Fields say "set" / "not set", the audit log "set" or "changed". The one
   exception is a webhook secret, shown once when it's made.
 - The UI offers only what the user may do (`can(obj, "edit")` and friends, from `access` on every object).
+- **References:** a picker for a credential, gateway, inventory, project, execution environment or notifier offers only
+  what the user may use (`can(x, "use")`) and the edited object's owner may refer to (`usableBy(x, ownerTeam)`: the
+  organization's, its team's, and what's shared with its team; the organization's own objects only the
+  organization's). What's set now stays choosable. The API enforces the same (references.py).
 - An object's history is readable by everyone who can view the object.
 - No direct links to infrastructure tools (Grafana is gone; nothing replaces those links).
 

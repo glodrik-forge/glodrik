@@ -98,7 +98,11 @@ def test_vault_credential_needs_use(api, setup, client, admin, make_user):  # no
     r = client.patch(f"/api/templates/{setup['template']['id']}", json={"vault_credential_ids": [org_cred["id"]]},
                      headers=headers)
     assert r.status_code in (403, 422), r.text
-    # Once attached by someone who may, the editor's other changes keep it.
+    # Not even an admin attaches it before it's shared with the template's team; once shared and attached, the
+    # editor's other changes keep it.
+    api.patch(f"/templates/{setup['template']['id']}", {"vault_credential_ids": [org_cred["id"]]}, expect=422)
+    api.post("/grants", {"grantee_team_id": api.team["id"], "role": "use", "scope_type": "credential",
+                         "scope_id": org_cred["id"]})
     api.patch(f"/templates/{setup['template']['id']}", {"vault_credential_ids": [org_cred["id"]]})
     r = client.patch(f"/api/templates/{setup['template']['id']}", json={"description": "x"}, headers=headers)
     assert r.status_code == 200 and r.json()["vault_credential_ids"] == [org_cred["id"]]

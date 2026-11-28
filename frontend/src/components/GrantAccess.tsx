@@ -8,7 +8,8 @@ import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type Grant, type Role, type UserGroup } from "../api";
-import { ROLE_LABELS, type Scope } from "./Access";
+import { ROLE_LABELS, shareable, type Scope } from "./Access";
+import { useOwners } from "../owners";
 import { useLoad } from "./useLoad";
 import { useBreadcrumbTail } from "../breadcrumb";
 
@@ -111,11 +112,15 @@ export function GrantAccessView({ scope, roles, grants, organizationName, onBack
   const first = roles[0]!.role;
   const [users, setUsers] = useState<Chosen<UserBrief>[]>([]);
   const [groups, setGroups] = useState<Chosen<Group>[]>([]);
+  // Sharing with teams (a team's credential, gateway, inventory, project or environment): they get use.
+  const owners = useOwners();
+  const canShare = shareable(scope);
+  const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const allGroups = useLoad((s) => api.get<Group[]>(`/groups?organization=${scope.organizationId}`, s), [scope.organizationId]);
   const direct = grants.filter((g) => !g.inherited);
-  const hasRole = (id: string) => direct.some((g) => g.user_id === id || g.group_id === id);
+  const hasRole = (id: string) => direct.some((g) => g.user_id === id || g.group_id === id || g.grantee_team_id === id);
   const label = scope.type === "project" ? "project" : scope.type;
 
   // Stable between renders, so the pickers search again only when these change.
@@ -131,14 +136,22 @@ export function GrantAccessView({ scope, roles, grants, organizationName, onBack
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allGroups.data, grants, groups]);
 
-  const count = users.length + groups.length;
+  const searchTeams = useCallback(async (q: string) => {
+    const s = q.toLowerCase();
+    return owners.teams.filter((t) => t.organization_id === scope.organizationId && t.id !== scope.ownerTeam
+      && !hasRole(t.id) && !teams.some((x) => x.id === t.id) && (!s || t.name.toLowerCase().includes(s)))
+      .map((t) => ({ id: t.id, name: owners.teamLabel(t.id) })).slice(0, 10);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owners, grants, teams, scope.organizationId, scope.ownerTeam]);
+  const count = users.length + groups.length + teams.length;
   async function grant() {
     setBusy(true);
     setError(null);
     try {
       await api.post("/grants/batch", {
         scope_type: scope.type, scope_id: scope.id,
-        grants: [...users.map((u) => ({ user_id: u.item.id, role: u.role })), ...groups.map((g) => ({ group_id: g.item.id, role: g.role }))],
+        grants: [...users.map((u) => ({ user_id: u.item.id, role: u.role })), ...groups.map((g) => ({ group_id: g.item.id, role: g.role })),
+          ...teams.map((t) => ({ grantee_team_id: t.id, role: "use" }))],
       });
       onDone();
     } catch (err) {
@@ -242,6 +255,42 @@ export function GrantAccessView({ scope, roles, grants, organizationName, onBack
             )}
           </div>
 
+          {canShare && (
+            <div className="glodrik-grant-section">
+              <Title headingLevel="h4" size="lg" className="glodrik-grant-section-title">
+                <UsersIcon /> Teams <span className="glodrik-count-chip">{teams.length}</span>
+              </Title>
+              <Picker<{ id: string; name: string }> label="Find a team" placeholder="Search teams…" search={searchTeams}
+                keyOf={(t) => t.id}
+                render={(t) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+                  <span className="glodrik-strong">{t.name}</span></>}
+                onPick={(t) => setTeams((l) => [...l, t])} />
+              {teams.length > 0 && (
+                <Table aria-label="Teams to share with" variant="compact" className="glodrik-grant-table">
+                  <Thead><Tr><Th>Team</Th><Th width={30}>Role</Th><Th modifier="fitContent">Remove</Th></Tr></Thead>
+                  <Tbody>
+                    {teams.map((t) => (
+                      <Tr key={t.id}>
+                        <Td dataLabel="Team">
+                          <span className="glodrik-grant-who">
+                            <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+                            <span><span className="glodrik-strong">{t.name}</span>
+                              <span className="glodrik-muted glodrik-small glodrik-block">its objects may use it</span></span>
+                          </span>
+                        </Td>
+                        <Td dataLabel="Role"><span className="glodrik-role">{ROLE_LABELS.use}</span></Td>
+                        <Td dataLabel="Remove" className="glodrik-row-action">
+                          <Button variant="plain" aria-label={`Remove ${t.name}`} icon={<TimesIcon />}
+                            onClick={() => setTeams((l) => l.filter((x) => x !== t))} />
+                        </Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+              )}
+            </div>
+          )}
+
           <p className="glodrik-muted glodrik-small glodrik-grant-note">
             <InfoCircleIcon /> Only new, direct {label} assignments are added; change existing ones in the access list. Group roles apply
             to all current and future members.
@@ -249,7 +298,8 @@ export function GrantAccessView({ scope, roles, grants, organizationName, onBack
         </section>
         <p className="glodrik-grant-summary">
           {plural(count, "new assignment")}
-          {count > 0 && <span className="glodrik-muted"> · {plural(users.length, "user")} · {plural(groups.length, "group")}</span>}
+          {count > 0 && <span className="glodrik-muted"> · {plural(users.length, "user")} · {plural(groups.length, "group")}
+            {canShare && <> · {plural(teams.length, "team")}</>}</span>}
         </p>
       </div>
       <div className="glodrik-form-footer">

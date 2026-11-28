@@ -234,6 +234,9 @@ export interface Grant {
   username: string | null;
   group_id: string | null;
   group_name: string | null;
+  /** Shared with this team (role "use"). */
+  grantee_team_id?: string | null;
+  grantee_team_name?: string | null;
   inherited: boolean;
   /** The user's full name, if set. */
   user_display_name?: string | null;
@@ -246,7 +249,17 @@ export interface Grant {
 export interface Owned {
   organization_id: string;
   team_id: string | null;
+  /** The teams it's shared with: their objects may use it too. */
+  shared_team_ids?: string[];
   access?: Capability[];
+}
+
+/** May an object owned by owner (a team's id; null: the organization's) refer to obj? Only to the organization's,
+ * its team's and what's shared with its team; the organization's own objects only to the organization's. The API
+ * refuses the rest (references.py). undefined: no owner chosen yet, so nothing is left out. */
+export function usableBy(obj: { team_id: string | null; shared_team_ids?: string[] }, owner: string | null | undefined): boolean {
+  if (owner === undefined || obj.team_id === null) return true;
+  return owner !== null && (obj.team_id === owner || (obj.shared_team_ids ?? []).includes(owner));
 }
 
 export interface Folder {

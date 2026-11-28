@@ -9,6 +9,10 @@ export type OwnerValue = string;
 export const ownerValue = (o: { organization_id: string; team_id: string | null }): OwnerValue =>
   o.team_id ? `team:${o.team_id}` : `org:${o.organization_id}`;
 
+/** The owner's team for usableBy: its id, null for the organization, undefined while none is chosen. */
+export const ownerTeam = (v: OwnerValue): string | null | undefined =>
+  (v.startsWith("team:") ? v.slice(5) : v.startsWith("org:") ? null : undefined);
+
 /** The request fields for an owner value. */
 export function ownerFields(v: OwnerValue): { team_id: string | null; organization_id?: string } {
   const [kind, id] = v.split(":");

@@ -72,7 +72,7 @@ const TRIGGER_WORDS: Record<string, string> = { webhook: "on push", launch: "bef
 
 /** The parts of a grant's name, "editor for group ops on project web": role and principal. */
 function grantParts(name: string): { role: string; principal: string } {
-  const m = name.match(/^(\w+) for (?:user |group )?(.+?) on \w+ .+$/);
+  const m = name.match(/^(\w+) for (?:user |group |team )?(.+?) on \w+ .+$/);
   return m ? { role: ROLE_WORDS[m[1]!] ?? m[1]!, principal: m[2]! } : { role: "", principal: name };
 }
 
@@ -85,6 +85,11 @@ export function historySentence(e: AuditEntry, owner: string): Part[] {
   if (type === "grant") {
     const { role, principal } = grantParts(e.object_name);
     const r = c.role as { old?: string; new?: string } | undefined;
+    // Shared with a team (always Use): said as sharing.
+    if (/ for team /.test(e.object_name)) {
+      if (verb === "created") return [{ text: "Shared with team " }, b(principal)];
+      if (verb === "deleted") return [{ text: "No longer shared with team " }, b(principal)];
+    }
     if (verb === "created") return [{ text: `${principal} granted ` }, b(role)];
     if (verb === "deleted") return [b(role), { text: ` revoked from ${principal}` }];
     if (verb === "updated" && r?.old && r.new) {
@@ -173,9 +178,10 @@ export function eventChange(e: AuditEntry): { principal?: string; rows: { field:
   const c = e.changes;
   const [type, verb = ""] = e.action.split(".", 2) as [string, string?];
   if (type === "grant") {
-    const m = e.object_name.match(/^(\w+) for (?:user |group )?(.+?) on \w+ .+$/);
-    const kind = e.object_name.match(/ for (user|group) /)?.[1];
-    const principal = m ? `${m[2]}${kind ? ` (${kind === "user" ? "User" : "Group"})` : ""}` : e.object_name;
+    const m = e.object_name.match(/^(\w+) for (?:user |group |team )?(.+?) on \w+ .+$/);
+    const kind = e.object_name.match(/ for (user|group|team) /)?.[1];
+    const kindLabel = { user: "User", group: "Group", team: "Team" }[kind ?? ""];
+    const principal = m ? `${m[2]}${kindLabel ? ` (${kindLabel})` : ""}` : e.object_name;
     const role = (r: unknown) => (typeof r === "string" ? ROLE_WORDS[r] ?? r : null);
     const r = c.role as { old?: string; new?: string } | string | undefined;
     const none = "No direct access";
