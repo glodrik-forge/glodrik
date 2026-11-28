@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
+from . import dates
 from . import models as m
 from .summaries import task_path
 
@@ -87,7 +88,7 @@ def _plural(n: int, word: str) -> str:
 
 
 def _when(dt: datetime | None, tz: ZoneInfo) -> str:
-    return dt.astimezone(tz).strftime("%d %b %Y, %H:%M:%S %Z") if dt else "–"
+    return f"{dates.stamp(dt.astimezone(tz), seconds=True)} {dt.astimezone(tz):%Z}" if dt else "–"
 
 
 def duration(seconds: float | None) -> str:

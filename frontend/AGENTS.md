@@ -168,7 +168,9 @@ only layout and padding.
   no divider: an option about saving ("Sync after creating") on the left, Cancel (secondary) and the action at the
   right. Fields and menus are taller (about 40px) and empty: no example values as placeholders, help is in the popovers.
   Choices are `MenuSelect` (PatternFly's Select, `OwnerSelect menu`), not the browser's `<select>`, whose list takes
-  the system's colours whatever the theme; the other forms' `FormSelect`s move over as they're redone. Details
+  the system's colours whatever the theme; long lists (time zones) take `filter`, narrowing to what's typed. The
+  other forms' `FormSelect`s move over as they're redone (done: project, schedule). A form's own preview (a schedule's
+  next runs) sits beside its fields in the card, as the right column with a divider (`.glodrik-form-sync`). Details
   pages keep the form's labels (Sync timeout).
 - No "unsaved changes" or "pending changes" texts, and no notes explaining the obvious under a list or card
   ("All changes are recorded in the audit log", "the file has them"): they talk down to users.
@@ -290,8 +292,12 @@ below. The same on the audit log page and on object pages (History cards).
 
 ## Time and numbers
 
-- `formatTime` for times, `formatAgo` for "4 h ago", `formatDuration` and `formatSeconds` for durations
-  (`src/components/format.ts`). Lists that group by day name the viewer's time zone in their footer notes.
+- Dates read one way everywhere, in the installation's format (`GLODRIK_DATE_FORMAT`, from `/me`; default
+  2026-11-28 15:00): `formatTime`/`formatDateTime`, `formatDate` (with `weekday`, without `year` for chart days, "Nov-28"),
+  `formatClock`, `formatDateRange` (`src/components/format.ts`); never `toLocale…String` or `Intl` for dates. Date
+  and time fields are `DateField`/`TimeField`, not the browser's `type="date"`, which follows the system's locale.
+- `formatAgo` for "4 h ago", `formatDuration` and `formatSeconds` for durations. Lists that group by day name the
+  viewer's time zone in their footer notes.
 - Periods: presets (24 hours, 7 days, 30 days, …) and custom dates; a preset ends at the next full minute.
 
 ## Charts

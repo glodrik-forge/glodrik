@@ -94,3 +94,11 @@
 .glodrik-form-more-toggle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; }
 /* Fields one below the other in a grid's cell (a choice and its checkbox). */
 .glodrik-form-stack { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+/* Two fields side by side in one form group (a date and a time, which and which weekday). */
+.glodrik-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; } /* the grid's columns */
+@media (max-width: 767px) { .glodrik-form-pair { gap: 0.5rem; } }
+/* A menu filtered by typing (FormCard.tsx MenuSelect filter): the toggle shows the focus, not the text field in it. */
+.glodrik-menu-select .pf-v6-c-text-input-group__text-input:focus-visible { outline: none; }
+/* Date and time fields (components/DateField.tsx) fill their column in forms. */
+.glodrik-form-main .glodrik-date-field { display: block; --pf-v6-c-date-picker__input--c-form-control--Width: 100%; }
+.glodrik-form-main .glodrik-date-field .pf-v6-c-input-group__item:first-child { flex: 1; }

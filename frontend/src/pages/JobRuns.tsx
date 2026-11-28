@@ -26,7 +26,7 @@ import { LiveUpdates } from "../components/LiveUpdates";
 import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { formatDuration, formatTime, TIME_ZONE } from "../components/format";
+import { TIME_ZONE, formatClock, formatDate, formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { branchLabel } from "../projects";
 import { ActivityCharts, dayList } from "../components/ActivityCharts";
@@ -63,17 +63,15 @@ const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
 
 /** The browser's time zone, for the footer. */
 
-/** "Today, 19:06", "Yesterday, 18:42", "3 Nov, 17:00" (with the year if it isn't this one). */
+/** "Today, 19:06", "Yesterday, 18:42", "Nov-03, 17:00" (with the year if it isn't this one). */
 export function formatStart(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = formatClock(d);
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / DAY);
   if (diff === 0) return `Today, ${time}`;
   if (diff === 1) return `Yesterday, ${time}`;
-  const date = d.toLocaleDateString(undefined, {
-    day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
+  const date = formatDate(d, { year: d.getFullYear() !== now.getFullYear() });
   return `${date}, ${time}`;
 }
 
@@ -177,9 +175,9 @@ function period(range: RangeKey, now: number, span: ReturnType<typeof urlSpan>) 
     : { start: null, end: null, chart: null };
 }
 
-/** "8 Nov 2026" for one local day (a bar), else "10 Oct 2026 – 9 Nov 2026". */
+/** "2026-11-08" for one local day (a bar), else "2026-10-10 – 2026-11-09". */
 function spanLabel(span: NonNullable<ReturnType<typeof urlSpan>>): string {
-  const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const fmt = (ms: number) => formatDate(ms);
   const oneDay = new Date(span.start).getHours() === 0 && span.end - span.start <= DAY + 3600e3;
   return oneDay ? fmt(span.start) : `${fmt(span.start)} – ${fmt(span.end - 1)}`;
 }

@@ -27,7 +27,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import environments, mail, notifications, oidc, recurrence, slack, teams
+from . import dates, environments, mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
 from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
                webhooks)
@@ -321,10 +321,10 @@ def sign_out(session: SessionDep, authorization: Annotated[str | None, Header()]
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/me", response_model=s.UserOut)
+@router.get("/me", response_model=s.MeOut)
 def me(found: CurrentSession):
     """The signed-in user. Works for every user, admin or not."""
-    return found.user
+    return {**s.UserOut.model_validate(found.user).model_dump(), "date_format": dates.FORMAT}
 
 
 @router.get("/me/sign-ins", response_model=s.AuditOut)

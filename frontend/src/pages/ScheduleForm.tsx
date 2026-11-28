@@ -1,20 +1,23 @@
 // A schedule's form (/schedules/new, /schedules/:id/edit; docs: design/schedules.md): what it runs, when (a rule
 // the API's recurrence.py understands, in a time zone), and for a template its limit, extra variables and survey
-// answers. The side shows the next runs as the API works them out, while the rule is typed.
+// answers. Beside the "When" fields, the next runs as the API works them out, while the rule is typed. Laid out like
+// the project form (the blueprint): one centred column, help beside the labels, the actions below the last card.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Checkbox, Flex, Form, FormGroup, FormSelect, FormSelectOption, PageSection, Radio, TextInput, Title,
+  Alert, Button, Checkbox, Flex, Form, FormGroup, InputGroup, InputGroupItem, InputGroupText, PageSection, Radio, TextInput,
 } from "@patternfly/react-core";
 import {
   api, can, type Frequency, type InventorySource, type Named, type Project, type Rule, type Schedule, type ScheduleTarget,
   type Template, type Weekday,
 } from "../api";
-import { Helper, Section } from "../components/FormCard";
+import { FieldHelp, HelpCheckbox, MenuSelect, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
+import { DateField, TimeField } from "../components/DateField";
 import { TARGET_LABELS, targetLink } from "../components/SchedulesList";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { parseVars, VarsField, VarsView, varsText } from "../components/VarsField";
-import { TIME_ZONE, ZONES } from "../components/format";
+import { TIME_ZONE, ZONES, formatClock, formatDateTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { SECRET } from "../survey";
@@ -40,12 +43,23 @@ export function parseMonthdays(text: string): number[] | null {
 }
 const monthdaysText = (days: number[]) => days.map((d) => (d === -1 ? "last" : String(d))).join(", ");
 
-/** "03:00, 15:30" ⇄ ["03:00", "15:30"]; null if it can't be read. */
+/** "03:00, 15:30" or "3:00 AM, 3:30 PM" ⇄ ["03:00", "15:30"]; null if it can't be read. */
 export function parseTimes(text: string): string[] | null {
-  const parts = text.split(/[,\s]+/).filter(Boolean);
-  const out = parts.map((p) => { const m = p.match(/^(\d{1,2}):(\d{2})$/); return m && +m[1]! < 24 && +m[2]! < 60 ? `${m[1]!.padStart(2, "0")}:${m[2]}` : null; });
+  const parts = text.split(/,/).map((p) => p.trim()).filter(Boolean);
+  const out = parts.map((p) => {
+    const m = p.match(/^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?$/i);
+    if (!m || +m[2]! >= 60) return null;
+    let h = +m[1]!;
+    if (m[3]) {
+      if (h < 1 || h > 12) return null;
+      h = (h % 12) + (/^p/i.test(m[3]) ? 12 : 0);
+    }
+    return h < 24 ? `${String(h).padStart(2, "0")}:${m[2]}` : null;
+  });
   return out.length && out.every(Boolean) ? (out as string[]) : null;
 }
+/** HH:MM as the format shows it: "15:30", "3:30 PM". */
+const timeText = (hhmm: string) => formatClock(`2000-01-01T${hhmm}:00`);
 
 function tomorrowAt(hhmm: string): string {
   const d = new Date(Date.now() + 86400e3);
@@ -109,7 +123,7 @@ function ScheduleForm({ schedule, initial, origin, organizationId }: {
   const [form, setForm] = useState({
     name: schedule?.name ?? "", description: schedule?.description ?? "",
     frequency: (r?.frequency ?? "days") as Frequency, interval: String(r?.interval ?? 1),
-    start: r?.start ?? tomorrowAt("03:00"), times: (r?.times ?? []).join(", "), weekdays: r?.weekdays ?? [] as Weekday[],
+    start: r?.start ?? tomorrowAt("03:00"), times: (r?.times ?? []).map(timeText).join(", "), weekdays: r?.weekdays ?? [] as Weekday[],
     monthMode: r && !r.monthdays.length && r.weekdays_of_month.length ? "weekday" : "days",
     monthdays: monthdaysText(r?.monthdays ?? []),
     nth: String(r?.weekdays_of_month[0]?.nth ?? 1), nthWeekday: (r?.weekdays_of_month[0]?.weekday ?? "mon") as Weekday,
@@ -189,248 +203,224 @@ function ScheduleForm({ schedule, initial, origin, organizationId }: {
   }
 
   const unit = FREQUENCIES.find((x) => x.value === f)?.unit;
+  const zones = ZONES.includes(form.timezone) ? ZONES : [form.timezone, ...ZONES];
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Title headingLevel="h1">{schedule ? `Edit schedule ${schedule.name}` : "New schedule"}</Title>
-        <p className="glodrik-muted">Launches a template or syncs a project or inventory source at set times, with the rights of whoever saves it.</p>
+        <div className="glodrik-form-narrow glodrik-form-head">
+          <KindTitle kind="schedule">{schedule ? "Edit schedule" : "New schedule"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
-        <Form id="schedule-form" onSubmit={save} className="glodrik-form-layout">
-          <div className="glodrik-form-main">
-            {error && <Alert variant="danger" isInline title={error} />}
-            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
-              <div className="glodrik-form-grid">
-                <FormGroup label="Name" isRequired fieldId="s-name">
-                  <TextInput id="s-name" value={form.name} onChange={(_e, v) => set("name")(v)} isRequired maxLength={127} autoFocus={!schedule}
-                    placeholder="Nightly patching" />
+        <Form id="schedule-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {error && <Alert variant="danger" isInline title={error} />}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="s-name">
+                <TextInput id="s-name" value={form.name} onChange={(_e, v) => set("name")(v)} isRequired maxLength={127} autoFocus={!schedule} />
+              </FormGroup>
+              <FormGroup label="Runs" isRequired fieldId="s-kind">
+                {schedule ? (
+                  <div className="pf-v6-u-pt-sm">{TARGET_LABELS[kind]} <Link to={targetLink(schedule)}>{schedule.target_name}</Link></div>
+                ) : (
+                  <MenuSelect id="s-kind" value={kind} onChange={(v) => { setKind(v as ScheduleTarget); setTargetId(""); setAnswers(null); }}
+                    options={[{ value: "template", label: "Launch a template" }, { value: "project", label: "Sync a project" },
+                      { value: "inventory_source", label: "Sync an inventory source" }]} />
+                )}
+              </FormGroup>
+              {!schedule && kind === "template" && (
+                <FormGroup label="Template" isRequired fieldId="s-template" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Template">Templates you may launch.</FieldHelp>}>
+                  <MenuSelect id="s-template" value={targetId} onChange={(v) => { setTargetId(v); setAnswers(null); }}
+                    placeholder="Choose a template"
+                    options={(templates.data ?? []).filter((x) => can(x, "run")).map((x) => ({ value: x.id, label: x.name }))} />
                 </FormGroup>
-                <FormGroup label="Runs" isRequired fieldId="s-kind">
-                  {schedule ? (
-                    <div className="pf-v6-u-pt-sm">{TARGET_LABELS[kind]} <Link to={targetLink(schedule)}>{schedule.target_name}</Link></div>
-                  ) : (
-                    <FormSelect id="s-kind" value={kind} onChange={(_e, v) => { setKind(v as ScheduleTarget); setTargetId(""); setAnswers(null); }}>
-                      <FormSelectOption value="template" label="Launch a template" />
-                      <FormSelectOption value="project" label="Sync a project" />
-                      <FormSelectOption value="inventory_source" label="Sync an inventory source" />
-                    </FormSelect>
-                  )}
+              )}
+              {!schedule && kind === "project" && (
+                <FormGroup label="Project" isRequired fieldId="s-project" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Project">Git projects you may use; local ones aren't synced.</FieldHelp>}>
+                  <MenuSelect id="s-project" value={targetId} onChange={setTargetId} placeholder="Choose a project"
+                    options={(projects.data ?? []).filter((x) => x.kind === "git" && can(x, "use")).map((x) => ({ value: x.id, label: x.name }))} />
                 </FormGroup>
-                {!schedule && kind === "template" && (
-                  <FormGroup label="Template" isRequired fieldId="s-template" className="glodrik-form-wide">
-                    <FormSelect id="s-template" value={targetId} onChange={(_e, v) => { setTargetId(v); setAnswers(null); }}>
-                      <FormSelectOption value="" label="Choose a template" isPlaceholder />
-                      {(templates.data ?? []).filter((x) => can(x, "run")).map((x) => <FormSelectOption key={x.id} value={x.id} label={x.name} />)}
-                    </FormSelect>
-                    <Helper>Templates you may launch.</Helper>
+              )}
+              {!schedule && kind === "inventory_source" && (
+                <>
+                  <FormGroup label="Inventory" isRequired fieldId="s-inventory">
+                    <MenuSelect id="s-inventory" value={inventoryId} onChange={(v) => { setInventoryId(v); setTargetId(""); }}
+                      placeholder="Choose an inventory"
+                      options={(inventories.data ?? []).filter((x) => can(x, "use")).map((x) => ({ value: x.id, label: x.name }))} />
                   </FormGroup>
-                )}
-                {!schedule && kind === "project" && (
-                  <FormGroup label="Project" isRequired fieldId="s-project" className="glodrik-form-wide">
-                    <FormSelect id="s-project" value={targetId} onChange={(_e, v) => setTargetId(v)}>
-                      <FormSelectOption value="" label="Choose a project" isPlaceholder />
-                      {(projects.data ?? []).filter((x) => x.kind === "git" && can(x, "use"))
-                        .map((x) => <FormSelectOption key={x.id} value={x.id} label={x.name} />)}
-                    </FormSelect>
-                    <Helper>Git projects you may use; local ones aren't synced.</Helper>
+                  <FormGroup label="Source" isRequired fieldId="s-source">
+                    <MenuSelect id="s-source" value={targetId} onChange={setTargetId} isDisabled={!inventoryId}
+                      placeholder={inventoryId && sources.data && !sources.data.length ? "No sources" : "Choose a source"}
+                      options={(sources.data ?? []).map((x) => ({ value: x.id, label: x.name }))} />
                   </FormGroup>
-                )}
-                {!schedule && kind === "inventory_source" && (
-                  <>
-                    <FormGroup label="Inventory" isRequired fieldId="s-inventory">
-                      <FormSelect id="s-inventory" value={inventoryId} onChange={(_e, v) => { setInventoryId(v); setTargetId(""); }}>
-                        <FormSelectOption value="" label="Choose an inventory" isPlaceholder />
-                        {(inventories.data ?? []).filter((x) => can(x, "use")).map((x) => <FormSelectOption key={x.id} value={x.id} label={x.name} />)}
-                      </FormSelect>
-                    </FormGroup>
-                    <FormGroup label="Source" isRequired fieldId="s-source">
-                      <FormSelect id="s-source" value={targetId} onChange={(_e, v) => setTargetId(v)} isDisabled={!inventoryId}>
-                        <FormSelectOption value="" label={inventoryId && sources.data && !sources.data.length ? "No sources" : "Choose a source"} isPlaceholder />
-                        {(sources.data ?? []).map((x) => <FormSelectOption key={x.id} value={x.id} label={x.name} />)}
-                      </FormSelect>
-                    </FormGroup>
-                  </>
-                )}
-                <FormGroup label="Description" fieldId="s-description" className="glodrik-form-wide">
-                  <TextInput id="s-description" value={form.description} onChange={(_e, v) => set("description")(v)} maxLength={500} />
-                </FormGroup>
-              </div>
-            </Section>
+                </>
+              )}
+              <FormGroup label="Description" fieldId="s-description" className="glodrik-form-wide">
+                <TextInput id="s-description" value={form.description} onChange={(_e, v) => set("description")(v)} maxLength={500} />
+              </FormGroup>
+            </div>
+          </Section>
 
-            <Section title="When">
+          <Section title="When">
+            <div className="glodrik-form-sync">
               <div className="glodrik-form-grid">
                 <FormGroup label="Repeats" isRequired fieldId="s-frequency">
-                  <FormSelect id="s-frequency" value={f} onChange={(_e, v) => set("frequency")(v as Frequency)}>
-                    {FREQUENCIES.map((x) => <FormSelectOption key={x.value} value={x.value} label={x.label} />)}
-                  </FormSelect>
+                  <MenuSelect id="s-frequency" value={f} onChange={(v) => set("frequency")(v as Frequency)}
+                    options={FREQUENCIES.map((x) => ({ value: x.value, label: x.label }))} />
                 </FormGroup>
                 {unit && (
                   <FormGroup label="Every" isRequired fieldId="s-interval">
-                    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
-                      <TextInput id="s-interval" value={form.interval} onChange={(_e, v) => set("interval")(v)} inputMode="numeric"
-                        className="glodrik-date" aria-label="Interval" />
-                      <span>{form.interval === "1" ? unit[0] : unit[1]}</span>
-                    </Flex>
-                    {f === "minutes" && <Helper>At least 5 minutes.</Helper>}
+                    <InputGroup className="glodrik-input-unit">
+                      <InputGroupItem isFill>
+                        <TextInput id="s-interval" value={form.interval} onChange={(_e, v) => set("interval")(v)} inputMode="numeric" />
+                      </InputGroupItem>
+                      <InputGroupText>{form.interval === "1" ? unit[0] : unit[1]}</InputGroupText>
+                    </InputGroup>
                   </FormGroup>
                 )}
-                <FormGroup label={f === "once" ? "At" : "Starting"} isRequired fieldId="s-start-date" className="glodrik-form-wide">
-                  <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                    <TextInput id="s-start-date" type="date" className="glodrik-date" aria-label="Start date" value={form.start.slice(0, 10)}
-                      onChange={(_e, v) => set("start")(`${v}T${form.start.slice(11, 16) || "03:00"}`)} />
-                    <TextInput id="s-start-time" type="time" className="glodrik-date" aria-label="Start time" value={form.start.slice(11, 16)}
-                      onChange={(_e, v) => set("start")(`${form.start.slice(0, 10)}T${v}`)} />
-                  </Flex>
-                  {daily && <Helper>Runs from this date; the time is the default for the times below.</Helper>}
-                  {(f === "minutes" || f === "hours") && <Helper>Counted from this time, in real time across daylight saving.</Helper>}
+                <FormGroup label={f === "once" ? "At" : "Starting"} isRequired fieldId="s-start-date" className="glodrik-form-wide"
+                  labelHelp={f !== "once" ? <FieldHelp label="Starting">{daily
+                    ? "Runs from this date; the time is the default for the times of the day."
+                    : "Counted from this time, in real time across daylight saving."}</FieldHelp> : undefined}>
+                  <div className="glodrik-form-pair">
+                    <DateField id="s-start-date" label="Start date" value={form.start.slice(0, 10)}
+                      onChange={(v) => v && set("start")(`${v}T${form.start.slice(11, 16) || "03:00"}`)} />
+                    <TimeField id="s-start-time" label="Start time" value={form.start.slice(11, 16)}
+                      onChange={(v) => set("start")(`${form.start.slice(0, 10)}T${v}`)} />
+                  </div>
                 </FormGroup>
                 {daily && (
-                  <FormGroup label="At" fieldId="s-times">
+                  <FormGroup label="At" fieldId="s-times"
+                    labelHelp={<FieldHelp label="At">Times of the day, such as {timeText("03:00")}, {timeText("15:30")}. Empty: the start's.</FieldHelp>}>
                     <TextInput id="s-times" value={form.times} onChange={(_e, v) => set("times")(v)} className="glodrik-mono"
-                      placeholder={form.start.slice(11, 16)} validated={times === null ? "error" : "default"} />
-                    <Helper>Times of the day, such as 03:00, 15:30; empty: the start's.</Helper>
+                      validated={times === null ? "error" : "default"} />
+                  </FormGroup>
+                )}
+                {f !== "once" && (
+                  <FormGroup label="Until" fieldId="s-end"
+                    labelHelp={<FieldHelp label="Until">The last day it runs. Empty: no end.</FieldHelp>}>
+                    <DateField id="s-end" value={form.end} onChange={(v) => set("end")(v)} />
                   </FormGroup>
                 )}
                 {f === "weeks" && (
-                  <FormGroup label="On" fieldId="s-weekdays" className="glodrik-form-wide" role="group">
+                  <FormGroup label="On" fieldId="s-weekdays" className="glodrik-form-wide" role="group"
+                    labelHelp={<FieldHelp label="On">None: the start's weekday.</FieldHelp>}>
                     <Flex gap={{ default: "gapMd" }}>
                       {WEEKDAYS.map(([d, label]) => (
                         <Checkbox key={d} id={`s-weekday-${d}`} label={label} isChecked={form.weekdays.includes(d)}
                           onChange={(_e, on) => set("weekdays")(on ? [...form.weekdays, d] : form.weekdays.filter((x) => x !== d))} />
                       ))}
                     </Flex>
-                    <Helper>None: the start's weekday.</Helper>
                   </FormGroup>
                 )}
                 {f === "months" && (
-                  <FormGroup label="On" fieldId="s-monthdays" className="glodrik-form-wide" role="radiogroup">
+                  <FormGroup label="On" fieldId="s-monthdays" className="glodrik-form-wide" role="radiogroup"
+                    labelHelp={<FieldHelp label="On">Days such as 1, 15, last. Day 31 is skipped in shorter months; "last"
+                      is every month's last day.</FieldHelp>}>
                     <Radio id="s-month-days" name="s-month" label="Days of the month" isChecked={form.monthMode === "days"}
                       onChange={() => set("monthMode")("days")}
                       body={form.monthMode === "days" && (
-                        <>
-                          <TextInput id="s-monthdays" aria-label="Days of the month" value={form.monthdays} className="glodrik-mono"
-                            onChange={(_e, v) => set("monthdays")(v)} placeholder={form.start.slice(8, 10).replace(/^0/, "")}
-                            validated={monthdays === null ? "error" : "default"} />
-                          <Helper>Such as 1, 15, last. Day 31 is skipped in shorter months; "last" is every month's last day.</Helper>
-                        </>
+                        <TextInput id="s-monthdays" aria-label="Days of the month" value={form.monthdays} className="glodrik-mono"
+                          onChange={(_e, v) => set("monthdays")(v)} validated={monthdays === null ? "error" : "default"} />
                       )} />
                     <Radio id="s-month-weekday" name="s-month" label="A weekday of the month" isChecked={form.monthMode === "weekday"}
                       onChange={() => set("monthMode")("weekday")}
                       body={form.monthMode === "weekday" && (
-                        <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                          <FormSelect id="s-nth" aria-label="Which" value={form.nth} onChange={(_e, v) => set("nth")(v)}>
-                            {NTHS.map(([n, label]) => <FormSelectOption key={n} value={String(n)} label={`the ${label}`} />)}
-                          </FormSelect>
-                          <FormSelect id="s-nth-weekday" aria-label="Weekday" value={form.nthWeekday} onChange={(_e, v) => set("nthWeekday")(v as Weekday)}>
-                            {WEEKDAYS.map(([d]) => <FormSelectOption key={d} value={d} label={WEEKDAY_NAMES[d]} />)}
-                          </FormSelect>
-                        </Flex>
+                        <div className="glodrik-form-pair">
+                          <MenuSelect id="s-nth" value={form.nth} onChange={(v) => set("nth")(v)}
+                            options={NTHS.map(([n, label]) => ({ value: String(n), label: `the ${label}` }))} />
+                          <MenuSelect id="s-nth-weekday" value={form.nthWeekday} onChange={(v) => set("nthWeekday")(v as Weekday)}
+                            options={WEEKDAYS.map(([d]) => ({ value: d, label: WEEKDAY_NAMES[d] }))} />
+                        </div>
                       )} />
                   </FormGroup>
                 )}
-                {f !== "once" && (
-                  <FormGroup label="Until" fieldId="s-end">
-                    <TextInput id="s-end" type="date" className="glodrik-date" value={form.end} onChange={(_e, v) => set("end")(v)} />
-                    <Helper>The last day it runs; empty: no end.</Helper>
-                  </FormGroup>
-                )}
-                <FormGroup label="Time zone" isRequired fieldId="s-timezone">
-                  <FormSelect id="s-timezone" value={form.timezone} onChange={(_e, v) => set("timezone")(v)}>
-                    {(ZONES.includes(form.timezone) ? ZONES : [form.timezone, ...ZONES]).map((z) => <FormSelectOption key={z} value={z} label={z} />)}
-                  </FormSelect>
-                  <Helper>Times are wall-clock times there, also across daylight saving.</Helper>
+                <FormGroup label="Time zone" isRequired fieldId="s-timezone" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Time zone">Times are wall-clock times there, also across daylight saving.</FieldHelp>}>
+                  <MenuSelect id="s-timezone" filter value={form.timezone} onChange={(v) => set("timezone")(v)}
+                    options={zones.map((z) => ({ value: z, label: z }))} />
                 </FormGroup>
               </div>
-            </Section>
-
-            {kind === "template" && targetId && (
-              <Section title="Launch">
-                <div className="glodrik-form-grid">
-                  <FormGroup label="Limit" fieldId="s-limit">
-                    <TextInput id="s-limit" value={form.limit} onChange={(_e, v) => set("limit")(v)} className="glodrik-mono"
-                      placeholder={t?.limit ?? "the template's: none"} />
-                    <Helper>Empty: the template's.</Helper>
-                  </FormGroup>
-                  {surveyed && t?.survey && (
-                    <FormGroup label="Survey answers" isRequired fieldId="s-survey-answers" className="glodrik-form-wide">
-                      {Object.keys(shownAnswers).length ? <VarsView vars={shownAnswers} />
-                        : <span className="glodrik-muted">{needsAnswers ? "Not answered yet." : "None."}</span>}
-                      <div className="glodrik-field-actions">
-                        <Button variant="secondary" size="sm" onClick={() => setAsking(true)}>
-                          {needsAnswers ? "Answer the survey" : "Change the answers"}
-                        </Button>
-                      </div>
-                      <Helper>
-                        Checked again at every run: if the survey changes so they no longer fit, runs stop with the reason.
-                        {schedule?.secret_var_names.length ? " Secret answers stay stored unless answered again." : ""}
-                      </Helper>
-                    </FormGroup>
+              <section className="glodrik-form-sync-side" aria-label="Next runs">
+                <span className="glodrik-strong">Next runs</span>
+                {preview?.error ? <Alert variant="warning" isInline isPlain title={preview.error} />
+                  : preview?.text && (
+                    <>
+                      <span>{preview.text.charAt(0).toUpperCase() + preview.text.slice(1)}</span>
+                      {preview.runs.length ? (
+                        <ul className="glodrik-schedule-runs">
+                          {preview.runs.map((run) => (
+                            <li key={run}>
+                              {inZone(run, form.timezone)}
+                              {form.timezone !== TIME_ZONE && <span className="glodrik-muted"> · {inZone(run, TIME_ZONE)} your time</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <span className="glodrik-muted">No more runs.</span>}
+                    </>
                   )}
-                  {varsAllowed ? (
-                    <FormGroup label="Extra variables" fieldId="s-vars" className="glodrik-form-wide">
-                      <VarsField id="s-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => set("extra_vars")(v)}
-                        help={surveyed ? "Over the template's; the survey's answers win over them. You may set them as you may edit the template."
-                          : "Over the template's extra variables."} />
-                    </FormGroup>
-                  ) : null}
-                </div>
-                {asking && t?.survey && (
-                  <SurveyWizard survey={t.survey} title={t.name} collect="Use these answers" initial={storedAnswers}
-                    onClose={() => setAsking(false)}
-                    onLaunch={async (a) => { setAnswers(a); setAsking(false); }} />
-                )}
-              </Section>
-            )}
+                {!form.enabled && <span className="glodrik-muted">Paused: these runs happen once it's active.</span>}
+              </section>
+            </div>
+          </Section>
 
-            <Section title="Options">
-              <div className="glodrik-form-checks">
-                <Checkbox id="s-skip" label="Skip a run while the last one hasn't finished" isChecked={form.skip}
-                  description={form.skip ? "Runs never pile up behind a slow or stuck job; skipped runs show on the schedule."
-                    : "Every run starts, even while the last one still runs."}
-                  onChange={(_e, on) => set("skip")(on)} />
-                <Checkbox id="s-enabled" label="Active" isChecked={form.enabled}
-                  description={form.enabled ? "Runs at the times shown." : "Paused: no runs until it's resumed."}
-                  onChange={(_e, on) => set("enabled")(on)} />
-              </div>
-            </Section>
-          </div>
-          <aside className="glodrik-form-side">
-            <section className="glodrik-panel glodrik-form-card" aria-label="Next runs">
-              <Title headingLevel="h2" size="xl">Next runs</Title>
-              {preview?.error ? <Alert variant="warning" isInline isPlain title={preview.error} />
-                : preview?.text && (
-                  <>
-                    <p className="glodrik-strong">{preview.text.charAt(0).toUpperCase() + preview.text.slice(1)}</p>
-                    {preview.runs.length ? (
-                      <ul className="glodrik-schedule-runs">
-                        {preview.runs.map((run) => (
-                          <li key={run}>
-                            {inZone(run, form.timezone)}
-                            {form.timezone !== TIME_ZONE && <span className="glodrik-muted glodrik-small"> · {inZone(run, TIME_ZONE)} your time</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className="glodrik-muted">No more runs.</p>}
-                  </>
+          {kind === "template" && targetId && (
+            <Section title="Launch">
+              <div className="glodrik-form-grid">
+                <FormGroup label="Limit" fieldId="s-limit" labelHelp={<FieldHelp label="Limit">
+                  Empty: the template's{t?.limit ? ` (${t.limit})` : ", none"}.</FieldHelp>}>
+                  <TextInput id="s-limit" value={form.limit} onChange={(_e, v) => set("limit")(v)} className="glodrik-mono" />
+                </FormGroup>
+                {surveyed && t?.survey && (
+                  <FormGroup label="Survey answers" isRequired fieldId="s-survey-answers" className="glodrik-form-wide"
+                    labelHelp={<FieldHelp label="Survey answers">Checked again at every run: if the survey changes so they
+                      no longer fit, runs stop with the reason.{schedule?.secret_var_names.length
+                        ? " Secret answers stay stored unless answered again." : ""}</FieldHelp>}>
+                    {Object.keys(shownAnswers).length ? <VarsView vars={shownAnswers} />
+                      : <span className="glodrik-muted">{needsAnswers ? "Not answered yet." : "None."}</span>}
+                    <div className="glodrik-field-actions">
+                      <Button variant="secondary" size="sm" onClick={() => setAsking(true)}>
+                        {needsAnswers ? "Answer the survey" : "Change the answers"}
+                      </Button>
+                    </div>
+                  </FormGroup>
                 )}
-              {!form.enabled && <p className="glodrik-form-note">Paused: these runs happen once it's active.</p>}
-            </section>
-            <section className="glodrik-panel glodrik-form-card" aria-label="Rights">
-              <Title headingLevel="h2" size="xl">Whose rights</Title>
-              <p className="glodrik-form-note">
-                It runs with the rights of whoever saved it last{schedule?.owner ? ` (now ${schedule.owner})` : ""}, checked at
-                every run: launching needs run on the template, syncing use on the project or inventory. Saving makes it yours.
-              </p>
-            </section>
-          </aside>
+                {varsAllowed ? (
+                  <FormGroup label="Extra variables" fieldId="s-vars" className="glodrik-form-wide">
+                    <VarsField id="s-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => set("extra_vars")(v)}
+                      help={surveyed ? "Over the template's; the survey's answers win over them. You may set them as you may edit the template."
+                        : "Over the template's extra variables."} />
+                  </FormGroup>
+                ) : null}
+              </div>
+              {asking && t?.survey && (
+                <SurveyWizard survey={t.survey} title={t.name} collect="Use these answers" initial={storedAnswers}
+                  onClose={() => setAsking(false)}
+                  onLaunch={async (a) => { setAnswers(a); setAsking(false); }} />
+              )}
+            </Section>
+          )}
+
+          <Section title="Options">
+            <div className="glodrik-form-checks glodrik-form-checks-row" role="group" aria-label="Options">
+              <HelpCheckbox id="s-enabled" label="Active" isChecked={form.enabled} onChange={(_e, on) => set("enabled")(on)}
+                help="Runs at the times shown. Off: paused, no runs until it's resumed." />
+              <HelpCheckbox id="s-skip" label="Skip a run while the last one hasn't finished" isChecked={form.skip}
+                onChange={(_e, on) => set("skip")(on)} help={<>Runs never pile up behind a slow or stuck job; skipped runs
+                  show on the schedule. Off: every run starts, even while the last one still runs.</>} />
+            </div>
+          </Section>
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {schedule ? "Save changes" : "Create schedule"}
+            </Button>
+          </div>
         </Form>
       </PageSection>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="schedule-form" isLoading={busy} isDisabled={busy || !valid}>
-          {schedule ? "Save changes" : "Create schedule"}
-        </Button>
-      </div>
     </>
   );
 }
@@ -440,6 +430,5 @@ const WEEKDAY_NAMES: Record<Weekday, string> = {
 };
 
 function inZone(iso: string, zone: string): string {
-  return new Date(iso).toLocaleString(undefined, { timeZone: zone, weekday: "short", day: "numeric", month: "short",
-    hour: "2-digit", minute: "2-digit" });
+  return formatDateTime(iso, { zone, weekday: true });
 }

@@ -7,6 +7,7 @@ import { api, type Schedule, type ScheduleTarget } from "../api";
 import { ChartCard } from "../charts";
 import { useLoad } from "./useLoad";
 import "./planned-runs.css";
+import { formatClock, formatDate } from "./format";
 
 export type PlannedRuns = { schedule_id: string; runs: string[]; more: boolean };
 type Run = { at: number; schedule: Schedule };
@@ -23,7 +24,7 @@ export function dayStart(offset: number, now = Date.now()): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime();
 }
 
-const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const time = (at: number) => formatClock(at);
 const TONES: Record<ScheduleTarget, string> = { template: "automation", project: "automation", inventory_source: "infra" };
 
 /** The days' planned runs: loaded for the list's scope (query, as GET /schedules takes it). */
@@ -64,7 +65,7 @@ export function PlannedRunsCard({ planned, schedules, chosen, onDay }: {
       <div className="glodrik-planned" role="group" aria-label="Planned runs per day; select a day to narrow the list">
         {days.map((d, i) => {
           const date = new Date(d.start);
-          const label = `${i === 0 ? "Today" : date.toLocaleDateString(undefined, { weekday: "short" })} ${date.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+          const label = i === 0 ? `Today ${formatDate(date, { year: false })}` : formatDate(date, { weekday: true, year: false });
           const extra = d.runs.length - SHOWN;
           return (
             <button key={d.start} type="button" className="glodrik-planned-day" aria-pressed={chosen === d.start}

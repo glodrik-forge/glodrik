@@ -1,5 +1,6 @@
 /** One icon and one colour (tone) per kind of object, wherever a kind is shown: the navigation, search and
  * content. A kind's icon and tone are chosen here only, so they can't differ between places. */
+import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/outlined-folder-icon";
@@ -13,15 +14,18 @@ import type { SearchKind } from "./api";
  * (where and with what it runs), neutral silver for administration and utilities. */
 export type KindTone = "automation" | "infra" | "admin";
 
-export const KIND_TONES: Record<SearchKind, KindTone> = {
-  template: "automation", project: "automation", job: "automation",
+/** The kinds with an icon: the searchable ones and schedules (their form's title). */
+export type IconKind = SearchKind | "schedule";
+
+export const KIND_TONES: Record<IconKind, KindTone> = {
+  template: "automation", project: "automation", job: "automation", schedule: "automation",
   inventory: "infra", host: "infra", credential: "infra", execution_environment: "infra",
 };
 
 /** An icon in its tone's colour (theme.css .glodrik-tone-*). */
 export const toneClass = (tone: KindTone) => `glodrik-tone-${tone}`;
 
-export const KIND_ICONS: Record<SearchKind, typeof CubeIcon> = {
+export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   template: LayerGroupIcon, project: FolderIcon, inventory: ServerIcon, host: DesktopIcon, credential: KeyIcon,
-  execution_environment: CubeIcon, job: PlayIcon,
+  execution_environment: CubeIcon, job: PlayIcon, schedule: CalendarIcon,
 };

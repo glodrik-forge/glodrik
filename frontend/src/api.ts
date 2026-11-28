@@ -40,6 +40,8 @@ export interface User {
   last_login_at: string | null;
   /** Signs in through the single sign-on provider: no password in Glodrik. */
   sso: boolean;
+  /** How dates read (/me only; components/format.ts). */
+  date_format?: string;
 }
 
 /** Single sign-on (OpenID Connect), if the API has it set up: the login page's "Sign in with {name}". */

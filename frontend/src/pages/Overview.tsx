@@ -16,7 +16,7 @@ import { MetricCard } from "../components/MetricCard";
 import { OpenListLink } from "../components/OpenListLink";
 import { ShareSummary } from "../components/ShareSummary";
 import { StatusLabel } from "../components/StatusLabel";
-import { formatDuration, formatSeconds, recentDays, TIME_ZONE } from "../components/format";
+import { TIME_ZONE, formatClock, formatDate, formatDateRange, formatDuration, formatSeconds, recentDays } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
@@ -26,17 +26,15 @@ import "./overview.css";
 const DAY = 24 * 3600e3;
 const RANGES = [{ days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: 90, label: "90 days" }];
 
-const periodFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-
-/** "Today 12:00", "Tomorrow 02:00", "Thu 27 Nov 03:00". */
+/** "Today 12:00", "Tomorrow 02:00", "Thu Nov-27 03:00". */
 export function whenNext(iso: string, now = Date.now()): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = formatClock(d);
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(d) - day(new Date(now))) / DAY);
   if (diff === 0) return `Today ${time}`;
   if (diff === 1) return `Tomorrow ${time}`;
-  return `${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} ${time}`;
+  return `${formatDate(d, { weekday: true, year: false })} ${time}`;
 }
 
 /** "+18% vs previous 7 days", or nothing to compare with. */
@@ -255,7 +253,7 @@ export function OverviewPage() {
               </ToggleGroup>
             </div>
             <div className="glodrik-muted glodrik-small">
-              {periodFormat.formatRange(period.start, Math.max(period.start, period.end - 1))} · {TIME_ZONE}
+              {formatDateRange(period.start, Math.max(period.start, period.end - 1))} · {TIME_ZONE}
             </div>
           </div>
         </Flex>

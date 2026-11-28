@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { formatStart } from "./pages/JobRuns";
+import { formatClock } from "./components/format";
 
 describe("formatStart", () => {
   const now = new Date(2026, 10, 8, 20, 0);
   const at = (d: Date) => d.toISOString();
-  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = (d: Date) => formatClock(d);
   it("says today and yesterday", () => {
     const today = new Date(2026, 10, 8, 19, 6), yesterday = new Date(2026, 10, 7, 23, 59);
     expect(formatStart(at(today), now)).toBe(`Today, ${time(today)}`);

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Alert, Flex, Switch, TextInput, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
+  Alert, Flex, Switch, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, type Compared, type ProjectStats } from "../api";
@@ -10,7 +10,8 @@ import { ActivityCharts, dayList, type Day } from "../components/ActivityCharts"
 import { MetricCard } from "../components/MetricCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { OpenListLink } from "../components/OpenListLink";
-import { formatSeconds } from "../components/format";
+import { formatSeconds, formatTime } from "../components/format";
+import { DateField } from "../components/DateField";
 import { useLoad } from "../components/useLoad";
 import "./project-stats.css";
 import type { ObjectScope } from "./JobRuns";
@@ -201,11 +202,11 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
             {range === "custom" && (
               <ToolbarItem>
                 <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
-                  <TextInput type="date" aria-label="From" value={custom.from} className="glodrik-date"
-                    onChange={(_e, v) => setCustom((c) => ({ ...c, from: v }))} />
+                  <DateField id="stats-from" label="From" value={custom.from}
+                    onChange={(v) => setCustom((c) => ({ ...c, from: v }))} />
                   <span className="glodrik-muted">to</span>
-                  <TextInput type="date" aria-label="To" value={custom.to} className="glodrik-date"
-                    onChange={(_e, v) => setCustom((c) => ({ ...c, to: v }))} />
+                  <DateField id="stats-to" label="To" value={custom.to}
+                    onChange={(v) => setCustom((c) => ({ ...c, to: v }))} />
                 </Flex>
               </ToolbarItem>
             )}
@@ -252,7 +253,7 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
           <span>Median {sy.median_duration !== null ? formatSeconds(sy.median_duration) : "–"}</span>
           <span className="glodrik-sync-ticks" aria-label="Syncs in the period, oldest first">
             {sy.recent.map((t) => (
-              <Tooltip key={t.id} content={`${t.status}, ${new Date(t.created_at).toLocaleString()}`}>
+              <Tooltip key={t.id} content={`${t.status}, ${formatTime(t.created_at)}`}>
                 <Link to={`/jobs/${t.id}`} className={`glodrik-tick glodrik-tick-${t.status}`} aria-label={`Sync ${t.status}`} />
               </Tooltip>
             ))}

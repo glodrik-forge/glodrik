@@ -14,7 +14,7 @@ import { HostVariables } from "./HostVars";
 import { ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatSeconds, formatTime } from "../components/format";
+import { formatDate, formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
 import { RESULT_LOOK, split } from "../components/Results";
@@ -32,7 +32,7 @@ function HostCharts({ host, rows }: { host: string; rows: HostJob[] }) {
   const t = useChartTokens();
   const colors = statusColors(t);
   const runs = useMemo(() => rows.slice(0, SHOWN_RUNS).reverse(), [rows]);
-  const labels = runs.map((r) => new Date(r.job.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+  const labels = runs.map((r) => formatDate(r.job.created_at, { year: false }));
   const titles = runs.map((r) => `#${r.job.number} ${r.job.template_name}, ${formatTime(r.job.created_at)}`);
   const results = useMemo(() => RESULTS.map((k) => ({
     key: k, label: RESULT_LOOK[k].label, color: colors[k]!, data: runs.map((r) => split(r)[k]),

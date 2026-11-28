@@ -276,6 +276,9 @@ body {
   font-feature-settings: "cv11", "ss01"; /* Inter: straight l, open digits */
 }
 
+/* The calendar's year (date fields): room for four digits and the spinner. */
+:root .pf-v6-c-calendar-month { --pf-v6-c-calendar-month__header-year--Width: 12ch; }
+
 /* Selected segmented controls share the primary action's accent in both themes. */
 :root .pf-v6-c-toggle-group {
   --pf-v6-c-toggle-group__button--m-selected--BackgroundColor: var(--glodrik-accent);

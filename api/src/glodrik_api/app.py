@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import audit, auth, notifications, oidc, references
+from . import audit, auth, dates, notifications, oidc, references
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -27,6 +27,7 @@ from .settings import Settings
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
+    dates.configure(settings.date_format)
     references.install()  # before audit: a refused commit records nothing
     audit.install()
     notifications.install()

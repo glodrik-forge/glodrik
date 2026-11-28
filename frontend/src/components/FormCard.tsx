@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   Checkbox, ExpandableSection, MenuToggle, Select, SelectList, SelectOption, FormGroupLabelHelp, FormHelperText, HelperText, HelperTextItem, InputGroup, InputGroupItem,
-  InputGroupText, Popover, TextInput, Title,
+  InputGroupText, Popover, TextInput, TextInputGroup, TextInputGroupMain, Title,
 } from "@patternfly/react-core";
 import "../pages/project-form.css";
 
@@ -45,24 +45,40 @@ export function MoreOptions({ title, summary, set, children }: {
 }
 
 /** A form's choice as Glodrik's own menu (PatternFly's Select), not the browser's: native menus take the system's
- * colours, whatever the theme. The label's fieldId names the toggle. */
-export function MenuSelect({ id, value, options, onChange, placeholder, isDisabled }: {
+ * colours, whatever the theme. The label's fieldId names the toggle. With filter (long lists, such as time zones) the
+ * toggle is a text field narrowing the menu to what's typed. */
+export function MenuSelect({ id, value, options, onChange, placeholder, isDisabled, filter }: {
   id: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
-  placeholder?: string; isDisabled?: boolean;
+  placeholder?: string; isDisabled?: boolean; filter?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState<string | null>(null); // null: show the chosen one
   const chosen = options.find((o) => o.value === value);
+  const q = query?.trim().toLowerCase() ?? "";
+  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+  const close = (v: boolean) => { setOpen(v); if (!v) setQuery(null); };
   return (
-    <Select isOpen={open} onOpenChange={setOpen} selected={value} popperProps={{ width: "trigger" }}
-      onSelect={(_e, v) => { onChange(String(v)); setOpen(false); }}
-      toggle={(ref) => (
+    <Select isOpen={open} onOpenChange={close} selected={value} popperProps={{ width: "trigger" }}
+      isScrollable={filter} maxMenuHeight={filter ? "20rem" : undefined}
+      onSelect={(_e, v) => { if (v !== undefined) onChange(String(v)); close(false); }}
+      toggle={(ref) => (filter ? (
+        <MenuToggle ref={ref} variant="typeahead" isFullWidth isExpanded={open} isDisabled={isDisabled}
+          onClick={() => close(!open)} className="glodrik-menu-select">
+          <TextInputGroup isPlain>
+            <TextInputGroupMain inputId={id} value={query ?? chosen?.label ?? ""} autoComplete="off"
+              onClick={() => setOpen(true)} onChange={(_e, v) => { setQuery(v); setOpen(true); }}
+              role="combobox" isExpanded={open} aria-controls={`${id}-menu`} />
+          </TextInputGroup>
+        </MenuToggle>
+      ) : (
         <MenuToggle ref={ref} id={id} isFullWidth isExpanded={open} isDisabled={isDisabled}
           onClick={() => setOpen((o) => !o)} className="glodrik-menu-select">
           {chosen ? chosen.label : <span className="glodrik-muted">{placeholder ?? "Choose"}</span>}
         </MenuToggle>
-      )}>
-      <SelectList aria-label={chosen?.label ?? placeholder}>
-        {options.map((o) => <SelectOption key={o.value} value={o.value}>{o.label}</SelectOption>)}
+      ))}>
+      <SelectList id={`${id}-menu`} aria-label={chosen?.label ?? placeholder}>
+        {shown.length ? shown.map((o) => <SelectOption key={o.value} value={o.value}>{o.label}</SelectOption>)
+          : <SelectOption isDisabled>No match</SelectOption>}
       </SelectList>
     </Select>
   );

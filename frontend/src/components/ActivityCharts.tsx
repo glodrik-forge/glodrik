@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { ProjectStats } from "../api";
 import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
-import { formatSeconds } from "./format";
+import { formatDate, formatSeconds } from "./format";
 
 const isoDate = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
 
@@ -17,7 +17,7 @@ export function dayList(days: ProjectStats["days"] | undefined, start: number, e
     const f = byDay.get(isoDate(d));
     out.push({
       key: isoDate(d), start: d.getTime(), end: next.getTime(),
-      label: d.toLocaleDateString(undefined, { day: "numeric", month: "short" }),
+      label: formatDate(d, { year: false }),
       runs: f?.runs ?? 0, successful: f?.successful ?? 0, failed: f?.failed ?? 0, canceled: f?.canceled ?? 0,
       median: f?.median_duration ?? null, p95: f?.p95_duration ?? null,
     });

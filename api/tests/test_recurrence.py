@@ -62,13 +62,15 @@ def test_daylight_saving():
 def test_minutes_and_end():
     r = {"frequency": "minutes", "interval": 15, "start": "2026-12-01T00:05", "end": "2026-12-01"}
     assert local(r, "UTC", "2026-12-01T23:40", 3) == ["Tue 2026-12-01 23:50"]
+    minutely = {"frequency": "minutes", "interval": 1, "start": "2026-12-01T08:00"}
+    assert local(minutely, "UTC", "2026-12-01T08:00", 3) == ["Tue 2026-12-01 08:01", "Tue 2026-12-01 08:02", "Tue 2026-12-01 08:03"]
     days = {"frequency": "days", "interval": 3, "start": "2026-12-01T08:00", "end": "2026-12-07"}
     assert local(days, "UTC", "2026-11-01T00:00", 5) == ["Tue 2026-12-01 08:00", "Fri 2026-12-04 08:00", "Mon 2026-12-07 08:00"]
 
 
 @pytest.mark.parametrize("rule,error", [
     ({"frequency": "yearly", "start": "2026-12-01T00:00"}, "frequency"),
-    ({"frequency": "minutes", "interval": 1, "start": "2026-12-01T00:00"}, "at least 5"),
+    ({"frequency": "minutes", "interval": 0, "start": "2026-12-01T00:00"}, "interval"),
     ({"frequency": "days", "start": "tomorrow"}, "start"),
     ({"frequency": "days", "start": "2026-12-01T00:00", "times": ["25:00"]}, "times"),
     ({"frequency": "days", "start": "2026-12-01T00:00", "weekdays": ["mon"]}, "weekdays"),

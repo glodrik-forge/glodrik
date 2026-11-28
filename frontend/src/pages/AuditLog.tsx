@@ -26,7 +26,7 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import "./audit-log.css";
-import { TIME_ZONE } from "../components/format";
+import { TIME_ZONE, formatDate, formatDateTime } from "../components/format";
 
 const DAY = 864e5;
 const RANGES = [
@@ -60,7 +60,7 @@ const CATEGORIES = [
 type Counts = Record<(typeof CATEGORIES)[number]["key"], number>;
 
 const dayKey = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
-const dayLabel = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const dayLabel = (key: string) => formatDate(`${key}T12:00:00`, { year: false });
 
 /** Entries per day and category, as stacked bars; more than six weeks go by week. */
 function ActivityChart({ activity, start }: { activity?: AuditActivity; start: number | null }) {
@@ -141,9 +141,7 @@ function ActorCell({ e }: { e: AuditEntry }) {
   );
 }
 
-const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, {
-  day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
-});
+const formatWhen = (iso: string) => formatDateTime(iso, { seconds: true });
 
 /** The audit log: every change in Glodrik, who made it and when, for the organization chosen in the sidebar
  * (system admins also see users and sign-ins, which belong to none). Organization admins see their

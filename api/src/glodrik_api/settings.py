@@ -69,6 +69,7 @@ class Settings:
     # the background work off, for tests that run it themselves.
     maintenance_interval: float = 5.0
     scheduler_interval: float = 15.0  # seconds between looks for due schedules; 0: no scheduler here
+    date_format: str = "iso"  # how dates and times read, in the UI and texts (dates.py FORMATS)
     # A worker without a heartbeat for this long is offline: it gets no jobs, and its pending jobs
     # are assigned again (dispatch.py).
     worker_offline_seconds: float = 60.0
@@ -94,6 +95,10 @@ class Settings:
         if len(worker) < 32:
             raise SettingsError("GLODRIK_WORKER_TOKEN must be at least 32 characters")
 
+        date_format = os.environ.get("GLODRIK_DATE_FORMAT") or "iso"
+        if date_format not in ("iso", "eu", "uk", "us"):
+            raise SettingsError("GLODRIK_DATE_FORMAT must be iso, eu, uk or us")
+
         key = base64.b64decode(need("GLODRIK_SECRET_KEY"))
         if len(key) != 32:
             raise SettingsError("GLODRIK_SECRET_KEY must be 32 bytes, base64-encoded")
@@ -111,6 +116,7 @@ class Settings:
             event_retention_days=int(os.environ.get("GLODRIK_EVENT_RETENTION_DAYS", "90")),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),
             scheduler_interval=float(os.environ.get("GLODRIK_SCHEDULER_INTERVAL", "15")),
+            date_format=date_format,
             worker_offline_seconds=float(os.environ.get("GLODRIK_WORKER_OFFLINE_SECONDS", "60")),
             no_worker_timeout_seconds=float(os.environ.get("GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "3600")),
             public_url=public_url,

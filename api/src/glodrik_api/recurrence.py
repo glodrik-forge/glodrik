@@ -20,9 +20,10 @@ import re
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from . import dates
+
 FREQUENCIES = ("once", "minutes", "hours", "days", "weeks", "months")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-MIN_MINUTES = 5  # a schedule isn't a busy loop
 MAX_TIMES = 24
 HORIZON_DAYS = 366 * 10  # rules that match nothing within ten years have no next run
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
@@ -61,8 +62,6 @@ def check(rule: object) -> dict:
     interval = rule.get("interval", 1)
     if isinstance(interval, bool) or not isinstance(interval, int) or not 1 <= interval <= 1000:
         raise RuleError("interval: a whole number from 1 to 1000")
-    if freq == "minutes" and interval < MIN_MINUTES:
-        raise RuleError(f"interval: at least {MIN_MINUTES} minutes")
     try:
         start = datetime.strptime(rule.get("start") or "", "%Y-%m-%dT%H:%M")
     except (TypeError, ValueError):
@@ -197,7 +196,7 @@ NTH = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", -1: "last"}
 def describe(rule: dict) -> str:
     """In plain words, for lists and the audit log: "every 2 weeks on Monday and Thursday at 03:00"."""
     f, n = rule["frequency"], rule["interval"]
-    start = rule["start"].replace("T", " ")
+    start = dates.stamp(datetime.strptime(rule["start"], "%Y-%m-%dT%H:%M"))
     if f == "once":
         return f"once at {start}"
     unit = {"minutes": "minute", "hours": "hour", "days": "day", "weeks": "week", "months": "month"}[f]
@@ -212,9 +211,9 @@ def describe(rule: dict) -> str:
             days = [("the last day" if d == -1 else f"day {d}") for d in rule["monthdays"]]
             days += [f"the {NTH[w['nth']]} {WEEKDAY_NAMES[w['weekday']]}" for w in rule["weekdays_of_month"]]
             parts.append("on " + _and(days))
-        parts.append("at " + _and(rule["times"]))
+        parts.append("at " + _and([dates.clock(datetime.strptime(t, "%H:%M")) for t in rule["times"]]))
         text = " ".join(parts)
-    return text + (f" until {rule['end']}" if rule["end"] else "")
+    return text + (f" until {dates.day(date.fromisoformat(rule['end']))}" if rule["end"] else "")
 
 
 def _and(xs: list[str]) -> str:

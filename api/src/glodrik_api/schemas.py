@@ -180,6 +180,11 @@ class UserOut(Out):
     last_login_at: datetime | None
 
 
+class MeOut(UserOut):
+    """The signed-in user, with how the UI shows dates (GLODRIK_DATE_FORMAT, later the user's own choice)."""
+    date_format: str
+
+
 class LoginIn(In):
     username: Annotated[str, BeforeValidator(_lower), Field(max_length=63)]
     password: Annotated[str, Field(max_length=1024)]

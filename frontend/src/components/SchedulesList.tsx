@@ -15,7 +15,7 @@ import { api, can, type Schedule, type ScheduleTarget } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
 import { PlannedRunsCard, runningOn, usePlannedRuns } from "./PlannedRuns";
-import { formatAgo, formatIn, formatTime } from "./format";
+import { formatAgo, formatDate, formatDateTime, formatIn, formatTime } from "./format";
 import { toneClass } from "../kindIcons";
 import { RowActions } from "./RowActions";
 import { StatusLabel } from "./StatusLabel";
@@ -24,8 +24,8 @@ import { useListKeys } from "./useListKeys";
 import { useLoad } from "./useLoad";
 import { History, type TabHistory } from "./History";
 
-/** "28 Nov, 03:00": a planned run, in the browser's time. */
-const formatWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** "2026-11-28 03:00": a planned run, in the browser's time. */
+const formatWhen = (iso: string) => formatDateTime(iso);
 
 export const TARGET_LABELS: Record<ScheduleTarget, string> = {
   template: "Launch", project: "Project sync", inventory_source: "Inventory sync",
@@ -122,7 +122,7 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
               <FilterSelect category="State" options={STATE_OPTIONS} chosen={states} onChange={setStates} />
               {day !== null && (
                 <ToolbarFilter categoryName="Runs on" showToolbarItem={false} deleteLabel={() => setDay(null)}
-                  labels={[{ key: "day", node: new Date(day).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) }]}>
+                  labels={[{ key: "day", node: formatDate(day, { weekday: true }) }]}>
                   {null}
                 </ToolbarFilter>
               )}

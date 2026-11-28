@@ -6,9 +6,9 @@ import {
   PageSidebar, PageSidebarBody, PageToggleButton, Spinner,
 } from "@patternfly/react-core";
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/outlined-building-icon";
-import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
 import { KeysProvider, useKeyboardHelp } from "./keys";
+import { setDateFormat } from "./components/format";
 import { KIND_ICONS, toneClass, type KindTone } from "./kindIcons";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
@@ -72,7 +72,7 @@ function useMe(token: string | null): { me: User | null; error: string | null } 
     setError(null);
     if (!token) return;
     const ctl = new AbortController();
-    api.get<User>("/me", ctl.signal).then(setMe, (e) => {
+    api.get<User>("/me", ctl.signal).then((u) => { setDateFormat(u.date_format); setMe(u); }, (e) => {
       if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
     });
     return () => ctl.abort();
@@ -241,7 +241,7 @@ function Shell({ me }: { me: User }) {
       { to: "/projects", label: "Projects", icon: <KIND_ICONS.project />, tone: "automation" },
       { to: "/templates", label: "Templates", icon: <KIND_ICONS.template />, tone: "automation" },
       { to: "/jobs", label: "Jobs", icon: <KIND_ICONS.job />, tone: "automation" },
-      { to: "/schedules", label: "Schedules", icon: <CalendarIcon />, tone: "automation" },
+      { to: "/schedules", label: "Schedules", icon: <KIND_ICONS.schedule />, tone: "automation" },
     ] },
     { title: "Infrastructure", entries: [
       { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory />, tone: "infra" },

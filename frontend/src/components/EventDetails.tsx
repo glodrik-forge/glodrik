@@ -9,7 +9,7 @@ import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import type { AuditEntry } from "../api";
 import { eventChange, eventFailed, eventResource, eventSource, eventTitle, objectLink } from "../audit";
 import "./event-details.css";
-import { TIME_ZONE } from "./format";
+import { TIME_ZONE, formatDateTime } from "./format";
 
 
 /** An event's result, as the project page's status badge. */
@@ -42,9 +42,7 @@ export function EventDetails({ e, onClose }: { e: AuditEntry; onClose: () => voi
   const here = useLocation().pathname;
   const link = objectLink(e)?.split("?")[0] === here ? null : objectLink(e);  // not the page it's shown on
   const reason = typeof e.changes.reason === "string" ? e.changes.reason : null;
-  const time = new Date(e.time).toLocaleString(undefined, {
-    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short",
-  });
+  const time = `${formatDateTime(e.time, { seconds: true })} ${TIME_ZONE}`;
   return (
     <section className="glodrik-panel glodrik-event" aria-label="Event details">
       <header className="glodrik-event-head">
