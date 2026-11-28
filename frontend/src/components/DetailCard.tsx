@@ -4,6 +4,8 @@ import { Button, Title } from "@patternfly/react-core";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { Link } from "react-router";
+import { KIND_ICONS, KIND_TONES, toneClass, type IconKind } from "../kindIcons";
 import "./detail-card.css";
 
 /** A card: a title with an optional Edit, rows of term and value, and optionally something across the card's
@@ -39,3 +41,16 @@ export function SettingStatus({ enabled, children }: { enabled: boolean; childre
   );
 }
 
+
+/** A link to another object in a card's row, after its kind's icon (as in the navigation). */
+export function KindLink({ kind, to, className = "", children }: {
+  kind: IconKind; to: string; className?: string; children: React.ReactNode;
+}) {
+  const Icon = KIND_ICONS[kind];
+  return (
+    <span className="glodrik-kind-link">
+      <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />
+      <Link to={to} className={className}>{children}</Link>
+    </span>
+  );
+}

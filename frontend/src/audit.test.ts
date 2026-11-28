@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntry } from "./api";
-import { actionLabel, changeSummary, eventChange, eventResource, eventSource, eventTitle, historySentence, objectLink } from "./audit";
+import { actionLabel, auditCategory, changeSummary, eventChange, eventResource, eventSource, eventTitle, historySentence, objectLink } from "./audit";
 
 const entry = (over: Partial<AuditEntry>): AuditEntry => ({
   id: 1, time: "2026-11-09T08:00:00Z", actor_type: "user", actor_id: null, actor_name: "admin", source: null,
@@ -67,5 +67,15 @@ describe("audit log labels", () => {
     expect(eventSource(entry({ user_agent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/156.0 Safari/537.36" })))
       .toBe("Web UI (Chrome 156 on Linux)");
     expect(eventSource(entry({ user_agent: "curl/8.21.0" }))).toBe("API (curl/8.21.0)");
+  });
+});
+
+describe("auditCategory", () => {
+  it("counts grants, group members and webhook secrets as access", () => {
+    expect(auditCategory({ action: "grant.created", object_type: "grant" })).toBe("access");
+    expect(auditCategory({ action: "user_group.member_added", object_type: "user_group" })).toBe("access");
+    expect(auditCategory({ action: "webhook_secret.created", object_type: "webhook_secret" })).toBe("access");
+    expect(auditCategory({ action: "project.updated", object_type: "project" })).toBe("configuration");
+    expect(auditCategory({ action: "project.synced", object_type: "project" })).toBe("runs");
   });
 });

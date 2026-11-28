@@ -3438,7 +3438,7 @@ def _audit_condition(acc: Access):
 MAX_AUDIT_EXPORT = 100_000
 
 
-# The audit activity chart's categories (and the export's): sign-ins, access (grants, group members),
+# The audit activity chart's categories (and the export's): sign-ins, access (grants, group members, webhook secrets),
 # running things (launches, syncs, cancels, certificates), and every other change: configuration.
 RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "inventory_source.synced", "job.canceled",
                "job.certificate_issued", "job.reported", "job.test_run")
@@ -3447,7 +3447,7 @@ RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "invento
 def _audit_category():
     A = m.AuditEntry
     return case((A.action.startswith("session."), "authentication"),
-                (or_(A.object_type == "grant", A.action.startswith("user_group.member_")), "access"),
+                (or_(A.object_type.in_(("grant", "webhook_secret")), A.action.startswith("user_group.member_")), "access"),
                 (A.action.in_(RUN_ACTIONS), "runs"), else_="configuration")
 
 

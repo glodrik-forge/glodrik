@@ -426,9 +426,10 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
 .glodrik-template-name > svg { flex: none; }
 .glodrik-folder-link {
   display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start;
-  cursor: pointer;
+  cursor: pointer; text-decoration: none;
 }
 .glodrik-folder-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.glodrik-folder-link.glodrik-inline { display: inline; }
 .glodrik-scroll-x { overflow-x: auto; }
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */

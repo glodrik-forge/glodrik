@@ -120,7 +120,7 @@ const RUN_ACTIONS = new Set(["template.launched", "job.relaunched", "project.syn
 /** An entry's category, as the API counts it for the audit log's chart: a history entry's dot has its colour. */
 export function auditCategory(e: Pick<AuditEntry, "action" | "object_type">): "configuration" | "access" | "authentication" | "runs" {
   if (e.action.startsWith("session.")) return "authentication";
-  if (e.object_type === "grant" || e.action.startsWith("user_group.member_")) return "access";
+  if (e.object_type === "grant" || e.object_type === "webhook_secret" || e.action.startsWith("user_group.member_")) return "access";
   return RUN_ACTIONS.has(e.action) ? "runs" : "configuration";
 }
 

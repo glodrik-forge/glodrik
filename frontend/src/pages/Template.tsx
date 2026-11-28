@@ -1,17 +1,18 @@
 // A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
-// and the tabs Details, Permissions, Jobs and Statistics (in the URL, ?tab=).
-import { useEffect, useState } from "react";
+// and the tabs Details (charts, then cards), Survey, Jobs, Schedules, Notifications, Permissions and Statistics (?tab=).
+import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText,
   Tooltip,
 } from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
-import { api, can, FINISHED, type Folder, type Named, type Project, type Template } from "../api";
+import { api, can, FINISHED, type Folder, type Named, type Project, type ProjectStats, type Template } from "../api";
 import { CredentialsCard } from "../components/CredentialsCard";
-import { Card, Row } from "../components/DetailCard";
+import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { PermissionsView } from "../components/Permissions";
 import { StatusLabel } from "../components/StatusLabel";
@@ -19,7 +20,9 @@ import { VarsView } from "../components/VarsField";
 import { NotificationsTab } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
 import { SurveyWizard, useLaunch } from "../components/SurveyWizard";
-import { formatAgo, formatSeconds, formatTime } from "../components/format";
+import { formatAgo, formatSeconds, formatTime, recentDays, TIME_ZONE } from "../components/format";
+import { dayList, DurationCard, OutcomeCard } from "../components/ActivityCharts";
+import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { useOwners } from "../owners";
 import { branchLabel } from "../projects";
@@ -33,7 +36,7 @@ import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { KindTitle } from "../components/KindTitle";
 
-const TABS = ["details", "permissions", "jobs", "schedules", "notifications", "stats"] as const;
+const TABS = ["details", "survey", "jobs", "schedules", "notifications", "permissions", "stats"] as const; // the project's order, and the survey
 type TabKey = (typeof TABS)[number];
 const REFRESH_MS = 2000;
 
@@ -49,32 +52,54 @@ function JobCard({ t, project, inventory, onEdit }: {
   return (
     <Card title="Job" onEdit={onEdit}>
       <Row term="Project">
-        {project ? <Link to={`/projects/${project.id}`}>{project.name}</Link> : project === null ? none("not visible to you") : "…"}
+        {project ? <KindLink kind="project" to={`/projects/${project.id}`}>{project.name}</KindLink> : project === null ? none("not visible to you") : "…"}
       </Row>
       <Row term="Branch">
-        {t.branch ? <><span className="glodrik-chip glodrik-mono">{t.branch}</span> <span className="glodrik-muted glodrik-small">its own: every launch syncs it first</span></>
-          : project?.kind === "git" ? <><span className="glodrik-mono">{branchLabel(project)}</span> <span className="glodrik-muted glodrik-small">the project's</span></>
+        {t.branch ? <><span className="glodrik-chip glodrik-mono">{t.branch}</span> <span className="glodrik-muted">its own: every launch syncs it first</span></>
+          : project?.kind === "git" ? <><span className="glodrik-mono">{branchLabel(project)}</span> <span className="glodrik-muted">(the project's)</span></>
             : project ? none("none: a local directory") : none("the project's")}
       </Row>
       <Row term="Playbook"><span className="glodrik-mono">{t.playbook}</span></Row>
       <Row term="Inventory">
-        {inventory ? <Link to={`/inventories/${inventory.id}`}>{inventory.name}</Link> : inventory === null ? none("not visible to you") : "…"}
+        {inventory ? <KindLink kind="inventory" to={`/inventories/${inventory.id}`}>{inventory.name}</KindLink> : inventory === null ? none("not visible to you") : "…"}
       </Row>
       <Row term="Limit">{t.limit ? <span className="glodrik-mono">{t.limit}</span> : none("all hosts of the inventory")}</Row>
-      <Row term="Scope">
-        {t.strict_scope ? <>strict <span className="glodrik-muted glodrik-small">only the hosts the plays match and the delegate hosts</span></>
-          : <>the inventory <span className="glodrik-muted glodrik-small">and hosts added at run time, connected when first used</span></>}
-      </Row>
+      <Row term="Strict scope"><SettingStatus enabled={t.strict_scope} /></Row>
       <Row term="Delegate hosts">
         {t.delegate_hosts.length
           ? <span className="glodrik-tags">{t.delegate_hosts.map((h) => <span key={h} className="glodrik-tag glodrik-mono">{h}</span>)}</span>
           : none("none")}
       </Row>
       <Row term="Execution environment">
-        <Link to={`/environments/${t.execution_environment_id}`} className="glodrik-mono glodrik-break">{t.ee_image}</Link>
+        <KindLink kind="execution_environment" to={`/environments/${t.execution_environment_id}`} className="glodrik-mono glodrik-break">{t.ee_image}</KindLink>
       </Row>
       <Row term="Timeout">{t.timeout_seconds ? formatSeconds(t.timeout_seconds) : none("no limit")}</Row>
     </Card>
+  );
+}
+
+/** The Details tab's charts, as the project's (ProjectActivity): its jobs of the last 30 days, how they ended and
+ * how long they took; a day or Open list opens them on the Jobs tab. */
+function TemplateActivity({ t, now }: { t: Template; now: number }) {
+  const navigate = useNavigate();
+  const span = recentDays(30, now);
+  const query = new URLSearchParams({ template: t.id, tz: TIME_ZONE,
+    start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString() });
+  const jobs = useLoad((signal) => api.get<ProjectStats["days"]>(`/job-runs/activity?${query}`, signal), [query.toString()]);
+  const days = dayList(jobs.data, span.start, span.end);
+  const jobsTab = (period: { start: number; end: number }, status?: string | null) =>
+    `/templates/${t.id}?${new URLSearchParams({ tab: "jobs", from: String(period.start), to: String(period.end), ...(status ? { status } : {}) })}`;
+  const link = { to: jobsTab(span), list: "jobs of this template" };
+  return (
+    <>
+      {jobs.error && <Alert variant="danger" isInline title={jobs.error} />}
+      <div className="glodrik-stats-row glodrik-stats-row-two">
+        <OutcomeCard title="Job outcomes" subtitle="Last 30 days" label="Job outcomes per day" days={days} link={link}
+          height={136} onDay={(day, status) => navigate(jobsTab(day, status))} />
+        <DurationCard title="Job duration" subtitle="Last 30 days" label="Typical job duration per day" days={days} link={link}
+          height={136} />
+      </div>
+    </>
   );
 }
 
@@ -102,13 +127,15 @@ export function TemplatePage() {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const auditLink = useAuditLink(t && organizationId ? { id: t.id, name: t.name, organization_id: organizationId } : null);
   const edit = t && can(t, "edit") ? () => navigate(`/templates/${t.id}/edit`) : undefined;
-  // While its last job runs, the header follows it.
+  // As the project's page: live on Details, where the toggle is (Jobs has its own); on other tabs only while its
+  // last job runs, for the header.
   const running = !!t?.last_job && !FINISHED.includes(t.last_job.status);
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(template.reload, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [running, template.reload]);
+  const [now, setNow] = useState(Date.now);
+  const interval = running ? REFRESH_MS : LIVE_REFRESH_MS;
+  useLiveRefresh(Boolean(t) && (tab === "details" ? live : running), interval, () => {
+    template.reload();
+    setNow(Date.now());
+  });
 
   const launcher = useLaunch((_t, message) => setLaunchError(message));
   const launch = () => { if (t) { setLaunchError(null); launcher.launch(t); } };
@@ -129,13 +156,15 @@ export function TemplatePage() {
               </Flex>
               {t.description && <p className="glodrik-project-description">{t.description}</p>}
               <div className="glodrik-muted glodrik-project-path">
-                <Link to={placeUrl(t, showTeams)}>{placeLabel(owners.teamLabel(t.team_id), t.folder_path, showTeams)}</Link>
-                {" / "}<span className="glodrik-mono">{t.playbook}</span>
+                Folder: <Link to={placeUrl(t, showTeams)} className="glodrik-folder-link glodrik-inline">
+                  {placeLabel(owners.teamLabel(t.team_id), t.folder_path, showTeams)}</Link>
               </div>
             </div>
             <div className="glodrik-project-actions">
               <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-                {tab === "jobs" && <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((value) => !value)} />}
+                {(tab === "details" || tab === "jobs") && (
+                  <LiveUpdates active={live} interval={tab === "jobs" ? JOBS_LIVE_MS : interval} onToggle={() => setLive((value) => !value)} />
+                )}
                 {can(t, "run") && <Button icon={<PlayIcon />} onClick={launch}>Launch</Button>}
                 {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit template</Button>}
                 {can(t, "edit") && (
@@ -154,8 +183,8 @@ export function TemplatePage() {
               <div className="glodrik-muted glodrik-project-last">
                 {t.last_job ? (
                   <>Last launched <Tooltip content={formatTime(t.last_job.created_at)}><span tabIndex={0}>{formatAgo(t.last_job.created_at)}</span></Tooltip>
-                    {" · "}<Link to={`/jobs/${t.last_job.id}`}>see the job</Link></>
-                ) : "Not launched yet"}
+                    {" · "}<span className="glodrik-mono">{t.playbook}</span></>
+                ) : <>Not launched yet · <span className="glodrik-mono">{t.playbook}</span></>}
               </div>
             </div>
           </Flex>
@@ -163,10 +192,11 @@ export function TemplatePage() {
         {t && (
           <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Template" className="glodrik-project-tabs">
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
-            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
+            <Tab eventKey="survey" title={<TabTitleText>Survey</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
             {!!organizationId && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
+            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
@@ -174,21 +204,18 @@ export function TemplatePage() {
       {t && (
         <PageSection isFilled>
           {tab === "details" && (
-            <>
+            <div className="glodrik-project-details" key={t.id}>
+              <TemplateActivity t={t} now={now} />
               <div className="glodrik-card-grid">
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
                 {organizationId && <CredentialsCard t={t} organizationId={organizationId} owners={owners} onEdit={edit} />}
-                <SurveyCard t={t} onEdit={edit} />
-                <Card title="Extra variables" onEdit={edit}>
-                  <Row term="For">every job, winning over the inventory's and the playbook's variables</Row>
-                  <Row term="Variables">
-                    {Object.keys(t.extra_vars).length ? <VarsView vars={t.extra_vars} /> : <span className="glodrik-muted">None</span>}
-                  </Row>
-                </Card>
+                <Card title="Extra variables" onEdit={edit} after={Object.keys(t.extra_vars).length
+                  ? <VarsView vars={t.extra_vars} /> : <span className="glodrik-muted">None</span>} />
               </div>
-              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink} />
-            </>
+              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink} refresh={now} />
+            </div>
           )}
+          {tab === "survey" && <SurveyTab t={t} onEdit={edit} />}
           {tab === "permissions" && organizationId && (
             <>
               <PermissionsView organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}
@@ -219,32 +246,57 @@ export function TemplatePage() {
   );
 }
 
-/** The template's survey: its pages with their conditions, and the preview of the launch wizard. */
-function SurveyCard({ t, onEdit }: { t: Template; onEdit?: () => void }) {
+/** The template's survey: a card per page with its condition and questions, and the preview of the launch wizard. */
+function SurveyTab({ t, onEdit }: { t: Template; onEdit?: () => void }) {
   const [preview, setPreview] = useState(false);
-  const pages = t.survey?.pages ?? [];
+  const none = <span className="glodrik-muted">–</span>;
+  if (!t.survey) {
+    return (
+      <div className="glodrik-card-grid">
+        <Card title="Survey" onEdit={onEdit}>
+          <Row term="Questions"><span className="glodrik-muted">None: jobs start at once</span></Row>
+        </Card>
+      </div>
+    );
+  }
+  const pages = t.survey.pages;
   return (
-    <Card title="Survey" onEdit={onEdit} after={t.survey && (
-      <Button variant="secondary" size="sm" onClick={() => setPreview(true)}>Preview the launch</Button>
-    )}>
-      {!t.survey ? <Row term="Questions"><span className="glodrik-muted">None: jobs start at once</span></Row> : (
-        <>
-          <Row term="Pages">
-            {pages.map((p, i) => (
-              <div key={i}>
-                {p.title} <span className="glodrik-muted glodrik-small">
-                  {p.questions.length} question{p.questions.length === 1 ? "" : "s"}
-                </span>
-                {p.when && <> <span className="glodrik-muted glodrik-small">if</span> <span className="glodrik-mono glodrik-small">{p.when}</span></>}
-              </div>
-            ))}
-          </Row>
-          <Row term="Variables">
-            <span className="glodrik-mono">{[...new Set(pages.flatMap((p) => p.questions.map((q) => q.variable)))].join(", ")}</span>
-          </Row>
-          {preview && <SurveyWizard survey={t.survey} title={t.name} onClose={() => setPreview(false)} />}
-        </>
-      )}
-    </Card>
+    <div className="glodrik-survey-tab">
+      <Flex justifyContent={{ default: "justifyContentFlexEnd" }} gap={{ default: "gapSm" }}>
+        <Button variant="secondary" onClick={() => setPreview(true)}>Preview the launch</Button>
+        {onEdit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={onEdit}>Edit survey</Button>}
+      </Flex>
+      {pages.map((p, i) => (
+        <Card key={i} title={p.title || `Page ${i + 1}`} after={p.questions.length > 0 && (
+          <Table aria-label={`Questions of ${p.title || `page ${i + 1}`}`} variant="compact" className="glodrik-fixed-table">
+            <Thead><Tr>
+              <Th width={25}>Question</Th><Th width={20}>Variable</Th><Th width={15}>Type</Th>
+              <Th width={10}>Required</Th><Th width={15}>Default</Th><Th width={15}>Shown if</Th>
+            </Tr></Thead>
+            <Tbody>
+              {p.questions.map((q) => (
+                <Tr key={q.variable}>
+                  <Td dataLabel="Question">{q.label}{q.help && <div className="glodrik-muted">{q.help}</div>}</Td>
+                  <Td dataLabel="Variable"><span className="glodrik-mono">{q.variable}</span></Td>
+                  <Td dataLabel="Type">{q.type}{q.choices && <span className="glodrik-muted"> · {q.choices.length} choice{q.choices.length === 1 ? "" : "s"}</span>}</Td>
+                  <Td dataLabel="Required">{q.required ? "yes" : "no"}</Td>
+                  <Td dataLabel="Default">
+                    {q.type === "password" ? (q.default == null ? none : "••••••")
+                      : q.default == null || q.default === "" ? none
+                        : <span className="glodrik-mono">{Array.isArray(q.default) ? q.default.join(", ") : String(q.default)}</span>}
+                  </Td>
+                  <Td dataLabel="Shown if">{q.when ? <span className="glodrik-mono">{q.when}</span> : none}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}>
+          {p.description && <Row term="Description">{p.description}</Row>}
+          <Row term="Shown">{p.when ? <>if <span className="glodrik-mono">{p.when}</span></> : "always"}</Row>
+          {!p.questions.length && <Row term="Questions"><span className="glodrik-muted">None</span></Row>}
+        </Card>
+      ))}
+      {preview && <SurveyWizard survey={t.survey} title={t.name} onClose={() => setPreview(false)} />}
+    </div>
   );
 }

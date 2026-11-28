@@ -41,4 +41,8 @@
 .glodrik-card-rows a:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* One text size in a card's values: machine text (URLs, branches, commits) too, at the body size. */
-.glodrik-card-rows .glodrik-mono { font-size: var(--pf-t--global--font--size--body--default); }
+.glodrik-card-rows .glodrik-mono, .glodrik-card-after .glodrik-mono { font-size: var(--pf-t--global--font--size--body--default); }
+
+/* A link after its kind's icon (KindLink). */
+.glodrik-kind-link { display: inline-flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.glodrik-kind-link > svg { flex: none; align-self: center; }

@@ -48,3 +48,6 @@
   display: block; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .glodrik-content-count { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+/* The template's Survey tab: its buttons, then a card per page. */
+.glodrik-survey-tab { display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--md); }
