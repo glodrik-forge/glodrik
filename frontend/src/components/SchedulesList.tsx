@@ -8,7 +8,7 @@ import {
   ToolbarFilter, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Schedule, type ScheduleTarget } from "../api";
@@ -84,7 +84,6 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
   const create = () => navigate(newScheduleUrl(scope));
   // From an object's tab, the form goes back there (?from=tab); from the Schedules page, to it.
   const editUrl = (x: Schedule) => `/schedules/${x.id}/edit${scope.kind === "organization" ? "" : "?from=tab"}`;
-  const edit = (x: Schedule) => navigate(editUrl(x));
 
   async function toggle(x: Schedule, on: boolean) {
     setError(null);
@@ -148,12 +147,11 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
           </Thead>
           <Tbody>
             {rows.map((x) => (
-              <Tr key={x.id} isClickable onRowClick={(e) => { if (!(e?.target as HTMLElement).closest("a,button,input,label")) edit(x); }}
-                className={x.enabled && x.last_error ? "glodrik-row-failed" : undefined}>
+              <Tr key={x.id} className={x.enabled && x.last_error ? "glodrik-row-failed" : undefined}>
                 <Td dataLabel="Schedule">
                   <span className="glodrik-schedule-name">
                     <CalendarIcon className={`glodrik-file-icon ${toneClass(x.target_type === "inventory_source" ? "infra" : "automation")}`} aria-hidden />
-                    <Link to={editUrl(x)} className="glodrik-strong">{x.name}</Link>
+                    <span className="glodrik-strong" data-row-focus tabIndex={0}>{x.name}</span>
                   </span>
                   {x.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{x.description}</div>}
                   {x.enabled && x.last_error && (
@@ -196,10 +194,7 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
                 </Td>
                 <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                   <RowActions name={x.name} edit={can(x, "edit") && editUrl(x)}
-                    remove={can(x, "edit") && (() => setDeleting(x))}
-                    more={[can(x, "edit") && { label: x.enabled ? "Pause" : "Resume", onClick: () => void toggle(x, !x.enabled) }]}>
-                    <AngleRightIcon className="glodrik-row-chevron" aria-hidden />
-                  </RowActions>
+                    remove={can(x, "edit") && (() => setDeleting(x))} />
                 </Td>
               </Tr>
             ))}
@@ -216,10 +211,19 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
       <TableFooter {...paging.footer} />
       {history && <History title="Recent changes" {...history} path={`${history.path}?topic=schedules`} refresh={schedules.data} />}
       {deleting && (
-        <ConfirmModal title={`Delete schedule ${deleting.name}?`} confirm="Delete schedule"
+        <ConfirmModal title="Delete schedule?" confirm="Delete schedule" icon={<TrashIcon />}
           action={() => api.delete(`/schedules/${deleting.id}`)} onClose={() => setDeleting(null)}
           onDone={() => { setDeleting(null); schedules.reload(); }}>
-          Its jobs are kept.
+          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Schedule">
+            <li>
+              <CalendarIcon className={toneClass(deleting.target_type === "inventory_source" ? "infra" : "automation")} aria-hidden />
+              <span className="glodrik-strong glodrik-break">{deleting.name}</span>
+              <span className="glodrik-dialog-chip glodrik-chip glodrik-break">{deleting.target_name}</span>
+            </li>
+          </ul>
+          <p>{deleting.enabled && deleting.next_run_at
+            ? <>No more runs start from it; the next was due {formatDateTime(deleting.next_run_at)}. Jobs it started stay in the job list.</>
+            : "Jobs it started stay in the job list."}</p>
         </ConfirmModal>
       )}
     </>
