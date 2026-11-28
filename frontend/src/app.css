@@ -441,7 +441,28 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   font-weight: 600; font-variant-numeric: tabular-nums;
 }
 
-/* Things a confirmation is about (ConfirmModal). */
+/* Dialogs (blueprint: SyncAllModal, ConfirmModal): the body as a column, what it's about as a bordered list
+   (icon, name, an optional chip at the right) that scrolls when long, the buttons at the right. */
+.glodrik-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; }
+.glodrik-dialog-body > p { margin: 0; }
+.glodrik-dialog-head { display: inline-flex; align-items: center; gap: 0.5rem; }
+.glodrik-dialog-list { margin: 0; padding: 0; list-style: none; max-block-size: min(18rem, 40dvh); overflow-y: auto; }
+.glodrik-dialog-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(40%);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.glodrik-dialog-list > li + li { border-block-start: 1px solid var(--glodrik-border); }
+.glodrik-dialog-chip { justify-self: end; min-width: 0; font-size: inherit; } /* one size in the list */
+.glodrik-dialog-footer { justify-content: flex-end; }
+@media (max-width: 36rem) {
+  .glodrik-dialog-list > li { grid-template-columns: auto minmax(0, 1fr); gap: 0.375rem 0.75rem; }
+  .glodrik-dialog-chip { grid-column: 2; justify-self: start; max-inline-size: 100%; }
+}
+
+/* Things a confirmation is about, as plain bullets (Templates). */
 .glodrik-confirm-list { margin-block: 0.5rem 0; padding-inline-start: 1.25rem; list-style: disc; }
 
 /* Keyboard navigation (useListKeys, keys.tsx): the row holding the focus stands out, with the brand edge. */

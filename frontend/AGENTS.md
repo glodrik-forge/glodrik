@@ -355,8 +355,10 @@ lowercase words.
   count chip where it lists things), the buttons sit at the right, Cancel (secondary) then the action (primary, with
   its icon). Other dialogs follow it as they're redone. The body starts below the close button (app.css).
 
-- Things that can't be undone ask first with `ConfirmModal`: the title names the object, the button names the
-  action ("Delete project", "Remove access"), the dialog stays open with the API's error if it fails.
+- Things that can't be undone ask first with `ConfirmModal` (laid out like the blueprint, the action in red): the
+  button names the action ("Delete project", "Remove access"), the dialog stays open with the API's error if it
+  fails. Redone ones ("Delete project", since 2026-11-28) ask "Delete project?" and show the object, and what's in
+  its way, as the bordered `.glodrik-dialog-list`; older ones still name the object in the title.
 - Errors from the API show as an inline `Alert` where the action happened.
 
 ## Secrets and permissions

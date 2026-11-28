@@ -6,6 +6,8 @@ import {
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
+import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
@@ -34,7 +36,7 @@ import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { ProjectActivity } from "./ProjectActivity";
 import { ProjectContentCard, TILE_ICONS, useProjectContent } from "./ProjectContentCard";
-import { toneClass } from "../kindIcons";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 import "./project-detail.css";
 import { KindTitle } from "../components/KindTitle";
 
@@ -359,23 +361,39 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   );
 }
 
-/** Deleting a project: refused while templates use it, so those are listed and Delete waits for them to go. */
+/** Deleting a project: refused while templates use it, so those are listed and Delete waits for them to go. Like
+ * "Sync all", what it's about is a bordered list: the project, then the templates in the way. */
 export function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose: () => void; onDone: () => void }) {
   const templates = useLoad((s) => api.get<Template[]>(`/templates?project=${p.id}`, s), [p.id]);
   const using = templates.data ?? [];
+  const ProjectIcon = p.kind === "git" ? GitIcon : KIND_ICONS.project;
+  const TemplateIcon = KIND_ICONS.template;
   return (
-    <ConfirmModal title={`Delete project ${p.name}?`} confirm="Delete project" disabled={!templates.data || using.length > 0}
+    <ConfirmModal title="Delete project?" confirm="Delete project" icon={<TrashIcon />}
+      disabled={!templates.data || using.length > 0}
       action={() => api.delete(`/projects/${p.id}`)} onClose={onClose} onDone={onDone}>
+      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Project">
+        <li>
+          <ProjectIcon className={toneClass("automation")} aria-hidden />
+          <span className="glodrik-strong glodrik-break">{p.name}</span>
+          {p.kind === "git" && <span className="glodrik-dialog-chip glodrik-chip glodrik-mono glodrik-break">{branchLabel(p)}</span>}
+        </li>
+      </ul>
       {templates.error && <Alert variant="danger" isInline isPlain title={templates.error} />}
       {using.length > 0 ? (
         <>
           <p>{using.length === 1 ? "A template uses" : `${using.length} templates use`} this project. Point
             {using.length === 1 ? " it" : " them"} at another project or delete {using.length === 1 ? "it" : "them"} first:</p>
-          <ul className="glodrik-confirm-list">
-            {using.map((t) => <li key={t.id}><Link to={`/templates/${t.id}`}>{t.name}</Link></li>)}
+          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Templates using it">
+            {using.map((t) => (
+              <li key={t.id}>
+                <TemplateIcon className={toneClass("automation")} aria-hidden />
+                <Link to={`/templates/${t.id}`} className="glodrik-name-link glodrik-break">{t.name}</Link>
+              </li>
+            ))}
           </ul>
         </>
-      ) : (
+      ) : templates.data && (
         <p>Its settings, roles and webhook secrets go{p.kind === "git" ? ", and workers drop its clone" : ""}. Its syncs and job runs are kept.</p>
       )}
     </ConfirmModal>

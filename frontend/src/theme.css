@@ -83,6 +83,10 @@
   --glodrik-kind-infra: #127a7a; /* inventories, hosts, credentials, execution environments */
   --glodrik-kind-admin: #5f6a72; /* overview, notifications, administration */
   --glodrik-danger: #bd3039;
+  /* Danger buttons (Delete …): Glodrik's red with white text in both themes. */
+  --glodrik-danger-fill: #bd3039;
+  --glodrik-danger-fill-hover: #a82730;
+  --glodrik-danger-fill-clicked: #8f2129;
   /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
   --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
   --glodrik-warning: #9a5b00;
@@ -189,6 +193,9 @@
   --glodrik-kind-infra: #4fc1c1;
   --glodrik-kind-admin: #c4cad0;
   --glodrik-danger: #ff6865;
+  --glodrik-danger-fill: #c9343d; /* darker than the text red: white on it stays readable */
+  --glodrik-danger-fill-hover: #b02c34;
+  --glodrik-danger-fill-clicked: #96252c;
   /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
   --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
   --glodrik-warning: #f0b450;
@@ -250,6 +257,19 @@
   --pf-v6-c-button--m-secondary--hover--BorderColor: var(--pf-t--global--border--color--hover);
   --pf-v6-c-button--m-secondary--m-clicked--Color: var(--pf-t--global--text--color--regular);
   --pf-v6-c-button--m-secondary--m-clicked--BorderColor: var(--pf-t--global--border--color--clicked);
+}
+
+/* A danger button (filled; the secondary, link and plain kinds keep their own). */
+:root .pf-v6-c-button.pf-m-danger:not(.pf-m-secondary, .pf-m-link, .pf-m-plain) {
+  --pf-v6-c-button--m-danger--BackgroundColor: var(--glodrik-danger-fill);
+  --pf-v6-c-button--m-danger--Color: #fff;
+  --pf-v6-c-button--m-danger--hover--BackgroundColor: var(--glodrik-danger-fill-hover);
+  --pf-v6-c-button--m-danger--hover--Color: #fff;
+  --pf-v6-c-button--m-danger--m-clicked--BackgroundColor: var(--glodrik-danger-fill-clicked);
+  --pf-v6-c-button--m-danger--m-clicked--Color: #fff;
+  --pf-v6-c-button--m-danger__icon--Color: #fff;
+  --pf-v6-c-button--m-danger--hover__icon--Color: #fff;
+  --pf-v6-c-button--m-danger--m-clicked__icon--Color: #fff;
 }
 
 body {

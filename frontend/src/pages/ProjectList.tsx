@@ -50,17 +50,17 @@ function SyncAllModal({ projects, skipped, onClose, onDone }: {
   return (
     <Modal variant="small" isOpen onClose={onClose} aria-labelledby="sync-all-title">
       <ModalHeader labelId="sync-all-title" title={
-        <span className="glodrik-sync-all-head">
+        <span className="glodrik-dialog-head">
           Projects to sync <span className="glodrik-count-chip">{projects.length}</span>
         </span>
       } />
-      <ModalBody className="glodrik-sync-all">
-        <ul className="glodrik-panel glodrik-sync-all-list" aria-label="Projects to sync">
+      <ModalBody className="glodrik-dialog-body">
+        <ul className="glodrik-panel glodrik-dialog-list" aria-label="Projects to sync">
           {projects.map((p) => (
             <li key={p.id}>
               <GitIcon className={toneClass("automation")} aria-hidden />
               <span className="glodrik-strong glodrik-break">{p.name}</span>
-              <span className="glodrik-sync-all-branch glodrik-chip glodrik-mono glodrik-break">{branchLabel(p)}</span>
+              <span className="glodrik-dialog-chip glodrik-chip glodrik-mono glodrik-break">{branchLabel(p)}</span>
             </li>
           ))}
         </ul>
@@ -68,7 +68,7 @@ function SyncAllModal({ projects, skipped, onClose, onDone }: {
           <p className="glodrik-muted">{skipped} more {skipped === 1 ? "is" : "are"} left out: already syncing or not yours to sync.</p>
         )}
       </ModalBody>
-      <ModalFooter className="glodrik-sync-all-footer">
+      <ModalFooter className="glodrik-dialog-footer">
         <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
         <Button icon={<SyncIcon />} onClick={() => void run()} isLoading={busy} isDisabled={busy}>Sync all</Button>
       </ModalFooter>

@@ -3,10 +3,11 @@ import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@patt
 
 /**
  * Asks before something that can't be undone (delete, remove, forget). The action runs from the dialog,
- * which stays open with the API's error if it fails; onDone runs after it succeeded.
+ * which stays open with the API's error if it fails; onDone runs after it succeeded. Laid out like the dialog
+ * blueprint (SyncAllModal): buttons at the right, Cancel then the action.
  */
-export function ConfirmModal({ title, children, confirm, action, onClose, onDone, disabled = false }: {
-  title: string; children?: React.ReactNode; confirm: string; action: () => Promise<unknown>;
+export function ConfirmModal({ title, children, confirm, icon, action, onClose, onDone, disabled = false }: {
+  title: string; children?: React.ReactNode; confirm: string; icon?: React.ReactNode; action: () => Promise<unknown>;
   onClose: () => void; onDone: () => void; disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -26,13 +27,13 @@ export function ConfirmModal({ title, children, confirm, action, onClose, onDone
     <Modal isOpen onClose={busy ? undefined : onClose} variant="small" aria-labelledby="confirm-title"
       aria-describedby="confirm-body">
       <ModalHeader title={title} labelId="confirm-title" titleIconVariant="warning" />
-      <ModalBody id="confirm-body">
-        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-sm" />}
+      <ModalBody id="confirm-body" className="glodrik-dialog-body">
+        {error && <Alert variant="danger" isInline isPlain title={error} />}
         {children}
       </ModalBody>
-      <ModalFooter>
-        <Button variant="danger" isLoading={busy} isDisabled={busy || disabled} onClick={() => void run()}>{confirm}</Button>
-        <Button variant="link" onClick={onClose} isDisabled={busy}>Cancel</Button>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button variant="danger" icon={icon} isLoading={busy} isDisabled={busy || disabled} onClick={() => void run()}>{confirm}</Button>
       </ModalFooter>
     </Modal>
   );
