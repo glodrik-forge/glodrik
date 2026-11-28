@@ -219,7 +219,29 @@ def _object_record(session: Session, obj, action: str, changes: dict) -> Record:
         if kind != "organization":
             r.parent_type, r.parent_id = kind, str(scope_id)
         r.resolve = _grant_name
+    elif isinstance(obj, m.NotificationSubscription):
+        place = r.resolve
+        def name(session: Session, r: Record) -> None:
+            if place is not None:
+                place(session, r)
+            _subscription_name(session, r)
+        r.resolve = name
     return r
+
+
+def _subscription_name(session: Session, r: Record) -> None:
+    """"ops on project web": the notifier and the place it's attached to, not the subscription's id."""
+    sub = r.obj
+    with session.no_autoflush:
+        notifier = session.get(m.Notifier, sub.notifier_id)
+        where = ""
+        for kind, model in (("organization", m.Organization), ("team", m.Team), ("folder", m.Folder),
+                            ("template", m.Template), ("project", m.Project), ("inventory", m.Inventory)):
+            if (oid := getattr(sub, f"{kind}_id", None)) is not None:
+                target = session.get(model, oid)
+                where = f" on {kind} {_name(target) if target else '(deleted)'}"
+                break
+    r.object_name = f"{notifier.name if notifier else 'a deleted notifier'}{where}"
 
 
 def _owner_of(session: Session, obj) -> tuple[str | None, str | None]:

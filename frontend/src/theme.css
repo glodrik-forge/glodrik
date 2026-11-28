@@ -276,6 +276,12 @@ body {
   font-feature-settings: "cv11", "ss01"; /* Inter: straight l, open digits */
 }
 
+/* Switches (Live updates, Active, Incl. sync jobs, …) in the automation blue when on, in both themes. */
+:root .pf-v6-c-switch {
+  --pf-v6-c-switch__input--checked__toggle--BackgroundColor: var(--glodrik-kind-automation);
+  --pf-v6-c-switch__toggle-icon--Color: var(--glodrik-on-accent);
+}
+
 /* The calendar's year (date fields): room for four digits and the spinner. */
 :root .pf-v6-c-calendar-month { --pf-v6-c-calendar-month__header-year--Width: 12ch; }
 

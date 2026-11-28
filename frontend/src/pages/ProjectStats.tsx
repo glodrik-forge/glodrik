@@ -10,7 +10,7 @@ import { ActivityCharts, dayList, type Day } from "../components/ActivityCharts"
 import { MetricCard } from "../components/MetricCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { OpenListLink } from "../components/OpenListLink";
-import { formatSeconds, formatTime } from "../components/format";
+import { formatHour, formatSeconds, formatTime } from "../components/format";
 import { DateField } from "../components/DateField";
 import { useLoad } from "../components/useLoad";
 import "./project-stats.css";
@@ -33,15 +33,16 @@ function timeZone(): string {
 const isoDate = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+const hours = () => Array.from({ length: 24 }, (_, h) => formatHour(h)); // in the date format (format.ts)
 
 /** Job starts per weekday and hour: a grid, darker for more. */
 function ActivityHeatmap({ counts, tz }: { counts: number[][]; tz: string }) {
   const cellTitle = useCallback((d: number, h: number, n: number) =>
-    `${WEEKDAYS[d]} ${HOURS[h]}:00: ${n} job${n === 1 ? "" : "s"}`, []);
+    `${WEEKDAYS[d]} ${formatHour(h, { minutes: true })}: ${n} job${n === 1 ? "" : "s"}`, []);
+  const columns = useMemo(hours, []);
   return (
     <ChartCard title="Activity heatmap" subtitle={`Job starts · ${tz}`}>
-      <Heatmap rows={WEEKDAYS} columns={HOURS} values={counts} label="Job starts per weekday and hour" cellTitle={cellTitle} />
+      <Heatmap rows={WEEKDAYS} columns={columns} values={counts} label="Job starts per weekday and hour" cellTitle={cellTitle} />
     </ChartCard>
   );
 }

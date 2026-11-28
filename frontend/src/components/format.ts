@@ -62,6 +62,13 @@ export function formatClock(when: When, { zone, seconds = false }: { zone?: stri
   return `${h % 12 || 12}:${p.minute}${tail} ${h < 12 ? "AM" : "PM"}`;
 }
 
+/** An hour of the day as an axis shows it: "03" (with minutes "03:00"), "3 AM" in us. */
+export function formatHour(h: number, { minutes = false }: { minutes?: boolean } = {}): string {
+  if (FORMAT === "us") return `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+  const hh = String(h).padStart(2, "0");
+  return minutes ? `${hh}:00` : hh;
+}
+
 /** "2026-11-28 15:00"; the options of both. */
 export function formatDateTime(when: When, opts: DateOptions & { seconds?: boolean } = {}): string {
   return `${formatDate(when, opts)} ${formatClock(when, opts)}`;

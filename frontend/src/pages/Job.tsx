@@ -4,13 +4,14 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Card, CardBody, CodeBlock, CodeBlockCode, DescriptionList, DescriptionListDescription,
   DescriptionListGroup, DescriptionListTerm, Dropdown, DropdownItem, DropdownList, Flex, FlexItem, FormSelect, Label,
-  FormSelectOption, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, PageSection, SearchInput,
+  FormSelectOption, MenuToggle, PageSection, SearchInput,
   Switch, Tab, Tabs, TabTitleText, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { LogViewer } from "@patternfly/react-log-viewer";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
+import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
   can,
   api, FINISHED, filterQuery, getToken, RESULTS, type Job, type JobEvent, type JobHost, type JobTask,
@@ -19,6 +20,8 @@ import {
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { ResultLabels, RESULT_LOOK, split, sum } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 import { VarsView } from "../components/VarsField";
 import { SECRET } from "../survey";
 import { formatBytes, formatDuration, formatSeconds, formatTime } from "../components/format";
@@ -321,41 +324,26 @@ function ExternalDetails({ j, inventory }: { j: Job; inventory?: Inventory }) {
 }
 
 /** Cancelling: a waiting or pending job at once, a running one through its worker (a sync also cancels the
- * jobs waiting for it). */
+ * jobs waiting for it). The dialog blueprint: the job as a row, what happens, "Keep running" beside the action. */
 function CancelModal({ job, onClose, onDone }: { job: Job; onClose: () => void; onDone: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function cancel() {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post(`/jobs/${job.id}/cancel`, {});
-      onDone();
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   const sync = job.kind !== "playbook";
+  const Icon = sync ? SyncAltIcon : KIND_ICONS.job;
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="cancel-title">
-      <ModalHeader title={sync ? "Cancel this sync?" : "Cancel this job?"} labelId="cancel-title" titleIconVariant="warning" />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} />}
-        {job.status === "running"
-          ? "The worker stops the playbook; tasks running on hosts right now may be cut off halfway."
-          : "It won't run."}
-        {sync && " Jobs waiting for this sync are canceled too."}
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="danger" isLoading={busy} isDisabled={busy} onClick={() => void cancel()}>
-          {sync ? "Cancel sync" : "Cancel job"}
-        </Button>
-        <Button variant="link" onClick={onClose}>Keep running</Button>
-      </ModalFooter>
-    </Modal>
+    <ConfirmModal title={sync ? "Cancel sync?" : "Cancel job?"} confirm={sync ? "Cancel sync" : "Cancel job"}
+      icon={<BanIcon />} dismiss="Keep running" action={() => api.post(`/jobs/${job.id}/cancel`, {})}
+      onClose={onClose} onDone={() => { onDone(); onClose(); }}>
+      <ul className="glodrik-panel glodrik-dialog-list" aria-label={sync ? "Sync" : "Job"}>
+        <li>
+          <Icon className={toneClass(job.kind === "inventory_sync" ? "infra" : "automation")} aria-hidden />
+          <span className="glodrik-break"><span className="glodrik-strong">{job.template_name}</span>
+            <span className="glodrik-muted"> · #{job.number}</span></span>
+          <span className="glodrik-dialog-chip"><StatusLabel status={job.status} /></span>
+        </li>
+      </ul>
+      <p>{job.status === "running"
+        ? "The worker stops it; tasks running on hosts right now may be cut off halfway."
+        : "It won't run."}{sync && " Jobs waiting for this sync are canceled too."}</p>
+    </ConfirmModal>
   );
 }
 

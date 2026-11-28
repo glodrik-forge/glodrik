@@ -6,8 +6,10 @@ import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@patt
  * which stays open with the API's error if it fails; onDone runs after it succeeded. Laid out like the dialog
  * blueprint (SyncAllModal): buttons at the right, Cancel then the action.
  */
-export function ConfirmModal({ title, children, confirm, icon, action, onClose, onDone, disabled = false }: {
+export function ConfirmModal({ title, children, confirm, icon, dismiss = "Cancel", action, onClose, onDone, disabled = false }: {
   title: string; children?: React.ReactNode; confirm: string; icon?: React.ReactNode; action: () => Promise<unknown>;
+  /** The other button, when "Cancel" would be ambiguous (cancelling a job: "Keep running"). */
+  dismiss?: string;
   onClose: () => void; onDone: () => void; disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -32,7 +34,7 @@ export function ConfirmModal({ title, children, confirm, icon, action, onClose, 
         {children}
       </ModalBody>
       <ModalFooter className="glodrik-dialog-footer">
-        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>{dismiss}</Button>
         <Button variant="danger" icon={icon} isLoading={busy} isDisabled={busy || disabled} onClick={() => void run()}>{confirm}</Button>
       </ModalFooter>
     </Modal>

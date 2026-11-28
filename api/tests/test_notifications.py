@@ -475,6 +475,12 @@ def test_history_of_schedules_and_notifications(api, setup, notifier):
     actions = lambda topic: [e["action"] for e in api.get(f"/templates/{t['id']}/history?topic={topic}")["items"]]
     assert actions("schedules") == ["schedule.updated", "schedule.created"]
     assert actions("notifications") == ["notification_subscription.created"]
+    # Named by the notifier and where it's attached, not by the subscription's id.
+    entry = api.get(f"/templates/{t['id']}/history?topic=notifications")["items"][0]
+    assert entry["object_name"] == f"{notifier['name']} on template {t['name']}"
+    api.delete(f"/notification-subscriptions/{sub['id']}")
+    entry = api.get(f"/templates/{t['id']}/history?topic=notifications")["items"][0]
+    assert entry["action"] == "notification_subscription.deleted" and entry["object_name"].startswith(notifier["name"])
     assert actions("access") == []
     org = api.get(f"/teams/{t['team_id']}")["organization_id"] if t["team_id"] else t["organization_id"]
     mine = api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "organization",
