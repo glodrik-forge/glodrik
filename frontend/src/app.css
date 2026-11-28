@@ -203,6 +203,10 @@
   letter-spacing: 0.045em;
   text-transform: uppercase;
 }
+/* Sortable headers too (their text is in a button). */
+.pf-v6-c-page.glodrik-page .pf-v6-c-table > thead th .pf-v6-c-table__button {
+  color: inherit; font-size: inherit; font-weight: inherit; letter-spacing: inherit; text-transform: inherit;
+}
 .glodrik-panel > .pf-v6-c-table > thead th { padding-block: 0.65rem; }
 /* A row that failed (a sync, a job run): tinted, with a red edge. */
 .glodrik-panel .glodrik-row-failed { background: var(--glodrik-failed-bg); }
@@ -345,8 +349,6 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 }
 .glodrik-fixed-table .glodrik-ellipsis { display: block; max-width: 100%; }
 .glodrik-fixed-table td[data-label]:not([data-label="Actions"]) { overflow: hidden; }
-.glodrik-templates td[data-label="Folder"] .pf-v6-c-button { white-space: nowrap; max-width: 100%; overflow: hidden; }
-.glodrik-templates td[data-label="Folder"] .pf-v6-c-button__text { overflow: hidden; text-overflow: ellipsis; }
 
 /* A list beside the tree of teams and folders (FolderTree): the tree can be hidden, giving the list the width;
    on narrow screens the tree goes above the list. */
@@ -355,10 +357,78 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 @media (max-width: 62rem) { .glodrik-browse { grid-template-columns: minmax(0, 1fr); } }
 .glodrik-browse-main { min-width: 0; }
 .glodrik-browse-head { padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--md) 0; display: grid; gap: var(--pf-t--global--spacer--xs); justify-items: start; }
-.glodrik-folder-tree { padding: var(--pf-t--global--spacer--md); display: grid; gap: var(--pf-t--global--spacer--sm); min-width: 0; }
+/* The folder tree (FolderTree.tsx): a head with Hide, the filter, rows of about 38px with the count
+   at the right; the chosen place neutral with the silver edge. */
+.glodrik-folder-tree { padding: var(--pf-t--global--spacer--md); display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--sm); min-width: 0; }
+/* Show teams at the pane's bottom left, below a line. */
+.glodrik-folder-tree-foot {
+  margin-block-start: auto; padding-block-start: var(--pf-t--global--spacer--sm);
+  border-block-start: 1px solid var(--glodrik-border);
+}
 .glodrik-folder-tree > * { min-width: 0; }
-.glodrik-folder-tree-head { display: flex; justify-content: space-between; align-items: center; gap: var(--pf-t--global--spacer--sm); }
-.glodrik-folder-tree-foot { border-top: var(--pf-t--global--border--width--divider--default) solid var(--pf-t--global--border--color--default); padding-top: var(--pf-t--global--spacer--sm); }
+.glodrik-folder-tree-head { display: flex; align-items: center; gap: var(--pf-t--global--spacer--xs); min-height: 2.25rem; }
+.glodrik-folder-tree-title { display: inline-flex; align-items: center; gap: var(--pf-t--global--spacer--sm); margin-inline-end: auto; }
+.glodrik-tree { --pf-v6-c-tree-view--PaddingBlockStart: 0; --pf-v6-c-tree-view--PaddingBlockEnd: 0; }
+.glodrik-tree .pf-v6-c-tree-view__content { border-radius: var(--pf-t--global--border--radius--small); align-items: center; }
+.glodrik-tree .pf-v6-c-tree-view__node { min-height: 2.375rem; }
+.glodrik-tree .pf-v6-c-tree-view__content:has(> .pf-v6-c-tree-view__node.pf-m-current) {
+  background: var(--glodrik-row-hover); box-shadow: inset 3px 0 var(--glodrik-kind-admin);
+}
+.glodrik-tree .pf-v6-c-tree-view__node.pf-m-current { --pf-v6-c-tree-view__node--m-current--BackgroundColor: transparent; }
+.glodrik-tree .pf-v6-c-tree-view__node-container, .glodrik-tree .pf-v6-c-tree-view__node-content { min-width: 0; }
+.glodrik-tree .pf-v6-c-tree-view__node-text { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glodrik-tree .pf-m-current .pf-v6-c-tree-view__node-text { font-weight: 600; }
+.glodrik-tree .pf-v6-c-tree-view__action { padding-inline-end: var(--pf-t--global--spacer--sm); }
+.glodrik-tree-count { color: var(--glodrik-muted); font-variant-numeric: tabular-nums; }
+.glodrik-tree-team { color: var(--glodrik-muted); }
+
+/* The explorer (Templates): the folders and the list in one panel, a divider between them that sets the folders'
+   width (--glodrik-tree-width, FolderTree.tsx useTreeWidth). Stacked on narrow screens. */
+.glodrik-explorer { display: grid; grid-template-columns: var(--glodrik-tree-width, 260px) auto minmax(0, 1fr); align-items: stretch; }
+.glodrik-explorer-wide { grid-template-columns: minmax(0, 1fr); }
+.glodrik-explorer-divider { position: relative; width: 9px; cursor: col-resize; touch-action: none; }
+.glodrik-explorer-divider::before {
+  content: ""; position: absolute; inset-block: 0; inset-inline-start: 4px; width: 1px; background: var(--glodrik-border);
+}
+.glodrik-explorer-divider:is(:hover, :focus-visible)::before { inset-inline-start: 3px; width: 3px; background: var(--glodrik-kind-admin); }
+.glodrik-explorer-divider:focus-visible { outline: none; }
+body.glodrik-resizing { cursor: col-resize; user-select: none; }
+.glodrik-explorer-main { min-width: 0; }
+.glodrik-explorer-head {
+  display: flex; align-items: center; gap: var(--pf-t--global--spacer--sm);
+  padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--md) 0;
+}
+/* As the projects list: a line between the toolbar and the table, rows tinted on hover. */
+.glodrik-explorer-main > .pf-v6-c-toolbar + .glodrik-scroll-x { border-block-start: 1px solid var(--glodrik-border); }
+.glodrik-explorer-main .pf-v6-c-table > thead th { padding-block: 0.65rem; }
+.glodrik-explorer-main .pf-v6-c-table > tbody > tr:last-child { border-block-end: 0; }
+.glodrik-explorer-main .pf-v6-c-table > tbody > tr:hover { background: var(--glodrik-row-hover); }
+@media (max-width: 62rem) {
+  .glodrik-explorer { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-explorer-divider { display: none; }
+  .glodrik-explorer > .glodrik-folder-tree { border-block-end: 1px solid var(--glodrik-border); }
+}
+/* The templates table as the projects list (project-list.css): its row height, middle-aligned, fixed columns but the
+   template's, which takes the rest. */
+.glodrik-templates { --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem; --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem; }
+.glodrik-templates .pf-v6-c-table__td { vertical-align: middle; }
+.glodrik-templates .glodrik-col-folder { --glodrik-col: 11rem; }
+.glodrik-templates .glodrik-col-playbook { --glodrik-col: 9.5rem; }
+.glodrik-templates .glodrik-col-last-run { --glodrik-col: 9rem; }
+.glodrik-templates .glodrik-col-run-state { --glodrik-col: 8.5rem; }
+.glodrik-templates :is(.glodrik-col-folder, .glodrik-col-playbook, .glodrik-col-last-run, .glodrik-col-run-state) {
+  width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
+}
+.glodrik-explorer-main > .pf-v6-c-toolbar { padding: 0.875rem 1rem; background: transparent; }
+.glodrik-explorer-main > .pf-v6-c-toolbar .pf-v6-c-toolbar__content-section { align-items: center; }
+/* The templates table: the kind's icon before the name, the folder as a plain (not green) link. */
+.glodrik-template-name { display: flex; align-items: center; gap: var(--pf-t--global--spacer--sm); min-width: 0; }
+.glodrik-template-name > svg { flex: none; }
+.glodrik-folder-link {
+  display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start;
+  cursor: pointer;
+}
+.glodrik-folder-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .glodrik-scroll-x { overflow-x: auto; }
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */

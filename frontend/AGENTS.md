@@ -270,6 +270,16 @@ Choosing a row that has details (an audit event, a history entry) opens them **b
 a drawer or below: `.glodrik-details-split` (app.css) with the details panel (`EventDetails`; `PlaybookDetails` and `ContentItemDetails` on its look). Columns the list can do without while details are open take `.glodrik-split-hide` (hidden beside them on displays from 1151 to 1599px wide). No overlays. The row is `isClickable`, its first cell a `.glodrik-row-button`, and it ends with the chevron; the chosen row is `.glodrik-row-chosen`: tinted and outlined in the accent, which also colours its chevron. Every row with a chevron opens something: no chevron that does nothing. The URL names the chosen entry (`?event=`, `?playbook=`, `?item=`), so it can be linked. On narrow screens the details go
 below. The same on the audit log page and on object pages (History cards).
 
+## Folders beside a list
+
+Templates is the blueprint (mockup of 2026-11-28): the folder tree and the list share one panel (`.glodrik-explorer`),
+a divider between them sets the tree's width (`TreeDivider`, 220–480px, remembered like the hidden state and the
+folders opened). The pane's head has its title and Hide, Show teams is a switch at its bottom left; hidden, a **Folders** button
+sits before the list's search. Rows of about 38px with the count at the right; folders in the automation blue, teams
+neutral; the chosen place neutral with the silver edge, chevrons expanding without choosing. Above the list: the
+breadcrumb, the place's name with its count and menu, and Include subfolders. Jobs still has the tree as a panel of
+its own (`framed`).
+
 ## Status and badges
 
 - A status is a **filled badge** (`.glodrik-badge` + `-success`, `-progress`, `-danger`, `-neutral`, `-compact` in

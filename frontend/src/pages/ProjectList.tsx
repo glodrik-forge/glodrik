@@ -14,6 +14,7 @@ import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import { FilterSelect } from "../components/FilterSelect";
 import { toneClass } from "../kindIcons";
 import { TableFooter, usePaging } from "../components/TableFooter";
+import { useSort } from "../components/useSort";
 import { useListKeys } from "../components/useListKeys";
 import { StateCell } from "../components/ProjectStatus";
 import { RowActions } from "../components/RowActions";
@@ -29,6 +30,9 @@ import { ActivityCard } from "../components/ActivityCard";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import "./project-list.css";
+
+/** The status column's order: what needs a look first. */
+const STATE_ORDER: ProjectState[] = ["failed", "syncing", "never", "synced", "local"];
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
 
@@ -128,7 +132,13 @@ export function ProjectsPage() {
   const shownCounts = countOf(shown);
   const stateOptions = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
     .filter((s) => s !== "local" || counts.local || states.includes(s)).map((s) => ({ value: s, label: STATE_LABELS[s] }));
-  const paging = usePaging(shown, JSON.stringify([search, states, branches, ownerFilter]));
+  // Sortable by its columns (useSort), as every list sorted in the browser.
+  const { sorted, th } = useSort(shown, {
+    name: (p) => p.name, branch: (p) => (p.kind === "git" ? branchLabel(p) : null),
+    last: (p) => { const at = p.sync_started_at ?? p.synced_at; return at ? -Date.parse(at) : null; },
+    status: (p) => STATE_ORDER.indexOf(projectState(p)),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([search, states, branches, ownerFilter]));
   const pageRows = paging.shown;
   const selectable = pageRows.filter(mayRun);
   const chosen = all.filter((p) => selected.has(p.id) && mayRun(p));
@@ -230,10 +240,10 @@ export function ProjectsPage() {
                     isSelected: allSelected, isHeaderSelectDisabled: !selectable.length,
                     onSelect: (_e, on) => selectable.forEach((p) => toggle(p.id, on)),
                   }} />
-                  <Th>Project</Th>
-                  <Th className="glodrik-col-revision">Branch and commit</Th>
-                  <Th className="glodrik-col-last-sync">Last sync</Th>
-                  <Th className="glodrik-col-sync-status">Status</Th>
+                  <Th sort={th("name")}>Project</Th>
+                  <Th sort={th("branch")} className="glodrik-col-revision">Branch and commit</Th>
+                  <Th sort={th("last")} className="glodrik-col-last-sync">Last sync</Th>
+                  <Th sort={th("status")} className="glodrik-col-sync-status">Status</Th>
                   <Th screenReaderText="Actions" className="glodrik-col-actions" />
                 </Tr>
               </Thead>
@@ -330,7 +340,7 @@ function ProjectCharts({ counts, hasLocal, only, states, onState, refresh, orgId
     .filter((st) => st !== "local" || hasLocal) // also at 0 under a status filter, to switch to it
     .map((st) => ({ key: st, label: STATE_LABELS[st], color: colors[st], value: counts[st] }));
   return (
-    <div className="glodrik-stats-row glodrik-stats-row-two glodrik-project-charts">
+    <div className="glodrik-stats-row glodrik-stats-row-two glodrik-page-charts">
       <ChartCard title="Project source status">
         <div className="glodrik-share">
           <ShareBar parts={parts} label="Projects by state" onPartClick={(k) => onState(k as ProjectState)} />

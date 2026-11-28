@@ -15,7 +15,7 @@ import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import { api, can, FINISHED, type Folder, type Named, type Template } from "../api";
+import { api, can, FINISHED, type Folder, type Template } from "../api";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { AccessModal } from "../components/Access";
 import { ActivityCard } from "../components/ActivityCard";
@@ -23,8 +23,9 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { useLaunch } from "../components/SurveyWizard";
 import { NotificationsModal } from "../components/NotificationsCard";
 import { FilterSelect } from "../components/FilterSelect";
-import { FolderTree, ShowFoldersButton, useTreeHidden } from "../components/FolderTree";
+import { FolderTree, ShowFoldersButton, TreeDivider, useTreeHidden, useTreeWidth } from "../components/FolderTree";
 import { RowActions } from "../components/RowActions";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 import { RowMenu, type RowMenuItem } from "../components/RowMenu";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -39,7 +40,9 @@ import { useTeamsShown } from "../teamsShown";
 import { inPlace, placeCounts, placeLabel, TEAM, TOP } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 
-/** A template's last job, as the health bar and the status filter group it. */
+const TemplateIcon = KIND_ICONS.template;
+
+/** A template's last job, as the outcome bar and the status filter group it. */
 type Health = "successful" | "failed" | "running" | "canceled" | "never";
 const HEALTH: { key: Health; label: string }[] = [
   { key: "successful", label: "Successful" }, { key: "failed", label: "Failed" }, { key: "running", label: "Running" },
@@ -58,12 +61,12 @@ type Dialog =
   | { kind: "renameFolder" | "moveFolder" | "deleteFolder" | "folderAccess"; folder: Folder }
   | { kind: "teamAccess"; teamId: string }
   | { kind: "notifications"; type: "team" | "folder"; id: string; name: string; team: string; canEdit: boolean }
-  | { kind: "moveTemplates" | "deleteTemplates"; templates: Template[] }
-  | { kind: "templateAccess"; template: Template };
+  | { kind: "moveTemplates" | "deleteTemplates"; templates: Template[] };
 
-/** The latest job of each template in the place, as one bar; its legend filters the list. */
-function HealthCard({ rows, scope, chosen, onChoose }: {
-  rows: Template[]; scope: string; chosen: string[]; onChoose: (h: Health) => void;
+/** The latest job of each template in the place, as one bar ("Latest job outcomes": a failed run doesn't make the
+ * template unhealthy); its legend filters the list. */
+function HealthCard({ rows, chosen, onChoose }: {
+  rows: Template[]; chosen: string[]; onChoose: (h: Health) => void;
 }) {
   const t = useChartTokens();
   const colors: Record<Health, string> = { successful: t.success, failed: t.danger, running: t.progress, canceled: t.neutral, never: t.neutral };
@@ -71,7 +74,7 @@ function HealthCard({ rows, scope, chosen, onChoose }: {
   const parts = HEALTH.filter((h) => ["successful", "failed", "never"].includes(h.key) || count(h.key) > 0)
     .map((h) => ({ key: h.key, label: h.label, color: colors[h.key], value: count(h.key) }));
   return (
-    <ChartCard title="Template health" subtitle={<>Latest job outcome · {scope}</>}>
+    <ChartCard title="Latest job outcomes">
       <div className="glodrik-share">
         <ShareBar parts={parts} label="Templates by their latest job" onPartClick={(k) => onChoose(k as Health)} />
         <Legend direction="row" label="Templates by their latest job: filter the list" selected={chosen}
@@ -90,12 +93,11 @@ export function TemplatesPage() {
   const inOrg = org ? `organization=${org.id}` : "";
   const folders = useLoad((s) => (org ? api.get<Folder[]>(`/folders?${inOrg}`, s) : Promise.resolve([])), [inOrg]);
   const templates = useLoad((s) => (org ? api.get<Template[]>(`/templates?${inOrg}`, s) : Promise.resolve([])), [inOrg]);
-  const inventories = useLoad((s) => (org ? api.get<Named[]>(`/inventories?${inOrg}`, s) : Promise.resolve([])), [inOrg]);
-  const inventoryNames = useMemo(() => new Map((inventories.data ?? []).map((x) => [x.id, x.name])), [inventories.data]);
   const allFolders = useMemo(() => folders.data ?? [], [folders.data]);
   const all = useMemo(() => templates.data ?? [], [templates.data]);
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
   const [hidden, setHidden] = useTreeHidden();
+  const [treeWidth, setTreeWidth] = useTreeWidth();
   const showTeams = useTeamsShown();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -106,8 +108,10 @@ export function TemplatesPage() {
   const teamId = folder?.team_id ?? params.get("team");
   const place = folder ? folder.id : teamId ? TEAM + teamId : TOP;
   const sub = params.get("sub") !== "0";
-  /** The root with everything in it; without teams and subfolders it's only the teams' top levels. */
-  const everything = place === TOP && (showTeams || sub);
+  /** The root with everything in it. Without subfolders it's only what's at the top: with teams shown nothing (every
+   * template belongs to a team), without them the teams' top levels. */
+  const everything = place === TOP && sub;
+  const nothing = place === TOP && !sub && showTeams;
   const q = params.get("q") ?? "";
   const [search, setSearch] = useState(q);
   const status = params.getAll("status");
@@ -135,8 +139,7 @@ export function TemplatesPage() {
   };
 
   const counts = useMemo(() => placeCounts(all, byId), [all, byId]);
-  const here = useMemo(() => all.filter((t) => inPlace(t, place, byId, sub || everything)), [all, place, byId, sub, everything]);
-  const ownHere = place === TOP && showTeams ? here.length : all.filter((t) => inPlace(t, place, byId, false)).length;
+  const here = useMemo(() => (nothing ? [] : all.filter((t) => inPlace(t, place, byId, sub))), [all, place, byId, sub, nothing]);
   const needle = q.trim().toLowerCase();
   const shown = useMemo(() => here.filter((t) => (!needle || [t.name, t.playbook, t.description].some((x) => x.toLowerCase().includes(needle)))
     && (!status.length || status.includes(health(t)))), [here, needle, status.join()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -146,6 +149,7 @@ export function TemplatesPage() {
   const { sorted, th } = useSort(shown, {
     name: (t) => t.name, folder: where, playbook: (t) => t.playbook,
     last: (t) => (t.last_job ? -new Date(t.last_job.created_at).getTime() : null),
+    status: (t) => HEALTH.findIndex((h) => h.key === health(t)),
   }, { key: "name", dir: "asc" });
   const paging = usePaging(sorted, `${place}|${q}|${status.join()}|${sub}`);
   const rows = paging.shown;
@@ -154,8 +158,6 @@ export function TemplatesPage() {
   const allSelected = rows.length > 0 && rows.every((t) => selected.has(t.id));
 
   const scopeName = folder ? folder.name : teamId ? owners.teamLabel(teamId) : "All templates";
-  const scopeLabel = folder ? `${folder.name}${sub ? " and subfolders" : ""}` : teamId ? owners.teamLabel(teamId)
-    : everything ? `all ${all.length} templates` : "top level";
   const canCreate = folder ? can(folder, "edit") : teamId ? can(owners.team(teamId), "edit") : owners.teams.some((t) => can(t, "edit"));
   const newTemplate = canCreate ? () => navigate(`/templates/new?${new URLSearchParams(
     teamId ? { team: teamId, ...(folder ? { folder: folder.id } : {}) } : {})}`) : undefined;
@@ -170,10 +172,6 @@ export function TemplatesPage() {
 
   const launcher = useLaunch((t, message) => setLaunchError(`${t.name}: ${message}`));
   const launch = (t: Template) => { setLaunchError(null); launcher.launch(t); };
-  const templateActions = (t: Template): RowMenuItem[] => [
-    ...(can(t, "edit") ? [{ label: "Move", onClick: () => setDialog({ kind: "moveTemplates", templates: [t] }) }] : []),
-    { label: "Access", onClick: () => setDialog({ kind: "templateAccess", template: t }) },
-  ];
   const placeActions: RowMenuItem[] = folder ? [
     { label: "Access", onClick: () => setDialog({ kind: "folderAccess", folder }) },
     { label: "Notifications", onClick: () => setDialog({ kind: "notifications", type: "folder", id: folder.id, name: folder.name, team: folder.team_id, canEdit: can(folder, "edit") }) },
@@ -190,7 +188,7 @@ export function TemplatesPage() {
   const editable = chosen.filter((t) => can(t, "edit"));
 
   useListKeys({
-    table: "table.glodrik-templates", search: "input[aria-label='Search templates']", onNew: newTemplate,
+    table: "table.glodrik-templates", search: "input[aria-label='Find a template']", onNew: newTemplate,
     actions: {
       l: (i) => { const t = rows[i]; if (t && can(t, "run")) launch(t); },
       e: (i) => { const t = rows[i]; if (t && can(t, "edit")) navigate(`/templates/${t.id}/edit`); },
@@ -225,11 +223,11 @@ export function TemplatesPage() {
           </Flex>
         </Flex>
         {all.length > 0 && (
-          <div className="glodrik-stats-row glodrik-stats-row-two">
-            <HealthCard rows={here} scope={scopeLabel} chosen={status}
+          <div className="glodrik-stats-row glodrik-stats-row-two glodrik-page-charts">
+            <HealthCard rows={here} chosen={status}
               onChoose={(h) => update({ status: status.includes(h) ? status.filter((x) => x !== h) : [...status, h] })} />
-            <ActivityCard title="Run activity" subtitle={<>{everything ? "" : `${scopeLabel} · `}Last 7 days</>}
-              path="/templates/activity" orgId={org?.id} params={activityParams} noun="Jobs" refresh={busy} />
+            <ActivityCard title="Job activity" path="/templates/activity" orgId={org?.id} params={activityParams} noun="Jobs" refresh={busy}
+              none={nothing} />
           </div>
         )}
       </PageSection>
@@ -249,16 +247,20 @@ export function TemplatesPage() {
             </EmptyState>
           )
         ) : (
-          <div className={hidden ? "glodrik-browse glodrik-browse-wide" : "glodrik-browse"}>
-            {!hidden && (
-              <FolderTree rootLabel="All templates" folders={allFolders} counts={counts} selected={place} onSelect={go}
-                teams={owners.teams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
-            )}
-            <div className="glodrik-browse-main">
-              <div className="glodrik-panel">
-                <div className="glodrik-browse-head">
-                  {hidden && <ShowFoldersButton onShow={() => setHidden(false)} />}
-                  {place !== TOP && (
+          <>
+            {/* One explorer panel (mockup of 2026-11-28): the folders, a divider that sets their width, the list. */}
+            <div className={`glodrik-panel glodrik-explorer${hidden ? " glodrik-explorer-wide" : ""}`}
+              style={{ "--glodrik-tree-width": `${treeWidth}px` } as React.CSSProperties}>
+              {!hidden && (
+                <>
+                  <FolderTree rootLabel="All templates" folders={allFolders} counts={counts} selected={place} onSelect={go} framed={false}
+                    teams={owners.teams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
+                  <TreeDivider width={treeWidth} onWidth={setTreeWidth} />
+                </>
+              )}
+              <div className="glodrik-explorer-main">
+                {place !== TOP && (
+                  <div className="glodrik-explorer-head">
                     <Breadcrumb>
                       <BreadcrumbItem to="#" onClick={(e) => { e.preventDefault(); go(TOP); }}>All templates</BreadcrumbItem>
                       {teamId && (showTeams || !folder) && (
@@ -272,22 +274,14 @@ export function TemplatesPage() {
                         </BreadcrumbItem>
                       ))}
                     </Breadcrumb>
-                  )}
-                  <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapSm" }}>
-                    <Title headingLevel="h2" size="xl">{scopeName}</Title>
                     <RowMenu name={scopeName} items={placeActions} />
-                  </Flex>
-                  <p className="glodrik-muted glodrik-small">
-                    {place === TOP && showTeams ? "Across all teams and folders."
-                      : place === TOP ? (sub ? `${ownHere} at the top level · ${here.length - ownHere} in folders` : "Only the top level, without folders.")
-                      : sub ? `${ownHere} in this ${folder ? "folder" : "team's top level"} · ${here.length - ownHere} in subfolders`
-                        : `Only this ${folder ? "folder" : "team's top level"}, without subfolders.`}
-                  </p>
-                </div>
+                  </div>
+                )}
                 <Toolbar clearAllFilters={clear}>
                   <ToolbarContent>
+                    {hidden && <ToolbarItem><ShowFoldersButton onShow={() => setHidden(false)} /></ToolbarItem>}
                     <ToolbarItem>
-                      <SearchInput aria-label="Search templates" placeholder={everything ? "Search templates…" : `Search in ${scopeName}…`}
+                      <SearchInput aria-label="Find a template" placeholder="Find a template…"
                         value={search} onChange={(_e, v) => { setSearch(v); update({ q: v || null }); }}
                         onClear={() => { setSearch(""); update({ q: null }); }} />
                     </ToolbarItem>
@@ -307,12 +301,10 @@ export function TemplatesPage() {
                         </ToolbarItem>
                       </ToolbarGroup>
                     )}
-                    {(place !== TOP || !showTeams) && (
-                      <ToolbarItem align={{ default: "alignEnd" }}>
-                        <Switch id="templates-sub" label="Include subfolders" isChecked={sub}
-                          onChange={(_e, on) => { setSelected(new Set()); update({ sub: on ? null : "0" }); }} />
-                      </ToolbarItem>
-                    )}
+                    <ToolbarItem align={{ default: "alignEnd" }}>
+                      <Switch id="templates-sub" label="Include subfolders" isChecked={sub}
+                        onChange={(_e, on) => { setSelected(new Set()); update({ sub: on ? null : "0" }); }} />
+                    </ToolbarItem>
                   </ToolbarContent>
                 </Toolbar>
                 {templates.data && !shown.length ? (
@@ -320,62 +312,61 @@ export function TemplatesPage() {
                     headingLevel="h3" variant="sm" icon={filtered ? SearchIcon : FolderIcon}>
                     <EmptyStateBody>
                       {filtered ? <Button variant="link" isInline onClick={clear}>Clear the filters</Button>
-                        : newTemplate ? "Create a template here, or move templates here." : "Nothing here you can see."}
+                        : nothing ? "Templates belong to teams: include subfolders to see them."
+                          : newTemplate ? "Create a template here, or move templates here." : "Nothing here you can see."}
                     </EmptyStateBody>
                   </EmptyState>
                 ) : (
                   <div className="glodrik-scroll-x">
-                    <Table aria-label="Templates" variant="compact" className="glodrik-templates glodrik-fixed-table">
+                    <Table aria-label="Templates" className="glodrik-templates glodrik-fixed-table">
                       <Thead>
                         <Tr>
                           <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(rows.map((t) => t.id)) : new Set()) }}
                             aria-label="Select all on this page" className="glodrik-col-select" />
-                          <Th sort={th("name")} modifier="truncate" width={25}>Template</Th>
-                          <Th sort={th("folder")} modifier="truncate" width={20}>Folder</Th>
-                          <Th sort={th("playbook")} modifier="truncate" width={20}>Playbook / inventory</Th>
-                          <Th sort={th("last")} modifier="truncate" width={20}>Last job</Th>
+                          <Th sort={th("name")} modifier="truncate">Template</Th>
+                          <Th sort={th("folder")} className="glodrik-col-folder">Folder</Th>
+                          <Th sort={th("playbook")} className="glodrik-col-playbook">Playbook</Th>
+                          <Th sort={th("last")} className="glodrik-col-last-run">Last run</Th>
+                          <Th sort={th("status")} className="glodrik-col-run-state">Status</Th>
                           <Th screenReaderText="Actions" className="glodrik-col-actions" />
                         </Tr>
                       </Thead>
                       <Tbody>
                         {rows.map((t, i) => (
-                          <Tr key={t.id} className={health(t) === "failed" ? "glodrik-row-failed" : undefined}>
+                          <Tr key={t.id}>
                             <Td select={{ rowIndex: i, isSelected: selected.has(t.id), onSelect: (_e, on) => toggle(t.id, on) }} />
                             <Td dataLabel="Template">
-                              <Link to={`/templates/${t.id}`} className="glodrik-strong glodrik-ellipsis" title={t.name}>{t.name}</Link>
+                              <span className="glodrik-template-name">
+                                <TemplateIcon className={toneClass("automation")} aria-hidden />
+                                <Link to={`/templates/${t.id}`} className="glodrik-name-link glodrik-ellipsis" title={t.name}>{t.name}</Link>
+                              </span>
                               {t.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{t.description}</div>}
                             </Td>
                             <Td dataLabel="Folder">
-                              <div className="glodrik-ellipsis" title={where(t)}>
-                                <Button variant="link" isInline onClick={() => go(t.folder_id && byId.has(t.folder_id) ? t.folder_id : teamPlace(t.team_id))}>
-                                  {where(t)}
-                                </Button>
-                              </div>
+                              <button type="button" className="glodrik-folder-link glodrik-ellipsis" title={where(t)}
+                                onClick={() => go(t.folder_id && byId.has(t.folder_id) ? t.folder_id : teamPlace(t.team_id))}>
+                                {where(t)}
+                              </button>
                             </Td>
-                            <Td dataLabel="Playbook / inventory">
-                              <div className="glodrik-mono glodrik-ellipsis" title={t.playbook}>{t.playbook}{t.branch && <> @ {t.branch}</>}</div>
-                              <div className="glodrik-muted glodrik-small glodrik-ellipsis">
-                                {inventoryNames.get(t.inventory_id) ?? "an inventory not visible to you"}
-                              </div>
+                            <Td dataLabel="Playbook">
+                              <div className="glodrik-ellipsis" title={t.playbook}>{t.playbook}{t.branch && <> @ {t.branch}</>}</div>
                             </Td>
-                            <Td dataLabel="Last job" modifier="nowrap">
+                            <Td dataLabel="Last run" modifier="nowrap">
                               {t.last_job ? (
-                                <>
-                                  <StatusLabel status={t.last_job.status} onClick={() => navigate(`/jobs/${t.last_job!.id}`)} />
-                                  <div>
-                                    <Tooltip content={formatTime(t.last_job.created_at)}>
-                                      <span tabIndex={0} className="glodrik-muted glodrik-small">{formatAgo(t.last_job.created_at)}</span>
-                                    </Tooltip>
-                                  </div>
-                                </>
-                              ) : <span className="glodrik-muted">never run</span>}
+                                <Tooltip content={`Started ${formatTime(t.last_job.created_at)}`}>
+                                  <span tabIndex={0}>{formatAgo(t.last_job.created_at)}</span>
+                                </Tooltip>
+                              ) : <span className="glodrik-muted">–</span>}
+                            </Td>
+                            <Td dataLabel="Status" modifier="nowrap">
+                              {t.last_job ? <StatusLabel status={t.last_job.status} onClick={() => navigate(`/jobs/${t.last_job!.id}`)} />
+                                : <span className="glodrik-badge glodrik-badge-neutral">Never run</span>}
                             </Td>
                             <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                               <RowActions name={t.name}
                                 main={can(t, "run") && { label: "Launch", icon: <PlayIcon />, onClick: () => launch(t) }}
                                 edit={can(t, "edit") && `/templates/${t.id}/edit`}
-                                remove={can(t, "edit") && (() => setDialog({ kind: "deleteTemplates", templates: [t] }))}
-                                more={templateActions(t)} />
+                                remove={can(t, "edit") && (() => setDialog({ kind: "deleteTemplates", templates: [t] }))} />
                             </Td>
                           </Tr>
                         ))}
@@ -384,11 +375,9 @@ export function TemplatesPage() {
                   </div>
                 )}
               </div>
-              {shown.length > 0 && (
-                <TableFooter {...paging.footer} />
-              )}
             </div>
-          </div>
+            {shown.length > 0 && <TableFooter {...paging.footer} />}
+          </>
         )}
       </PageSection>
 
@@ -434,11 +423,7 @@ export function TemplatesPage() {
           scope={{ type: "folder", id: dialog.folder.id, name: placeLabel(owners.teamLabel(dialog.folder.team_id), dialog.folder.path, showTeams),
             organizationId: org.id, canAdmin: can(dialog.folder, "admin") }} />
       )}
-      {dialog?.kind === "templateAccess" && org && (
-        <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
-          scope={{ type: "template", id: dialog.template.id, name: dialog.template.name, organizationId: org.id,
-            canAdmin: can(dialog.template, "admin") }} />
-      )}
+
     </>
   );
 }

@@ -2,7 +2,6 @@
    (app.css), the colours in theme.css. */
 
 /* Above the list: sync health and sync activity (ProjectCharts). */
-.glodrik-project-charts { margin-block-start: 1rem; }
 
 /* Rows: an icon for git or a directory, the name with the repository's path (a failed sync: app.css). */
 .glodrik-projects .pf-v6-c-table__td { vertical-align: middle; }
@@ -17,8 +16,8 @@
    on hover (title) and on the project's page. The path may use the column's whole width. */
 .glodrik-projects :is(.glodrik-project-source, .glodrik-project-commit) { font-size: var(--pf-t--global--font--size--body--default); }
 /* Fixed columns (app.css .glodrik-fixed-table): the project takes what the others leave, its path cut to fit. */
-.glodrik-projects .glodrik-col-revision { --glodrik-col: 12rem; }
-.glodrik-projects .glodrik-col-last-sync { --glodrik-col: 7rem; }
+.glodrik-projects .glodrik-col-revision { --glodrik-col: 14rem; }
+.glodrik-projects .glodrik-col-last-sync { --glodrik-col: 10rem; } /* room for the sort icon */
 .glodrik-projects .glodrik-col-sync-status { --glodrik-col: 8.5rem; }
 .glodrik-projects :is(.glodrik-col-revision, .glodrik-col-last-sync, .glodrik-col-sync-status) {
   width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;

@@ -9,10 +9,12 @@ import { dayList, OutcomeCard, sumDays } from "./ActivityCharts";
  * inventory sources' (GET /api/inventories/sync-activity) or templates' jobs (GET /api/templates/activity), with
  * params narrowing them (a team, a folder). It loads again when `refresh` changes. With `only` (projects' syncs),
  * it counts the syncs of those projects alone: the ones a list's search and filters leave (by_project). */
-export function ActivityCard({ title, subtitle, path, orgId, params = {}, noun = "Syncs", refresh, only }: {
+export function ActivityCard({ title, subtitle, path, orgId, params = {}, noun = "Syncs", refresh, only, none = false }: {
   title: string; subtitle?: React.ReactNode; path: string; orgId: string | undefined; params?: Record<string, string>;
   /** What the bars count, for screen readers: "Syncs", "Jobs". */
   noun?: string; refresh?: unknown; only?: string[];
+  /** Nothing to count (a place that holds nothing, such as the organization's own top level): empty days, no request. */
+  none?: boolean;
 }) {
   const extra = new URLSearchParams({ ...params, ...(only ? { by_project: "true" } : {}) }).toString();
   const onlyKey = only ? [...only].sort().join(",") : null;
@@ -20,8 +22,8 @@ export function ActivityCard({ title, subtitle, path, orgId, params = {}, noun =
   const activity = useLoad((sig) => {
     const q = new URLSearchParams({ start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString(), tz: TIME_ZONE });
     if (orgId) q.set("organization", orgId);
-    return api.get<ProjectStats["days"]>(`${path}?${q}${extra ? `&${extra}` : ""}`, sig);
-  }, [path, orgId, extra, refresh, span.start, span.end]);
+    return none ? Promise.resolve([]) : api.get<ProjectStats["days"]>(`${path}?${q}${extra ? `&${extra}` : ""}`, sig);
+  }, [path, orgId, extra, refresh, span.start, span.end, none]);
   const days = useMemo(() => dayList(onlyKey === null ? activity.data : sumDays(activity.data, new Set(onlyKey.split(","))),
     span.start, span.end), [activity.data, span, onlyKey]);
   const aside = subtitle ? undefined : "Last 7 days";
