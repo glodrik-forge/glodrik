@@ -8,11 +8,12 @@ import {
   TextInput, Title,
 } from "@patternfly/react-core";
 import {
-  api, can, usableBy, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
+  api, can, CREDENTIAL_KINDS, usableBy, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
 import { Helper, Seconds, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
+import { ENVIRONMENT_KINDS } from "../credentials";
 import { SurveyField, useSurveyCheck } from "../components/SurveyField";
 import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
 import { StatusLabel } from "../components/StatusLabel";
@@ -112,6 +113,7 @@ function TemplateForm({ template, location, folders, owners }: {
   });
   const [delegates, setDelegates] = useState<string[]>(template?.delegate_hosts ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(template?.vault_credential_ids ?? []);
+  const [appIds, setAppIds] = useState<string[]>(template?.application_credential_ids ?? []);
   // The YAML the survey was saved from; a survey set through the API alone is shown as the API has it.
   const [surveyText, setSurveyText] = useState(() => template?.survey_source
     ?? (template?.survey ? stringify(template.survey) : ""));
@@ -163,7 +165,7 @@ function TemplateForm({ template, location, folders, owners }: {
     const body: TemplateInput = {
       name: form.name.trim(), description: form.description.trim(), team_id: place!.team_id, folder_id: place!.folder_id,
       project_id: form.project_id, playbook: form.playbook.trim(), branch: branch || null, inventory_id: form.inventory_id,
-      credential_id: form.credential_id || null, vault_credential_ids: vaultIds, strict_scope: form.strict_scope,
+      credential_id: form.credential_id || null, vault_credential_ids: vaultIds, application_credential_ids: appIds, strict_scope: form.strict_scope,
       execution_environment_id: form.execution_environment_id, limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
       survey: survey.state === "ok" ? survey.data : null, survey_source: survey.state === "ok" ? surveyText : null,
@@ -188,6 +190,8 @@ function TemplateForm({ template, location, folders, owners }: {
   const vaultById = Object.fromEntries(vaults.map((c) => [c.id, c]));
   const vaultIdOf = (c: Credential) => c.username || "default";
   const vaultIdsTaken = new Set(vaultIds.map((id) => vaultById[id]).filter(Boolean).map(vaultIdOf));
+  const apps = (creds.data ?? []).filter((c) => ENVIRONMENT_KINDS.includes(c.kind));
+  const appById = Object.fromEntries(apps.map((c) => [c.id, c]));
   const credName = (id: string) => creds.data?.find((c) => c.id === id)?.name ?? "a credential not visible to you";
   const fallback = team?.default_credential_id ? { where: "team", name: credName(team.default_credential_id) }
     : org?.default_credential_id ? { where: "organization", name: credName(org.default_credential_id) } : null;
@@ -311,6 +315,20 @@ function TemplateForm({ template, location, folders, owners }: {
                     onRemove={(v) => setVaultIds((xs) => xs.filter((x) => x !== v))}
                     disabled={!place}
                     help="Ansible Vault passwords for the project's encrypted variables and files, one per vault ID. What they decrypt is masked in the job's output." />
+                </div>
+                <div className="glodrik-form-wide">
+                  <PickList id="t-application" label="Application credentials" columns={["Credential", "Type"]}
+                    items={appIds.map((id) => {
+                      const c = appById[id];
+                      return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                        detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
+                    })}
+                    options={apps.filter((c) => !appIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id))
+                      .map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
+                    onAdd={(v) => setAppIds((xs) => [...xs, v])}
+                    onRemove={(v) => setAppIds((xs) => xs.filter((x) => x !== v))}
+                    disabled={!place}
+                    help="Logins for the applications the playbook calls, such as NetBox, Satellite or IPA: their variables and files are in the playbook's environment and masked in the job's output. Two credentials can't set the same variable." />
                 </div>
                 <div className="glodrik-form-wide glodrik-form-checks" role="group" aria-label="Scope">
                   <Checkbox id="t-strict" label="Strict scope" isChecked={form.strict_scope}

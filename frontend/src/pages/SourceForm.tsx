@@ -14,10 +14,8 @@ import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { ENVIRONMENT_KINDS } from "../credentials";
 import { useBreadcrumb } from "../breadcrumb";
-
-/** The credential kinds a source takes: plugins read their settings from the environment. */
-const SOURCE_KINDS: Credential["kind"][] = ["netbox", "environment"];
 
 export function SourceFormPage() {
   const { inv = "", id } = useParams();
@@ -63,7 +61,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
   const projectChoices = (projects.data ?? []).filter((p) => usable(p, [source?.project_id ?? ""]));
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
     (creds.data ?? []).filter((c) => c.kind === kind && usable(c, [current ?? ""]));
-  const pluginCreds = (creds.data ?? []).filter((c) => SOURCE_KINDS.includes(c.kind));
+  const pluginCreds = (creds.data ?? []).filter((c) => ENVIRONMENT_KINDS.includes(c.kind));
   const byId = Object.fromEntries(pluginCreds.map((c) => [c.id, c]));
   const addable = pluginCreds.filter((c) => !credentialIds.includes(c.id) && can(c, "use") && usableBy(c, inventory.team_id));
   const proxies = ofKind("proxy", source?.proxy_credential_id);

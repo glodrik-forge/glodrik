@@ -7,6 +7,8 @@
   align-items: start;
 }
 .glodrik-card-grid-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Several cards stacked in one column of the grid. */
+.glodrik-card-column { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
 @media (max-width: 1100px) {
   .glodrik-card-grid, .glodrik-card-grid-even { grid-template-columns: minmax(0, 1fr); }
 }
@@ -46,3 +48,5 @@
 /* A link after its kind's icon (KindLink). */
 .glodrik-kind-link { display: inline-flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
 .glodrik-kind-link > svg { flex: none; align-self: center; }
+/* Several objects in one row of a card, one per line. */
+.glodrik-card-list { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }

@@ -208,9 +208,11 @@ export function TemplatePage() {
               <TemplateActivity t={t} now={now} />
               <div className="glodrik-card-grid">
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
-                {organizationId && <CredentialsCard t={t} organizationId={organizationId} owners={owners} onEdit={edit} />}
-                <Card title="Extra variables" onEdit={edit} after={Object.keys(t.extra_vars).length
-                  ? <VarsView vars={t.extra_vars} /> : <span className="glodrik-muted">None</span>} />
+                <div className="glodrik-card-column">
+                  {organizationId && <CredentialsCard t={t} organizationId={organizationId} onEdit={edit} />}
+                  <Card title="Extra variables" onEdit={edit} after={Object.keys(t.extra_vars).length
+                    ? <VarsView vars={t.extra_vars} /> : <span className="glodrik-muted">None</span>} />
+                </div>
               </div>
               <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink} refresh={now} />
             </div>

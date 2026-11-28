@@ -414,3 +414,26 @@ def test_report_callback_left_out_of_jobs(tmp_path, cfg, enabled):
     env = jobdir.callbacks_env(tmp_path)
     assert env["GLODRIK_JOB"] == "1"
     assert env.get("ANSIBLE_CALLBACKS_ENABLED") == enabled
+
+
+def test_application_credentials_in_the_ee(tmp_path):
+    """A template's application credentials: variables in the playbook's environment, files in secrets/ with
+    a variable naming their path; all of it masked."""
+    s = spec(lambda d: d.update(project_dir=str(project(tmp_path)), environment={"SATELLITE_TOKEN": "s3cret"},
+                                files={"IPA_KEYTAB": "keytab-content"}))
+    out = tmp_path / "ee"
+    jobdir.render_ee(s, out)
+    env = json.loads((out / "env/envvars").read_text())
+    assert env["SATELLITE_TOKEN"] == "s3cret"
+    assert env["IPA_KEYTAB"] == "/runner/secrets/file-IPA_KEYTAB"
+    assert "ControlPersist" not in env["ANSIBLE_SSH_ARGS"]  # Glodrik's own stay
+    keytab = out / "secrets/file-IPA_KEYTAB"
+    assert keytab.read_text() == "keytab-content" and stat.S_IMODE(keytab.stat().st_mode) == 0o600
+    assert {"s3cret", "keytab-content"} <= set(s.secrets())
+
+
+@pytest.mark.parametrize("environment", [{"ANSIBLE_SSH_ARGS": "x"}, {"GLODRIK_JOB": "0"}, {"PATH": "/x"},
+                                         {"1BAD": "x"}, {"OK": 1}])
+def test_application_credentials_cant_set_glodriks_variables(environment):
+    with pytest.raises(SpecError):
+        spec(lambda d: d.update(environment=environment))

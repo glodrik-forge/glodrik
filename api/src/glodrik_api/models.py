@@ -381,6 +381,14 @@ template_vault_credentials = Table(
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 
+# A template's application credentials (kinds "environment" and "netbox"): their variables and files in the
+# job's environment, for the playbook's API calls (NetBox, Satellite, IPA, ...).
+template_application_credentials = Table(
+    "template_application_credentials", Base.metadata,
+    Column("template_id", ForeignKey("templates.id", ondelete="CASCADE"), primary_key=True),
+    Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
+)
+
 
 class Host(Base):
     """A host. manual: made by hand (the hand-made claim); address, port and vars are that claim's, the
@@ -608,6 +616,8 @@ class Template(Base):
     credential: Mapped[Credential | None] = relationship()
     vault_credentials: Mapped[list[Credential]] = relationship(secondary=template_vault_credentials,
                                                                order_by="Credential.name")
+    application_credentials: Mapped[list[Credential]] = relationship(secondary=template_application_credentials,
+                                                                     order_by="Credential.name")
     execution_environment_id: Mapped[uuid.UUID] = _fk("execution_environments.id", nullable=False)
     execution_environment: Mapped[ExecutionEnvironment] = relationship()
     limit: Mapped[str | None] = mapped_column(Text)
@@ -628,6 +638,10 @@ class Template(Base):
     @property
     def vault_credential_ids(self) -> list[uuid.UUID]:
         return [c.id for c in self.vault_credentials]
+
+    @property
+    def application_credential_ids(self) -> list[uuid.UUID]:
+        return [c.id for c in self.application_credentials]
 
     @property
     def ee_image(self) -> str:

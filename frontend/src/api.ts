@@ -294,6 +294,8 @@ export interface Template {
   credential_id: string | null;
   /** Ansible Vault passwords, one --vault-id each; what they decrypt is masked in the output. */
   vault_credential_ids: string[];
+  /** Application credentials (environment, NetBox): their variables and files in the playbook's environment. */
+  application_credential_ids: string[];
   /** The execution environment's image (read only). */
   ee_image: string;
   execution_environment_id: string;

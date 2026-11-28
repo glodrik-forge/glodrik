@@ -1583,23 +1583,8 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
     if ca is not None and ca.kind != "ca":
         refuse("ca_credential_id: not a CA credential")
     if body.credential_ids is not None and ("credential_ids" in body.model_fields_set or isinstance(body, s.In)):
-        if len(set(body.credential_ids)) != len(body.credential_ids):
-            refuse("credential_ids: each credential once")
-        creds = []
-        with session.no_autoflush:
-            for cid in body.credential_ids:
-                c = use_ref(session, acc, "credential", cid, "credential_ids", inv.organization_id,
-                            current=cid if cid in old.get("credential_ids", ()) else None)
-                if c.kind not in s.SOURCE_CREDENTIAL_KINDS:
-                    refuse(f"credential_ids: {c.name} isn't an {' or '.join(s.SOURCE_CREDENTIAL_KINDS)} credential")
-                creds.append(c)
-        seen: dict[str, str] = {}
-        for c in creds:
-            for var in inventories.credential_variables(c):
-                if var in seen:
-                    refuse(f"credential_ids: {seen[var]} and {c.name} both set {var}")
-                seen[var] = c.name
-        src.credentials = creds
+        src.credentials = environment_credentials(session, acc, body.credential_ids, inv.organization_id,
+                                                  "credential_ids", set(old.get("credential_ids", ())))
 
 
 @admin.get("/inventories/{inv_id}/sources", response_model=list[s.InventorySourceOut])
@@ -2537,6 +2522,30 @@ def vault_credentials(session, acc, ids: list[uuid.UUID], organization_id: uuid.
     return sorted(creds, key=lambda c: c.name)  # as the template lists them
 
 
+def environment_credentials(session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID, field: str,
+                            current: set[uuid.UUID] = frozenset()) -> list[m.Credential]:
+    """Credentials whose variables and files go into a job's environment (an inventory source's, a template's
+    application credentials): environment or NetBox credentials of the organization, with use on those not
+    already set (current), each once, no variable set by two of them."""
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: each credential once")
+    creds, seen = [], {}
+    with session.no_autoflush:
+        for cid in ids:
+            c = use_ref(session, acc, "credential", cid, field, organization_id,
+                        current=cid if cid in current else None)
+            if c.kind not in s.SOURCE_CREDENTIAL_KINDS:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                    f"{field}: {c.name} isn't an {' or '.join(s.SOURCE_CREDENTIAL_KINDS)} credential")
+            for var in inventories.credential_variables(c):
+                if var in seen:
+                    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                        f"{field}: {seen[var]} and {c.name} both set {var}")
+                seen[var] = c.name
+            creds.append(c)
+    return creds
+
+
 def _check_template_refs(session, t: m.Template) -> None:
     """The playbook is in the project's last sync, unless the template has a branch of its own, which
     the project must allow."""
@@ -2615,14 +2624,17 @@ def _templates_in(session, acc, folder: str | None, recursive: bool, q: str | No
 def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
     """Needs edit on the folder (or the team at its top level) and use on the project and inventory."""
     folder = ref(session, m.Folder, body.folder_id, "folder_id")
-    t = m.Template(**{**body.model_dump(exclude={"survey", "survey_source", "vault_credential_ids"}),
+    t = m.Template(**{**body.model_dump(exclude={"survey", "survey_source", "vault_credential_ids",
+                                                 "application_credential_ids"}),
                       "team_id": _place(session, body.team_id, folder, "folder_id")})
     _set_survey(t, body, body.model_fields_set)
     _need_place(acc, t.team_id, t.folder_id, EDIT)
     _check_template(session, acc, t)
     with session.no_autoflush:
-        t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids,
-                                                session.get(m.Team, t.team_id).organization_id)
+        org = session.get(m.Team, t.team_id).organization_id
+        t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, org)
+        t.application_credentials = environment_credentials(session, acc, body.application_credential_ids, org,
+                                                            "application_credential_ids")
     session.add(t)
     commit(session)
     return _templates_out(session, acc, [t])[0]
@@ -2697,9 +2709,9 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     t = _template(session, acc, id, EDIT)
     old = {"project_id": t.project_id, "inventory_id": t.inventory_id, "credential_id": t.credential_id,
            "execution_environment_id": t.execution_environment_id}
-    old_vaults = set(t.vault_credential_ids)
+    old_vaults, old_apps = set(t.vault_credential_ids), set(t.application_credential_ids)
     fields = body.model_fields_set
-    _no_nulls(body, "team_id", "vault_credential_ids", "execution_environment_id")
+    _no_nulls(body, "team_id", "vault_credential_ids", "application_credential_ids", "execution_environment_id")
     if "folder_id" in fields or "team_id" in fields:
         folder = ref(session, m.Folder, body.folder_id, "folder_id") if "folder_id" in fields else None
         if "folder_id" not in fields and body.team_id == t.team_id and t.folder_id:
@@ -2709,7 +2721,8 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         if (team_id, folder.id if folder else None) != (t.team_id, t.folder_id):
             _need_place(acc, team_id, folder.id if folder else None, EDIT)  # edit where it goes
         t.team_id, t.folder_id = team_id, folder.id if folder else None
-    apply(t, body, skip=("folder_id", "team_id", "survey", "survey_source", "vault_credential_ids"))
+    apply(t, body, skip=("folder_id", "team_id", "survey", "survey_source", "vault_credential_ids",
+                         "application_credential_ids"))
     _set_survey(t, body, fields)
     _check_template(session, acc, t, old)
     with session.no_autoflush:  # a conflicting change reaches the database in commit(), as a 409
@@ -2719,6 +2732,12 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         elif any(c.organization_id != org for c in t.vault_credentials):  # moved to another organization's team
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 "vault_credential_ids: not in the template's new organization")
+        if "application_credential_ids" in fields:
+            t.application_credentials = environment_credentials(session, acc, body.application_credential_ids, org,
+                                                                "application_credential_ids", old_apps)
+        elif any(c.organization_id != org for c in t.application_credentials):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                "application_credential_ids: not in the template's new organization")
     commit(session)
     return _templates_out(session, acc, [t])[0]
 

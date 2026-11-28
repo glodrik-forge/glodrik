@@ -129,6 +129,10 @@ class JobSpec:
     secret_vars: dict = field(default_factory=dict)
     # Ansible Vault passwords (docs: design/vault.md); they and what they decrypt are masked in the output.
     vaults: list[Vault] = field(default_factory=list)
+    # Application credentials: variables, and files whose path a variable names, in the playbook's environment;
+    # masked in the output.
+    environment: dict[str, str] = field(default_factory=dict)
+    files: dict[str, str] = field(default_factory=dict)
     # How the image gets here (docs: design/execution-environments.md): "missing", "always" or "never" (a spec
     # without one: never, as before execution environments were objects), with its registry's login.
     ee_pull: str = "never"
@@ -155,7 +159,8 @@ class JobSpec:
 
     def secrets(self) -> list[str]:
         return ([s for c in self.credentials.values() for s in c.secrets()] + list(self.secret_vars.values())
-                + [v.password for v in self.vaults] + ([self.ee_registry.password] if self.ee_registry else []))
+                + [v.password for v in self.vaults] + ([self.ee_registry.password] if self.ee_registry else [])
+                + list(self.environment.values()) + list(self.files.values()))
 
 
 @dataclass(frozen=True)
@@ -319,7 +324,27 @@ def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec:
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 RESERVED_ENV_RE = re.compile(
     r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
-    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy)$")
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|GLODRIK_.*)$")
+
+
+def parse_environment(data: dict) -> tuple[dict[str, str], dict[str, str]]:
+    """Credentials' variables and files (variable -> content): an inventory source's, a template's application
+    credentials'."""
+    environment: dict[str, str] = {}
+    files: dict[str, str] = {}
+    for key, target in (("environment", environment), ("files", files)):
+        entries = data.get(key) or {}
+        if not isinstance(entries, dict) or len(entries) > 200:
+            raise SpecError(f"spec: {key} must be a mapping of at most 200 entries")
+        for name, value in entries.items():
+            if not isinstance(name, str) or not ENV_NAME_RE.match(name) or RESERVED_ENV_RE.match(name):
+                raise SpecError(f"spec: {key}: variable {name!r} can't be set")
+            if name in environment or name in files:
+                raise SpecError(f"spec: variable {name} is set twice")
+            if not isinstance(value, str):
+                raise SpecError(f"spec: {key}: {name} must be a string")
+            target[name] = value
+    return environment, files
 
 
 def _proxy(px, where: str) -> Proxy | None:
@@ -355,19 +380,7 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
     if data.get("version") != SPEC_VERSION:
         raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
     job_id = _name(data.get("job_id"), "job_id")
-    environment, files = {}, {}
-    for key, target in (("environment", environment), ("files", files)):
-        entries = data.get(key) or {}
-        if not isinstance(entries, dict) or len(entries) > 200:
-            raise SpecError(f"spec: {key} must be a mapping of at most 200 entries")
-        for name, value in entries.items():
-            if not isinstance(name, str) or not ENV_NAME_RE.match(name) or RESERVED_ENV_RE.match(name):
-                raise SpecError(f"spec: {key}: variable {name!r} can't be set")
-            if name in environment or name in files:
-                raise SpecError(f"spec: variable {name} is set twice")
-            if not isinstance(value, str):
-                raise SpecError(f"spec: {key}: {name} must be a string")
-            target[name] = value
+    environment, files = parse_environment(data)
     project_dir = _str(data, "project_dir", "spec", required=False)
     project: dict = {}
     if project_dir is None:
@@ -645,6 +658,7 @@ def parse(data: dict) -> JobSpec:
         extra_vars=extra_vars,
         secret_vars=secret_vars,
         vaults=vaults,
+        **dict(zip(("environment", "files"), parse_environment(data))),
         **_pull(data),
         project_id=project_id if repo else None,
         project_revision=project_revision if repo else None,

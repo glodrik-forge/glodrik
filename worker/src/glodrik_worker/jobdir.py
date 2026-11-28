@@ -10,9 +10,11 @@ EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
     plugins/become/       Glodrik's sudo and su: the become password from the broker
     env/envvars, env/extravars
     vault/<n>             Ansible Vault passwords, mode 0600, and env/cmdline with their --vault-id (vault.py)
+    secrets/file-<VAR>    application credentials' files, mode 0600; env/envvars has their variables
 
 It contains no SSH key, no SSH password and no become password. Vault passwords are there: Ansible itself
-decrypts with them, inside the EE.
+decrypts with them, inside the EE. So are the application credentials' variables and files: the playbook's
+API calls (NetBox, Satellite, IPA, ...) need them.
 
 Broker directory, mounted at /broker in the broker only:
 
@@ -229,7 +231,7 @@ def inventory(spec: JobSpec) -> dict:
 
 
 def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] | None = None) -> None:
-    """EE directory without any secrets.
+    """EE directory without SSH keys, SSH passwords or become passwords.
 
     fill_project(dest) provides a git project's commit; a local project is copied."""
     eedir.mkdir(mode=0o700)
@@ -251,7 +253,13 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     for method in BECOME_METHODS:
         _write(eedir / "plugins" / "become" / f"{method}.py", BECOME_PLUGIN.format(name=method))
     _write(eedir / "env" / "extravars", json.dumps({**spec.extra_vars, **spec.secret_vars}))
-    _write(eedir / "env" / "envvars", json.dumps({**EE_ENVVARS, **content_paths(eedir / "project"),
+    # Application credentials' files, and their variables (Glodrik's own can't be among them: spec.RESERVED_ENV_RE).
+    if spec.files:
+        (eedir / "secrets").mkdir(mode=0o700)
+        for name, content in spec.files.items():
+            _write(eedir / "secrets" / f"file-{name}", content)
+    app_env = {**spec.environment, **{name: f"{EE_ROOT}/secrets/file-{name}" for name in spec.files}}
+    _write(eedir / "env" / "envvars", json.dumps({**app_env, **EE_ENVVARS, **content_paths(eedir / "project"),
                                                   **callbacks_env(eedir / "project")}))
     if spec.vaults:
         (eedir / "vault").mkdir(mode=0o700)

@@ -88,6 +88,8 @@ REFS = (
     Ref(m.Template, "template", "execution_environment_id", "execution_environment", _self),
     Ref(m.Template, "template", "vault_credential_ids", "credential", _self,
         ids=lambda t: [c.id for c in t.vault_credentials]),
+    Ref(m.Template, "template", "application_credential_ids", "credential", _self,
+        ids=lambda t: [c.id for c in t.application_credentials]),
     Ref(m.InventorySource, "inventory_source", "project_id", "project", _inventory),
     Ref(m.InventorySource, "inventory_source", "execution_environment_id", "execution_environment", _inventory),
     Ref(m.InventorySource, "inventory_source", "proxy_credential_id", "credential", _inventory),
@@ -167,7 +169,8 @@ OWNERSHIP = ("team_id", "inventory_id", "folder_id", "organization_id", "templat
 RELEVANT: dict[type, set[str]] = {}
 for _ref in REFS:
     RELEVANT.setdefault(_ref.model, set(OWNERSHIP)).add(
-        {"vault_credential_ids": "vault_credentials", "credential_ids": "credentials"}.get(_ref.field, _ref.field))
+        {"vault_credential_ids": "vault_credentials", "application_credential_ids": "application_credentials",
+         "credential_ids": "credentials"}.get(_ref.field, _ref.field))
 
 
 def _changed(obj) -> bool:

@@ -104,11 +104,12 @@ def _commit(session, job: m.Job) -> dict:
             "project_source": source, "project_content_revision": job.project_content_revision}
 
 
-def source_environment(session, source: m.InventorySource, secret_key: bytes) -> tuple[dict, dict]:
-    """The variables and files (variable -> content) the source's credentials set in its sync."""
+def credential_environment(creds: list[m.Credential], secret_key: bytes, what: str) -> tuple[dict, dict]:
+    """The variables and files (variable -> content) environment and NetBox credentials set: an inventory
+    source's in its sync, a template's application credentials in its jobs."""
     environment: dict[str, str] = {}
     files: dict[str, str] = {}
-    for c in source.credentials:
+    for c in creds:
         secrets = _secrets(secret_key, c)
         if c.kind == "netbox":
             entries = [("NETBOX_API", c.url or "", False), ("NETBOX_TOKEN", secrets.get("password", ""), False)]
@@ -116,10 +117,10 @@ def source_environment(session, source: m.InventorySource, secret_key: bytes) ->
             values = secrets.get("environment") or {}
             entries = [(e["name"], values.get(e["name"], ""), e["file"]) for e in c.environment or ()]
         else:
-            raise SpecError(f"credential {c.name} can't be used by an inventory source")
+            raise SpecError(f"credential {c.name} can't be used by {what}")
         for name, value, is_file in entries:
             if name in environment or name in files:
-                raise SpecError(f"two of the source's credentials set {name}")
+                raise SpecError(f"two of {what}'s credentials set {name}")
             (files if is_file else environment)[name] = value
     return environment, files
 
@@ -137,7 +138,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
         commit = {"project_dir": project.path}
     else:
         raise SpecError("the job has no commit of its git project")
-    environment, files = source_environment(session, source, secret_key)
+    environment, files = credential_environment(source.credentials, secret_key, "the inventory source")
     proxy = None
     if (pc := source.proxy_credential) is not None:
         login = _secrets(secret_key, pc)
@@ -178,6 +179,7 @@ class Plan:
     team: m.Team
     credential: m.Credential | None
     vault_credentials: list[m.Credential]
+    application_credentials: list[m.Credential]
     delegate_hosts: list
     ee_image: str
     playbook: str
@@ -194,12 +196,13 @@ def plan(session, job: m.Job) -> Plan:
         vaults = [session.get(m.Credential, uuid.UUID(cid)) for cid in rs.get("vault_credential_ids") or []]
         if None in vaults:
             raise SpecError("a vault credential of the test run no longer exists")
-        return Plan(inv.id, inv, team, cred, vaults, list(rs.get("delegate_hosts") or []), job.ee_image,
+        return Plan(inv.id, inv, team, cred, vaults, [], list(rs.get("delegate_hosts") or []), job.ee_image,
                     job.playbook)
     t = job.template
     if t is None:
         raise SpecError("the job's template no longer exists")
-    return Plan(t.inventory_id, t.inventory, t.team, t.credential, list(t.vault_credentials), list(t.delegate_hosts),
+    return Plan(t.inventory_id, t.inventory, t.team, t.credential, list(t.vault_credentials),
+                list(t.application_credentials), list(t.delegate_hosts),
                 t.ee_image, t.playbook)
 
 
@@ -293,6 +296,8 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         secrets = _secrets(secret_key, c)
         spec_creds[name] = {"kind": c.kind, "username": c.username, **secrets}
 
+    environment, files = credential_environment(t.application_credentials, secret_key, "the template")
+
     try:
         secret_vars = crypto.decrypt_vars(secret_key, job.id, job.secret_vars) if job.secret_vars else {}
     except crypto.DecryptError as e:
@@ -314,6 +319,9 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         # Ansible Vault passwords, one --vault-id each (docs: design/vault.md).
         "vaults": [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")}
                    for c in t.vault_credentials],
+        # Application credentials: variables, and files whose path a variable names, in the playbook's environment.
+        "environment": environment,
+        "files": files,
         "default_credential": default_name,
         "scope": "strict" if job.strict_scope else "inventory",
         "default_credential_from": default_from,

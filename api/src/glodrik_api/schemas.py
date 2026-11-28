@@ -401,7 +401,7 @@ CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra|vaul
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 RESERVED_ENV_RE = re.compile(
     r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
-    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NETBOX_API|NETBOX_TOKEN)$")
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NETBOX_API|NETBOX_TOKEN|GLODRIK_.*)$")
 ENV_ENTRIES_MAX = 50
 # Machine credentials need a name-like username (checked per kind in the routes); source control and proxy
 # logins may be e-mail addresses or DOMAIN\\user.
@@ -919,6 +919,7 @@ class FolderOut(BaseModel):
 
 
 VAULTS_MAX = 10  # vault credentials of a template or test run
+APPLICATION_CREDENTIALS_MAX = 10  # a template's application credentials
 
 
 class TemplateIn(In):
@@ -934,6 +935,8 @@ class TemplateIn(In):
     credential_id: uuid.UUID | None = None
     # Vault credentials, each a --vault-id for Ansible; their decrypted values are masked in the output.
     vault_credential_ids: list[uuid.UUID] = Field(default=[], max_length=VAULTS_MAX)
+    # Application credentials (environment, netbox): their variables and files in the job's environment.
+    application_credential_ids: list[uuid.UUID] = Field(default=[], max_length=APPLICATION_CREDENTIALS_MAX)
     execution_environment_id: uuid.UUID
     limit: str | None = None
     delegate_hosts: list[HostPattern] = []
@@ -958,6 +961,7 @@ class TemplatePatch(Patch):
     inventory_id: uuid.UUID | None = None
     credential_id: uuid.UUID | None = None
     vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)  # replaces them
+    application_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=APPLICATION_CREDENTIALS_MAX)
     execution_environment_id: uuid.UUID | None = None
     limit: str | None = None
     delegate_hosts: list[HostPattern] | None = None
@@ -990,6 +994,7 @@ class TemplateOut(Out):
     inventory_id: uuid.UUID
     credential_id: uuid.UUID | None = None
     vault_credential_ids: list[uuid.UUID] = []
+    application_credential_ids: list[uuid.UUID] = []
     execution_environment_id: uuid.UUID
     ee_image: str  # the execution environment's image
     limit: str | None
