@@ -663,6 +663,13 @@ pre.glodrik-mail-preview {
   --pf-v6-c-breadcrumb__link--hover--TextDecorationLine: underline;
   --pf-v6-c-breadcrumb__link--hover--TextDecorationStyle: solid;
 }
+/* Inline link buttons ("Show all time", "Clear the filters") like every link: underlined on hover only. */
+:root .pf-v6-c-button {
+  --pf-v6-c-button--m-link--m-inline--TextDecorationLine: none;
+  --pf-v6-c-button--m-link--m-inline--hover--TextDecorationLine: underline;
+  --pf-v6-c-button--m-link--m-inline--hover--TextDecorationStyle: solid;
+  --pf-v6-c-button--m-link--m-inline--m-clicked--TextDecorationLine: none;
+}
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { text-decoration: none; }
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link):is(:hover, :focus-visible) {
   text-decoration: underline solid currentColor;
