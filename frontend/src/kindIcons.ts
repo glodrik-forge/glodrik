@@ -1,5 +1,6 @@
 /** One icon and one colour (tone) per kind of object, wherever a kind is shown: the navigation, search and
  * content. A kind's icon and tone are chosen here only, so they can't differ between places. */
+import ClipboardListIcon from "@patternfly/react-icons/dist/esm/icons/clipboard-list-icon";
 import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
@@ -29,3 +30,6 @@ export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   template: LayerGroupIcon, project: FolderIcon, inventory: ServerIcon, host: DesktopIcon, credential: KeyIcon,
   execution_environment: CubeIcon, job: PlayIcon, schedule: CalendarIcon,
 };
+
+/** A template's survey and its sections (the survey map), in the automation tone. */
+export const SurveyIcon = ClipboardListIcon;

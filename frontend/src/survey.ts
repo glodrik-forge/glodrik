@@ -20,6 +20,7 @@ export interface SurveyProblem { path: string; message: string }
 
 const UNDEFINED = Symbol("undefined");
 type Value = unknown;
+export type ConditionNode = Node;
 type Node =
   | ["lit", Value] | ["var", string] | ["list", Node[]] | ["defined", string] | ["not", Node]
   | ["and", Node, Node] | ["or", Node, Node] | ["cmp", string, Node, Node];
@@ -190,6 +191,21 @@ export function evaluate(node: Node, values: Record<string, Value>): Value {
 export const holds = (when: string | null, values: Record<string, Value>) =>
   when === null || truthy(evaluate(parseCondition(when), values));
 
+/** Variables read by a visibility condition, in expression order. */
+export function conditionVariables(when: string): string[] {
+  function names(node: Node): string[] {
+    switch (node[0]) {
+      case "lit": return [];
+      case "var": case "defined": return [node[1]];
+      case "list": return node[1].flatMap(names);
+      case "not": return names(node[1]);
+      case "and": case "or": return [...names(node[1]), ...names(node[2])];
+      case "cmp": return [...names(node[2]), ...names(node[3])];
+    }
+  }
+  return [...new Set(names(parseCondition(when)))];
+}
+
 // --- Answers -------------------------------------------------------------------------------------------
 
 const MAX_TEXT = 10_000;
@@ -343,7 +359,12 @@ export function parseSurveyYaml(text: string): SurveyYaml {
     }
     return line;
   };
-  return { data: doc.toJS() ?? null, error: null, lineOf };
+  try {
+    return { data: doc.toJS() ?? null, error: null, lineOf };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { data: null, error: { line: 1, message }, lineOf };
+  }
 }
 
 /** How a secret answer shows wherever variables are shown. */

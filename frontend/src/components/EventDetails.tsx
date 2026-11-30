@@ -5,10 +5,9 @@ import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-che
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import CopyIcon from "@patternfly/react-icons/dist/esm/icons/copy-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
-import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import type { AuditEntry } from "../api";
 import { eventChange, eventFailed, eventResource, eventSource, eventTitle, objectLink } from "../audit";
-import "./event-details.css";
+import { DetailsPanel } from "./DetailsPanel";
 import { TIME_ZONE, formatDateTime } from "./format";
 
 
@@ -44,53 +43,46 @@ export function EventDetails({ e, onClose }: { e: AuditEntry; onClose: () => voi
   const reason = typeof e.changes.reason === "string" ? e.changes.reason : null;
   const time = `${formatDateTime(e.time, { seconds: true })} ${TIME_ZONE}`;
   return (
-    <section className="glodrik-panel glodrik-event" aria-label="Event details">
-      <header className="glodrik-event-head">
-        <Title headingLevel="h2" size="lg">Event details</Title>
-        <Button variant="plain" aria-label="Close the details" icon={<TimesIcon />} onClick={onClose} />
-      </header>
-      <div className="glodrik-event-body">
-        <div className="glodrik-event-title">
-          <Title headingLevel="h3" size="xl">{eventTitle(e.action)}</Title>
-          <Result e={e} />
-        </div>
-        <dl className="glodrik-event-facts">
-          <div><dt>Event</dt><dd><span className="glodrik-mono">#{e.id}</span><Copy text={String(e.id)} label="Copy the event number" /></dd></div>
-          <div><dt>Time</dt><dd><span title={TIME_ZONE}>{time}</span></dd></div>
-          <div><dt>Actor</dt><dd>{e.actor_name}{e.actor_type === "anonymous" && <span className="glodrik-muted"> (not signed in)</span>}</dd></div>
-          <div><dt>Source</dt><dd>{eventSource(e)}</dd></div>
-          <div><dt>Address</dt><dd>{e.source ?? "–"}{e.forwarded_for ? <span className="glodrik-muted"> (forwarded for {e.forwarded_for})</span> : null}</dd></div>
-          <div><dt>Resource</dt><dd>{resource.name} <span className="glodrik-muted">({resource.type})</span></dd></div>
-          <div><dt>Request</dt><dd><span className="glodrik-mono">{e.request_id ?? "–"}</span></dd></div>
-        </dl>
-        {(change.rows.length > 0 || reason) && (
-          <div className="glodrik-event-change">
-            <Title headingLevel="h3" size="lg">{reason ? "Reason" : "Change"}</Title>
-            {reason && <p>{reason.charAt(0).toUpperCase() + reason.slice(1)}</p>}
-            {change.principal && (
-              <dl className="glodrik-event-facts"><div><dt>Principal</dt><dd>{change.principal}</dd></div></dl>
-            )}
-            {!reason && (
-              <table className="glodrik-event-diff" aria-label="Change">
-                <tbody>
-                  {change.rows.map((r) => (
-                    <ChangeRows key={r.field} row={r} single={change.rows.length === 1 && !!change.principal} />
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
+    <DetailsPanel title="Event details" onClose={onClose} footer={<>
+      {link ? (
+        <Link to={link} className="pf-v6-c-button pf-m-secondary glodrik-event-view">
+          View {resource.type.toLowerCase()} <ExternalLinkAltIcon />
+        </Link>
+      ) : <span />}
+      <Copy text={JSON.stringify(e, null, 2)} label="Copy event JSON">Copy event JSON</Copy>
+    </>}>
+      <div className="glodrik-event-title">
+        <Title headingLevel="h3" size="xl">{eventTitle(e.action)}</Title>
+        <Result e={e} />
       </div>
-      <footer className="glodrik-event-foot">
-        {link ? (
-          <Link to={link} className="pf-v6-c-button pf-m-secondary glodrik-event-view">
-            View {resource.type.toLowerCase()} <ExternalLinkAltIcon />
-          </Link>
-        ) : <span />}
-        <Copy text={JSON.stringify(e, null, 2)} label="Copy event JSON">Copy event JSON</Copy>
-      </footer>
-    </section>
+      <dl className="glodrik-event-facts">
+        <div><dt>Event</dt><dd><span className="glodrik-mono">#{e.id}</span><Copy text={String(e.id)} label="Copy the event number" /></dd></div>
+        <div><dt>Time</dt><dd><span title={TIME_ZONE}>{time}</span></dd></div>
+        <div><dt>Actor</dt><dd>{e.actor_name}{e.actor_type === "anonymous" && <span className="glodrik-muted"> (not signed in)</span>}</dd></div>
+        <div><dt>Source</dt><dd>{eventSource(e)}</dd></div>
+        <div><dt>Address</dt><dd>{e.source ?? "–"}{e.forwarded_for ? <span className="glodrik-muted"> (forwarded for {e.forwarded_for})</span> : null}</dd></div>
+        <div><dt>Resource</dt><dd>{resource.name} <span className="glodrik-muted">({resource.type})</span></dd></div>
+        <div><dt>Request</dt><dd><span className="glodrik-mono">{e.request_id ?? "–"}</span></dd></div>
+      </dl>
+      {(change.rows.length > 0 || reason) && (
+        <div className="glodrik-event-change">
+          <Title headingLevel="h3" size="lg">{reason ? "Reason" : "Change"}</Title>
+          {reason && <p>{reason.charAt(0).toUpperCase() + reason.slice(1)}</p>}
+          {change.principal && (
+            <dl className="glodrik-event-facts"><div><dt>Principal</dt><dd>{change.principal}</dd></div></dl>
+          )}
+          {!reason && (
+            <table className="glodrik-event-diff" aria-label="Change">
+              <tbody>
+                {change.rows.map((r) => (
+                  <ChangeRows key={r.field} row={r} single={change.rows.length === 1 && !!change.principal} />
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </DetailsPanel>
   );
 }
 

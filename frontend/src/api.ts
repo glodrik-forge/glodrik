@@ -313,7 +313,8 @@ export interface Template {
   access: Capability[];
 }
 
-export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access" | "survey" | "ee_image"> & { survey: unknown };
+export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access" | "survey" | "survey_source" | "ee_image">
+  & { survey?: unknown; survey_source?: string | null };
 
 export interface Named extends Owned {
   id: string;

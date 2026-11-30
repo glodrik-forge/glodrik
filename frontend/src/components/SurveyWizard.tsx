@@ -2,13 +2,16 @@
  * questions and choices appearing as earlier answers allow (src/survey.ts walks it as the API does), then a review
  * of the variables the job gets. For launching, and as the template form's preview, which launches nothing.
  * useLaunch is the one way to launch a template: at once without a survey, through the wizard with one. */
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   Alert, Button, Checkbox, Content, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText,
-  HelperTextItem, Modal, Switch, TextArea, TextInput, useWizardContext, Wizard, WizardFooterWrapper, WizardHeader,
+  HelperTextItem, Modal, ModalBody, ModalHeader, Switch, TextArea, TextInput, useWizardContext, Wizard, WizardFooterWrapper,
   WizardStep,
 } from "@patternfly/react-core";
+import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
+import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
+import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { api, type Job, type Template } from "../api";
 import { summary, walk, type ShownQuestion, type Survey } from "../survey";
 import { VarsView } from "./VarsField";
@@ -26,6 +29,7 @@ export function SurveyWizard({ survey, title, onClose, onLaunch, collect, initia
   /** Answers to start from, by variable (a schedule's stored ones). */
   initial?: Answers;
 }) {
+  const titleId = useId();
   const [answers, setAnswers] = useState<Answers>({});
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [tried, setTried] = useState<Set<number>>(new Set());
@@ -52,57 +56,60 @@ export function SurveyWizard({ survey, title, onClose, onLaunch, collect, initia
   }
 
   return (
-    <Modal isOpen onClose={busy ? undefined : onClose} variant="large" aria-label={`${collect ? "Answers for" : onLaunch ? "Launch" : "Preview of"} ${title}`}>
-      <Wizard height={560} isVisitRequired onClose={onClose}
-        header={<WizardHeader title={collect ? `Answers for ${title}` : onLaunch ? `Launch ${title}` : `Preview: ${title}`} onClose={onClose}
-          description={onLaunch ? undefined : "The survey as it will be asked; nothing is launched."} closeButtonAriaLabel="Close" />}
-        footer={<SurveyFooter problems={(page) => (shown.get(page)?.questions ?? []).some((q) => q.problem)}
-          onTried={(page) => setTried((t) => new Set(t).add(page))} onLaunch={() => void launch()} busy={busy}
-          canLaunch={w.problems.length === 0 || !onLaunch} launchText={collect ?? (onLaunch ? "Launch" : "Close preview")} />}>
-        {[
-          ...survey.pages.map((page, pi) => {
-            const p = shown.get(pi);
-            return (
-              <WizardStep key={pi} id={pi} name={page.title} isHidden={!p}
-                status={tried.has(pi) && p?.questions.some((q) => q.problem) ? "error" : "default"}>
-                {page.description && <Content component="p" className="glodrik-muted">{page.description}</Content>}
-                <Form onSubmit={(e) => e.preventDefault()}>
-                  {(p?.questions ?? []).map((q) => (
-                    <Question key={q.index} q={q} id={`survey-${pi}-${q.index}`}
-                      showProblem={tried.has(pi) || touched.has(key(pi, q.index))}
-                      onChange={(v) => set(pi, q.index, v)} />
-                  ))}
-                </Form>
-              </WizardStep>
-            );
-          }),
-          <WizardStep key={REVIEW} id={REVIEW} name="Review">
-            {error && <Alert variant="danger" isInline title={`Launch failed: ${error}`} className="pf-v6-u-mb-md" />}
-            {w.problems.length > 0 ? (
-              <Alert variant="warning" isInline title="Some answers are missing or wrong">
-                {w.problems.map(([v, m]) => <div key={v}><span className="glodrik-mono">{v}</span>: {m}</div>)}
-              </Alert>
-            ) : (
-              <>
-                <Content component="p">
-                  {collect ? "Each run gets these variables, over the template's extra variables; they're checked again at every run."
-                    : onLaunch ? "The job gets these variables, over the template's extra variables." : "A launch would set these variables."}
-                  {Object.keys(w.secrets).length > 0 && " Secret answers are masked in the job's output and not shown anywhere."}
-                </Content>
-                {Object.keys(summary(w)).length
-                  ? <VarsView vars={summary(w)} /> : <span className="glodrik-muted">No variables: every answer was left empty.</span>}
-              </>
-            )}
-          </WizardStep>,
-        ]}
-      </Wizard>
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="large" aria-labelledby={titleId}>
+      <ModalHeader labelId={titleId} title={`${collect ? "Answers for" : onLaunch ? "Launch" : "Preview of"} ${title}`} />
+      <ModalBody className="glodrik-dialog-body">
+        <Wizard height="min(35rem, 65dvh)" isPlain isVisitRequired onClose={onClose} className="glodrik-panel"
+          navAriaLabel="Survey steps"
+          footer={<SurveyFooter problems={(page) => (shown.get(page)?.questions ?? []).some((q) => q.problem)}
+            onTried={(page) => setTried((t) => new Set(t).add(page))} onLaunch={() => void launch()} busy={busy}
+            canLaunch={w.problems.length === 0 || !onLaunch} preview={!onLaunch}
+            launchText={collect ?? (onLaunch ? "Launch" : "Done")} launchIcon={onLaunch && !collect ? <PlayIcon /> : <CheckIcon />} />}>
+          {[
+            ...survey.pages.map((page, pi) => {
+              const p = shown.get(pi);
+              return (
+                <WizardStep key={pi} id={pi} name={page.title} isHidden={!p}
+                  status={tried.has(pi) && p?.questions.some((q) => q.problem) ? "error" : "default"}>
+                  {page.description && <Content component="p" className="glodrik-muted">{page.description}</Content>}
+                  <Form className="glodrik-form-full" onSubmit={(e) => e.preventDefault()}>
+                    {(p?.questions ?? []).map((q) => (
+                      <Question key={q.index} q={q} id={`survey-${pi}-${q.index}`}
+                        showProblem={tried.has(pi) || touched.has(key(pi, q.index))}
+                        onChange={(v) => set(pi, q.index, v)} />
+                    ))}
+                  </Form>
+                </WizardStep>
+              );
+            }),
+            <WizardStep key={REVIEW} id={REVIEW} name="Review">
+              {error && <Alert variant="danger" isInline title={`Launch failed: ${error}`} className="pf-v6-u-mb-md" />}
+              {w.problems.length > 0 ? (
+                <Alert variant="warning" isInline title="Some answers are missing or wrong">
+                  {w.problems.map(([v, m]) => <div key={v}><span className="glodrik-mono">{v}</span>: {m}</div>)}
+                </Alert>
+              ) : (
+                <>
+                  <Content component="p">
+                    {collect ? "Each run gets these variables, over the template's extra variables; they're checked again at every run."
+                      : onLaunch ? "The job gets these variables, over the template's extra variables." : "A launch would set these variables."}
+                    {Object.keys(w.secrets).length > 0 && " Secret answers are masked in the job's output and not shown anywhere."}
+                  </Content>
+                  {Object.keys(summary(w)).length
+                    ? <VarsView vars={summary(w)} /> : <span className="glodrik-muted">No variables: every answer was left empty.</span>}
+                </>
+              )}
+            </WizardStep>,
+          ]}
+        </Wizard>
+      </ModalBody>
     </Modal>
   );
 }
 
-function SurveyFooter({ problems, onTried, onLaunch, busy, canLaunch, launchText }: {
+function SurveyFooter({ problems, onTried, onLaunch, busy, canLaunch, preview, launchText, launchIcon }: {
   problems: (page: number) => boolean; onTried: (page: number) => void; onLaunch: () => void;
-  busy: boolean; canLaunch: boolean; launchText: string;
+  busy: boolean; canLaunch: boolean; preview: boolean; launchText: string; launchIcon: React.ReactNode;
 }) {
   const { activeStep, goToNextStep, goToPrevStep, close, steps } = useWizardContext();
   const review = activeStep.id === REVIEW;
@@ -114,11 +121,13 @@ function SurveyFooter({ problems, onTried, onLaunch, busy, canLaunch, launchText
   };
   return (
     <WizardFooterWrapper>
-      {review
-        ? <Button onClick={onLaunch} isLoading={busy} isDisabled={busy || !canLaunch}>{launchText}</Button>
-        : <Button onClick={next}>Next</Button>}
-      <Button variant="secondary" onClick={() => void goToPrevStep()} isDisabled={first || busy}>Back</Button>
-      <Button variant="link" onClick={close} isDisabled={busy}>Cancel</Button>
+      <div className="glodrik-form-actions">
+        <Button variant="secondary" onClick={() => void goToPrevStep()} isDisabled={first || busy}>Back</Button>
+        {(!preview || !review) && <Button variant="secondary" onClick={close} isDisabled={busy}>Cancel</Button>}
+        {review
+          ? <Button icon={launchIcon} onClick={onLaunch} isLoading={busy} isDisabled={busy || !canLaunch}>{launchText}</Button>
+          : <Button icon={<ArrowRightIcon />} iconPosition="end" onClick={next}>Next</Button>}
+      </div>
     </WizardFooterWrapper>
   );
 }

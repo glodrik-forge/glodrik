@@ -583,7 +583,7 @@ kbd {
 }
 .glodrik-narrow-field { max-width: 32rem; margin-block-end: var(--pf-t--global--spacer--md); }
 
-/* Actions under a form field (the survey's Preview, Insert an example). */
+/* Actions under a form field. */
 .glodrik-field-actions {
   margin-top: var(--pf-t--global--spacer--sm);
 }

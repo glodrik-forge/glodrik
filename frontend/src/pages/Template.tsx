@@ -6,7 +6,6 @@ import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
@@ -19,7 +18,7 @@ import { StatusLabel } from "../components/StatusLabel";
 import { VarsView } from "../components/VarsField";
 import { NotificationsTab } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
-import { SurveyWizard, useLaunch } from "../components/SurveyWizard";
+import { useLaunch } from "../components/SurveyWizard";
 import { formatAgo, formatSeconds, formatTime, recentDays, TIME_ZONE } from "../components/format";
 import { dayList, DurationCard, OutcomeCard } from "../components/ActivityCharts";
 import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
@@ -32,6 +31,7 @@ import { DeleteModal, MoveModal } from "./FolderModals";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { StatsTab } from "./ProjectStats";
+import { SurveyOverview } from "./SurveyOverview";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { KindTitle } from "../components/KindTitle";
@@ -217,7 +217,8 @@ export function TemplatePage() {
               <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink} refresh={now} />
             </div>
           )}
-          {tab === "survey" && <SurveyTab t={t} onEdit={edit} />}
+          {tab === "survey" && <SurveyOverview key={t.id} survey={t.survey} name={t.name}
+            onEdit={edit && (() => navigate(`/templates/${t.id}/survey/edit`))} />}
           {tab === "permissions" && organizationId && (
             <>
               <PermissionsView organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}
@@ -245,60 +246,5 @@ export function TemplatePage() {
           onDone={() => navigate(placeUrl(t, showTeams))} />
       )}
     </>
-  );
-}
-
-/** The template's survey: a card per page with its condition and questions, and the preview of the launch wizard. */
-function SurveyTab({ t, onEdit }: { t: Template; onEdit?: () => void }) {
-  const [preview, setPreview] = useState(false);
-  const none = <span className="glodrik-muted">–</span>;
-  if (!t.survey) {
-    return (
-      <div className="glodrik-card-grid">
-        <Card title="Survey" onEdit={onEdit}>
-          <Row term="Questions"><span className="glodrik-muted">None: jobs start at once</span></Row>
-        </Card>
-      </div>
-    );
-  }
-  const pages = t.survey.pages;
-  return (
-    <div className="glodrik-survey-tab">
-      <Flex justifyContent={{ default: "justifyContentFlexEnd" }} gap={{ default: "gapSm" }}>
-        <Button variant="secondary" onClick={() => setPreview(true)}>Preview the launch</Button>
-        {onEdit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={onEdit}>Edit survey</Button>}
-      </Flex>
-      {pages.map((p, i) => (
-        <Card key={i} title={p.title || `Page ${i + 1}`} after={p.questions.length > 0 && (
-          <Table aria-label={`Questions of ${p.title || `page ${i + 1}`}`} variant="compact" className="glodrik-fixed-table">
-            <Thead><Tr>
-              <Th width={25}>Question</Th><Th width={20}>Variable</Th><Th width={15}>Type</Th>
-              <Th width={10}>Required</Th><Th width={15}>Default</Th><Th width={15}>Shown if</Th>
-            </Tr></Thead>
-            <Tbody>
-              {p.questions.map((q) => (
-                <Tr key={q.variable}>
-                  <Td dataLabel="Question">{q.label}{q.help && <div className="glodrik-muted">{q.help}</div>}</Td>
-                  <Td dataLabel="Variable"><span className="glodrik-mono">{q.variable}</span></Td>
-                  <Td dataLabel="Type">{q.type}{q.choices && <span className="glodrik-muted"> · {q.choices.length} choice{q.choices.length === 1 ? "" : "s"}</span>}</Td>
-                  <Td dataLabel="Required">{q.required ? "yes" : "no"}</Td>
-                  <Td dataLabel="Default">
-                    {q.type === "password" ? (q.default == null ? none : "••••••")
-                      : q.default == null || q.default === "" ? none
-                        : <span className="glodrik-mono">{Array.isArray(q.default) ? q.default.join(", ") : String(q.default)}</span>}
-                  </Td>
-                  <Td dataLabel="Shown if">{q.when ? <span className="glodrik-mono">{q.when}</span> : none}</Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
-        )}>
-          {p.description && <Row term="Description">{p.description}</Row>}
-          <Row term="Shown">{p.when ? <>if <span className="glodrik-mono">{p.when}</span></> : "always"}</Row>
-          {!p.questions.length && <Row term="Questions"><span className="glodrik-muted">None</span></Row>}
-        </Card>
-      ))}
-      {preview && <SurveyWizard survey={t.survey} title={t.name} onClose={() => setPreview(false)} />}
-    </div>
   );
 }

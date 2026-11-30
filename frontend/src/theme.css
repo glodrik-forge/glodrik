@@ -387,7 +387,22 @@ body {
 
 .glodrik-chip { background: var(--glodrik-chip); }
 .glodrik-card-rows > dt { color: var(--glodrik-muted); }
+.glodrik-survey-question[aria-pressed="true"],
 .glodrik-row-chosen > td { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent); }
+.glodrik-survey-question .glodrik-survey-question-text > strong { color: var(--glodrik-text); }
+.glodrik-panel.glodrik-survey-condition { background: var(--glodrik-page); }
+.glodrik-survey-map {
+  background-color: var(--glodrik-page);
+  background-image: radial-gradient(var(--glodrik-border) 0.65px, transparent 0.65px);
+}
+.glodrik-survey-paths > span { background: var(--glodrik-kind-automation); }
+.glodrik-survey-paths > :is(.glodrik-survey-otherwise, .glodrik-survey-otherwise-label) { background: none; }
+.glodrik-survey-otherwise.glodrik-h { border-block-start: 2px dashed var(--glodrik-muted); }
+.glodrik-survey-otherwise.glodrik-v { border-inline-start: 2px dashed var(--glodrik-muted); }
+.glodrik-survey-section[data-selected] {
+  border-color: var(--glodrik-kind-automation);
+  background-color: color-mix(in srgb, var(--glodrik-kind-automation) 10%, var(--glodrik-surface));
+}
 .glodrik-row-button { color: var(--glodrik-text); }
 
 /* Kinds' tones (kindIcons.ts): their icons in the navigation, search and content. */

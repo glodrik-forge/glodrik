@@ -270,6 +270,25 @@ Choosing a row that has details (an audit event, a history entry) opens them **b
 a drawer or below: `.glodrik-details-split` (app.css) with the details panel (`EventDetails`; `PlaybookDetails` and `ContentItemDetails` on its look). Columns the list can do without while details are open take `.glodrik-split-hide` (hidden beside them on displays from 1151 to 1599px wide). No overlays. The row is `isClickable`, its first cell a `.glodrik-row-button`, and it ends with the chevron; the chosen row is `.glodrik-row-chosen`: tinted and outlined in the accent, which also colours its chevron. Every row with a chevron opens something: no chevron that does nothing. The URL names the chosen entry (`?event=`, `?playbook=`, `?item=`), so it can be linked. On narrow screens the details go
 below. The same on the audit log page and on object pages (History cards).
 
+The template's Survey tab (`SurveyOverview`, model in `surveyOverview.ts`) offers a visibility map and a
+searchable question list. Derived visibility uses the same parsed conditions as the wizard. Keep the selected
+question and the view in the URL. `SurveyMap` uses solid automation-blue arrows for section dependencies and
+continuations. Sections sit side by side only when no two can be shown together (`variable == value` or
+`variable in [values]` on the same answer, with no shared values); their arrows merge into one into the next
+always-visible section. Unless the branches provably always show one of them (`surveyExhaustive`: an always-shown
+required choice whose every value they cover), a dashed muted "otherwise" arrow runs along the right edge past them.
+Every section heading has the survey icon (`SurveyIcon`, kindIcons.ts), no tags. Each question with its own condition
+appears in an inset within its section. Consecutive questions that share a condition and its sources share the inset.
+A condition is shown as itself; one that reads a single answer links to its question. Choice conditions stay in the
+inspector. One text size in the map's cards and the list (no small meta text).
+Use `DetailsPanel` for the inspector and `SurveyWizard` for launch previews. `TemplateSurvey` is the dedicated
+editor. It uses the full page width. Visual mode places a section and question tree (conditional entries show
+their condition) beside the selected item's form, with full-width growing text areas for conditions; a choice
+question edits its choices in a table. An emptied field leaves the YAML (only `variable` and `value` stay, for
+validation to report). Visual and YAML edit one
+draft, with the same API validation and launch preview. From the Survey tab it saves only the survey. From the
+new or edit template form it applies to the in-progress form, which keeps the other field values and saves everything together.
+
 ## Folders beside a list
 
 Templates is the blueprint (mockup of 2026-11-28): the folder tree and the list share one panel (`.glodrik-explorer`),
@@ -370,6 +389,8 @@ lowercase words.
 - **The blueprint is "Sync all"** (`SyncAllModal`, since 2026-11-27): the title says what it's about once (with a
   count chip where it lists things), the buttons sit at the right, Cancel (secondary) then the action (primary, with
   its icon). Other dialogs follow it as they're redone. The body starts below the close button (app.css).
+- `SurveyWizard` uses the standard modal header and its single close button. The steps sit in a panel inside
+  the modal body, with the actions aligned to the right. The preview's review ends with Done.
 
 - Things that can't be undone ask first with `ConfirmModal` (laid out like the blueprint, the action in red): the
   button names the action ("Delete project", "Remove access"), the dialog stays open with the API's error if it

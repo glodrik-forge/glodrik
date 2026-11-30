@@ -37,6 +37,7 @@ import { ApiTokensModal } from "./components/ApiTokens";
 import { Login } from "./pages/Login";
 import { TemplatePage } from "./pages/Template";
 import { TemplateFormPage } from "./pages/TemplateForm";
+import { TemplateSurveyDraftPage, TemplateSurveyEditPage } from "./pages/TemplateSurvey";
 import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
 import { OverviewPage } from "./pages/Overview";
@@ -378,9 +379,14 @@ function Shell({ me }: { me: User }) {
             <Route path="/" element={<Navigate to="/overview" replace />} />
             <Route path="/overview" element={<OverviewPage />} />
             <Route path="/templates" element={<TemplatesPage />} />
-            <Route path="/templates/new" element={<TemplateFormPage />} />
+            <Route path="/templates/new" element={<TemplateFormPage />}>
+              <Route path="survey" element={<TemplateSurveyDraftPage />} />
+            </Route>
             <Route path="/templates/:id" element={<TemplatePage />} />
-            <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
+            <Route path="/templates/:id/edit" element={<TemplateFormPage />}>
+              <Route path="survey" element={<TemplateSurveyDraftPage />} />
+            </Route>
+            <Route path="/templates/:id/survey/edit" element={<TemplateSurveyEditPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:id" element={<JobPage />} />
             <Route path="/schedules" element={<SchedulesPage />} />

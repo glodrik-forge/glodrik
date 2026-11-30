@@ -1,12 +1,12 @@
 // Creating and editing a template: a page of its own (/templates/new?team=&folder=, /templates/{id}/edit), like
 // the other object forms (AGENTS.md, "Page frame"). Projects and inventories come from the team's organization.
-import { useState } from "react";
-import { stringify } from "yaml";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useOutlet, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Checkbox, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem, PageSection,
   TextInput, Title,
 } from "@patternfly/react-core";
+import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import {
   api, can, CREDENTIAL_KINDS, usableBy, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
@@ -14,7 +14,6 @@ import { Helper, Seconds, Section } from "../components/FormCard";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
 import { ENVIRONMENT_KINDS } from "../credentials";
-import { SurveyField, useSurveyCheck } from "../components/SurveyField";
 import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
 import { StatusLabel } from "../components/StatusLabel";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
@@ -26,6 +25,7 @@ import { branchLabel } from "../projects";
 import { environmentLabel } from "./Environments";
 import { LocationSelect, type Location } from "./FolderModals";
 import { placeUrl } from "./Template";
+import { templateSurveySource, type DraftEditorContext, type SurveyDraft } from "./TemplateSurvey";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
 
@@ -84,6 +84,7 @@ function TemplateForm({ template, location, folders, owners }: {
   template?: Template; location: Location | null; folders: Folder[]; owners: Owners;
 }) {
   const navigate = useNavigate();
+  const { search } = useLocation();
   const showTeams = useTeamsShown();
   const [place, setPlace] = useState<Location | null>(
     template ? { team_id: template.team_id, folder_id: template.folder_id } : location);
@@ -114,10 +115,17 @@ function TemplateForm({ template, location, folders, owners }: {
   const [delegates, setDelegates] = useState<string[]>(template?.delegate_hosts ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(template?.vault_credential_ids ?? []);
   const [appIds, setAppIds] = useState<string[]>(template?.application_credential_ids ?? []);
-  // The YAML the survey was saved from; a survey set through the API alone is shown as the API has it.
-  const [surveyText, setSurveyText] = useState(() => template?.survey_source
-    ?? (template?.survey ? stringify(template.survey) : ""));
-  const survey = useSurveyCheck(surveyText);
+  const [surveyDraft, setSurveyDraft] = useState<SurveyDraft>();
+  const savedSurveySource = useMemo(() => templateSurveySource(template), [template]);
+  const survey = surveyDraft ? surveyDraft.survey : template?.survey;
+  const questionCount = survey?.pages.reduce((count, page) => count + page.questions.length, 0) ?? 0;
+  const formPath = `${template ? `/templates/${template.id}/edit` : "/templates/new"}${search}`;
+  const surveyEditor = useOutlet({
+    name: form.name.trim(),
+    source: surveyDraft ? surveyDraft.payload.survey_source ?? "" : savedSurveySource,
+    back: formPath,
+    apply: setSurveyDraft,
+  } satisfies DraftEditorContext);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
@@ -153,11 +161,14 @@ function TemplateForm({ template, location, folders, owners }: {
 
   const extraVars = parseVars(form.extra_vars);
   const valid = !!place && !!form.name.trim() && !!form.project_id && !!form.inventory_id && !!form.playbook.trim()
-    && !!form.execution_environment_id && extraVars !== null && timeoutValid && (survey.state === "ok" || survey.state === "empty");
-  const back = template ? `/templates/${template.id}`
-    : place ? placeUrl(place, showTeams) : "/templates";
-  useBreadcrumb(template ? [{ label: template.name, to: back }, { label: "Edit" }] : [{ label: "New template" }],
-    template ? undefined : { label: "Templates", to: back });
+    && !!form.execution_environment_id && extraVars !== null && timeoutValid;
+  const back = template ? `/templates/${template.id}` : place ? placeUrl(place, showTeams) : "/templates";
+  const formCrumb = { label: template ? "Edit" : "New template", to: surveyEditor ? formPath : undefined };
+  useBreadcrumb([
+    ...(template ? [{ label: template.name, to: back }] : []),
+    formCrumb,
+    ...(surveyEditor ? [{ label: "Edit survey" }] : []),
+  ], template ? undefined : { label: "Templates", to: back });
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -168,7 +179,7 @@ function TemplateForm({ template, location, folders, owners }: {
       credential_id: form.credential_id || null, vault_credential_ids: vaultIds, application_credential_ids: appIds, strict_scope: form.strict_scope,
       execution_environment_id: form.execution_environment_id, limit: form.limit.trim() || null, delegate_hosts: delegates, extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
-      survey: survey.state === "ok" ? survey.data : null, survey_source: survey.state === "ok" ? surveyText : null,
+      ...surveyDraft?.payload,
     };
     setBusy(true);
     setError(null);
@@ -179,6 +190,11 @@ function TemplateForm({ template, location, folders, owners }: {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
     }
+  }
+
+  if (surveyEditor) {
+    return !template || can(template, "edit") ? surveyEditor
+      : <PageSection><Alert variant="danger" isInline title="You don’t have permission to edit this survey." /></PageSection>;
   }
 
   const loadError = projects.error ?? inventories.error ?? creds.error;
@@ -385,9 +401,12 @@ function TemplateForm({ template, location, folders, owners }: {
             </Section>
 
             <Section title="Survey">
-              <FormGroup label="Questions at launch" fieldId="t-survey">
-                <SurveyField id="t-survey" value={surveyText} onChange={setSurveyText} check={survey} name={form.name.trim()} />
-              </FormGroup>
+              <div className="glodrik-form-head">
+                <span className="glodrik-muted">{questionCount
+                  ? `${questionCount} ${questionCount === 1 ? "question" : "questions"} at launch` : "No questions at launch"}</span>
+                <Button component={(props) => <Link {...props} to={{ pathname: "survey", search }} />}
+                  variant="secondary" icon={<PencilAltIcon />} size="sm">Edit survey</Button>
+              </div>
             </Section>
           </div>
           <aside className="glodrik-form-side">
