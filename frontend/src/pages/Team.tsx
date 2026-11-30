@@ -103,7 +103,7 @@ export function TeamPage() {
         )}
         {t && tab === "notifications" && (
           <NotificationsTab scope={{ type: "team", id: t.id }} organizationId={t.organization_id} ownerTeam={t.id} canEdit={can(t, "edit")}
-            history={{ path: `/teams/${t.id}/history?topic=notifications`, owner: "team" }} />
+            history={{ path: `/teams/${t.id}/history`, owner: "team" }} />
         )}
         {t && tab === "permissions" && (
           <>

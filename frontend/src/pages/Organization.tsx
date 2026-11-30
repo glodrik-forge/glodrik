@@ -122,7 +122,7 @@ export function OrganizationPage() {
         {tab === "galaxy" && <GalaxyServers org={org} onChange={reloadOrgs} />}
         {tab === "notifications" && (
           <NotificationsTab scope={{ type: "organization", id: org.id }} organizationId={org.id} ownerTeam={null} canEdit={can(org, "edit")}
-            history={{ path: `/organizations/${org.id}/history?topic=notifications`, owner: "organization" }} />
+            history={{ path: `/organizations/${org.id}/history`, owner: "organization" }} />
         )}
         {tab === "external" && teamAdmin && <ReportTokens org={org} teams={teams.data ?? []} />}
         {tab === "permissions" && (
