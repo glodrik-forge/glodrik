@@ -412,11 +412,10 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
    template's, which takes the rest. */
 .glodrik-templates { --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem; --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem; }
 .glodrik-templates .pf-v6-c-table__td { vertical-align: middle; }
-.glodrik-templates .glodrik-col-folder { --glodrik-col: 11rem; }
-.glodrik-templates .glodrik-col-playbook { --glodrik-col: 9.5rem; }
-.glodrik-templates .glodrik-col-last-run { --glodrik-col: 9rem; }
-.glodrik-templates .glodrik-col-run-state { --glodrik-col: 8.5rem; }
-.glodrik-templates :is(.glodrik-col-folder, .glodrik-col-playbook, .glodrik-col-last-run, .glodrik-col-run-state) {
+.glodrik-templates .glodrik-col-folder { --glodrik-col: 10rem; }
+.glodrik-templates .glodrik-col-playbook { --glodrik-col: 9.75rem; }
+.glodrik-templates .glodrik-col-last-run { --glodrik-col: 9rem; } /* the status badge, its time below */
+.glodrik-templates :is(.glodrik-col-folder, .glodrik-col-playbook, .glodrik-col-last-run) {
   width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
 }
 .glodrik-explorer-main > .pf-v6-c-toolbar { padding: 0.875rem 1rem; background: transparent; }
@@ -536,7 +535,6 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
 }
 
 /* Things a confirmation is about, as plain bullets (Templates). */
-.glodrik-confirm-list { margin-block: 0.5rem 0; padding-inline-start: 1.25rem; list-style: disc; }
 
 /* Keyboard navigation (useListKeys, keys.tsx): the row holding the focus stands out, with the brand edge. */
 .glodrik-panel > .pf-v6-c-table > tbody > tr:focus-within { background: var(--glodrik-row-hover); }
@@ -668,9 +666,12 @@ pre.glodrik-mail-preview {
 .glodrik-shell-search kbd { border-radius: var(--pf-t--global--border--radius--small); font: inherit; }
 .glodrik-shell-footer { font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { font: inherit; }
-.glodrik-shell-crumb .pf-v6-c-breadcrumb__link,
+:root .pf-v6-c-breadcrumb {
+  --pf-v6-c-breadcrumb__link--TextDecorationLine: none;
+  --pf-v6-c-breadcrumb__link--hover--TextDecorationLine: underline;
+  --pf-v6-c-breadcrumb__link--hover--TextDecorationStyle: solid;
+}
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { text-decoration: none; }
-.glodrik-shell-crumb .pf-v6-c-breadcrumb__link:is(:hover, :focus-visible),
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link):is(:hover, :focus-visible) {
   text-decoration: underline solid currentColor;
   text-underline-offset: auto;

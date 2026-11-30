@@ -397,7 +397,7 @@ export interface HostOutcomes {
 }
 
 /** The job runs list's status filter values (failed includes error, queued pending and waiting). */
-export type RunStatus = "successful" | "failed" | "canceled" | "running" | "queued";
+export type RunStatus = "successful" | "failed" | "error" | "canceled" | "running" | "queued";
 
 export interface JobRun extends Job {
   inventory_name: string | null;
@@ -849,10 +849,10 @@ export interface ProjectStats {
   successful_percent: Compared;
   median_duration: Compared;
   hosts: Compared;
-  /** Days with jobs (in the time zone asked for): runs, how they ended (failed includes error), durations. */
+  /** Days with jobs (in the time zone asked for): runs, how they ended (error: the job couldn't run), durations. */
   days: {
     day: string; runs: number; median_duration: number | null; p95_duration: number | null;
-    successful: number; failed: number; canceled: number;
+    successful: number; failed: number; error: number; canceled: number;
     /** Asked per project (sync activity's by_project): the project. */
     object_id?: string | null;
   }[];
@@ -972,7 +972,7 @@ export interface Notification {
 
 /** GET /api/overview: the Overview page's figures (docs: design/overview.md). */
 export interface OverviewFigures {
-  completed: number; successful: number; failed: number; canceled: number;
+  completed: number; successful: number; failed: number; error: number; canceled: number;
   median_duration: number | null; p95_duration: number | null;
 }
 export interface AttentionItem {
@@ -984,7 +984,7 @@ export interface AttentionItem {
 }
 export interface Overview {
   current: OverviewFigures; previous: OverviewFigures;
-  days: { day: string; runs: number; successful: number; failed: number; canceled: number; median_duration: number | null; p95_duration: number | null }[];
+  days: { day: string; runs: number; successful: number; failed: number; error: number; canceled: number; median_duration: number | null; p95_duration: number | null }[];
   active: JobRun[]; active_total: number; active_running: number;
   attention: AttentionItem[]; attention_total: number; recent: JobRun[];
   projects: Record<"synced" | "syncing" | "failed" | "never" | "local", number>;

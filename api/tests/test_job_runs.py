@@ -59,7 +59,8 @@ def test_job_runs(api, git, client):
     r = runs(api, p, start=start)
     assert r["total"] == 5
     assert [j["id"] for j in r["items"]] == [ids[k] for k in ("queued", "push", "again", "bad", "ok")]  # newest first
-    assert r["statuses"] == {"successful": 2, "failed": 1, "canceled": 1, "running": 0, "queued": 1}
+    assert r["statuses"] == {"successful": 2, "failed": 1, "error": 0, "canceled": 1, "running": 0,
+                            "queued": 1}
     assert [t["id"] for t in r["templates"]] == [git["template"]["id"]]
     assert [i["id"] for i in r["inventories"]] == [git["template"]["inventory_id"]]
     by = {j["id"]: j for j in r["items"]}
@@ -73,6 +74,7 @@ def test_job_runs(api, git, client):
 
     # Filters, search, sorting and paging.
     assert runs(api, p, start=start, status="failed")["total"] == 1
+    assert runs(api, p, start=start, status="error")["total"] == 0  # a job that couldn't run isn't a failed one
     assert runs(api, p, start=start, status="failed")["statuses"]["successful"] == 2  # ignores the status filter
     assert runs(api, p, start=start, status=["queued", "canceled"])["total"] == 2
     assert [j["id"] for j in runs(api, p, start=start, template="sync")["items"]] == [ids["push"]]

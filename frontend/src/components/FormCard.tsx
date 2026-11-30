@@ -47,9 +47,11 @@ export function MoreOptions({ title, summary, set, children }: {
 /** A form's choice as Glodrik's own menu (PatternFly's Select), not the browser's: native menus take the system's
  * colours, whatever the theme. The label's fieldId names the toggle. With filter (long lists, such as time zones) the
  * toggle is a text field narrowing the menu to what's typed. */
-export function MenuSelect({ id, value, options, onChange, placeholder, isDisabled, filter }: {
+export function MenuSelect({ id, value, options, onChange, placeholder, isDisabled, filter, ariaLabel }: {
   id: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
   placeholder?: string; isDisabled?: boolean; filter?: boolean;
+  /** An accessible name, where the select has no form label (a table's cell). */
+  ariaLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null); // null: show the chosen one
@@ -65,13 +67,14 @@ export function MenuSelect({ id, value, options, onChange, placeholder, isDisabl
         <MenuToggle ref={ref} variant="typeahead" isFullWidth isExpanded={open} isDisabled={isDisabled}
           onClick={() => close(!open)} className="glodrik-menu-select">
           <TextInputGroup isPlain>
-            <TextInputGroupMain inputId={id} value={query ?? chosen?.label ?? ""} autoComplete="off"
+            <TextInputGroupMain inputId={id} value={query ?? chosen?.label ?? ""} autoComplete="off" aria-label={ariaLabel}
+              placeholder={chosen ? undefined : placeholder}
               onClick={() => setOpen(true)} onChange={(_e, v) => { setQuery(v); setOpen(true); }}
               role="combobox" isExpanded={open} aria-controls={`${id}-menu`} />
           </TextInputGroup>
         </MenuToggle>
       ) : (
-        <MenuToggle ref={ref} id={id} isFullWidth isExpanded={open} isDisabled={isDisabled}
+        <MenuToggle ref={ref} id={id} isFullWidth isExpanded={open} isDisabled={isDisabled} aria-label={ariaLabel}
           onClick={() => setOpen((o) => !o)} className="glodrik-menu-select">
           {chosen ? chosen.label : <span className="glodrik-muted">{placeholder ?? "Choose"}</span>}
         </MenuToggle>

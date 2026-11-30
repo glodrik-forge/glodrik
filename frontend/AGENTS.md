@@ -169,7 +169,8 @@ only layout and padding.
   right. Fields and menus are taller (about 40px) and empty: no example values as placeholders, help is in the popovers.
   Choices are `MenuSelect` (PatternFly's Select, `OwnerSelect menu`), not the browser's `<select>`, whose list takes
   the system's colours whatever the theme; long lists (time zones) take `filter`, narrowing to what's typed. The
-  other forms' `FormSelect`s move over as they're redone (done: project, schedule). A form's own preview (a schedule's
+  other forms' `FormSelect`s move over as they're redone (done: project, schedule, template; and the shared
+  `PickList`, `MachineCredentialSelect` and `LocationSelect`, wherever they're used). A form's own preview (a schedule's
   next runs) sits beside its fields in the card, as the right column with a divider (`.glodrik-form-sync`). Details
   pages keep the form's labels (Sync timeout).
 - No "unsaved changes" or "pending changes" texts, and no notes explaining the obvious under a list or card
@@ -178,7 +179,8 @@ only layout and padding.
   variables (YAML, everywhere, checked as it's typed: errors by line in plain words, warnings for YAML 1.1
   surprises, Glodrik's reserved names; `VarsView` to show them), `SurveyField` for a template's survey (YAML checked by the
   API as it's typed, problems by line, a preview), `PickList` for choosing several things (credentials, groups, members, and typed
-  entries with `custom`),
+  entries with `custom`): its label (with the help as a popover) above the chosen rows, a trash icon to remove one,
+  the "Add …" menu below,
   with rows a source put there locked, `MachineCredentialSelect` for a machine credential (hosts, groups, templates,
   defaults). Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
   `after`. Use `SettingStatus` for on/off options (Enabled/Disabled) and `.glodrik-card-grid-even` for
@@ -206,6 +208,9 @@ only layout and padding.
   per event, choosing the Event filter), then the list: search, Event filter, Add notifier, a checkbox column per event,
   Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab.
   `NotificationsModal` is for places without a page (teams and folders in the Templates tree): the same list, no tiles.
+  `AccessModal` (Permissions.tsx) is the same for access: `PermissionsView` with `compact` (no tiles, no chart) in a
+  large dialog, for teams and folders in the tree and credentials, inventories and environments in their lists. Both
+  have only the dialog's close icon, no Close button.
   `PermissionsView` starts the same way: tiles of direct, inherited, user and group assignments (each choosing its
   Source or Type filter) beside Assignments by role (a bar chooses the Role filter), then the list: search, Type, Role
   and Source filters, "About … roles" (a popover with the type's roles, inheritance and the admins who have access
@@ -301,7 +306,7 @@ its own (`framed`).
 
 ## Status and badges
 
-- A status is a **filled badge** (`.glodrik-badge` + `-success`, `-progress`, `-danger`, `-neutral`, `-compact` in
+- A status is a **filled badge** (`.glodrik-badge` + `-success`, `-progress`, `-danger`, `-warning`, `-neutral`, `-compact` in
   tables) with its icon: `StatusLabel` for jobs, `ProjectStatus`/`SyncStatus` for projects, inventories and their
   sources, `Result` for audit events. One look for every status anywhere: "Synced" has the look and icon of
   "Successful", "Sync failed" of "Failed". No coloured icon-and-word states; don't use PatternFly `Label` colours
@@ -311,6 +316,10 @@ its own (`framed`).
   and are grey with a minus-circle icon. Grey states differ by icon: canceled ban, never synced circle.
 - A job's status is `StatusLabel`'s compact badge wherever it shows: the Overview, the Jobs lists, a job's and a
   template's header (pending reads "queued", a running job being canceled "canceling").
+- **Failed and Error are apart everywhere:** failed, the playbook ran and failed (red, exclamation circle); error, the
+  job couldn't run, Glodrik's or its setup's problem (amber, `-warning`, exclamation triangle). Status filters,
+  activity charts (`statusColors`: error in `--glodrik-warning`) and the Overview count them apart; the API's day
+  figures and `RUN_STATUSES` too. Success rates count both as not successful.
 - Ansible's results (ok 5, changed 2, …) are compact badges in their result colours (`ResultLabels`,
   `.glodrik-result-*`, `--glodrik-result-*-bg/-fg`), the same mapping as their charts.
 - Roles are outlined tags (Permissions), not badges.
@@ -389,6 +398,9 @@ lowercase words.
 - **The blueprint is "Sync all"** (`SyncAllModal`, since 2026-11-27): the title says what it's about once (with a
   count chip where it lists things), the buttons sit at the right, Cancel (secondary) then the action (primary, with
   its icon). Other dialogs follow it as they're redone. The body starts below the close button (app.css).
+- Redone after it: the Templates tree's dialogs (`FolderModals.tsx`: New folder, Rename folder, Move folder or
+  template, Delete folder or template, the folder or templates as the bordered list, buttons naming the object:
+  "Create folder", "Move template", "Delete templates").
 - `SurveyWizard` uses the standard modal header and its single close button. The steps sit in a panel inside
   the modal body, with the actions aligned to the right. The preview's review ends with Done.
 

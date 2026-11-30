@@ -10,7 +10,7 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import { api, can, type Group, type Host, type Inventory } from "../api";
 import { useLoad } from "../components/useLoad";
 import { SchedulesList } from "../components/SchedulesList";
-import { AccessModal } from "../components/Access";
+import { AccessModal } from "../components/Permissions";
 import { useOwners } from "../owners";
 import { SourcesTab } from "./InventorySources";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -63,8 +63,6 @@ export function InventoryPage() {
         {inv?.description && <p>{inv.description}</p>}
         {access && inv && (
           <AccessModal onClose={() => setAccess(false)}
-            scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
-              ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
             scope={{ type: "inventory", id: id, name: inv.name, organizationId: inv.organization_id, ownerTeam: inv.team_id,
               canAdmin: can(inv, "admin") }} />
         )}

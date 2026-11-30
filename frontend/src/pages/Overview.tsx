@@ -225,7 +225,7 @@ export function OverviewPage() {
   const before = p && p.completed ? (100 * p.successful) / p.completed : null;
   const points = rate !== null && before !== null ? Math.round((rate - before) * 10) / 10 : null;
   const faster = c?.median_duration != null && p?.median_duration != null ? p.median_duration - c.median_duration : null;
-  const results = c ? (["successful", "failed", "canceled"] as const).map((status) => ({
+  const results = c ? (["successful", "failed", "error", "canceled"] as const).map((status) => ({
     key: status, label: status[0]!.toUpperCase() + status.slice(1), color: colors[status]!, value: c[status],
   })) : [];
   const runs = (from: number, to: number, status: string | null) => {
@@ -269,11 +269,11 @@ export function OverviewPage() {
           {overview.error && <Alert variant="danger" isInline title={overview.error} />}
           <div className="glodrik-kpis">
             <MetricCard title="Completed jobs" value={c ? String(c.completed) : "–"}
-              visualization={<Sparkline values={dayRows.map((d) => d.successful + d.failed + d.canceled)} />}
+              visualization={<Sparkline values={dayRows.map((d) => d.successful + d.failed + d.error + d.canceled)} />}
               compare={c && p && change(c.completed, p.completed, days)} />
             <MetricCard title="Success rate" value={rate === null ? "–" : `${rate.toFixed(1)}%`}
               visualization={rate !== null && <div className="glodrik-overview-success-bar"><ShareBar parts={results} label="Completed job outcomes" /></div>}
-              note={c && `${c.successful} successful · ${c.failed} failed · ${c.canceled} canceled`}
+              note={c && `${c.successful} successful · ${c.failed} failed · ${c.error} error · ${c.canceled} canceled`}
               compare={points === null ? undefined : points === 0 ? `as in the previous ${days} days`
                 : `${points > 0 ? "+" : "−"}${Math.abs(points)} percentage points vs previous ${days} days`}
               tone={points ? (points > 0 ? "good" : "bad") : undefined} />

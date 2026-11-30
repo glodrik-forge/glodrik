@@ -54,12 +54,12 @@ function JobCard({ t, project, inventory, onEdit }: {
       <Row term="Project">
         {project ? <KindLink kind="project" to={`/projects/${project.id}`}>{project.name}</KindLink> : project === null ? none("not visible to you") : "…"}
       </Row>
+      <Row term="Playbook"><span className="glodrik-mono">{t.playbook}</span></Row>
       <Row term="Branch">
         {t.branch ? <><span className="glodrik-chip glodrik-mono">{t.branch}</span> <span className="glodrik-muted">its own: every launch syncs it first</span></>
           : project?.kind === "git" ? <><span className="glodrik-mono">{branchLabel(project)}</span> <span className="glodrik-muted">(the project's)</span></>
             : project ? none("none: a local directory") : none("the project's")}
       </Row>
-      <Row term="Playbook"><span className="glodrik-mono">{t.playbook}</span></Row>
       <Row term="Inventory">
         {inventory ? <KindLink kind="inventory" to={`/inventories/${inventory.id}`}>{inventory.name}</KindLink> : inventory === null ? none("not visible to you") : "…"}
       </Row>
@@ -242,7 +242,7 @@ export function TemplatePage() {
           onDone={() => { setDialog(null); template.reload(); }} />
       )}
       {dialog === "delete" && t && (
-        <DeleteModal kind="template" name={t.name} path={`/templates/${t.id}`} onClose={() => setDialog(null)}
+        <DeleteModal templates={[t]} onClose={() => setDialog(null)}
           onDone={() => navigate(placeUrl(t, showTeams))} />
       )}
     </>

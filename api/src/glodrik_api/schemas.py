@@ -1436,11 +1436,12 @@ class JobRunOut(JobOut):
 
 
 class OverviewFigures(BaseModel):
-    """A period's playbook jobs: created in it and finished, by how they ended (failed includes error), and the
-    durations of the finished ones."""
+    """A period's playbook jobs: created in it and finished, by how they ended (failed: the playbook failed;
+    error: it couldn't run), and the durations of the finished ones."""
     completed: int
     successful: int
     failed: int
+    error: int = 0
     canceled: int
     median_duration: float | None
     p95_duration: float | None
@@ -1599,13 +1600,14 @@ class JobPlaceCount(BaseModel):
 
 
 class DayFigures(BaseModel):
-    """One day (in the time zone asked for) of the period: its job runs and how they ended (failed includes
-    error; running and pending ones are only in runs), and durations of the finished ones."""
+    """One day (in the time zone asked for) of the period: its job runs and how they ended (failed: the playbook
+    failed; error: it couldn't run; running and pending ones are only in runs), and durations of the finished ones."""
     day: date
     runs: int
     median_duration: float | None
     successful: int = 0
     failed: int = 0
+    error: int = 0
     canceled: int = 0
     p95_duration: float | None = None
     object_id: uuid.UUID | None = None  # asked per object (by_project): the project these are of

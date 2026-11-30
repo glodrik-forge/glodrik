@@ -8,7 +8,8 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { RowActions } from "../components/RowActions";
 import { api, can, type Member, type Organization, type Team, type UserGroup } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { AccessModal, AccessPanel } from "../components/Access";
+import { AccessPanel } from "../components/Access";
+import { AccessModal } from "../components/Permissions";
 import { ReportTokens } from "../components/ReportTokens";
 import { DefaultCredentials } from "../components/DefaultCredentials";
 import { GalaxyServers } from "../components/GalaxyServers";
@@ -334,7 +335,7 @@ export function OrganizationPage() {
           note="Only empty teams can be deleted: without folders, templates and objects. Their jobs stay with the organization." />
       )}
       {dialog?.kind === "teamAccess" && (
-        <AccessModal onClose={close} scopeNames={names}
+        <AccessModal onClose={close}
           scope={{ type: "team", id: dialog.team.id, name: dialog.team.name, organizationId: org.id, canAdmin: can(dialog.team, "admin") }} />
       )}
       {dialog?.kind === "newGroup" && (

@@ -1,8 +1,16 @@
+// The Templates tree's dialogs: a new or renamed folder, moving folders and templates, deleting them. Laid out
+// like the dialog blueprint (AGENTS.md, "Dialogs"): Cancel then the action at the right, what it's about as a list.
 import { useMemo, useState } from "react";
-import {
-  Alert, Button, Form, FormGroup, FormSelect, FormSelectOption, Modal, ModalBody, ModalFooter, ModalHeader, TextInput,
-} from "@patternfly/react-core";
+import { Alert, Button, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader, TextInput } from "@patternfly/react-core";
+import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
+import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
+import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type Folder, type Template } from "../api";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { MenuSelect } from "../components/FormCard";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 import type { Owners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
 import { placeLabel, subtreeIds } from "../tree";
@@ -38,7 +46,7 @@ export function FolderModal({ folder, parent, teamId, owners, onClose, onDone }:
   const [name, setName] = useState(folder?.name ?? "");
   const { error, busy, submit } = useSubmit(onClose, onDone);
   const showTeams = useTeamsShown();
-  const title = folder ? `Rename ${folder.name}` : "New folder";
+  const title = folder ? "Rename folder" : "New folder";
   // At the root: the team to put it in, asked for only if there's a choice.
   const editable = owners.teams.filter((t) => can(t, "edit"));
   const ask = !folder && !parent && !teamId && editable.length > 1;
@@ -48,30 +56,36 @@ export function FolderModal({ folder, parent, teamId, owners, onClose, onDone }:
     ? api.patch(`/folders/${folder.id}`, { name })
     : api.post("/folders", parent ? { name, parent_id: parent.id } : { name, team_id: team }));
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="folder-title">
-      <ModalHeader title={title} labelId="folder-title"
-        description={folder || ask ? undefined : `In ${placeLabel(owners.teamLabel(team), parent?.path ?? [], showTeams)}`} />
-      <ModalBody>
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="small" aria-labelledby="folder-title">
+      <ModalHeader title={title} labelId="folder-title" />
+      <ModalBody className="glodrik-dialog-body">
         <Form id="folder-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
+          {!folder && !ask && (
+            <ul className="glodrik-panel glodrik-dialog-list" aria-label="Where">
+              <li>
+                <FolderIcon className={toneClass("automation")} aria-hidden />
+                <span className="glodrik-break">{placeLabel(owners.teamLabel(team), parent?.path ?? [], showTeams)}</span>
+              </li>
+            </ul>
+          )}
           <FormGroup label="Name" isRequired fieldId="folder-name">
             <TextInput id="folder-name" value={name} onChange={(_e, v) => setName(v)} isRequired autoFocus maxLength={127} />
           </FormGroup>
           {ask && (
             <FormGroup label="Team" isRequired fieldId="folder-team">
-              <FormSelect id="folder-team" value={chosen} onChange={(_e, v) => setChosen(v)}>
-                <FormSelectOption value="" label="Select a team" isPlaceholder />
-                {editable.map((t) => <FormSelectOption key={t.id} value={t.id} label={owners.teamLabel(t.id)} />)}
-              </FormSelect>
+              <MenuSelect id="folder-team" value={chosen} onChange={setChosen} placeholder="Select a team"
+                options={editable.map((t) => ({ value: t.id, label: owners.teamLabel(t.id) }))} />
             </FormGroup>
           )}
         </Form>
       </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="folder-form" isLoading={busy} isDisabled={busy || !name.trim() || (!folder && !team)}>
-          {folder ? "Rename" : "Create"}
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button type="submit" form="folder-form" icon={folder ? <CheckIcon /> : <PlusIcon />} isLoading={busy}
+          isDisabled={busy || !name.trim() || (!folder && !team)}>
+          {folder ? "Rename folder" : "Create folder"}
         </Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
       </ModalFooter>
     </Modal>
   );
@@ -95,19 +109,18 @@ export function LocationSelect({ id, folders, owners, organizationId, value, onC
   // Without teams shown, one team's places read "Top level", "Network / Routers"; with several the team stays in
   // the label, as it decides who sees what's there.
   const showTeams = useTeamsShown() || teams.length > 1;
+  const options = teams.flatMap((t) => [
+    { value: `team:${t.id}`, label: placeLabel(owners.teamLabel(t.id), [], showTeams) },
+    ...folders.filter((f) => f.team_id === t.id && !exclude?.has(f.id))
+      .map((f) => ({ value: `folder:${f.id}`, label: placeLabel(owners.teamLabel(t.id), f.path, showTeams) })),
+  ]);
   return (
-    <FormSelect id={id} value={value ? encode(value) : ""} onChange={(_e, v) => {
-      const [kind, ref] = v.split(":");
-      if (kind === "team") onChange({ team_id: ref, folder_id: null });
-      else if (byId.has(ref)) onChange({ team_id: byId.get(ref)!.team_id, folder_id: ref });
-    }}>
-      {!value && <FormSelectOption value="" label={showTeams ? "Select a team or folder" : "Select a folder"} isPlaceholder />}
-      {teams.flatMap((t) => [
-        <FormSelectOption key={t.id} value={`team:${t.id}`} label={placeLabel(owners.teamLabel(t.id), [], showTeams)} />,
-        ...folders.filter((f) => f.team_id === t.id && !exclude?.has(f.id))
-          .map((f) => <FormSelectOption key={f.id} value={`folder:${f.id}`} label={placeLabel(owners.teamLabel(t.id), f.path, showTeams)} />),
-      ])}
-    </FormSelect>
+    <MenuSelect id={id} value={value ? encode(value) : ""} options={options} filter={options.length > 10}
+      placeholder={showTeams ? "Select a team or folder" : "Select a folder"} onChange={(v) => {
+        const [kind, ref] = v.split(":");
+        if (kind === "team") onChange({ team_id: ref!, folder_id: null });
+        else if (ref && byId.has(ref)) onChange({ team_id: byId.get(ref)!.team_id, folder_id: ref });
+      }} />
   );
 }
 
@@ -133,11 +146,16 @@ export function MoveModal({ what, folders, owners, onClose, onDone }: Props & {
   const unchanged = isFolder ? target.team_id === current.team_id && target.folder_id === current.folder_id
     : what.templates.every((t) => t.team_id === target.team_id && t.folder_id === target.folder_id);
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="move-title">
-      <ModalHeader title={`Move ${name}`} labelId="move-title" />
-      <ModalBody>
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="small" aria-labelledby="move-title">
+      <ModalHeader labelId="move-title" title={isFolder ? "Move folder" : (
+        <span className="glodrik-dialog-head">
+          {what.templates.length === 1 ? "Move template" : <>Templates to move <span className="glodrik-count-chip">{what.templates.length}</span></>}
+        </span>
+      )} />
+      <ModalBody className="glodrik-dialog-body">
         <Form id="move-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
+          <ThingsList folder={isFolder ? what.folder : undefined} templates={isFolder ? undefined : what.templates} label={name} />
           <FormGroup label="To" fieldId="move-target">
             <LocationSelect id="move-target" folders={folders} owners={owners} organizationId={organizationId}
               value={target} onChange={setTarget} exclude={exclude} />
@@ -147,27 +165,50 @@ export function MoveModal({ what, folders, owners, onClose, onDone }: Props & {
           )}
         </Form>
       </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="move-form" isLoading={busy} isDisabled={busy || unchanged}>Move</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button type="submit" form="move-form" icon={<ArrowRightIcon />} isLoading={busy} isDisabled={busy || unchanged}>
+          {isFolder ? "Move folder" : what.templates.length === 1 ? "Move template" : "Move templates"}
+        </Button>
       </ModalFooter>
     </Modal>
   );
 }
 
-export function DeleteModal({ kind, name, path, onClose, onDone }: Props & { kind: string; name: string; path: string }) {
-  const { error, busy, submit } = useSubmit(onClose, onDone);
+/** What a dialog is about, as the blueprint's bordered list: a folder, or templates with their icon. */
+export function ThingsList({ folder, templates, label }: { folder?: Folder; templates?: Template[]; label: string }) {
+  const TemplateIcon = KIND_ICONS.template;
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="delete-title">
-      <ModalHeader title={`Delete ${kind} ${name}?`} labelId="delete-title" titleIconVariant="warning" />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} />}
-        {kind === "folder" ? "Only empty folders can be deleted." : "Its jobs are kept."}
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="danger" isLoading={busy} isDisabled={busy} onClick={() => submit(() => api.delete(path))}>Delete</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
-      </ModalFooter>
-    </Modal>
+    <ul className="glodrik-panel glodrik-dialog-list" aria-label={label}>
+      {folder && (
+        <li>
+          <FolderIcon className={toneClass("automation")} aria-hidden />
+          <span className="glodrik-strong glodrik-break">{folder.name}</span>
+        </li>
+      )}
+      {templates?.map((t) => (
+        <li key={t.id}>
+          <TemplateIcon className={toneClass("automation")} aria-hidden />
+          <span className="glodrik-strong glodrik-break">{t.name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Deleting a folder (only an empty one) or templates (their jobs stay). */
+export function DeleteModal({ folder, templates, onClose, onDone }: Props & { folder?: Folder; templates?: Template[] }) {
+  const several = (templates?.length ?? 0) > 1;
+  const what = folder ? "folder" : several ? "templates" : "template";
+  const title = folder ? "Delete folder?" : several ? (
+    <span className="glodrik-dialog-head">Delete templates? <span className="glodrik-count-chip">{templates!.length}</span></span>
+  ) : "Delete template?";
+  return (
+    <ConfirmModal title={title} confirm={`Delete ${what}`} icon={<TrashIcon />} onClose={onClose} onDone={() => { onDone(); onClose(); }}
+      action={() => folder ? api.delete(`/folders/${folder.id}`)
+        : Promise.all(templates!.map((t) => api.delete(`/templates/${t.id}`)))}>
+      <ThingsList folder={folder} templates={templates} label={folder ? "Folder" : several ? "Templates" : "Template"} />
+      <p>{folder ? "Only an empty folder can be deleted." : several ? "Their jobs and output are kept." : "Its jobs and output are kept."}</p>
+    </ConfirmModal>
   );
 }

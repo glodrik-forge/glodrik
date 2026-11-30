@@ -1,12 +1,12 @@
 /** Choosing several things in a form (a source's credentials, a host's groups, a group's members): what's chosen
- * as a short table with Remove, and a select to add more. Rows can be locked with a reason (a source put them
+ * under its label as a short table with Remove, and a select to add more. Rows can be locked with a reason (a source put them
  * there). With `custom`, entries can also be typed (a template's delegate patterns). Short lists of a fixed kind
  * in a form, so no table footer (AGENTS.md, "Tables"). */
 import { useState } from "react";
-import { Button, Flex, FlexItem, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem,
-  TextInput, Tooltip } from "@patternfly/react-core";
+import { Button, Flex, FlexItem, FormGroup, FormHelperText, HelperText, HelperTextItem, TextInput, Tooltip } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { Helper } from "./FormCard";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { FieldHelp, MenuSelect } from "./FormCard";
 
 export interface PickItem { id: string; label: string; detail?: string; locked?: string }
 
@@ -23,34 +23,35 @@ export function PickList({ id, label, items, options, onAdd, onRemove, columns =
   const value = typed.trim();
   const problem = value ? (items.some((x) => x.id === value) ? "Already in the list" : custom?.check(value) ?? null) : null;
   const addTyped = () => { if (value && !problem) { onAdd(value); setTyped(""); } };
+  const labelHelp = help ? <FieldHelp label={label}>{help}</FieldHelp> : undefined;
   return (
     <div className="glodrik-picklist">
-      {items.length > 0 && (
-        <Table aria-label={label} variant="compact">
-          <Thead><Tr>{columns.map((c, i) => <Th key={c} width={i === 0 ? 70 : undefined}>{c}</Th>)}<Th screenReaderText="Actions" /></Tr></Thead>
-          <Tbody>
-            {items.map((x) => (
-              <Tr key={x.id}>
-                <Td dataLabel={columns[0]}>{x.label}</Td>
-                {columns[1] && <Td dataLabel={columns[1]}>{x.detail ?? "–"}</Td>}
-                <Td isActionCell modifier="nowrap" className="glodrik-row-action">
-                  {x.locked ? <Tooltip content={x.locked}><span tabIndex={0} className="glodrik-muted glodrik-small">From a source</span></Tooltip>
-                    : !disabled && <Button variant="link" isInline isDanger onClick={() => onRemove(x.id)}>Remove</Button>}
-                </Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      )}
-      {!disabled && (
-        <FormGroup label={`Add ${label.toLowerCase()}`} fieldId={id}>
-          <FormSelect id={id} value="" onChange={(_e, v) => { if (v) onAdd(v); }}>
-            <FormSelectOption value="" label={options.length ? "Choose one" : "None left to add"} isPlaceholder />
-            {options.map((o) => <FormSelectOption key={o.id} value={o.id} label={o.label} />)}
-          </FormSelect>
-          {help && !custom && <Helper>{help}</Helper>}
-        </FormGroup>
-      )}
+      <FormGroup label={label} fieldId={id} labelHelp={labelHelp}>
+        {items.length > 0 && (
+          <Table aria-label={label} variant="compact">
+            <Thead><Tr>{columns.map((c, i) => <Th key={c} width={i === 0 ? 70 : undefined}>{c}</Th>)}<Th screenReaderText="Actions" /></Tr></Thead>
+            <Tbody>
+              {items.map((x) => (
+                <Tr key={x.id}>
+                  <Td dataLabel={columns[0]}>{x.label}</Td>
+                  {columns[1] && <Td dataLabel={columns[1]}>{x.detail ?? "–"}</Td>}
+                  <Td isActionCell modifier="nowrap" className="glodrik-row-action">
+                    {x.locked ? <Tooltip content={x.locked}><span tabIndex={0} className="glodrik-muted glodrik-small">From a source</span></Tooltip>
+                      : !disabled && <Tooltip content="Remove"><Button variant="plain" isDanger icon={<TrashIcon />}
+                        aria-label={`Remove ${x.label}`} onClick={() => onRemove(x.id)} /></Tooltip>}
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}
+        {!disabled && (
+          <MenuSelect id={id} value="" filter={options.length > 10} isDisabled={!options.length}
+            ariaLabel={`Add ${label.toLowerCase()}`} placeholder={options.length ? `Add ${label.toLowerCase()}…` : "None left to add"}
+            options={options.map((o) => ({ value: o.id, label: o.label }))} onChange={(v) => { if (v) onAdd(v); }} />
+        )}
+        {disabled && !items.length && <span className="glodrik-muted">None</span>}
+      </FormGroup>
       {!disabled && custom && (
         <FormGroup label={custom.label} fieldId={`${id}-custom`}>
           <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
@@ -61,9 +62,9 @@ export function PickList({ id, label, items, options, onAdd, onRemove, columns =
             </FlexItem>
             <Button variant="secondary" onClick={addTyped} isDisabled={!value || !!problem}>Add</Button>
           </Flex>
-          {problem ? (
+          {problem && (
             <FormHelperText><HelperText><HelperTextItem variant="error">{problem}</HelperTextItem></HelperText></FormHelperText>
-          ) : help && <Helper>{help}</Helper>}
+          )}
         </FormGroup>
       )}
     </div>

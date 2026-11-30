@@ -18,7 +18,7 @@ export function dayList(days: ProjectStats["days"] | undefined, start: number, e
     out.push({
       key: isoDate(d), start: d.getTime(), end: next.getTime(),
       label: formatDate(d, { year: false }),
-      runs: f?.runs ?? 0, successful: f?.successful ?? 0, failed: f?.failed ?? 0, canceled: f?.canceled ?? 0,
+      runs: f?.runs ?? 0, successful: f?.successful ?? 0, failed: f?.failed ?? 0, error: f?.error ?? 0, canceled: f?.canceled ?? 0,
       median: f?.median_duration ?? null, p95: f?.p95_duration ?? null,
     });
     d.setTime(next.getTime());
@@ -33,16 +33,16 @@ export function sumDays(rows: ProjectStats["days"] | undefined, only: Set<string
   const byDay = new Map<string, ProjectStats["days"][number]>();
   for (const r of rows) {
     if (!r.object_id || !only.has(r.object_id)) continue;
-    const d = byDay.get(r.day) ?? { day: r.day, runs: 0, successful: 0, failed: 0, canceled: 0, median_duration: null, p95_duration: null };
+    const d = byDay.get(r.day) ?? { day: r.day, runs: 0, successful: 0, failed: 0, error: 0, canceled: 0, median_duration: null, p95_duration: null };
     byDay.set(r.day, { ...d, runs: d.runs + r.runs, successful: d.successful + r.successful,
-      failed: d.failed + r.failed, canceled: d.canceled + r.canceled });
+      failed: d.failed + r.failed, error: d.error + r.error, canceled: d.canceled + r.canceled });
   }
   return [...byDay.values()];
 }
 
 export type Day = {
   key: string; start: number; end: number; label: string; runs: number; successful: number; failed: number;
-  canceled: number; median: number | null; p95: number | null;
+  error: number; canceled: number; median: number | null; p95: number | null;
 };
 
 const legendOf = (series: { key: string; label: string; color: string }[], values?: number[]) =>
@@ -53,13 +53,13 @@ type ChartProps = {
   link?: { to: string; list: string }; aside?: React.ReactNode;
   height?: number; marks?: { index: number; label: string }[];
 };
-type Outcome = "successful" | "failed" | "canceled";
+type Outcome = "successful" | "failed" | "error" | "canceled";
 
 /** Stacked daily outcomes with the same colors on lists, details and Overview. */
 export function OutcomeCard({ days, title, label, subtitle, link, aside, height, marks, statuses, showValues, onDay }:
   ChartProps & { statuses?: readonly Outcome[]; showValues?: boolean; onDay?: (day: Day, status: string | null) => void }) {
   const colors = statusColors(useChartTokens());
-  const series = (statuses ?? ["successful", "failed", "canceled"]).map((key) => ({
+  const series = (statuses ?? ["successful", "failed", "error", "canceled"]).map((key) => ({
     key, label: key[0]!.toUpperCase() + key.slice(1), color: colors[key]!, data: days.map((day) => day[key]),
   }));
   return (

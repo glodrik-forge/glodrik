@@ -52,7 +52,7 @@ export const JOBS_LIVE_MS = 5000;
 
 const STATUS_OPTIONS: { value: RunStatus; label: string }[] = [
   { value: "successful", label: "Successful" }, { value: "failed", label: "Failed" },
-  { value: "canceled", label: "Canceled" }, { value: "running", label: "Running" }, { value: "queued", label: "Queued" },
+  { value: "error", label: "Error" },  { value: "canceled", label: "Canceled" }, { value: "running", label: "Running" }, { value: "queued", label: "Queued" },
 ];
 const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
   { value: "manual", label: "User" }, { value: "relaunch", label: "Relaunch" },

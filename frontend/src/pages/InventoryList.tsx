@@ -13,7 +13,7 @@ import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { api, can, type Inventory } from "../api";
 import { categorical, ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
-import { AccessModal } from "../components/Access";
+import { AccessModal } from "../components/Permissions";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { FilterSelect } from "../components/FilterSelect";
@@ -25,7 +25,7 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
-import { useOwners, type Owners } from "../owners";
+import { useOwners } from "../owners";
 import {
   INVENTORY_STATE_LABELS, inventorySyncState, inventoryType, lastSyncStarted, sourceState, TYPE_LABELS,
   type InventorySyncState, type InventoryType,
@@ -259,7 +259,7 @@ export function InventoriesPage() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
-      {access && <InventoryAccess inv={access} owners={owners} onClose={() => setAccess(null)} />}
+      {access && <InventoryAccess inv={access} onClose={() => setAccess(null)} />}
       {deleting && (
         <ConfirmModal title={`Delete inventory ${deleting.name}?`} confirm="Delete inventory"
           action={() => api.delete(`/inventories/${deleting.id}`)} onClose={() => setDeleting(null)}
@@ -273,11 +273,9 @@ export function InventoriesPage() {
   );
 }
 
-function InventoryAccess({ inv, owners, onClose }: { inv: Inventory; owners: Owners; onClose: () => void }) {
+function InventoryAccess({ inv, onClose }: { inv: Inventory; onClose: () => void }) {
   return (
     <AccessModal onClose={onClose}
-      scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
-        ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
       scope={{ type: "inventory", id: inv.id, name: inv.name, organizationId: inv.organization_id, ownerTeam: inv.team_id,
         canAdmin: can(inv, "admin") }} />
   );

@@ -1811,17 +1811,17 @@ def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str,
     per = [by] if by is not None else []
     rows = session.execute(
         select(day, *per, func.count(), func.count().filter(J.status == "successful"),
-               func.count().filter(J.status.in_(("failed", "error"))), func.count().filter(J.status == "canceled"),
-               *timing)
+               func.count().filter(J.status == "failed"), func.count().filter(J.status == "error"),
+               func.count().filter(J.status == "canceled"), *timing)
         .where(*conds, J.created_at >= start, J.created_at < end)
         .group_by(day, *per).order_by(day, *per))
     out = []
     for d, *row in rows:
         of = row.pop(0) if per else None
-        n, ok, bad, gone, *rest = row
+        n, ok, bad, err, gone, *rest = row
         out.append(s.DayFigures(day=d, runs=n, median_duration=(rest or [None])[0],
-                                p95_duration=rest[1] if rest else None, successful=ok, failed=bad, canceled=gone,
-                                object_id=of))
+                                p95_duration=rest[1] if rest else None, successful=ok, failed=bad, error=err,
+                                canceled=gone, object_id=of))
     return out
 
 
@@ -2040,12 +2040,13 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
     local = func.timezone(tz, J.created_at)
     day = func.date(local)
     took = J.finished_at.is_not(None)
-    days = [s.DayFigures(day=d, runs=n, median_duration=med, p95_duration=p95, successful=ok, failed=bad, canceled=gone)
-            for d, n, med, p95, ok, bad, gone in session.execute(
+    days = [s.DayFigures(day=d, runs=n, median_duration=med, p95_duration=p95, successful=ok, failed=bad, error=err,
+                         canceled=gone)
+            for d, n, med, p95, ok, bad, err, gone in session.execute(
                 select(day, func.count(), func.percentile_cont(0.5).within_group(duration).filter(took),
                        func.percentile_cont(0.95).within_group(duration).filter(took),
-                       func.count().filter(J.status == "successful"), func.count().filter(J.status.in_(("failed", "error"))),
-                       func.count().filter(J.status == "canceled"))
+                       func.count().filter(J.status == "successful"), func.count().filter(J.status == "failed"),
+                       func.count().filter(J.status == "error"), func.count().filter(J.status == "canceled"))
                 .where(*jobs(start, end)).group_by(day).order_by(day))]
     bad = J.status.in_(("failed", "error"))
     playbooks = [s.PlaybookUse(playbook=pb, runs=n, failed=f) for pb, n, f in session.execute(
@@ -2959,7 +2960,7 @@ def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | Non
 
 
 # The job runs list's status filter: its values and the job statuses they stand for.
-RUN_STATUSES = {"successful": ("successful",), "failed": ("failed", "error"), "canceled": ("canceled",),
+RUN_STATUSES = {"successful": ("successful",), "failed": ("failed",), "error": ("error",), "canceled": ("canceled",),
                 "running": ("running",), "queued": ("pending", "waiting")}
 RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project", "schedule", "external", "cli")
 MAX_EXPORT = 10000
@@ -3151,13 +3152,13 @@ OVERVIEW_ATTENTION = 8
 def _overview_figures(session, conds, start: datetime, end: datetime) -> s.OverviewFigures:
     J = m.Job
     took, done = func.extract("epoch", J.finished_at - J.started_at), J.finished_at.is_not(None)
-    ok, bad, gone, median, p95 = session.execute(
-        select(func.count().filter(J.status == "successful"), func.count().filter(J.status.in_(("failed", "error"))),
-               func.count().filter(J.status == "canceled"),
+    ok, bad, err, gone, median, p95 = session.execute(
+        select(func.count().filter(J.status == "successful"), func.count().filter(J.status == "failed"),
+               func.count().filter(J.status == "error"), func.count().filter(J.status == "canceled"),
                func.percentile_cont(0.5).within_group(took).filter(done),
                func.percentile_cont(0.95).within_group(took).filter(done))
         .where(*conds, J.created_at >= start, J.created_at < end)).one()
-    return s.OverviewFigures(completed=ok + bad + gone, successful=ok, failed=bad, canceled=gone,
+    return s.OverviewFigures(completed=ok + bad + err + gone, successful=ok, failed=bad, error=err, canceled=gone,
                              median_duration=median, p95_duration=p95)
 
 

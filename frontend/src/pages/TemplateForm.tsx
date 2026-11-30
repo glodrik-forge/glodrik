@@ -2,22 +2,19 @@
 // the other object forms (AGENTS.md, "Page frame"). Projects and inventories come from the team's organization.
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useOutlet, useParams, useSearchParams } from "react-router";
-import {
-  Alert, Button, Checkbox, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText, HelperTextItem, PageSection,
-  TextInput, Title,
-} from "@patternfly/react-core";
+import { Alert, Button, Form, FormGroup, PageSection, TextArea, TextInput } from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import {
   api, can, CREDENTIAL_KINDS, usableBy, type Credential, type ExecutionEnvironment, type Folder, type Group, type Host, type Named, type Project, type ProjectContent, type Template, type TemplateInput,
 } from "../api";
-import { Helper, Seconds, Section } from "../components/FormCard";
+import { FieldHelp, Helper, HelpCheckbox, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
 import { ENVIRONMENT_KINDS } from "../credentials";
 import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
-import { StatusLabel } from "../components/StatusLabel";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
-import { formatAgo, formatTime } from "../components/format";
+import { formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
@@ -31,10 +28,6 @@ import { useBreadcrumb } from "../breadcrumb";
 
 /** A job may run a week at most (the API's limit). */
 const MAX_TIMEOUT = 604800;
-
-function Warning({ children }: { children: React.ReactNode }) {
-  return <FormHelperText><HelperText><HelperTextItem variant="warning">{children}</HelperTextItem></HelperText></FormHelperText>;
-}
 
 export function TemplateFormPage() {
   const { id } = useParams();
@@ -60,24 +53,6 @@ export function TemplateFormPage() {
     : teamId ? { team_id: teamId, folder_id: params.get("folder") } : null;
   return <TemplateForm key={template.data?.id ?? "new"} template={template.data} location={location} folders={folders.data}
     owners={owners} />;
-}
-
-/** The template as it is now, beside the form. */
-function CurrentTemplate({ t }: { t: Template }) {
-  return (
-    <section className="glodrik-panel glodrik-form-card" aria-label="Current template">
-      <Title headingLevel="h2" size="xl">Current template</Title>
-      <dl className="glodrik-form-current">
-        <dt>Last job</dt>
-        <dd>{t.last_job ? <><StatusLabel status={t.last_job.status} />{" "}
-          <Link to={`/jobs/${t.last_job.id}`} title={formatTime(t.last_job.created_at)}>{formatAgo(t.last_job.created_at)}</Link></>
-          : <span className="glodrik-muted">not launched yet</span>}</dd>
-        <dt>Playbook</dt>
-        <dd className="glodrik-mono">{t.playbook}</dd>
-      </dl>
-      <p className="glodrik-form-note">Changes apply to the next launch; jobs that ran keep what they ran with.</p>
-    </section>
-  );
 }
 
 function TemplateForm({ template, location, folders, owners }: {
@@ -211,231 +186,209 @@ function TemplateForm({ template, location, folders, owners }: {
   const credName = (id: string) => creds.data?.find((c) => c.id === id)?.name ?? "a credential not visible to you";
   const fallback = team?.default_credential_id ? { where: "team", name: credName(team.default_credential_id) }
     : org?.default_credential_id ? { where: "organization", name: credName(org.default_credential_id) } : null;
+  const projectOptions = (projects.data ?? []).filter((p) => (can(p, "use") && usableBy(p, place?.team_id)) || p.id === template?.project_id)
+    .map((p) => ({ value: p.id, label: `${p.name} (${owners.ownerLabel(p)})` }));
+  const inventoryOptions = (inventories.data ?? []).filter((i) => (can(i, "use") && usableBy(i, place?.team_id)) || i.id === template?.inventory_id)
+    .map((i) => ({ value: i.id, label: `${i.name} (${owners.ownerLabel(i)})` }));
+  const eeOptions = (ees.data ?? []).filter((x) => (can(x, "use") && usableBy(x, place?.team_id)) || x.id === template?.execution_environment_id)
+    .map((x) => ({ value: x.id, label: environmentLabel(x, owners) }));
+  const playbookOptions = playbooks && [...playbooks, ...(form.playbook && !playbooks.includes(form.playbook) ? [form.playbook] : [])]
+    .map((pb) => ({ value: pb, label: playbookName(pb) ? `${pb} – ${playbookName(pb)}` : pb }));
+  const choose = (field: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [field]: v }));
+  const scopeSet = form.strict_scope || delegates.length > 0;
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Title headingLevel="h1">{template ? `Edit template ${template.name}` : "New template"}</Title>
-        <p className="glodrik-muted">A playbook of a project, run against an inventory, launched as often as needed.</p>
+        <div className="glodrik-form-narrow glodrik-form-head">
+          <KindTitle kind="template">{template ? "Edit template" : "New template"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
-        <Form id="template-form" onSubmit={save} className="glodrik-form-layout">
-          <div className="glodrik-form-main">
-            {(error || loadError) && <Alert variant="danger" isInline title={error ?? loadError} />}
-            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
-              <div className="glodrik-form-grid">
-                <FormGroup label="Name" isRequired fieldId="t-name">
-                  <TextInput id="t-name" value={form.name} onChange={set("name")} isRequired autoFocus={!template} maxLength={127} />
-                </FormGroup>
-                <FormGroup label={showTeams || owners.teams.length > 1 ? "Team and folder" : "Folder"} isRequired fieldId="t-folder">
-                  <LocationSelect id="t-folder" folders={folders} owners={owners} value={place}
-                    organizationId={template ? owners.team(template.team_id)?.organization_id : undefined}
-                    onChange={(v) => {
-                      // Another organization has other projects and inventories.
-                      if (owners.team(v.team_id)?.organization_id !== organizationId) {
-                        setForm((f) => ({ ...f, project_id: "", inventory_id: "" }));
-                        setDelegates([]);
-                      }
-                      setPlace(v);
-                    }} />
-                  <Helper>Who sees and launches it follows from there.</Helper>
-                </FormGroup>
-                <FormGroup label="Description" fieldId="t-description" className="glodrik-form-wide">
-                  <TextInput id="t-description" value={form.description} onChange={set("description")} maxLength={500}
-                    placeholder="What it does, for those who launch it" />
-                </FormGroup>
-              </div>
-            </Section>
+        <Form id="template-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {(error || loadError) && <Alert variant="danger" isInline title={error ?? loadError} />}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="t-name">
+                <TextInput id="t-name" value={form.name} onChange={set("name")} isRequired autoFocus={!template} maxLength={127} />
+              </FormGroup>
+              <FormGroup label={showTeams || owners.teams.length > 1 ? "Team and folder" : "Folder"} isRequired fieldId="t-folder"
+                labelHelp={<FieldHelp label="Team and folder">Who sees and launches it follows from there; projects,
+                  inventories and credentials come from the team's organization.</FieldHelp>}>
+                <LocationSelect id="t-folder" folders={folders} owners={owners} value={place}
+                  organizationId={template ? owners.team(template.team_id)?.organization_id : undefined}
+                  onChange={(v) => {
+                    // Another organization has other projects and inventories.
+                    if (owners.team(v.team_id)?.organization_id !== organizationId) {
+                      setForm((f) => ({ ...f, project_id: "", inventory_id: "" }));
+                      setDelegates([]);
+                    }
+                    setPlace(v);
+                  }} />
+              </FormGroup>
+              <FormGroup label="Description" fieldId="t-description" className="glodrik-form-wide">
+                <TextArea id="t-description" value={form.description} onChange={set("description")} maxLength={500}
+                  resizeOrientation="vertical" rows={2} />
+              </FormGroup>
+            </div>
+          </Section>
 
-            <Section title="Project and playbook">
-              <div className="glodrik-form-grid">
-                <FormGroup label="Project" isRequired fieldId="t-project">
-                  <FormSelect id="t-project" value={form.project_id} onChange={set("project_id")} isRequired>
-                    <FormSelectOption value="" label={place ? "Select a project" : "Choose the team first"} isPlaceholder />
-                    {(projects.data ?? []).filter((p) => (can(p, "use") && usableBy(p, place?.team_id)) || p.id === template?.project_id)
-                      .map((p) => <FormSelectOption key={p.id} value={p.id} label={`${p.name} (${owners.ownerLabel(p)})`} />)}
-                  </FormSelect>
-                  <Helper>Projects of the organization you may use.</Helper>
-                </FormGroup>
-                <FormGroup label="Playbook" isRequired fieldId="t-playbook">
-                  {playbooks ? (
-                    <FormSelect id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired>
-                      <FormSelectOption value="" label="Select a playbook" isPlaceholder />
-                      {[...playbooks, ...(form.playbook && !playbooks.includes(form.playbook) ? [form.playbook] : [])]
-                        .map((pb) => <FormSelectOption key={pb} value={pb} label={playbookName(pb) ? `${pb} – ${playbookName(pb)}` : pb} />)}
-                    </FormSelect>
-                  ) : (
-                    <>
-                      <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired className="glodrik-mono"
-                        placeholder="site.yml" list={suggestions ? "t-playbooks" : undefined} validated={notInBranch ? "warning" : "default"} />
-                      {suggestions && <datalist id="t-playbooks">{suggestions.map((pb) => <option key={pb} value={pb} label={playbookName(pb) ?? undefined} />)}</datalist>}
-                    </>
-                  )}
-                  {notInBranch && content.data ? (
-                    <Warning>
-                      Not in branch {branch} as of its last sync ({formatTime(content.data.synced_at)}): a launch fails unless
-                      the playbook is there by then.
-                    </Warning>
-                  ) : (
-                    <Helper>{branch ? (content.data
-                      ? `Path in that branch; suggestions from its last sync (${formatTime(content.data.synced_at)}).`
-                      : "Path in that branch; it wasn't synced yet, so the path is checked when a launch syncs it.")
-                      : project?.kind === "git" && !project.revision ? "Sync the project to choose from its playbooks."
-                        : playbooks ? "From the project's last sync." : "Path inside the project."}</Helper>
-                  )}
-                </FormGroup>
-                {branchField && (
-                  <FormGroup label="Branch, tag or commit" fieldId="t-branch" className="glodrik-form-wide">
-                    <TextInput id="t-branch" value={form.branch} onChange={set("branch")} className="glodrik-mono"
-                      placeholder={`the project's: ${project ? branchLabel(project) : ""}`}
-                      validated={project?.allow_branch_override || !form.branch ? "default" : "error"} />
-                    <Helper>{project?.allow_branch_override
-                      ? "Optional. Every launch syncs this branch first and runs the commit fetched."
-                      : "The project no longer allows a branch per template: clear this field."}</Helper>
-                  </FormGroup>
+          <Section title="Job">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Project" isRequired fieldId="t-project"
+                labelHelp={<FieldHelp label="Project">The organization's projects you may use.</FieldHelp>}>
+                <MenuSelect id="t-project" value={form.project_id} onChange={choose("project_id")} options={projectOptions}
+                  filter={projectOptions.length > 10} isDisabled={!place} placeholder={place ? "Select a project" : "Choose the folder first"} />
+              </FormGroup>
+              <FormGroup label="Playbook" isRequired fieldId="t-playbook"
+                labelHelp={<FieldHelp label="Playbook">{playbookOptions ? "From the project's last sync."
+                  : branch ? "A path in the template's branch; suggestions from its last sync."
+                    : "A path inside the project."}</FieldHelp>}>
+                {playbookOptions ? (
+                  <MenuSelect id="t-playbook" value={form.playbook} onChange={choose("playbook")} options={playbookOptions}
+                    filter={playbookOptions.length > 10} placeholder="Select a playbook" />
+                ) : (
+                  <>
+                    <TextInput id="t-playbook" value={form.playbook} onChange={set("playbook")} isRequired className="glodrik-mono"
+                      list={suggestions ? "t-playbooks" : undefined} validated={notInBranch ? "warning" : "default"} />
+                    {suggestions && <datalist id="t-playbooks">{suggestions.map((pb) => <option key={pb} value={pb} label={playbookName(pb) ?? undefined} />)}</datalist>}
+                  </>
                 )}
-              </div>
-            </Section>
-
-            <Section title="Hosts">
-              <div className="glodrik-form-grid">
-                <FormGroup label="Inventory" isRequired fieldId="t-inventory">
-                  <FormSelect id="t-inventory" value={form.inventory_id} onChange={set("inventory_id")} isRequired>
-                    <FormSelectOption value="" label={place ? "Select an inventory" : "Choose the team first"} isPlaceholder />
-                    {(inventories.data ?? []).filter((i) => (can(i, "use") && usableBy(i, place?.team_id)) || i.id === template?.inventory_id)
-                      .map((i) => <FormSelectOption key={i.id} value={i.id} label={`${i.name} (${owners.ownerLabel(i)})`} />)}
-                  </FormSelect>
-                  <Helper>Inventories of the organization you may use.</Helper>
-                </FormGroup>
-                <FormGroup label="Limit" fieldId="t-limit">
-                  <TextInput id="t-limit" value={form.limit} onChange={set("limit")} className="glodrik-mono"
-                    placeholder="all hosts" />
-                  <Helper>Hosts or groups as Ansible's --limit takes them, e.g. webservers:!web3.</Helper>
-                </FormGroup>
-                <FormGroup label="Machine credential" fieldId="t-credential" className="glodrik-form-wide">
-                  <MachineCredentialSelect id="t-credential" creds={creds.data} value={form.credential_id}
-                    current={template?.credential_id} onChange={(v) => setForm((f) => ({ ...f, credential_id: v }))} owners={owners}
-                    owner={place?.team_id}
-                    none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None: hosts without one can't be reached"} isDisabled={!place} />
-                  <Helper>For hosts without a credential of their own or from their groups; it doesn't win over those.</Helper>
-                </FormGroup>
-                <div className="glodrik-form-wide">
-                  <PickList id="t-vault" label="Vault credentials" columns={["Credential", "Vault ID"]}
-                    items={vaultIds.map((id) => {
-                      const c = vaultById[id];
-                      return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                        detail: c ? vaultIdOf(c) : undefined };
-                    })}
-                    options={vaults.filter((c) => !vaultIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id) && !vaultIdsTaken.has(vaultIdOf(c)))
-                      .map((c) => ({ id: c.id, label: `${c.name}: ${vaultIdOf(c)} (${owners.ownerLabel(c)})` }))}
-                    onAdd={(v) => setVaultIds((xs) => [...xs, v])}
-                    onRemove={(v) => setVaultIds((xs) => xs.filter((x) => x !== v))}
-                    disabled={!place}
-                    help="Ansible Vault passwords for the project's encrypted variables and files, one per vault ID. What they decrypt is masked in the job's output." />
-                </div>
-                <div className="glodrik-form-wide">
-                  <PickList id="t-application" label="Application credentials" columns={["Credential", "Type"]}
-                    items={appIds.map((id) => {
-                      const c = appById[id];
-                      return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                        detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
-                    })}
-                    options={apps.filter((c) => !appIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id))
-                      .map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
-                    onAdd={(v) => setAppIds((xs) => [...xs, v])}
-                    onRemove={(v) => setAppIds((xs) => xs.filter((x) => x !== v))}
-                    disabled={!place}
-                    help="Logins for the applications the playbook calls, such as NetBox, Satellite or IPA: their variables and files are in the playbook's environment and masked in the job's output. Two credentials can't set the same variable." />
-                </div>
-                <div className="glodrik-form-wide glodrik-form-checks" role="group" aria-label="Scope">
-                  <Checkbox id="t-strict" label="Strict scope" isChecked={form.strict_scope}
-                    description={form.strict_scope
-                      ? "Only the hosts the plays match after the limit and the delegate hosts below; no hosts added at run time."
-                      : "Off: jobs reach every host of the inventory and hosts the playbook adds with add_host, connecting when first used."}
-                    onChange={(_e, on) => setForm((f) => ({ ...f, strict_scope: on }))} />
-                </div>
-                <div className="glodrik-form-wide">
-                  <PickList id="t-delegate" label="Delegate hosts"
-                    columns={["Host, group or pattern", "Kind"]}
-                    items={delegates.map((d) => ({ id: d, label: d, detail: delegateKind(d) }))}
-                    options={[
-                      ...(hosts.data ?? []).filter((h) => !delegates.includes(h.name)).map((h) => ({ id: h.name, label: h.name })),
-                      ...(groups.data ?? []).filter((g) => !delegates.includes(g.name)).map((g) => ({ id: g.name, label: `group ${g.name}` })),
-                    ]}
-                    custom={{ label: "Or a host pattern", placeholder: "web*, ~^db\\d+$, backend:&dc1, !old", check: checkHostPattern }}
-                    onAdd={(v) => setDelegates((xs) => [...xs, v])}
-                    onRemove={(v) => setDelegates((xs) => xs.filter((x) => x !== v))}
-                    disabled={!form.inventory_id}
-                    help={form.strict_scope
-                      ? "Hosts the playbook delegates to without its plays targeting them: names, groups or Ansible patterns, read together like a play's hosts and without the limit. With strict scope only these and the targeted hosts get a connection."
-                      : "Optional without strict scope: their connections open at the start instead of when first used. Names, groups or Ansible patterns, like a play's hosts."} />
-                </div>
-              </div>
-            </Section>
-
-            <Section title="Run">
-              <div className="glodrik-form-grid">
-                <FormGroup label="Execution environment" isRequired fieldId="t-ee">
-                  <FormSelect id="t-ee" value={form.execution_environment_id} onChange={set("execution_environment_id")} isRequired
-                    isDisabled={!place}>
-                    <FormSelectOption value="" label={place ? "Select an execution environment" : "Choose the team first"} isPlaceholder />
-                    {(ees.data ?? []).filter((x) => (can(x, "use") && usableBy(x, place?.team_id)) || x.id === template?.execution_environment_id)
-                      .map((x) => <FormSelectOption key={x.id} value={x.id} label={environmentLabel(x, owners)} />)}
-                  </FormSelect>
-                  <Helper>
-                    The image the playbook runs in, with Ansible and the collections it needs: the organization's{" "}
-                    <Link to="/environments">execution environments</Link> you may use.
-                    {chosenEe?.missing.length ? ` It lacks ${chosenEe.missing.join(", ")}.` : ""}
+                {notInBranch && content.data ? (
+                  <Helper variant="warning">
+                    Not in branch {branch} as of its last sync ({formatTime(content.data.synced_at)}): a launch fails unless
+                    the playbook is there by then.
                   </Helper>
+                ) : project?.kind === "git" && !project.revision ? <Helper>Sync the project to choose from its playbooks.</Helper>
+                  : branch && !content.data ? <Helper>Not synced yet: the path is checked when a launch syncs it.</Helper> : null}
+              </FormGroup>
+              {branchField && (
+                <FormGroup label="Branch, tag or commit" fieldId="t-branch" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Branch, tag or commit">Optional: every launch syncs it first and runs the commit
+                    fetched. Empty: the project's{project ? `, ${branchLabel(project)}` : ""}.</FieldHelp>}>
+                  <TextInput id="t-branch" value={form.branch} onChange={set("branch")} className="glodrik-mono"
+                    validated={project?.allow_branch_override || !form.branch ? "default" : "error"} />
+                  {!project?.allow_branch_override && (
+                    <Helper variant="warning">The project no longer allows a branch per template: clear this field.</Helper>
+                  )}
                 </FormGroup>
-                <FormGroup label="Timeout" fieldId="t-timeout">
-                  <Seconds id="t-timeout" value={form.timeout} onChange={(v) => setForm((f) => ({ ...f, timeout: v }))} valid={timeoutValid} />
-                  <Helper>A job running longer is stopped and fails. 0: no limit; at most a week.</Helper>
-                </FormGroup>
+              )}
+              <FormGroup label="Inventory" isRequired fieldId="t-inventory"
+                labelHelp={<FieldHelp label="Inventory">The organization's inventories you may use.</FieldHelp>}>
+                <MenuSelect id="t-inventory" value={form.inventory_id} onChange={choose("inventory_id")} options={inventoryOptions}
+                  filter={inventoryOptions.length > 10} isDisabled={!place} placeholder={place ? "Select an inventory" : "Choose the folder first"} />
+              </FormGroup>
+              <FormGroup label="Limit" fieldId="t-limit"
+                labelHelp={<FieldHelp label="Limit">Hosts or groups as Ansible's --limit takes them, such as
+                  webservers:!web3. Empty: all hosts of the inventory.</FieldHelp>}>
+                <TextInput id="t-limit" value={form.limit} onChange={set("limit")} className="glodrik-mono" />
+              </FormGroup>
+              <div className="glodrik-form-wide glodrik-form-mores">
+                <MoreOptions title="Scope" set={scopeSet}
+                  summary={scopeSet ? [form.strict_scope ? "Strict" : "On demand",
+                    delegates.length ? `Delegate hosts: ${delegates.join(", ")}` : ""].filter(Boolean).join(" · ")
+                    : "Strict scope · Delegate hosts"}>
+                  <div className="glodrik-form-stack">
+                    <HelpCheckbox id="t-strict" label="Strict scope" isChecked={form.strict_scope}
+                      onChange={(_e, on) => setForm((f) => ({ ...f, strict_scope: on }))}
+                      help="Only the hosts the plays match after the limit and the delegate hosts get a connection; no hosts added at run time. Off: jobs reach every host of the inventory and hosts the playbook adds with add_host, connecting when first used." />
+                    <PickList id="t-delegate" label="Delegate hosts"
+                      columns={["Host, group or pattern", "Kind"]}
+                      items={delegates.map((d) => ({ id: d, label: d, detail: delegateKind(d) }))}
+                      options={[
+                        ...(hosts.data ?? []).filter((h) => !delegates.includes(h.name)).map((h) => ({ id: h.name, label: h.name })),
+                        ...(groups.data ?? []).filter((g) => !delegates.includes(g.name)).map((g) => ({ id: g.name, label: `group ${g.name}` })),
+                      ]}
+                      custom={{ label: "Or a host pattern", check: checkHostPattern }}
+                      onAdd={(v) => setDelegates((xs) => [...xs, v])}
+                      onRemove={(v) => setDelegates((xs) => xs.filter((x) => x !== v))}
+                      disabled={!form.inventory_id}
+                      help={<>Hosts the playbook delegates to without its plays targeting them: names, groups or Ansible
+                        patterns (web*, ~^db\d+$, backend:&amp;dc1, !old), read together like a play's hosts and without the
+                        limit. {form.strict_scope ? "With strict scope only these and the targeted hosts get a connection."
+                          : "Without strict scope, optional: their connections open at the start instead of when first used."}</>} />
+                  </div>
+                </MoreOptions>
               </div>
-            </Section>
+              <FormGroup label="Execution environment" isRequired fieldId="t-ee"
+                labelHelp={<FieldHelp label="Execution environment">The image the playbook runs in, with Ansible and the
+                  collections it needs: the organization's <Link to="/environments">execution environments</Link> you may use.</FieldHelp>}>
+                <MenuSelect id="t-ee" value={form.execution_environment_id} onChange={choose("execution_environment_id")} options={eeOptions}
+                  filter={eeOptions.length > 10} isDisabled={!place} placeholder={place ? "Select an execution environment" : "Choose the folder first"} />
+                {chosenEe?.missing.length ? <Helper variant="warning">It lacks {chosenEe.missing.join(", ")}.</Helper> : null}
+              </FormGroup>
+              <FormGroup label="Timeout" fieldId="t-timeout"
+                labelHelp={<FieldHelp label="Timeout">A job running longer is stopped and fails; at most a week.</FieldHelp>}>
+                <Seconds id="t-timeout" value={form.timeout} onChange={(v) => setForm((f) => ({ ...f, timeout: v }))} valid={timeoutValid} />
+                <Helper>0: no time limit.</Helper>
+              </FormGroup>
+            </div>
+          </Section>
 
-            <Section title="Extra variables">
-              <VarsField id="t-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
-                placeholder={'version: "1.2"'}
-                help="For every job; they win over the inventory's and the playbook's. Not secret: shown to everyone who can see the template." />
-            </Section>
-
-            <Section title="Survey">
-              <div className="glodrik-form-head">
-                <span className="glodrik-muted">{questionCount
-                  ? `${questionCount} ${questionCount === 1 ? "question" : "questions"} at launch` : "No questions at launch"}</span>
-                <Button component={(props) => <Link {...props} to={{ pathname: "survey", search }} />}
-                  variant="secondary" icon={<PencilAltIcon />} size="sm">Edit survey</Button>
+          <Section title="Credentials">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Machine" fieldId="t-credential" className="glodrik-form-wide"
+                labelHelp={<FieldHelp label="Machine credential">For hosts without a credential of their own or from their
+                  groups; it doesn't win over those. Jobs reach hosts with the credentials and gateways set on the hosts and
+                  groups in the inventory, so ansible_user, passwords and SSH arguments aren't variables here.</FieldHelp>}>
+                <MachineCredentialSelect id="t-credential" creds={creds.data} value={form.credential_id}
+                  current={template?.credential_id} onChange={(v) => setForm((f) => ({ ...f, credential_id: v }))} owners={owners}
+                  owner={place?.team_id}
+                  none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None: hosts without one can't be reached"} isDisabled={!place} />
+              </FormGroup>
+              <div className="glodrik-form-wide">
+                <PickList id="t-vault" label="Vault credentials" columns={["Credential", "Vault ID"]}
+                  items={vaultIds.map((id) => {
+                    const c = vaultById[id];
+                    return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                      detail: c ? vaultIdOf(c) : undefined };
+                  })}
+                  options={vaults.filter((c) => !vaultIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id) && !vaultIdsTaken.has(vaultIdOf(c)))
+                    .map((c) => ({ id: c.id, label: `${c.name}: ${vaultIdOf(c)} (${owners.ownerLabel(c)})` }))}
+                  onAdd={(v) => setVaultIds((xs) => [...xs, v])}
+                  onRemove={(v) => setVaultIds((xs) => xs.filter((x) => x !== v))}
+                  disabled={!place}
+                  help="Ansible Vault passwords for the project's encrypted variables and files, one per vault ID. What they decrypt is masked in the job's output." />
               </div>
-            </Section>
+              <div className="glodrik-form-wide">
+                <PickList id="t-application" label="Application credentials" columns={["Credential", "Type"]}
+                  items={appIds.map((id) => {
+                    const c = appById[id];
+                    return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                      detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
+                  })}
+                  options={apps.filter((c) => !appIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id))
+                    .map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
+                  onAdd={(v) => setAppIds((xs) => [...xs, v])}
+                  onRemove={(v) => setAppIds((xs) => xs.filter((x) => x !== v))}
+                  disabled={!place}
+                  help="Logins for the applications the playbook calls, such as NetBox, Satellite or IPA: their variables and files are in the playbook's environment and masked in the job's output. Two credentials can't set the same variable." />
+              </div>
+            </div>
+          </Section>
+
+          <Section title="Extra variables">
+            <VarsField id="t-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
+              placeholder="" />
+          </Section>
+
+          <Section title="Survey">
+            <div className="glodrik-form-head">
+              <span>{questionCount
+                ? `${questionCount} ${questionCount === 1 ? "question" : "questions"} at launch` : "No questions at launch"}</span>
+              <Button component={(props) => <Link {...props} to={{ pathname: "survey", search }} />}
+                variant="secondary" icon={<PencilAltIcon />}>Edit survey</Button>
+            </div>
+          </Section>
+
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {template ? "Save changes" : "Create template"}
+            </Button>
           </div>
-          <aside className="glodrik-form-side">
-            {template ? <CurrentTemplate t={template} /> : (
-              <section className="glodrik-panel glodrik-form-card" aria-label="After creating">
-                <Title headingLevel="h2" size="xl">After creating</Title>
-                <p className="glodrik-form-note">
-                  Launch it from its page or the tree. Each job runs the project's latest synced commit (a project with
-                  update on launch syncs first) and can be launched again with the same commit.
-                </p>
-              </section>
-            )}
-            <section className="glodrik-panel glodrik-form-card" aria-label="Connections">
-              <Title headingLevel="h2" size="xl">Connections</Title>
-              <p className="glodrik-form-note">
-                Jobs reach hosts with the credentials and gateways set on the hosts and their groups in the
-                inventory; hosts without a credential get the template's, else the team's or the organization's
-                default. So ansible_user, passwords and SSH arguments aren't variables here.
-              </p>
-            </section>
-          </aside>
         </Form>
       </PageSection>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="template-form" isLoading={busy} isDisabled={busy || !valid}>
-          {template ? "Save changes" : "Create template"}
-        </Button>
-      </div>
     </>
   );
 }

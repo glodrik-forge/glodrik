@@ -171,8 +171,10 @@ const sourceOf = (g: Grant) => (g.inherited ? "inherited" : "direct");
  * and a chart of the roles that filter the list, then the list; admins grant, change and remove the object's own.
  * children: further sections below the list (e.g. webhook secrets).
  */
-export function PermissionsView({ scope, organizationName, children }: {
+export function PermissionsView({ scope, organizationName, children, compact }: {
   scope: Scope; organizationName?: string; children?: React.ReactNode;
+  /** In a dialog (AccessModal): the list only, without the tiles and the chart. */
+  compact?: boolean;
 }) {
   const grants = useLoad((s) => api.get<Grant[]>(
     `/grants?scope_type=${scope.type}&scope_id=${scope.id}&inherited=true`, s), [scope.type, scope.id]);
@@ -239,7 +241,7 @@ export function PermissionsView({ scope, organizationName, children }: {
           onDone={() => { setGranting(false); grants.reload(); }} />
       )}
       {grants.error && <Alert variant="danger" isInline isPlain title={grants.error} />}
-      <div className="glodrik-tab-overview glodrik-access-overview">
+      {!compact && <div className="glodrik-tab-overview glodrik-access-overview">
         <section className={`glodrik-panel glodrik-tiles glodrik-access-tiles${canShare ? " glodrik-access-tiles-5" : ""}`}
           aria-label="Assignments">
           {(canShare ? [...TILES, TEAM_TILE] : TILES).map((x) => {
@@ -265,7 +267,7 @@ export function PermissionsView({ scope, organizationName, children }: {
             height={Math.max(80, shownRoles.length * 26)} onBarClick={pickRole}
             chosen={shownRoles.flatMap((r, i) => (chosenRoles.includes(r) ? [i] : []))} />
         </ChartCard>
-      </div>
+      </div>}
       <div>
         <div className="glodrik-panel">
           <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
@@ -337,5 +339,20 @@ export function PermissionsView({ scope, organizationName, children }: {
           onDone={() => { setEditing(null); grants.reload(); }} />
       )}
     </div>
+  );
+}
+
+/** Access to a place without a page of its own (a team or folder in the Templates tree, a credential, an inventory
+ * or environment in its list): the Permissions tab's list in a dialog, as NotificationsModal is for notifications. */
+export function AccessModal({ scope, organizationName, onClose }: {
+  scope: Scope; organizationName?: string; onClose: () => void;
+}) {
+  return (
+    <Modal isOpen onClose={onClose} variant="large" aria-labelledby="access-title">
+      <ModalHeader title={`Access to ${scope.name}`} labelId="access-title" />
+      <ModalBody className="glodrik-dialog-body">
+        <PermissionsView scope={scope} organizationName={organizationName} compact />
+      </ModalBody>
+    </Modal>
   );
 }

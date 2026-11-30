@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Alert, Button, Flex, FormSelect, FormSelectOption, Label, Modal, ModalBody, ModalHeader, Title,
+  Alert, Button, Flex, FormSelect, FormSelectOption, Label, Title,
   ToggleGroup, ToggleGroupItem, TextInput,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -175,14 +175,3 @@ export function AccessPanel({ scope, scopeNames = {} }: { scope: Scope; scopeNam
   );
 }
 
-export function AccessModal({ scope, scopeNames, onClose }: {
-  scope: Scope; scopeNames?: Record<string, string>; onClose: () => void;
-}) {
-  return (
-    <Modal isOpen onClose={onClose} variant="large" aria-labelledby="access-title">
-      <ModalHeader title={`Access to ${scope.name}`} labelId="access-title"
-        description="Roles given here apply to everything inside it, too. Roles from above can only be changed there." />
-      <ModalBody><AccessPanel scope={scope} scopeNames={scopeNames} /></ModalBody>
-    </Modal>
-  );
-}

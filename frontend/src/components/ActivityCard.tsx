@@ -29,6 +29,6 @@ export function ActivityCard({ title, subtitle, path, orgId, params = {}, noun =
   const aside = subtitle ? undefined : "Last 7 days";
   return activity.error
     ? <ChartCard title={title} subtitle={subtitle} aside={aside}><p className="glodrik-muted">{activity.error}</p></ChartCard>
-    : <OutcomeCard title={title} days={days} subtitle={subtitle} aside={aside} statuses={["successful", "failed"]}
+    : <OutcomeCard title={title} days={days} subtitle={subtitle} aside={aside} statuses={["successful", "failed", "error"]}
         height={110} showValues label={`${noun} per day of the last 7 days, by result`} />;
 }

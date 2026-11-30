@@ -7,7 +7,7 @@ import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@patt
  * blueprint (SyncAllModal): buttons at the right, Cancel then the action.
  */
 export function ConfirmModal({ title, children, confirm, icon, dismiss = "Cancel", action, onClose, onDone, disabled = false }: {
-  title: string; children?: React.ReactNode; confirm: string; icon?: React.ReactNode; action: () => Promise<unknown>;
+  title: React.ReactNode; children?: React.ReactNode; confirm: string; icon?: React.ReactNode; action: () => Promise<unknown>;
   /** The other button, when "Cancel" would be ambiguous (cancelling a job: "Keep running"). */
   dismiss?: string;
   onClose: () => void; onDone: () => void; disabled?: boolean;

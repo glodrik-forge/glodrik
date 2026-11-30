@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import {
-  Alert, Button, Checkbox, EmptyState, EmptyStateBody, Flex, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, SearchInput,
+  Alert, Button, Checkbox, EmptyState, EmptyStateBody, Flex, MenuToggle, Modal, ModalBody, ModalHeader, SearchInput,
   Select, SelectList, SelectOption, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -240,10 +240,11 @@ export function NotificationsModal({ scope, name, organizationId, ownerTeam, can
   canEdit: boolean; onClose: () => void;
 }) {
   return (
-    <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="notify-title">
+    <Modal isOpen onClose={onClose} variant="large" aria-labelledby="notify-title">
       <ModalHeader title={`Notifications for ${name}`} labelId="notify-title" />
-      <ModalBody><NotificationsTable scope={scope} organizationId={organizationId} ownerTeam={ownerTeam} canEdit={canEdit} /></ModalBody>
-      <ModalFooter><Button variant="secondary" onClick={onClose}>Close</Button></ModalFooter>
+      <ModalBody className="glodrik-dialog-body">
+        <NotificationsTable scope={scope} organizationId={organizationId} ownerTeam={ownerTeam} canEdit={canEdit} />
+      </ModalBody>
     </Modal>
   );
 }

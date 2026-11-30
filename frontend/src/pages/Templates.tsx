@@ -17,9 +17,8 @@ import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, can, FINISHED, type Folder, type Template } from "../api";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
-import { AccessModal } from "../components/Access";
+import { AccessModal } from "../components/Permissions";
 import { ActivityCard } from "../components/ActivityCard";
-import { ConfirmModal } from "../components/ConfirmModal";
 import { useLaunch } from "../components/SurveyWizard";
 import { NotificationsModal } from "../components/NotificationsCard";
 import { FilterSelect } from "../components/FilterSelect";
@@ -30,6 +29,8 @@ import { RowMenu, type RowMenuItem } from "../components/RowMenu";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime } from "../components/format";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
@@ -39,20 +40,20 @@ import { useOwners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
 import { inPlace, placeCounts, placeLabel, TEAM, TOP } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
+import { JOBS_LIVE_MS } from "./JobRuns";
 
 const TemplateIcon = KIND_ICONS.template;
 
 /** A template's last job, as the outcome bar and the status filter group it. */
-type Health = "successful" | "failed" | "running" | "canceled" | "never";
+type Health = "successful" | "failed" | "error" | "running" | "canceled" | "never";
 const HEALTH: { key: Health; label: string }[] = [
-  { key: "successful", label: "Successful" }, { key: "failed", label: "Failed" }, { key: "running", label: "Running" },
+  { key: "successful", label: "Successful" }, { key: "failed", label: "Failed" }, { key: "error", label: "Error" }, { key: "running", label: "Running" },
   { key: "canceled", label: "Canceled" }, { key: "never", label: "Never run" },
 ];
 function health(t: Template): Health {
   const s = t.last_job?.status;
   if (!s) return "never";
-  if (s === "successful" || s === "canceled") return s;
-  if (s === "failed" || s === "error") return "failed";
+  if (s === "successful" || s === "failed" || s === "error" || s === "canceled") return s;
   return "running";
 }
 
@@ -69,7 +70,7 @@ function HealthCard({ rows, chosen, onChoose }: {
   rows: Template[]; chosen: string[]; onChoose: (h: Health) => void;
 }) {
   const t = useChartTokens();
-  const colors: Record<Health, string> = { successful: t.success, failed: t.danger, running: t.progress, canceled: t.neutral, never: t.neutral };
+  const colors: Record<Health, string> = { successful: t.success, failed: t.danger, error: t.warning, running: t.progress, canceled: t.neutral, never: t.neutral };
   const count = (h: Health) => rows.filter((r) => health(r) === h).length;
   const parts = HEALTH.filter((h) => ["successful", "failed", "never"].includes(h.key) || count(h.key) > 0)
     .map((h) => ({ key: h.key, label: h.label, color: colors[h.key], value: count(h.key) }));
@@ -163,11 +164,6 @@ export function TemplatesPage() {
     teamId ? { team: teamId, ...(folder ? { folder: folder.id } : {}) } : {})}`) : undefined;
   const ancestors: Folder[] = [];
   for (let f = folder; f; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) ancestors.unshift(f);
-  const scopeNames: Record<string, string> = {
-    ...(org ? { [org.id]: org.name } : {}),
-    ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])),
-    ...Object.fromEntries(allFolders.map((f) => [f.id, f.path.join(" / ")])),
-  };
   const reload = () => { folders.reload(); templates.reload(); setSelected(new Set()); };
 
   const launcher = useLaunch((t, message) => setLaunchError(`${t.name}: ${message}`));
@@ -202,6 +198,14 @@ export function TemplatesPage() {
   const clear = () => { setSearch(""); update({ q: null, status: null }); };
   const noTeams = owners.teams.length === 0 && !owners.error;
   const busy = all.some((t) => t.last_job && !FINISHED.includes(t.last_job.status));
+  // Live updates: the list (last runs, quicker while one runs) and the activity chart with it.
+  const [live, setLive] = useState(true);
+  const [tick, setTick] = useState(0);
+  const interval = busy ? JOBS_LIVE_MS : LIVE_REFRESH_MS;
+  useLiveRefresh(live, interval, () => {
+    templates.reload();
+    setTick((n) => n + 1);
+  });
   const activityParams: Record<string, string> = folder ? { folder: folder.id, recursive: String(sub) }
     : teamId ? { team: teamId, folder: "top", recursive: "true" } : everything ? {} : { folder: "top", recursive: "false" };
   // A new folder at the root asks for its team (FolderModal).
@@ -215,7 +219,8 @@ export function TemplatesPage() {
             <Title headingLevel="h1">Templates</Title>
             <p className="glodrik-muted">Organize and launch your automation.</p>
           </div>
-          <Flex gap={{ default: "gapSm" }}>
+          <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
+            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={interval} />
             {canNewFolder && (
               <Button variant="secondary" icon={<FolderIcon />} onClick={() => setDialog({ kind: "newFolder" })}>New folder</Button>
             )}
@@ -226,7 +231,7 @@ export function TemplatesPage() {
           <div className="glodrik-stats-row glodrik-stats-row-two glodrik-page-charts">
             <HealthCard rows={here} chosen={status}
               onChoose={(h) => update({ status: status.includes(h) ? status.filter((x) => x !== h) : [...status, h] })} />
-            <ActivityCard title="Job activity" path="/templates/activity" orgId={org?.id} params={activityParams} noun="Jobs" refresh={busy}
+            <ActivityCard title="Job activity" path="/templates/activity" orgId={org?.id} params={activityParams} noun="Jobs" refresh={tick}
               none={nothing} />
           </div>
         )}
@@ -327,7 +332,6 @@ export function TemplatesPage() {
                           <Th sort={th("folder")} className="glodrik-col-folder">Folder</Th>
                           <Th sort={th("playbook")} className="glodrik-col-playbook">Playbook</Th>
                           <Th sort={th("last")} className="glodrik-col-last-run">Last run</Th>
-                          <Th sort={th("status")} className="glodrik-col-run-state">Status</Th>
                           <Th screenReaderText="Actions" className="glodrik-col-actions" />
                         </Tr>
                       </Thead>
@@ -352,15 +356,14 @@ export function TemplatesPage() {
                               <div className="glodrik-ellipsis" title={t.playbook}>{t.playbook}{t.branch && <> @ {t.branch}</>}</div>
                             </Td>
                             <Td dataLabel="Last run" modifier="nowrap">
-                              {t.last_job ? (
-                                <Tooltip content={`Started ${formatTime(t.last_job.created_at)}`}>
-                                  <span tabIndex={0}>{formatAgo(t.last_job.created_at)}</span>
-                                </Tooltip>
-                              ) : <span className="glodrik-muted">–</span>}
-                            </Td>
-                            <Td dataLabel="Status" modifier="nowrap">
-                              {t.last_job ? <StatusLabel status={t.last_job.status} onClick={() => navigate(`/jobs/${t.last_job!.id}`)} />
-                                : <span className="glodrik-badge glodrik-badge-neutral">Never run</span>}
+                              {t.last_job ? <>
+                                <StatusLabel status={t.last_job.status} onClick={() => navigate(`/jobs/${t.last_job!.id}`)} />
+                                <div className="glodrik-muted">
+                                  <Tooltip content={`Started ${formatTime(t.last_job.created_at)}`}>
+                                    <span tabIndex={0}>{formatAgo(t.last_job.created_at)}</span>
+                                  </Tooltip>
+                                </div>
+                              </> : <span className="glodrik-badge glodrik-badge-neutral">Never run</span>}
                             </Td>
                             <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                               <RowActions name={t.name}
@@ -391,7 +394,7 @@ export function TemplatesPage() {
         <MoveModal what={{ folder: dialog.folder }} folders={allFolders} owners={owners} onClose={() => setDialog(null)} onDone={reload} />
       )}
       {dialog?.kind === "deleteFolder" && (
-        <DeleteModal kind="folder" name={dialog.folder.name} path={`/folders/${dialog.folder.id}`} onClose={() => setDialog(null)}
+        <DeleteModal folder={dialog.folder} onClose={() => setDialog(null)}
           onDone={() => { go(dialog.folder.parent_id ?? teamPlace(dialog.folder.team_id)); reload(); }} />
       )}
       {dialog?.kind === "moveTemplates" && (
@@ -399,14 +402,7 @@ export function TemplatesPage() {
       )}
       {launcher.dialog}
       {dialog?.kind === "deleteTemplates" && (
-        <ConfirmModal title={dialog.templates.length === 1 ? `Delete template ${dialog.templates[0]!.name}?` : `Delete ${dialog.templates.length} templates?`}
-          confirm="Delete" onClose={() => setDialog(null)} onDone={() => { setDialog(null); reload(); }}
-          action={() => Promise.all(dialog.templates.map((t) => api.delete(`/templates/${t.id}`)))}>
-          {dialog.templates.length > 1 && (
-            <ul className="glodrik-confirm-list">{dialog.templates.map((t) => <li key={t.id}>{t.name}</li>)}</ul>
-          )}
-          <p>Their jobs and output are kept.</p>
-        </ConfirmModal>
+        <DeleteModal templates={dialog.templates} onClose={() => setDialog(null)} onDone={reload} />
       )}
       {dialog?.kind === "notifications" && org && (
         <NotificationsModal scope={{ type: dialog.type, id: dialog.id }} name={dialog.name} organizationId={org.id}
@@ -414,12 +410,12 @@ export function TemplatesPage() {
           canEdit={dialog.canEdit} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "teamAccess" && org && (
-        <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
+        <AccessModal onClose={() => setDialog(null)}
           scope={{ type: "team", id: dialog.teamId, name: owners.teamLabel(dialog.teamId), organizationId: org.id,
             canAdmin: can(owners.team(dialog.teamId), "admin") }} />
       )}
       {dialog?.kind === "folderAccess" && org && (
-        <AccessModal onClose={() => setDialog(null)} scopeNames={scopeNames}
+        <AccessModal onClose={() => setDialog(null)}
           scope={{ type: "folder", id: dialog.folder.id, name: placeLabel(owners.teamLabel(dialog.folder.team_id), dialog.folder.path, showTeams),
             organizationId: org.id, canAdmin: can(dialog.folder, "admin") }} />
       )}

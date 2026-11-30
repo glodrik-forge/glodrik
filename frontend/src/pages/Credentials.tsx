@@ -8,7 +8,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialKind } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { AccessModal } from "../components/Access";
+import { AccessModal } from "../components/Permissions";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
@@ -481,8 +481,6 @@ export function CredentialsPage() {
       )}
       {access && (
         <AccessModal onClose={() => setAccess(null)}
-          scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
-            ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
           scope={{ type: "credential", id: access.id, name: access.name, organizationId: access.organization_id, ownerTeam: access.team_id,
             canAdmin: can(access, "admin") }} />
       )}

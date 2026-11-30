@@ -49,7 +49,7 @@ def test_overview(api, git, client):
     bad = add(client, git, "failed", WEEK + timedelta(days=2, hours=9), 300, failed_task="Validate SSH configuration")
     o = view(api, git, *week)
     assert o["current"] | {"median_duration": None, "p95_duration": None} == {
-        "completed": 4, "successful": 2, "failed": 1, "canceled": 1, "median_duration": None, "p95_duration": None}
+        "completed": 4, "successful": 2, "failed": 1, "error": 0, "canceled": 1, "median_duration": None, "p95_duration": None}
     assert o["current"]["median_duration"] == 60.0 and o["previous"]["completed"] == 1
     assert [(d["day"], d["successful"], d["failed"], d["canceled"]) for d in o["days"]] == [
         ("2021-03-01", 1, 0, 0), ("2021-03-02", 1, 0, 1), ("2021-03-03", 0, 1, 0)]

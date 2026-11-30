@@ -14,7 +14,7 @@ import {
   api, can, usableBy, PULL_POLICIES, type Credential, type EnvironmentUse, type EnvironmentWorker, type ExecutionEnvironment,
   type PullPolicy,
 } from "../api";
-import { AccessModal } from "../components/Access";
+import { AccessModal } from "../components/Permissions";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { Card, Row } from "../components/DetailCard";
@@ -236,8 +236,6 @@ export function EnvironmentsPage() {
       )}
       {access && (
         <AccessModal onClose={() => setAccess(null)}
-          scopeNames={{ ...Object.fromEntries(owners.organizations.map((o) => [o.id, o.name])),
-            ...Object.fromEntries(owners.teams.map((t) => [t.id, t.name])) }}
           scope={{ type: "execution_environment", id: access.id, name: access.name, organizationId: access.organization_id, ownerTeam: access.team_id,
             canAdmin: can(access, "admin") }} />
       )}
