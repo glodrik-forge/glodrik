@@ -368,6 +368,10 @@ body {
 .glodrik-sidebar-label, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
 .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { background: transparent; }
 
+/* Links: one look everywhere, underlined on hover only. Without specificity, so a class that sets its own
+   (a tile, a badge, "View all") wins; PatternFly's components (nav, tabs, breadcrumbs) keep theirs. */
+:where(a) { text-decoration: none; }
+:where(a:not([class*="pf-v6-c-"])):hover { text-decoration: underline; text-underline-offset: 2px; }
 .glodrik-open-list, .glodrik-name-link { color: var(--glodrik-link); }
 .glodrik-open-list:hover, .glodrik-name-link:hover { color: var(--glodrik-link-hover); }
 /* Status badges (app.css .glodrik-badge): one colour pair per tone. */

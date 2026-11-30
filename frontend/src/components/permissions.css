@@ -21,7 +21,7 @@
   font-size: 0.8rem;
   font-weight: 600;
 }
-.glodrik-principal-icon { color: var(--glodrik-kind-automation); font-size: 1.2rem; } /* blue: access, as the tiles */
+.glodrik-principal-icon { font-size: 1.2rem; } /* in the object's kind's colour, as the tiles (toneClass) */
 
 /* A role: outlined in the brand colour. */
 .glodrik-role {

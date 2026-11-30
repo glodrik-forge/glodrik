@@ -563,8 +563,7 @@ kbd {
 .glodrik-row-identity { display: flex; align-items: center; gap: 1rem; }
 .glodrik-row-icon { flex: none; font-size: 1.5rem; }
 @media (max-width: 767px) { .glodrik-row-identity { gap: 0.5rem; } }
-.glodrik-name-link { font-weight: 600; text-decoration: none; }
-.glodrik-name-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.glodrik-name-link { font-weight: 600; }
 
 /* The footer under every list table (components/TableFooter.tsx). */
 .glodrik-table-footer { padding: 0.25rem 0; }

@@ -10,6 +10,7 @@ import { ROLE_LABELS, shareable, type Scope } from "./Access";
 import { useOwners } from "../owners";
 import { useLoad } from "./useLoad";
 import { FieldHelp } from "./FormCard";
+import { scopeTone, toneClass } from "../kindIcons";
 
 interface UserBrief { id: string; username: string; name: string }
 type Group = UserGroup & { member_count?: number | null };
@@ -119,6 +120,7 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
   const direct = grants.filter((g) => !g.inherited);
   const hasRole = (id: string) => direct.some((g) => g.user_id === id || g.group_id === id || g.grantee_team_id === id);
   const label = scope.type === "project" ? "project" : scope.type;
+  const tone = toneClass(scopeTone(scope.type));
 
   // Stable between renders, so the pickers search again only when these change.
   const searchUsers = useCallback(async (q: string, signal: AbortSignal) => {
@@ -192,7 +194,7 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
 
       <Part title="Groups" count={groups.length} help="A group's role applies to all its members, current and future.">
         <Picker<Group> label="Find a group" placeholder="Search groups…" search={searchGroups} keyOf={(g) => g.id}
-          render={(g) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+          render={(g) => <><span className={`glodrik-principal-icon ${tone}`} aria-hidden><UsersIcon /></span>
             <span><span className="glodrik-strong">{g.name}</span>
               {g.member_count != null && <span className="glodrik-muted"> · {plural(g.member_count, "member")}</span>}</span></>}
           onPick={(g) => setGroups((l) => [...l, { item: g, role: first }])} />
@@ -201,7 +203,7 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
           <ul className="glodrik-panel glodrik-dialog-list glodrik-grant-list" aria-label="Groups to add">
             {groups.map((g, i) => (
               <li key={g.item.id}>
-                <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+                <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><UsersIcon /></span>
                 <span className="glodrik-break"><span className="glodrik-strong">{g.item.name}</span>
                   {g.item.member_count != null && <span className="glodrik-muted"> · {plural(g.item.member_count, "member")}</span>}</span>
                 <RoleSelect id={`grant-group-${i}`} roles={roles} value={g.role} label={`Role of ${g.item.name}`}
@@ -218,14 +220,14 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
           always get the Use role.</>}>
           <Picker<{ id: string; name: string }> label="Find a team" placeholder="Search teams…" search={searchTeams}
             keyOf={(t) => t.id}
-            render={(t) => <><span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+            render={(t) => <><span className={`glodrik-principal-icon ${tone}`} aria-hidden><UsersIcon /></span>
               <span className="glodrik-strong">{t.name}</span></>}
             onPick={(t) => setTeams((l) => [...l, t])} />
           {teams.length > 0 && (
             <ul className="glodrik-panel glodrik-dialog-list glodrik-grant-list" aria-label="Teams to share with">
               {teams.map((t) => (
                 <li key={t.id}>
-                  <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+                  <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><UsersIcon /></span>
                   <span className="glodrik-strong glodrik-break">{t.name}</span>
                   <span className="glodrik-role">{ROLE_LABELS.use}</span>
                   {remove(t.name, () => setTeams((l) => l.filter((x) => x !== t)))}

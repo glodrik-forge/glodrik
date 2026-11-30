@@ -16,7 +16,7 @@ import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type Grant, type Role, type ScopeType } from "../api";
 import { ChartCard, HBars, useChartTokens } from "../charts";
-import { toneClass } from "../kindIcons";
+import { scopeTone, toneClass } from "../kindIcons";
 import { FilterSelect } from "./FilterSelect";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
@@ -47,14 +47,15 @@ function RoleTag({ role }: { role: Role }) {
   return <span className="glodrik-role">{ROLE_LABELS[role]}</span>;
 }
 
-function Principal({ g }: { g: Grant }) {
+/** tone: the object's kind's colour class (toneClass), as the tiles. */
+function Principal({ g, tone }: { g: Grant; tone: string }) {
   const sub = g.grantee_team_id ? "Team · its objects may use it"
     : g.group_id ? `Group · ${g.group_member_count ?? 0} member${g.group_member_count === 1 ? "" : "s"}`
       : `User · ${g.username}`;
   return (
     <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
       {g.group_id || g.grantee_team_id
-        ? <span className="glodrik-principal-icon" aria-hidden><UsersIcon /></span>
+        ? <span className={`glodrik-principal-icon ${tone}`} aria-hidden><UsersIcon /></span>
         : <span className="glodrik-avatar" aria-hidden>{initials(who(g))}</span>}
       <div>
         <div className="glodrik-strong">{who(g)}</div>
@@ -65,12 +66,12 @@ function Principal({ g }: { g: Grant }) {
 }
 
 /** A dialog's grant (Remove access, Edit role): who, as a bordered row, with the role at the right. */
-function GrantRow({ g, label }: { g: Grant; label: string }) {
+function GrantRow({ g, label, tone }: { g: Grant; label: string; tone: string }) {
   return (
     <ul className="glodrik-panel glodrik-dialog-list" aria-label={label}>
       <li>
         {g.group_id || g.grantee_team_id
-          ? <span className="glodrik-principal-icon glodrik-group-icon" aria-hidden><UsersIcon /></span>
+          ? <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><UsersIcon /></span>
           : <span className="glodrik-avatar" aria-hidden>{initials(who(g))}</span>}
         <span className="glodrik-break"><span className="glodrik-strong">{who(g)}</span>
           {g.user_id && g.username !== who(g) && <span className="glodrik-muted"> · {g.username}</span>}
@@ -82,8 +83,8 @@ function GrantRow({ g, label }: { g: Grant; label: string }) {
 }
 
 /** Change the role of a direct grant, after the dialog blueprint: the grant, then the roles to choose from. */
-function RoleModal({ roles, grant, onClose, onDone }: {
-  roles: { role: Role; help: string }[]; grant: Grant; onClose: () => void; onDone: () => void;
+function RoleModal({ roles, grant, tone, onClose, onDone }: {
+  roles: { role: Role; help: string }[]; grant: Grant; tone: string; onClose: () => void; onDone: () => void;
 }) {
   const [role, setRole] = useState<Role>(grant.role);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +109,7 @@ function RoleModal({ roles, grant, onClose, onDone }: {
       <ModalHeader labelId="grant-title" title="Edit role" />
       <ModalBody className="glodrik-dialog-body">
         {error && <Alert variant="danger" isInline isPlain title={error} />}
-        <GrantRow g={grant} label="Assignment" />
+        <GrantRow g={grant} label="Assignment" tone={tone} />
         <Form id="grant-form" onSubmit={(e) => void submit(e)}>
           <ul className="glodrik-panel glodrik-dialog-list glodrik-role-choices" role="radiogroup" aria-label="Role">
             {choices.map((r) => (
@@ -162,7 +163,6 @@ const TILES = [
   { value: "group", label: "Groups", icon: UsersIcon, filter: "type" },
 ] as const;
 const TEAM_TILE = { value: "team", label: "Teams", icon: UsersIcon, filter: "type" } as const;
-const ACCESS = toneClass("automation");
 const typeOf = (g: Grant) => (g.grantee_team_id ? "team" : g.group_id ? "group" : "user");
 const sourceOf = (g: Grant) => (g.inherited ? "inherited" : "direct");
 
@@ -195,6 +195,9 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
     return next;
   });
   const label = SCOPE_LABELS[scope.type];
+  // In the object's colour: teal on infrastructure, blue on automation and the workspace.
+  const tone = scopeTone(scope.type);
+  const toneIcon = toneClass(tone);
   const all = grants.data ?? [];
   const canShare = shareable(scope);
 
@@ -226,7 +229,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
       return (
         <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
           <Tooltip content="Changed on the user">
-            <LockIcon className={ACCESS} tabIndex={0} aria-label="Inherited" />
+            <LockIcon className={toneIcon} tabIndex={0} aria-label="Inherited" />
           </Tooltip>
           <span>System admin</span>
         </Flex>
@@ -237,7 +240,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
     return (
       <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
         <Tooltip content={`Changed on the ${SCOPE_LABELS[g.scope_type].toLowerCase()}`}>
-          <LockIcon className={ACCESS} tabIndex={0} aria-label="Inherited" />
+          <LockIcon className={toneIcon} tabIndex={0} aria-label="Inherited" />
         </Tooltip>
         {g.scope_type === "organization" ? <Link to="/organization">{text}</Link> : <span>{text}</span>}
       </Flex>
@@ -262,7 +265,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
             return (
               <button key={x.value} type="button" className="glodrik-tile" aria-pressed={on}
                 aria-label={`${x.label}: ${n}`} onClick={() => set(on ? [] : [x.value])}>
-                <Icon className={ACCESS} aria-hidden />
+                <Icon className={toneIcon} aria-hidden />
                 <span className="glodrik-tile-count">{n}</span>
                 <span>{x.label}</span>
               </button>
@@ -272,7 +275,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
         <ChartCard title="Assignments by role" subtitle={`${all.length} assignment${all.length === 1 ? "" : "s"}`}>
           <HBars label="Assignments per role; select one to filter the list"
             categories={shownRoles.map((r) => ROLE_LABELS[r])}
-            series={[{ key: "assignments", label: "Assignments", color: t.blue,
+            series={[{ key: "assignments", label: "Assignments", color: tone === "infra" ? t.teal : t.blue,
               data: shownRoles.map((r) => all.filter((g) => g.role === r).length) }]}
             height={Math.max(80, shownRoles.length * 26)} onBarClick={pickRole}
             chosen={shownRoles.flatMap((r, i) => (chosenRoles.includes(r) ? [i] : []))} />
@@ -307,7 +310,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
             <Tbody>
               {paging.shown.map((g) => (
                 <Tr key={g.id}>
-                  <Td dataLabel="Principal"><Principal g={g} /></Td>
+                  <Td dataLabel="Principal"><Principal g={g} tone={toneIcon} /></Td>
                   <Td dataLabel="Role"><RoleTag role={g.role} /></Td>
                   <Td dataLabel="Access source">{source(g)}</Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
@@ -337,7 +340,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
           confirm={removing.grantee_team_id ? "Stop sharing" : "Remove access"} icon={<TrashIcon />}
           action={() => api.delete(`/grants/${removing.id}`)} onClose={() => setRemoving(null)}
           onDone={() => { setRemoving(null); grants.reload(); }}>
-          <GrantRow g={removing} label={removing.grantee_team_id ? "Team" : "Assignment"} />
+          <GrantRow g={removing} label={removing.grantee_team_id ? "Team" : "Assignment"} tone={toneIcon} />
           <p>{removing.grantee_team_id ? <>Its objects can't use {scope.name} anymore; while one does, it stays shared.</>
             : removing.group_id ? <>All its members lose this role on {scope.name}; their roles from the organization, a team
               or another group stay.</>
@@ -345,7 +348,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
         </ConfirmModal>
       )}
       {editing && (
-        <RoleModal roles={roles} grant={editing} onClose={() => setEditing(null)}
+        <RoleModal roles={roles} grant={editing} tone={toneIcon} onClose={() => setEditing(null)}
           onDone={() => { setEditing(null); grants.reload(); }} />
       )}
     </div>

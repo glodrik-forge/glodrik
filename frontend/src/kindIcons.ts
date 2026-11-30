@@ -34,6 +34,10 @@ export const KIND_TONES: Record<IconKind, KindTone> = {
   inventory: "infra", host: "infra", credential: "infra", execution_environment: "infra",
 };
 
+/** An object's tone by its type, also for types without an icon (a folder, the organization, a team): their
+ * permissions are in the automation blue, as the workspace. */
+export const scopeTone = (type: string): KindTone => KIND_TONES[type as IconKind] ?? "automation";
+
 /** An icon in its tone's colour (theme.css .glodrik-tone-*). */
 export const toneClass = (tone: KindTone) => `glodrik-tone-${tone}`;
 

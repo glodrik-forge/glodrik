@@ -14,7 +14,6 @@ import { PermissionsView } from "../components/Permissions";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
-import { formatTime } from "../components/format";
 import { useOwners } from "../owners";
 import { useBreadcrumb } from "../breadcrumb";
 import { isSet, KIND_CARD, placeLink, SECRET_FIELDS, secretLabel, USE_KINDS } from "../credentials";
@@ -79,17 +78,13 @@ export function CredentialPage() {
         {c && tab === "details" && (
           <>
             <div className="glodrik-card-grid glodrik-card-grid-even">
-              <div className="glodrik-card-column">
-                <Card title="General" onEdit={edit}>
-                  <Row term="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Row>
-                  <Row term="Created">{formatTime(c.created_at)}</Row>
-                  <Row term="Changed">{formatTime(c.updated_at)}</Row>
-                </Card>
-                <UsedBy usage={usage.data} error={usage.error} />
-              </div>
               <Card title={KIND_CARD[c.kind]} onEdit={edit}>
+                <Row term="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Row>
                 <KindRows c={c} />
               </Card>
+              <div className="glodrik-card-column">
+                <UsedBy usage={usage.data} error={usage.error} />
+              </div>
             </div>
             <History title="Recent changes" owner="credential" path={`/credentials/${c.id}/history`} auditLink={auditLink} />
           </>

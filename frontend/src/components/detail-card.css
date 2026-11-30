@@ -38,18 +38,11 @@
   .glodrik-card-rows > dd { margin-block-end: 0.5rem; }
 }
 
-/* Links in a card's values (a project, a credential, "2 webhook secrets"): as name links, underlined on hover only. */
-.glodrik-card-rows a { text-decoration: none; }
-.glodrik-card-rows a:hover { text-decoration: underline; text-underline-offset: 2px; }
-
 /* One text size in a card's values: machine text (URLs, branches, commits) too, at the body size. */
 .glodrik-card-rows .glodrik-mono, .glodrik-card-after .glodrik-mono { font-size: var(--pf-t--global--font--size--body--default); }
 
 /* A link after its kind's icon (KindLink). */
 .glodrik-kind-link { display: inline-flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
 .glodrik-kind-link > svg { flex: none; align-self: center; }
-/* One look wherever a KindLink is (cards, list cells): underlined on hover only. */
-.glodrik-kind-link > a { text-decoration: none; }
-.glodrik-kind-link > a:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Several objects in one row of a card, one per line. */
 .glodrik-card-list { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
