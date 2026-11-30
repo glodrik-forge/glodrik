@@ -89,6 +89,9 @@
 
 /* A checkbox with its help icon beside the label (FormCard.tsx HelpCheckbox). */
 .glodrik-check-help { display: inline-flex; align-items: center; gap: 0.25rem; }
+/* In a row of options, the help stays beside its label, however long. */
+.glodrik-form-checks-row > .glodrik-check-help { justify-self: start; align-items: flex-start; }
+.glodrik-form-checks-row > .glodrik-check-help > .pf-v6-c-button { margin-block-start: 0.1rem; }
 
 /* Folded options (FormCard.tsx MoreOptions): a bordered row with the title and what's set, the fields below. */
 .glodrik-form-mores { display: flex; flex-direction: column; gap: 0.5rem; }

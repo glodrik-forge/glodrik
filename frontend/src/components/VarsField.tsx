@@ -116,7 +116,7 @@ function Where({ p }: { p: VarsProblem }) {
   );
 }
 
-export function VarsField({ id, value, onChange, disabled, rows = 6, help, placeholder = "ntp_server: pool.ntp.org", label = "Variables" }: {
+export function VarsField({ id, value, onChange, disabled, rows = 6, help, placeholder = "", label = "Variables" }: {
   id: string; value: string; onChange: (v: string) => void; disabled?: boolean; rows?: number; help?: React.ReactNode;
   placeholder?: string;
   /** The field's accessible name (it sits under a card's title, not a label). */

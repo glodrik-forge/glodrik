@@ -48,5 +48,8 @@
 /* A link after its kind's icon (KindLink). */
 .glodrik-kind-link { display: inline-flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
 .glodrik-kind-link > svg { flex: none; align-self: center; }
+/* One look wherever a KindLink is (cards, list cells): underlined on hover only. */
+.glodrik-kind-link > a { text-decoration: none; }
+.glodrik-kind-link > a:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Several objects in one row of a card, one per line. */
 .glodrik-card-list { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }

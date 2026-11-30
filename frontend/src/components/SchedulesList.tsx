@@ -2,21 +2,21 @@
  * template's, project's or inventory's Schedules tab its own (scope). A row opens the schedule's form; the
  * switch pauses and resumes it; the next run is in the browser's time, the rule in the schedule's. */
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import {
-  Alert, Button, EmptyState, EmptyStateBody, Flex, SearchInput, Switch, Toolbar, ToolbarContent, ToolbarGroup,
+  Alert, Button, EmptyState, EmptyStateBody, SearchInput, Switch, Toolbar, ToolbarContent, ToolbarGroup,
   ToolbarFilter, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
-import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Schedule, type ScheduleTarget } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
 import { PlannedRunsCard, runningOn, usePlannedRuns } from "./PlannedRuns";
 import { formatAgo, formatDate, formatDateTime, formatIn, formatTime } from "./format";
-import { toneClass } from "../kindIcons";
+import { KIND_ICONS, toneClass, type IconKind } from "../kindIcons";
+import { KindLink } from "./DetailCard";
 import { RowActions } from "./RowActions";
 import { StatusLabel } from "./StatusLabel";
 import { TableFooter, usePaging } from "./TableFooter";
@@ -36,6 +36,11 @@ const STATE_LABELS: Record<State, string> = { active: "Active", paused: "Paused"
 const STATE_OPTIONS = (Object.keys(STATE_LABELS) as State[]).map((v) => ({ value: v, label: STATE_LABELS[v] }));
 
 const state = (x: Schedule): State => (!x.enabled ? "paused" : x.last_error ? "problem" : !x.next_run_at ? "done" : "active");
+
+/** What a schedule runs as a kind, for its icon: a template's launch, a project's or an inventory's sync. */
+export const targetKind = (x: Schedule): IconKind =>
+  x.target_type === "template" ? "template" : x.target_type === "project" ? "project" : "inventory";
+const ScheduleIcon = KIND_ICONS.schedule;
 
 export function targetLink(x: Schedule): string {
   return x.target_type === "template" ? `/templates/${x.target_id}` : x.target_type === "project" ? `/projects/${x.target_id}`
@@ -136,8 +141,8 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
         <Table aria-label="Schedules" className="glodrik-schedules" variant="compact">
           <Thead>
             <Tr>
-              <Th>Schedule</Th>
-              {wide && <Th>Runs</Th>}
+              <Th modifier="nowrap">Schedule</Th>
+              {wide && <Th modifier="nowrap">Runs</Th>}
               <Th>When</Th>
               <Th modifier="nowrap">Next run</Th>
               <Th modifier="nowrap">Last run</Th>
@@ -150,7 +155,8 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
               <Tr key={x.id} className={x.enabled && x.last_error ? "glodrik-row-failed" : undefined}>
                 <Td dataLabel="Schedule">
                   <span className="glodrik-schedule-name">
-                    <CalendarIcon className={`glodrik-file-icon ${toneClass(x.target_type === "inventory_source" ? "infra" : "automation")}`} aria-hidden />
+                    <ScheduleIcon className={`glodrik-file-icon ${toneClass("automation")}`} aria-hidden />
+                    {/* No page of its own: the pencil opens its form. */}
                     <span className="glodrik-strong" data-row-focus tabIndex={0}>{x.name}</span>
                   </span>
                   {x.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{x.description}</div>}
@@ -160,8 +166,9 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
                 </Td>
                 {wide && (
                   <Td dataLabel="Runs">
-                    <span className="glodrik-muted glodrik-small">{TARGET_LABELS[x.target_type]}</span>{" "}
-                    <Link to={targetLink(x)}>{x.target_name}</Link>
+                    <Tooltip content={TARGET_LABELS[x.target_type]}>
+                      <KindLink kind={targetKind(x)} to={targetLink(x)}>{x.target_name}</KindLink>
+                    </Tooltip>
                   </Td>
                 )}
                 <Td dataLabel="When">
@@ -180,12 +187,14 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
                 </Td>
                 <Td dataLabel="Last run" modifier="nowrap">
                   {x.last_job ? (
-                    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
+                    <>
                       <StatusLabel status={x.last_job.status} onClick={() => navigate(`/jobs/${x.last_job!.id}`)} />
-                      <Tooltip content={formatTime(x.last_job.created_at)}>
-                        <span tabIndex={0} className="glodrik-muted glodrik-small">{formatAgo(x.last_job.created_at)}</span>
-                      </Tooltip>
-                    </Flex>
+                      <div className="glodrik-muted">
+                        <Tooltip content={`Started ${formatTime(x.last_job.created_at)}`}>
+                          <span tabIndex={0}>{formatAgo(x.last_job.created_at)}</span>
+                        </Tooltip>
+                      </div>
+                    </>
                   ) : <span className="glodrik-muted">–</span>}
                 </Td>
                 <Td dataLabel="Active">
@@ -201,7 +210,7 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
           </Tbody>
         </Table>
         {schedules.data && !shown.length && (
-          <EmptyState titleText={all.length ? "No schedule matches" : "No schedules configured"} headingLevel="h2" variant="sm">
+          <EmptyState titleText={all.length ? "No schedule matches" : "No schedules yet"} headingLevel="h2" variant="sm">
             <EmptyStateBody>
               {filtered && <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>}
             </EmptyStateBody>
@@ -216,7 +225,7 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
           onDone={() => { setDeleting(null); schedules.reload(); }}>
           <ul className="glodrik-panel glodrik-dialog-list" aria-label="Schedule">
             <li>
-              <CalendarIcon className={toneClass(deleting.target_type === "inventory_source" ? "infra" : "automation")} aria-hidden />
+              <ScheduleIcon className={toneClass("automation")} aria-hidden />
               <span className="glodrik-strong glodrik-break">{deleting.name}</span>
               <span className="glodrik-dialog-chip glodrik-chip glodrik-break">{deleting.target_name}</span>
             </li>

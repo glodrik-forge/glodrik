@@ -3,9 +3,9 @@
 // answers. Beside the "When" fields, the next runs as the API works them out, while the rule is typed. Laid out like
 // the project form (the blueprint): one centred column, help beside the labels, the actions below the last card.
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Checkbox, Flex, Form, FormGroup, InputGroup, InputGroupItem, InputGroupText, PageSection, Radio, TextInput,
+  Alert, Button, Checkbox, Flex, Form, FormGroup, InputGroup, InputGroupItem, InputGroupText, PageSection, Radio, TextArea, TextInput,
 } from "@patternfly/react-core";
 import {
   api, can, type Frequency, type InventorySource, type Named, type Project, type Rule, type Schedule, type ScheduleTarget,
@@ -14,7 +14,8 @@ import {
 import { FieldHelp, HelpCheckbox, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { DateField, TimeField } from "../components/DateField";
-import { TARGET_LABELS, targetLink } from "../components/SchedulesList";
+import { TARGET_LABELS, targetKind, targetLink } from "../components/SchedulesList";
+import { KindLink } from "../components/DetailCard";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { parseVars, VarsField, VarsView, varsText } from "../components/VarsField";
 import { TIME_ZONE, ZONES, formatClock, formatDateTime } from "../components/format";
@@ -222,7 +223,9 @@ function ScheduleForm({ schedule, initial, origin, organizationId }: {
               </FormGroup>
               <FormGroup label="Runs" isRequired fieldId="s-kind">
                 {schedule ? (
-                  <div className="pf-v6-u-pt-sm">{TARGET_LABELS[kind]} <Link to={targetLink(schedule)}>{schedule.target_name}</Link></div>
+                  <div className="pf-v6-u-pt-sm">
+                    {TARGET_LABELS[kind]}: <KindLink kind={targetKind(schedule)} to={targetLink(schedule)}>{schedule.target_name}</KindLink>
+                  </div>
                 ) : (
                   <MenuSelect id="s-kind" value={kind} onChange={(v) => { setKind(v as ScheduleTarget); setTargetId(""); setAnswers(null); }}
                     options={[{ value: "template", label: "Launch a template" }, { value: "project", label: "Sync a project" },
@@ -259,7 +262,8 @@ function ScheduleForm({ schedule, initial, origin, organizationId }: {
                 </>
               )}
               <FormGroup label="Description" fieldId="s-description" className="glodrik-form-wide">
-                <TextInput id="s-description" value={form.description} onChange={(_e, v) => set("description")(v)} maxLength={500} />
+                <TextArea id="s-description" value={form.description} onChange={(_e, v) => set("description")(v)} maxLength={500}
+                  rows={2} resizeOrientation="vertical" />
               </FormGroup>
             </div>
           </Section>
@@ -389,10 +393,11 @@ function ScheduleForm({ schedule, initial, origin, organizationId }: {
                   </FormGroup>
                 )}
                 {varsAllowed ? (
-                  <FormGroup label="Extra variables" fieldId="s-vars" className="glodrik-form-wide">
-                    <VarsField id="s-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => set("extra_vars")(v)}
-                      help={surveyed ? "Over the template's; the survey's answers win over them. You may set them as you may edit the template."
-                        : "Over the template's extra variables."} />
+                  <FormGroup label="Extra variables" fieldId="s-vars" className="glodrik-form-wide"
+                    labelHelp={<FieldHelp label="Extra variables">{surveyed
+                      ? "Over the template's; the survey's answers win over them. You may set them as you may edit the template."
+                      : "Over the template's extra variables."}</FieldHelp>}>
+                    <VarsField id="s-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => set("extra_vars")(v)} />
                   </FormGroup>
                 ) : null}
               </div>
@@ -408,8 +413,8 @@ function ScheduleForm({ schedule, initial, origin, organizationId }: {
             <div className="glodrik-form-checks glodrik-form-checks-row" role="group" aria-label="Options">
               <HelpCheckbox id="s-enabled" label="Active" isChecked={form.enabled} onChange={(_e, on) => set("enabled")(on)}
                 help="Runs at the times shown. Off: paused, no runs until it's resumed." />
-              <HelpCheckbox id="s-skip" label="Skip a run while the last one hasn't finished" isChecked={form.skip}
-                onChange={(_e, on) => set("skip")(on)} help={<>Runs never pile up behind a slow or stuck job; skipped runs
+              <HelpCheckbox id="s-skip" label="Skip overlapping runs" isChecked={form.skip}
+                onChange={(_e, on) => set("skip")(on)} help={<>A run is skipped while the last one hasn't finished, so runs never pile up behind a slow or stuck job; skipped runs
                   show on the schedule. Off: every run starts, even while the last one still runs.</>} />
             </div>
           </Section>

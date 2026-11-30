@@ -369,7 +369,7 @@ function TemplateForm({ template, location, folders, owners }: {
 
           <Section title="Extra variables">
             <VarsField id="t-vars" label="Extra variables" value={form.extra_vars} onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
-              placeholder="" />
+              />
           </Section>
 
           <Section title="Survey">

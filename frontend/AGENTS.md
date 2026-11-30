@@ -26,7 +26,7 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 - **Links:** a link to a whole list (a card's heading, a kind in search) is `OpenListLink`: "Open list →", never
   underlined, with the list's name for screen readers. An object's name that opens it is the link itself
   (`.glodrik-name-link`: bold, underlined on hover only), not a separate "View …" link beside it. No "View …"
-  labels. Links in a detail card's values (DetailCard) are underlined on hover only too.
+  labels. Links in a detail card's values (DetailCard) are underlined on hover only too. So is `KindLink` (an object's kind icon and name) wherever it is, cards and list cells alike.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
   `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), a run (`runIcon`: a sync has the sync icon, every other run the job's; in jobs lists' rows, a job's heading
   through `KindTitle`'s `icon` and the cancel dialog), and anything new. Don't pick
@@ -177,7 +177,7 @@ only layout and padding.
 - No "unsaved changes" or "pending changes" texts, and no notes explaining the obvious under a list or card
   ("All changes are recorded in the audit log", "the file has them"): they talk down to users.
 - Form pieces (`src/components`): `Section` and `Helper` (FormCard), `Seconds` for durations, `VarsField` for
-  variables (YAML, everywhere, checked as it's typed: errors by line in plain words, warnings for YAML 1.1
+  variables (YAML, everywhere, empty: no example placeholder, checked as it's typed: errors by line in plain words, warnings for YAML 1.1
   surprises, Glodrik's reserved names; `VarsView` to show them), `SurveyField` for a template's survey (YAML checked by the
   API as it's typed, problems by line, a preview), `PickList` for choosing several things (credentials, groups, members, and typed
   entries with `custom`): its label (with the help as a popover) above the chosen rows, a trash icon to remove one,
