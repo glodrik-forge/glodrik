@@ -33,7 +33,8 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   a key, Source control code, Proxy arrows, Certificate authorities a certificate, Galaxy boxes, NetBox a sitemap,
   Environment a code file, Mail server an envelope, Entra an ID badge, Ansible Vault a shield, Container registry a
   warehouse; the navigation keeps the kind's key), a notifier's type (`NOTIFIER_ICONS`, `notifierIcon`: E-mail an
-  envelope, Teams people, Slack a hashtag; the kind and the navigation a bell) wherever a credential or notifier shows: `CredentialLink` for links,
+  envelope, Teams people, Slack a hashtag; the kind and the navigation a bell), the organization a building, a team
+  people, a group a pair of people (Users in the navigation a single person) wherever a credential or notifier shows: `CredentialLink` for links,
   `credentialOption` in menus (`MenuSelect` and `PickList` take an `icon`), `CredentialIcon` in rows, dialogs and search,
   and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
@@ -41,7 +42,8 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 - **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
   automation (projects, templates, jobs, schedules, automation content), **teal** for infrastructure (inventories,
   hosts, credentials, execution environments, notifiers: since 2026-11-30, silver before), **silver** for
-  administration and utilities (overview, organization, users, topology, audit log). They colour a kind's icons (navigation, search, project
+  administration and utilities (overview, organization, teams, groups, users, topology, audit log; a Permissions tab
+  takes its object's tone, silver on the organization and teams). They colour a kind's icons (navigation, search, project
   rows, the Content tiles) and its charts (`t.blue`), never states: badges keep the status colours, and "in
   progress" (running, syncing) is orange (`--glodrik-progress`). Playbooks, roles and collections are all blue,
   told apart by their icons. The whole palette with samples:
@@ -166,7 +168,8 @@ only layout and padding.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions after the last one. Small things (a name, a password) can be dialogs.
 - **The blueprint is the project form** (`ProjectForm.tsx`, since 2026-11-27); every object form follows it (since
-  2026-11-30 also inventory, host, group, source, credential, execution environment and notifier; groups and sources take the inventory's icon):
+  2026-11-30 also inventory, host, group, source, credential, execution environment, notifier, and the organization,
+  its teams and its groups, which share one form, OrganizationForms.tsx; groups and sources take the inventory's icon):
   one centred column (`.glodrik-form-narrow`, 60rem) with no side cards, the kind's icon in the heading
   (`KindTitle`) and "* Required" beside it, no description line. Field help sits beside the label as an info icon with
   a popover (`FieldHelp` as FormGroup's `labelHelp`, `HelpCheckbox` for checkboxes); only what's needed to fill a field
@@ -230,7 +233,8 @@ only layout and padding.
   `NotificationsTab` is the Notifications tab of every details page that has one (templates, git projects, inventories
   with sources, the organization), beside Schedules; never a card. It starts with the events as count tiles (notifiers
   per event, choosing the Event filter), then the list: search, Event filter, Add notifier, a checkbox column per event,
-  Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab.
+  Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab; what an organization or team
+  holds is `CountTiles` (organization.ts `countTiles`).
   `NotificationsModal` is for places without a page (teams and folders in the Templates tree): the same list, no tiles.
   `AccessModal` (Permissions.tsx) is the same for access: `PermissionsView` with `compact` (no tiles, no chart) in a
   large dialog, for teams and folders in the tree; objects with a details page (templates, projects, inventories,

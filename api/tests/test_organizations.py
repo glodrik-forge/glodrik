@@ -265,3 +265,26 @@ def test_jobs_belong_to_the_templates_team(api, setup, database_url, default_tea
         names = c.execute(text("SELECT name FROM stats.teams WHERE id = :id"), {"id": default_team["id"]}).scalar()
         assert names == "Default"
     engine.dispose()
+
+
+def test_summaries_and_histories(api, org):
+    """The organization's and a team's Details: what they hold, and their recent changes; a group's roles."""
+    o, linux = org["org"], org["linux"]
+    project(api, {"team_id": linux["id"]})
+    project(api, {"organization_id": o["id"]}, name="shared")
+    api.post("/folders", {"team_id": linux["id"], "name": "web"})
+    summary = api.get(f"/organizations/{o['id']}/summary")
+    assert (summary["teams"], summary["projects"], summary["folders"], summary["groups"]) == (2, 2, 1, 0)
+    team = api.get(f"/teams/{linux['id']}/summary")
+    assert (team["projects"], team["folders"], team["teams"]) == (1, 1, None)
+    api.patch(f"/teams/{linux['id']}", {"description": "the Linux people"})
+    assert api.get(f"/teams/{linux['id']}/history")["items"][0]["action"] == "team.updated"
+    api.patch(f"/organizations/{o['id']}", {"description": "ours"})
+    assert api.get(f"/organizations/{o['id']}/history")["items"][0]["action"] == "organization.updated"
+    group = api.post("/groups", {"organization_id": o["id"], "name": "ops"})
+    api.post("/grants", {"group_id": group["id"], "role": "operator", "scope_type": "team", "scope_id": linux["id"]})
+    roles = api.get(f"/groups/{group['id']}/grants")
+    assert [(r["scope_type"], r["scope_name"], r["role"]) for r in roles] == [("team", "Linux", "operator")]
+    assert api.get(f"/organizations/{o['id']}/history?topic=access")["items"] == []
+    assert api.get(f"/teams/{linux['id']}/history?topic=access")["items"][0]["object_type"] == "grant"
+    assert api.get(f"/groups/{group['id']}/history")["items"][-1]["action"] == "user_group.created"

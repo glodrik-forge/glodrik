@@ -250,6 +250,19 @@ class OrganizationOut(Out):
     access: Access = []
 
 
+class PlaceSummary(BaseModel):
+    """What an organization or a team holds, as far as the user sees it (their Details' counts)."""
+    templates: int
+    folders: int
+    projects: int
+    inventories: int
+    credentials: int
+    environments: int
+    notifiers: int
+    teams: int | None = None  # an organization's
+    groups: int | None = None
+
+
 class TeamIn(In):
     organization_id: uuid.UUID
     name: DisplayName

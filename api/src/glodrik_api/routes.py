@@ -525,15 +525,44 @@ def get_organization(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/organizations/{id}/history", response_model=s.AuditOut)
-def organization_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: Literal["notifications"],
+def organization_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                         topic: Literal["notifications", "access"] | None = None,
                          limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
-    """The organization's own notification subscriptions' entries (its Notifications tab), newest first: not
-    those of its teams, folders, templates, projects and inventories. For everyone who sees the organization."""
+    """The organization's own changes and its roles (its Details), newest first; topic: only its roles (its
+    Permissions tab) or its own notification subscriptions (its Notifications tab), not those of its teams,
+    folders, templates, projects and inventories. For everyone who sees the organization."""
     get_or_404(session, m.Organization, id)
     _need_org(acc, id, VIEW)
     A = m.AuditEntry
-    return _history(session, and_(A.object_type == "notification_subscription", A.parent_id.is_(None),
-                                  A.organization_id == id), limit, offset)
+    if topic == "notifications":
+        return _history(session, and_(A.object_type == "notification_subscription", A.parent_id.is_(None),
+                                      A.organization_id == id), limit, offset)
+    return _history(session, _own_and_grants("organization", id, topic), limit, offset)
+
+
+@admin.get("/organizations/{id}/summary", response_model=s.PlaceSummary)
+def organization_summary(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """What the organization holds, as far as the user sees it: its Details' counts."""
+    get_or_404(session, m.Organization, id)
+    _need_org(acc, id, VIEW)
+    teams = [t for t in session.scalars(select(m.Team).where(m.Team.organization_id == id)) if acc.sees_team(t.id)]
+    groups = session.scalar(select(func.count()).select_from(m.UserGroup).where(m.UserGroup.organization_id == id))
+    return _place_summary(session, acc, id, None, teams=len(teams), groups=groups)
+
+
+def _place_summary(session, acc, organization: uuid.UUID, team: uuid.UUID | None, **extra) -> s.PlaceSummary:
+    """The templates, folders and owned objects of an organization (with its teams) or a team the user sees."""
+    T = m.Template
+    stmt = select(T).where(T.team_id == team) if team else select(T).join(m.Team).where(m.Team.organization_id == organization)
+    templates = sum(1 for t in session.scalars(stmt) if VIEW in acc.template(t))
+    F = m.Folder
+    fstmt = select(F.id).where(F.team_id == team) if team else select(F.id).join(m.Team).where(m.Team.organization_id == organization)
+    folders = sum(1 for fid in session.scalars(fstmt) if VIEW in acc.folder(fid))
+    owned = {kind: len(_list_owned(session, acc, kind, None if team else organization, team))
+             for kind in ("project", "inventory", "credential", "execution_environment", "notifier")}
+    return s.PlaceSummary(templates=templates, folders=folders, projects=owned["project"], inventories=owned["inventory"],
+                          credentials=owned["credential"], environments=owned["execution_environment"],
+                          notifiers=owned["notifier"], **extra)
 
 
 @admin.patch("/organizations/{id}", response_model=s.OrganizationOut)
@@ -593,6 +622,24 @@ def get_team(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     team = get_or_404(session, m.Team, id)
     _need_team(acc, id, VIEW)
     return with_access(team, acc.team(id))
+
+
+@admin.get("/teams/{id}/history", response_model=s.AuditOut)
+def team_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
+                 limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The team's own changes and its roles, newest first; topic: only its roles or its notification
+    subscriptions. For everyone who sees the team."""
+    get_or_404(session, m.Team, id)
+    _need_team(acc, id, VIEW)
+    return _history(session, _own_and_grants("team", id, topic), limit, offset)
+
+
+@admin.get("/teams/{id}/summary", response_model=s.PlaceSummary)
+def team_summary(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """What the team holds, as far as the user sees it: its Details' counts."""
+    team = get_or_404(session, m.Team, id)
+    _need_team(acc, id, VIEW)
+    return _place_summary(session, acc, team.organization_id, id)
 
 
 @admin.patch("/teams/{id}", response_model=s.TeamOut)
@@ -658,6 +705,29 @@ def create_user_group(body: s.UserGroupIn, session: SessionDep, acc: AccessDep):
 @admin.get("/groups/{id}", response_model=s.UserGroupOut)
 def get_user_group(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _user_group(session, acc, id, VIEW)
+
+
+@admin.get("/groups/{id}/history", response_model=s.AuditOut)
+def user_group_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                       limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The group's own changes, its members added and removed, newest first. For everyone who sees the group."""
+    _user_group(session, acc, id, VIEW)
+    return _history(session, _own_and_grants("user_group", id), limit, offset)
+
+
+@admin.get("/groups/{id}/grants", response_model=list[s.GrantOut])
+def user_group_grants(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """The roles the group has, on the scopes the user sees (its Roles tab)."""
+    _user_group(session, acc, id, VIEW)
+    out = []
+    for g in session.scalars(select(m.Grant).where(m.Grant.group_id == id)):
+        kind, scope_id = g.scope
+        try:
+            _scope(session, acc, kind, scope_id, VIEW)
+        except HTTPException:
+            continue
+        out.append(_grant_out(g))
+    return sorted(out, key=lambda x: (x.scope_type != "organization", x.scope_type, x.scope_name or ""))
 
 
 @admin.patch("/groups/{id}", response_model=s.UserGroupOut)

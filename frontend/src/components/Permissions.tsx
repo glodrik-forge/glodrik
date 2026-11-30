@@ -13,10 +13,12 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import OutlinedQuestionCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
-import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type Grant, type Role, type ScopeType } from "../api";
 import { ChartCard, HBars, useChartTokens } from "../charts";
-import { scopeTone, toneClass } from "../kindIcons";
+import { KIND_ICONS, scopeTone, toneClass } from "../kindIcons";
+
+const GroupIcon = KIND_ICONS.group;
+const TeamIcon = KIND_ICONS.team;
 import { FilterSelect } from "./FilterSelect";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
@@ -55,7 +57,7 @@ function Principal({ g, tone }: { g: Grant; tone: string }) {
   return (
     <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
       {g.group_id || g.grantee_team_id
-        ? <span className={`glodrik-principal-icon ${tone}`} aria-hidden><UsersIcon /></span>
+        ? <span className={`glodrik-principal-icon ${tone}`} aria-hidden>{g.group_id ? <GroupIcon /> : <TeamIcon />}</span>
         : <span className="glodrik-avatar" aria-hidden>{initials(who(g))}</span>}
       <div>
         <div className="glodrik-strong">{who(g)}</div>
@@ -71,7 +73,7 @@ function GrantRow({ g, label, tone }: { g: Grant; label: string; tone: string })
     <ul className="glodrik-panel glodrik-dialog-list" aria-label={label}>
       <li>
         {g.group_id || g.grantee_team_id
-          ? <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><UsersIcon /></span>
+          ? <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden>{g.group_id ? <GroupIcon /> : <TeamIcon />}</span>
           : <span className="glodrik-avatar" aria-hidden>{initials(who(g))}</span>}
         <span className="glodrik-break"><span className="glodrik-strong">{who(g)}</span>
           {g.user_id && g.username !== who(g) && <span className="glodrik-muted"> · {g.username}</span>}
@@ -160,9 +162,9 @@ const TILES = [
   { value: "direct", label: "Direct", icon: KeyIcon, filter: "source" },
   { value: "inherited", label: "Inherited", icon: LockIcon, filter: "source" },
   { value: "user", label: "Users", icon: UserIcon, filter: "type" },
-  { value: "group", label: "Groups", icon: UsersIcon, filter: "type" },
+  { value: "group", label: "Groups", icon: GroupIcon, filter: "type" },
 ] as const;
-const TEAM_TILE = { value: "team", label: "Teams", icon: UsersIcon, filter: "type" } as const;
+const TEAM_TILE = { value: "team", label: "Teams", icon: TeamIcon, filter: "type" } as const;
 const typeOf = (g: Grant) => (g.grantee_team_id ? "team" : g.group_id ? "group" : "user");
 const sourceOf = (g: Grant) => (g.inherited ? "inherited" : "direct");
 
@@ -195,7 +197,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
     return next;
   });
   const label = SCOPE_LABELS[scope.type];
-  // In the object's colour: teal on infrastructure, blue on automation and the workspace.
+  // In the object's colour: teal on infrastructure, blue on automation, silver on the organization and its teams.
   const tone = scopeTone(scope.type);
   const toneIcon = toneClass(tone);
   const all = grants.data ?? [];
@@ -275,7 +277,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
         <ChartCard title="Assignments by role" subtitle={`${all.length} assignment${all.length === 1 ? "" : "s"}`}>
           <HBars label="Assignments per role; select one to filter the list"
             categories={shownRoles.map((r) => ROLE_LABELS[r])}
-            series={[{ key: "assignments", label: "Assignments", color: tone === "infra" ? t.teal : t.blue,
+            series={[{ key: "assignments", label: "Assignments", color: { automation: t.blue, infra: t.teal, admin: t.admin }[tone],
               data: shownRoles.map((r) => all.filter((g) => g.role === r).length) }]}
             height={Math.max(80, shownRoles.length * 26)} onBarClick={pickRole}
             chosen={shownRoles.flatMap((r, i) => (chosenRoles.includes(r) ? [i] : []))} />

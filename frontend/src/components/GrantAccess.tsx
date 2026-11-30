@@ -4,13 +4,15 @@ import {
 } from "@patternfly/react-core";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
-import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { api, type Grant, type Role, type UserGroup } from "../api";
 import { ROLE_LABELS, shareable, type Scope } from "./Access";
 import { useOwners } from "../owners";
 import { useLoad } from "./useLoad";
 import { FieldHelp } from "./FormCard";
-import { scopeTone, toneClass } from "../kindIcons";
+import { KIND_ICONS, scopeTone, toneClass } from "../kindIcons";
+
+const GroupIcon = KIND_ICONS.group;
+const TeamIcon = KIND_ICONS.team;
 
 interface UserBrief { id: string; username: string; name: string }
 type Group = UserGroup & { member_count?: number | null };
@@ -19,10 +21,13 @@ interface Chosen<T> { item: T; role: Role }
 export const initials = (name: string) =>
   name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
-/** A search field with a list of matches below it; choosing one (or Add) takes it. */
-function Picker<T>({ label, placeholder, search, keyOf, render, onPick }: {
+/**
+ * A search field with a list of matches below it; choosing one (or Add) takes it. A match that has a role here
+ * already (roleOf) is shown with it, and can't be chosen.
+ */
+function Picker<T>({ label, placeholder, search, keyOf, render, roleOf, onPick }: {
   label: string; placeholder: string; search: (q: string, signal: AbortSignal) => Promise<T[]>;
-  keyOf: (t: T) => string; render: (t: T) => React.ReactNode; onPick: (t: T) => void;
+  keyOf: (t: T) => string; render: (t: T) => React.ReactNode; roleOf: (t: T) => Role | undefined; onPick: (t: T) => void;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -39,12 +44,14 @@ function Picker<T>({ label, placeholder, search, keyOf, render, onPick }: {
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q, search]);
   useEffect(() => {
+    // On click, not mousedown: in the grant dialog the list is in the flow, and closing it moves what's below it
+    // (Cancel) away before the button is released.
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
   }, []);
   function pick(t: T | undefined) {
-    if (!t) return;
+    if (!t || roleOf(t)) return;
     onPick(t);
     setQ("");
     setOpen(false);
@@ -65,12 +72,18 @@ function Picker<T>({ label, placeholder, search, keyOf, render, onPick }: {
       </div>
       {open && (found.length > 0 || (q.trim() && !error)) && (
         <ul className="glodrik-picker-menu" id={listId} role="listbox" aria-label="Matches">
-          {found.map((t, i) => (
-            <li key={keyOf(t)} role="option" aria-selected={i === active}>
-              <button type="button" className={i === active ? "glodrik-picker-active" : undefined}
-                onMouseEnter={() => setActive(i)} onClick={() => pick(t)}>{render(t)}</button>
-            </li>
-          ))}
+          {found.map((t, i) => {
+            const has = roleOf(t);
+            return (
+              <li key={keyOf(t)} role="option" aria-selected={i === active} aria-disabled={!!has || undefined}>
+                <button type="button" className={i === active ? "glodrik-picker-active" : undefined} disabled={!!has}
+                  onMouseEnter={() => setActive(i)} onClick={() => pick(t)}>
+                  {render(t)}
+                  {has && <span className="glodrik-muted glodrik-picker-note">Has {ROLE_LABELS[has]} here</span>}
+                </button>
+              </li>
+            );
+          })}
           {!found.length && <li className="glodrik-muted glodrik-picker-none">No match</li>}
         </ul>
       )}
@@ -100,8 +113,8 @@ function RoleSelect({ id, roles, value, onChange, label }: {
 
 /**
  * Grant roles to several users and groups at once, and share with teams (POST /grants/batch: all or none), in a
- * dialog after the blueprint (SyncAllModal): a part per kind, the chosen as a bordered list. Only principals
- * without a direct role on the scope are offered; theirs are changed in the list.
+ * dialog after the blueprint (SyncAllModal): a part per kind, the chosen as a bordered list. Principals
+ * with a direct role on the scope are shown with it and can't be chosen; theirs are changed in the list.
  */
 export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
   scope: Scope; roles: { role: Role; help: string }[]; grants: Grant[];
@@ -118,19 +131,19 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
   const [busy, setBusy] = useState(false);
   const allGroups = useLoad((s) => api.get<Group[]>(`/groups?organization=${scope.organizationId}`, s), [scope.organizationId]);
   const direct = grants.filter((g) => !g.inherited);
-  const hasRole = (id: string) => direct.some((g) => g.user_id === id || g.group_id === id || g.grantee_team_id === id);
+  const roleHere = (id: string) => direct.find((g) => g.user_id === id || g.group_id === id || g.grantee_team_id === id)?.role;
   const label = scope.type === "project" ? "project" : scope.type;
   const tone = toneClass(scopeTone(scope.type));
 
   // Stable between renders, so the pickers search again only when these change.
   const searchUsers = useCallback(async (q: string, signal: AbortSignal) => {
     const found = await api.get<UserBrief[]>(`/grants/candidates?scope_type=${scope.type}&scope_id=${scope.id}&q=${encodeURIComponent(q)}`, signal);
-    return found.filter((u) => !hasRole(u.id) && !users.some((p) => p.item.id === u.id));
+    return found.filter((u) => !users.some((p) => p.item.id === u.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope.type, scope.id, grants, users]);
   const searchGroups = useCallback(async (q: string) => {
     const s = q.toLowerCase();
-    return (allGroups.data ?? []).filter((g) => (!s || g.name.toLowerCase().includes(s)) && !hasRole(g.id)
+    return (allGroups.data ?? []).filter((g) => (!s || g.name.toLowerCase().includes(s))
       && !groups.some((p) => p.item.id === g.id)).slice(0, 10);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allGroups.data, grants, groups]);
@@ -138,7 +151,7 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
   const searchTeams = useCallback(async (q: string) => {
     const s = q.toLowerCase();
     return owners.teams.filter((t) => t.organization_id === scope.organizationId && t.id !== scope.ownerTeam
-      && !hasRole(t.id) && !teams.some((x) => x.id === t.id) && (!s || t.name.toLowerCase().includes(s)))
+      && !teams.some((x) => x.id === t.id) && (!s || t.name.toLowerCase().includes(s)))
       .map((t) => ({ id: t.id, name: owners.teamLabel(t.id) })).slice(0, 10);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owners, grants, teams, scope.organizationId, scope.ownerTeam]);
@@ -168,10 +181,9 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
       <ModalHeader title="Grant access" labelId="grant-title" />
       <ModalBody className="glodrik-dialog-body glodrik-grant">
       {error && <Alert variant="danger" isInline title={error} />}
-      <Part title="Users" count={users.length} help={<>Only users without a direct {label} role are offered; change
-        existing ones in the access list.</>}>
+      <Part title="Users" count={users.length} help={<>A user's role here is changed in the access list.</>}>
         <Picker<UserBrief> label="Find a user" placeholder="Search users by name or username…" search={searchUsers}
-          keyOf={(u) => u.id}
+          keyOf={(u) => u.id} roleOf={(u) => roleHere(u.id)}
           render={(u) => <><span className="glodrik-avatar" aria-hidden>{initials(u.name || u.username)}</span>
             <span><span className="glodrik-strong">{u.name || u.username}</span>
               {u.name && <span className="glodrik-muted"> · {u.username}</span>}</span></>}
@@ -194,7 +206,8 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
 
       <Part title="Groups" count={groups.length} help="A group's role applies to all its members, current and future.">
         <Picker<Group> label="Find a group" placeholder="Search groups…" search={searchGroups} keyOf={(g) => g.id}
-          render={(g) => <><span className={`glodrik-principal-icon ${tone}`} aria-hidden><UsersIcon /></span>
+          roleOf={(g) => roleHere(g.id)}
+          render={(g) => <><span className={`glodrik-principal-icon ${tone}`} aria-hidden><GroupIcon /></span>
             <span><span className="glodrik-strong">{g.name}</span>
               {g.member_count != null && <span className="glodrik-muted"> · {plural(g.member_count, "member")}</span>}</span></>}
           onPick={(g) => setGroups((l) => [...l, { item: g, role: first }])} />
@@ -203,7 +216,7 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
           <ul className="glodrik-panel glodrik-dialog-list glodrik-grant-list" aria-label="Groups to add">
             {groups.map((g, i) => (
               <li key={g.item.id}>
-                <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><UsersIcon /></span>
+                <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><GroupIcon /></span>
                 <span className="glodrik-break"><span className="glodrik-strong">{g.item.name}</span>
                   {g.item.member_count != null && <span className="glodrik-muted"> · {plural(g.item.member_count, "member")}</span>}</span>
                 <RoleSelect id={`grant-group-${i}`} roles={roles} value={g.role} label={`Role of ${g.item.name}`}
@@ -219,15 +232,15 @@ export function GrantAccessModal({ scope, roles, grants, onClose, onDone }: {
         <Part title="Teams" count={teams.length} help={<>Shared with a team, its objects may use this {label}; teams
           always get the Use role.</>}>
           <Picker<{ id: string; name: string }> label="Find a team" placeholder="Search teams…" search={searchTeams}
-            keyOf={(t) => t.id}
-            render={(t) => <><span className={`glodrik-principal-icon ${tone}`} aria-hidden><UsersIcon /></span>
+            keyOf={(t) => t.id} roleOf={(t) => roleHere(t.id)}
+            render={(t) => <><span className={`glodrik-principal-icon ${tone}`} aria-hidden><TeamIcon /></span>
               <span className="glodrik-strong">{t.name}</span></>}
             onPick={(t) => setTeams((l) => [...l, t])} />
           {teams.length > 0 && (
             <ul className="glodrik-panel glodrik-dialog-list glodrik-grant-list" aria-label="Teams to share with">
               {teams.map((t) => (
                 <li key={t.id}>
-                  <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><UsersIcon /></span>
+                  <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden><TeamIcon /></span>
                   <span className="glodrik-strong glodrik-break">{t.name}</span>
                   <span className="glodrik-role">{ROLE_LABELS.use}</span>
                   {remove(t.name, () => setTeams((l) => l.filter((x) => x !== t)))}

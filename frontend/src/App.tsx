@@ -5,7 +5,6 @@ import {
   Masthead, MastheadMain, MastheadToggle, MenuToggle, Modal, ModalBody, ModalHeader, Nav, NavExpandable, NavItem, NavList, Page, PageContext, PageFooter,
   PageSidebar, PageSidebarBody, PageToggleButton, Spinner,
 } from "@patternfly/react-core";
-import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/outlined-building-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
 import { KeysProvider, useKeyboardHelp } from "./keys";
 import { setDateFormat } from "./components/format";
@@ -13,7 +12,7 @@ import { KIND_ICONS, toneClass, type KindTone } from "./kindIcons";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
-import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
+import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import CollapseIcon from "@patternfly/react-icons/dist/esm/icons/angle-double-left-icon";
 import ChevronIcon from "@patternfly/react-icons/dist/esm/icons/angle-down-icon";
 import SettingsIcon from "@patternfly/react-icons/dist/esm/icons/cog-icon";
@@ -30,6 +29,9 @@ import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
 import { BreadcrumbContext, type Crumb, type Tail, type Trail } from "./breadcrumb";
 import { OrganizationPage } from "./pages/Organization";
+import { OrganizationFormPage, TeamFormPage, UserGroupFormPage } from "./pages/OrganizationForms";
+import { TeamPage } from "./pages/Team";
+import { UserGroupPage } from "./pages/Group";
 import { ChangePasswordModal, UsersPage } from "./pages/Users";
 import { TopologyPage } from "./pages/Topology";
 import { AuditLogPage } from "./pages/AuditLog";
@@ -88,7 +90,8 @@ function useMe(token: string | null): { me: User | null; error: string | null } 
   return { me, error };
 }
 
-type NavEntry = { to: string; label: string; icon: React.ReactNode; tone: KindTone; show?: boolean };
+/** also: other paths that belong to the entry (the organization's teams and groups). */
+type NavEntry = { to: string; label: string; icon: React.ReactNode; tone: KindTone; show?: boolean; also?: string[] };
 
 function UserMenu({ me }: { me: User }) {
   const [open, setOpen] = useState(false);
@@ -136,7 +139,7 @@ function OrgSwitcher({ compact = false }: { compact?: boolean }) {
         toggle={(ref) => (
           <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)}
             aria-label={compact ? `Organization: ${name}` : "Organization"}
-            title={compact ? `Organization: ${name}` : undefined} icon={<BuildingIcon />} isFullWidth={!compact}
+            title={compact ? `Organization: ${name}` : undefined} icon={<KIND_ICONS.organization />} isFullWidth={!compact}
             className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}>
             {name}
           </MenuToggle>
@@ -166,7 +169,7 @@ function TeamSwitcher({ compact }: { compact: boolean }) {
     <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={compact ? undefined : { width: "trigger" }}
       toggle={(ref) => (
         <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)}
-          aria-label={compact ? `Team: ${name}` : "Team"} title={compact ? `Team: ${name}` : undefined} icon={<UsersIcon />}
+          aria-label={compact ? `Team: ${name}` : "Team"} title={compact ? `Team: ${name}` : undefined} icon={<KIND_ICONS.team />}
           isFullWidth={!compact} className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}>
           {name}
         </MenuToggle>
@@ -280,9 +283,10 @@ function Shell({ me }: { me: User }) {
       { to: "/notifications", label: "Notifications", icon: <KIND_ICONS.notifier />, tone: "infra" },
     ] },
     { title: "Administration", entries: [
-      { to: "/organization", label: "Organization", icon: <BuildingIcon />, tone: "admin", show: Boolean(current) },
+      { to: "/organization", label: "Organization", icon: <KIND_ICONS.organization />, tone: "admin", show: Boolean(current),
+        also: ["/teams", "/groups"] },
       // Users are global, the infrastructure only for system admins.
-      { to: "/users", label: "Users", icon: <UsersIcon />, tone: "admin", show: me.is_admin },
+      { to: "/users", label: "Users", icon: <UserIcon />, tone: "admin", show: me.is_admin },
       { to: "/topology", label: "Topology", icon: <TopologyIcon />, tone: "admin", show: me.is_admin },
       // System admins see everything, organization admins their organizations' entries.
       { to: "/audit", label: "Audit log", icon: <HistoryIcon />, tone: "admin", show: mayAudit },
@@ -296,7 +300,7 @@ function Shell({ me }: { me: User }) {
   const active = groups.flatMap(({ title, entries }) => entries
     .filter((entry) => entry.show !== false)
     .map((entry) => ({ ...entry, group: title })))
-    .find((entry) => location.pathname === entry.to || location.pathname.startsWith(entry.to + "/"));
+    .find((entry) => [entry.to, ...(entry.also ?? [])].some((to) => location.pathname === to || location.pathname.startsWith(to + "/")));
 
   // An object or form page's way there (breadcrumb.ts): its section, then its steps, a view inside it last.
   const steps: Crumb[] | null = (() => {
@@ -449,6 +453,13 @@ function Shell({ me }: { me: User }) {
             <Route path="/notifications/:id" element={<NotifierPage />} />
             <Route path="/notifications/:id/edit" element={<NotifierFormPage />} />
             <Route path="/organization" element={<OrganizationPage />} />
+            <Route path="/organization/edit" element={<OrganizationFormPage />} />
+            <Route path="/teams/new" element={<TeamFormPage />} />
+            <Route path="/teams/:id" element={<TeamPage />} />
+            <Route path="/teams/:id/edit" element={<TeamFormPage />} />
+            <Route path="/groups/new" element={<UserGroupFormPage />} />
+            <Route path="/groups/:id" element={<UserGroupPage />} />
+            <Route path="/groups/:id/edit" element={<UserGroupFormPage />} />
             {me.is_admin && <Route path="/users" element={<UsersPage />} />}
             {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
             {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}

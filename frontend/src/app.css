@@ -274,19 +274,13 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 .glodrik-number {
   font-variant-numeric: tabular-nums;
 }
-.glodrik-access-add {
-  margin-top: var(--pf-t--global--spacer--lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--pf-t--global--spacer--sm);
-}
 
 /* A file input behind a link-like label ("add files"). */
 .glodrik-link-label {
   color: var(--pf-t--global--text--color--link--default);
   cursor: pointer;
-  text-decoration: underline;
 }
+.glodrik-link-label:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* The topology diagram (pages/Topology.tsx). */
 .glodrik-topology {

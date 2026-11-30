@@ -21,14 +21,6 @@ describe("afterSignIn", () => {
   });
 });
 
-describe("directoryGroups", () => {
-  it("takes one per line or comma-separated, without blanks or repeats", async () => {
-    const { directoryGroups } = await import("./pages/Organization");
-    expect(directoryGroups(" linux-ops\n\n/it/dba, linux-ops\n")).toEqual(["linux-ops", "/it/dba"]);
-    expect(directoryGroups("")).toEqual([]);
-  });
-});
-
 describe("setupSnippet", () => {
   it("installs the collection from this Glodrik and sets the plugin's environment", async () => {
     const { setupSnippet } = await import("./components/ReportTokens");

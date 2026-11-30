@@ -84,6 +84,11 @@
   border: 0; background: transparent; color: var(--glodrik-text); font: inherit; text-align: start; cursor: pointer;
 }
 .glodrik-picker-menu button.glodrik-picker-active { background: var(--glodrik-hover); }
+/* One that has a role here already: shown with it, not chosen. */
+.glodrik-picker-menu button:disabled { cursor: default; }
+.glodrik-picker-menu button:disabled > :not(.glodrik-picker-note) { opacity: 0.6; }
+.glodrik-picker-menu button.glodrik-picker-active:disabled { background: transparent; }
+.glodrik-picker-note { margin-inline-start: auto; }
 .glodrik-picker-none { padding: 0.4rem 0.75rem; }
 /* In the grant dialog the matches open in the flow, below the field: the dialog's body would cut a floating list off
    at its end (the last part, Teams). */

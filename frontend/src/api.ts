@@ -211,6 +211,17 @@ export interface UserGroup {
   /** The single sign-on provider's groups whose members are in it (synced at each sign-in). */
   directory_groups: string[];
   access: Capability[];
+  /** In the list: how many members it has. */
+  member_count?: number | null;
+}
+
+/** What an organization or a team holds, as far as the user sees it (GET /organizations/{id}/summary,
+ * /teams/{id}/summary): their Details' counts. */
+export interface PlaceSummary {
+  templates: number; folders: number; projects: number; inventories: number; credentials: number;
+  environments: number; notifiers: number;
+  /** An organization's. */
+  teams?: number | null; groups?: number | null;
 }
 
 export interface Member {
