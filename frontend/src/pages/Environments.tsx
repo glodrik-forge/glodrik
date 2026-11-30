@@ -1,7 +1,7 @@
 // The execution environments list (docs: design/execution-environments.md): the images jobs run in, owned like
 // credentials, by ansible-core and state; each opens its page (Environment.tsx), the form is a page of its own
 // (EnvironmentForm.tsx).
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, Flex, PageSection, SearchInput, Title, Toolbar, ToolbarContent,
@@ -18,6 +18,8 @@ import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
 import { useListKeys } from "../components/useListKeys";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
@@ -26,8 +28,6 @@ import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { coreMinor, coreVersions, inspecting, STATE_LABELS, stateOf, STATES, type EnvironmentState } from "../environments";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 
-/** How often the pages ask again while an inspection is under way. */
-export const POLL_MS = 3000;
 const STATE_OPTIONS = STATES.map((value) => ({ value, label: STATE_LABELS[value] }));
 const EnvIcon = KIND_ICONS.execution_environment;
 
@@ -44,12 +44,10 @@ export function EnvironmentsPage() {
   const [deleting, setDeleting] = useState<ExecutionEnvironment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const all = useMemo(() => ees.data ?? [], [ees.data]);
-  const busy = all.some(inspecting);
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(ees.reload, POLL_MS);
-    return () => clearInterval(timer);
-  }, [busy, ees.reload]);
+  // Live updates, as on Projects: every 15 s, every 2 s while an inspection is under way.
+  const [live, setLive] = useState(true);
+  const interval = all.some(inspecting) ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
+  useLiveRefresh(live, interval, ees.reload);
 
   const ownerOptions = useMemo(() => [...new Set(all.map((e) => owners.ownerLabel(e)))].sort()
     .map((o) => ({ value: o, label: o })), [all, owners]);
@@ -98,7 +96,10 @@ export function EnvironmentsPage() {
             <Title headingLevel="h1">Execution environments</Title>
             <p className="glodrik-muted">The images jobs and syncs run in, and what's inside them.</p>
           </div>
-          {mayCreate && <Button icon={<PlusIcon />} onClick={() => navigate("/environments/new")}>New environment</Button>}
+          <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
+            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={interval} />
+            {mayCreate && <Button icon={<PlusIcon />} onClick={() => navigate("/environments/new")}>New environment</Button>}
+          </Flex>
         </Flex>
         {all.length > 0 && (
           <EnvironmentCharts byCore={all.filter((e) => matches(e, "core"))} byState={all.filter((e) => matches(e, "state"))}

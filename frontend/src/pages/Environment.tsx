@@ -1,7 +1,7 @@
 // An execution environment's page, laid out as the credential's: its settings as the form sets them, what the
 // latest inspection found, which workers have the image, where it's used, its collections and recent changes; the
 // jobs and syncs that ran in it; its permissions (docs: design/execution-environments.md).
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, SearchInput, Tab, Tabs,
@@ -20,6 +20,7 @@ import { EnvironmentStateBadge } from "../components/EnvironmentState";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { PermissionsView } from "../components/Permissions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime } from "../components/format";
@@ -27,7 +28,7 @@ import { useLoad } from "../components/useLoad";
 import { useBreadcrumb } from "../breadcrumb";
 import { useOwners } from "../owners";
 import { inspecting, PULL_HELP, registryOf } from "../environments";
-import { DeleteEnvironmentModal, POLL_MS } from "./Environments";
+import { DeleteEnvironmentModal } from "./Environments";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import "./project-detail.css";
 
@@ -54,11 +55,12 @@ export function EnvironmentPage() {
   const [live, setLive] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const busy = e ? inspecting(e) : false;
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => { env.reload(); workers.reload(); }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [busy, env.reload, workers.reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const interval = busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
+  // Live on Details, where the toggle is (Jobs has its own); on Permissions only while an inspection runs, for the header.
+  useLiveRefresh(Boolean(e) && (tab === "details" ? live : tab === "permissions" && busy), interval, () => {
+    env.reload();
+    if (tab === "details") { workers.reload(); usage.reload(); }
+  });
 
   async function inspect() {
     setError(null);
@@ -89,7 +91,9 @@ export function EnvironmentPage() {
             </div>
             <div className="glodrik-project-actions">
               <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-                {tab === "jobs" && <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((v) => !v)} />}
+                {tab !== "permissions" && (
+                  <LiveUpdates active={live} interval={tab === "jobs" ? JOBS_LIVE_MS : interval} onToggle={() => setLive((v) => !v)} />
+                )}
                 {can(e, "use") && <Button icon={<SyncIcon />} onClick={() => void inspect()} isDisabled={busy}>Inspect</Button>}
                 {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit environment</Button>}
                 {edit && (
