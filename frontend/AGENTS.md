@@ -28,7 +28,8 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   (`.glodrik-name-link`: bold, underlined on hover only), not a separate "View …" link beside it. No "View …"
   labels. Links in a detail card's values (DetailCard) are underlined on hover only too.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
-  `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), a job's row (`RunIcon`: a sync has the sync icon), and anything new. Don't pick
+  `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), a run (`runIcon`: a sync has the sync icon, every other run the job's; in jobs lists' rows, a job's heading
+  through `KindTitle`'s `icon` and the cancel dialog), and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
   not from the `@patternfly/react-icons` package as a whole.
 - **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
@@ -185,6 +186,12 @@ only layout and padding.
   defaults). Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
   `after`. Use `SettingStatus` for on/off options (Enabled/Disabled) and `.glodrik-card-grid-even` for
   equal-width cards that stack on narrower screens.
+- **A job's page** follows the template's: the run's icon and status in the heading, where it came from below it
+  ("Template:", "Project:", "Inventory:" as a plain link, like the template's "Folder:"), Launch again or Sync again
+  as the main action. Then cards: Job (what it ran, in the template's Job card's order: project, playbook, commit,
+  inventory, limit, scope, planned hosts, environment, timeout) or Sync, beside Run (created, duration, who, worker,
+  return code), Results (the donut) and Extra variables. Why it failed or couldn't run is a red alert. The Output tab's toolbar: the host as a `MenuSelect`, the results' toggles, the task search
+  (filtering as typed), Follow at its end. In the Hosts and Tasks tabs a host's or task's name opens its output.
 - **Every option the edit form sets shows on the details page**, none hidden behind a disclosure: cards named like
   the form's sections, rows with the form's labels in its order, and an unset option says what it means ("None:
   git connects directly", "0: every launch syncs"), as the form's choice or helper does. Name, description and
@@ -199,8 +206,10 @@ only layout and padding.
   `/organizations/{id}/history?topic=notifications`. A new details page comes with its `/history` endpoint (`_history`).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
-  scope: a project's runs or a template's. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place",
-  with the page's heading and toolbar item, and narrow columns beside the tree). `SchedulesList` is the Schedules page and the
+  scope: a project's runs or a template's. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place": the page's
+  header has Live updates and the period, `RunsPeriodSelect`; the list goes into the page's explorer panel through
+  `frame`, with narrow columns beside the tree). Rows have `RowActions`: Relaunch or Sync again when finished, Stop
+  or Cancel while not, both asking first (`CancelJobsModal`); Export is an icon beside the sort. `SchedulesList` is the Schedules page and the
   Schedules tab of templates, git projects and inventories with sources (scope); it starts with `PlannedRunsCard` (the next
   seven days of its enabled schedules, `GET /schedules/planned`), whose days narrow the list as a chart's bars do.
   `NotificationsTab` is the Notifications tab of every details page that has one (templates, git projects, inventories
@@ -301,12 +310,12 @@ a divider between them sets the tree's width (`TreeDivider`, 220–480px, rememb
 folders opened). The pane's head has its title and Hide, Show teams is a switch at its bottom left; hidden, a **Folders** button
 sits before the list's search. Rows of about 38px with the count at the right; folders in the automation blue, teams
 neutral; the chosen place neutral with the silver edge, chevrons expanding without choosing. Above the list: the
-breadcrumb, the place's name with its count and menu, and Include subfolders. Jobs still has the tree as a panel of
-its own (`framed`).
+breadcrumb, the place's name with its count and menu, and Include subfolders. Jobs uses the same panel (since
+2026-11-30), its charts above it.
 
 ## Status and badges
 
-- A status is a **filled badge** (`.glodrik-badge` + `-success`, `-progress`, `-danger`, `-warning`, `-neutral`, `-compact` in
+- A status is a **filled badge** (`.glodrik-badge` + `-success`, `-progress`, `-danger`, `-error`, `-neutral`, `-compact` in
   tables) with its icon: `StatusLabel` for jobs, `ProjectStatus`/`SyncStatus` for projects, inventories and their
   sources, `Result` for audit events. One look for every status anywhere: "Synced" has the look and icon of
   "Successful", "Sync failed" of "Failed". No coloured icon-and-word states; don't use PatternFly `Label` colours
@@ -317,8 +326,9 @@ its own (`framed`).
 - A job's status is `StatusLabel`'s compact badge wherever it shows: the Overview, the Jobs lists, a job's and a
   template's header (pending reads "queued", a running job being canceled "canceling").
 - **Failed and Error are apart everywhere:** failed, the playbook ran and failed (red, exclamation circle); error, the
-  job couldn't run, Glodrik's or its setup's problem (amber, `-warning`, exclamation triangle). Status filters,
-  activity charts (`statusColors`: error in `--glodrik-warning`) and the Overview count them apart; the API's day
+  job couldn't run, Glodrik's or its setup's problem (dark red, `-error`, exclamation triangle; not amber, which
+  is changed's). Status filters,
+  activity charts (`statusColors`: error in `--glodrik-chart-error`) and the Overview count them apart; the API's day
   figures and `RUN_STATUSES` too. Success rates count both as not successful.
 - Ansible's results (ok 5, changed 2, …) are compact badges in their result colours (`ResultLabels`,
   `.glodrik-result-*`, `--glodrik-result-*-bg/-fg`), the same mapping as their charts.
@@ -378,6 +388,7 @@ its legend swatch have the same colour. Status badges use their own tokens.
 | --- | --- | --- | --- |
 | Successful runs, synced projects and sources | `--glodrik-chart-success` (`success`) | `#41a354` | `#65b76b` |
 | Failed runs and syncs | `--glodrik-chart-failure` (`danger`) | `#dc5b62` | `#db777c` |
+| Jobs that couldn't run (Error) | `--glodrik-chart-error` (`error`) | `#7d1d24` | `#c23a44` |
 | Canceled runs, never synced | `--glodrik-chart-neutral` (`neutral`) | `#848e95` | `#b4b9b9` |
 | Local projects, static inventories | `--glodrik-chart-local` (`local`) | `#4f5a61` | `#7d858c` |
 | Running, syncing (in progress) | `--glodrik-progress` (`progress`) | `#c2410c` | `#fb923c` |
@@ -398,6 +409,8 @@ lowercase words.
 - **The blueprint is "Sync all"** (`SyncAllModal`, since 2026-11-27): the title says what it's about once (with a
   count chip where it lists things), the buttons sit at the right, Cancel (secondary) then the action (primary, with
   its icon). Other dialogs follow it as they're redone. The body starts below the close button (app.css).
+- Cancelling runs is `CancelJobsModal` everywhere (a job's page, a row, the selected): the runs as the bordered
+  list with their status, "Keep running" beside "Cancel job(s)".
 - Redone after it: the Templates tree's dialogs (`FolderModals.tsx`: New folder, Rename folder, Move folder or
   template, Delete folder or template, the folder or templates as the bordered list, buttons naming the object:
   "Create folder", "Move template", "Delete templates").

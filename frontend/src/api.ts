@@ -453,6 +453,9 @@ export interface Job {
   schedule_name: string | null;
   /** The template's playbook at launch. */
   playbook: string | null;
+  /** The execution environment it ran in, as at launch (null for runs that name none). */
+  ee_image?: string | null;
+  execution_environment_id?: string | null;
   project_id: string | null;
   /** The commit the job ran, or the one a sync fetched; null for local projects. */
   project_revision: string | null;

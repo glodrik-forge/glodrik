@@ -89,6 +89,8 @@
   --glodrik-danger-fill-clicked: #8f2129;
   /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
   --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
+  --pf-t--global--border--color--status--danger--default: var(--glodrik-danger);
+  --pf-t--global--icon--color--status--danger--default: var(--glodrik-danger);
   --glodrik-warning: #9a5b00;
   --glodrik-neutral: #626b6d;
   /* Waiting (queued, pending, waiting to be sent): grey with a clock icon, apart from running (orange) and from
@@ -112,6 +114,8 @@
   --glodrik-result-changed: var(--glodrik-warning);
   --glodrik-result-failed: var(--glodrik-chart-failure);
   --glodrik-result-unreachable: var(--glodrik-chart-dark-danger);
+  /* Jobs that couldn't run (Error) in the status charts. */
+  --glodrik-chart-error: var(--glodrik-chart-dark-danger);
   --glodrik-result-skipped: var(--glodrik-kind-automation);
   --glodrik-result-ignored: var(--glodrik-chart-teal);
   /* The audit log's categories. */
@@ -135,11 +139,11 @@
   --glodrik-badge-progress-fg: #9a3412;
   --glodrik-badge-danger-bg: #fbe1e1;
   --glodrik-badge-danger-fg: #a82730;
-  --glodrik-badge-warning-bg: #fbeccb;
-  --glodrik-badge-warning-fg: #7a4800;
   --glodrik-badge-neutral-bg: #e7eaea;
   --glodrik-badge-neutral-fg: #4f5759;
   /* Ansible's results as badges (Results.tsx): text pairs in the results' colours, as --glodrik-result-*. */
+  --glodrik-result-changed-bg: #fbeccb;
+  --glodrik-result-changed-fg: #7a4800;
   --glodrik-result-unreachable-bg: #7d1d24;
   --glodrik-result-unreachable-fg: #ffffff;
   --glodrik-result-skipped-bg: #dbe9f8;
@@ -151,8 +155,9 @@
   --glodrik-result-ok-fg: var(--glodrik-badge-success-fg);
   --glodrik-result-failed-bg: var(--glodrik-badge-danger-bg);
   --glodrik-result-failed-fg: var(--glodrik-badge-danger-fg);
-  --glodrik-result-changed-bg: var(--glodrik-badge-warning-bg);
-  --glodrik-result-changed-fg: var(--glodrik-badge-warning-fg);
+  /* A job that couldn't run (Error): dark red, apart from Failed's red and from changed's amber. */
+  --glodrik-badge-error-bg: var(--glodrik-result-unreachable-bg);
+  --glodrik-badge-error-fg: var(--glodrik-result-unreachable-fg);
 
   --pf-t--global--background--color--primary--default: var(--glodrik-surface);
   --pf-t--global--background--color--control--default: var(--glodrik-surface);
@@ -200,6 +205,8 @@
   --glodrik-danger-fill-clicked: #96252c;
   /* PatternFly's danger text (menu items such as Delete, form errors) in Glodrik's red, not its orange-red. */
   --pf-t--global--text--color--status--danger--default: var(--glodrik-danger);
+  --pf-t--global--border--color--status--danger--default: var(--glodrik-danger);
+  --pf-t--global--icon--color--status--danger--default: var(--glodrik-danger);
   --glodrik-warning: #f0b450;
   --glodrik-neutral: #b4b9b9;
   --glodrik-failed-bg: #322425;
@@ -208,6 +215,8 @@
   --glodrik-row-hover: #30363c;
   --glodrik-chart-teal: #4fc1c1;
   --glodrik-chart-dark-danger: #c4525a;
+  /* Error's own in the dark theme: the shared dark red is too close to Failed's here. */
+  --glodrik-chart-error: #c23a44;
   --glodrik-chart-grid: #333737;
   --glodrik-chart-success: #65b76b;
   --glodrik-chart-failure: #db777c;
@@ -219,10 +228,10 @@
   --glodrik-badge-progress-fg: #fdc49a;
   --glodrik-badge-danger-bg: #55232a;
   --glodrik-badge-danger-fg: #ffb8b5;
-  --glodrik-badge-warning-bg: #4a3710;
-  --glodrik-badge-warning-fg: #f5d38a;
   --glodrik-badge-neutral-bg: #3a3e3e;
   --glodrik-badge-neutral-fg: #d3d7d7;
+  --glodrik-result-changed-bg: #4a3710;
+  --glodrik-result-changed-fg: #f5d38a;
   --glodrik-result-unreachable-bg: #8f2a32;
   --glodrik-result-unreachable-fg: #ffffff;
   --glodrik-result-skipped-bg: #16355a;
@@ -365,7 +374,7 @@ body {
 .glodrik-badge-success { background: var(--glodrik-badge-success-bg); color: var(--glodrik-badge-success-fg); }
 .glodrik-badge-progress { background: var(--glodrik-badge-progress-bg); color: var(--glodrik-badge-progress-fg); }
 .glodrik-badge-danger { background: var(--glodrik-badge-danger-bg); color: var(--glodrik-badge-danger-fg); }
-.glodrik-badge-warning { background: var(--glodrik-badge-warning-bg); color: var(--glodrik-badge-warning-fg); }
+.glodrik-badge-error { background: var(--glodrik-badge-error-bg); color: var(--glodrik-badge-error-fg); }
 .glodrik-badge-neutral { background: var(--glodrik-badge-neutral-bg); color: var(--glodrik-badge-neutral-fg); }
 /* Ansible's results (Results.tsx), in the colours of their charts. */
 .glodrik-result-ok { background: var(--glodrik-result-ok-bg); color: var(--glodrik-result-ok-fg); }

@@ -11,7 +11,7 @@ export type { ECElementEvent };
 /** The colours charts use, read from theme.css for the current theme. */
 export interface ChartTokens {
   text: string; muted: string; border: string; grid: string; surface: string;
-  accent: string; median: string; trend: string; heatmap: string; progress: string; blue: string; success: string; danger: string; warning: string; neutral: string;
+  accent: string; median: string; trend: string; heatmap: string; progress: string; blue: string; success: string; danger: string; error: string; warning: string; neutral: string;
   teal: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
   /** One per use (theme.css), most sharing a base colour above. */
   local: string; p95: string;
@@ -27,7 +27,7 @@ function read(): ChartTokens {
   return {
     text: v("--glodrik-text"), muted: v("--glodrik-muted"), border: v("--glodrik-border"), grid: v("--glodrik-chart-grid"),
     surface: v("--glodrik-surface"), accent: v("--glodrik-accent"), progress: v("--glodrik-progress"), blue: v("--glodrik-kind-automation"), success: v("--glodrik-chart-success"),
-    danger: v("--glodrik-chart-failure"), warning: v("--glodrik-warning"), neutral: v("--glodrik-chart-neutral"), median: v("--glodrik-chart-median"), trend: v("--glodrik-chart-trend"), heatmap: v("--glodrik-chart-heatmap"),
+    danger: v("--glodrik-chart-failure"), error: v("--glodrik-chart-error"), warning: v("--glodrik-warning"), neutral: v("--glodrik-chart-neutral"), median: v("--glodrik-chart-median"), trend: v("--glodrik-chart-trend"), heatmap: v("--glodrik-chart-heatmap"),
     teal: v("--glodrik-chart-teal"), darkDanger: v("--glodrik-chart-dark-danger"), chip: v("--glodrik-chip"),
     tooltipBg: v("--pf-t--global--background--color--inverse--default", "#151515"),
     tooltipText: v("--pf-t--global--text--color--inverse", "#ffffff"),

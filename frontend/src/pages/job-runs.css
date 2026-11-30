@@ -1,4 +1,4 @@
-/* The project's job runs tab (JobRuns.tsx). Charts use the shared chart kit;
+/* The job runs lists (JobRuns.tsx): the Jobs page and the Jobs tabs. Charts use the shared chart kit;
    the panel, table header and failed rows are on every page (app.css). */
 
 .glodrik-runs { display: flex; flex-direction: column; gap: 0.75rem; }
@@ -8,22 +8,18 @@
   --pf-v6-c-table--cell--PaddingBlockStart: 0.35rem;
   --pf-v6-c-table--cell--PaddingBlockEnd: 0.35rem;
 }
-.glodrik-run-name > a { color: var(--glodrik-link); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.glodrik-run-name > a:hover { color: var(--glodrik-link-hover); }
-
-/* Status: icon and word in the state's colour. */
-
-/* Host outcomes: counts, then a bar of ok, changed, failed and unreachable against all hosts in scope. */
+/* Host outcomes: counts, then a bar of ok, changed, failed and unreachable against all hosts in scope, in the
+   results' colours (as ResultLabels and the results chart). */
 .glodrik-hosts { min-width: 12rem; max-width: 17rem; }
 .glodrik-hosts-bar {
   display: flex; height: 6px; margin-block: 0.3rem 0.15rem; border-radius: 3px; overflow: hidden;
   background: var(--glodrik-chip);
 }
 .glodrik-hosts-bar > span { flex: none; }
-.glodrik-hosts-ok { background: var(--glodrik-success); }
-.glodrik-hosts-changed { background: var(--glodrik-accent); }
-.glodrik-hosts-failed { background: var(--glodrik-danger); }
-.glodrik-hosts-unreachable { background: var(--glodrik-neutral); }
+.glodrik-hosts-ok { background: var(--glodrik-result-ok); }
+.glodrik-hosts-changed { background: var(--glodrik-result-changed); }
+.glodrik-hosts-failed { background: var(--glodrik-result-failed); }
+.glodrik-hosts-unreachable { background: var(--glodrik-result-unreachable); }
 .glodrik-tiny { font-size: var(--pf-t--global--font--size--body--sm); }
 .glodrik-runs .glodrik-danger-text { color: var(--glodrik-danger); }
 
@@ -38,9 +34,6 @@
 .glodrik-trigger { display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
 .glodrik-trigger > svg { flex: none; color: var(--glodrik-muted); }
 
-.glodrik-run-actions .pf-v6-c-button.pf-m-small { padding: 0.35rem 0.5rem; }
-.glodrik-run-stop { color: var(--glodrik-accent); border-color: var(--glodrik-accent); }
-.glodrik-run-stop .pf-v6-c-button__icon { color: var(--glodrik-accent); }
 
 
 .glodrik-runs-table .glodrik-run-name,

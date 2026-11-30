@@ -1,28 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, Label, MenuToggle,
-  SearchInput, Select, SelectList, SelectOption, Toolbar, ToolbarContent, ToolbarFilter, ToolbarGroup, ToolbarItem,
+  Alert, Button, EmptyState, EmptyStateBody, MenuToggle, SearchInput, Select, SelectList, SelectOption, Toolbar, ToolbarContent, ToolbarFilter, ToolbarGroup, ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
-import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import TerminalIcon from "@patternfly/react-icons/dist/esm/icons/terminal-icon";
 import StopIcon from "@patternfly/react-icons/dist/esm/icons/stop-icon";
 import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
+import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import {
   api, download, FINISHED, type HostOutcomes, type Job, type JobRun, type JobRuns, type ProjectStats, type JobTrigger,
   type Project, type RunStatus, type Template,
 } from "../api";
-import { LiveUpdates } from "../components/LiveUpdates";
 import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
@@ -31,7 +28,9 @@ import { useLoad } from "../components/useLoad";
 import { branchLabel } from "../projects";
 import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import "./job-runs.css";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { runIcon, toneClass } from "../kindIcons";
+import { RowActions } from "../components/RowActions";
+import { CancelJobsModal } from "../components/CancelJobsModal";
 import { StatusLabel } from "../components/StatusLabel";
 
 const DAY = 864e5;
@@ -128,11 +127,13 @@ export function HostsCell({ h, running }: { h: HostOutcomes | null; running: boo
   );
 }
 
-/** What the run is: a template's run (the template icon), a sync (an inventory's in the infrastructure colour), or a
- * run without a template (external, a test run: the job icon), as kindIcons.ts has them. */
+function ScrollX({ children }: { children: React.ReactNode }) {
+  return <div className="glodrik-scroll-x">{children}</div>;
+}
+
+/** What the run is, as its page's heading shows it (runIcon): a sync, or a job. */
 function RunIcon({ j }: { j: Job }) {
-  const Icon = j.kind === "project_sync" || j.kind === "inventory_sync" ? SyncAltIcon : j.template_id ? KIND_ICONS.template : KIND_ICONS.job;
-  const tone = j.kind === "inventory_sync" ? KIND_TONES.inventory : KIND_TONES.job;
+  const { Icon, tone } = runIcon(j);
   return <Icon className={`glodrik-run-icon ${toneClass(tone)}`} aria-hidden />;
 }
 
@@ -194,6 +195,30 @@ export function runsPeriod(params: URLSearchParams, now: number) {
   return { range, span, ...period(range, now, span) };
 }
 
+/** The Jobs page's period (?range=, or a chart's span shown as its label), in the page's header. */
+export function RunsPeriodSelect() {
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState(false);
+  const { range, span } = runsPeriod(params, Math.floor(Date.now() / 60e3) * 60e3);
+  const choose = (v: string) => setParams((old) => {
+    const next = new URLSearchParams(old);
+    for (const k of ["range", "from", "to", "page"]) next.delete(k);
+    if (v !== "30d") next.set("range", v);
+    return next;
+  }, { replace: true });
+  return (
+    <Select isOpen={open} onOpenChange={setOpen} selected={span ? null : range} popperProps={{ position: "end" }}
+      onSelect={(_e, v) => { choose(String(v)); setOpen(false); }}
+      toggle={(ref) => (
+        <MenuToggle ref={ref} icon={<CalendarAltIcon />} onClick={() => setOpen((o) => !o)} isExpanded={open} aria-label="Period">
+          {span ? spanLabel(span) : RANGES.find((x) => x.key === range)!.label}
+        </MenuToggle>
+      )}>
+      <SelectList>{RANGES.map((x) => <SelectOption key={x.key} value={x.key}>{x.label}</SelectOption>)}</SelectList>
+    </Select>
+  );
+}
+
 /** Whose runs the list shows: a project's (its syncs and the jobs that ran it), a template's jobs, or a place's
  * of the Jobs page (params: organization and the place, see GET /job-runs; key names it). */
 export type RunsScope = ObjectScope | { kind: "place"; key: string; params: Record<string, string> };
@@ -201,12 +226,16 @@ export type RunsScope = ObjectScope | { kind: "place"; key: string; params: Reco
 export type ObjectScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project };
 
 /** The job runs of a scope, with charts, filters and paging. Filters live in the URL, so a filtered list can be
- * linked to. A place's list takes its heading (head) and an extra toolbar item from the page, with the period and
- * Live updates beside the heading, and tells it when it refreshes (onRefresh). An object's tab starts with the
- * charts: its page's header has Live updates (live), and the period is the last 30 days or a chart's span. */
-export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: {
-  scope: RunsScope; head?: React.ReactNode; toolbar?: React.ReactNode; onRefresh?: () => void; live?: boolean;
+ * linked to. It starts with the charts; Live updates is in the page's header (live). An object's tab's period is
+ * the last 30 days or a chart's span (a removable Period filter); a place's (the Jobs page) is the page's
+ * RunsPeriodSelect. The Jobs page frames the list with its folder tree (frame: the toolbar and the table, put in
+ * its explorer panel), adds toolbar items before the search (toolbarStart) and at its end (toolbar), and hears when
+ * it refreshes (onRefresh). */
+export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, live = true }: {
+  scope: RunsScope; frame?: (list: React.ReactNode) => React.ReactNode; toolbarStart?: React.ReactNode;
+  toolbar?: React.ReactNode; onRefresh?: () => void; live?: boolean;
 }) {
+  const place = scope.kind === "place";
   const p = scope.kind === "place" ? undefined : scope.project;
   const key = scope.kind === "project" ? scope.project.id : scope.kind === "template" ? scope.template.id : scope.key;
   const fileName = scope.kind === "project" ? scope.project.name : scope.kind === "template" ? scope.template.name : "jobs";
@@ -227,13 +256,11 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: 
   const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : DEFAULT_PER_PAGE;
   const q = params.get("q") ?? "";
   const [search, setSearch] = useState(q);
-  const [ownLive, setLive] = useState(true);
-  const live = pageLive ?? ownLive;
   const [now, setNow] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
   const [clock, setClock] = useState(Date.now());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [rangeOpen, setRangeOpen] = useState(false);
+  const [canceling, setCanceling] = useState<Job[] | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
 
   /** Changes some of the URL's filters; any change but the page goes back to the first page. */
@@ -302,7 +329,6 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: 
   }
   const relaunch = (j: Job, revision: "same" | "latest" = "same") =>
     act(() => api.post<Job>(`/jobs/${j.id}/relaunch`, { revision }));
-  const cancel = (j: Job) => act(() => api.post<Job>(`/jobs/${j.id}/cancel`, {}));
   const exportCsv = (ids?: string[]) => act(async () => {
     const qs = new URLSearchParams(query);
     for (const id of ids ?? []) qs.append("id", id);
@@ -315,7 +341,7 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: 
   const filtered = !!(status.length || template.length || inventory.length || trigger.length || q);
   const clearFilters = () => {
     setSearch("");
-    update({ status: null, template: null, inventory: null, trigger: null, q: null, ...(head ? {} : SPAN_PARAMS) });
+    update({ status: null, template: null, inventory: null, trigger: null, q: null, ...(place ? {} : SPAN_PARAMS) });
   };
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
@@ -360,80 +386,55 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: 
   const chartDays = useMemo(() => (per.chart ? dayList(activity.data, per.chart.start, per.chart.end) : []),
     [activity.data, per.chart?.start, per.chart?.end]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return (
-    <div className="glodrik-runs">
-      {head && (
-        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-          flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
-          {head}
-          <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-            <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={span ? null : range} popperProps={{ position: "end" }}
-              onSelect={(_e, v) => { update({ range: v === "30d" ? null : String(v), ...SPAN_PARAMS }); setRangeOpen(false); }}
-              toggle={(ref) => (
-                <MenuToggle ref={ref} icon={<CalendarAltIcon />} onClick={() => setRangeOpen((o) => !o)} isExpanded={rangeOpen}>
-                  {span ? spanLabel(span) : RANGES.find((r) => r.key === range)!.label}
-                </MenuToggle>
-              )}>
-              <SelectList>{RANGES.map((r) => <SelectOption key={r.key} value={r.key}>{r.label}</SelectOption>)}</SelectList>
-            </Select>
-            {pageLive === undefined && <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((value) => !value)} />}
-          </Flex>
-        </Flex>
-      )}
-
-      {per.chart && (
-        // A bar narrows the list to its day (and status); a day's column to the day.
-        <ActivityCharts days={chartDays} commits={commits.data ?? []} height={170} subtitle={chartScope}
-          onDay={(d, s) => update({ range: null, from: String(d.start), to: String(d.end), ...(s ? { status: [s] } : {}) })} />
-      )}
-
-      {(runs.error || error) && <Alert variant="danger" isInline isPlain title={runs.error ?? error} />}
-
-      <div className="glodrik-panel">
-        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
-          <ToolbarContent>
-            <ToolbarItem>
-              <SearchInput aria-label="Find a job" placeholder="Find a job…" value={search}
-                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
-            </ToolbarItem>
-            <ToolbarGroup variant="filter-group">
-              <FilterSelect category="Status" options={statusOptions} chosen={status} onChange={(v) => update({ status: v })} />
-              {scope.kind !== "template" && (
-                <FilterSelect category="Template" options={templateOptions} chosen={template} onChange={(v) => update({ template: v })} />
-              )}
-              {inventoryOptions.length > 0 && (
-                <FilterSelect category="Inventory" options={inventoryOptions} chosen={inventory} onChange={(v) => update({ inventory: v })} />
-              )}
-              <FilterSelect category="Trigger" options={TRIGGER_OPTIONS} chosen={trigger} onChange={(v) => update({ trigger: v })} />
-              {/* An object's tab has no period menu: a chart's span shows as a filter, removed back to 30 days. */}
-              {!head && span && (
-                <ToolbarFilter categoryName="Period" labels={[{ key: "span", node: spanLabel(span) }]}
-                  deleteLabel={() => update(SPAN_PARAMS)} showToolbarItem={false}>{null}</ToolbarFilter>
-              )}
-            </ToolbarGroup>
-            {chosen.length > 0 && (
-              <ToolbarGroup>
+  // Beside the tree the table may scroll sideways (AGENTS.md, "Narrow places"); in a tab it's the panel's own.
+  const TableWrap = frame ? ScrollX : Fragment;
+  const list = (
+    <>
+      <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
+        <ToolbarContent>
+          {toolbarStart && <ToolbarItem>{toolbarStart}</ToolbarItem>}
+          <ToolbarItem>
+            <SearchInput aria-label="Find a job" placeholder="Find a job…" value={search}
+              onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
+          </ToolbarItem>
+          <ToolbarGroup variant="filter-group">
+            <FilterSelect category="Status" options={statusOptions} chosen={status} onChange={(v) => update({ status: v })} />
+            {scope.kind !== "template" && (
+              <FilterSelect category="Template" options={templateOptions} chosen={template} onChange={(v) => update({ template: v })} />
+            )}
+            {inventoryOptions.length > 0 && (
+              <FilterSelect category="Inventory" options={inventoryOptions} chosen={inventory} onChange={(v) => update({ inventory: v })} />
+            )}
+            <FilterSelect category="Trigger" options={TRIGGER_OPTIONS} chosen={trigger} onChange={(v) => update({ trigger: v })} />
+            {/* An object's tab has no period menu: a chart's span shows as a filter, removed back to 30 days. */}
+            {!place && span && (
+              <ToolbarFilter categoryName="Period" labels={[{ key: "span", node: spanLabel(span) }]}
+                deleteLabel={() => update(SPAN_PARAMS)} showToolbarItem={false}>{null}</ToolbarFilter>
+            )}
+          </ToolbarGroup>
+          {chosen.length > 0 && (
+            <ToolbarGroup>
+              <ToolbarItem>
+                <Button variant="secondary" icon={<DownloadIcon />} onClick={() => void exportCsv(chosen.map((j) => j.id))}>
+                  Export {chosen.length}
+                </Button>
+              </ToolbarItem>
+              {cancelable.length > 0 && (
                 <ToolbarItem>
-                  <Button variant="secondary" icon={<DownloadIcon />} onClick={() => void exportCsv(chosen.map((j) => j.id))}>
-                    Export {chosen.length} selected
+                  <Button variant="secondary" isDanger icon={<BanIcon />} onClick={() => setCanceling(cancelable)}>
+                    Cancel {cancelable.length}
                   </Button>
                 </ToolbarItem>
-                {cancelable.length > 0 && (
-                  <ToolbarItem>
-                    <Button variant="secondary" isDanger icon={<TimesIcon />}
-                      onClick={() => void act(() => Promise.all(cancelable.map((j) => api.post(`/jobs/${j.id}/cancel`, {}))))}>
-                      Cancel {cancelable.length}
-                    </Button>
-                  </ToolbarItem>
-                )}
-              </ToolbarGroup>
-            )}
-            <ToolbarGroup align={{ default: "alignEnd" }} alignItems="center">
+              )}
+            </ToolbarGroup>
+          )}
+          <ToolbarGroup align={{ default: "alignEnd" }} alignItems="center">
             {toolbar && <ToolbarItem>{toolbar}</ToolbarItem>}
             <ToolbarItem>
-              <Button variant="secondary" icon={<DownloadIcon />} onClick={() => void exportCsv()} isDisabled={!data?.total}>
-                Export
-              </Button>
+              <Tooltip content="Export as CSV">
+                <Button variant="plain" icon={<DownloadIcon />} aria-label="Export" onClick={() => void exportCsv()}
+                  isAriaDisabled={!data?.total} />
+              </Tooltip>
             </ToolbarItem>
             <ToolbarItem>
               <Select isOpen={sortOpen} onOpenChange={setSortOpen} selected={sort} popperProps={{ position: "end" }}
@@ -446,9 +447,10 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: 
                 <SelectList>{SORTS.map((s) => <SelectOption key={s.key} value={s.key}>{s.label}</SelectOption>)}</SelectList>
               </Select>
             </ToolbarItem>
-            </ToolbarGroup>
-          </ToolbarContent>
-        </Toolbar>
+          </ToolbarGroup>
+        </ToolbarContent>
+      </Toolbar>
+      <TableWrap>
         <Table aria-label="Jobs" variant="compact" className={narrow ? "glodrik-runs-table glodrik-fixed-table" : "glodrik-runs-table"}>
           <Thead>
             <Tr>
@@ -465,8 +467,8 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: 
           </Thead>
           <Tbody>
             {items.map((j, i) => (
-              <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={defaultBranch} named={scope.kind !== "project"} narrow={narrow} selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)}
-                onRelaunch={relaunch} onCancel={cancel} />
+              <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={defaultBranch} named={scope.kind !== "project"} narrow={narrow}
+                selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)} onRelaunch={relaunch} onCancel={(x) => setCanceling([x])} />
             ))}
           </Tbody>
         </Table>
@@ -480,12 +482,27 @@ export function JobRunsTab({ scope, head, toolbar, onRefresh, live: pageLive }: 
             </EmptyStateBody>
           </EmptyState>
         )}
-      </div>
+      </TableWrap>
+    </>
+  );
+
+  return (
+    <div className="glodrik-runs">
+      {per.chart && (
+        // A bar narrows the list to its day (and status); a day's column to the day.
+        <ActivityCharts days={chartDays} commits={commits.data ?? []} height={170} subtitle={chartScope}
+          onDay={(d, s) => update({ range: null, from: String(d.start), to: String(d.end), ...(s ? { status: [s] } : {}) })} />
+      )}
+
+      {(runs.error || error) && <Alert variant="danger" isInline isPlain title={runs.error ?? error} />}
+
+      {frame ? frame(list) : <div className="glodrik-panel">{list}</div>}
       {data && (
         <TableFooter total={data.total} page={page} perPage={perPage}
           onPage={(n) => update({ page: n === 1 ? null : String(n) })}
           onPerPage={(n) => update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })} />
       )}
+      {canceling && <CancelJobsModal jobs={canceling} onClose={() => setCanceling(null)} onDone={() => { setSelected(new Set()); runs.reload(); }} />}
     </div>
   );
 }
@@ -498,8 +515,6 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
   j: JobRun; index: number; now: number; defaultBranch: string; selected: boolean; onSelect: (on: boolean) => void;
   onRelaunch: (j: Job, revision?: "same" | "latest") => void; onCancel: (j: Job) => void;
 }) {
-  const [menu, setMenu] = useState(false);
-  const navigate = useNavigate();
   const done = FINISHED.includes(j.status);
   const sync = j.kind === "project_sync" || j.kind === "inventory_sync";
   // An external run ran elsewhere: Glodrik can neither stop nor relaunch it. A test run (the CLI's) can be
@@ -510,6 +525,12 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
   const detail = sync ? j.project_branch ?? defaultBranch : j.playbook;
   const name = j.kind === "project_sync" ? (named ? `Project sync ${j.template_name}` : "Project sync") : j.kind === "inventory_sync" ? `Inventory sync ${j.template_name}`
     : j.template_name;
+  const again = done && !external && !testRun;
+  // The row's one icon: stop or cancel what hasn't finished, else run it again (AGENTS.md, "Row actions").
+  const main = external ? false : !done ? {
+    label: j.status === "running" ? "Stop" : "Cancel", icon: j.status === "running" ? <StopIcon /> : <BanIcon />,
+    onClick: () => onCancel(j), disabled: Boolean(j.cancel_requested_at),
+  } : again ? { label: sync ? "Sync again" : "Relaunch", icon: <RedoIcon />, onClick: () => onRelaunch(j) } : false;
   return (
     <Tr className={failed ? "glodrik-row-failed" : undefined}>
       <Td select={{ rowIndex: index, isSelected: selected, onSelect: (_e, on) => onSelect(on) }} />
@@ -517,9 +538,9 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
         <div className="glodrik-run-row">
           <RunIcon j={j} />
           <div className="glodrik-run-name">
-            <Link to={`/jobs/${j.id}`} className={narrow ? "glodrik-ellipsis" : undefined} title={narrow ? name : undefined}>{name}</Link>
-            {j.external && <> <Label isCompact color="teal">External</Label></>}
-            {testRun && <> <Label isCompact color="grey">Test run</Label></>}
+            <Link to={`/jobs/${j.id}`} className={`glodrik-name-link${narrow ? " glodrik-ellipsis" : ""}`} title={narrow ? name : undefined}>{name}</Link>
+            {j.external && <> <span className="glodrik-tag">External</span></>}
+            {testRun && <> <span className="glodrik-tag">Test run</span></>}
             <div className={narrow ? "glodrik-muted glodrik-small glodrik-ellipsis" : "glodrik-muted glodrik-small"}>
               #{j.number}{detail && <> · {detail}</>}
             </div>
@@ -543,41 +564,13 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
       )}
       <Td dataLabel="Host outcomes"><HostsCell h={j.hosts} running={j.status === "running"} /></Td>
       {!narrow && <Td dataLabel="Trigger"><TriggerCell j={j} /></Td>}
-      <Td dataLabel="Actions" isActionCell className="glodrik-row-action glodrik-run-actions">
-        <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-          {external ? null : j.status === "running" ? (
-            <Tooltip content={j.cancel_requested_at ? "Canceling" : "Stop"}>
-              <Button variant="secondary" size="sm" className="glodrik-run-stop" aria-label={`Stop #${j.number}`}
-                icon={<StopIcon />} isDisabled={!!j.cancel_requested_at} onClick={() => onCancel(j)} />
-            </Tooltip>
-          ) : !done ? (
-            <Tooltip content="Cancel"><Button variant="secondary" size="sm" aria-label={`Cancel #${j.number}`}
-              icon={<TimesIcon />} onClick={() => onCancel(j)} /></Tooltip>
-          ) : testRun ? null : (
-            <Tooltip content={sync ? "Sync again" : "Relaunch with the same commit"}>
-              <Button variant="secondary" size="sm" aria-label={`Relaunch #${j.number}`} icon={<RedoIcon />}
-                onClick={() => onRelaunch(j)} />
-            </Tooltip>
-          )}
-          <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
-            toggle={(ref) => (
-              <MenuToggle ref={ref} variant="plain" aria-label={`More for #${j.number}`} isExpanded={menu}
-                onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
-            )}>
-            <DropdownList>
-              <DropdownItem onClick={() => navigate(`/jobs/${j.id}`)}>Output and host results</DropdownItem>
-              {done && !sync && !external && !testRun && <DropdownItem onClick={() => { setMenu(false); onRelaunch(j, "same"); }}>Relaunch with the same commit</DropdownItem>}
-              {done && !sync && !external && !testRun && j.project_revision && (
-                <DropdownItem onClick={() => { setMenu(false); onRelaunch(j, "latest"); }}>Relaunch with the latest commit</DropdownItem>
-              )}
-              {done && sync && <DropdownItem onClick={() => { setMenu(false); onRelaunch(j); }}>Sync again</DropdownItem>}
-              {!done && !external && <DropdownItem isDanger onClick={() => { setMenu(false); onCancel(j); }}>{j.status === "running" ? "Stop" : "Cancel"}</DropdownItem>}
-              <DropdownItem onClick={() => { setMenu(false); void navigator.clipboard?.writeText(`${location.origin}/jobs/${j.id}`); }}>
-                Copy link
-              </DropdownItem>
-            </DropdownList>
-          </Dropdown>
-        </Flex>
+      <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+        <RowActions name={`#${j.number}`} main={main} more={[
+          again && !sync && !!j.project_revision && { label: "Relaunch with the latest commit", onClick: () => onRelaunch(j, "latest") },
+          { label: "Copy link", onClick: () => void navigator.clipboard?.writeText(`${location.origin}/jobs/${j.id}`) },
+          !done && !external && { label: j.status === "running" ? "Stop" : "Cancel", danger: true, onClick: () => onCancel(j),
+            disabled: j.cancel_requested_at ? "Canceling" : false },
+        ]} />
       </Td>
     </Tr>
   );

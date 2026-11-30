@@ -9,6 +9,7 @@ import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
+import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import type { SearchKind } from "./api";
 
 /** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure
@@ -30,6 +31,15 @@ export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   template: LayerGroupIcon, project: FolderIcon, inventory: ServerIcon, host: DesktopIcon, credential: KeyIcon,
   execution_environment: CubeIcon, job: PlayIcon, schedule: CalendarIcon,
 };
+
+/** A run's icon and tone wherever it shows (a jobs list's row, a job's heading, the cancel dialog): a sync has the
+ * sync icon (an inventory's in the infrastructure tone), every other run the job's. */
+export function runIcon(j: { kind: string }): { Icon: typeof CubeIcon; tone: KindTone } {
+  if (j.kind === "project_sync" || j.kind === "inventory_sync") {
+    return { Icon: SyncAltIcon, tone: j.kind === "inventory_sync" ? KIND_TONES.inventory : KIND_TONES.project };
+  }
+  return { Icon: KIND_ICONS.job, tone: KIND_TONES.job };
+}
 
 /** A template's survey and its sections (the survey map), in the automation tone. */
 export const SurveyIcon = ClipboardListIcon;

@@ -1,19 +1,20 @@
-// The Jobs page: the tree of teams and folders (src/components/FolderTree.tsx) beside the job runs of the chosen
-// place (JobRunsTab), as on the templates page. A job is where its template is now; syncs and jobs whose template
+// The Jobs page: the tree of teams and folders (src/components/FolderTree.tsx) and the job runs of the chosen
+// place (JobRunsTab) in one explorer panel, as on the templates page, with the charts above. A job is where its template is now; syncs and jobs whose template
 // is gone are at their team's top level, an organization's own syncs only under "All jobs". The place and the
 // subfolder switch are in the URL (?team= or ?folder=, ?sub=0), with the list's filters; the tree counts the runs
 // of the list's period.
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Alert, Breadcrumb, BreadcrumbItem, PageSection, Switch, Title } from "@patternfly/react-core";
+import { Alert, Breadcrumb, BreadcrumbItem, Flex, PageSection, Switch, Title } from "@patternfly/react-core";
 import { api, type Folder, type JobPlaceCount } from "../api";
-import { FolderTree, ShowFoldersButton, useTreeHidden } from "../components/FolderTree";
+import { FolderTree, ShowFoldersButton, TreeDivider, useTreeHidden, useTreeWidth } from "../components/FolderTree";
+import { LiveUpdates } from "../components/LiveUpdates";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
 import { placeCounts, TEAM, TOP } from "../tree";
-import { JobRunsTab, runsPeriod } from "./JobRuns";
+import { JOBS_LIVE_MS, JobRunsTab, RunsPeriodSelect, runsPeriod } from "./JobRuns";
 
 /** The list's own parameters that a new place keeps: the period and the filters (not the search or the page). */
 const KEEP = ["range", "from", "to", "status", "template", "inventory", "trigger", "sort", "rows", "sub"];
@@ -24,6 +25,8 @@ export function JobsPage() {
   const owners = useOwners();
   const showTeams = useTeamsShown();
   const [hidden, setHidden] = useTreeHidden();
+  const [treeWidth, setTreeWidth] = useTreeWidth();
+  const [live, setLive] = useState(true);
   const folders = useLoad((s) => (org ? api.get<Folder[]>(`/folders?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const allFolders = useMemo(() => folders.data ?? [], [folders.data]);
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
@@ -68,58 +71,64 @@ export function JobsPage() {
 
   const ancestors: Folder[] = [];
   for (let f = folder; f; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) ancestors.unshift(f);
-  const scopeName = folder ? folder.name : teamId ? owners.teamLabel(teamId) : "All jobs";
-  const describe = place === TOP && showTeams ? "Every job, sync and inventory sync of the organization."
-    : place === TOP ? (sub ? "Every job; those of templates in folders included." : "Only jobs of templates in no folder, and syncs.")
-      : sub ? `Jobs of the templates in this ${folder ? "folder and its subfolders" : "team"}, now.`
-        : `Only jobs of the templates in this ${folder ? "folder" : "team's top level"}, without subfolders.`;
-
-  const head = (
-    <div className="glodrik-browse-head">
-      {hidden && <ShowFoldersButton onShow={() => setHidden(false)} />}
-      {place !== TOP && (
-        <Breadcrumb>
-          <BreadcrumbItem to="#" onClick={(e) => { e.preventDefault(); go(TOP); }}>All jobs</BreadcrumbItem>
-          {teamId && (showTeams || !folder) && (
-            <BreadcrumbItem to="#" isActive={!folder} onClick={(e) => { e.preventDefault(); go(TEAM + teamId); }}>
-              {owners.teamLabel(teamId)}
-            </BreadcrumbItem>
-          )}
-          {ancestors.map((f) => (
-            <BreadcrumbItem key={f.id} to="#" isActive={f.id === folder?.id} onClick={(e) => { e.preventDefault(); go(f.id); }}>
-              {f.name}
-            </BreadcrumbItem>
-          ))}
-        </Breadcrumb>
-      )}
-      <Title headingLevel="h2" size="xl">{scopeName}</Title>
-      <p className="glodrik-muted glodrik-small">{describe}</p>
-    </div>
-  );
 
   return (
     <>
       <PageSection>
-        <Title headingLevel="h1">Jobs</Title>
-        <p className="glodrik-muted">Every run, by where its template is filed.</p>
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
+          <div>
+            <Title headingLevel="h1">Jobs</Title>
+            <p className="glodrik-muted">List of all executed jobs.</p>
+          </div>
+          <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
+            <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((on) => !on)} />
+            <RunsPeriodSelect />
+          </Flex>
+        </Flex>
       </PageSection>
       <PageSection isFilled>
         {(folders.error || owners.error) && <Alert variant="danger" isInline title={folders.error ?? owners.error} />}
-        <div className={hidden ? "glodrik-browse glodrik-browse-wide" : "glodrik-browse"}>
-          {!hidden && (
-            <FolderTree rootLabel="All jobs" folders={allFolders} counts={counts} selected={place} onSelect={go}
-              teams={owners.teams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
-          )}
-          <div className="glodrik-browse-main">
-            {org && (
-              <JobRunsTab key={`${place}|${sub}`} scope={{ kind: "place", key: `${place}|${sub}`, params: runParams }}
-                head={head} onRefresh={refresh}
-                toolbar={(place !== TOP || !showTeams) && (
-                  <Switch id="jobs-sub" label="Include subfolders" isChecked={sub} onChange={(_e, on) => setSub(on)} />
-                )} />
+        {org && (
+          <JobRunsTab key={`${place}|${sub}`} scope={{ kind: "place", key: `${place}|${sub}`, params: runParams }}
+            live={live} onRefresh={refresh}
+            toolbarStart={hidden && <ShowFoldersButton onShow={() => setHidden(false)} />}
+            toolbar={(place !== TOP || !showTeams) && (
+              <Switch id="jobs-sub" label="Include subfolders" isChecked={sub} onChange={(_e, on) => setSub(on)} />
             )}
-          </div>
-        </div>
+            frame={(list) => (
+              // One explorer panel, as on Templates: the folders, a divider that sets their width, the list.
+              <div className={`glodrik-panel glodrik-explorer${hidden ? " glodrik-explorer-wide" : ""}`}
+                style={{ "--glodrik-tree-width": `${treeWidth}px` } as React.CSSProperties}>
+                {!hidden && (
+                  <>
+                    <FolderTree rootLabel="All jobs" folders={allFolders} counts={counts} selected={place} onSelect={go} framed={false}
+                      teams={owners.teams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
+                    <TreeDivider width={treeWidth} onWidth={setTreeWidth} />
+                  </>
+                )}
+                <div className="glodrik-explorer-main">
+                  {place !== TOP && (
+                    <div className="glodrik-explorer-head">
+                      <Breadcrumb>
+                        <BreadcrumbItem to="#" onClick={(e) => { e.preventDefault(); go(TOP); }}>All jobs</BreadcrumbItem>
+                        {teamId && (showTeams || !folder) && (
+                          <BreadcrumbItem to="#" isActive={!folder} onClick={(e) => { e.preventDefault(); go(TEAM + teamId); }}>
+                            {owners.teamLabel(teamId)}
+                          </BreadcrumbItem>
+                        )}
+                        {ancestors.map((f) => (
+                          <BreadcrumbItem key={f.id} to="#" isActive={f.id === folder?.id} onClick={(e) => { e.preventDefault(); go(f.id); }}>
+                            {f.name}
+                          </BreadcrumbItem>
+                        ))}
+                      </Breadcrumb>
+                    </div>
+                  )}
+                  {list}
+                </div>
+              </div>
+            )} />
+        )}
       </PageSection>
     </>
   );

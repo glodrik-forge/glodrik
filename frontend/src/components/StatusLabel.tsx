@@ -6,7 +6,7 @@ import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-c
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import type { JobStatus } from "../api";
 
-type Tone = "success" | "progress" | "danger" | "warning" | "neutral";
+type Tone = "success" | "progress" | "danger" | "error" | "neutral";
 
 const LOOK: Record<JobStatus, { tone: Tone; icon: React.ReactNode }> = {
   // Waiting isn't running: grey with a clock.
@@ -16,7 +16,7 @@ const LOOK: Record<JobStatus, { tone: Tone; icon: React.ReactNode }> = {
   successful: { tone: "success", icon: <CheckCircleIcon /> },
   failed: { tone: "danger", icon: <ExclamationCircleIcon /> },
   // Error: the job couldn't run (Glodrik or its setup), apart from a failed playbook.
-  error: { tone: "warning", icon: <ExclamationTriangleIcon /> },
+  error: { tone: "error", icon: <ExclamationTriangleIcon /> },
   canceled: { tone: "neutral", icon: <BanIcon /> },
 };
 

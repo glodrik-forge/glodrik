@@ -71,6 +71,9 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("--glodrik-success", "text", "Successful, synced; good figures on the Overview."),
         ("--glodrik-progress", "text", "In progress, only what is actively running: running jobs, syncing projects and sources; progress bars, spinners."),
         ("--glodrik-danger", "text", "Failed, errors, Delete in menus, form errors (also PatternFly's danger text); bad figures."),
+        ("--glodrik-danger-fill", "fill", "Danger buttons (Delete …): Glodrik's red with white text in both themes."),
+        ("--glodrik-danger-fill-hover", "fill", "Danger buttons on hover."),
+        ("--glodrik-danger-fill-clicked", "fill", "Danger buttons while pressed."),
         ("--glodrik-warning", "text", "Warnings (e.g. \"no webhook secret yet: pushes are refused\"); the base of Ansible's changed."),
         ("--glodrik-neutral", "text", "Canceled, never synced, local, paused; the live dot when paused."),
     ]),
@@ -82,12 +85,14 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
     ("Status badges", "Filled badges with an icon (.glodrik-badge-*): background (-bg) with its text (-fg).", [
         ("--glodrik-badge-success-bg", "badge", "Successful, Synced, Enabled."),
         ("--glodrik-badge-progress-bg", "badge", "Running, Syncing."),
-        ("--glodrik-badge-danger-bg", "badge", "Failed, Sync failed, Error."),
+        ("--glodrik-badge-danger-bg", "badge", "Failed, Sync failed."),
+        ("--glodrik-badge-error-bg", "badge", "Error, a job that couldn't run: dark red (the unreachable pair), apart from Failed and from changed's amber."),
         ("--glodrik-badge-neutral-bg", "badge", "Canceled (ban icon), Never synced (circle), Local and static inventories (minus circle: nothing to sync), Pending, Queued and Waiting (clock), Disabled."),
     ]),
     ("Charts", "Series colours (useChartTokens), softer than the badges.", [
         ("--glodrik-chart-success", "bar", "Successful runs, synced projects and sources."),
         ("--glodrik-chart-failure", "bar", "Failed runs and syncs."),
+        ("--glodrik-chart-error", "bar", "Jobs that couldn't run (Error): dark red, the dark-danger base in light, its own darker red in dark (apart from Failed)."),
         ("--glodrik-chart-neutral", "bar", "Canceled runs, never synced."),
         ("--glodrik-progress", "bar", "Running, syncing (shares the state token)."),
         ("--glodrik-kind-automation", "bar", "Automation content (playbooks by directory) (shares the kind token)."),
@@ -97,7 +102,7 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("--glodrik-chart-trend", "bar", "A metric's trend: the sparklines of the Overview and Statistics figures."),
         ("--glodrik-chart-heatmap", "bar", "The activity heatmap's cells, lighter for fewer runs."),
         ("--glodrik-chart-teal", "bar", "A base colour, not used directly: Ansible's ignored, the audit log's runs and \"95% finish within\" point to it."),
-        ("--glodrik-chart-dark-danger", "bar", "A base colour: Ansible's unreachable points to it."),
+        ("--glodrik-chart-dark-danger", "bar", "A base colour: Ansible's unreachable and Error point to it."),
         ("--glodrik-chart-grid", "border", "Chart grid lines and axis shadows."),
         ("--glodrik-chart-label-light", "label", "Values inside bars on dark fills: of the two labels, the one with more contrast on the bar."),
         ("--glodrik-chart-label-dark", "label", "Values inside bars on light fills (the dark theme's bright bars)."),
@@ -143,6 +148,7 @@ BADGE_SAMPLES = {
     "--glodrik-badge-success-bg": ["✓ Successful"],
     "--glodrik-badge-progress-bg": ["⟳ Running"],
     "--glodrik-badge-danger-bg": ["⚠ Failed"],
+    "--glodrik-badge-error-bg": ["⚠ Error"],
     "--glodrik-badge-neutral-bg": ["⊘ Canceled", "◯ Never synced", "⊖ Local", "◷ Queued"],
     "--glodrik-result-ok-bg": ["ok 5"], "--glodrik-result-changed-bg": ["changed 2"],
     "--glodrik-result-failed-bg": ["failed 1"], "--glodrik-result-unreachable-bg": ["unreachable 1"],
@@ -175,6 +181,8 @@ def sample(tokens: dict, name: str, kind: str) -> str:
         return f'<span style="{S};background:{surface};color:{c}">● Sample text</span>'
     if kind == "bg":
         return f'<span style="{S};background:{c};color:{text}">Sample text</span>'
+    if kind == "fill":  # a filled button: white text, as theme.css's danger buttons
+        return f'<span style="{S};background:{c};color:#ffffff;font-weight:600">Delete</span>'
     if kind == "border":
         return f'<span style="{S};background:{surface};color:{text};border:2px solid {c}">Panel</span>'
     if kind == "badge":

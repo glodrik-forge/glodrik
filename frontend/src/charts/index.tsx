@@ -289,7 +289,7 @@ export function Sparkline({ values, width = 120, height = 32 }: { values: number
 /** Job and result statuses in their colours, for every chart that shows them. */
 export function statusColors(t: ChartTokens): Record<string, string> {
   return {
-    ...t.result, successful: t.success, failed: t.danger, error: t.warning, canceled: t.neutral,
+    ...t.result, successful: t.success, failed: t.danger, error: t.error, canceled: t.neutral,
   };
 }
 
