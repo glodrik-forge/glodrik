@@ -13,6 +13,7 @@ import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { CredentialIcon, credentialOption } from "../components/CredentialIcon";
 import { ENVIRONMENT_KINDS } from "../credentials";
 import { useBreadcrumb } from "../breadcrumb";
 import "./project-form.css";
@@ -156,9 +157,9 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
               items={credentialIds.map((cid) => {
                 const c = byId[cid];
                 return { id: cid, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                  detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
+                  detail: c ? CREDENTIAL_KINDS[c.kind] : undefined, icon: c && <CredentialIcon kind={c.kind} /> };
               })}
-              options={addable.map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
+              options={addable.map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`, icon: <CredentialIcon kind={c.kind} /> }))}
               onAdd={(v) => setCredentialIds((ids) => [...ids, v])}
               onRemove={(v) => setCredentialIds((ids) => ids.filter((x) => x !== v))}
               help={<>NetBox and Environment credentials give the plugin its URL, tokens and files. They reach the
@@ -173,13 +174,13 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
                     labelHelp={<FieldHelp label="Proxy">Given to the run as HTTP(S)_PROXY.</FieldHelp>}>
                     <MenuSelect id="s-proxy" value={form.proxy_credential_id} onChange={pick("proxy_credential_id")}
                       options={[{ value: "", label: "None: the plugin connects directly" },
-                        ...proxies.map((c) => ({ value: c.id, label: `${c.name}: ${c.url} (${owners.ownerLabel(c)})` }))]} />
+                        ...proxies.map((c) => credentialOption(c, `${c.name}: ${c.url} (${owners.ownerLabel(c)})`))]} />
                   </FormGroup>
                   <FormGroup label="Certificate authorities" fieldId="s-cas"
                     labelHelp={<FieldHelp label="Certificate authorities">For an API with a private CA; added to the EE's.</FieldHelp>}>
                     <MenuSelect id="s-cas" value={form.ca_credential_id} onChange={pick("ca_credential_id")}
                       options={[{ value: "", label: "None: the EE's" },
-                        ...cas.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
+                        ...cas.map((c) => credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`))]} />
                   </FormGroup>
                 </div>
               </MoreOptions>

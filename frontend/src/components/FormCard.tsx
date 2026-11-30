@@ -44,11 +44,14 @@ export function MoreOptions({ title, summary, set, children }: {
   );
 }
 
+/** A menu's choice; icon: its kind's or type's (a credential's, CredentialIcon), in the menu and the chosen toggle. */
+export interface MenuOption { value: string; label: string; icon?: React.ReactNode }
+
 /** A form's choice as Glodrik's own menu (PatternFly's Select), not the browser's: native menus take the system's
  * colours, whatever the theme. The label's fieldId names the toggle. With filter (long lists, such as time zones) the
  * toggle is a text field narrowing the menu to what's typed. */
 export function MenuSelect({ id, value, options, onChange, placeholder, isDisabled, filter, ariaLabel }: {
-  id: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
+  id: string; value: string; options: MenuOption[]; onChange: (v: string) => void;
   placeholder?: string; isDisabled?: boolean; filter?: boolean;
   /** An accessible name, where the select has no form label (a table's cell). */
   ariaLabel?: string;
@@ -75,12 +78,12 @@ export function MenuSelect({ id, value, options, onChange, placeholder, isDisabl
         </MenuToggle>
       ) : (
         <MenuToggle ref={ref} id={id} isFullWidth isExpanded={open} isDisabled={isDisabled} aria-label={ariaLabel}
-          onClick={() => setOpen((o) => !o)} className="glodrik-menu-select">
+          onClick={() => setOpen((o) => !o)} className="glodrik-menu-select" icon={chosen?.icon}>
           {chosen ? chosen.label : <span className="glodrik-muted">{placeholder ?? "Choose"}</span>}
         </MenuToggle>
       ))}>
       <SelectList id={`${id}-menu`} aria-label={chosen?.label ?? placeholder}>
-        {shown.length ? shown.map((o) => <SelectOption key={o.value} value={o.value}>{o.label}</SelectOption>)
+        {shown.length ? shown.map((o) => <SelectOption key={o.value} value={o.value} icon={o.icon}>{o.label}</SelectOption>)
           : <SelectOption isDisabled>No match</SelectOption>}
       </SelectList>
     </Select>

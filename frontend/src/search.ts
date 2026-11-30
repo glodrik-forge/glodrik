@@ -23,7 +23,7 @@ export function hitLink(kind: SearchKind, hit: SearchHit): string {
     case "project": return `/projects/${hit.id}`;
     case "inventory": return `/inventories/${hit.id}`;
     case "host": return `/inventories/${hit.parent_id}/hosts/${hit.id}`;
-    case "credential": return `/credentials?q=${encodeURIComponent(hit.name)}`;
+    case "credential": return `/credentials/${hit.id}`;
     case "execution_environment": return `/environments/${hit.id}`;
     case "job": return `/jobs/${hit.id}`;
   }

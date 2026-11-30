@@ -21,7 +21,8 @@ import { AdaptiveCardView } from "../components/AdaptiveCardView";
 import { SlackMessageView } from "../components/SlackMessageView";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EVENT_LABELS, NOTIFIER_LABELS, NotifierIcon } from "../components/NotificationsCard";
-import { Helper } from "../components/FormCard";
+import { Helper, MenuSelect } from "../components/FormCard";
+import { CredentialLink, credentialOption } from "../components/CredentialIcon";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-icon";
 import { RowActions } from "../components/RowActions";
@@ -151,20 +152,17 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
                 </Helper>
               </FormGroup>
               <FormGroup label="Microsoft Entra app" fieldId="n-entra">
-                <FormSelect id="n-entra" value={credentialId} onChange={(_e, v) => setCredentialId(v)}>
-                  <FormSelectOption value="" label="None: the workflow accepts anyone with the URL" />
-                  {entra.map((c) => <FormSelectOption key={c.id} value={c.id} label={c.name} />)}
-                </FormSelect>
+                <MenuSelect id="n-entra" value={credentialId} onChange={setCredentialId}
+                  options={[{ value: "", label: "None: the workflow accepts anyone with the URL" }, ...entra.map((c) => credentialOption(c))]} />
                 <Helper>For a workflow that only accepts users of your tenant: Glodrik sends this app's token. A credential of type Microsoft Entra app.</Helper>
               </FormGroup>
             </>
           )}
           {kind === "email" && (<>
           <FormGroup label="Mail server" isRequired fieldId="n-credential">
-            <FormSelect id="n-credential" value={credentialId} onChange={(_e, v) => setCredentialId(v)}>
-              <FormSelectOption value="" label={smtp.length ? "Choose a mail server" : "No mail server credentials yet"} isPlaceholder />
-              {smtp.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${c.url})`} />)}
-            </FormSelect>
+            <MenuSelect id="n-credential" value={credentialId} onChange={setCredentialId} isDisabled={!smtp.length}
+              placeholder={smtp.length ? "Choose a mail server" : "No mail server credentials yet"}
+              options={smtp.map((c) => credentialOption(c, `${c.name} (${c.url})`))} />
             <Helper>A credential of type mail server (SMTP){smtp.length ? "" : <>: add one under <Link to="/credentials">Credentials</Link></>}.</Helper>
           </FormGroup>
           <FormGroup label="Sender" isRequired fieldId="n-sender">
@@ -398,12 +396,12 @@ export function NotificationsPage() {
                     ) : n.kind === "teams" ? (
                       <>
                         <Td dataLabel="Sends through">Microsoft Teams
-                          <div className="glodrik-muted glodrik-small">{n.credential_id ? `with ${server(n.credential_id)?.name ?? "an Entra app"}` : "Workflows webhook"}</div></Td>
+                          <div className="glodrik-muted glodrik-small">{n.credential_id ? <>with {(() => { const c = server(n.credential_id); return c ? <CredentialLink c={c} /> : "an Entra app"; })()}</> : "Workflows webhook"}</div></Td>
                         <Td dataLabel="To" className="glodrik-small">the workflow's channel<div className="glodrik-muted glodrik-mono">{n.webhook_host}</div></Td>
                       </>
                     ) : (
                       <>
-                        <Td dataLabel="Sends through">{server(n.credential_id ?? "")?.name ?? <span className="glodrik-muted">not visible to you</span>}
+                        <Td dataLabel="Sends through">{(() => { const c = server(n.credential_id ?? ""); return c ? <CredentialLink c={c} /> : <span className="glodrik-muted">not visible to you</span>; })()}
                           <div className="glodrik-muted glodrik-small">from {n.sender}</div></Td>
                         <Td dataLabel="To" className="glodrik-small">
                           {[...n.recipients, ...(n.notify_launcher ? ["whoever launched it"] : [])].join(", ")}

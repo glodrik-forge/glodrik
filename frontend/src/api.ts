@@ -766,7 +766,21 @@ export interface Credential extends Owned {
   has_ssh_key_passphrase: boolean;
   created_at: string;
   updated_at: string;
+  /** In the list: how many places it's set, seen or not. */
+  use_count?: number | null;
 }
+
+/** Where a credential is set (GET /credentials/{id}/usage), as what (role). */
+export interface CredentialUse {
+  kind: "organization" | "team" | "project" | "template" | "inventory_source" | "host" | "group" | "execution_environment"
+    | "notifier";
+  id: string;
+  name: string;
+  role: string;
+  /** A host's, group's or inventory source's inventory. */
+  inventory_id: string | null;
+}
+export interface CredentialUsage { uses: CredentialUse[]; hidden: number }
 
 export interface Project extends Owned {
   id: string;

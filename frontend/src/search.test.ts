@@ -17,7 +17,7 @@ describe("search", () => {
   it("links each kind to its page", () => {
     expect(hitLink("host", hit("h", "web", "inv"))).toBe("/inventories/inv/hosts/h");
     expect(hitLink("execution_environment", hit("e"))).toBe("/environments/e");
-    expect(hitLink("credential", hit("c", "deploy key"))).toBe("/credentials?q=deploy%20key");
+    expect(hitLink("credential", hit("c", "deploy key"))).toBe("/credentials/c");
     expect(hitLink("job", hit("j"))).toBe("/jobs/j");
     expect(allLink("template", " web ")).toBe("/templates?q=web");
     expect(allLink("host", "web")).toBeNull();

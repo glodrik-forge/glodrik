@@ -7,6 +7,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, can, type Credential, type Organization, type Team } from "../api";
 import type { Owners } from "../owners";
 import { MachineCredentialSelect } from "./MachineCredentialSelect";
+import { CredentialLink } from "./CredentialIcon";
 import { useLoad } from "./useLoad";
 
 export function DefaultCredentials({ org, teams, owners, onChange }: {
@@ -14,7 +15,11 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
 }) {
   const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${org.id}`, s), [org.id]);
   const [error, setError] = useState<string | null>(null);
-  const name = (id: string | null) => (id ? creds.data?.find((c) => c.id === id)?.name ?? "not visible to you" : null);
+  const shown = (id: string | null) => {
+    if (!id) return null;
+    const c = creds.data?.find((x) => x.id === id);
+    return c ? <CredentialLink c={c} /> : "not visible to you";
+  };
 
   async function save(path: string, id: string) {
     setError(null);
@@ -52,7 +57,7 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
                     onChange={(v) => void save(`/teams/${t.id}`, v)} />
                 </Td>
                 <Td dataLabel="Its hosts without one get">
-                  {name(t.default_credential_id ?? org.default_credential_id)
+                  {shown(t.default_credential_id ?? org.default_credential_id)
                     ?? <span className="glodrik-muted">nothing: they can't be reached</span>}
                 </Td>
               </Tr>

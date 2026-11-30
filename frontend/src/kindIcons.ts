@@ -10,7 +10,17 @@ import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-i
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import type { SearchKind } from "./api";
+import BoxesIcon from "@patternfly/react-icons/dist/esm/icons/boxes-icon";
+import CertificateIcon from "@patternfly/react-icons/dist/esm/icons/certificate-icon";
+import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
+import EnvelopeIcon from "@patternfly/react-icons/dist/esm/icons/envelope-icon";
+import FileCodeIcon from "@patternfly/react-icons/dist/esm/icons/file-code-icon";
+import IdBadgeIcon from "@patternfly/react-icons/dist/esm/icons/id-badge-icon";
+import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt-icon";
+import ShieldAltIcon from "@patternfly/react-icons/dist/esm/icons/shield-alt-icon";
+import SitemapIcon from "@patternfly/react-icons/dist/esm/icons/sitemap-icon";
+import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon";
+import type { CredentialKind, SearchKind } from "./api";
 
 /** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure
  * (where and with what it runs), neutral silver for administration and utilities. */
@@ -43,3 +53,13 @@ export function runIcon(j: { kind: string }): { Icon: typeof CubeIcon; tone: Kin
 
 /** A template's survey and its sections (the survey map), in the automation tone. */
 export const SurveyIcon = ClipboardListIcon;
+
+/** One icon per credential type, wherever a credential shows (its page, links, menus, lists, search); the
+ * navigation and a credential of unknown type have the kind's key. In the infrastructure tone, like the kind. */
+export const CREDENTIAL_ICONS: Record<CredentialKind, typeof CubeIcon> = {
+  ssh: KeyIcon, scm: CodeIcon, proxy: ExchangeAltIcon, ca: CertificateIcon, galaxy: BoxesIcon, netbox: SitemapIcon,
+  environment: FileCodeIcon, smtp: EnvelopeIcon, entra: IdBadgeIcon, vault: ShieldAltIcon, registry: WarehouseIcon,
+};
+
+export const credentialIcon = (kind: string | null | undefined): typeof CubeIcon =>
+  CREDENTIAL_ICONS[kind as CredentialKind] ?? KIND_ICONS.credential;

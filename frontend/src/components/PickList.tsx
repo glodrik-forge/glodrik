@@ -8,13 +8,13 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { FieldHelp, MenuSelect } from "./FormCard";
 
-export interface PickItem { id: string; label: string; detail?: string; locked?: string }
+export interface PickItem { id: string; label: string; detail?: string; locked?: string; icon?: React.ReactNode }
 
 /** A typed entry besides the select: its field's label, and a check that returns the problem or null. */
 export interface PickCustom { label: string; placeholder?: string; check: (v: string) => string | null }
 
 export function PickList({ id, label, items, options, onAdd, onRemove, columns = ["Name"], help, disabled, custom }: {
-  id: string; label: string; items: PickItem[]; options: { id: string; label: string }[];
+  id: string; label: string; items: PickItem[]; options: { id: string; label: string; icon?: React.ReactNode }[];
   onAdd: (id: string) => void; onRemove: (id: string) => void;
   /** The heading of the label column, and of the detail column if items have one. */
   columns?: [string] | [string, string]; help?: React.ReactNode; disabled?: boolean; custom?: PickCustom;
@@ -33,7 +33,7 @@ export function PickList({ id, label, items, options, onAdd, onRemove, columns =
             <Tbody>
               {items.map((x) => (
                 <Tr key={x.id}>
-                  <Td dataLabel={columns[0]}>{x.label}</Td>
+                  <Td dataLabel={columns[0]}>{x.icon ? <span className="glodrik-kind-link">{x.icon}<span>{x.label}</span></span> : x.label}</Td>
                   {columns[1] && <Td dataLabel={columns[1]}>{x.detail ?? "–"}</Td>}
                   <Td isActionCell modifier="nowrap" className="glodrik-row-action">
                     {x.locked ? <Tooltip content={x.locked}><span tabIndex={0} className="glodrik-muted glodrik-small">From a source</span></Tooltip>
@@ -48,7 +48,7 @@ export function PickList({ id, label, items, options, onAdd, onRemove, columns =
         {!disabled && (
           <MenuSelect id={id} value="" filter={options.length > 10} isDisabled={!options.length}
             ariaLabel={`Add ${label.toLowerCase()}`} placeholder={options.length ? `Add ${label.toLowerCase()}…` : "None left to add"}
-            options={options.map((o) => ({ value: o.id, label: o.label }))} onChange={(v) => { if (v) onAdd(v); }} />
+            options={options.map((o) => ({ value: o.id, label: o.label, icon: o.icon }))} onChange={(v) => { if (v) onAdd(v); }} />
         )}
         {disabled && !items.length && <span className="glodrik-muted">None</span>}
       </FormGroup>

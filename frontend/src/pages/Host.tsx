@@ -4,7 +4,8 @@ import { Alert, Button, Flex, EmptyState, EmptyStateBody, PageSection, Title } f
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, type Credential, type Gateway, type Group, type Host, type HostJob, type Inventory } from "../api";
-import { Card, KindLink, Row } from "../components/DetailCard";
+import { Card, Row } from "../components/DetailCard";
+import { CredentialLink } from "../components/CredentialIcon";
 import "./project-detail.css";
 import { hostGroups } from "../groups";
 import { Origin } from "./InventoryTabs";
@@ -121,7 +122,7 @@ export function HostPage() {
             </Card>
             <Card title="Connection">
               <Row term="Machine credential">
-                {cred.data ? <KindLink kind="credential" to={`/credentials?q=${encodeURIComponent(cred.data.name)}`}>{cred.data.name}</KindLink>
+                {cred.data ? <CredentialLink c={cred.data} />
                   : cred.data === null ? none("not visible to you") : credId ? "…" : none("None: from its groups, the template, team or organization")}
               </Row>
               <Row term="Gateway">

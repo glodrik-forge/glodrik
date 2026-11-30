@@ -101,6 +101,26 @@ def setup(api, tmp_path):
 # --- credentials -----------------------------------------------------------------
 
 
+def test_credential_usage_and_history(api, setup):
+    """Where a credential is set, as what (its details page, and why it can't be deleted); its changes."""
+    ops, deploy = setup["ops"], setup["deploy"]
+    api.patch(f"/templates/{setup['template']['id']}", {"credential_id": ops["id"]})
+    usage = api.get(f"/credentials/{ops['id']}/usage")
+    found = {(u["kind"], u["name"], u["role"]) for u in usage["uses"]}
+    assert ("host", "delegate", "machine credential") in found
+    assert ("template", setup["template"]["name"], "machine credential") in found and usage["hidden"] == 0
+    host = next(u for u in usage["uses"] if u["kind"] == "host")
+    assert host["inventory_id"] == setup["inv"]["id"]
+    assert {(u["kind"], u["name"]) for u in api.get(f"/credentials/{deploy['id']}/usage")["uses"]} == {("group", "targets")}
+    api.delete(f"/credentials/{ops['id']}", expect=409)  # still set
+    listed = {c["id"]: c["use_count"] for c in api.get("/credentials")}
+    assert listed[ops["id"]] == 2 and listed[deploy["id"]] == 1
+    api.patch(f"/credentials/{deploy['id']}", {"name": f"deploy-renamed-{uid()}"})
+    history = api.get(f"/credentials/{deploy['id']}/history")["items"]
+    assert [e["action"] for e in history][:2] == ["credential.updated", "credential.created"]
+    assert api.get(f"/credentials/{deploy['id']}/history?topic=access")["items"] == []
+
+
 def test_credential_secrets_never_returned(api, setup, client, admin):
     cred = setup["ops"]
     assert cred["has_password"] and cred["has_become_password"] and not cred["has_ssh_private_key"]

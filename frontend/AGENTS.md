@@ -29,7 +29,12 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   labels. Links in a detail card's values (DetailCard) are underlined on hover only too. So is `KindLink` (an object's kind icon and name) wherever it is, cards and list cells alike.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
   `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), a run (`runIcon`: a sync has the sync icon, every other run the job's; in jobs lists' rows, a job's heading
-  through `KindTitle`'s `icon` and the cancel dialog), and anything new. Don't pick
+  through `KindTitle`'s `icon` and the cancel dialog), a credential's type (`CREDENTIAL_ICONS`, `credentialIcon`: Machine
+  a key, Source control code, Proxy arrows, Certificate authorities a certificate, Galaxy boxes, NetBox a sitemap,
+  Environment a code file, Mail server an envelope, Entra an ID badge, Ansible Vault a shield, Container registry a
+  warehouse; the navigation keeps the kind's key) wherever a credential shows: `CredentialLink` for links,
+  `credentialOption` in menus (`MenuSelect` and `PickList` take an `icon`), `CredentialIcon` in rows, dialogs and search,
+  and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
   not from the `@patternfly/react-icons` package as a whole.
 - **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
@@ -160,7 +165,7 @@ only layout and padding.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions after the last one. Small things (a name, a password) can be dialogs.
 - **The blueprint is the project form** (`ProjectForm.tsx`, since 2026-11-27); every object form follows it (since
-  2026-11-30 also inventory, host, group and source; groups and sources take the inventory's icon):
+  2026-11-30 also inventory, host, group, source and credential; groups and sources take the inventory's icon):
   one centred column (`.glodrik-form-narrow`, 60rem) with no side cards, the kind's icon in the heading
   (`KindTitle`) and "* Required" beside it, no description line. Field help sits beside the label as an info icon with
   a popover (`FieldHelp` as FormGroup's `labelHelp`, `HelpCheckbox` for checkboxes); only what's needed to fill a field
@@ -207,7 +212,7 @@ only layout and padding.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
   wizard with one. The same wizard is the survey's preview.
 - **Every details page has Recent changes** (`History`, at the end of Details; `useAuditLink` for its link): projects,
-  templates, inventories (with their hosts, groups and sources), hosts and execution environments. Their Permissions,
+  templates, inventories (with their hosts, groups and sources), hosts, credentials and execution environments. Their Permissions,
   Schedules and Notifications tabs end with Recent changes, too, limited to the tab (`?topic=access`, `schedules`,
   `notifications`; `history` of `SchedulesList` and `NotificationsTab`); the organization's Notifications tab reads
   `/organizations/{id}/history?topic=notifications`. A new details page comes with its `/history` endpoint (`_history`).
@@ -225,8 +230,8 @@ only layout and padding.
   Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab.
   `NotificationsModal` is for places without a page (teams and folders in the Templates tree): the same list, no tiles.
   `AccessModal` (Permissions.tsx) is the same for access: `PermissionsView` with `compact` (no tiles, no chart) in a
-  large dialog, for teams and folders in the tree and credentials in their list; objects with a
-  details page (templates, projects, inventories, execution environments) have a Permissions tab instead, and no Access in their rows. Both
+  large dialog, for teams and folders in the tree; objects with a details page (templates, projects, inventories,
+  credentials, execution environments) have a Permissions tab instead, and no Access in their rows. Both
   have only the dialog's close icon, no Close button.
   `PermissionsView` starts the same way: tiles of direct, inherited, user and group assignments (each choosing its
   Source or Type filter) beside Assignments by role (a bar chooses the Role filter), then the list: search, Type, Role

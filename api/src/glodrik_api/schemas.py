@@ -483,6 +483,22 @@ class CredentialOut(OwnerOut):
     has_ssh_key_passphrase: bool
     created_at: datetime
     updated_at: datetime
+    use_count: int | None = None  # in the list: how many places it's set (GET /credentials/{id}/usage), seen or not
+
+
+class CredentialUse(BaseModel):
+    """Where a credential is set: kind (organization, team, project, template, inventory_source, host, group,
+    execution_environment, notifier), as what (role: "default machine credential", "proxy", ...)."""
+    kind: str
+    id: uuid.UUID
+    name: str
+    role: str
+    inventory_id: uuid.UUID | None = None  # a host's, group's or inventory source's
+
+
+class CredentialUsage(BaseModel):
+    uses: list[CredentialUse]
+    hidden: int = 0  # places the user can't see
 
 
 # --- gateways ------------------------------------------------------------------

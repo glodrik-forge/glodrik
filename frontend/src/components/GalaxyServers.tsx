@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Alert, Button, Content, Flex, FormSelect, FormSelectOption } from "@patternfly/react-core";
+import { Alert, Button, Content, Flex, FlexItem } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, can, usableBy, type Credential, type Organization } from "../api";
 import { useLoad } from "./useLoad";
+import { CredentialLink, credentialOption } from "./CredentialIcon";
+import { MenuSelect } from "./FormCard";
 
 /** The organization's Galaxy and Automation Hub servers, in order: credentials of kind galaxy. Syncs install
  * projects' requirements from them (docs: design/projects.md). Organization admins edit the list. */
@@ -47,7 +49,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
               return (
                 <Tr key={id}>
                   <Td dataLabel="#">{i + 1}</Td>
-                  <Td dataLabel="Credential">{c?.name ?? "not visible to you"}</Td>
+                  <Td dataLabel="Credential">{c ? <CredentialLink c={c} /> : "not visible to you"}</Td>
                   <Td dataLabel="URL" className="glodrik-mono">{c?.url ?? "–"}</Td>
                   <Td dataLabel="Token">{c ? (c.has_password ? "stored" : "none") : "–"}</Td>
                   <Td isActionCell>
@@ -66,14 +68,16 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
         </Table>
       )}
       {admin && (
-        <Flex gap={{ default: "gapSm" }} className="pf-v6-u-mt-md" alignItems={{ default: "alignItemsCenter" }}>
-          <FormSelect id="galaxy-add" aria-label="Add a Galaxy server" value={adding} onChange={(_e, v) => setAdding(v)}
-            style={{ maxWidth: "28rem" }}>
-            <FormSelectOption value="" label={addable.length ? "Add a Galaxy credential" : "No other Galaxy credentials"} isPlaceholder />
-            {addable.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name}: ${c.url}`} />)}
-          </FormSelect>
-          <Button variant="secondary" isDisabled={!adding} onClick={() => { void save([...ids, adding]); setAdding(""); }}>Add</Button>
-        </Flex>
+        <div className="glodrik-narrow-field pf-v6-u-mt-md">
+          <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
+            <FlexItem grow={{ default: "grow" }}>
+              <MenuSelect id="galaxy-add" ariaLabel="Add a Galaxy server" value={adding} onChange={setAdding} isDisabled={!addable.length}
+                placeholder={addable.length ? "Add a Galaxy credential" : "No other Galaxy credentials"}
+                options={addable.map((c) => credentialOption(c, `${c.name}: ${c.url}`))} />
+            </FlexItem>
+            <Button variant="secondary" isDisabled={!adding} onClick={() => { void save([...ids, adding]); setAdding(""); }}>Add</Button>
+          </Flex>
+        </div>
       )}
     </>
   );

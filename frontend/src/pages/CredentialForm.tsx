@@ -1,0 +1,307 @@
+// Creating and editing a credential: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame";
+// docs: design/credentials-and-jump-hosts.md). Secrets are write-only: an empty field keeps what's stored.
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import {
+  Alert, Button, Form, FormGroup, FormHelperText, HelperText, HelperTextItem, PageSection, TextArea, TextInput,
+} from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { api, countCertificates, type Credential, type CredentialKind } from "../api";
+import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
+import { CredentialIcon } from "../components/CredentialIcon";
+import { credentialIcon } from "../kindIcons";
+import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
+import { useLoad } from "../components/useLoad";
+import { useOwners, type Owners } from "../owners";
+import { useBreadcrumb } from "../breadcrumb";
+import { isSet, KIND_CARD, KIND_OPTIONS, KIND_HELP, SECRET_FIELDS, secretLabel, secretRequired, type SecretField } from "../credentials";
+import "./project-form.css";
+
+const ENTRA_AUTHORITY = "https://login.microsoftonline.com/";
+/** A vault ID, as Ansible's --vault-id label (empty: the default ID). */
+const VAULT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+const HTTP_URL = /^https?:\/\/\S+$/;
+
+/** An entry being edited: stored entries have no value until a new one is typed. */
+interface EntryDraft { key: number; name: string; file: boolean; value: string; stored: boolean }
+
+export function CredentialFormPage() {
+  const { id } = useParams();
+  const owners = useOwners();
+  const credential = useLoad((s) => (id ? api.get<Credential>(`/credentials/${id}`, s) : Promise.resolve(undefined)), [id]);
+  if (id && !credential.data) {
+    return (
+      <PageSection>
+        {credential.error ? <Alert variant="danger" isInline title={credential.error} /> : <span className="glodrik-muted">Loading…</span>}
+      </PageSection>
+    );
+  }
+  return <CredentialForm key={credential.data?.id ?? "new"} credential={credential.data} owners={owners} />;
+}
+
+function CredentialForm({ credential, owners }: { credential?: Credential; owners: Owners }) {
+  const navigate = useNavigate();
+  const [kind, setKind] = useState<CredentialKind>(credential?.kind ?? "ssh");
+  const [owner, setOwner] = useOwner(owners, credential);
+  const [name, setName] = useState(credential?.name ?? "");
+  const [username, setUsername] = useState(credential?.username ?? "");
+  const [url, setUrl] = useState(credential?.url ?? "");
+  const [authUrl, setAuthUrl] = useState(credential?.auth_url ?? "");
+  // entra: the tenant (ID or domain); the API stores the authority URL with it.
+  const [tenant, setTenant] = useState(credential?.kind === "entra" ? (credential.url ?? "").split("/").pop() ?? "" : "");
+  const [certificates, setCertificates] = useState(credential?.certificates ?? "");
+  const [entries, setEntries] = useState<EntryDraft[]>(() => (credential?.environment ?? []).map((e, i) => (
+    { key: i + 1, name: e.name, file: e.file, value: "", stored: true })));
+  const [secrets, setSecrets] = useState<Partial<Record<SecretField, string>>>({});
+  const [clear, setClear] = useState<Set<SecretField>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const back = credential ? `/credentials/${credential.id}` : "/credentials";
+  useBreadcrumb(credential ? [{ label: credential.name, to: back }, { label: "Edit" }] : [{ label: "New credential" }]);
+
+  const has = (f: SecretField) => Boolean(secrets[f] || (credential && isSet(credential, f) && !clear.has(f)));
+  const u = username.trim();
+  const proxyUrlOk = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
+  const smtpUrlOk = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
+  const registryUrlOk = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
+  const names = entries.map((e) => e.name.trim());
+  const kindValid: Record<CredentialKind, boolean> = {
+    ssh: Boolean(u),
+    scm: true,
+    proxy: proxyUrlOk,
+    ca: certificates.includes("-----BEGIN CERTIFICATE-----"),
+    galaxy: HTTP_URL.test(url.trim()) && (!authUrl.trim() || HTTP_URL.test(authUrl.trim())),
+    netbox: HTTP_URL.test(url.trim()) && has("password"),
+    environment: entries.length > 0 && entries.every((e, i) => ENV_NAME.test(names[i]!) && names.indexOf(names[i]!) === i
+      && (e.stored || e.value)),
+    smtp: smtpUrlOk && Boolean(u) === has("password"),
+    entra: /^[A-Za-z0-9.-]{1,100}$/.test(tenant.trim()) && GUID.test(u) && has("password"),
+    vault: (!u || VAULT_ID.test(u)) && has("password"),
+    registry: registryUrlOk && Boolean(u) && has("password"),
+  };
+  const valid = Boolean(name.trim() && owner && kindValid[kind]);
+  const withUsername = ["ssh", "scm", "proxy", "smtp", "registry"].includes(kind);
+
+  async function upload(files: FileList | null) {
+    const texts = await Promise.all([...(files ?? [])].map((f) => f.text()));
+    setCertificates((c) => [c.trim(), ...texts.map((x) => x.trim())].filter(Boolean).join("\n") + "\n");
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
+    if (withUsername || kind === "entra" || kind === "vault") body.username = u;
+    if (kind === "entra") body.url = ENTRA_AUTHORITY + tenant.trim();
+    if (["proxy", "galaxy", "netbox", "smtp", "registry"].includes(kind)) body.url = url.trim();
+    if (kind === "smtp") body.certificates = certificates.trim() ? certificates : null;
+    if (kind === "ca") body.certificates = certificates;
+    if (kind === "galaxy") body.auth_url = authUrl.trim() || null;
+    if (kind === "environment") {
+      body.environment = entries.map((x) => ({ name: x.name.trim(), file: x.file, ...(x.value ? { value: x.value } : {}) }));
+    }
+    for (const f of SECRET_FIELDS[kind]) {
+      if (secrets[f]) body[f] = secrets[f];
+      else if (clear.has(f)) body[f] = null;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      let saved: Credential;
+      if (credential) {
+        delete body.organization_id;
+        saved = await api.patch<Credential>(`/credentials/${credential.id}`, body);
+      } else {
+        saved = await api.post<Credential>("/credentials", { ...body, kind });
+      }
+      navigate(`/credentials/${saved.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
+  const text = (id: string, label: string, value: string, set: (v: string) => void, opts: {
+    required?: boolean; help?: React.ReactNode; invalid?: boolean; mono?: boolean;
+  } = {}) => (
+    <FormGroup label={label} isRequired={opts.required} fieldId={id}
+      labelHelp={opts.help ? <FieldHelp label={label}>{opts.help}</FieldHelp> : undefined}>
+      <TextInput id={id} value={value} onChange={(_e, v) => set(v)} isRequired={opts.required}
+        className={opts.mono === false ? undefined : "glodrik-mono"} validated={opts.invalid ? "error" : "default"} />
+    </FormGroup>
+  );
+
+  return (
+    <>
+      <PageSection className="glodrik-form-page-head">
+        <div className="glodrik-form-narrow glodrik-form-head">
+          <KindTitle kind="credential" icon={{ Icon: credentialIcon(kind), tone: "infra" }}>{credential ? "Edit credential" : "New credential"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
+      </PageSection>
+      <PageSection isFilled className="glodrik-form-page-body">
+        <Form id="credential-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {error && <Alert variant="danger" isInline title={error} />}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="c-name">
+                <TextInput id="c-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={127}
+                  autoFocus={!credential} />
+              </FormGroup>
+              <FormGroup label="Owner" isRequired fieldId="c-owner"
+                labelHelp={<FieldHelp label="Owner">The team (or the whole organization) it belongs to; its objects may use it.</FieldHelp>}>
+                <OwnerSelect id="c-owner" menu owners={owners} value={owner} onChange={setOwner} />
+              </FormGroup>
+              <FormGroup label="Type" isRequired fieldId="c-kind" className="glodrik-form-wide"
+                labelHelp={<FieldHelp label="Type">{KIND_HELP[kind]}{credential && " The type can't be changed later."}</FieldHelp>}>
+                <MenuSelect id="c-kind" value={kind} onChange={(v) => setKind(v as CredentialKind)} isDisabled={Boolean(credential)}
+                  options={KIND_OPTIONS.map((o) => ({ ...o, icon: <CredentialIcon kind={o.value} /> }))} />
+              </FormGroup>
+            </div>
+          </Section>
+          <Section title={KIND_CARD[kind]}>
+            <div className="glodrik-form-grid">
+              {kind === "proxy" && text("c-url", "Proxy URL", url, setUrl, { required: true, invalid: !!url && !proxyUrlOk,
+                help: "http:// or https://, a host and a port; the login goes below." })}
+              {kind === "galaxy" && <>
+                {text("c-url", "Server URL", url, setUrl, { required: true })}
+                {text("c-auth-url", "Auth URL", authUrl, setAuthUrl, { help: "Only for Automation Hub's single sign-on: its token URL." })}
+              </>}
+              {kind === "netbox" && text("c-url", "URL", url, setUrl, { required: true, help: "The NetBox server's address, given to the job as NETBOX_API." })}
+              {kind === "registry" && text("c-url", "Registry", url, setUrl, { required: true, invalid: !!url && !registryUrlOk,
+                help: "https:// and the registry's host, as images name it (quay.io, registry.example.com:5000)." })}
+              {kind === "smtp" && text("c-url", "Server", url, setUrl, { required: true, invalid: !!url && !smtpUrlOk,
+                help: "smtps:// for TLS (port 465), smtp:// for STARTTLS, which the server must offer (port 587), or smtp+insecure:// for a relay next door without TLS (port 25)." })}
+              {kind === "entra" && <>
+                {text("c-tenant", "Tenant ID", tenant, setTenant, { required: true,
+                  help: "The directory (tenant) ID from the app registration's overview, or the tenant's domain (contoso.onmicrosoft.com)." })}
+                {text("c-client", "Client ID", username, setUsername, { required: true, invalid: !!u && !GUID.test(u),
+                  help: "The application (client) ID from the app registration's overview." })}
+              </>}
+              {kind === "vault" && text("c-vault-id", "Vault ID", username, setUsername, { invalid: !!u && !VAULT_ID.test(u),
+                help: "The label the content was encrypted with (ansible-vault --vault-id prod@…); empty for content without one. A template's vault credentials each have their own." })}
+              {withUsername && text("c-username", "Username", username, setUsername, {
+                required: kind === "ssh" || kind === "registry", mono: false,
+                help: kind === "scm" ? "For HTTPS. SSH URLs usually name the user (git@…)."
+                  : kind === "proxy" || kind === "smtp" ? `Only if the ${kind === "smtp" ? "server" : "proxy"} needs a login, with the password.`
+                    : undefined,
+              })}
+              {SECRET_FIELDS[kind].map((f) => (
+                <SecretGroup key={f} field={f} label={secretLabel(kind, f)} required={secretRequired(kind, f)}
+                  value={secrets[f] ?? ""} onChange={(v) => setSecrets((x) => ({ ...x, [f]: v }))}
+                  stored={Boolean(credential && isSet(credential, f))} cleared={clear.has(f)}
+                  onClear={() => setClear((c) => { const n = new Set(c); if (n.has(f)) n.delete(f); else n.add(f); return n; })} />
+              ))}
+              {(kind === "ca" || kind === "smtp") && (
+                <FormGroup label={kind === "ca" ? "Certificates" : "Server certificate authorities"} isRequired={kind === "ca"}
+                  fieldId="c-certificates" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Certificates">PEM, pasted or added from files.{kind === "smtp" && " Only for a server with a private CA."}</FieldHelp>}>
+                  <TextArea id="c-certificates" value={certificates} onChange={(_e, v) => setCertificates(v)} rows={kind === "ca" ? 8 : 3}
+                    className="glodrik-mono" autoComplete="off" resizeOrientation="vertical" />
+                  <FormHelperText><HelperText><HelperTextItem>
+                    {countCertificates(certificates)} certificate{countCertificates(certificates) === 1 ? "" : "s"} ·{" "}
+                    <label className="glodrik-link-label">
+                      Add files
+                      <input type="file" accept=".pem,.crt,.cer,.ca-bundle,text/plain" multiple hidden
+                        aria-label="Add certificate files" onChange={(e) => void upload(e.target.files)} />
+                    </label>
+                  </HelperTextItem></HelperText></FormHelperText>
+                </FormGroup>
+              )}
+              {kind === "environment" && (
+                <FormGroup label="Entries" isRequired fieldId="c-entries" className="glodrik-form-wide"
+                  labelHelp={<FieldHelp label="Entries">A variable goes into the job's or sync's environment; a file is written
+                    for it, and the variable holds its path. Values are stored encrypted: leave a stored one empty to keep it.</FieldHelp>}>
+                  <EnvironmentEntries entries={entries} onChange={setEntries} />
+                </FormGroup>
+              )}
+            </div>
+          </Section>
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {credential ? "Save changes" : "Create credential"}
+            </Button>
+          </div>
+        </Form>
+      </PageSection>
+    </>
+  );
+}
+
+/** A secret: write-only. A stored one stays unless a new value is typed or it's removed. */
+function SecretGroup({ field, label, required, value, onChange, stored, cleared, onClear }: {
+  field: SecretField; label: string; required: boolean; value: string; onChange: (v: string) => void;
+  stored: boolean; cleared: boolean; onClear: () => void;
+}) {
+  const id = `c-${field}`;
+  return (
+    <FormGroup label={label} isRequired={required} fieldId={id} className={field === "ssh_private_key" ? "glodrik-form-wide" : undefined}>
+      {field === "ssh_private_key" ? (
+        <TextArea id={id} value={value} rows={4} className="glodrik-mono" autoComplete="off" resizeOrientation="vertical"
+          onChange={(_e, v) => onChange(v)} />
+      ) : (
+        <TextInput id={id} type="password" value={value} autoComplete="new-password" onChange={(_e, v) => onChange(v)} />
+      )}
+      {stored && (
+        <FormHelperText><HelperText><HelperTextItem>
+          {cleared ? "Removed when saved." : "Stored; leave it empty to keep it."}{" "}
+          <Button variant="link" isInline onClick={onClear}>{cleared ? "Keep it" : "Remove it"}</Button>
+        </HelperTextItem></HelperText></FormHelperText>
+      )}
+    </FormGroup>
+  );
+}
+
+/** An environment credential's entries. Values are write-only: a stored entry keeps its value unless a new one
+ * is typed; renaming it needs a new value. */
+function EnvironmentEntries({ entries, onChange }: { entries: EntryDraft[]; onChange: (e: EntryDraft[]) => void }) {
+  const set = (key: number, patch: Partial<EntryDraft>) =>
+    onChange(entries.map((e) => (e.key === key ? { ...e, ...patch } : e)));
+  const add = () => onChange([...entries, { key: Math.max(0, ...entries.map((e) => e.key)) + 1, name: "", file: false,
+    value: "", stored: false }]);
+  return (
+    <>
+      {entries.length > 0 && (
+        <Table aria-label="Entries" variant="compact">
+          <Thead><Tr><Th>Variable</Th><Th>Type</Th><Th>Value</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Tbody>
+            {entries.map((e) => (
+              <Tr key={e.key}>
+                <Td dataLabel="Variable">
+                  <TextInput aria-label="Variable" value={e.name} className="glodrik-mono" maxLength={128}
+                    validated={!e.name || ENV_NAME.test(e.name) ? "default" : "error"}
+                    onChange={(_ev, v) => set(e.key, { name: v, stored: false })} />
+                </Td>
+                <Td dataLabel="Type">
+                  <MenuSelect id={`c-entry-${e.key}-type`} ariaLabel="Type" value={e.file ? "file" : "variable"}
+                    onChange={(v) => set(e.key, { file: v === "file" })}
+                    options={[{ value: "variable", label: "Variable" }, { value: "file", label: "File" }]} />
+                </Td>
+                <Td dataLabel="Value">
+                  {e.file ? (
+                    <TextArea aria-label="File content" value={e.value} rows={2} className="glodrik-mono" autoComplete="off"
+                      placeholder={e.stored ? "Stored" : undefined} onChange={(_ev, v) => set(e.key, { value: v })} />
+                  ) : (
+                    <TextInput aria-label="Value" type="password" value={e.value} autoComplete="new-password"
+                      placeholder={e.stored ? "Stored" : undefined} onChange={(_ev, v) => set(e.key, { value: v })} />
+                  )}
+                </Td>
+                <Td isActionCell>
+                  <Button variant="plain" icon={<TrashIcon />} aria-label={`Remove ${e.name || "entry"}`}
+                    onClick={() => onChange(entries.filter((x) => x.key !== e.key))} />
+                </Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+      )}
+      <Button variant="link" isInline icon={<PlusIcon />} onClick={add}>Add entry</Button>
+    </>
+  );
+}

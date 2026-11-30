@@ -27,6 +27,7 @@ import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { FieldHelp } from "../components/FormCard";
 import { Card, Row, SettingStatus } from "../components/DetailCard";
+import { CredentialLink } from "../components/CredentialIcon";
 import { History, useAuditLink } from "../components/History";
 import { NotificationsTab } from "../components/NotificationsCard";
 import { SchedulesList } from "../components/SchedulesList";
@@ -75,7 +76,7 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
     <Card title="Source control" onEdit={onEdit}>
       <Row term="Source type">Git</Row>
       <Row term="Source credential">
-        {p.credential_id ? (credential.data?.name ?? hidden) : <span className="glodrik-muted">None (public repository)</span>}
+        {p.credential_id ? (credential.data ? <CredentialLink c={credential.data} /> : hidden) : <span className="glodrik-muted">None (public repository)</span>}
       </Row>
       <Row term="Repository URL">
         <div className="glodrik-repository-address">
@@ -98,11 +99,11 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
         {!p.branch && p.synced_branch && <span className="glodrik-muted"> (the repository's default)</span>}
       </Row>
       <Row term="Proxy">
-        {p.proxy_credential_id ? (proxy.data ? <span className="glodrik-mono">{proxy.data.name}: {proxy.data.url}</span> : hidden)
+        {p.proxy_credential_id ? (proxy.data ? <><CredentialLink c={proxy.data} /> <span className="glodrik-mono">{proxy.data.url}</span></> : hidden)
           : p.proxy_direct ? "None: git connects directly" : <span className="glodrik-muted">The worker's settings</span>}
       </Row>
       <Row term="Certificate authorities">
-        {p.ca_credential_id ? (ca.data ? `${ca.data.name} (${countCertificates(ca.data.certificates)})` : hidden)
+        {p.ca_credential_id ? (ca.data ? <><CredentialLink c={ca.data} /> <span className="glodrik-muted">({countCertificates(ca.data.certificates)})</span></> : hidden)
           : <span className="glodrik-muted">None: the management EE's</span>}
       </Row>
       <Row term="Ignore certificate validation">

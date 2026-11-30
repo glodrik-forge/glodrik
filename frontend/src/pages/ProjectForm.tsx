@@ -11,6 +11,7 @@ import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { credentialOption } from "../components/CredentialIcon";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
 
@@ -167,7 +168,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                   <div className="glodrik-form-with-button">
                     <MenuSelect id="p-cred" value={form.credential_id} onChange={(v) => set("credential_id")(null, v)}
                       options={[{ value: "", label: "None (public repository)" },
-                        ...scm.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
+                        ...scm.map((c) => credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`))]} />
                     <Tooltip content="Credentials, in a new tab">
                       <Button variant="secondary" component="a" href="/credentials" target="_blank" rel="noopener noreferrer"
                         aria-label="Open credentials in a new tab" icon={<ExternalLinkAltIcon />} />
@@ -195,7 +196,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                           proxy its host passes into containers, if any. None: no proxy, even when the host has one.</FieldHelp>}>
                         <MenuSelect id="p-proxy" value={proxyChoice} onChange={chooseProxy}
                           options={[{ value: "", label: "The worker's settings" }, { value: "direct", label: "None: git connects directly" },
-                            ...proxies.map((c) => ({ value: c.id, label: `${c.name}: ${c.url} (${owners.ownerLabel(c)})` }))]} />
+                            ...proxies.map((c) => credentialOption(c, `${c.name}: ${c.url} (${owners.ownerLabel(c)})`))]} />
                       </FormGroup>
                       <div className="glodrik-form-stack">
                         <FormGroup label="Certificate authorities" fieldId="p-cas"
@@ -203,7 +204,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                             the management EE's.</FieldHelp>}>
                           <MenuSelect id="p-cas" value={form.ca_credential_id} onChange={(v) => set("ca_credential_id")(null, v)}
                             options={[{ value: "", label: "None: the management EE's" },
-                              ...cas.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
+                              ...cas.map((c) => credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`))]} />
                         </FormGroup>
                         <HelpCheckbox id="p-skip-tls" label="Ignore certificate validation" isChecked={flags.skip_tls_verify}
                           onChange={flag("skip_tls_verify")} help={<>git doesn't check the HTTPS server's certificate, so

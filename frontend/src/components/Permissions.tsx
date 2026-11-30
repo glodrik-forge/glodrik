@@ -352,8 +352,8 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
   );
 }
 
-/** Access to a place without a page of its own (a team or folder in the Templates tree, a credential, an inventory
- * or environment in its list): the Permissions tab's list in a dialog, as NotificationsModal is for notifications. */
+/** Access to a place without a page of its own (a team or folder in the Templates tree): the Permissions tab's list
+ * in a dialog, as NotificationsModal is for notifications. */
 export function AccessModal({ scope, organizationName, onClose }: {
   scope: Scope; organizationName?: string; onClose: () => void;
 }) {

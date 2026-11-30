@@ -43,10 +43,12 @@ export function SettingStatus({ enabled, children }: { enabled: boolean; childre
 
 
 /** A link to another object in a card's row, after its kind's icon (as in the navigation). */
-export function KindLink({ kind, to, className = "", children }: {
+export function KindLink({ kind, to, className = "", icon, children }: {
   kind: IconKind; to: string; className?: string; children: React.ReactNode;
+  /** A subtype's icon (a credential's type, credentialIcon), in the kind's tone. */
+  icon?: (typeof KIND_ICONS)[IconKind];
 }) {
-  const Icon = KIND_ICONS[kind];
+  const Icon = icon ?? KIND_ICONS[kind];
   return (
     <span className="glodrik-kind-link">
       <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />

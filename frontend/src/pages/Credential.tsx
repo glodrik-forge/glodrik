@@ -1,0 +1,185 @@
+// A credential's page, laid out as the inventory's: its settings as the form sets them (secrets only as set or not),
+// where it's used, its recent changes; and its permissions (docs: design/credentials-and-jump-hosts.md).
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Label, MenuToggle, PageSection, Tab, Tabs, TabTitleText,
+} from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
+import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialUsage } from "../api";
+import { useLoad } from "../components/useLoad";
+import { PermissionsView } from "../components/Permissions";
+import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
+import { History, useAuditLink } from "../components/History";
+import { KindTitle } from "../components/KindTitle";
+import { formatTime } from "../components/format";
+import { useOwners } from "../owners";
+import { useBreadcrumb } from "../breadcrumb";
+import { isSet, KIND_CARD, placeLink, SECRET_FIELDS, secretLabel, USE_KINDS } from "../credentials";
+import { credentialIcon, KIND_ICONS, type IconKind } from "../kindIcons";
+import { DeleteCredentialModal } from "./Credentials";
+import "./project-detail.css";
+
+const TABS = ["details", "permissions"] as const;
+type TabKey = (typeof TABS)[number];
+const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
+
+export function CredentialPage() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const owners = useOwners();
+  const credential = useLoad((s) => api.get<Credential>(`/credentials/${id}`, s), [id]);
+  const usage = useLoad((s) => api.get<CredentialUsage>(`/credentials/${id}/usage`, s), [id]);
+  const [menu, setMenu] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const tab: TabKey = params.get("tab") === "permissions" ? "permissions" : "details";
+  const c = credential.data;
+  useBreadcrumb([{ label: c?.name ?? "…" }]);
+  const auditLink = useAuditLink(c);
+  const edit = c && can(c, "edit") ? () => navigate(`/credentials/${c.id}/edit`) : undefined;
+  return (
+    <>
+      <PageSection className="glodrik-project-detail-head">
+        {c && (
+          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+            <div className="glodrik-project-title">
+              <KindTitle kind="credential" icon={{ Icon: credentialIcon(c.kind), tone: "infra" }}>{c.name}</KindTitle>
+              <div className="glodrik-muted glodrik-project-path">Owner: {owners.ownerLabel(c)}</div>
+            </div>
+            {edit && (
+              <Flex gap={{ default: "gapSm" }}>
+                <Button icon={<PencilAltIcon />} onClick={edit}>Edit credential</Button>
+                <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                  toggle={(ref) => (
+                    <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
+                      onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
+                  )}>
+                  <DropdownList>
+                    <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete credential</DropdownItem>
+                  </DropdownList>
+                </Dropdown>
+              </Flex>
+            )}
+          </Flex>
+        )}
+        {c && (
+          <Tabs activeKey={tab} onSelect={(_e, k) => setParams(k === "details" ? {} : { tab: String(k) }, { replace: true })}
+            aria-label="Credential">
+            <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
+            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
+          </Tabs>
+        )}
+      </PageSection>
+      <PageSection isFilled>
+        {credential.error && <Alert variant="danger" isInline title={credential.error} />}
+        {c && tab === "details" && (
+          <>
+            <div className="glodrik-card-grid glodrik-card-grid-even">
+              <div className="glodrik-card-column">
+                <Card title="General" onEdit={edit}>
+                  <Row term="Type">{CREDENTIAL_KINDS[c.kind] ?? c.kind}</Row>
+                  <Row term="Created">{formatTime(c.created_at)}</Row>
+                  <Row term="Changed">{formatTime(c.updated_at)}</Row>
+                </Card>
+                <UsedBy usage={usage.data} error={usage.error} />
+              </div>
+              <Card title={KIND_CARD[c.kind]} onEdit={edit}>
+                <KindRows c={c} />
+              </Card>
+            </div>
+            <History title="Recent changes" owner="credential" path={`/credentials/${c.id}/history`} auditLink={auditLink} />
+          </>
+        )}
+        {c && tab === "permissions" && (
+          <>
+            <PermissionsView organizationName={owners.organizations.find((o) => o.id === c.organization_id)?.name}
+              scope={{ type: "credential", id: c.id, name: c.name, organizationId: c.organization_id, ownerTeam: c.team_id,
+                canAdmin: can(c, "admin") }} />
+            <History title="Recent changes" owner="credential" path={`/credentials/${c.id}/history?topic=access`} auditLink={auditLink} />
+          </>
+        )}
+      </PageSection>
+      {deleting && c && (
+        <DeleteCredentialModal credential={c} usage={usage.data} onClose={() => setDeleting(false)}
+          onDone={() => navigate("/credentials")} />
+      )}
+    </>
+  );
+}
+
+/** The kind's settings, with the form's labels in its order; secrets only as set or not. */
+function KindRows({ c }: { c: Credential }) {
+  const mono = (v: string | null | undefined, empty?: string) => (v ? <span className="glodrik-mono glodrik-break">{v}</span> : none(empty));
+  const certs = countCertificates(c.certificates ?? "");
+  return (
+    <>
+      {c.kind === "proxy" && <Row term="Proxy URL">{mono(c.url)}</Row>}
+      {c.kind === "galaxy" && <>
+        <Row term="Server URL">{mono(c.url)}</Row>
+        <Row term="Auth URL">{mono(c.auth_url, "None: no single sign-on")}</Row>
+      </>}
+      {c.kind === "netbox" && <Row term="URL">{mono(c.url)}</Row>}
+      {c.kind === "registry" && <Row term="Registry">{mono(c.url)}</Row>}
+      {c.kind === "smtp" && <Row term="Server">{mono(c.url)}</Row>}
+      {c.kind === "entra" && <>
+        <Row term="Tenant ID">{mono((c.url ?? "").split("/").pop())}</Row>
+        <Row term="Client ID">{mono(c.username)}</Row>
+      </>}
+      {c.kind === "vault" && <Row term="Vault ID">{mono(c.username, "None: the default ID")}</Row>}
+      {["ssh", "scm", "proxy", "smtp", "registry"].includes(c.kind) && (
+        <Row term="Username">{c.username || none(c.kind === "scm" ? "None: the URL names it" : "None: no login")}</Row>
+      )}
+      {SECRET_FIELDS[c.kind].map((f) => (
+        <Row key={f} term={secretLabel(c.kind, f)}><SettingStatus enabled={isSet(c, f)}>{isSet(c, f) ? "Set" : "Not set"}</SettingStatus></Row>
+      ))}
+      {(c.kind === "ca" || c.kind === "smtp") && (
+        <Row term={c.kind === "ca" ? "Certificates" : "Server certificate authorities"}>
+          {certs ? `${certs} certificate${certs === 1 ? "" : "s"}` : none("None: the system's")}
+        </Row>
+      )}
+      {c.kind === "environment" && (
+        <Row term="Entries">
+          {c.environment?.length ? (
+            <span className="glodrik-tags">
+              {c.environment.map((e) => <Label key={e.name} isCompact className="glodrik-mono">{e.name}{e.file ? " (file)" : ""}</Label>)}
+            </span>
+          ) : none()}
+        </Row>
+      )}
+    </>
+  );
+}
+
+/** Where it's set, as what; places the user can't see are counted. */
+function UsedBy({ usage, error }: { usage?: CredentialUsage; error: string | null }) {
+  const uses = usage?.uses ?? [];
+  return (
+    <>
+      <Card title="Used by" subtitle={usage?.hidden ? `and ${usage.hidden} place${usage.hidden === 1 ? "" : "s"} you can't see` : undefined}
+        after={uses.length > 0 && (
+          <Table aria-label="Used by" variant="compact">
+            <Thead><Tr><Th>Where</Th><Th>Kind</Th><Th>As</Th></Tr></Thead>
+            <Tbody>
+              {uses.map((u) => (
+                <Tr key={`${u.kind}:${u.id}:${u.role}`}>
+                  <Td dataLabel="Where">
+                    {u.kind in KIND_ICONS ? <KindLink kind={u.kind as IconKind} to={placeLink(u)}>{u.name}</KindLink>
+                      : <Link to={placeLink(u)}>{u.name}</Link>}
+                  </Td>
+                  <Td dataLabel="Kind">{USE_KINDS[u.kind] ?? u.kind}</Td>
+                  <Td dataLabel="As">{u.role}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}>
+        {usage && !uses.length ? <Row term="Places">{none(usage.hidden ? "None you can see" : "Nothing uses it yet")}</Row> : undefined}
+      </Card>
+      {error && <Alert variant="danger" isInline isPlain title={error} />}
+    </>
+  );
+}

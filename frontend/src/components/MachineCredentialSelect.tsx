@@ -1,6 +1,7 @@
 // The one select for a machine credential (hosts, groups, templates, team and organization defaults): the
 // organization's machine credentials the user and the object's owner may use, plus the one set now (kept choosable without use).
 import { MenuSelect } from "./FormCard";
+import { credentialOption } from "./CredentialIcon";
 import { can, usableBy, type Credential } from "../api";
 import type { Owners } from "../owners";
 
@@ -19,7 +20,7 @@ export function MachineCredentialSelect({ id, creds, value, current, onChange, o
   return (
     <MenuSelect id={id} value={value} onChange={onChange} isDisabled={isDisabled} ariaLabel={label} options={[
       { value: "", label: none },
-      ...ssh.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` })),
+      ...ssh.map((c) => credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`)),
       ...(value && !ssh.some((c) => c.id === value) ? [{ value, label: "A credential not visible to you" }] : []),
     ]} />
   );

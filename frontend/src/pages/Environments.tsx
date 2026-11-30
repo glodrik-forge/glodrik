@@ -17,6 +17,8 @@ import {
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { Card, Row } from "../components/DetailCard";
+import { CredentialLink, credentialOption } from "../components/CredentialIcon";
+import { MenuSelect } from "../components/FormCard";
 import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
 import "./project-detail.css";
@@ -135,10 +137,9 @@ function EnvironmentModal({ ee, owners, onClose, onDone }: {
             <FormHelperText><HelperText><HelperTextItem>{PULL_HELP[form.pull]}</HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
           <FormGroup label="Registry credential" fieldId="ee-registry">
-            <FormSelect id="ee-registry" value={form.registry} onChange={set("registry")} isDisabled={!organizationId}>
-              <FormSelectOption value="" label="None: a public image" />
-              {registries.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name}: ${hostOf(c.url)} (${owners.ownerLabel(c)})`} />)}
-            </FormSelect>
+            <MenuSelect id="ee-registry" value={form.registry} onChange={(v) => set("registry")(null, v)} isDisabled={!organizationId}
+              options={[{ value: "", label: "None: a public image" },
+                ...registries.map((c) => credentialOption(c, `${c.name}: ${hostOf(c.url)} (${owners.ownerLabel(c)})`))]} />
             <FormHelperText><HelperText><HelperTextItem variant={registryMismatch ? "error" : "default"}>
               {registryMismatch ? `${registry!.name} logs in to ${hostOf(registry!.url)}; the image comes from ${registryOf(image)}.`
                 : "The login for a private registry: workers pull with it, the EE never sees it."}
@@ -328,7 +329,7 @@ export function EnvironmentPage() {
               <Row term="Image"><span className="glodrik-mono">{e.image}</span></Row>
               <Row term="Pull">{PULL_POLICIES[e.pull]} <span className="glodrik-muted glodrik-small">{PULL_HELP[e.pull]}</span></Row>
               <Row term="Registry">{e.registry_credential_id
-                ? <>{creds.data?.name ?? "a credential not visible to you"} <span className="glodrik-muted glodrik-small">{registryOf(e.image)}</span></>
+                ? <>{creds.data ? <CredentialLink c={creds.data} /> : "a credential not visible to you"} <span className="glodrik-muted glodrik-small">{registryOf(e.image)}</span></>
                 : <span className="glodrik-muted">public ({registryOf(e.image)})</span>}</Row>
               <Row term="Digest">{ins?.digest ? <span className="glodrik-mono glodrik-small">{ins.digest}</span> : none}</Row>
             </Card>

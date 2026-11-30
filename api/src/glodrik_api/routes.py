@@ -1161,7 +1161,34 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
 @admin.get("/credentials", response_model=list[s.CredentialOut])
 def list_credentials(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
                      team: uuid.UUID | None = None):
-    return _list_owned(session, acc, "credential", organization, team)
+    """With use_count: how many places each is set (the list's Usage chart; unused ones can be deleted)."""
+    creds = _list_owned(session, acc, "credential", organization, team)
+    counts = _credential_use_counts(session, [c.id for c in creds])
+    for c in creds:
+        c.use_count = counts.get(c.id, 0)
+    return creds
+
+
+def _credential_use_counts(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """How many places each credential is set, as credential_usage counts them (all, seen or not)."""
+    counts: dict[uuid.UUID, int] = {}
+    if not ids:
+        return counts
+    columns = [m.Team.default_credential_id, m.Organization.default_credential_id, m.Project.credential_id,
+               m.Project.proxy_credential_id, m.Project.ca_credential_id, m.Template.credential_id,
+               m.InventorySource.proxy_credential_id, m.InventorySource.ca_credential_id, m.Host.credential_id,
+               m.Group.credential_id, m.ExecutionEnvironment.registry_credential_id, m.Notifier.credential_id,
+               m.template_vault_credentials.c.credential_id, m.template_application_credentials.c.credential_id,
+               m.inventory_source_credentials.c.credential_id]
+    for col in columns:
+        for cid, n in session.execute(select(col, func.count()).where(col.in_(ids)).group_by(col)):
+            counts[cid] = counts.get(cid, 0) + n
+    wanted = {str(i): i for i in ids}
+    for galaxy in session.scalars(select(m.Organization.galaxy_credential_ids)):
+        for x in galaxy or []:
+            if str(x) in wanted:
+                counts[wanted[str(x)]] = counts.get(wanted[str(x)], 0) + 1
+    return counts
 
 
 @admin.post("/credentials", response_model=s.CredentialOut, status_code=201)
@@ -1213,6 +1240,77 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
 @admin.delete("/credentials/{id}", status_code=204)
 def delete_credential(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return delete(session, _owned(session, acc, "credential", id, EDIT))
+
+
+@admin.get("/credentials/{id}/usage", response_model=s.CredentialUsage)
+def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Where the credential is set, as what: the places the user sees, and how many others there are. While it's
+    set anywhere (but a grant), it can't be deleted."""
+    cred = _owned(session, acc, "credential", id, VIEW)
+    uses: list[s.CredentialUse] = []
+    hidden = 0
+
+    def add(kind: str, obj, role: str, sees: bool, inventory_id: uuid.UUID | None = None):
+        nonlocal hidden
+        if sees:
+            uses.append(s.CredentialUse(kind=kind, id=obj.id, name=obj.name, role=role, inventory_id=inventory_id))
+        else:
+            hidden += 1
+
+    def where(model, *columns):
+        return session.scalars(select(model).where(or_(*[c == cred.id for c in columns])).order_by(model.name)).all()
+
+    for o in session.scalars(select(m.Organization).where(m.Organization.id == cred.organization_id)):
+        if o.default_credential_id == cred.id:
+            add("organization", o, "default machine credential", acc.sees_org(o.id))
+        if str(cred.id) in [str(x) for x in (o.galaxy_credential_ids or [])]:
+            add("organization", o, "Galaxy server", acc.sees_org(o.id))
+    for t in where(m.Team, m.Team.default_credential_id):
+        add("team", t, "default machine credential", acc.sees_team(t.id))
+    for p in where(m.Project, m.Project.credential_id, m.Project.proxy_credential_id, m.Project.ca_credential_id):
+        role = ("source control" if p.credential_id == cred.id else "proxy" if p.proxy_credential_id == cred.id
+                else "certificate authorities")
+        add("project", p, role, VIEW in acc.owned("project", p))
+    templates = {t.id: (t, "machine credential") for t in where(m.Template, m.Template.credential_id)}
+    for table, role in ((m.template_vault_credentials, "vault"), (m.template_application_credentials, "application")):
+        for t in session.scalars(select(m.Template).join(table, table.c.template_id == m.Template.id)
+                                 .where(table.c.credential_id == cred.id)):
+            templates.setdefault(t.id, (t, role))
+    for t, role in sorted(templates.values(), key=lambda x: x[0].name):
+        add("template", t, role, VIEW in acc.template(t))
+    inventories: dict[uuid.UUID, bool] = {}
+
+    def sees_inventory(inv_id: uuid.UUID) -> bool:
+        if inv_id not in inventories:
+            inventories[inv_id] = VIEW in acc.owned("inventory", session.get(m.Inventory, inv_id))
+        return inventories[inv_id]
+
+    sources = {x.id: (x, "proxy" if x.proxy_credential_id == cred.id else "certificate authorities")
+               for x in where(m.InventorySource, m.InventorySource.proxy_credential_id,
+                              m.InventorySource.ca_credential_id)}
+    for x in session.scalars(select(m.InventorySource).join(
+            m.inventory_source_credentials, m.inventory_source_credentials.c.source_id == m.InventorySource.id)
+            .where(m.inventory_source_credentials.c.credential_id == cred.id)):
+        sources.setdefault(x.id, (x, "source credential"))
+    for x, role in sorted(sources.values(), key=lambda v: v[0].name):
+        add("inventory_source", x, role, sees_inventory(x.inventory_id), x.inventory_id)
+    for model, kind in ((m.Host, "host"), (m.Group, "group")):
+        for x in where(model, model.credential_id):
+            add(kind, x, "machine credential", sees_inventory(x.inventory_id), x.inventory_id)
+    for e in where(m.ExecutionEnvironment, m.ExecutionEnvironment.registry_credential_id):
+        add("execution_environment", e, "registry login", VIEW in acc.owned("execution_environment", e))
+    for n in where(m.Notifier, m.Notifier.credential_id):
+        add("notifier", n, "mail server" if n.kind == "email" else "Entra app", VIEW in acc.owned("notifier", n))
+    return s.CredentialUsage(uses=uses, hidden=hidden)
+
+
+@admin.get("/credentials/{id}/history", response_model=s.AuditOut)
+def credential_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                       topic: Literal["access"] | None = None,
+                       limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The credential's changes and its access (topic: only that), newest first. For everyone who sees it."""
+    _owned(session, acc, "credential", id, VIEW)
+    return _history(session, _own_and_grants("credential", id, topic), limit, offset)
 
 
 # --- gateways --------------------------------------------------------------------

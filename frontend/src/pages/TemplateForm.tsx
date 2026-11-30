@@ -17,6 +17,7 @@ import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
+import { CredentialIcon } from "../components/CredentialIcon";
 import { useTeamsShown } from "../teamsShown";
 import { branchLabel } from "../projects";
 import { environmentLabel } from "./Environments";
@@ -343,10 +344,10 @@ function TemplateForm({ template, location, folders, owners }: {
                   items={vaultIds.map((id) => {
                     const c = vaultById[id];
                     return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                      detail: c ? vaultIdOf(c) : undefined };
+                      detail: c ? vaultIdOf(c) : undefined, icon: c && <CredentialIcon kind={c.kind} /> };
                   })}
                   options={vaults.filter((c) => !vaultIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id) && !vaultIdsTaken.has(vaultIdOf(c)))
-                    .map((c) => ({ id: c.id, label: `${c.name}: ${vaultIdOf(c)} (${owners.ownerLabel(c)})` }))}
+                    .map((c) => ({ id: c.id, label: `${c.name}: ${vaultIdOf(c)} (${owners.ownerLabel(c)})`, icon: <CredentialIcon kind={c.kind} /> }))}
                   onAdd={(v) => setVaultIds((xs) => [...xs, v])}
                   onRemove={(v) => setVaultIds((xs) => xs.filter((x) => x !== v))}
                   disabled={!place}
@@ -357,10 +358,10 @@ function TemplateForm({ template, location, folders, owners }: {
                   items={appIds.map((id) => {
                     const c = appById[id];
                     return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                      detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
+                      detail: c ? CREDENTIAL_KINDS[c.kind] : undefined, icon: c && <CredentialIcon kind={c.kind} /> };
                   })}
                   options={apps.filter((c) => !appIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id))
-                    .map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
+                    .map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`, icon: <CredentialIcon kind={c.kind} /> }))}
                   onAdd={(v) => setAppIds((xs) => [...xs, v])}
                   onRemove={(v) => setAppIds((xs) => xs.filter((x) => x !== v))}
                   disabled={!place}

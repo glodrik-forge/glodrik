@@ -255,8 +255,8 @@ export function ProjectsPage() {
                       <Td select={{ rowIndex: i, isSelected: selected.has(p.id), isDisabled: !mayRun(p),
                         onSelect: (_e, on) => toggle(p.id, on) }} />
                       <Td dataLabel="Project">
-                        <div className="glodrik-project-identity">
-                          <span className={`glodrik-project-icon ${toneClass("automation")}`} aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
+                        <div className="glodrik-row-identity">
+                          <span className={`glodrik-row-icon ${toneClass("automation")}`} aria-hidden="true">{p.kind === "git" ? <GitIcon /> : <FolderIcon />}</span>
                           <div className="glodrik-project-name">
                             <Link to={`/projects/${p.id}`} className="glodrik-name-link">{p.name}</Link>
                             <div className="glodrik-muted glodrik-mono glodrik-project-source glodrik-ellipsis" title={p.url ?? p.path ?? ""}>

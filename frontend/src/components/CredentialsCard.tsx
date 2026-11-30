@@ -1,7 +1,8 @@
 // A template's credentials: its machine credential (docs: design/credentials-and-jump-hosts.md), its vault
 // credentials and its application credentials, each a link to it in the credentials' list.
 import { api, type Credential, type Template } from "../api";
-import { Card, KindLink, Row } from "./DetailCard";
+import { Card, Row } from "./DetailCard";
+import { CredentialLink } from "./CredentialIcon";
 import { useLoad } from "./useLoad";
 
 export function CredentialsCard({ t, organizationId, onEdit }: {
@@ -11,7 +12,7 @@ export function CredentialsCard({ t, organizationId, onEdit }: {
   const none = <span className="glodrik-muted">none</span>;
   const link = (id: string) => {
     const c = creds.data?.find((x) => x.id === id);
-    return c ? <KindLink key={id} kind="credential" to={`/credentials?q=${encodeURIComponent(c.name)}`}>{c.name}</KindLink>
+    return c ? <CredentialLink key={id} c={c} />
       : <span key={id} className="glodrik-muted">{creds.data ? "not visible to you" : "…"}</span>;
   };
   const links = (ids: string[]) => (ids.length ? <div className="glodrik-card-list">{ids.map(link)}</div> : none);
