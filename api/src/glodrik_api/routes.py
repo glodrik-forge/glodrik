@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import and_, case, false, func, or_, select, true, update
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.dialects.postgresql import distinct_on, insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
@@ -3082,6 +3082,7 @@ class RunFilter:
     template is gone are at their team's top level. resolve() before where() when there's a folder."""
 
     def __init__(self, project: uuid.UUID | None = None, organization: uuid.UUID | None = None,
+                 credential: Annotated[uuid.UUID | None, Query(description="jobs given this credential")] = None,
                  team: uuid.UUID | None = None,
                  folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
                  recursive: bool = True,
@@ -3108,12 +3109,14 @@ class RunFilter:
         self.templates, self.syncs = templates, "sync" in (template or [])
         self.external = "external" in (template or [])
         self.playbooks = "playbook" in (template or [])
-        self.inventory = inventory
+        self.inventory, self.credential = inventory, credential
         self.team, self.folder, self.recursive = team, folder, recursive
         self.folder_ids: set[uuid.UUID] | None = None
 
     def resolve(self, session, acc) -> RunFilter:
-        """Checks the folder and takes its subfolders (if recursive)."""
+        """Checks the credential and the folder, and takes the folder's subfolders (if recursive)."""
+        if self.credential is not None:
+            _owned(session, acc, "credential", self.credential, VIEW)
         if self.folder is not None and self.folder != "top":
             try:
                 fid = uuid.UUID(self.folder)
@@ -3126,7 +3129,8 @@ class RunFilter:
 
     def place(self) -> RunFilter:
         """The same filter without the status, template, inventory, trigger and search: what the place holds."""
-        out = RunFilter(project=self.project, organization=self.organization, team=self.team, folder=self.folder,
+        out = RunFilter(project=self.project, organization=self.organization, credential=self.credential,
+                        team=self.team, folder=self.folder,
                         recursive=self.recursive, start=self.start, end=self.end)
         out.folder_ids = self.folder_ids
         return out
@@ -3136,6 +3140,9 @@ class RunFilter:
         conds = [acc.job_condition()]
         if self.project is not None:
             conds.append(J.project_id == self.project)
+        if self.credential is not None:
+            given = m.job_credentials.c
+            conds.append(J.id.in_(select(given.job_id).where(given.credential_id == self.credential)))
         if with_place and self.team is not None:
             conds.append(func.coalesce(_job_template(m.Template.team_id), J.team_id) == self.team)
         if with_place and self.folder is not None:
@@ -3408,7 +3415,7 @@ def job_runs_places(session: SessionDep, acc: AccessDep, f: RunFilterDep):
     J, T = m.Job, m.Template
     team = func.coalesce(T.team_id, J.team_id)
     rows = session.execute(select(team, T.folder_id, func.count()).select_from(J).outerjoin(T, T.id == J.template_id)
-                           .where(*f.where(acc, with_place=False)).group_by(team, T.folder_id))
+                           .where(*f.resolve(session, acc).where(acc, with_place=False)).group_by(team, T.folder_id))
     return [s.JobPlaceCount(team_id=t, folder_id=fo, count=n) for t, fo, n in rows]
 
 
@@ -3960,12 +3967,19 @@ def worker_copy(name: s.WorkerName, project_id: uuid.UUID, body: s.CopyIn, sessi
 
 @internal.get("/jobs/{id}/spec")
 def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
-    """The job spec v1, with decrypted credentials. Only for the worker."""
+    """The job spec v1, with decrypted credentials. Only for the worker. The credentials it holds are recorded
+    as the job's (a credential's Jobs tab); a spec fetched again adds any it didn't hold before."""
     job = get_or_404(session, m.Job, id)
+    used: set[uuid.UUID] = set()
     try:
-        return jobspec.build(session, job, request.app.state.settings.secret_key)
+        spec = jobspec.build(session, job, request.app.state.settings.secret_key, used)
     except jobspec.SpecError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
+    if used:
+        session.execute(pg_insert(m.job_credentials).values([{"job_id": job.id, "credential_id": c} for c in used])
+                        .on_conflict_do_nothing())
+        commit(session)
+    return spec
 
 
 

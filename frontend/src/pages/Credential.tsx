@@ -1,5 +1,6 @@
 // A credential's page, laid out as the inventory's: its settings as the form sets them (secrets only as set or not),
-// where it's used, its recent changes; and its permissions (docs: design/credentials-and-jump-hosts.md).
+// where it's used, its recent changes; the jobs and syncs given it; and its permissions (docs:
+// design/credentials-and-jump-hosts.md).
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
@@ -19,9 +20,11 @@ import { useBreadcrumb } from "../breadcrumb";
 import { isSet, KIND_CARD, placeLink, SECRET_FIELDS, secretLabel, USE_KINDS } from "../credentials";
 import { credentialIcon, KIND_ICONS, type IconKind } from "../kindIcons";
 import { DeleteCredentialModal } from "./Credentials";
+import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
+import { LiveUpdates } from "../components/LiveUpdates";
 import "./project-detail.css";
 
-const TABS = ["details", "permissions"] as const;
+const TABS = ["details", "jobs", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
 const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
 
@@ -34,7 +37,8 @@ export function CredentialPage() {
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [params, setParams] = useSearchParams();
-  const tab: TabKey = params.get("tab") === "permissions" ? "permissions" : "details";
+  const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "details";
+  const [live, setLive] = useState(true);
   const c = credential.data;
   useBreadcrumb([{ label: c?.name ?? "…" }]);
   const auditLink = useAuditLink(c);
@@ -49,18 +53,21 @@ export function CredentialPage() {
               <KindTitle kind="credential" icon={{ Icon: credentialIcon(c.kind), tone: "infra" }}>{c.name}</KindTitle>
               <div className="glodrik-muted glodrik-project-path">Owner: {owners.ownerLabel(c)}</div>
             </div>
-            {edit && (
+            {(edit || tab === "jobs") && (
               <Flex gap={{ default: "gapSm" }}>
-                <Button icon={<PencilAltIcon />} onClick={edit}>Edit credential</Button>
-                <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
-                  toggle={(ref) => (
-                    <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                      onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
-                  )}>
-                  <DropdownList>
-                    <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete credential</DropdownItem>
-                  </DropdownList>
-                </Dropdown>
+                {tab === "jobs" && <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((v) => !v)} />}
+                {edit && <Button icon={<PencilAltIcon />} onClick={edit}>Edit credential</Button>}
+                {edit && (
+                  <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                    toggle={(ref) => (
+                      <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
+                    )}>
+                    <DropdownList>
+                      <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete credential</DropdownItem>
+                    </DropdownList>
+                  </Dropdown>
+                )}
               </Flex>
             )}
           </Flex>
@@ -69,6 +76,7 @@ export function CredentialPage() {
           <Tabs activeKey={tab} onSelect={(_e, k) => setParams(k === "details" ? {} : { tab: String(k) }, { replace: true })}
             aria-label="Credential">
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
+            <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
           </Tabs>
         )}
@@ -89,6 +97,7 @@ export function CredentialPage() {
             <History title="Recent changes" owner="credential" path={`/credentials/${c.id}/history`} auditLink={auditLink} />
           </>
         )}
+        {c && tab === "jobs" && <JobRunsTab scope={{ kind: "credential", credential: c }} live={live} />}
         {c && tab === "permissions" && (
           <>
             <PermissionsView organizationName={owners.organizations.find((o) => o.id === c.organization_id)?.name}

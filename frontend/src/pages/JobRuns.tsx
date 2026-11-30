@@ -17,7 +17,7 @@ import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import {
-  api, download, FINISHED, type HostOutcomes, type Job, type JobRun, type JobRuns, type ProjectStats, type JobTrigger,
+  api, download, FINISHED, type Credential, type HostOutcomes, type Job, type JobRun, type JobRuns, type ProjectStats, type JobTrigger,
   type Project, type RunStatus, type Template,
 } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
@@ -219,9 +219,11 @@ export function RunsPeriodSelect() {
   );
 }
 
-/** Whose runs the list shows: a project's (its syncs and the jobs that ran it), a template's jobs, or a place's
- * of the Jobs page (params: organization and the place, see GET /job-runs; key names it). */
-export type RunsScope = ObjectScope | { kind: "place"; key: string; params: Record<string, string> };
+/** Whose runs the list shows: a project's (its syncs and the jobs that ran it), a template's jobs, a credential's
+ * (the jobs and syncs given it), or a place's of the Jobs page (params: organization and the place, see
+ * GET /job-runs; key names it). */
+export type RunsScope = ObjectScope | { kind: "credential"; credential: Credential }
+  | { kind: "place"; key: string; params: Record<string, string> };
 /** A project or a template: the scopes with object pages, statistics included. */
 export type ObjectScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project };
 
@@ -236,11 +238,14 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   toolbar?: React.ReactNode; onRefresh?: () => void; live?: boolean;
 }) {
   const place = scope.kind === "place";
-  const p = scope.kind === "place" ? undefined : scope.project;
-  const key = scope.kind === "project" ? scope.project.id : scope.kind === "template" ? scope.template.id : scope.key;
-  const fileName = scope.kind === "project" ? scope.project.name : scope.kind === "template" ? scope.template.name : "jobs";
+  const p = scope.kind === "project" || scope.kind === "template" ? scope.project : undefined;
+  const key = scope.kind === "project" ? scope.project.id : scope.kind === "template" ? scope.template.id
+    : scope.kind === "credential" ? scope.credential.id : scope.key;
+  const fileName = scope.kind === "project" ? scope.project.name : scope.kind === "template" ? scope.template.name
+    : scope.kind === "credential" ? scope.credential.name : "jobs";
   const base: Record<string, string> = scope.kind === "project" ? { project: scope.project.id }
-    : scope.kind === "template" ? { template: scope.template.id } : scope.params;
+    : scope.kind === "template" ? { template: scope.template.id }
+    : scope.kind === "credential" ? { credential: scope.credential.id } : scope.params;
   const statsPath = scope.kind === "project" ? `/projects/${key}/stats` : scope.kind === "template" ? `/templates/${key}/stats` : null;
   const defaultBranch = scope.kind === "template" && scope.template.branch ? scope.template.branch : p ? branchLabel(p) : "";
   const [params, setParams] = useSearchParams();
@@ -355,7 +360,8 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const templateOptions = [
     ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
     ...(p ? [{ value: "playbook", label: "Playbook jobs" }] : []),
-    ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }] : scope.kind === "place" ? [{ value: "sync", label: "Syncs" }] : []),
+    ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }]
+      : scope.kind === "place" || scope.kind === "credential" ? [{ value: "sync", label: "Syncs" }] : []),
     ...(scope.kind === "place" ? [{ value: "external", label: "External runs" }] : []),
   ];
   const inventoryOptions = (data?.inventories ?? []).map((i) => ({ value: i.id, label: i.name }));

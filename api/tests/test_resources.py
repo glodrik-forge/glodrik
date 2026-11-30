@@ -250,6 +250,20 @@ def test_launch_and_spec(api, setup, client, worker, admin):
     assert backend["children"] == ["targets"] and backend["gateway"] == dmz["id"] and backend["priority"] == 5
 
 
+def test_jobs_given_a_credential(api, setup, client, worker):
+    """A job's spec records the credentials it holds: a credential's Jobs tab lists the jobs given it."""
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    unused = api.post("/credentials", {"name": f"unused-{uid()}", "username": "nobody", "password": "pw"})
+    assert api.get(f"/job-runs?credential={setup['deploy']['id']}")["total"] == 0  # recorded with the spec
+    for _ in range(2):  # fetched again: recorded once
+        assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).status_code == 200
+    for cred in (setup["deploy"], setup["ops"]):
+        runs = api.get(f"/job-runs?credential={cred['id']}")
+        assert [r["id"] for r in runs["items"]] == [job["id"]]
+    assert api.get(f"/job-runs?credential={unused['id']}")["total"] == 0
+    api.get(f"/job-runs?credential={uuid.uuid4()}", expect=404)
+
+
 @pytest.mark.skipif(not WORKER_SRC.exists(), reason="worker/ not checked out next to api/")
 def test_spec_accepted_by_worker(api, setup, client, worker):
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})

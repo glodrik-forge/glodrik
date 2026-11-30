@@ -4,7 +4,9 @@ Only credentials and gateways referenced by the job's inventory, and the
 job's default credential, go into the spec. The worker narrows that further
 to the hosts in the job's scope before anything reaches the broker, and
 nothing SSH-related reaches the EE. Credentials are named by their ids: two
-owners may each have a credential of the same name.
+owners may each have a credential of the same name. Every credential that
+goes in is added to `used`, which the spec's route records as the job's
+(models.job_credentials).
 """
 
 from __future__ import annotations
@@ -52,7 +54,11 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     return allowed
 
 
-def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
+def _note(used: set[uuid.UUID], *creds: m.Credential | None) -> None:
+    used.update(c.id for c in creds if c is not None)
+
+
+def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
     """A project sync: the git URL, the job's branch (the project's when the sync was created, or a
     template's), the source control credential, the submodule and LFS options, the proxy with its
     credential, the extra CAs or skipping the certificate check. Nothing else."""
@@ -62,6 +68,7 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
     def decrypted(c: m.Credential | None) -> dict | None:
         if c is None:
             return None
+        _note(used, c)
         return {"kind": c.kind, "username": c.username or None, **_secrets(secret_key, c)}
 
     proxy = None
@@ -69,6 +76,7 @@ def build_sync(session, job: m.Job, secret_key: bytes) -> dict:
         login = decrypted(pc)
         proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
     ca = project.ca_credential.certificates if project.ca_credential is not None else None
+    _note(used, project.ca_credential)
     # The organization's Galaxy and Automation Hub servers, in order.
     galaxy = []
     org = session.get(m.Organization, project.organization_id)
@@ -125,7 +133,7 @@ def credential_environment(creds: list[m.Credential], secret_key: bytes, what: s
     return environment, files
 
 
-def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
+def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
     """An inventory source's sync: the project's commit recorded on the job, the source's path, EE and
     credentials, its proxy and extra CAs. No hosts' credentials."""
     source = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
@@ -139,6 +147,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
     else:
         raise SpecError("the job has no commit of its git project")
     environment, files = credential_environment(source.credentials, secret_key, "the inventory source")
+    _note(used, *source.credentials, source.proxy_credential, source.ca_credential)
     proxy = None
     if (pc := source.proxy_credential) is not None:
         login = _secrets(secret_key, pc)
@@ -148,7 +157,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
         "kind": "inventory_sync",
         "job_id": str(job.id),
         "timeout": job.timeout_seconds,
-        **_environment(session, job, secret_key, required=False),
+        **_environment(session, job, secret_key, used, required=False),
         "path": source.path,
         **commit,
         "environment": environment,
@@ -158,7 +167,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes) -> dict:
     }
 
 
-def _environment(session, job: m.Job, secret_key: bytes, required: bool = True) -> dict:
+def _environment(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID], required: bool = True) -> dict:
     """The execution environment the job was launched with: its image, pull policy and registry login (docs:
     design/execution-environments.md). An inventory sync without one runs in the management EE."""
     if job.execution_environment_id is None:
@@ -166,6 +175,7 @@ def _environment(session, job: m.Job, secret_key: bytes, required: bool = True) 
             raise SpecError("the job's execution environment no longer exists")
         return {"ee_image": None}
     ee = session.get(m.ExecutionEnvironment, job.execution_environment_id)
+    _note(used, ee.registry_credential)
     if ee.image != job.ee_image:  # changed since the launch: the launch's image, as recorded
         return {**environments.spec(secret_key, ee), "ee_image": job.ee_image, "ee_digest": None}
     return environments.spec(secret_key, ee)
@@ -228,11 +238,13 @@ def unknown_delegates(session, t: m.Template | Plan) -> list[str]:
     return sorted(plain - names - {"all", "ungrouped", "localhost"})
 
 
-def build(session, job: m.Job, secret_key: bytes) -> dict:
+def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = None) -> dict:
+    """The job's spec; the credentials it holds are added to used."""
+    used = set() if used is None else used
     if job.kind == "project_sync":
-        return build_sync(session, job, secret_key)
+        return build_sync(session, job, secret_key, used)
     if job.kind == "inventory_sync":
-        return build_inventory_sync(session, job, secret_key)
+        return build_inventory_sync(session, job, secret_key, used)
     t = plan(session, job)
     inv = t.inventory
     hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv.id)).all()
@@ -298,6 +310,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         spec_creds[name] = {"kind": c.kind, "username": c.username, **secrets}
 
     environment, files = credential_environment(t.application_credentials, secret_key, "the template")
+    _note(used, *creds.values(), *t.vault_credentials, *t.application_credentials)
 
     try:
         secret_vars = crypto.decrypt_vars(secret_key, job.id, job.secret_vars) if job.secret_vars else {}
@@ -307,7 +320,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
     return {
         "version": SPEC_VERSION,
         "job_id": str(job.id),
-        **_environment(session, job, secret_key),
+        **_environment(session, job, secret_key, used),
         "timeout": job.timeout_seconds,
         **project,
         "playbook": t.playbook,

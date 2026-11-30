@@ -389,6 +389,14 @@ template_application_credentials = Table(
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 
+# The credentials a job was given (jobspec.build, when the worker fetches its spec): a playbook job's inventory's hosts' and
+# groups', its default, vault and application credentials and its EE's registry login; a sync's. Gone with either.
+job_credentials = Table(
+    "job_credentials", Base.metadata,
+    Column("job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
+    Column("credential_id", ForeignKey("credentials.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
 
 class Host(Base):
     """A host. manual: made by hand (the hand-made claim); address, port and vars are that claim's, the
