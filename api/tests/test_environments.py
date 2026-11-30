@@ -158,12 +158,12 @@ def test_inspection(api, client, worker, settings):
                     "ee_registry": {"host": "quay.io", "username": "robot", "password": "reg-token-123"}}
     assert client.get(f"/api/internal/execution-environments/{e['id']}/spec").status_code in (401, 403)  # workers only
     r = client.put(f"/api/internal/execution-environments/{e['id']}/inspection", headers=worker,
-                   json={"status": "ok", "inspection": {**INSPECTION, "tools": {**INSPECTION["tools"], "setsid": False}}})
+                   json={"status": "ok", "inspection": {**INSPECTION, "tools": {**INSPECTION["tools"], "ssh": False, "setsid": False, "sshpass": False}}})
     assert r.status_code == 204, r.text
     got = api.get(f"/execution-environments/{e['id']}")
     assert got["inspection_status"] == "ok" and got["inspection"]["ansible_core"] == "2.16.14"
     assert got["inspection"]["collections"] == [{"name": "community.general", "version": "9.0.0"}]
-    assert got["missing"] == ["setsid"] and got["inspected_at"]
+    assert got["missing"] == ["ssh"] and got["inspected_at"]  # setsid and sshpass are the broker's
     # Asked again: pending; a failed one says why.
     assert api.post(f"/execution-environments/{e['id']}/inspect", {}, expect=200)["inspection_status"] == "pending"
     claim(client, worker, e["id"])

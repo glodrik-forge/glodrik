@@ -6,7 +6,8 @@ credential (kind "registry"). Inspections: a worker that runs playbooks pulls th
 a short script in it (versions, collections, tools), reported to the API. An inspection is asked for when an
 execution environment is created or its image, pull policy or registry change, on request ("Inspect"), and when a
 job ran a digest other than the inspected one. Workers take pending inspections with their heartbeat (claim).
-Workers report the images they have with their heartbeat, so the page shows which have it.
+Workers report the images they have with their heartbeat, so the page shows which have it. Jobs need ansible-core,
+ansible-runner and ssh in it (REQUIRED_TOOLS).
 """
 
 from __future__ import annotations
@@ -30,7 +31,9 @@ internal = APIRouter(prefix="/internal", dependencies=[Worker])
 PLAYBOOK_ROLES = ("all", "playbooks")
 INSPECTION_STALE = timedelta(minutes=15)  # a running inspection whose worker never answered is asked again
 CLAIM_MAX = 2  # inspections one heartbeat hands out
-REQUIRED_TOOLS = ("ansible-runner", "ssh", "setsid")
+# What playbook jobs need in the EE. Gateways (setsid) and passwords (askpass) are the broker's, not the EE's
+# (worker/README.md, "EE requirements"); the inspection still reports setsid and sshpass.
+REQUIRED_TOOLS = ("ansible-runner", "ssh")
 
 
 def registry_of(image: str) -> str:

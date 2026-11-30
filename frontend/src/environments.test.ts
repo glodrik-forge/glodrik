@@ -32,9 +32,9 @@ describe("environments", () => {
     expect(stateOf(ee({ inspection_status: "running", inspection: inspected("2.18.1") }))).toBe("inspecting");
     expect(stateOf(ee({ inspection_status: "failed" }))).toBe("failed");
     expect(stateOf(ee({ inspection_status: "ok", inspection: inspected("2.18.1") }))).toBe("ready");
-    const lacking = ee({ inspection_status: "ok", inspection: inspected("2.18.1"), missing: ["setsid"] });
+    const lacking = ee({ inspection_status: "ok", inspection: inspected("2.18.1"), missing: ["ssh"] });
     expect(stateOf(lacking)).toBe("lacking");
-    expect(stateWord(lacking)).toBe("Lacks setsid");
+    expect(stateWord(lacking)).toBe("Lacks ssh");
   });
 
   it("orders ansible-core versions newest first", () => {

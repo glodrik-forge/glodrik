@@ -569,7 +569,7 @@ class Inspection(BaseModel):
 
 
 class ExecutionEnvironmentOut(OwnerOut):
-    """missing: what jobs need and the image lacks (ansible-runner, ssh, setsid), from the latest inspection."""
+    """missing: what jobs need and the image lacks (ansible-core, ansible-runner, ssh), from the latest inspection."""
     id: uuid.UUID
     name: str
     description: str

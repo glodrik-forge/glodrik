@@ -104,8 +104,8 @@ function EnvironmentForm({ ee, owners }: { ee?: ExecutionEnvironment; owners: Ow
           <Section title="Image">
             <div className="glodrik-form-grid">
               <FormGroup label="Image" isRequired fieldId="ee-image" className="glodrik-form-wide" labelHelp={<FieldHelp label="Image">
-                As podman pulls it: registry, path and tag (or @sha256: digest). It needs ansible-core, ansible-runner, ssh and
-                setsid, as AAP's execution environments have; sshpass for password logins.</FieldHelp>}>
+                As podman pulls it: registry, path and tag (or @sha256: digest). It needs ansible-core, ansible-runner and ssh, as
+                AAP's execution environments have.</FieldHelp>}>
                 <TextInput id="ee-image" value={form.image} onChange={(_e, v) => set("image")(v)} isRequired className="glodrik-mono"
                   validated={form.image && !imageOk ? "error" : "default"} />
                 {form.image && !imageOk && (

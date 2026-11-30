@@ -130,7 +130,7 @@ export function EnvironmentPage() {
             )}
             {e.inspection_status !== "failed" && e.missing.length > 0 && (
               <Alert variant="danger" isInline title={`Jobs can't run in it: it lacks ${e.missing.join(", ")}`}>
-                Playbook jobs need ansible-core, ansible-runner, ssh and setsid (and sshpass for password logins).
+                Playbook jobs need ansible-core, ansible-runner and ssh.
               </Alert>
             )}
             <div className="glodrik-card-grid glodrik-card-grid-even">
