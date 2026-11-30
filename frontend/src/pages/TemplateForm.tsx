@@ -34,9 +34,11 @@ export function TemplateFormPage() {
   const [params] = useSearchParams();
   const owners = useOwners();
   const template = useLoad((s) => (id ? api.get<Template>(`/templates/${id}`, s) : Promise.resolve(undefined)), [id]);
-  // The team: the template's, the one the list was in, or the only one the user can create in.
+  // The team: the template's, the one the list was in, the one chosen in the sidebar, or the only one the user can
+  // create in.
   const editable = owners.teams.filter((t) => can(t, "edit"));
-  const teamId = template.data?.team_id ?? params.get("team") ?? (editable.length === 1 ? editable[0]!.id : null);
+  const teamId = template.data?.team_id ?? params.get("team") ?? owners.chosenTeam
+    ?? (editable.length === 1 ? editable[0]!.id : null);
   const organizationId = owners.team(teamId)?.organization_id ?? owners.organizations[0]?.id;
   const folders = useLoad((s) => (organizationId ? api.get<Folder[]>(`/folders?organization=${organizationId}`, s)
     : Promise.resolve([])), [organizationId]);

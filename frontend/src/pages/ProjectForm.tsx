@@ -8,7 +8,7 @@ import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external
 import { api, can, usableBy, type Credential, type Job, type Project } from "../api";
 import { FieldHelp, HelpCheckbox, Helper, MAX_SECONDS, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { OwnerSelect, ownerFields, ownerTeam, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import "./project-form.css";
@@ -32,7 +32,7 @@ export function ProjectFormPage() {
 
 function ProjectForm({ project, owners }: { project?: Project; owners: Owners }) {
   const navigate = useNavigate();
-  const [owner, setOwner] = useState(project ? ownerValue(project) : "");
+  const [owner, setOwner] = useOwner(owners, project);
   const [form, setForm] = useState({
     name: project?.name ?? "", description: project?.description ?? "", url: project?.url ?? "",
     branch: project?.branch ?? "",
@@ -132,7 +132,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
           <Section title="General">
             <div className="glodrik-form-grid">
               <FormGroup label="Name" isRequired fieldId="p-name">
-                <TextInput id="p-name" value={form.name} onChange={set("name")} isRequired maxLength={63} autoFocus={!project} />
+                <TextInput id="p-name" value={form.name} onChange={set("name")} isRequired maxLength={127} autoFocus={!project} />
               </FormGroup>
               <FormGroup label="Owner" isRequired fieldId="p-owner" labelHelp={<FieldHelp label="Owner">
                 The team (or the whole organization) it belongs to; credentials come from its organization.</FieldHelp>}>

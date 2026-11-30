@@ -255,7 +255,7 @@ class Credential(Owned, Base):
     __tablename__ = "credentials"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     # "ssh" (machine: hosts and groups), "scm" (source control: git projects), "proxy" (an HTTP(S) proxy:
     # url, optional login), "ca" (certificate authorities: certificates, no secrets) or "galaxy" (a Galaxy or
     # Automation Hub server: url, optional token as the password, optional auth_url), "netbox" (a NetBox
@@ -290,7 +290,7 @@ class ExecutionEnvironment(Owned, Base):
     __tablename__ = "execution_environments"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
     image: Mapped[str] = mapped_column(String(1024))
     # "missing": pulled if the worker hasn't got it; "always": before each job; "never": put there by hand.
@@ -314,7 +314,7 @@ class Gateway(Owned, Base):
     __tablename__ = "gateways"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     address: Mapped[str] = mapped_column(String(253))
     port: Mapped[int] = mapped_column(Integer, default=2222)
     via_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
@@ -326,7 +326,7 @@ class Inventory(Owned, Base):
     __tablename__ = "inventories"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
     # Its own variables for "all": the hand-made layer, before the sources' group_vars/all.
     vars: Mapped[dict] = mapped_column(Json, default=dict)
@@ -444,7 +444,7 @@ class InventorySource(Base):
     id: Mapped[uuid.UUID] = _id()
     inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False, ondelete="CASCADE")
     inventory: Mapped[Inventory] = relationship()
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
     position: Mapped[int] = mapped_column(Integer, default=0)
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
@@ -505,7 +505,7 @@ class Project(Owned, Base):
     __tablename__ = "projects"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     # "git" (docs: design/projects.md) or "local", a directory on the worker for the lab and tests.
     kind: Mapped[str] = mapped_column(String(20), default="local")
     path: Mapped[str | None] = mapped_column(Text)  # local
@@ -576,7 +576,7 @@ class WebhookSecret(Base):
     __table_args__ = (UniqueConstraint("project_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False, ondelete="CASCADE")
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     secret: Mapped[bytes] = mapped_column(LargeBinary)
     created_by: Mapped[str | None] = mapped_column(String(255))  # the username as it was
     created_at: Mapped[datetime] = _created()
@@ -809,7 +809,7 @@ class Notifier(Owned, Base):
     __tablename__ = "notifiers"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
-    name: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
     kind: Mapped[str] = mapped_column(String(20), default="email")
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # email: smtp; teams: entra, optional

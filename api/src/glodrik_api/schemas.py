@@ -92,13 +92,22 @@ def _vars(v: dict[str, Any]) -> dict[str, Any]:
     return v
 
 
-def _display_name(v: str) -> str:
-    """Folder and template names: free text, but no "/" (paths) and no control characters."""
+def _free_name(v: str) -> str:
+    """Object names: free text as people write them ("[AAP] Controller: Configure [@main] - localhost"), without
+    the spaces around it and without control characters."""
     v = v.strip()
     if not v:
         raise ValueError("name must not be empty")
-    if "/" in v or any(ord(c) < 32 or ord(c) == 127 for c in v):
-        raise ValueError('name must not contain "/" or control characters')
+    if any(ord(c) < 32 or ord(c) == 127 for c in v):
+        raise ValueError("name must not contain control characters")
+    return v
+
+
+def _display_name(v: str) -> str:
+    """Names in the templates tree and of organizations, teams and groups: free names without "/" (paths)."""
+    v = _free_name(v)
+    if "/" in v:
+        raise ValueError('name must not contain "/"')
     return v
 
 
@@ -108,7 +117,7 @@ def _playbook(v: str) -> str:
     return v
 
 
-Name = Annotated[str, AfterValidator(_match(NAME_RE, "name"))]
+Name = Annotated[str, Field(min_length=1, max_length=127), AfterValidator(_free_name)]
 HostName = Annotated[str, AfterValidator(_host_name)]
 HostPattern = Annotated[str, AfterValidator(_host_pattern)]
 SurveySource = Annotated[str, Field(max_length=100_000)]
@@ -1377,6 +1386,7 @@ class ScheduleOut(Out):
     target_id: uuid.UUID
     target_name: str
     inventory_id: uuid.UUID | None = None  # an inventory source's
+    team_id: uuid.UUID | None = None  # the target's team (null: the organization's)
     template_id: uuid.UUID | None
     project_id: uuid.UUID | None
     inventory_source_id: uuid.UUID | None

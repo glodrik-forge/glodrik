@@ -21,12 +21,12 @@ import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
 import "./project-detail.css";
 import { formatAgo, formatTime } from "../components/format";
-import { OwnerSelect, ownerFields, ownerTeam, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { PermissionsView } from "../components/Permissions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
-import { useOwners, type Owners } from "../owners";
+import { useInTeam, useOwners, type Owners } from "../owners";
 import { KindTitle } from "../components/KindTitle";
 
 const PULL_HELP: Record<PullPolicy, string> = {
@@ -36,7 +36,6 @@ const PULL_HELP: Record<PullPolicy, string> = {
 };
 /** An image reference as podman takes it (the API checks it the same way). */
 const IMAGE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]([a-z0-9._/-]*[a-z0-9])?)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$/;
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const POLL_MS = 3000;
 
 /** The registry an image comes from, as podman reads it. */
@@ -69,7 +68,7 @@ export function environmentLabel(ee: ExecutionEnvironment, owners: Owners): stri
 function EnvironmentModal({ ee, owners, onClose, onDone }: {
   ee?: ExecutionEnvironment; owners: Owners; onClose: () => void; onDone: (saved: ExecutionEnvironment) => void;
 }) {
-  const [owner, setOwner] = useState(ee ? ownerValue(ee) : "");
+  const [owner, setOwner] = useOwner(owners, ee);
   const [form, setForm] = useState({
     name: ee?.name ?? "", description: ee?.description ?? "", image: ee?.image ?? "",
     pull: (ee?.pull ?? "missing") as PullPolicy, registry: ee?.registry_credential_id ?? "",
@@ -84,7 +83,7 @@ function EnvironmentModal({ ee, owners, onClose, onDone }: {
   const imageOk = IMAGE.test(image);
   const registry = registries.find((c) => c.id === form.registry);
   const registryMismatch = registry && imageOk && hostOf(registry.url) !== registryOf(image);
-  const valid = NAME.test(form.name.trim()) && owner && imageOk && !registryMismatch;
+  const valid = !!form.name.trim() && owner && imageOk && !registryMismatch;
   const set = (k: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   async function save(e: React.FormEvent) {
@@ -116,8 +115,7 @@ function EnvironmentModal({ ee, owners, onClose, onDone }: {
         <Form id="ee-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
           <FormGroup label="Name" isRequired fieldId="ee-name">
-            <TextInput id="ee-name" value={form.name} onChange={set("name")} isRequired maxLength={63} autoFocus
-              validated={form.name && !NAME.test(form.name.trim()) ? "error" : "default"} />
+            <TextInput id="ee-name" value={form.name} onChange={set("name")} isRequired maxLength={127} autoFocus />
           </FormGroup>
           <FormGroup label="Owner" isRequired fieldId="ee-owner">
             <OwnerSelect id="ee-owner" owners={owners} value={owner} onChange={setOwner} />
@@ -164,8 +162,8 @@ export function EnvironmentsPage() {
   const { current: org } = useOrg();
   const owners = useOwners();
   const navigate = useNavigate();
-  const ees = useLoad((s) => (org ? api.get<ExecutionEnvironment[]>(`/execution-environments?organization=${org.id}`, s)
-    : Promise.resolve([])), [org?.id]);
+  const ees = useInTeam(useLoad((s) => (org ? api.get<ExecutionEnvironment[]>(`/execution-environments?organization=${org.id}`, s)
+    : Promise.resolve([])), [org?.id]), owners);
   const paging = usePaging(ees.data ?? []);
   const [editing, setEditing] = useState<ExecutionEnvironment | "new" | null>(null);
   const [deleting, setDeleting] = useState<ExecutionEnvironment | null>(null);

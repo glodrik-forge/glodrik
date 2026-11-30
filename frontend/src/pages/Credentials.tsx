@@ -9,13 +9,13 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialKind } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { AccessModal } from "../components/Permissions";
-import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
-import { useOwners, type Owners } from "../owners";
+import { useInTeam, useOwners, type Owners } from "../owners";
 
 const SECRETS = {
   ssh_private_key: "SSH private key",
@@ -130,7 +130,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
   credential?: Credential; owners: Owners; onClose: () => void; onDone: () => void;
 }) {
   const [kind, setKind] = useState<CredentialKind>(credential?.kind ?? "ssh");
-  const [owner, setOwner] = useState(credential ? ownerValue(credential) : "");
+  const [owner, setOwner] = useOwner(owners, credential);
   const [name, setName] = useState(credential?.name ?? "");
   const [username, setUsername] = useState(credential?.username ?? "");
   const [url, setUrl] = useState(credential?.url ?? "");
@@ -224,7 +224,7 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
             </HelperTextItem></HelperText></FormHelperText>
           </FormGroup>
           <FormGroup label="Name" isRequired fieldId="c-name">
-            <TextInput id="c-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={63} autoFocus />
+            <TextInput id="c-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={127} autoFocus />
           </FormGroup>
           <FormGroup label="Owner" isRequired fieldId="c-owner">
             <OwnerSelect id="c-owner" owners={owners} value={owner} onChange={setOwner} />
@@ -384,8 +384,8 @@ function CredentialModal({ credential, owners, onClose, onDone }: {
 export function CredentialsPage() {
   const { current: org } = useOrg();
   const owners = useOwners();
-  const creds = useLoad((s) => (org ? api.get<Credential[]>(`/credentials?organization=${org.id}`, s)
-    : Promise.resolve([])), [org?.id]);
+  const creds = useInTeam(useLoad((s) => (org ? api.get<Credential[]>(`/credentials?organization=${org.id}`, s)
+    : Promise.resolve([])), [org?.id]), owners);
   const [search, setSearch] = useUrlSearch();
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();

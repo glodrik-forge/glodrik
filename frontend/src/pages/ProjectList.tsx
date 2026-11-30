@@ -23,7 +23,7 @@ import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
-import { useOwners } from "../owners";
+import { useInTeam, useOwners } from "../owners";
 import { branchLabel, projectState, STATE_LABELS, type ProjectState } from "../projects";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
@@ -91,8 +91,8 @@ export function ProjectsPage() {
   const { current: org } = useOrg();
   const owners = useOwners();
   const navigate = useNavigate();
-  const projects = useLoad((s) => (org ? api.get<Project[]>(`/projects?organization=${org.id}`, s)
-    : Promise.resolve([])), [org?.id]);
+  const projects = useInTeam(useLoad((s) => (org ? api.get<Project[]>(`/projects?organization=${org.id}`, s)
+    : Promise.resolve([])), [org?.id]), owners);
   const [live, setLive] = useState(true);
   const [tick, setTick] = useState(0);
   const [syncAll, setSyncAll] = useState<{ projects: Project[]; skipped: number } | null>(null);

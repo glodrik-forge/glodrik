@@ -50,7 +50,7 @@ export function FolderModal({ folder, parent, teamId, owners, onClose, onDone }:
   // At the root: the team to put it in, asked for only if there's a choice.
   const editable = owners.teams.filter((t) => can(t, "edit"));
   const ask = !folder && !parent && !teamId && editable.length > 1;
-  const [chosen, setChosen] = useState(editable.length === 1 ? editable[0]!.id : "");
+  const [chosen, setChosen] = useState(owners.chosenTeam ?? (editable.length === 1 ? editable[0]!.id : ""));
   const team = parent?.team_id ?? teamId ?? (chosen || null);
   const save = () => submit(() => folder
     ? api.patch(`/folders/${folder.id}`, { name })

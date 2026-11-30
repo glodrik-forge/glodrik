@@ -76,7 +76,7 @@ def setup(api, tmp_path):
     ops = api.post("/credentials", {"name": f"ops-{uid()}", "username": "ops",
                                     "password": "s3cret-pw", "become_password": "s3cret-pw"})
     outer = api.post("/gateways", {"name": f"outer-{uid()}", "address": "10.0.0.1"})
-    dmz = api.post("/gateways", {"name": f"dmz-{uid()}", "address": "10.1.0.1", "via_id": outer["id"]})
+    dmz = api.post("/gateways", {"name": f"DMZ jump host [{uid()}]", "address": "10.1.0.1", "via_id": outer["id"]})
     inv = api.post("/inventories", {"name": f"inv-{uid()}"})
     i = inv["id"]
     api.post(f"/inventories/{i}/hosts", {"name": "target9", "address": "10.2.0.21", "vars": {"location": "vienna"}})
@@ -144,6 +144,18 @@ def test_reserved_vars_rejected(api, setup, var):
     api.post(f"/inventories/{i}/hosts", {"name": f"h{uid()}", "address": "10.9.9.9", "vars": {var: "x"}}, expect=422)
 
 
+@pytest.mark.parametrize("path", ["/projects", "/inventories", "/credentials", "/gateways"])
+def test_free_names(api, path, tmp_path):
+    """Names as people write them, as in AAP; trimmed, without control characters."""
+    name = f"[AAP] Controller: Configure AAP Controller [@main] - localhost / {uid()}"
+    body = {"/projects": {"path": str(tmp_path)}, "/credentials": {"username": "u", "password": "p"},
+            "/gateways": {"address": "10.0.0.9"}}.get(path, {})
+    assert api.post(path, {**body, "name": f"  {name} "})["name"] == name
+    api.post(path, {**body, "name": "a\tb"}, expect=422)
+    api.post(path, {**body, "name": " "}, expect=422)
+    api.post(path, {**body, "name": "x" * 128}, expect=422)
+
+
 @pytest.mark.parametrize("name", ["a b", "*", "glodrik-gw-x", "-oProxyCommand=x"])
 def test_bad_host_names_rejected(api, setup, name):
     api.post(f"/inventories/{setup['inv']['id']}/hosts", {"name": name, "address": "10.9.9.9"}, expect=422)
@@ -208,13 +220,14 @@ def test_launch_and_spec(api, setup, client, worker, admin):
     # Credentials by id: two owners may have one of the same name.
     assert spec["credentials"][deploy["id"]]["ssh_private_key"] == KEY
     assert spec["credentials"][ops["id"]]["password"] == "s3cret-pw"
-    assert spec["gateways"][dmz["name"]]["gateway"] == outer["name"]
-    assert spec["gateways"][outer["name"]]["gateway"] is None
+    # Gateways by id too: their names are free text (spaces don't fit an SSH host alias).
+    assert spec["gateways"][dmz["id"]]["gateway"] == outer["id"]
+    assert spec["gateways"][outer["id"]]["gateway"] is None
     assert spec["inventory"]["hosts"]["delegate"]["credential"] == ops["id"]
     assert spec["default_credential"] is None and spec["default_credential_from"] is None
     assert spec["scope"] == "inventory" and job["strict_scope"] is False  # connections on demand by default
     backend = spec["inventory"]["groups"]["backend"]
-    assert backend["children"] == ["targets"] and backend["gateway"] == dmz["name"] and backend["priority"] == 5
+    assert backend["children"] == ["targets"] and backend["gateway"] == dmz["id"] and backend["priority"] == 5
 
 
 @pytest.mark.skipif(not WORKER_SRC.exists(), reason="worker/ not checked out next to api/")
@@ -228,7 +241,7 @@ def test_spec_accepted_by_worker(api, setup, client, worker):
         sys.path.remove(str(WORKER_SRC))
     parsed = parse(spec)
     cred, gw = resolve(parsed, "target9")
-    assert cred.name == setup["deploy"]["id"] and gw.name == setup["dmz"]["name"]
+    assert cred.name == setup["deploy"]["id"] and gw.name == setup["dmz"]["id"]
 
 
 def test_strict_scope(api, setup, client, worker):

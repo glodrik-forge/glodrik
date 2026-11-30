@@ -127,7 +127,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
           <Section title="General">
             <div className="glodrik-form-grid">
               <FormGroup label="Name" isRequired fieldId="s-name" labelHelp={<FieldHelp label="Name">Unique in the inventory.</FieldHelp>}>
-                <TextInput id="s-name" value={form.name} onChange={set("name")} isRequired maxLength={63} autoFocus={!source} />
+                <TextInput id="s-name" value={form.name} onChange={set("name")} isRequired maxLength={127} autoFocus={!source} />
               </FormGroup>
               <FormGroup label="Project" isRequired fieldId="s-project"
                 labelHelp={<FieldHelp label="Project">Syncs read its last synced commit.</FieldHelp>}>

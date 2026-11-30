@@ -253,11 +253,12 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
     def use_gateway(g: m.Gateway | None) -> str | None:
         if g is None:
             return None
-        name = g.name
-        while g is not None and g.name not in gateways:
-            gateways[g.name] = g
+        # By id, like credentials: names are free text and only unique per owner.
+        key = str(g.id)
+        while g is not None and str(g.id) not in gateways:
+            gateways[str(g.id)] = g
             g = g.via
-        return name
+        return key
 
     # Variables, address, port and priority as in effect, from every layer (docs: design/inventory-sources.md).
     hosts_in_effect = inventories.effective_hosts(session, list(hosts))
@@ -326,7 +327,7 @@ def build(session, job: m.Job, secret_key: bytes) -> dict:
         "scope": "strict" if job.strict_scope else "inventory",
         "default_credential_from": default_from,
         "gateways": {
-            name: {"address": g.address, "port": g.port, "gateway": g.via.name if g.via else None}
+            name: {"address": g.address, "port": g.port, "gateway": str(g.via.id) if g.via else None}
             for name, g in gateways.items()
         },
         "inventory": {"hosts": spec_hosts, "groups": spec_groups, "vars": inventories.inventory_vars(session, inv.id)},

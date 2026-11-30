@@ -36,7 +36,7 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
-import { useOwners } from "../owners";
+import { useInTeam, useOwners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
 import { inPlace, placeCounts, placeLabel, TEAM, TOP } from "../tree";
 import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
@@ -92,8 +92,8 @@ export function TemplatesPage() {
   const me = useContext(MeContext);
   const { current: org } = useOrg();
   const inOrg = org ? `organization=${org.id}` : "";
-  const folders = useLoad((s) => (org ? api.get<Folder[]>(`/folders?${inOrg}`, s) : Promise.resolve([])), [inOrg]);
-  const templates = useLoad((s) => (org ? api.get<Template[]>(`/templates?${inOrg}`, s) : Promise.resolve([])), [inOrg]);
+  const folders = useInTeam(useLoad((s) => (org ? api.get<Folder[]>(`/folders?${inOrg}`, s) : Promise.resolve([])), [inOrg]), owners);
+  const templates = useInTeam(useLoad((s) => (org ? api.get<Template[]>(`/templates?${inOrg}`, s) : Promise.resolve([])), [inOrg]), owners);
   const allFolders = useMemo(() => folders.data ?? [], [folders.data]);
   const all = useMemo(() => templates.data ?? [], [templates.data]);
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
@@ -207,7 +207,8 @@ export function TemplatesPage() {
     setTick((n) => n + 1);
   });
   const activityParams: Record<string, string> = folder ? { folder: folder.id, recursive: String(sub) }
-    : teamId ? { team: teamId, folder: "top", recursive: "true" } : everything ? {} : { folder: "top", recursive: "false" };
+    : teamId ? { team: teamId, folder: "top", recursive: "true" }
+      : { ...(everything ? {} : { folder: "top", recursive: "false" }), ...(owners.chosenTeam ? { team: owners.chosenTeam } : {}) };
   // A new folder at the root asks for its team (FolderModal).
   const canNewFolder = folder ? can(folder, "edit") : teamId ? can(owners.team(teamId), "edit") : owners.teams.some((t) => can(t, "edit"));
 
@@ -259,7 +260,7 @@ export function TemplatesPage() {
               {!hidden && (
                 <>
                   <FolderTree rootLabel="All templates" folders={allFolders} counts={counts} selected={place} onSelect={go} framed={false}
-                    teams={owners.teams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
+                    teams={owners.listTeams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
                   <TreeDivider width={treeWidth} onWidth={setTreeWidth} />
                 </>
               )}

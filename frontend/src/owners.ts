@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { api, type Organization, type Owned, type Team } from "./api";
+import { api, can, type Organization, type Owned, type Team } from "./api";
 import { useLoad } from "./components/useLoad";
 import { useOrg } from "./org";
 
@@ -13,12 +13,21 @@ export interface Owners {
   teamLabel: (id: string | null | undefined) => string;
   /** A team's label, or "Acme (organization)" for objects shared by the whole organization. */
   ownerLabel: (o: Owned) => string;
+  /** The team chosen in the sidebar, if the user may create in it: new objects' owner. */
+  chosenTeam: string | null;
+  /** False while the teams are loading. */
+  loaded: boolean;
+  /** Whether an object belongs to the chosen team (everything does while none is chosen): lists show only these. */
+  inTeam: (o: { team_id?: string | null }) => boolean;
+  /** The teams lists and trees show: the chosen one, or all. */
+  listTeams: Team[];
 }
 
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
 
-export function makeOwners(organizations: Organization[], teams: Team[], error: string | null = null): Owners {
+export function makeOwners(organizations: Organization[], teams: Team[], error: string | null = null,
+  chosen: string | null = null, loaded = true): Owners {
   const orgs = new Map(organizations.map((o) => [o.id, o]));
   const byId = new Map(teams.map((t) => [t.id, t]));
   const several = organizations.length > 1;
@@ -30,6 +39,7 @@ export function makeOwners(organizations: Organization[], teams: Team[], error: 
     if (!t) return "";
     return several ? `${orgName(t.organization_id)} / ${t.name}` : t.name;
   };
+  const picked = chosen && byId.has(chosen) && can(byId.get(chosen)!, "edit") ? chosen : null;
   return {
     organizations: [...organizations].sort(byName),
     teams: sorted,
@@ -37,14 +47,34 @@ export function makeOwners(organizations: Organization[], teams: Team[], error: 
     team: (id) => (id ? byId.get(id) : undefined),
     teamLabel,
     ownerLabel: (o) => (o.team_id ? teamLabel(o.team_id) : `${orgName(o.organization_id)} (organization)`),
+    chosenTeam: picked,
+    loaded,
+    inTeam: (o) => !picked || o.team_id === picked,
+    listTeams: picked ? sorted.filter((t) => t.id === picked) : sorted,
   };
 }
 
-/** The current organization (see org.tsx) and its teams the user can see. */
+/** The current organization (see org.tsx), its teams the user can see and the team chosen in the sidebar. */
 export function useOwners(): Owners {
-  const { current } = useOrg();
-  const teams = useLoad((s) => (current ? api.get<Team[]>(`/teams?organization=${current.id}`, s) : Promise.resolve([])),
-    [current?.id]);
-  return useMemo(() => makeOwners(current ? [current] : [], teams.data ?? [], teams.error),
-    [current, teams.data, teams.error]);
+  const { current, team } = useOrg();
+  // With the organization they're of: while another one's load, the last ones don't count as loaded.
+  const teams = useLoad<{ org: string | null; list: Team[] }>((s) => (current
+    ? api.get<Team[]>(`/teams?organization=${current.id}`, s).then((list) => ({ org: current.id, list }))
+    : Promise.resolve({ org: null, list: [] as Team[] })), [current?.id]);
+  const list = teams.data && teams.data.org === (current?.id ?? null) ? teams.data.list : undefined;
+  const loaded = list !== undefined || !!teams.error;
+  return useMemo(() => makeOwners(current ? [current] : [], list ?? [], teams.error, team, loaded),
+    [current, list, teams.error, team, loaded]);
+}
+
+/** A list's load with only the chosen team's objects (owners.inTeam); owners null: unfiltered (an object's tab). */
+export function useInTeam<T extends { team_id?: string | null }>(
+  load: { data: T[] | undefined; error: string | null; reload: () => void }, owners: Owners | null,
+) {
+  const { data, error, reload } = load;
+  const inTeam = owners?.inTeam;
+  const chosen = owners?.chosenTeam;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (inTeam ? data?.filter(inTeam) : data), [data, chosen]);
+  return { data: shown, error, reload };
 }

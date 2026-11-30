@@ -174,8 +174,7 @@ function SyncCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   );
 }
 
-const SECRET_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
-const NAME_HELP = "Letters, digits, dots, dashes and underscores, such as github or gitea-mirror: which git server uses it.";
+const NAME_HELP = "Which git server uses it.";
 
 /** A webhook secret in its dialogs (New, Rename, Remove; the dialog blueprint): a bordered row, when it was last used
  * at the right. */
@@ -199,7 +198,7 @@ function NewSecretModal({ p, url, onClose, onMade }: {
   const [made, setMade] = useState<WebhookSecret | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const valid = SECRET_NAME.test(name.trim());
+  const valid = !!name.trim();
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -232,8 +231,7 @@ function NewSecretModal({ p, url, onClose, onMade }: {
         ) : (
           <Form id="secret-form" onSubmit={(e) => void create(e)}>
             <FormGroup label="Name" fieldId="w-name" isRequired labelHelp={<FieldHelp label="Name">{NAME_HELP}</FieldHelp>}>
-              <TextInput id="w-name" value={name} onChange={(_e, v) => setName(v)} autoFocus
-                validated={name && !valid ? "error" : "default"} />
+              <TextInput id="w-name" value={name} onChange={(_e, v) => setName(v)} autoFocus maxLength={127} />
             </FormGroup>
           </Form>
         )}
@@ -257,7 +255,7 @@ function RenameSecretModal({ p, secret, onClose, onDone }: {
   const [name, setName] = useState(secret.name);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const valid = SECRET_NAME.test(name.trim());
+  const valid = !!name.trim();
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -279,7 +277,7 @@ function RenameSecretModal({ p, secret, onClose, onDone }: {
         <Form id="rename-form" onSubmit={(e) => void save(e)}>
           <FormGroup label="New name" fieldId="w-rename" isRequired labelHelp={<FieldHelp label="New name">{NAME_HELP} The
             secret itself stays the same.</FieldHelp>}>
-            <TextInput id="w-rename" value={name} onChange={(_e, v) => setName(v)} autoFocus validated={valid ? "default" : "error"} />
+            <TextInput id="w-rename" value={name} onChange={(_e, v) => setName(v)} autoFocus maxLength={127} />
           </FormGroup>
         </Form>
       </ModalBody>

@@ -22,6 +22,7 @@ import { StatusLabel } from "./StatusLabel";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useListKeys } from "./useListKeys";
 import { useLoad } from "./useLoad";
+import { useInTeam, useOwners } from "../owners";
 import { History, type TabHistory } from "./History";
 
 /** "2026-11-28 03:00": a planned run, in the browser's time. */
@@ -66,7 +67,9 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
 }) {
   const navigate = useNavigate();
   const query = scope.kind === "organization" ? `organization=${scope.id}` : `${scope.kind}=${scope.id}`;
-  const schedules = useLoad((s) => api.get<Schedule[]>(`/schedules?${query}`, s), [query]);
+  const owners = useOwners();
+  const schedules = useInTeam(useLoad((s) => api.get<Schedule[]>(`/schedules?${query}`, s), [query]),
+    scope.kind === "organization" ? owners : null);
   const [search, setSearch] = useState("");
   const [targets, setTargets] = useState<string[]>([]);
   const [states, setStates] = useState<string[]>([]);

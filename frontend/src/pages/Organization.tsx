@@ -362,11 +362,3 @@ export function roleLabel(access: string[]): React.ReactNode {
     : has("view") ? "Viewer" : null;
   return role ? <Label isCompact>{role}</Label> : <span className="glodrik-muted">only inside</span>;
 }
-
-/** System admins: a new organization. */
-export function NewOrganizationModal({ onClose, onDone }: { onClose: () => void; onDone: (o: Organization) => void }) {
-  return (
-    <NamedModal title="New organization" onClose={onClose} onDone={() => undefined}
-      onSave={async (v) => onDone(await api.post<Organization>("/organizations", v))} />
-  );
-}

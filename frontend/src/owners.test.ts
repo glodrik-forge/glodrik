@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { Capability } from "./api";
 import { makeOwners } from "./owners";
+import { defaultOwner } from "./components/OwnerSelect";
 
 const org = (id: string, name: string) => ({ id, name, description: "", access: [], galaxy_credential_ids: [], default_credential_id: null });
 const team = (id: string, organization_id: string, name: string) => ({ id, organization_id, name, description: "", access: [], default_credential_id: null });
@@ -16,5 +18,21 @@ describe("makeOwners", () => {
       [team("x", "o2", "Linux"), team("y", "o1", "Network")]);
     expect(o.teams.map((t) => o.teamLabel(t.id))).toEqual(["Acme / Network", "Beta / Linux"]);
     expect(o.ownerLabel({ organization_id: "o2", team_id: "x" })).toBe("Beta / Linux");
+  });
+});
+
+describe("defaultOwner", () => {
+  const edit: Capability[] = ["view", "use", "edit"];
+  const o = { ...org("o", "Default"), access: edit };
+  const lab = { ...team("l", "o", "Lab"), access: edit };
+  const ro = team("r", "o", "Readers");
+  it("takes the team chosen in the sidebar, if the user may create in it", () => {
+    expect(defaultOwner(makeOwners([o], [lab, ro], null, "l"))).toBe("team:l");
+    expect(defaultOwner(makeOwners([o], [lab, ro], null, "r"))).toBe("");
+  });
+  it("else the only place the user may create in, and nothing while the teams load", () => {
+    expect(defaultOwner(makeOwners([org("o", "Default")], [lab, ro]))).toBe("team:l");
+    expect(defaultOwner(makeOwners([o], [lab]))).toBe("");
+    expect(defaultOwner(makeOwners([org("o", "Default")], [lab], null, null, false))).toBe("");
   });
 });

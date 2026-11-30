@@ -4158,6 +4158,7 @@ def _schedule_out(session, acc, sch: m.Schedule, key: bytes, kind: str | None = 
     return {**{c.name: getattr(sch, c.name) for c in m.Schedule.__table__.columns if c.name != "secret_vars"},
             "target_type": kind, "target_id": obj.id, "target_name": obj.name,
             "inventory_id": obj.inventory_id if kind == "inventory_source" else None,
+            "team_id": obj.inventory.team_id if kind == "inventory_source" else obj.team_id,
             "text": recurrence.describe(sch.rule), "secret_var_names": names,
             "owner": owner.username if owner else None, "last_job": last, "access": access}
 

@@ -24,11 +24,12 @@ import SunIcon from "@patternfly/react-icons/dist/esm/icons/rh-standard-sun-icon
 import { Wordmark } from "./components/Logo";
 import { SearchDialog } from "./components/SearchDialog";
 import { useTheme } from "./theme";
-import { api, getToken, onTokenChange, signOut, type User } from "./api";
+import { api, can, getToken, onTokenChange, signOut, type User } from "./api";
+import { useOwners } from "./owners";
 import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
 import { BreadcrumbContext, type Crumb, type Tail, type Trail } from "./breadcrumb";
-import { NewOrganizationModal, OrganizationPage } from "./pages/Organization";
+import { OrganizationPage } from "./pages/Organization";
 import { ChangePasswordModal, UsersPage } from "./pages/Users";
 import { TopologyPage } from "./pages/Topology";
 import { AuditLogPage } from "./pages/AuditLog";
@@ -115,15 +116,14 @@ function UserMenu({ me }: { me: User }) {
   );
 }
 
-/** Organizations are isolated, so the UI shows one at a time; system admins can create more here. */
-function OrgSwitcher({ me, compact = false }: { me: User; compact?: boolean }) {
-  const { orgs, current, select, reload } = useOrg();
+/** Organizations are isolated, so the UI shows one at a time. */
+function OrgSwitcher({ compact = false }: { compact?: boolean }) {
+  const { orgs, current, select } = useOrg();
   const { isSidebarOpen } = useContext(PageContext);
   const [open, setOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
-  if (isSidebarOpen === compact || (!current && !me.is_admin)) return null;
-  const name = current?.name ?? "No organization";
+  if (isSidebarOpen === compact || !current) return null;
+  const name = current.name;
   return (
     <>
       <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={compact ? undefined : { width: "trigger" }}
@@ -137,19 +137,42 @@ function OrgSwitcher({ me, compact = false }: { me: User; compact?: boolean }) {
         )}>
         <DropdownList>
           {orgs.map((o) => (
-            <DropdownItem key={o.id} isSelected={o.id === current?.id}
+            <DropdownItem key={o.id} isSelected={o.id === current.id}
               onClick={() => { select(o.id); setOpen(false); navigate("/templates"); }}>{o.name}</DropdownItem>
           ))}
-          {me.is_admin && (
-            <DropdownItem key="new" onClick={() => { setOpen(false); setCreating(true); }}>New organization…</DropdownItem>
-          )}
         </DropdownList>
       </Dropdown>
-      {creating && (
-        <NewOrganizationModal onClose={() => setCreating(false)}
-          onDone={(o) => { reload(); select(o.id); setCreating(false); navigate("/organization"); }} />
-      )}
+      <TeamSwitcher compact={compact} />
     </>
+  );
+}
+
+/** The team new objects belong to (optional): pre-filled as their owner, still changeable in the form. Only teams
+ * the user may create in are offered. */
+function TeamSwitcher({ compact }: { compact: boolean }) {
+  const { team, selectTeam } = useOrg();
+  const owners = useOwners();
+  const [open, setOpen] = useState(false);
+  const teams = owners.teams.filter((t) => can(t, "edit"));
+  if (!teams.length) return null;
+  const name = owners.chosenTeam ? owners.teamLabel(owners.chosenTeam) : "All teams";
+  return (
+    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={compact ? undefined : { width: "trigger" }}
+      toggle={(ref) => (
+        <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)}
+          aria-label={compact ? `Team: ${name}` : "Team"} title={compact ? `Team: ${name}` : undefined} icon={<UsersIcon />}
+          isFullWidth={!compact} className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}>
+          {name}
+        </MenuToggle>
+      )}>
+      <DropdownList>
+        <DropdownItem isSelected={!owners.chosenTeam} onClick={() => { selectTeam(null); setOpen(false); }}>All teams</DropdownItem>
+        {teams.map((t) => (
+          <DropdownItem key={t.id} isSelected={t.id === team}
+            onClick={() => { selectTeam(t.id); setOpen(false); }}>{owners.teamLabel(t.id)}</DropdownItem>
+        ))}
+      </DropdownList>
+    </Dropdown>
   );
 }
 
@@ -288,7 +311,7 @@ function Shell({ me }: { me: User }) {
           <PageToggleButton isHamburgerButton aria-label="Navigation" aria-controls="glodrik-sidebar" />
         </MastheadToggle>
       </MastheadMain>
-      <OrgSwitcher me={me} compact />
+      <OrgSwitcher compact />
       <Breadcrumb className={`glodrik-shell-crumb${steps ? " glodrik-shell-crumb-trail" : ""}`} aria-label="Current section">
         {/* The navigation group names where a list is; on an object page its steps need the room. */}
         {active && !steps && <BreadcrumbItem>{active.group}</BreadcrumbItem>}
@@ -326,10 +349,10 @@ function Shell({ me }: { me: User }) {
     <PageSidebar className="glodrik-sidebar" id="glodrik-sidebar">
       <PageSidebarBody className="glodrik-sidebar-top">
         <Link to="/" className="glodrik-brand"><Wordmark /></Link>
-        {(current || me.is_admin) && (
+        {current && (
           <div className="glodrik-sidebar-org">
             <p className="glodrik-sidebar-label">Organization</p>
-            <OrgSwitcher me={me} />
+            <OrgSwitcher />
           </div>
         )}
       </PageSidebarBody>

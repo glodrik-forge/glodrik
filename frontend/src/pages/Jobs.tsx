@@ -11,7 +11,7 @@ import { FolderTree, ShowFoldersButton, TreeDivider, useTreeHidden, useTreeWidth
 import { LiveUpdates } from "../components/LiveUpdates";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
-import { useOwners } from "../owners";
+import { useInTeam, useOwners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
 import { placeCounts, TEAM, TOP } from "../tree";
 import { JOBS_LIVE_MS, JobRunsTab, RunsPeriodSelect, runsPeriod } from "./JobRuns";
@@ -27,7 +27,7 @@ export function JobsPage() {
   const [hidden, setHidden] = useTreeHidden();
   const [treeWidth, setTreeWidth] = useTreeWidth();
   const [live, setLive] = useState(true);
-  const folders = useLoad((s) => (org ? api.get<Folder[]>(`/folders?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  const folders = useInTeam(useLoad((s) => (org ? api.get<Folder[]>(`/folders?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]), owners);
   const allFolders = useMemo(() => folders.data ?? [], [folders.data]);
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
 
@@ -55,7 +55,7 @@ export function JobsPage() {
     ...(org ? { organization: org.id } : {}),
     ...(folder ? { folder: folder.id, recursive: String(sub) }
       : teamId ? { team: teamId, ...(sub ? {} : { folder: "top", recursive: "false" }) }
-        : everything ? {} : { folder: "top", recursive: "false" }),
+        : { ...(everything ? {} : { folder: "top", recursive: "false" }), ...(owners.chosenTeam ? { team: owners.chosenTeam } : {}) }),
   };
 
   // The tree's counts: the runs of the list's period in each place.
@@ -65,8 +65,8 @@ export function JobsPage() {
   const per = runsPeriod(params, minute);
   const countQuery = new URLSearchParams({ ...(org ? { organization: org.id } : {}),
     ...(per.start ? { start: per.start } : {}), ...(per.end ? { end: per.end } : {}) }).toString();
-  const places = useLoad((s) => (org ? api.get<JobPlaceCount[]>(`/job-runs/places?${countQuery}`, s) : Promise.resolve([])),
-    [countQuery, tick]);
+  const places = useInTeam(useLoad((s) => (org ? api.get<JobPlaceCount[]>(`/job-runs/places?${countQuery}`, s) : Promise.resolve([])),
+    [countQuery, tick]), owners);
   const counts = useMemo(() => placeCounts(places.data ?? [], byId), [places.data, byId]);
 
   const ancestors: Folder[] = [];
@@ -102,7 +102,7 @@ export function JobsPage() {
                 {!hidden && (
                   <>
                     <FolderTree rootLabel="All jobs" folders={allFolders} counts={counts} selected={place} onSelect={go} framed={false}
-                      teams={owners.teams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
+                      teams={owners.listTeams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
                     <TreeDivider width={treeWidth} onWidth={setTreeWidth} />
                   </>
                 )}

@@ -22,7 +22,7 @@ import { SlackMessageView } from "../components/SlackMessageView";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EVENT_LABELS, NOTIFIER_LABELS, NotifierIcon } from "../components/NotificationsCard";
 import { Helper } from "../components/FormCard";
-import { OwnerSelect, ownerFields, ownerTeam, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-icon";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -30,7 +30,7 @@ import { formatAgo, formatTime, TIME_ZONE, ZONES } from "../components/format";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
-import { useOwners, type Owners } from "../owners";
+import { useInTeam, useOwners, type Owners } from "../owners";
 
 const EMAIL = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]+$/;
 const SLACK_WEBHOOK = /^https:\/\/hooks\.slack(-gov)?\.com\/services\/\S+$/;
@@ -57,7 +57,7 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
   const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${organizationId}`, s), [organizationId]);
   const [name, setName] = useState(notifier?.name ?? "");
   const [description, setDescription] = useState(notifier?.description ?? "");
-  const [owner, setOwner] = useState(notifier ? ownerValue(notifier) : "");
+  const [owner, setOwner] = useOwner(owners, notifier);
   const [kind, setKind] = useState<Notifier["kind"]>(notifier?.kind ?? "email");
   const [credentialId, setCredentialId] = useState(notifier?.credential_id ?? "");
   const [webhook, setWebhook] = useState("");
@@ -110,7 +110,7 @@ function NotifierModal({ notifier, owners, organizationId, onClose, onDone }: {
         <Form id="notifier-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline isPlain title={error} />}
           <FormGroup label="Name" isRequired fieldId="n-name">
-            <TextInput id="n-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={63} autoFocus placeholder="linux-team" />
+            <TextInput id="n-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={127} autoFocus />
           </FormGroup>
           <FormGroup label="Owner" isRequired fieldId="n-owner">
             <OwnerSelect id="n-owner" owners={owners} value={owner} onChange={setOwner} />
@@ -314,7 +314,7 @@ export function NotificationsPage() {
   const { current: org } = useOrg();
   const owners = useOwners();
   const [params, setParams] = useSearchParams();
-  const notifiers = useLoad((s) => (org ? api.get<Notifier[]>(`/notifiers?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
+  const notifiers = useInTeam(useLoad((s) => (org ? api.get<Notifier[]>(`/notifiers?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]), owners);
   const creds = useLoad((s) => (org ? api.get<Credential[]>(`/credentials?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Notifier | "new" | null>(null);

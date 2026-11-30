@@ -372,6 +372,8 @@ export type ScheduleTarget = "template" | "project" | "inventory_source";
 export interface Schedule {
   id: string; organization_id: string; name: string; description: string;
   target_type: ScheduleTarget; target_id: string; target_name: string; inventory_id: string | null;
+  /** The target's team (null: the organization's). */
+  team_id: string | null;
   template_id: string | null; project_id: string | null; inventory_source_id: string | null;
   enabled: boolean; timezone: string; rule: Rule;
   /** The rule in plain words. */

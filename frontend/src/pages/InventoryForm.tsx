@@ -5,7 +5,7 @@ import { Alert, Button, Form, FormGroup, PageSection, TextArea, TextInput } from
 import { api, type Inventory } from "../api";
 import { FieldHelp, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { useBreadcrumb } from "../breadcrumb";
@@ -27,7 +27,7 @@ export function InventoryFormPage() {
 
 function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: Owners }) {
   const navigate = useNavigate();
-  const [owner, setOwner] = useState(inventory ? ownerValue(inventory) : "");
+  const [owner, setOwner] = useOwner(owners, inventory);
   const [name, setName] = useState(inventory?.name ?? "");
   const [description, setDescription] = useState(inventory?.description ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +71,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
           <Section title="General">
             <div className="glodrik-form-grid">
               <FormGroup label="Name" isRequired fieldId="i-name">
-                <TextInput id="i-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={63}
+                <TextInput id="i-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={127}
                   autoFocus={!inventory} />
               </FormGroup>
               <FormGroup label="Owner" isRequired fieldId="i-owner"

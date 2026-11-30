@@ -67,6 +67,7 @@ def test_saved_with_answers_and_secrets_apart(api, template):
     sch = schedule(api, template)
     assert sch["next_run_at"] == "2030-01-01T03:00:00Z" and sch["text"] == "every day at 03:00"
     assert sch["target_type"] == "template" and sch["target_name"] == template["name"] and sch["owner"]
+    assert sch["team_id"] == template["team_id"]  # the target's team, for the lists of a team
     assert sch["survey"] == {"env": "dev"}  # every password answer is encrypted, shown or not
     assert sch["secret_var_names"] == ["note", "token"]
     assert "s3cret" not in str(sch) and "hidden-secret" not in str(api.get("/schedules"))

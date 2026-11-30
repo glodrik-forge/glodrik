@@ -25,7 +25,7 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useOrg } from "../org";
-import { useOwners } from "../owners";
+import { useInTeam, useOwners } from "../owners";
 import {
   INVENTORY_STATE_LABELS, inventorySyncState, inventoryType, lastSyncStarted, sourceState, TYPE_LABELS,
   type InventorySyncState, type InventoryType,
@@ -59,8 +59,8 @@ export function InventoriesPage() {
   const { current: org } = useOrg();
   const owners = useOwners();
   const navigate = useNavigate();
-  const inventories = useLoad((s) => (org ? api.get<Inventory[]>(`/inventories?organization=${org.id}`, s)
-    : Promise.resolve([])), [org?.id]);
+  const inventories = useInTeam(useLoad((s) => (org ? api.get<Inventory[]>(`/inventories?organization=${org.id}`, s)
+    : Promise.resolve([])), [org?.id]), owners);
   const [search, setSearch] = useUrlSearch();
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
@@ -138,7 +138,8 @@ export function InventoriesPage() {
           <div className="glodrik-stats-row glodrik-stats-row-two glodrik-inventory-charts">
             <Coverage inventories={all} />
             {/* Again once running syncs are done. */}
-            <ActivityCard title="Source sync activity" path="/inventories/sync-activity" orgId={org?.id} refresh={syncing} />
+            <ActivityCard title="Source sync activity" path="/inventories/sync-activity" orgId={org?.id} refresh={syncing}
+              params={owners.chosenTeam ? { team: owners.chosenTeam } : {}} />
           </div>
         )}
       </PageSection>

@@ -169,6 +169,11 @@ only layout and padding.
   another option shows with it (Cache timeout with Update on launch). The actions follow the last card, no bar and
   no divider: an option about saving ("Sync after creating") on the left, Cancel (secondary) and the action at the
   right. Fields and menus are taller (about 40px) and empty: no example values as placeholders, help is in the popovers.
+  A new object's owner comes from `useOwner(owners)` (OwnerSelect.tsx): the team chosen in the sidebar below the
+  organization, else the only place the user may create in; never set an owner's default by hand.
+  A list of owned objects loads through `useInTeam(useLoad(...), owners)` (owners.ts): with a team chosen in the
+  sidebar it shows only that team's; trees take `owners.listTeams`, and queries that would cover the organization
+  add `team`.
   Choices are `MenuSelect` (PatternFly's Select, `OwnerSelect menu`), not the browser's `<select>`, whose list takes
   the system's colours whatever the theme; long lists (time zones) take `filter`, narrowing to what's typed. The
   other forms' `FormSelect`s move over as they're redone (done: project, schedule, template, inventory, host, group,
