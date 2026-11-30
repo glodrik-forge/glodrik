@@ -2,6 +2,7 @@
 // the host), the values it replaced beneath, or all of them as the YAML the playbook starts with.
 import { useMemo, useState } from "react";
 import { Flex, SearchInput, Title, ToggleGroup, ToggleGroupItem } from "@patternfly/react-core";
+import { FieldHelp } from "../components/FormCard";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import type { HostGroup } from "../groups";
 import { hostVars, merged, type VarOrigin } from "../hostvars";
@@ -29,7 +30,13 @@ export function HostVariables({ inventoryVars, groups, own }: {
   return (
     <section aria-label="Variables">
       <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }} className="pf-v6-u-mb-sm">
-        <Title headingLevel="h2" size="lg">Variables</Title>
+        <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapXs" }}>
+          <Title headingLevel="h2" size="lg">Variables</Title>
+          <FieldHelp label="Variables">What the inventory gives this host's jobs: the inventory's variables, then its
+            groups' in the order shown above, then its own; a later one replaces a value whole. When a job runs, the
+            playbook's own (group_vars/ and host_vars/ next to it, play and role variables, set_fact) and the template's
+            extra variables can still change them.</FieldHelp>
+        </Flex>
         {vars.length > 0 && (
           <ToggleGroup aria-label="Show variables as" isCompact>
             <ToggleGroupItem text="By origin" buttonId="vars-table" isSelected={view === "table"} onChange={() => setView("table")} />
@@ -69,12 +76,6 @@ export function HostVariables({ inventoryVars, groups, own }: {
           </Table>
         </div>
       )}
-      <p className="glodrik-muted pf-v6-u-font-size-sm pf-v6-u-mt-sm">
-        What the inventory gives this host's jobs: the inventory's variables, then its groups' in the order above,
-        then its own; a later one replaces a value whole. When a job runs, the playbook's own (group_vars/ and
-        host_vars/ next to it, play and role variables, set_fact) and the template's extra variables can still
-        change them.
-      </p>
     </section>
   );
 }

@@ -11,9 +11,9 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type Inventory } from "../api";
 import { categorical, ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
-import { AccessModal } from "../components/Permissions";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { FilterSelect } from "../components/FilterSelect";
@@ -31,6 +31,7 @@ import {
   type InventorySyncState, type InventoryType,
 } from "../sources";
 import "./inventory-list.css";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 
 /** How many inventories the coverage bar shows by name; the rest together as "Other". */
 const NAMED = 5;
@@ -67,7 +68,6 @@ export function InventoriesPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [access, setAccess] = useState<Inventory | null>(null);
   const [deleting, setDeleting] = useState<Inventory | null>(null);
 
   const all = useMemo(() => inventories.data ?? [], [inventories.data]);
@@ -240,8 +240,7 @@ export function InventoriesPage() {
                             ? { label: "Retry sync", icon: <RedoIcon />, onClick: () => void sync([inv], true), disabled: busy }
                             : { label: "Sync", icon: <SyncIcon />, onClick: () => void sync([inv]), disabled: busy || state === "syncing" })}
                           edit={can(inv, "edit") && `/inventories/${inv.id}/edit`}
-                          remove={can(inv, "edit") && (() => setDeleting(inv))}
-                          more={[{ label: "Access", onClick: () => setAccess(inv) }]} />
+                          remove={can(inv, "edit") && (() => setDeleting(inv))} />
                       </Td>
                     </Tr>
                   );
@@ -259,25 +258,27 @@ export function InventoriesPage() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
-      {access && <InventoryAccess inv={access} onClose={() => setAccess(null)} />}
-      {deleting && (
-        <ConfirmModal title={`Delete inventory ${deleting.name}?`} confirm="Delete inventory"
-          action={() => api.delete(`/inventories/${deleting.id}`)} onClose={() => setDeleting(null)}
-          onDone={() => { setDeleting(null); inventories.reload(); }}>
-          Its {deleting.host_count} host{deleting.host_count === 1 ? "" : "s"} and {deleting.group_count} group
-          {deleting.group_count === 1 ? "" : "s"} are deleted with it; past jobs keep their results. While templates
-          use it, it can't be deleted.
-        </ConfirmModal>
-      )}
+      {deleting && <DeleteInventoryModal inventory={deleting} onClose={() => setDeleting(null)} onDone={() => inventories.reload()} />}
     </>
   );
 }
 
-function InventoryAccess({ inv, onClose }: { inv: Inventory; onClose: () => void }) {
+/** Deleting an inventory, from its list or its page (the dialog blueprint): the inventory as the bordered list. */
+export function DeleteInventoryModal({ inventory: inv, onClose, onDone }: { inventory: Inventory; onClose: () => void; onDone: () => void }) {
+  const Icon = KIND_ICONS.inventory;
   return (
-    <AccessModal onClose={onClose}
-      scope={{ type: "inventory", id: inv.id, name: inv.name, organizationId: inv.organization_id, ownerTeam: inv.team_id,
-        canAdmin: can(inv, "admin") }} />
+    <ConfirmModal title="Delete inventory?" confirm="Delete inventory" icon={<TrashIcon />}
+      action={() => api.delete(`/inventories/${inv.id}`)} onClose={onClose} onDone={() => { onClose(); onDone(); }}>
+      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Inventory">
+        <li>
+          <Icon className={toneClass("infra")} aria-hidden />
+          <span className="glodrik-strong glodrik-break">{inv.name}</span>
+        </li>
+      </ul>
+      <p>Its {inv.host_count} host{inv.host_count === 1 ? "" : "s"} and {inv.group_count} group
+        {inv.group_count === 1 ? "" : "s"} are deleted with it; past jobs keep their results. While templates use it, it
+        can't be deleted.</p>
+    </ConfirmModal>
   );
 }
 

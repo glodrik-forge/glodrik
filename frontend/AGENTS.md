@@ -158,8 +158,9 @@ only layout and padding.
 - The object's "⋮" menu (vertical ellipsis, `EllipsisVIcon`, on objects and rows alike) holds only rarely used or dangerous actions. On a
   project it holds only Delete.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
-  actions in `.glodrik-form-footer` at the bottom of the window. Small things (a name, a password) can be dialogs.
-- **The blueprint is the project form** (`ProjectForm.tsx`, since 2026-11-27); the others follow as they're redone:
+  actions after the last one. Small things (a name, a password) can be dialogs.
+- **The blueprint is the project form** (`ProjectForm.tsx`, since 2026-11-27); every object form follows it (since
+  2026-11-30 also inventory, host, group and source; groups and sources take the inventory's icon):
   one centred column (`.glodrik-form-narrow`, 60rem) with no side cards, the kind's icon in the heading
   (`KindTitle`) and "* Required" beside it, no description line. Field help sits beside the label as an info icon with
   a popover (`FieldHelp` as FormGroup's `labelHelp`, `HelpCheckbox` for checkboxes); only what's needed to fill a field
@@ -170,7 +171,8 @@ only layout and padding.
   right. Fields and menus are taller (about 40px) and empty: no example values as placeholders, help is in the popovers.
   Choices are `MenuSelect` (PatternFly's Select, `OwnerSelect menu`), not the browser's `<select>`, whose list takes
   the system's colours whatever the theme; long lists (time zones) take `filter`, narrowing to what's typed. The
-  other forms' `FormSelect`s move over as they're redone (done: project, schedule, template; and the shared
+  other forms' `FormSelect`s move over as they're redone (done: project, schedule, template, inventory, host, group,
+  source; and the shared
   `PickList`, `MachineCredentialSelect` and `LocationSelect`, wherever they're used). A form's own preview (a schedule's
   next runs) sits beside its fields in the card, as the right column with a divider (`.glodrik-form-sync`). Details
   pages keep the form's labels (Sync timeout).
@@ -218,7 +220,8 @@ only layout and padding.
   Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab.
   `NotificationsModal` is for places without a page (teams and folders in the Templates tree): the same list, no tiles.
   `AccessModal` (Permissions.tsx) is the same for access: `PermissionsView` with `compact` (no tiles, no chart) in a
-  large dialog, for teams and folders in the tree and credentials, inventories and environments in their lists. Both
+  large dialog, for teams and folders in the tree and credentials in their list; objects with a
+  details page (templates, projects, inventories, execution environments) have a Permissions tab instead, and no Access in their rows. Both
   have only the dialog's close icon, no Close button.
   `PermissionsView` starts the same way: tiles of direct, inherited, user and group assignments (each choosing its
   Source or Type filter) beside Assignments by role (a bar chooses the Role filter), then the list: search, Type, Role

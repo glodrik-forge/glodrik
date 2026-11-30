@@ -275,6 +275,10 @@ def test_grants_list_and_inheritance(world):
     patchers = next(g for g in everything if g["group_name"] == "patchers")
     assert patchers["scope_name"] and isinstance(patchers["group_member_count"], int)
     assert patchers["user_display_name"] is None
+    # System admins have every role without a grant: listed as inherited admins, not with the direct grants.
+    admins = [g for g in everything if g["scope_type"] == "system"]
+    assert admins and all(g["role"] == "admin" and g["inherited"] and g["username"] for g in admins)
+    assert not any(g["scope_type"] == "system" for g in direct)
 
 
 def test_grant_rules(world, api):

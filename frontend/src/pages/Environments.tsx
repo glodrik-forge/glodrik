@@ -14,7 +14,6 @@ import {
   api, can, usableBy, PULL_POLICIES, type Credential, type EnvironmentUse, type EnvironmentWorker, type ExecutionEnvironment,
   type PullPolicy,
 } from "../api";
-import { AccessModal } from "../components/Permissions";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { Card, Row } from "../components/DetailCard";
@@ -169,7 +168,6 @@ export function EnvironmentsPage() {
     : Promise.resolve([])), [org?.id]);
   const paging = usePaging(ees.data ?? []);
   const [editing, setEditing] = useState<ExecutionEnvironment | "new" | null>(null);
-  const [access, setAccess] = useState<ExecutionEnvironment | null>(null);
   const [deleting, setDeleting] = useState<ExecutionEnvironment | null>(null);
   const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
   const inspecting = (ees.data ?? []).some((e) => e.inspection_status === "pending" || e.inspection_status === "running");
@@ -211,8 +209,7 @@ export function EnvironmentsPage() {
                     <Td dataLabel="State"><InspectionLabel ee={e} /></Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                       <RowActions name={e.name} edit={can(e, "edit") && (() => setEditing(e))}
-                        remove={can(e, "edit") && (() => setDeleting(e))}
-                        more={[{ label: "Access", onClick: () => setAccess(e) }]} />
+                        remove={can(e, "edit") && (() => setDeleting(e))} />
                     </Td>
                   </Tr>
                 ))}
@@ -233,11 +230,6 @@ export function EnvironmentsPage() {
           Workers keep the image. While templates or inventory sources use it, it can't be deleted; past jobs keep
           their image.
         </ConfirmModal>
-      )}
-      {access && (
-        <AccessModal onClose={() => setAccess(null)}
-          scope={{ type: "execution_environment", id: access.id, name: access.name, organizationId: access.organization_id, ownerTeam: access.team_id,
-            canAdmin: can(access, "admin") }} />
       )}
     </>
   );

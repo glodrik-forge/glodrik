@@ -95,6 +95,7 @@ export function AccessPanel({ scope, scopeNames = {} }: { scope: Scope; scopeNam
 
   const from = (g: Grant) => {
     if (!g.inherited) return <Label isCompact color="blue">here</Label>;
+    if (g.scope_type === "system") return "System admin";
     const name = scopeNames[g.scope_id];
     return `${SCOPE_LABELS[g.scope_type]}${name ? ` ${name}` : ""}`;
   };

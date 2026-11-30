@@ -2,15 +2,17 @@
 // changes only its credential, gateway and hand-made members (docs: design/inventory-sources.md).
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Alert, Button, Form, FormGroup, PageSection, TextInput, Title } from "@patternfly/react-core";
+import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
 import { api, type Group, type Host, type Inventory } from "../api";
-import { Helper, Section } from "../components/FormCard";
+import { FieldHelp, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { ConnectionFields, SourcedNote, useConnectionChoices } from "./HostForm";
 import { useBreadcrumb } from "../breadcrumb";
+import "./project-form.css";
 
 export function GroupFormPage() {
   const { inv = "", id } = useParams();
@@ -98,77 +100,67 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Title headingLevel="h1">{group ? `Edit group ${group.name}` : "New group"}</Title>
-        <p className="glodrik-muted">Hosts and child groups of the inventory {inventory.name}, with variables for all of them.</p>
+        <div className="glodrik-form-narrow glodrik-form-head">
+          {/* A group is part of its inventory: the inventory's icon. */}
+          <KindTitle kind="inventory">{group ? "Edit group" : "New group"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
-        <Form id="group-form" onSubmit={save} className="glodrik-form-layout">
-          <div className="glodrik-form-main">
-            {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
-            {group && sourced && <SourcedNote fromGit="name, priority, variables and source members"
-              here="credential, gateway and hand-made members" sources={group.sources} />}
-            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
-              <div className="glodrik-form-grid">
-                <FormGroup label="Name" isRequired fieldId="g-name">
-                  <TextInput id="g-name" value={form.name} onChange={set("name")} isRequired maxLength={255}
-                    isDisabled={sourced} autoFocus={!group} placeholder="webservers" className="glodrik-mono" />
-                  <Helper>As playbooks and limits name it: letters, digits, _ and -.</Helper>
-                </FormGroup>
-                <FormGroup label="Priority" fieldId="g-priority">
-                  <TextInput id="g-priority" type="number" value={form.priority} onChange={set("priority")}
-                    isDisabled={sourced} validated={priorityOk ? "default" : "error"} placeholder="1" />
-                  <Helper>ansible_group_priority: between groups of one level, the higher priority's variables win. Empty: 1, Ansible's default.</Helper>
-                </FormGroup>
-              </div>
-            </Section>
+        <Form id="group-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
+          {group && sourced && <SourcedNote fromGit="name, priority, variables and source members"
+            here="credential, gateway and hand-made members" sources={group.sources} />}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="g-name" labelHelp={<FieldHelp label="Name">
+                As templates, playbooks and limits name it: letters, digits, _ and -.</FieldHelp>}>
+                <TextInput id="g-name" value={form.name} onChange={set("name")} isRequired maxLength={255}
+                  isDisabled={sourced} autoFocus={!group} className="glodrik-mono" />
+              </FormGroup>
+              <FormGroup label="Priority" fieldId="g-priority" labelHelp={<FieldHelp label="Priority">
+                ansible_group_priority. A host gets the variables of every group it's in: the inventory's first, then
+                parents before children, groups of one level by priority (the higher wins), then the host's own.
+                Empty: 1, Ansible's default.</FieldHelp>}>
+                <TextInput id="g-priority" type="number" value={form.priority} onChange={set("priority")}
+                  isDisabled={sourced} validated={priorityOk ? "default" : "error"} />
+              </FormGroup>
+            </div>
+          </Section>
 
-            <Section title="Members">
-              <PickList id="g-add-host" label="Hosts" columns={["Host"]}
-                items={shownHosts.map((h) => ({ id: h, label: h,
-                  locked: lockedHosts.includes(h) ? "A source put it there: change it in git" : undefined }))}
-                options={hosts.filter((h) => !shownHosts.includes(h.name)).map((h) => ({ id: h.name, label: h.name }))}
-                onAdd={(v) => setMemberHosts((xs) => [...xs, v])}
-                onRemove={(v) => setMemberHosts((xs) => xs.filter((x) => x !== v))} />
-              <PickList id="g-add-child" label="Child groups" columns={["Group"]}
-                items={shownChildren.map((c) => ({ id: c, label: c,
-                  locked: lockedChildren.includes(c) ? "A source put it there: change it in git" : undefined }))}
-                options={groups.filter((g) => !shownChildren.includes(g.name) && !noCycle.has(g.name) && g.name !== form.name.trim())
-                  .map((g) => ({ id: g.name, label: g.name }))}
-                onAdd={(v) => setChildren((xs) => [...xs, v])}
-                onRemove={(v) => setChildren((xs) => xs.filter((x) => x !== v))}
-                help="A child's hosts are in this group too. Groups it's already in can't be its children." />
-            </Section>
+          <Section title="Members">
+            <PickList id="g-add-host" label="Hosts" columns={["Host"]}
+              items={shownHosts.map((h) => ({ id: h, label: h,
+                locked: lockedHosts.includes(h) ? "A source put it there: change it in git" : undefined }))}
+              options={hosts.filter((h) => !shownHosts.includes(h.name)).map((h) => ({ id: h.name, label: h.name }))}
+              onAdd={(v) => setMemberHosts((xs) => [...xs, v])}
+              onRemove={(v) => setMemberHosts((xs) => xs.filter((x) => x !== v))} />
+            <PickList id="g-add-child" label="Child groups" columns={["Group"]}
+              items={shownChildren.map((c) => ({ id: c, label: c,
+                locked: lockedChildren.includes(c) ? "A source put it there: change it in git" : undefined }))}
+              options={groups.filter((g) => !shownChildren.includes(g.name) && !noCycle.has(g.name) && g.name !== form.name.trim())
+                .map((g) => ({ id: g.name, label: g.name }))}
+              onAdd={(v) => setChildren((xs) => [...xs, v])}
+              onRemove={(v) => setChildren((xs) => xs.filter((x) => x !== v))}
+              help="A child's hosts are in this group too. Groups it's already in can't be its children." />
+          </Section>
 
-            <Section title="Connection">
-              <ConnectionFields prefix="g" credentialId={form.credential_id} gatewayId={form.gateway_id}
-                onCredential={(v) => setForm((f) => ({ ...f, credential_id: v }))}
-                onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
-                choices={choices} owners={owners} owner={inventory.team_id} current={group} />
-            </Section>
+          <Section title="Connection">
+            <ConnectionFields prefix="g" credentialId={form.credential_id} gatewayId={form.gateway_id}
+              onCredential={(v) => setForm((f) => ({ ...f, credential_id: v }))}
+              onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
+              choices={choices} owners={owners} owner={inventory.team_id} current={group} />
+          </Section>
 
-            <Section title="Variables">
-              <VarsField id="g-vars" value={form.vars} onChange={(v) => setForm((f) => ({ ...f, vars: v }))} disabled={sourced}
-                help={sourced ? "In effect, from its sources." : "For every host in it; hosts' own and child groups' variables win."} />
-            </Section>
+          <Section title="Variables">
+            <VarsField id="g-vars" value={form.vars} onChange={(v) => setForm((f) => ({ ...f, vars: v }))} disabled={sourced} />
+          </Section>
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>{group ? "Save changes" : "Add group"}</Button>
           </div>
-          <aside className="glodrik-form-side">
-            <section className="glodrik-panel glodrik-form-card" aria-label="Groups">
-              <Title headingLevel="h2" size="xl">Groups</Title>
-              <p className="glodrik-form-note">
-                Templates and limits target groups by name. A host gets the variables of every group it's in:
-                the inventory's first, then parents before children, groups of one level by priority (the higher
-                wins), then the host's own. The host's page shows its groups in that order.
-              </p>
-            </section>
-          </aside>
         </Form>
       </PageSection>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="group-form" isLoading={busy} isDisabled={busy || !valid}>
-          {group ? "Save changes" : "Add group"}
-        </Button>
-      </div>
     </>
   );
 }

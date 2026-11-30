@@ -15,6 +15,7 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { SyncStateCell } from "../components/ProjectStatus";
 import { TableFooter, usePaging } from "../components/TableFooter";
+import { KindLink } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
@@ -77,11 +78,6 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
       <div className="glodrik-panel">
         <Toolbar>
           <ToolbarContent>
-            <ToolbarItem>
-              <span className="glodrik-muted">
-                Sources fill the inventory from a project with ansible-inventory. Later sources' variables win.
-              </span>
-            </ToolbarItem>
             {mayEdit && (
               <ToolbarItem align={{ default: "alignEnd" }}>
                 <Button icon={<PlusIcon />} onClick={() => navigate(`${base}/new`)}>Add source</Button>
@@ -114,7 +110,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
                   <Tr key={x.id} className={state === "failed" ? "glodrik-row-failed" : undefined}>
                     <Td dataLabel="#" className="glodrik-number">{i + 1}</Td>
                     <Td dataLabel="Source">
-                      {mayEdit ? <Link to={`${base}/${x.id}/edit`} className="glodrik-strong">{x.name}</Link>
+                      {mayEdit ? <Link to={`${base}/${x.id}/edit`} className="glodrik-name-link">{x.name}</Link>
                         : <span className="glodrik-strong" data-row-focus tabIndex={0}>{x.name}</span>}
                       {x.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{x.description}</div>}
                       {triggers.length > 0 && <div className="glodrik-muted glodrik-small">Syncs {triggers.join(" and ")}</div>}
@@ -123,7 +119,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
                       )}
                     </Td>
                     <Td dataLabel="Project and path">
-                      {project ? <Link to={`/projects/${project.id}`}>{project.name}</Link>
+                      {project ? <KindLink kind="project" to={`/projects/${project.id}`}>{project.name}</KindLink>
                         : <span className="glodrik-muted">{projects.data ? "a project not visible to you" : "…"}</span>}
                       <div className="glodrik-muted glodrik-small glodrik-mono glodrik-ellipsis" title={x.path}>{x.path}</div>
                     </Td>
@@ -157,7 +153,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
           </Table>
         )}
       </div>
-      {rows.length > 0 && <TableFooter {...paging.footer} />}
+      {rows.length > 0 && <TableFooter {...paging.footer} notes="In sync order: later sources' variables win" />}
       {removing && (
         <ConfirmModal title={`Remove the source ${removing.name}?`} confirm="Remove source"
           action={() => api.delete(`${base}/${removing.id}`)} onClose={() => setRemoving(null)}

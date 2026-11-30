@@ -119,7 +119,7 @@
   --glodrik-result-skipped: var(--glodrik-kind-automation);
   --glodrik-result-ignored: var(--glodrik-chart-teal);
   /* The audit log's categories. */
-  --glodrik-audit-configuration: var(--glodrik-accent);
+  --glodrik-audit-configuration: var(--glodrik-chart-success);
   --glodrik-audit-access: var(--glodrik-kind-automation);
   --glodrik-audit-authentication: var(--glodrik-chart-neutral);
   --glodrik-audit-runs: var(--glodrik-chart-teal);

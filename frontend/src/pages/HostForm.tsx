@@ -2,17 +2,17 @@
 // source reports changes only its credential, gateway and hand-made groups (docs: design/inventory-sources.md).
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import {
-  Alert, Button, Form, FormGroup, FormSelect, FormSelectOption, PageSection, TextInput, Title,
-} from "@patternfly/react-core";
+import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
 import { api, can, usableBy, type Credential, type Gateway, type Group, type Host, type Inventory } from "../api";
-import { Helper, Section } from "../components/FormCard";
+import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { useBreadcrumb } from "../breadcrumb";
+import "./project-form.css";
 
 export function HostFormPage() {
   const { inv = "", id } = useParams();
@@ -48,18 +48,17 @@ export function ConnectionFields({ prefix, credentialId, gatewayId, onCredential
   const gws = (choices.gateways.data ?? []).filter((g) => (can(g, "use") && usableBy(g, owner)) || g.id === current?.gateway_id);
   return (
     <div className="glodrik-form-grid">
-      <FormGroup label="Machine credential" fieldId={`${prefix}-credential`}>
+      <FormGroup label="Machine credential" fieldId={`${prefix}-credential`} labelHelp={<FieldHelp label="Machine credential">
+        The first set wins: host, groups, template, team, organization.</FieldHelp>}>
         <MachineCredentialSelect id={`${prefix}-credential`} creds={choices.creds.data} value={credentialId}
           current={current?.credential_id} onChange={onCredential} owners={owners} owner={owner}
           none="None: from its groups, the template, team or organization" />
-        <Helper>The first set wins: host, groups, template, team, organization.</Helper>
       </FormGroup>
-      <FormGroup label="Gateway" fieldId={`${prefix}-gateway`}>
-        <FormSelect id={`${prefix}-gateway`} value={gatewayId} onChange={(_e, v) => onGateway(v)}>
-          <FormSelectOption value="" label="None: from its groups, else a direct connection" />
-          {gws.map((g) => <FormSelectOption key={g.id} value={g.id} label={`${g.name}: ${g.address} (${owners.ownerLabel(g)})`} />)}
-        </FormSelect>
-        <Helper>The jump host jobs reach it through; without any, they connect directly.</Helper>
+      <FormGroup label="Gateway" fieldId={`${prefix}-gateway`} labelHelp={<FieldHelp label="Gateway">
+        The jump host jobs reach it through; without any, they connect directly.</FieldHelp>}>
+        <MenuSelect id={`${prefix}-gateway`} value={gatewayId} onChange={onGateway} filter={gws.length > 10}
+          options={[{ value: "", label: "None: from its groups, else a direct connection" },
+            ...gws.map((g) => ({ value: g.id, label: `${g.name}: ${g.address} (${owners.ownerLabel(g)})` }))]} />
       </FormGroup>
     </div>
   );
@@ -132,74 +131,59 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Title headingLevel="h1">{host ? `Edit host ${host.name}` : "New host"}</Title>
-        <p className="glodrik-muted">{host ? `In the inventory ${inventory.name}.` : `A host for the inventory ${inventory.name}.`}</p>
+        <div className="glodrik-form-narrow glodrik-form-head">
+          <KindTitle kind="host">{host ? "Edit host" : "New host"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
-        <Form id="host-form" onSubmit={save} className="glodrik-form-layout">
-          <div className="glodrik-form-main">
-            {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
-            {host && sourced && <SourcedNote fromGit="name, address, port and variables" here="credential, gateway and hand-made groups"
-              sources={host.sources} />}
-            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
-              <div className="glodrik-form-grid">
-                <FormGroup label="Name" isRequired fieldId="h-name">
-                  <TextInput id="h-name" value={form.name} onChange={set("name")} isRequired maxLength={253}
-                    isDisabled={sourced} autoFocus={!host} placeholder="web1.example.com" className="glodrik-mono" />
-                  <Helper>As playbooks and limits name it; unique in the inventory.</Helper>
-                </FormGroup>
-                <FormGroup label="Address" fieldId="h-address">
-                  <TextInput id="h-address" value={form.address} onChange={set("address")} maxLength={253}
-                    isDisabled={sourced} placeholder={form.name.trim() || "10.0.0.11"} className="glodrik-mono" />
-                  <Helper>A name or IP address jobs connect to (ansible_host). Empty: the name.</Helper>
-                </FormGroup>
-                <FormGroup label="Port" fieldId="h-port">
-                  <TextInput id="h-port" type="number" min={1} max={65535} value={form.port} onChange={set("port")}
-                    isDisabled={sourced} validated={portOk ? "default" : "error"} />
-                  <Helper>SSH port (ansible_port).</Helper>
-                </FormGroup>
+        <Form id="host-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
+          {host && sourced && <SourcedNote fromGit="name, address, port and variables" here="credential, gateway and hand-made groups"
+            sources={host.sources} />}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="h-name" labelHelp={<FieldHelp label="Name">
+                As playbooks and limits name it; unique in the inventory.</FieldHelp>}>
+                <TextInput id="h-name" value={form.name} onChange={set("name")} isRequired maxLength={253}
+                  isDisabled={sourced} autoFocus={!host} className="glodrik-mono" />
+              </FormGroup>
+              <FormGroup label="Address" fieldId="h-address" labelHelp={<FieldHelp label="Address">
+                A name or IP address jobs connect to (ansible_host). Empty: the name.</FieldHelp>}>
+                <TextInput id="h-address" value={form.address} onChange={set("address")} maxLength={253}
+                  isDisabled={sourced} className="glodrik-mono" />
+              </FormGroup>
+              <FormGroup label="Port" fieldId="h-port" labelHelp={<FieldHelp label="Port">The SSH port (ansible_port).</FieldHelp>}>
+                <TextInput id="h-port" type="number" min={1} max={65535} value={form.port} onChange={set("port")}
+                  isDisabled={sourced} validated={portOk ? "default" : "error"} />
+              </FormGroup>
+              <div className="glodrik-form-wide">
+                <PickList id="h-add-group" label="Groups" columns={["Group"]}
+                  items={shownGroups.map((gid) => ({ id: gid, label: byId[gid]?.name ?? gid,
+                    locked: lockedIn.has(gid) ? "A source put it there: change it in git" : undefined }))}
+                  options={groups.filter((g) => !shownGroups.includes(g.id)).map((g) => ({ id: g.id, label: g.name }))}
+                  onAdd={(v) => setGroupIds((ids) => [...ids, v])}
+                  onRemove={(v) => setGroupIds((ids) => ids.filter((x) => x !== v))} />
               </div>
-            </Section>
+            </div>
+          </Section>
 
-            <Section title="Connection">
-              <ConnectionFields prefix="h" credentialId={form.credential_id} gatewayId={form.gateway_id}
-                onCredential={(v) => setForm((f) => ({ ...f, credential_id: v }))}
-                onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
-                choices={choices} owners={owners} owner={inventory.team_id} current={host} />
-            </Section>
+          <Section title="Connection">
+            <ConnectionFields prefix="h" credentialId={form.credential_id} gatewayId={form.gateway_id}
+              onCredential={(v) => setForm((f) => ({ ...f, credential_id: v }))}
+              onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
+              choices={choices} owners={owners} owner={inventory.team_id} current={host} />
+          </Section>
 
-            <Section title="Groups">
-              <PickList id="h-add-group" label="Groups" columns={["Group"]}
-                items={shownGroups.map((gid) => ({ id: gid, label: byId[gid]?.name ?? gid,
-                  locked: lockedIn.has(gid) ? "A source put it there: change it in git" : undefined }))}
-                options={groups.filter((g) => !shownGroups.includes(g.id)).map((g) => ({ id: g.id, label: g.name }))}
-                onAdd={(v) => setGroupIds((ids) => [...ids, v])}
-                onRemove={(v) => setGroupIds((ids) => ids.filter((x) => x !== v))}
-                help={groups.length ? undefined : "The inventory has no groups yet."} />
-            </Section>
-
-            <Section title="Variables">
-              <VarsField id="h-vars" value={form.vars} onChange={(v) => setForm((f) => ({ ...f, vars: v }))} disabled={sourced}
-                help={sourced ? "In effect, from its source." : "Its own variables; they win over its groups' and the inventory's."} />
-            </Section>
+          <Section title="Variables">
+            <VarsField id="h-vars" value={form.vars} onChange={(v) => setForm((f) => ({ ...f, vars: v }))} disabled={sourced} />
+          </Section>
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>{host ? "Save changes" : "Add host"}</Button>
           </div>
-          <aside className="glodrik-form-side">
-            <section className="glodrik-panel glodrik-form-card" aria-label="Connections">
-              <Title headingLevel="h2" size="xl">Connections</Title>
-              <p className="glodrik-form-note">
-                Glodrik connects through credentials and gateways, so ansible_user, ansible_connection, passwords
-                and SSH arguments can't be set as variables.
-              </p>
-            </section>
-          </aside>
         </Form>
       </PageSection>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="host-form" isLoading={busy} isDisabled={busy || !valid}>
-          {host ? "Save changes" : "Add host"}
-        </Button>
-      </div>
     </>
   );
 }

@@ -489,14 +489,6 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
 }
 .glodrik-input-unit > .pf-v6-c-input-group__item:first-child:focus-within { position: relative; z-index: 1; }
 
-/* A form page's actions (project form, grant access): always in reach at the bottom of the window. */
-.glodrik-form-footer {
-  position: sticky; bottom: 0; z-index: 10;
-  display: flex; justify-content: flex-end; gap: 0.75rem;
-  padding: 0.75rem var(--pf-t--global--spacer--lg, 1.5rem);
-  border-block-start: 1px solid var(--glodrik-border);
-  background: var(--glodrik-page);
-}
 
 .glodrik-break { overflow-wrap: anywhere; }
 .glodrik-empty-row { padding: 1rem; }

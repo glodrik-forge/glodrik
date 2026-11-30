@@ -75,7 +75,7 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
             <Tbody>
               {paging.shown.map((h) => (
                 <Tr key={h.id}>
-                  <Td dataLabel="Host"><Link to={`${base}/${h.id}`} className="glodrik-strong">{h.name}</Link></Td>
+                  <Td dataLabel="Host"><Link to={`${base}/${h.id}`} className="glodrik-name-link">{h.name}</Link></Td>
                   <Td dataLabel="Address" className="glodrik-mono">{h.address}</Td>
                   <Td dataLabel="Port" className="glodrik-number">{h.port}</Td>
                   <Td dataLabel="From"><Origin manual={h.manual} sources={h.sources} /></Td>
@@ -159,12 +159,12 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
                 return (
                   <Tr key={g.id}>
                     <Td dataLabel="Group">
-                      {mayEdit ? <Link to={`${base}/${g.id}/edit`} className="glodrik-strong glodrik-mono">{g.name}</Link>
-                        : <span className="glodrik-strong glodrik-mono" data-row-focus tabIndex={0}>{g.name}</span>}
+                      {mayEdit ? <Link to={`${base}/${g.id}/edit`} className="glodrik-name-link">{g.name}</Link>
+                        : <span className="glodrik-strong" data-row-focus tabIndex={0}>{g.name}</span>}
                     </Td>
                     <Td dataLabel="Hosts" className="glodrik-number">{g.hosts.length}</Td>
-                    <Td dataLabel="Child groups" className="glodrik-mono glodrik-small">{g.children.join(", ") || <span className="glodrik-muted">–</span>}</Td>
-                    <Td dataLabel="In" className="glodrik-mono glodrik-small">{inGroups.join(", ") || <span className="glodrik-muted">–</span>}</Td>
+                    <Td dataLabel="Child groups">{g.children.join(", ") || <span className="glodrik-muted">–</span>}</Td>
+                    <Td dataLabel="In">{inGroups.join(", ") || <span className="glodrik-muted">–</span>}</Td>
                     <Td dataLabel="Priority" className="glodrik-number">{g.priority ?? <span className="glodrik-muted">–</span>}</Td>
                     <Td dataLabel="From"><Origin manual={g.manual} sources={g.sources} /></Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">

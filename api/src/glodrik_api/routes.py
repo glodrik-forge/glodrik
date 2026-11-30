@@ -798,13 +798,23 @@ def list_grants(session: SessionDep, acc: AccessDep,
                 scope_type: Annotated[str, Query(pattern=s.SCOPE_PATTERN)],
                 scope_id: uuid.UUID, inherited: bool = False):
     """Who has which role on a scope; inherited: also those from the scopes above it (organization, team,
-    folders), marked as inherited. Visible to whoever can see the scope."""
-    obj, _ = _scope(session, acc, scope_type, scope_id, VIEW)
+    folders), and the system admins (scope_type "system"), marked as inherited. Visible to whoever can see the
+    scope."""
+    obj, org_id = _scope(session, acc, scope_type, scope_id, VIEW)
     out = [_grant_out(g) for g in _grants_on(session, scope_type, scope_id)]
     if inherited:
         for kind, id in _ancestors(session, scope_type, obj):
             out += [_grant_out(g, inherited=True) for g in _grants_on(session, kind, id)]
+        out += [_system_admin_out(u, org_id) for u in session.scalars(
+            select(m.User).where(m.User.is_admin, m.User.disabled.is_(False)).order_by(m.User.username))]
     return out
+
+
+def _system_admin_out(u: m.User, org_id: uuid.UUID) -> s.GrantOut:
+    """A system admin as an inherited admin role: not a grant, so not changed or removed here."""
+    return s.GrantOut(id=u.id, organization_id=org_id, role="admin", scope_type="system", scope_id=uuid.UUID(int=0),
+                      user_id=u.id, username=u.username, group_id=None, group_name=None, inherited=True,
+                      user_display_name=u.name or None)
 
 
 def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID, body) -> m.Grant:

@@ -1,13 +1,11 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import {
-  Alert, Button, Flex, Card, CardBody, DescriptionList,
-  DescriptionListDescription, DescriptionListGroup, DescriptionListTerm, EmptyState, EmptyStateBody, PageSection,
-  Title,
-} from "@patternfly/react-core";
+import { Alert, Button, Flex, EmptyState, EmptyStateBody, PageSection, Title } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
-import { api, can, type Group, type Host, type HostJob, type Inventory } from "../api";
+import { api, can, type Credential, type Gateway, type Group, type Host, type HostJob, type Inventory } from "../api";
+import { Card, KindLink, Row } from "../components/DetailCard";
+import "./project-detail.css";
 import { hostGroups } from "../groups";
 import { Origin } from "./InventoryTabs";
 import { HostVariables } from "./HostVars";
@@ -74,64 +72,64 @@ export function HostPage() {
   const paging = usePaging(rows);
   const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
   const error = inventory.error ?? host.error ?? jobs.error;
+  // Its own connection, as the form sets it (null: not visible to you).
+  const credId = h?.credential_id, gwId = h?.gateway_id;
+  const cred = useLoad((s) => (credId ? api.get<Credential>(`/credentials/${credId}`, s).catch(() => null) : Promise.resolve(undefined)), [credId]);
+  const gw = useLoad((s) => (gwId ? api.get<Gateway>(`/gateways/${gwId}`, s).catch(() => null) : Promise.resolve(undefined)), [gwId]);
+  const none = (text: string) => <span className="glodrik-muted">{text}</span>;
   return (
     <>
-      <PageSection>
-        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsCenter" }}>
-          <KindTitle kind="host">{h?.name ?? "Host"}</KindTitle>
-          {h && can(inventory.data, "edit") && (
-            <Button icon={<PencilAltIcon />} onClick={() => navigate(`/inventories/${inv}/hosts/${h.id}/edit`)}>Edit host</Button>
-          )}
-        </Flex>
+      <PageSection className="glodrik-project-detail-head">
+        {h && (
+          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+            <div className="glodrik-project-title">
+              <KindTitle kind="host">{h.name}</KindTitle>
+              <div className="glodrik-muted glodrik-project-path">
+                Inventory: <Link to={`/inventories/${inv}`} className="glodrik-folder-link glodrik-inline">{inventory.data?.name ?? "…"}</Link>
+              </div>
+            </div>
+            {can(inventory.data, "edit") && (
+              <Button icon={<PencilAltIcon />} onClick={() => navigate(`/inventories/${inv}/hosts/${h.id}/edit`)}>Edit host</Button>
+            )}
+          </Flex>
+        )}
       </PageSection>
       <PageSection>
         {error && <Alert variant="danger" isInline title={error} />}
         {h && (
-          <Card isPlain>
-            <CardBody>
-              <DescriptionList isHorizontal isCompact columnModifier={{ lg: "2Col" }}>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Address</DescriptionListTerm>
-                  <DescriptionListDescription className="glodrik-mono">{h.address}:{h.port}</DescriptionListDescription>
-                </DescriptionListGroup>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>From</DescriptionListTerm>
-                  <DescriptionListDescription><Origin manual={h.manual} sources={h.sources} /></DescriptionListDescription>
-                </DescriptionListGroup>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Groups</DescriptionListTerm>
-                  <DescriptionListDescription>
-                    {inGroups.length ? (
-                      <>
-                        <span className="glodrik-tags">
-                          {inGroups.map((x) => (
-                            <span key={x.group.id} className="glodrik-tag glodrik-mono"
-                              title={x.via ? `Through its child group ${x.via}` : undefined}>
-                              {x.group.name}
-                              {x.group.priority !== null && <span className="glodrik-muted"> · priority {x.group.priority}</span>}
-                              {x.via && <span className="glodrik-muted"> · via {x.via}</span>}
-                            </span>
-                          ))}
-                        </span>
-                        {inGroups.length > 1 && (
-                          <div className="glodrik-muted pf-v6-u-font-size-sm pf-v6-u-mt-xs">
-                            In the order their variables apply: a later group wins. Child groups come after their
-                            parents; on one level, the higher priority, then the name.
-                          </div>
-                        )}
-                      </>
-                    ) : <span className="glodrik-muted">none</span>}
-                  </DescriptionListDescription>
-                </DescriptionListGroup>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Jobs</DescriptionListTerm>
-                  <DescriptionListDescription>
-                    {rows.length}{withFailures ? `, ${withFailures} with failures` : ""}
-                  </DescriptionListDescription>
-                </DescriptionListGroup>
-              </DescriptionList>
-            </CardBody>
-          </Card>
+          // The form's sections as cards, in its order.
+          <div className="glodrik-card-grid glodrik-card-grid-even">
+            <Card title="General">
+              <Row term="Address"><span className="glodrik-mono">{h.address}:{h.port}</span></Row>
+              <Row term="From"><Origin manual={h.manual} sources={h.sources} /></Row>
+              <Row term="Groups">
+                {inGroups.length ? (
+                  <span className="glodrik-tags">
+                    {inGroups.map((x) => (
+                      <span key={x.group.id} className="glodrik-tag"
+                        title={x.via ? `Through its child group ${x.via}` : undefined}>
+                        {x.group.name}
+                        {x.group.priority !== null && <span className="glodrik-muted"> · priority {x.group.priority}</span>}
+                        {x.via && <span className="glodrik-muted"> · via {x.via}</span>}
+                      </span>
+                    ))}
+                  </span>
+                ) : none("none")}
+              </Row>
+              <Row term="Jobs">{rows.length}{withFailures ? `, ${withFailures} with failures` : ""}</Row>
+            </Card>
+            <Card title="Connection">
+              <Row term="Machine credential">
+                {cred.data ? <KindLink kind="credential" to={`/credentials?q=${encodeURIComponent(cred.data.name)}`}>{cred.data.name}</KindLink>
+                  : cred.data === null ? none("not visible to you") : credId ? "…" : none("None: from its groups, the template, team or organization")}
+              </Row>
+              <Row term="Gateway">
+                {gw.data ? <span>{gw.data.name}: <span className="glodrik-mono">{gw.data.address}</span></span>
+                  : gw.data === null ? none("not visible to you") : gwId ? "…" : none("None: from its groups, else a direct connection")}
+              </Row>
+            </Card>
+          </div>
         )}
       </PageSection>
       {h && inventory.data && groups.data && (
@@ -164,7 +162,7 @@ export function HostPage() {
                 {paging.shown.map((r) => (
                   <Tr key={r.job.id}>
                     <Td dataLabel="Job">
-                      <Link to={`/jobs/${r.job.id}?host=${encodeURIComponent(r.host)}`}>{r.job.template_name}</Link>
+                      <Link to={`/jobs/${r.job.id}?host=${encodeURIComponent(r.host)}`} className="glodrik-name-link">{r.job.template_name}</Link>
                     </Td>
                     <Td dataLabel="Status"><StatusLabel status={r.job.status} /></Td>
                     <Td dataLabel="Created">{formatTime(r.job.created_at)}</Td>

@@ -222,6 +222,16 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
 
   const source = (g: Grant) => {
     if (!g.inherited) return "Direct";
+    if (g.scope_type === "system") {
+      return (
+        <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
+          <Tooltip content="Changed on the user">
+            <LockIcon className={ACCESS} tabIndex={0} aria-label="Inherited" />
+          </Tooltip>
+          <span>System admin</span>
+        </Flex>
+      );
+    }
     const name = g.scope_name ? ` · ${g.scope_name}` : "";
     const text = <>{SCOPE_LABELS[g.scope_type]}{name}</>;
     return (

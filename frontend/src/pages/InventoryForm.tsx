@@ -1,13 +1,15 @@
-// Creating and editing an inventory: a page of its own, like the project form (AGENTS.md, "Page frame").
+// Creating and editing an inventory: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame").
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Alert, Button, Form, FormGroup, PageSection, TextArea, TextInput, Title } from "@patternfly/react-core";
+import { Alert, Button, Form, FormGroup, PageSection, TextArea, TextInput } from "@patternfly/react-core";
 import { api, type Inventory } from "../api";
-import { Helper, Section } from "../components/FormCard";
+import { FieldHelp, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, ownerValue } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { useBreadcrumb } from "../breadcrumb";
+import "./project-form.css";
 
 export function InventoryFormPage() {
   const { id } = useParams();
@@ -58,51 +60,38 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Title headingLevel="h1">{inventory ? "Edit inventory" : "New inventory"}</Title>
-        <p className="glodrik-muted">
-          {inventory ? "Change its name, description or owner." : "Hosts and groups for templates to run against."}
-        </p>
+        <div className="glodrik-form-narrow glodrik-form-head">
+          <KindTitle kind="inventory">{inventory ? "Edit inventory" : "New inventory"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
-        <Form id="inventory-form" onSubmit={save} className="glodrik-form-layout">
-          <div className="glodrik-form-main">
-            {error && <Alert variant="danger" isInline title={error} />}
-            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
-              <div className="glodrik-form-grid">
-                <FormGroup label="Name" isRequired fieldId="i-name">
-                  <TextInput id="i-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={63}
-                    autoFocus={!inventory} />
-                  <Helper>A recognizable name for the inventory.</Helper>
-                </FormGroup>
-                <FormGroup label="Owner" isRequired fieldId="i-owner">
-                  <OwnerSelect id="i-owner" owners={owners} value={owner} onChange={setOwner} />
-                  <Helper>The team (or the whole organization) it belongs to.</Helper>
-                </FormGroup>
-                <FormGroup label="Description" fieldId="i-description" className="glodrik-form-wide">
-                  <TextArea id="i-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500}
-                    resizeOrientation="vertical" rows={2} placeholder="Which hosts it holds" />
-                </FormGroup>
-              </div>
-            </Section>
+        <Form id="inventory-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {error && <Alert variant="danger" isInline title={error} />}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="i-name">
+                <TextInput id="i-name" value={name} onChange={(_e, v) => setName(v)} isRequired maxLength={63}
+                  autoFocus={!inventory} />
+              </FormGroup>
+              <FormGroup label="Owner" isRequired fieldId="i-owner"
+                labelHelp={<FieldHelp label="Owner">The team (or the whole organization) it belongs to.</FieldHelp>}>
+                <OwnerSelect id="i-owner" menu owners={owners} value={owner} onChange={setOwner} />
+              </FormGroup>
+              <FormGroup label="Description" fieldId="i-description" className="glodrik-form-wide">
+                <TextArea id="i-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500}
+                  resizeOrientation="vertical" rows={2} />
+              </FormGroup>
+            </div>
+          </Section>
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {inventory ? "Save changes" : "Create inventory"}
+            </Button>
           </div>
-          <aside className="glodrik-form-side">
-            <section className="glodrik-panel glodrik-form-card" aria-label={inventory ? "Hosts and groups" : "After creating"}>
-              <Title headingLevel="h2" size="xl">{inventory ? "Hosts and groups" : "After creating"}</Title>
-              <p className="glodrik-form-note">
-                {inventory
-                  ? `It holds ${inventory.host_count} host${inventory.host_count === 1 ? "" : "s"} in ${inventory.group_count} group${inventory.group_count === 1 ? "" : "s"}; they change on its page.`
-                  : "Add hosts and groups by hand on its page, or let sources fill it from a project."}
-              </p>
-            </section>
-          </aside>
         </Form>
       </PageSection>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="inventory-form" isLoading={busy} isDisabled={busy || !valid}>
-          {inventory ? "Save changes" : "Create inventory"}
-        </Button>
-      </div>
     </>
   );
 }

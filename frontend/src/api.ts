@@ -230,7 +230,8 @@ export interface Grant {
   id: string;
   organization_id: string;
   role: Role;
-  scope_type: ScopeType;
+  /** "system": a system admin, who has every role everywhere without a grant. */
+  scope_type: ScopeType | "system";
   scope_id: string;
   user_id: string | null;
   username: string | null;

@@ -1,21 +1,21 @@
-// Adding and editing an inventory source: a page of its own, like the project form (AGENTS.md, "Page frame").
+// Adding and editing an inventory source: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame").
 // Docs: design/inventory-sources.md.
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import {
-  Alert, Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption, PageSection, TextArea, TextInput, Title,
-} from "@patternfly/react-core";
+import { Alert, Button, Checkbox, Form, FormGroup, PageSection, TextArea, TextInput } from "@patternfly/react-core";
 import {
   api, can, usableBy, CREDENTIAL_KINDS, type Capability, type Credential, type ExecutionEnvironment, type Inventory, type InventorySource,
   type Job, type Project,
 } from "../api";
 import { environmentLabel } from "./Environments";
-import { Helper, MAX_SECONDS, Seconds, Section } from "../components/FormCard";
+import { FieldHelp, HelpCheckbox, Helper, MAX_SECONDS, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
+import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { ENVIRONMENT_KINDS } from "../credentials";
 import { useBreadcrumb } from "../breadcrumb";
+import "./project-form.css";
 
 export function SourceFormPage() {
   const { inv = "", id } = useParams();
@@ -106,153 +106,130 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
     }
   }
 
+  const proxyName = proxies.find((c) => c.id === form.proxy_credential_id)?.name;
+  const caName = cas.find((c) => c.id === form.ca_credential_id)?.name;
+  const pick = (field: keyof typeof form) => (v: string) => set(field)(null, v);
+
   return (
     <>
       <PageSection className="glodrik-form-page-head">
-        <Title headingLevel="h1">{source ? `Edit source ${source.name}` : "New inventory source"}</Title>
-        <p className="glodrik-muted">
-          Hosts and groups from a project: inventory files, or a plugin configuration such as netbox_inventory.yml,
-          run with ansible-inventory.
-        </p>
+        <div className="glodrik-form-narrow glodrik-form-head">
+          {/* A source is part of its inventory: the inventory's icon. */}
+          <KindTitle kind="inventory">{source ? "Edit source" : "New source"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
-        <Form id="source-form" onSubmit={save} className="glodrik-form-layout">
-          <div className="glodrik-form-main">
-            {(error || projects.error || creds.error) && (
-              <Alert variant="danger" isInline title={error ?? projects.error ?? creds.error} />
-            )}
-            <Section title="General" aside={<>Required fields are marked <span className="glodrik-required">*</span></>}>
-              <div className="glodrik-form-grid">
-                <FormGroup label="Name" isRequired fieldId="s-name">
-                  <TextInput id="s-name" value={form.name} onChange={set("name")} isRequired maxLength={63}
-                    autoFocus={!source} placeholder="netbox-vienna" />
-                  <Helper>Unique in the inventory.</Helper>
-                </FormGroup>
-                <FormGroup label="Project" isRequired fieldId="s-project">
-                  <FormSelect id="s-project" value={form.project_id} onChange={set("project_id")} isRequired>
-                    <FormSelectOption value="" label="Choose a project" isPlaceholder />
-                    {projectChoices.map((p) => <FormSelectOption key={p.id} value={p.id} label={`${p.name} (${owners.ownerLabel(p)})`} />)}
-                  </FormSelect>
-                  <Helper>{project?.kind === "git" && !project.revision
-                    ? "Not synced yet: sync the project before the source."
-                    : "Syncs read its last synced commit."}</Helper>
-                </FormGroup>
-                <FormGroup label="Path" isRequired fieldId="s-path" className="glodrik-form-wide">
-                  <TextInput id="s-path" value={form.path} onChange={set("path")} isRequired className="glodrik-mono"
-                    placeholder="inventory/netbox_inventory.yml" />
-                  <Helper>
-                    In the project, as for ansible-inventory -i: an inventory file, a directory of them, or a plugin
-                    configuration. host_vars and group_vars beside it are read too.
-                  </Helper>
-                </FormGroup>
-                <FormGroup label="Description" fieldId="s-description" className="glodrik-form-wide">
-                  <TextArea id="s-description" value={form.description} onChange={set("description")} maxLength={500}
-                    resizeOrientation="vertical" rows={2} placeholder="Which hosts it brings" />
-                </FormGroup>
-              </div>
-            </Section>
+        <Form id="source-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
+          {(error || projects.error || creds.error) && (
+            <Alert variant="danger" isInline title={error ?? projects.error ?? creds.error} />
+          )}
+          <Section title="General">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Name" isRequired fieldId="s-name" labelHelp={<FieldHelp label="Name">Unique in the inventory.</FieldHelp>}>
+                <TextInput id="s-name" value={form.name} onChange={set("name")} isRequired maxLength={63} autoFocus={!source} />
+              </FormGroup>
+              <FormGroup label="Project" isRequired fieldId="s-project"
+                labelHelp={<FieldHelp label="Project">Syncs read its last synced commit.</FieldHelp>}>
+                <MenuSelect id="s-project" value={form.project_id} onChange={pick("project_id")} placeholder="Choose a project"
+                  filter={projectChoices.length > 10}
+                  options={projectChoices.map((p) => ({ value: p.id, label: `${p.name} (${owners.ownerLabel(p)})` }))} />
+                {project?.kind === "git" && !project.revision && (
+                  <Helper variant="warning">Not synced yet: sync the project before the source.</Helper>
+                )}
+              </FormGroup>
+              <FormGroup label="Path" isRequired fieldId="s-path" className="glodrik-form-wide"
+                labelHelp={<FieldHelp label="Path">In the project, as for ansible-inventory -i: an inventory file, a directory
+                  of them, or a plugin configuration such as netbox_inventory.yml. host_vars and group_vars beside it are
+                  read too. A change takes effect with the next sync, which removes what the source no longer reports.</FieldHelp>}>
+                <TextInput id="s-path" value={form.path} onChange={set("path")} isRequired className="glodrik-mono" />
+              </FormGroup>
+              <FormGroup label="Description" fieldId="s-description" className="glodrik-form-wide">
+                <TextArea id="s-description" value={form.description} onChange={set("description")} maxLength={500}
+                  resizeOrientation="vertical" rows={2} />
+              </FormGroup>
+            </div>
+          </Section>
 
-            <Section title="Credentials">
-              <p className="glodrik-form-note">
-                NetBox and Environment credentials give the plugin its URL, tokens and files. They reach the
-                ansible-inventory run only, and their values are masked in its output.
-              </p>
-              <PickList id="s-add-credential" label="Credentials" columns={["Credential", "Type"]}
-                items={credentialIds.map((cid) => {
-                  const c = byId[cid];
-                  return { id: cid, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                    detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
-                })}
-                options={addable.map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
-                onAdd={(v) => setCredentialIds((ids) => [...ids, v])}
-                onRemove={(v) => setCredentialIds((ids) => ids.filter((x) => x !== v))}
-                help="Two credentials can't set the same variable." />
-              <div className="glodrik-form-grid">
-                <FormGroup label="Proxy" fieldId="s-proxy">
-                  <FormSelect id="s-proxy" value={form.proxy_credential_id} onChange={set("proxy_credential_id")}>
-                    <FormSelectOption value="" label="None: the plugin connects directly" />
-                    {proxies.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name}: ${c.url} (${owners.ownerLabel(c)})`} />)}
-                  </FormSelect>
-                  <Helper>Given to the run as HTTP(S)_PROXY.</Helper>
-                </FormGroup>
-                <FormGroup label="Certificate authorities" fieldId="s-cas" className="glodrik-form-wide">
-                  <FormSelect id="s-cas" value={form.ca_credential_id} onChange={set("ca_credential_id")}>
-                    <FormSelectOption value="" label="None: the EE's" />
-                    {cas.map((c) => <FormSelectOption key={c.id} value={c.id} label={`${c.name} (${owners.ownerLabel(c)})`} />)}
-                  </FormSelect>
-                  <Helper>For an API with a private CA; added to the EE's.</Helper>
-                </FormGroup>
-              </div>
-            </Section>
+          <Section title="Credentials">
+            <PickList id="s-add-credential" label="Credentials" columns={["Credential", "Type"]}
+              items={credentialIds.map((cid) => {
+                const c = byId[cid];
+                return { id: cid, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                  detail: c ? CREDENTIAL_KINDS[c.kind] : undefined };
+              })}
+              options={addable.map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})` }))}
+              onAdd={(v) => setCredentialIds((ids) => [...ids, v])}
+              onRemove={(v) => setCredentialIds((ids) => ids.filter((x) => x !== v))}
+              help={<>NetBox and Environment credentials give the plugin its URL, tokens and files. They reach the
+                ansible-inventory run only, and their values are masked in its output. Two credentials can't set the
+                same variable.</>} />
+            <div className="glodrik-form-mores">
+              <MoreOptions title="Connection settings" set={!!(form.proxy_credential_id || form.ca_credential_id)}
+                summary={[proxyName ? `Proxy: ${proxyName}` : "Proxy",
+                  caName ? `Certificate authorities: ${caName}` : "Certificate authorities"].join(" · ")}>
+                <div className="glodrik-form-grid">
+                  <FormGroup label="Proxy" fieldId="s-proxy"
+                    labelHelp={<FieldHelp label="Proxy">Given to the run as HTTP(S)_PROXY.</FieldHelp>}>
+                    <MenuSelect id="s-proxy" value={form.proxy_credential_id} onChange={pick("proxy_credential_id")}
+                      options={[{ value: "", label: "None: the plugin connects directly" },
+                        ...proxies.map((c) => ({ value: c.id, label: `${c.name}: ${c.url} (${owners.ownerLabel(c)})` }))]} />
+                  </FormGroup>
+                  <FormGroup label="Certificate authorities" fieldId="s-cas"
+                    labelHelp={<FieldHelp label="Certificate authorities">For an API with a private CA; added to the EE's.</FieldHelp>}>
+                    <MenuSelect id="s-cas" value={form.ca_credential_id} onChange={pick("ca_credential_id")}
+                      options={[{ value: "", label: "None: the EE's" },
+                        ...cas.map((c) => ({ value: c.id, label: `${c.name} (${owners.ownerLabel(c)})` }))]} />
+                  </FormGroup>
+                </div>
+              </MoreOptions>
+            </div>
+          </Section>
 
-            <Section title="Sync behavior">
-              <div className="glodrik-form-sync">
-                <div className="glodrik-form-checks" role="group" aria-label="Sync options">
-                  <Checkbox id="s-after-project" label="Sync after the project" isChecked={flags.sync_after_project}
-                    description="When a sync of the project brings a new commit, a push through its webhook included."
-                    onChange={flag("sync_after_project")} />
-                  <Checkbox id="s-on-launch" label="Update on launch" isChecked={flags.update_on_launch}
-                    description="Launches of templates using the inventory sync it first and wait, unless a sync within the cache timeout succeeded. A failed sync fails the launch."
-                    onChange={flag("update_on_launch")} />
-                </div>
-                <div className="glodrik-form-sync-side">
-                  <FormGroup label="Cache timeout" fieldId="s-cache">
-                    <Seconds id="s-cache" value={cache} onChange={setCache} valid={seconds(cache)} disabled={!flags.update_on_launch} />
-                    <Helper>{flags.update_on_launch ? "A launch reuses a younger successful sync. 0: always sync."
-                      : "With update on launch."}</Helper>
-                  </FormGroup>
-                  <FormGroup label="Timeout" fieldId="s-timeout">
-                    <Seconds id="s-timeout" value={timeout} onChange={setTimeout_} valid={seconds(timeout)} />
-                    <Helper>A longer sync fails. 0 disables the time limit.</Helper>
-                  </FormGroup>
-                  <Checkbox id="s-sync-after" label="Sync after saving" isChecked={syncAfter}
-                    onChange={(_e, v) => setSyncAfter(v)} />
-                </div>
+          <Section title="Sync behavior">
+            <div className="glodrik-form-sync">
+              <div className="glodrik-form-checks" role="group" aria-label="Sync options">
+                <HelpCheckbox id="s-after-project" label="Sync after the project" isChecked={flags.sync_after_project}
+                  onChange={flag("sync_after_project")}
+                  help="When a sync of the project brings a new commit, a push through its webhook included." />
+                <HelpCheckbox id="s-on-launch" label="Update on launch" isChecked={flags.update_on_launch}
+                  onChange={flag("update_on_launch")} help={<>Launches of templates using the inventory sync it first and
+                    wait, unless a sync within the cache timeout succeeded. A failed sync fails the launch.</>} />
               </div>
-              <div className="glodrik-form-grid">
-                <FormGroup label="Execution environment" fieldId="s-ee" className="glodrik-form-wide">
-                  <FormSelect id="s-ee" value={form.execution_environment_id} onChange={set("execution_environment_id")}>
-                    <FormSelectOption value="" label="Glodrik's management EE" />
-                    {(ees.data ?? []).filter((x) => usable(x, [source?.execution_environment_id ?? ""]))
-                      .map((x) => <FormSelectOption key={x.id} value={x.id} label={environmentLabel(x, owners)} />)}
-                  </FormSelect>
-                  <Helper>
-                    An image with the plugin's Python libraries, if the management EE lacks them. Collections can also come
-                    from the project's collections/requirements.yml.
-                  </Helper>
+              <div className="glodrik-form-sync-side">
+                {flags.update_on_launch && (
+                  <FormGroup label="Cache timeout" fieldId="s-cache" labelHelp={<FieldHelp label="Cache timeout">
+                    A launch reuses a successful sync younger than this.</FieldHelp>}>
+                    <Seconds id="s-cache" value={cache} onChange={setCache} valid={seconds(cache)} />
+                    <Helper>0: always sync.</Helper>
+                  </FormGroup>
+                )}
+                <FormGroup label="Sync timeout" fieldId="s-timeout"
+                  labelHelp={<FieldHelp label="Sync timeout">A longer sync fails.</FieldHelp>}>
+                  <Seconds id="s-timeout" value={timeout} onChange={setTimeout_} valid={seconds(timeout)} />
+                  <Helper>0: no time limit.</Helper>
                 </FormGroup>
               </div>
-            </Section>
+            </div>
+            <div className="glodrik-form-grid">
+              <FormGroup label="Execution environment" fieldId="s-ee" className="glodrik-form-wide"
+                labelHelp={<FieldHelp label="Execution environment">An image with the plugin's Python libraries, if the
+                  management EE lacks them. Collections can also come from the project's collections/requirements.yml.</FieldHelp>}>
+                <MenuSelect id="s-ee" value={form.execution_environment_id} onChange={pick("execution_environment_id")}
+                  options={[{ value: "", label: "Glodrik's management EE" },
+                    ...(ees.data ?? []).filter((x) => usable(x, [source?.execution_environment_id ?? ""]))
+                      .map((x) => ({ value: x.id, label: environmentLabel(x, owners) }))]} />
+              </FormGroup>
+            </div>
+          </Section>
+          <div className="glodrik-form-actions">
+            <Checkbox id="s-sync-after" label={source ? "Sync after saving" : "Sync after creating"} isChecked={syncAfter}
+              onChange={(_e, v) => setSyncAfter(v)} className="glodrik-form-actions-start" />
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>{source ? "Save changes" : "Add source"}</Button>
           </div>
-
-          <aside className="glodrik-form-side">
-            {source ? (
-              <section className="glodrik-panel glodrik-form-card" aria-label="What it holds">
-                <Title headingLevel="h2" size="xl">What it holds</Title>
-                <p className="glodrik-form-note">
-                  It reports {source.host_count} host{source.host_count === 1 ? "" : "s"}. Changing the project or
-                  path takes effect with the next sync, which removes what the source no longer reports.
-                </p>
-              </section>
-            ) : (
-              <section className="glodrik-panel glodrik-form-card" aria-label="After creating">
-                <Title headingLevel="h2" size="xl">After creating</Title>
-                <p className="glodrik-form-note">
-                  The first sync brings its hosts and groups. Sourced entries come from git: only their credential
-                  and gateway change in Glodrik. Hosts that already exist get the source's claim and stay when it's
-                  removed.
-                </p>
-              </section>
-            )}
-          </aside>
         </Form>
       </PageSection>
-      <div className="glodrik-form-footer">
-        <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="source-form" isLoading={busy} isDisabled={busy || !valid}>
-          {source ? "Save changes" : "Add source"}
-        </Button>
-      </div>
     </>
   );
 }
