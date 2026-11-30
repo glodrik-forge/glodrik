@@ -43,6 +43,8 @@ import { TemplatesPage } from "./pages/Templates";
 import { JobsPage } from "./pages/Jobs";
 import { OverviewPage } from "./pages/Overview";
 import { NotificationsPage } from "./pages/Notifications";
+import { NotifierPage } from "./pages/Notifier";
+import { NotifierFormPage } from "./pages/NotifierForm";
 import { ScheduleFormPage } from "./pages/ScheduleForm";
 import { SchedulesPage } from "./pages/Schedules";
 import { JobPage } from "./pages/Job";
@@ -275,7 +277,7 @@ function Shell({ me }: { me: User }) {
       { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory />, tone: "infra" },
       { to: "/credentials", label: "Credentials", icon: <KIND_ICONS.credential />, tone: "infra" },
       { to: "/environments", label: "Environments", icon: <KIND_ICONS.execution_environment />, tone: "infra" },
-      { to: "/notifications", label: "Notifications", icon: <BellIcon />, tone: "admin" },
+      { to: "/notifications", label: "Notifications", icon: <KIND_ICONS.notifier />, tone: "infra" },
     ] },
     { title: "Administration", entries: [
       { to: "/organization", label: "Organization", icon: <BuildingIcon />, tone: "admin", show: Boolean(current) },
@@ -443,6 +445,9 @@ function Shell({ me }: { me: User }) {
             <Route path="/environments/:id" element={<EnvironmentPage />} />
             <Route path="/environments/:id/edit" element={<EnvironmentFormPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/notifications/new" element={<NotifierFormPage />} />
+            <Route path="/notifications/:id" element={<NotifierPage />} />
+            <Route path="/notifications/:id/edit" element={<NotifierFormPage />} />
             <Route path="/organization" element={<OrganizationPage />} />
             {me.is_admin && <Route path="/users" element={<UsersPage />} />}
             {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}

@@ -32,15 +32,16 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   through `KindTitle`'s `icon` and the cancel dialog), a credential's type (`CREDENTIAL_ICONS`, `credentialIcon`: Machine
   a key, Source control code, Proxy arrows, Certificate authorities a certificate, Galaxy boxes, NetBox a sitemap,
   Environment a code file, Mail server an envelope, Entra an ID badge, Ansible Vault a shield, Container registry a
-  warehouse; the navigation keeps the kind's key) wherever a credential shows: `CredentialLink` for links,
+  warehouse; the navigation keeps the kind's key), a notifier's type (`NOTIFIER_ICONS`, `notifierIcon`: E-mail an
+  envelope, Teams people, Slack a hashtag; the kind and the navigation a bell) wherever a credential or notifier shows: `CredentialLink` for links,
   `credentialOption` in menus (`MenuSelect` and `PickList` take an `icon`), `CredentialIcon` in rows, dialogs and search,
   and anything new. Don't pick
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
   not from the `@patternfly/react-icons` package as a whole.
 - **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
   automation (projects, templates, jobs, schedules, automation content), **teal** for infrastructure (inventories,
-  hosts, credentials, execution environments), **silver** for administration and utilities (overview,
-  notifications, organization, users, topology, audit log). They colour a kind's icons (navigation, search, project
+  hosts, credentials, execution environments, notifiers: since 2026-11-30, silver before), **silver** for
+  administration and utilities (overview, organization, users, topology, audit log). They colour a kind's icons (navigation, search, project
   rows, the Content tiles) and its charts (`t.blue`), never states: badges keep the status colours, and "in
   progress" (running, syncing) is orange (`--glodrik-progress`). Playbooks, roles and collections are all blue,
   told apart by their icons. The whole palette with samples:
@@ -165,7 +166,7 @@ only layout and padding.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions after the last one. Small things (a name, a password) can be dialogs.
 - **The blueprint is the project form** (`ProjectForm.tsx`, since 2026-11-27); every object form follows it (since
-  2026-11-30 also inventory, host, group, source, credential and execution environment; groups and sources take the inventory's icon):
+  2026-11-30 also inventory, host, group, source, credential, execution environment and notifier; groups and sources take the inventory's icon):
   one centred column (`.glodrik-form-narrow`, 60rem) with no side cards, the kind's icon in the heading
   (`KindTitle`) and "* Required" beside it, no description line. Field help sits beside the label as an info icon with
   a popover (`FieldHelp` as FormGroup's `labelHelp`, `HelpCheckbox` for checkboxes); only what's needed to fill a field
@@ -219,7 +220,8 @@ only layout and padding.
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's; `JobRunsTab` also a credential's (the jobs and syncs given it, recorded
-  with their spec) and an execution environment's (those that ran in it), without Statistics. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place": the page's
+  with their spec), an execution environment's (those that ran in it) and a notifier's (those that ran with it
+  attached), without Statistics. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place": the page's
   header has Live updates and the period, `RunsPeriodSelect`; the list goes into the page's explorer panel through
   `frame`, with narrow columns beside the tree). Rows have `RowActions`: Relaunch or Sync again when finished, Stop
   or Cancel while not, both asking first (`CancelJobsModal`); Export is an icon beside the sort. `SchedulesList` is the Schedules page and the

@@ -90,7 +90,7 @@ export function MenuSelect({ id, value, options, onChange, placeholder, isDisabl
   );
 }
 
-export function Helper({ children, variant }: { children: React.ReactNode; variant?: "warning" }) {
+export function Helper({ children, variant }: { children: React.ReactNode; variant?: "warning" | "error" }) {
   return <FormHelperText><HelperText><HelperTextItem variant={variant}>{children}</HelperTextItem></HelperText></FormHelperText>;
 }
 

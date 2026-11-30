@@ -80,8 +80,8 @@
   --glodrik-progress: #c2410c; /* in progress: running, syncing; nothing that only waits */
   /* Kinds (kindIcons.ts KIND_TONES): their icons in the navigation, search and content, and their charts. */
   --glodrik-kind-automation: #1768ba; /* projects, templates, jobs, schedules, automation content */
-  --glodrik-kind-infra: #127a7a; /* inventories, hosts, credentials, execution environments */
-  --glodrik-kind-admin: #5f6a72; /* overview, notifications, administration */
+  --glodrik-kind-infra: #127a7a; /* inventories, hosts, credentials, execution environments, notifiers */
+  --glodrik-kind-admin: #5f6a72; /* overview, administration */
   --glodrik-danger: #bd3039;
   /* Danger buttons (Delete …): Glodrik's red with white text in both themes. */
   --glodrik-danger-fill: #bd3039;

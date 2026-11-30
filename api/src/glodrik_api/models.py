@@ -397,6 +397,14 @@ job_credentials = Table(
     Column("credential_id", ForeignKey("credentials.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
 
+# The notifiers attached to a job's places (for any event) while it ran, recorded with its status changes
+# (notifications._before_commit): a notifier's Jobs tab. Gone with either.
+job_notifiers = Table(
+    "job_notifiers", Base.metadata,
+    Column("job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
+    Column("notifier_id", ForeignKey("notifiers.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
 
 class Host(Base):
     """A host. manual: made by hand (the hand-made claim); address, port and vars are that claim's, the

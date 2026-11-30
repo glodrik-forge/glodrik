@@ -20,18 +20,21 @@ import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt
 import ShieldAltIcon from "@patternfly/react-icons/dist/esm/icons/shield-alt-icon";
 import SitemapIcon from "@patternfly/react-icons/dist/esm/icons/sitemap-icon";
 import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon";
-import type { CredentialKind, SearchKind } from "./api";
+import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import HashtagIcon from "@patternfly/react-icons/dist/esm/icons/hashtag-icon";
+import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
+import type { CredentialKind, Notifier, SearchKind } from "./api";
 
 /** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure
  * (where and with what it runs), neutral silver for administration and utilities. */
 export type KindTone = "automation" | "infra" | "admin";
 
-/** The kinds with an icon: the searchable ones and schedules (their form's title). */
-export type IconKind = SearchKind | "schedule";
+/** The kinds with an icon: the searchable ones, schedules (their form's title) and notifiers. */
+export type IconKind = SearchKind | "schedule" | "notifier";
 
 export const KIND_TONES: Record<IconKind, KindTone> = {
   template: "automation", project: "automation", job: "automation", schedule: "automation",
-  inventory: "infra", host: "infra", credential: "infra", execution_environment: "infra",
+  inventory: "infra", host: "infra", credential: "infra", execution_environment: "infra", notifier: "infra",
 };
 
 /** An object's tone by its type, also for types without an icon (a folder, the organization, a team): their
@@ -43,8 +46,14 @@ export const toneClass = (tone: KindTone) => `glodrik-tone-${tone}`;
 
 export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   template: LayerGroupIcon, project: FolderIcon, inventory: ServerIcon, host: DesktopIcon, credential: KeyIcon,
-  execution_environment: CubeIcon, job: PlayIcon, schedule: CalendarIcon,
+  execution_environment: CubeIcon, job: PlayIcon, schedule: CalendarIcon, notifier: BellIcon,
 };
+
+/** One icon per notifier type, wherever a notifier shows (its page, links, menus, lists, a place's Notifications
+ * tab): generic icons, not the services' logos (their brand rules forbid recolouring them). In the infrastructure
+ * tone, like the kind; the navigation has the kind's bell. */
+export const NOTIFIER_ICONS: Record<Notifier["kind"], typeof CubeIcon> = { email: EnvelopeIcon, teams: UsersIcon, slack: HashtagIcon };
+export const notifierIcon = (kind?: string) => NOTIFIER_ICONS[kind as Notifier["kind"]] ?? KIND_ICONS.notifier;
 
 /** A run's icon and tone wherever it shows (a jobs list's row, a job's heading, the cancel dialog): a sync has the
  * sync icon (an inventory's in the infrastructure tone), every other run the job's. */

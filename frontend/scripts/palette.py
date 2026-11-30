@@ -79,8 +79,8 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
     ]),
     ("Kinds", "One colour family per kind of object (kindIcons.ts KIND_TONES), for its icons and charts, never for states.", [
         ("--glodrik-kind-automation", "text", "Automation: projects, templates, jobs, schedules, automation content (icons in the navigation, search, project rows, Content tiles; the playbooks-by-directory chart; the chosen tile's border and tint)."),
-        ("--glodrik-kind-infra", "text", "Infrastructure: inventories, hosts, credentials, execution environments (icons)."),
-        ("--glodrik-kind-admin", "text", "Administration and utilities: overview, notifications, organization, users, topology, audit log (icons)."),
+        ("--glodrik-kind-infra", "text", "Infrastructure: inventories, hosts, credentials, execution environments, notifiers (icons)."),
+        ("--glodrik-kind-admin", "text", "Administration and utilities: overview, organization, users, topology, audit log (icons)."),
     ]),
     ("Status badges", "Filled badges with an icon (.glodrik-badge-*): background (-bg) with its text (-fg).", [
         ("--glodrik-badge-success-bg", "badge", "Successful, Synced, Enabled."),
@@ -247,7 +247,10 @@ lines = [
     "    roles and collections alike, told apart by their icons), teal for infrastructure, silver for administration;",
     "    for icons and charts of a kind, never for states. Kinds and states may share a hue (blue automation and",
     "    skipped, grey administration and neutral states) but must be clearly apart within one component or chart,",
-    "    and are always told apart by their labels and icons as well.",
+    "    and are always told apart by their labels and icons as well. A Permissions tab takes its object's kind: teal",
+    "    on inventories, credentials and environments, blue on projects, templates and the workspace.",
+    "- **Links** are never underlined, only on hover, wherever they are (one rule in `theme.css`); PatternFly's own",
+    "  links (navigation, tabs, breadcrumbs, link buttons) follow the same look.",
     "- **One token per use:** a token is named for what it means (`--glodrik-result-skipped`), not its colour, even",
     "  when it shares a value with another; then one use can change without recolouring the rest.",
     "- **Hover, focus and selection:** hover is `--glodrik-row-hover`. The row holding the keyboard focus gets the same",

@@ -103,6 +103,7 @@ export function placeLink(u: CredentialUse): string {
     case "host": return `/inventories/${u.inventory_id}/hosts/${u.id}`;
     case "group": return `/inventories/${u.inventory_id}?tab=groups`;
     case "execution_environment": return `/environments/${u.id}`;
+    case "notifier": return `/notifications/${u.id}`;
     default: return "/notifications";
   }
 }

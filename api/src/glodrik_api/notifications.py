@@ -2,7 +2,8 @@
 
 Collecting: when a job's status changes to running (started) or to successful, failed or error (succeeded,
 failed), the session notes it (after_flush), and before the commit the notifiers subscribed to the job's
-places get a row in the outbox (notifications), in the same transaction as the change. A scheduled run that
+places get a row in the outbox (notifications), in the same transaction as the change. Every notifier attached
+to its places, for whichever events, is recorded as the job's (job_notifiers: a notifier's Jobs tab). A scheduled run that
 didn't start is queued by the scheduler (queue_not_started).
 
 Sending: the Sender thread in every API process takes due rows (FOR UPDATE SKIP LOCKED), renders and mails
@@ -24,6 +25,7 @@ from email.utils import formataddr, make_msgid
 from urllib.parse import urlparse
 
 from sqlalchemy import event, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, attributes
 
 from . import crypto, mail, slack, teams
@@ -138,12 +140,18 @@ def schedule_scopes(session, sch: m.Schedule) -> dict[str, list]:
 
 
 def _queue(session, ev: str, scopes: dict[str, list], **ref) -> int:
-    """An outbox row per notifier subscribed to one of the places for the event (once per notifier)."""
+    """An outbox row per notifier subscribed to one of the places for the event (once per notifier). A job's
+    (job_id): every notifier attached to the places, for any event, is recorded as the job's."""
     S = m.NotificationSubscription
     conds = [getattr(S, k).in_(v) for k, v in scopes.items() if v]
     if not conds:
         return 0
-    notifier_ids = {sub.notifier_id for sub in session.scalars(select(S).where(or_(*conds))) if ev in sub.events}
+    subs = session.scalars(select(S).where(or_(*conds))).all()
+    if (job_id := ref.get("job_id")) is not None and subs:
+        session.execute(pg_insert(m.job_notifiers).values([{"job_id": job_id, "notifier_id": nid}
+                                                           for nid in {s.notifier_id for s in subs}])
+                        .on_conflict_do_nothing())
+    notifier_ids = {sub.notifier_id for sub in subs if ev in sub.events}
     for nid in sorted(notifier_ids):
         session.add(m.Notification(id=uuid.uuid4(), notifier_id=nid, event=ev, **ref))
     return len(notifier_ids)

@@ -968,6 +968,10 @@ export interface Notifier extends Owned {
   /** Whether failed tasks' output goes in its mails. */
   include_output: boolean;
   created_at: string;
+  /** In the list: where it's attached, seen or not. */
+  use_count?: number;
+  /** In the list: its notifications of the last 30 days by status. */
+  deliveries?: Record<"sent" | "failed" | "pending", number>;
 }
 /** A notifier's mail as it would be sent (GET /notifiers/{id}/preview). */
 export interface MailPreview {

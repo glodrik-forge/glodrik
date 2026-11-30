@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -87,6 +88,25 @@ def test_send_a_test(api, notifier, smtp):
     out = api.post(f"/notifiers/{notifier['id']}/test", {}, expect=200)
     assert out["status"] == "failed" and "mailbox busy" in out["last_error"]
     assert [n["status"] for n in api.get(f"/notifiers/{notifier['id']}/notifications")] == ["failed", "sent"]
+    # The list counts the last 30 days' deliveries and where it's attached (the list's charts).
+    listed = next(n for n in api.get(f"/notifiers?organization={notifier['organization_id']}") if n["id"] == notifier["id"])
+    assert listed["deliveries"] == {"sent": 1, "failed": 1, "pending": 0} and listed["use_count"] == 0
+    # Its page's Recent changes.
+    history = api.get(f"/notifiers/{notifier['id']}/history")
+    assert [e["action"] for e in history["items"]][-1] == "notifier.created"
+
+
+def test_jobs_with_a_notifier_attached(api, setup, notifier, smtp, client, worker, state):
+    """Its Jobs tab: the jobs that ran with it attached, also those it sent nothing about (another event)."""
+    t = setup["template"]
+    assert api.get(f"/job-runs?notifier={notifier['id']}")["total"] == 0
+    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
+                                             "scope_id": t["id"], "events": ["failed"]})
+    ok = api.post(f"/templates/{t['id']}/launch", {})
+    finish(client, worker, ok, status="successful")
+    assert not [n for n in api.get(f"/notifiers/{notifier['id']}/notifications") if n["job_id"] == ok["id"]]
+    assert [r["id"] for r in api.get(f"/job-runs?notifier={notifier['id']}")["items"]] == [ok["id"]]
+    api.get(f"/job-runs?notifier={uuid.uuid4()}", expect=404)
 
 
 def test_a_failed_job_on_a_template(api, setup, notifier, smtp, client, worker, state):

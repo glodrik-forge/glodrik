@@ -1308,6 +1308,10 @@ class NotifierOut(OwnerOut):
     timezone: str
     include_output: bool
     created_at: datetime
+    # In the list: where it's attached (subscriptions, seen or not), and its notifications of the last 30 days by
+    # status (sent, failed, pending): the list's Deliveries chart.
+    use_count: int | None = None
+    deliveries: dict[str, int] | None = None
 
 
 class MailPreview(BaseModel):

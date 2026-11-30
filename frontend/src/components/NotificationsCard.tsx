@@ -10,10 +10,6 @@ import {
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
-import EnvelopeIcon from "@patternfly/react-icons/dist/esm/icons/envelope-icon";
-import HashtagIcon from "@patternfly/react-icons/dist/esm/icons/hashtag-icon";
-import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
@@ -21,7 +17,8 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, usableBy, type Notifier, type NotifyEvent, type Subscription, type SubscriptionScope } from "../api";
-import { toneClass } from "../kindIcons";
+import { KIND_TONES, notifierIcon, toneClass } from "../kindIcons";
+import { KindLink } from "./DetailCard";
 import { ConfirmModal } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
 import { SCOPE_LABELS } from "./Permissions";
@@ -56,13 +53,11 @@ const EVENT_ICONS: Record<NotifyEvent, React.ReactNode> = {
   started: <InProgressIcon className="glodrik-event-started" />, succeeded: <CheckCircleIcon className="glodrik-event-succeeded" />,
   failed: <ExclamationCircleIcon className="glodrik-event-failed" />, not_started: <BanIcon className="glodrik-event-not-started" />,
 };
-/** A notifier's type: generic icons, not the services' logos (their brand rules forbid recolouring them). */
-/** A notifier kind's icon and name, wherever a notifier shows. */
-export const NOTIFIER_ICONS: Record<Notifier["kind"], typeof BellIcon> = { email: EnvelopeIcon, teams: UsersIcon, slack: HashtagIcon };
+/** A notifier type's name, wherever a notifier shows (its icon: notifierIcon, kindIcons.ts). */
 export const NOTIFIER_LABELS: Record<Notifier["kind"], string> = { email: "E-mail", teams: "Microsoft Teams", slack: "Slack" };
 export function NotifierIcon({ kind }: { kind?: Notifier["kind"] }) {
-  const Icon = kind ? NOTIFIER_ICONS[kind] : BellIcon;
-  return <Icon className={toneClass("automation")} aria-hidden />;
+  const Icon = notifierIcon(kind);
+  return <Icon className={toneClass(KIND_TONES.notifier)} aria-hidden />;
 }
 
 /** A place's notifiers as a list: search, an Event filter and Add notifier, one column per event (a checkbox
@@ -176,17 +171,12 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
             <Tbody>
               {paging.shown.map((x) => {
                 const n = byId.get(x.notifier_id);
-                const Icon = n ? NOTIFIER_ICONS[n.kind] : BellIcon;
                 return (
                   <Tr key={x.id}>
                     <Td dataLabel="Notifier">
-                      <span className="glodrik-notify-name">
-                        <Icon className={`glodrik-file-icon ${toneClass("automation")}`} aria-hidden />
-                        <span>
-                          {x.notifier_name ? <Link to={`/notifications?notifier=${x.notifier_id}`} className="glodrik-strong">{x.notifier_name}</Link>
-                            : <span className="glodrik-muted">not visible to you</span>}
-                        </span>
-                      </span>
+                      {x.notifier_name ? (
+                        <KindLink kind="notifier" icon={notifierIcon(n?.kind)} to={`/notifications/${x.notifier_id}`}>{x.notifier_name}</KindLink>
+                      ) : <span className="glodrik-muted">not visible to you</span>}
                     </Td>
                     <Td dataLabel="Type" modifier="nowrap">{n ? NOTIFIER_LABELS[n.kind] : <span className="glodrik-muted">–</span>}</Td>
                     {inherits && <Td dataLabel="Source" modifier="nowrap"><Source x={x} /></Td>}

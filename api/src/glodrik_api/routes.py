@@ -3084,6 +3084,7 @@ class RunFilter:
     def __init__(self, project: uuid.UUID | None = None, organization: uuid.UUID | None = None,
                  credential: Annotated[uuid.UUID | None, Query(description="jobs given this credential")] = None,
                  environment: Annotated[uuid.UUID | None, Query(description="jobs run in this execution environment")] = None,
+                 notifier: Annotated[uuid.UUID | None, Query(description="jobs that ran with this notifier attached")] = None,
                  team: uuid.UUID | None = None,
                  folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
                  recursive: bool = True,
@@ -3110,16 +3111,18 @@ class RunFilter:
         self.templates, self.syncs = templates, "sync" in (template or [])
         self.external = "external" in (template or [])
         self.playbooks = "playbook" in (template or [])
-        self.inventory, self.credential, self.environment = inventory, credential, environment
+        self.inventory, self.credential, self.environment, self.notifier = inventory, credential, environment, notifier
         self.team, self.folder, self.recursive = team, folder, recursive
         self.folder_ids: set[uuid.UUID] | None = None
 
     def resolve(self, session, acc) -> RunFilter:
-        """Checks the credential, the environment and the folder, and takes the folder's subfolders (if recursive)."""
+        """Checks the credential, the environment, the notifier and the folder, and takes the folder's subfolders (if recursive)."""
         if self.credential is not None:
             _owned(session, acc, "credential", self.credential, VIEW)
         if self.environment is not None:
             _owned(session, acc, "execution_environment", self.environment, VIEW)
+        if self.notifier is not None:
+            _owned(session, acc, "notifier", self.notifier, VIEW)
         if self.folder is not None and self.folder != "top":
             try:
                 fid = uuid.UUID(self.folder)
@@ -3133,7 +3136,7 @@ class RunFilter:
     def place(self) -> RunFilter:
         """The same filter without the status, template, inventory, trigger and search: what the place holds."""
         out = RunFilter(project=self.project, organization=self.organization, credential=self.credential,
-                        environment=self.environment,
+                        environment=self.environment, notifier=self.notifier,
                         team=self.team, folder=self.folder,
                         recursive=self.recursive, start=self.start, end=self.end)
         out.folder_ids = self.folder_ids
@@ -3149,6 +3152,11 @@ class RunFilter:
             conds.append(J.id.in_(select(given.job_id).where(given.credential_id == self.credential)))
         if self.environment is not None:
             conds.append(J.execution_environment_id == self.environment)
+        if self.notifier is not None:
+            # Attached while it ran; jobs from before job_notifiers: those it sent something about.
+            attached, N = m.job_notifiers.c, m.Notification
+            conds.append(or_(J.id.in_(select(attached.job_id).where(attached.notifier_id == self.notifier)),
+                             J.id.in_(select(N.job_id).where(N.notifier_id == self.notifier, N.job_id.is_not(None)))))
         if with_place and self.team is not None:
             conds.append(func.coalesce(_job_template(m.Template.team_id), J.team_id) == self.team)
         if with_place and self.folder is not None:
@@ -4031,7 +4039,32 @@ def _check_notifier(session, acc, n: m.Notifier, key: bytes, webhook_url: str | 
 @admin.get("/notifiers", response_model=list[s.NotifierOut])
 def list_notifiers(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
                    team: uuid.UUID | None = None):
-    return _list_owned(session, acc, "notifier", organization, team)
+    """With use_count (where each is attached) and deliveries (its notifications of the last 30 days by status)."""
+    found = _list_owned(session, acc, "notifier", organization, team)
+    ids = [n.id for n in found]
+    S, N = m.NotificationSubscription, m.Notification
+    uses = dict(session.execute(select(S.notifier_id, func.count()).where(S.notifier_id.in_(ids))
+                                .group_by(S.notifier_id)).all()) if ids else {}
+    since = datetime.now(UTC) - timedelta(days=30)
+    sent: dict[uuid.UUID, dict[str, int]] = {}
+    if ids:
+        for nid, st, count in session.execute(select(N.notifier_id, N.status, func.count())
+                                              .where(N.notifier_id.in_(ids), N.created_at >= since)
+                                              .group_by(N.notifier_id, N.status)):
+            sent.setdefault(nid, {})[st] = count
+    for n in found:
+        n.use_count = uses.get(n.id, 0)
+        n.deliveries = {st: sent.get(n.id, {}).get(st, 0) for st in ("sent", "failed", "pending")}
+    return found
+
+
+@admin.get("/notifiers/{id}/history", response_model=s.AuditOut)
+def notifier_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                     limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The notifier's changes, newest first. For everyone who sees it. Where it's attached is in the places'
+    history (their Notifications tab)."""
+    _owned(session, acc, "notifier", id, VIEW)
+    return _history(session, _own_and_grants("notifier", id), limit, offset)
 
 
 @admin.post("/notifiers", response_model=s.NotifierOut, status_code=201)
