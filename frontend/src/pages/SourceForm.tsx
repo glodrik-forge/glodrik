@@ -7,7 +7,7 @@ import {
   api, can, usableBy, CREDENTIAL_KINDS, type Capability, type Credential, type ExecutionEnvironment, type Inventory, type InventorySource,
   type Job, type Project,
 } from "../api";
-import { environmentLabel } from "./Environments";
+import { environmentLabel } from "../environments";
 import { FieldHelp, HelpCheckbox, Helper, MAX_SECONDS, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";

@@ -740,12 +740,16 @@ export interface ExecutionEnvironment extends Owned {
   inspected_at: string | null;
   /** What jobs need and the inspected image lacks. */
   missing: string[];
+  /** In the list: how many templates and inventory sources use it, seen or not. */
+  use_count?: number;
   created_at: string;
   updated_at: string;
 }
 
 export interface EnvironmentWorker { name: string; state: string; has_image: boolean; digest: string | null }
 export interface EnvironmentUse { id: string; name: string; kind: "template" | "inventory_source"; inventory_id: string | null }
+/** Where an environment is used: what the user sees, and how many others there are. */
+export interface EnvironmentUsage { uses: EnvironmentUse[]; hidden: number }
 
 export interface Credential extends Owned {
   id: string;

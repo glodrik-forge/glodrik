@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from . import models as m
 from . import schemas as s
@@ -84,8 +84,17 @@ def _registry(session, acc, ee: m.ExecutionEnvironment, current: uuid.UUID | Non
 @user.get("/execution-environments", response_model=list[s.ExecutionEnvironmentOut])
 def list_environments(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
                       team: uuid.UUID | None = None):
+    """With use_count: how many templates and inventory sources use each (the list's Usage chart; unused ones can be
+    deleted)."""
     from .routes import _list_owned
-    return [out(ee, ee.access) for ee in _list_owned(session, acc, "execution_environment", organization, team)]
+    ees = _list_owned(session, acc, "execution_environment", organization, team)
+    counts: dict[uuid.UUID, int] = {}
+    for col in (m.Template.execution_environment_id, m.InventorySource.execution_environment_id):
+        for eid, n in session.execute(select(col, func.count()).where(col.in_([e.id for e in ees])).group_by(col)):
+            counts[eid] = counts.get(eid, 0) + n
+    for ee in ees:
+        ee.use_count = counts.get(ee.id, 0)
+    return [out(ee, ee.access) for ee in ees]
 
 
 @user.post("/execution-environments", response_model=s.ExecutionEnvironmentOut, status_code=201)
@@ -159,20 +168,28 @@ def environment_workers(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return rows
 
 
-@user.get("/execution-environments/{id}/usage", response_model=list[s.EnvironmentUse])
+@user.get("/execution-environments/{id}/usage", response_model=s.EnvironmentUsage)
 def environment_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    """The templates and inventory sources that use it, those the user can see."""
+    """The templates and inventory sources that use it: those the user can see, and how many others there are. While
+    any does, it can't be deleted."""
     ee = _environment(session, acc, id, VIEW)
-    used = [s.EnvironmentUse(id=t.id, name=t.name, kind="template")
-            for t in session.scalars(select(m.Template).where(m.Template.execution_environment_id == ee.id)
-                                     .order_by(m.Template.name)) if VIEW in acc.template(t)]
+    uses: list[s.EnvironmentUse] = []
+    hidden = 0
+    for t in session.scalars(select(m.Template).where(m.Template.execution_environment_id == ee.id)
+                             .order_by(m.Template.name)):
+        if VIEW in acc.template(t):
+            uses.append(s.EnvironmentUse(id=t.id, name=t.name, kind="template"))
+        else:
+            hidden += 1
     for src in session.scalars(select(m.InventorySource).where(m.InventorySource.execution_environment_id == ee.id)
                                .order_by(m.InventorySource.name)):
         inv = session.get(m.Inventory, src.inventory_id)
         if inv is not None and VIEW in acc.owned("inventory", inv):
-            used.append(s.EnvironmentUse(id=src.id, name=f"{inv.name}: {src.name}", kind="inventory_source",
+            uses.append(s.EnvironmentUse(id=src.id, name=f"{inv.name}: {src.name}", kind="inventory_source",
                                          inventory_id=inv.id))
-    return used
+        else:
+            hidden += 1
+    return s.EnvironmentUsage(uses=uses, hidden=hidden)
 
 
 # --- for workers ----------------------------------------------------------------------------------------------

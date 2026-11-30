@@ -59,7 +59,9 @@ import { ProjectFormPage } from "./pages/ProjectForm";
 import { CredentialsPage } from "./pages/Credentials";
 import { CredentialPage } from "./pages/Credential";
 import { CredentialFormPage } from "./pages/CredentialForm";
-import { EnvironmentPage, EnvironmentsPage } from "./pages/Environments";
+import { EnvironmentsPage } from "./pages/Environments";
+import { EnvironmentPage } from "./pages/Environment";
+import { EnvironmentFormPage } from "./pages/EnvironmentForm";
 
 function useToken(): string | null {
   const [token, set] = useState(getToken);
@@ -437,7 +439,9 @@ function Shell({ me }: { me: User }) {
             <Route path="/credentials/:id" element={<CredentialPage />} />
             <Route path="/credentials/:id/edit" element={<CredentialFormPage />} />
             <Route path="/environments" element={<EnvironmentsPage />} />
+            <Route path="/environments/new" element={<EnvironmentFormPage />} />
             <Route path="/environments/:id" element={<EnvironmentPage />} />
+            <Route path="/environments/:id/edit" element={<EnvironmentFormPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/organization" element={<OrganizationPage />} />
             {me.is_admin && <Route path="/users" element={<UsersPage />} />}

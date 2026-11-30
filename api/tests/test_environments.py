@@ -114,7 +114,13 @@ def test_templates_and_sources(api, setup, client, worker, tmp_path):
     spec = client.get(f"/api/internal/jobs/{sync['id']}/spec", headers=worker).json()
     assert spec["ee_image"] == "quay.io/acme/ee:2" and spec["ee_pull"] == "always"
     usage = api.get(f"/execution-environments/{e['id']}/usage")
-    assert {(u["kind"], u["id"]) for u in usage} == {("template", t["id"]), ("inventory_source", src["id"])}
+    assert {(u["kind"], u["id"]) for u in usage["uses"]} == {("template", t["id"]), ("inventory_source", src["id"])}
+    assert usage["hidden"] == 0
+    listed = next(x for x in api.get(f"/execution-environments?organization={e['organization_id']}") if x["id"] == e["id"])
+    assert listed["use_count"] == 2
+    # Its Jobs tab: the jobs and syncs that ran in it.
+    runs = api.get(f"/job-runs?environment={e['id']}")
+    assert sync["id"] in [r["id"] for r in runs["items"]]
 
 
 def test_who_may_use_them(api, setup, client, make_user):  # noqa: F811

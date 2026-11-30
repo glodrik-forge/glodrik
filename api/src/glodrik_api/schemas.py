@@ -582,6 +582,7 @@ class ExecutionEnvironmentOut(OwnerOut):
     inspection_worker: str | None
     inspected_at: datetime | None
     missing: list[str] = []
+    use_count: int | None = None  # in the list: how many templates and inventory sources use it, seen or not
     created_at: datetime
     updated_at: datetime
 
@@ -599,6 +600,11 @@ class EnvironmentUse(BaseModel):
     name: str
     kind: str  # template or inventory_source
     inventory_id: uuid.UUID | None = None  # an inventory source's
+
+
+class EnvironmentUsage(BaseModel):
+    uses: list[EnvironmentUse]
+    hidden: int = 0  # templates and inventory sources the user can't see
 
 
 class InspectionIn(In):

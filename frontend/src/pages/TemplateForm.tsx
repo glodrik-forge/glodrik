@@ -20,7 +20,7 @@ import { useOwners, type Owners } from "../owners";
 import { CredentialIcon } from "../components/CredentialIcon";
 import { useTeamsShown } from "../teamsShown";
 import { branchLabel } from "../projects";
-import { environmentLabel } from "./Environments";
+import { environmentLabel } from "../environments";
 import { LocationSelect, type Location } from "./FolderModals";
 import { placeUrl } from "./Template";
 import { templateSurveySource, type DraftEditorContext, type SurveyDraft } from "./TemplateSurvey";

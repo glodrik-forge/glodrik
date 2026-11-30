@@ -3083,6 +3083,7 @@ class RunFilter:
 
     def __init__(self, project: uuid.UUID | None = None, organization: uuid.UUID | None = None,
                  credential: Annotated[uuid.UUID | None, Query(description="jobs given this credential")] = None,
+                 environment: Annotated[uuid.UUID | None, Query(description="jobs run in this execution environment")] = None,
                  team: uuid.UUID | None = None,
                  folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
                  recursive: bool = True,
@@ -3109,14 +3110,16 @@ class RunFilter:
         self.templates, self.syncs = templates, "sync" in (template or [])
         self.external = "external" in (template or [])
         self.playbooks = "playbook" in (template or [])
-        self.inventory, self.credential = inventory, credential
+        self.inventory, self.credential, self.environment = inventory, credential, environment
         self.team, self.folder, self.recursive = team, folder, recursive
         self.folder_ids: set[uuid.UUID] | None = None
 
     def resolve(self, session, acc) -> RunFilter:
-        """Checks the credential and the folder, and takes the folder's subfolders (if recursive)."""
+        """Checks the credential, the environment and the folder, and takes the folder's subfolders (if recursive)."""
         if self.credential is not None:
             _owned(session, acc, "credential", self.credential, VIEW)
+        if self.environment is not None:
+            _owned(session, acc, "execution_environment", self.environment, VIEW)
         if self.folder is not None and self.folder != "top":
             try:
                 fid = uuid.UUID(self.folder)
@@ -3130,6 +3133,7 @@ class RunFilter:
     def place(self) -> RunFilter:
         """The same filter without the status, template, inventory, trigger and search: what the place holds."""
         out = RunFilter(project=self.project, organization=self.organization, credential=self.credential,
+                        environment=self.environment,
                         team=self.team, folder=self.folder,
                         recursive=self.recursive, start=self.start, end=self.end)
         out.folder_ids = self.folder_ids
@@ -3143,6 +3147,8 @@ class RunFilter:
         if self.credential is not None:
             given = m.job_credentials.c
             conds.append(J.id.in_(select(given.job_id).where(given.credential_id == self.credential)))
+        if self.environment is not None:
+            conds.append(J.execution_environment_id == self.environment)
         if with_place and self.team is not None:
             conds.append(func.coalesce(_job_template(m.Template.team_id), J.team_id) == self.team)
         if with_place and self.folder is not None:

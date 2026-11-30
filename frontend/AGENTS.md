@@ -165,7 +165,7 @@ only layout and padding.
 - Forms for objects are pages of their own (`/projects/new`, `/projects/{id}/edit`), with cards per topic and the
   actions after the last one. Small things (a name, a password) can be dialogs.
 - **The blueprint is the project form** (`ProjectForm.tsx`, since 2026-11-27); every object form follows it (since
-  2026-11-30 also inventory, host, group, source and credential; groups and sources take the inventory's icon):
+  2026-11-30 also inventory, host, group, source, credential and execution environment; groups and sources take the inventory's icon):
   one centred column (`.glodrik-form-narrow`, 60rem) with no side cards, the kind's icon in the heading
   (`KindTitle`) and "* Required" beside it, no description line. Field help sits beside the label as an info icon with
   a popover (`FieldHelp` as FormGroup's `labelHelp`, `HelpCheckbox` for checkboxes); only what's needed to fill a field
@@ -219,7 +219,7 @@ only layout and padding.
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
   scope: a project's runs or a template's; `JobRunsTab` also a credential's (the jobs and syncs given it, recorded
-  with their spec; no Statistics). An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place": the page's
+  with their spec) and an execution environment's (those that ran in it), without Statistics. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place": the page's
   header has Live updates and the period, `RunsPeriodSelect`; the list goes into the page's explorer panel through
   `frame`, with narrow columns beside the tree). Rows have `RowActions`: Relaunch or Sync again when finished, Stop
   or Cancel while not, both asking first (`CancelJobsModal`); Export is an icon beside the sort. `SchedulesList` is the Schedules page and the
