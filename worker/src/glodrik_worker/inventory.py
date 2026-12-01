@@ -158,7 +158,7 @@ def run(spec: InventorySyncSpec, jobdir: Path, ee_uid: int, fill_project: Callab
 
     eedir = jobdir / "ee"
     render(spec, eedir, fill_project)
-    masker = Masker(spec.secrets())
+    masker = Masker(spec.secrets(), spec.mask_patterns)
     follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
     stopper = Stopper(f"glodrik-job-{spec.job_id}-inventory", spec.timeout, canceled, grace=5)
     if stopper.asked():

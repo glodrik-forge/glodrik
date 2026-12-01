@@ -14,7 +14,7 @@ import { SecretInput } from "../components/SecretInput";
 import { useLoad } from "../components/useLoad";
 import "./project-form.css";
 
-type Kind = "url" | "text" | "secret" | "choice" | "number" | "list" | "bool" | "pem";
+type Kind = "url" | "text" | "secret" | "choice" | "number" | "list" | "bool" | "pem" | "patterns";
 interface FieldDef {
   key: string; label: string; kind: Kind; help: React.ReactNode;
   unit?: string; min?: number; max?: number; wide?: boolean;
@@ -59,6 +59,10 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
       help: "A pending job no worker can take for this long ends with an error naming why. 0: it waits." },
     { key: "test_run_max_mb", label: "Largest test run upload", kind: "number", unit: "MB", min: 1, max: 1024,
       help: "The working copy the CLI uploads, compressed; it may unpack to four times that." },
+    { key: "mask_patterns", label: "Masking patterns", kind: "patterns", wide: true,
+      help: <>Regular expressions (Python), one per line, masked in job output before it's stored, besides the built-in
+        detectors: private keys, AWS keys, GitHub and GitLab tokens, JWTs, authorization headers, passwords in addresses,
+        and values named like a password, secret or token. With a group, only the group's text is masked.</> },
   ] },
   { title: "Retention", fields: [
     { key: "event_retention_days", label: "Job output kept for", kind: "number", unit: "days", min: 0, max: 3650,
@@ -72,10 +76,12 @@ const FIELDS = SECTIONS.flatMap((s) => s.fields);
 /** A setting's value as the form holds it: text (numbers and lists too) or a checkbox's state. */
 type Draft = string | boolean;
 const toDraft = (f: FieldDef, v: unknown): Draft => f.kind === "bool" ? Boolean(v)
-  : f.kind === "list" ? ((v as string[] | null) ?? []).join(", ") : v === null || v === undefined ? "" : String(v);
+  : f.kind === "list" ? ((v as string[] | null) ?? []).join(", ")
+  : f.kind === "patterns" ? ((v as string[] | null) ?? []).join("\n") : v === null || v === undefined ? "" : String(v);
 const fromDraft = (f: FieldDef, d: Draft): unknown => f.kind === "bool" ? d
   : f.kind === "number" ? (String(d).trim() === "" ? null : Number(d))
-  : f.kind === "list" ? String(d).split(",").map((x) => x.trim()).filter(Boolean) : String(d).trim();
+  : f.kind === "list" ? String(d).split(",").map((x) => x.trim()).filter(Boolean)
+  : f.kind === "patterns" ? String(d).split("\n").filter((x) => x.trim()) : String(d).trim();
 const defaultText = (f: FieldDef, v: unknown) => f.kind === "bool" ? (v ? "on" : "off")
   : f.kind === "choice" ? f.options?.find((o) => o.value === v)?.label
   : f.kind === "number" ? `${v} ${f.unit}` : v === null || v === "" || (Array.isArray(v) && !v.length) ? undefined : String(v);
@@ -177,7 +183,7 @@ export function SettingsPage() {
       const ok = String(value).trim() === "" || (!Number.isNaN(n) && n >= f.min! && n <= f.max!);
       input = <Seconds id={id} value={String(value)} onChange={(v) => set(f.key, v)} valid={ok} disabled={locked}
         unit={f.unit} min={f.min} max={f.max} />;
-    } else if (f.kind === "pem") {
+    } else if (f.kind === "pem" || f.kind === "patterns") {
       input = <TextArea id={id} value={String(value)} rows={3} className="glodrik-mono" autoComplete="off" resizeOrientation="vertical"
         isDisabled={locked} onChange={(_e, v) => set(f.key, v)} />;
     } else {

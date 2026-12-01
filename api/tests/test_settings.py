@@ -9,7 +9,7 @@ from conftest import sign_in
 from glodrik_api import models as m
 from glodrik_api import settings_store
 from test_oidc import fake  # noqa: F401 - fixture
-from test_resources import api  # noqa: F401 - fixture
+from test_resources import api, setup  # noqa: F401 - fixtures
 from test_users import PASSWORD, make_user  # noqa: F401 - fixture
 
 SSO_ENV = ("GLODRIK_OIDC_ISSUER", "GLODRIK_OIDC_CLIENT_ID", "GLODRIK_OIDC_CLIENT_SECRET", "GLODRIK_OIDC_NAME",
@@ -104,6 +104,21 @@ def test_single_sign_on(api, client, fake, monkeypatch, clean):  # noqa: F811
     assert client.app.state.oidc.settings.client_secret == "s3cret"
     api.patch("/settings", {"oidc_issuer": ""})
     assert client.app.state.oidc is None
+
+
+def test_mask_patterns(api, setup, client, worker, clean):
+    """Masking patterns, one per line in GLODRIK_MASK_PATTERNS, are checked as Python compiles them and reach every
+    job's spec; one that matches empty text would mask everywhere."""
+    assert api.get("/settings") and by_key(api.get("/settings"))["mask_patterns"]["value"] == []
+    got = by_key(api.patch("/settings", {"mask_patterns": [r"CUST-\d{6}", r"pin (\d{4})"]}))
+    assert got["mask_patterns"]["value"] == [r"CUST-\d{6}", r"pin (\d{4})"]
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["mask_patterns"] == [r"CUST-\d{6}", r"pin (\d{4})"]
+    assert "matches empty text" in api.patch("/settings", {"mask_patterns": ["x*"]}, expect=422)["detail"]
+    assert "mask_patterns" in api.patch("/settings", {"mask_patterns": ["("]}, expect=422)["detail"]
+    from glodrik_api.settings import BY_KEY
+    assert BY_KEY["mask_patterns"].parse_env("a,b\nc") == ["a,b", "c"]
 
 
 def test_about(client, make_user):

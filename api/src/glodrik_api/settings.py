@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -41,7 +42,7 @@ class OidcSettings:
 class Field:
     key: str  # a Settings attribute, or oidc_<OidcSettings attribute>
     env: str
-    kind: str  # url, choice, number, integer, text, secret, list, bool, pem
+    kind: str  # url, choice, number, integer, text, secret, list, bool, pem, patterns
     default: Any = None
     low: float | None = None
     high: float | None = None
@@ -58,6 +59,8 @@ class Field:
                 return raw.strip().lower() in ("1", "true", "yes")
             if self.kind == "list":
                 return self.check([x.strip() for x in raw.split(",") if x.strip()])
+            if self.kind == "patterns":  # a pattern may hold commas: one per line
+                return self.check([x for x in raw.splitlines() if x.strip()])
             return self.check(raw)
         except (ValueError, OSError) as e:
             raise SettingsError(f"{self.env}: {e}") from None
@@ -85,6 +88,8 @@ class Field:
             if len(value) > 100 or any(len(x) > 255 for x in value):
                 raise ValueError("at most 100 names of 255 characters")
             return sorted({x.strip() for x in value})
+        if k == "patterns":
+            return _patterns(value)
         if not isinstance(value, str):
             raise ValueError("must be text")
         value = value.strip()
@@ -107,6 +112,23 @@ class Field:
         return value
 
 
+def _patterns(value: Any) -> list[str]:
+    """Regular expressions, as the worker's masker compiles them (Python's re): each must compile and must not
+    match empty text, which would mask everywhere."""
+    if not isinstance(value, list) or not all(isinstance(x, str) and x.strip() for x in value):
+        raise ValueError("must be a list of patterns")
+    if len(value) > 50 or any(len(x) > 500 for x in value):
+        raise ValueError("at most 50 patterns of 500 characters")
+    for pattern in value:
+        try:
+            compiled = re.compile(pattern)
+        except re.error as e:
+            raise ValueError(f"{pattern}: {e}") from None
+        if compiled.search(""):
+            raise ValueError(f"{pattern}: matches empty text")
+    return list(dict.fromkeys(value))
+
+
 FIELDS: tuple[Field, ...] = (
     Field("public_url", "GLODRIK_URL", "url"),
     Field("date_format", "GLODRIK_DATE_FORMAT", "choice", "iso", choices=("iso", "eu", "uk", "us")),
@@ -126,6 +148,7 @@ FIELDS: tuple[Field, ...] = (
     Field("test_run_max_mb", "GLODRIK_TEST_RUN_MAX_MB", "number", 50.0, 1, 1024),
     Field("event_retention_days", "GLODRIK_EVENT_RETENTION_DAYS", "integer", 90, 0, 3650),
     Field("commit_retention_days", "GLODRIK_COMMIT_RETENTION_DAYS", "integer", 90, 0, 3650),
+    Field("mask_patterns", "GLODRIK_MASK_PATTERNS", "patterns", []),
 )
 BY_KEY = {f.key: f for f in FIELDS}
 
@@ -187,6 +210,8 @@ class Settings:
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
     commit_retention_days: int = 90
     test_run_max_mb: float = 50.0  # the largest working copy a test run may upload (compressed)
+    # The admins' own masking patterns, besides the worker's built-in detectors (worker: mask.py); in every job spec.
+    mask_patterns: tuple[str, ...] = ()
     oidc: OidcSettings | None = None
 
     @classmethod

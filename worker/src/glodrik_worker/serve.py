@@ -224,7 +224,7 @@ class Worker:
 
         try:
             spec = parse_any(self.api.spec(job_id))
-            masker = Masker(spec.secrets())
+            masker = Masker(spec.secrets(), spec.mask_patterns)
             if isinstance(spec, SyncSpec):
                 synced = runner.run_sync(spec, on_event=on_event, canceled=canceled)
                 status = STATUS.get(synced.status, "error")

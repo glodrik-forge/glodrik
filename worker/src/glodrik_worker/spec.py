@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .mask import check_pattern
+
 SPEC_VERSION = 1
 
 # Names end up in SSH config Host lines, file names and inventory keys.
@@ -148,6 +150,7 @@ class JobSpec:
     # The sync's content commit (project_revision plus installed collections and roles), extracted instead.
     project_content_revision: str | None = None
     timeout: int = 0  # seconds from the start; 0: none
+    mask_patterns: list[str] = field(default_factory=list)  # the admins' own, besides mask.DETECTORS
     # A test run's working copy (the CLI's upload), fetched from the API instead of a project.
     upload_sha256: str | None = None
     upload_size: int | None = None
@@ -217,6 +220,7 @@ class SyncSpec:
     skip_tls_verify: bool = False  # git doesn't check the server's certificate
     proxy_direct: bool = False  # no proxy at all, not even the one the worker host passes into containers
     timeout: int = 0  # seconds; 0: none
+    mask_patterns: list[str] = field(default_factory=list)  # the admins' own, besides mask.DETECTORS
     install_requirements: bool = False
     galaxy: list[GalaxyServer] = field(default_factory=list)
 
@@ -248,6 +252,7 @@ class InventorySyncSpec:
     proxy: Proxy | None = None
     ca_certificates: str | None = None
     timeout: int = 0
+    mask_patterns: list[str] = field(default_factory=list)  # the admins' own, besides mask.DETECTORS
     ee_pull: str = "never"  # for ee_image; Glodrik's management EE is never pulled
     ee_registry: Registry | None = None
 
@@ -400,7 +405,7 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
     return InventorySyncSpec(job_id=job_id, ee_image=_str(data, "ee_image", "spec", required=False),
                              path=relative_path(data.get("path"), "spec: path"), project_dir=project_dir,
                              environment=environment, files=files, proxy=_proxy(data.get("proxy"), "spec: proxy"),
-                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), **_pull(data), **project)
+                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), mask_patterns=_mask_patterns(data), **_pull(data), **project)
 
 
 def parse_sync(data: dict) -> SyncSpec:
@@ -452,13 +457,27 @@ def parse_sync(data: dict) -> SyncSpec:
                     track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
                     proxy=proxy, ca_certificates=cas, skip_tls_verify=_bool(p, "skip_tls_verify", "project"),
                     proxy_direct=_bool(p, "proxy_direct", "project") and proxy is None,
-                    timeout=_timeout(data),
+                    timeout=_timeout(data), mask_patterns=_mask_patterns(data),
                     install_requirements=_bool(p, "install_requirements", "project"), galaxy=galaxy)
 
 
 def _revision(value) -> str | None:
     if value is not None and (not isinstance(value, str) or not REVISION_RE.match(value)):
         raise SpecError(f"spec: invalid project_content_revision {value!r}")
+    return value
+
+
+def _mask_patterns(data: dict) -> list[str]:
+    """The settings page's masking patterns (docs: design/jobs-and-insights.md): one that doesn't compile fails
+    the job rather than leaving its output unmasked."""
+    value = data.get("mask_patterns") or []
+    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+        raise SpecError("spec: mask_patterns must be a list of patterns")
+    for pattern in value:
+        try:
+            check_pattern(pattern)
+        except ValueError as e:
+            raise SpecError(f"spec: mask_patterns: {e}") from None
     return value
 
 
@@ -671,7 +690,7 @@ def parse(data: dict) -> JobSpec:
         project_content_revision=_revision(data.get("project_content_revision")) if repo else None,
         upload_sha256=upload["sha256"] if upload else None,
         upload_size=upload["size"] if upload else None,
-        timeout=_timeout(data),
+        timeout=_timeout(data), mask_patterns=_mask_patterns(data),
         default_credential=default_credential,
         default_credential_from=default_from,
         scope=scope,

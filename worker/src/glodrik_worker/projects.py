@@ -245,7 +245,7 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
     secrets = spec.secrets()
     if spec.proxy is not None and spec.proxy.password:
         secrets.append(quote(spec.proxy.password, safe=""))  # as it appears in the proxy URL
-    masker = Masker(secrets)
+    masker = Masker(secrets, spec.mask_patterns)
     follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
     proc = subprocess.Popen(sync_command(spec, eedir, cache, ee_uid),
                             stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,

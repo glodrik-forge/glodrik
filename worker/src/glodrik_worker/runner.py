@@ -412,7 +412,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                         broker_image()], check=True, capture_output=True)
         broker_status = wait_for_broker(broker, shared)
 
-        masker = Masker(spec.secrets() + vaulted.values)
+        masker = Masker(spec.secrets() + vaulted.values, spec.mask_patterns)
         follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
         stopper = Stopper(ee, spec.timeout, canceled, started=started)
         if stopper.asked():  # canceled while the project was extracted or the broker started

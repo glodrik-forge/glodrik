@@ -51,6 +51,7 @@ only.
 | ⚙ `GLODRIK_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
 | `GLODRIK_MAINTENANCE_INTERVAL` | Seconds between summarizing finished jobs, default 5. 0 turns it off (the API tests do that and run it themselves). |
 | ⚙ `GLODRIK_COMMIT_RETENTION_DAYS` | Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync and the project's commit; older ones may go (`retention.py`). Default 90, 0 keeps everything. |
+| ⚙ `GLODRIK_MASK_PATTERNS` | Regular expressions (Python), one per line, that workers mask in job output besides their built-in detectors (worker: `mask.py`); with a group, only the group's text. Each must compile and must not match empty text; at most 50. They reach every job spec as `mask_patterns`. |
 | ⚙ `GLODRIK_WORKER_OFFLINE_SECONDS` | A worker without a heartbeat for this long is offline: no new jobs, its pending jobs are assigned again; default 60 |
 | ⚙ `GLODRIK_NO_WORKER_TIMEOUT_SECONDS` | A pending job no worker could take for this long (no worker online, none with its commit) ends with an error naming why; the clock starts when dispatch first finds no worker for it (`no_worker_since` on the job); default 3600, 0: it waits |
 

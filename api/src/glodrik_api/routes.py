@@ -4194,6 +4194,7 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
         spec = jobspec.build(session, job, request.app.state.settings.secret_key, used)
     except jobspec.SpecError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
+    spec["mask_patterns"] = list(request.app.state.settings.mask_patterns)  # the worker masks with them too
     if used:
         session.execute(pg_insert(m.job_credentials).values([{"job_id": job.id, "credential_id": c} for c in used])
                         .on_conflict_do_nothing())
