@@ -1,24 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, Label, MenuToggle,
+  Alert, AlertActionCloseButton, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, MenuToggle,
   MenuToggleAction, PageSection, SearchInput, Select, SelectList, SelectOption, Title, Toolbar, ToolbarContent,
-  ToolbarFilter, ToolbarGroup, ToolbarItem, Tooltip,
+  ToolbarFilter, ToolbarGroup, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
-import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import CogIcon from "@patternfly/react-icons/dist/esm/icons/cog-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
-import ExclamationTriangleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UserSecretIcon from "@patternfly/react-icons/dist/esm/icons/user-secret-icon";
 import {
   api, download, type AuditActivity, type AuditCheck, type AuditEntry, type AuditPage, type User,
 } from "../api";
-import { actorKind, eventResource, eventTitle, typeLabel } from "../audit";
-import { Legend, TimeBars, useChartTokens } from "../charts";
+import { actorKind, eventSubline, eventTitle, typeLabel } from "../audit";
+import { ChartCard, TimeBars, useChartTokens } from "../charts";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { EventDetails, Result } from "../components/EventDetails";
 import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
@@ -94,19 +95,18 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
     value: bars.reduce((sum, b) => sum + b.counts[c.key], 0) }));
   const total = totals.reduce((s, c) => s + c.value, 0);
   return (
-    <section className="glodrik-panel glodrik-audit-chart" aria-label="Audit activity">
-      <div>
-        <Title headingLevel="h2" size="lg">Audit activity</Title>
+    <div className="glodrik-page-charts">
+      <ChartCard title="Audit activity" subtitle={`${total.toLocaleString()} events, by ${bars.length > 42 ? "week" : "day"}`} legend={totals}>
         <TimeBars label="Audit events per day and category" labels={bars.map((b) => b.label)}
           titles={bars.map((b) => b.title)} series={series} height={170} />
-      </div>
-      <Legend items={totals} total={`Total events: ${total.toLocaleString()}`} label="Categories" />
-    </section>
+      </ChartCard>
+    </div>
   );
 }
 
-/** System admins check the whole chain on request: it reads every entry. */
-function ChainCheck() {
+/** System admins check the whole chain on request (it reads every entry): a rare action, so in the page's "⋮"; the
+ * result as an inline alert below the heading. */
+function useChainCheck() {
   const [state, setState] = useState<{ busy: boolean; result?: AuditCheck; error?: string }>({ busy: false });
   async function check() {
     setState({ busy: true });
@@ -117,18 +117,12 @@ function ChainCheck() {
     }
   }
   const r = state.result;
-  return (
-    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} className="glodrik-audit-check">
-      {r?.ok && <Label color="green" icon={<CheckCircleIcon />}>Intact · {r.entries.toLocaleString()} entries checked</Label>}
-      {r && !r.ok && <Label color="red" icon={<ExclamationTriangleIcon />}>Entry #{r.broken_at} doesn't fit: {r.reason}</Label>}
-      {state.error && <Label color="red">{state.error}</Label>}
-      <Tooltip content="Checks that no entry was changed, removed or put in between, by the hash chain over all entries.">
-        <Button variant="link" isInline onClick={() => void check()} isLoading={state.busy} isDisabled={state.busy}>
-          {r ? "Check again" : "Check integrity"}
-        </Button>
-      </Tooltip>
-    </Flex>
-  );
+  const close = { actionClose: <AlertActionCloseButton onClose={() => setState({ busy: false })} /> };
+  const alert = state.busy ? <Alert variant="info" isInline title="Checking every entry against the hash chain…" />
+    : r?.ok ? <Alert variant="success" isInline {...close} title={`Intact: ${r.entries.toLocaleString()} entries checked, none changed, removed or put in between`} />
+      : r ? <Alert variant="danger" isInline {...close} title={`Entry #${r.broken_at} doesn't fit the chain: ${r.reason}`} />
+        : state.error ? <Alert variant="danger" isInline {...close} title={state.error} /> : null;
+  return { check, busy: state.busy, alert };
 }
 
 function ActorCell({ e }: { e: AuditEntry }) {
@@ -166,6 +160,9 @@ export function AuditLogPage({ me }: { me: User }) {
   const [rangeOpen, setRangeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [live, setLive] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const chain = useChainCheck();
 
   function update(changes: Record<string, string | string[] | null>) {
     setParams((old) => {
@@ -211,6 +208,7 @@ export function AuditLogPage({ me }: { me: User }) {
     [selectedId, !!onPage]);
   const selected = onPage ?? (single.data?.id === selectedId ? single.data : undefined);
   const select = (id: number | null) => update({ event: id === null ? null : String(id) });
+  useLiveRefresh(live, LIVE_REFRESH_MS, () => { log.reload(); activity.reload(); });
 
   const filtered = !!(kinds.length || types.length || actors.length || results.length || q || object);
   const clearFilters = () => {
@@ -243,10 +241,10 @@ export function AuditLogPage({ me }: { me: User }) {
           flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
           <div>
             <Title headingLevel="h1">Audit log</Title>
-            <p className="glodrik-muted">Review changes and security events across {where}. Entries can't be changed or removed.</p>
-            {me.is_admin && <ChainCheck />}
+            <p className="glodrik-muted">Changes and security events across {where}, unchangeable.</p>
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
+            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={LIVE_REFRESH_MS} />
             <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={range} popperProps={{ position: "end" }}
               onSelect={(_e, v) => { update({ range: v === "7d" ? null : String(v) }); setRangeOpen(false); }}
               toggle={(ref) => (
@@ -271,18 +269,34 @@ export function AuditLogPage({ me }: { me: User }) {
                 <DropdownItem onClick={() => void exportAs("jsonl")} description="Every field, as SIEMs read it">JSON lines</DropdownItem>
               </DropdownList>
             </Dropdown>
+            {me.is_admin && (
+              <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                toggle={(ref) => (
+                  <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
+                    onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
+                )}>
+                <DropdownList>
+                  <DropdownItem isDisabled={chain.busy} onClick={() => { setMenu(false); void chain.check(); }}
+                    description="That no entry was changed, removed or put in between">Check integrity</DropdownItem>
+                </DropdownList>
+              </Dropdown>
+            )}
           </Flex>
         </Flex>
+        {chain.alert && <div className="pf-v6-u-mt-md">{chain.alert}</div>}
+        <ActivityChart activity={activity.data} start={start} />
       </PageSection>
       <PageSection isFilled className="glodrik-audit">
         {(log.error || activity.error || error) && (
           <Alert variant="danger" isInline isPlain title={log.error ?? activity.error ?? error} />
         )}
-        <ActivityChart activity={activity.data} start={start} />
-        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl" className="glodrik-audit-toolbar">
+        <div className={selected ? "glodrik-details-split" : undefined}>
+          <div>
+            <div className="glodrik-panel glodrik-audit-list">
+        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
           <ToolbarContent>
             <ToolbarItem>
-              <SearchInput aria-label="Find in the audit log" placeholder="Search events…" value={search}
+              <SearchInput aria-label="Find in the audit log" placeholder="Find an event…" value={search}
                 onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
             </ToolbarItem>
             <ToolbarGroup variant="filter-group">
@@ -299,9 +313,6 @@ export function AuditLogPage({ me }: { me: User }) {
             </ToolbarGroup>
           </ToolbarContent>
         </Toolbar>
-        <div className={selected ? "glodrik-details-split" : undefined}>
-          <div>
-            <div className="glodrik-panel glodrik-audit-list">
               <Table aria-label="Audit log" variant="compact" className="glodrik-audit-table">
                 <Thead>
                   <Tr>
@@ -314,7 +325,6 @@ export function AuditLogPage({ me }: { me: User }) {
                 </Thead>
                 <Tbody>
                   {items.map((e) => {
-                    const resource = eventResource(e);
                     const chosen = e.id === selected?.id;
                     return (
                       <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => select(e.id)}
@@ -326,10 +336,10 @@ export function AuditLogPage({ me }: { me: User }) {
                             onClick={(ev) => { ev.stopPropagation(); select(e.id); }}>
                             {eventTitle(e.action)}
                           </button>
-                          <div className="glodrik-muted glodrik-small">{resource.name} ({resource.type})</div>
+                          <div className="glodrik-muted glodrik-small">{eventSubline(e)}</div>
                         </Td>
                         <Td dataLabel="Result" className="glodrik-audit-result"><Result e={e} /></Td>
-                        <Td className="glodrik-audit-open"><AngleRightIcon aria-hidden /></Td>
+                        <Td className="glodrik-audit-open"><AngleRightIcon className="glodrik-row-chevron" aria-hidden /></Td>
                       </Tr>
                     );
                   })}

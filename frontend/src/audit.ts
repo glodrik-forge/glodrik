@@ -150,6 +150,14 @@ export function eventResource(e: AuditEntry): { name: string; type: string } {
   return { name: e.object_name, type: typeLabel(e.object_type) };
 }
 
+/** A list row's second line: what an event is about, or for sign-ins and sign-outs, from where (the user is the
+ * actor already): "Web UI (Firefox 161 on Linux) · 10.0.0.5". */
+export function eventSubline(e: AuditEntry): string {
+  if (e.action.startsWith("session.")) return [eventSource(e), e.source].filter((x) => x && x !== "–").join(" · ");
+  const r = eventResource(e);
+  return `${r.name} (${r.type})`;
+}
+
 /** Failed sign-ins failed; everything else recorded happened. */
 export const eventFailed = (e: Pick<AuditEntry, "action">) => e.action.endsWith(".failed");
 
@@ -161,6 +169,9 @@ export function clientName(ua: string | null): string {
   if (!ua) return "–";
   const os = /Windows/.test(ua) ? "Windows" : /Mac OS X|Macintosh/.test(ua) ? "macOS" : /Android/.test(ua) ? "Android"
     : /iPhone|iPad/.test(ua) ? "iOS" : /Linux/.test(ua) ? "Linux" : null;
+  // Automation (Playwright, scripts) reads apart from a person's browser.
+  const headless = /HeadlessChrome\/(\d+)/.exec(ua);
+  if (headless) return `Headless Chrome ${headless[1]}${os ? ` on ${os}` : ""}`;
   const browser = ua.match(/(Edg|Firefox|Chrome|Safari)\/(\d+)/);
   if (!browser) return ua.length > 40 ? `${ua.slice(0, 39)}…` : ua;
   const name = ({ Edg: "Edge", Firefox: "Firefox", Chrome: "Chrome", Safari: "Safari" } as Record<string, string>)[browser[1]!]!;

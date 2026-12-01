@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntry } from "./api";
-import { actionLabel, auditCategory, changeSummary, eventChange, eventResource, eventSource, eventTitle, historySentence, objectLink } from "./audit";
+import { actionLabel, auditCategory, changeSummary, eventChange, eventResource, eventSource, eventSubline, eventTitle, historySentence, objectLink } from "./audit";
 
 const entry = (over: Partial<AuditEntry>): AuditEntry => ({
   id: 1, time: "2026-11-09T08:00:00Z", actor_type: "user", actor_id: null, actor_name: "admin", source: null,
@@ -67,6 +67,16 @@ describe("audit log labels", () => {
     expect(eventSource(entry({ user_agent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/156.0 Safari/537.36" })))
       .toBe("Web UI (Chrome 156 on Linux)");
     expect(eventSource(entry({ user_agent: "curl/8.21.0" }))).toBe("API (curl/8.21.0)");
+    // Automation reads apart from a person's browser.
+    expect(eventSource(entry({ user_agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36" })))
+      .toBe("Web UI (Headless Chrome 131 on Linux)");
+  });
+
+  it("says where a sign-in came from instead of repeating the user", () => {
+    expect(eventSubline(entry({ action: "session.created", object_type: "user", object_name: "admin", source: "10.0.0.5",
+      user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0" })))
+      .toBe("Web UI (Firefox 161 on Linux) · 10.0.0.5");
+    expect(eventSubline(entry({}))).toBe("web (Project)");
   });
 });
 
