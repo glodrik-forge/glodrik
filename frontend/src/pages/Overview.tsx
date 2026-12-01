@@ -22,6 +22,7 @@ import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import "./overview.css";
+import { useSort } from "../components/useSort";
 
 const DAY = 24 * 3600e3;
 const RANGES = [{ days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: 90, label: "90 days" }];
@@ -150,13 +151,17 @@ function ActiveJobs({ jobs, total, running, now }: { jobs: JobRun[]; total: numb
 }
 
 function RecentRuns({ jobs }: { jobs: JobRun[] }) {
+  const { sorted, th } = useSort(jobs, {
+    job: (j) => j.template_name, inventory: (j) => j.inventory_name, result: (j) => j.status,
+    duration: (j) => (j.started_at && j.finished_at ? new Date(j.finished_at).getTime() - new Date(j.started_at).getTime() : null),
+  });
   return (
     <ChartCard title="Recent jobs" link={{ to: "/jobs", list: "jobs" }}>
       {!jobs.length ? <p className="glodrik-muted">No finished jobs yet.</p> : (
         <Table aria-label="Recent jobs" variant="compact" className="glodrik-summary-table">
-          <Thead><Tr><Th modifier="wrap">Job</Th><Th modifier="wrap">Inventory</Th><Th modifier="wrap">Result</Th><Th modifier="wrap">Duration</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("job")} modifier="wrap">Job</Th><Th sort={th("inventory")} modifier="wrap">Inventory</Th><Th sort={th("result")} modifier="wrap">Result</Th><Th sort={th("duration")} modifier="wrap">Duration</Th></Tr></Thead>
           <Tbody>
-            {jobs.map((j) => (
+            {sorted.map((j) => (
               <Tr key={j.id}>
                 <Td dataLabel="Job"><Link to={`/jobs/${j.id}`} className="glodrik-name-link">{j.template_name}</Link> <span className="glodrik-muted glodrik-small">#{j.number}</span></Td>
                 <Td dataLabel="Inventory">{j.inventory_name ?? "–"}</Td>

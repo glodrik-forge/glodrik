@@ -12,6 +12,7 @@ import { OpenListLink } from "./OpenListLink";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
 import "./history.css";
+import { useSort } from "../components/useSort";
 
 const PAGE = 5;
 
@@ -41,6 +42,10 @@ export function History({ title, path, owner, auditLink, refresh }: {
   const sep = path.includes("?") ? "&" : "?";
   const log = useLoad((s) => api.get<AuditPage>(`${path}${sep}limit=${limit}`, s), [path, limit, refresh]);
   const items = log.data?.items ?? [];
+  const { sorted, th } = useSort(items, {
+    change: (e) => historySentence(e, owner).map((p) => p.text).join(""), user: (e) => e.actor_name, ip: (e) => e.source,
+    date: (e) => -new Date(e.time).getTime(),
+  });
   const more = (log.data?.total ?? 0) > items.length;
   return (
     <div className={`glodrik-history-wrap${selected ? " glodrik-details-split" : ""}`}>
@@ -54,10 +59,10 @@ export function History({ title, path, owner, auditLink, refresh }: {
         {items.length > 0 && (
           <Table aria-label={title} variant="compact" className="glodrik-history-table">
             <Thead>
-              <Tr><Th>Change</Th><Th modifier="nowrap" className={META}>User</Th><Th modifier="nowrap" className={META}>IP address</Th><Th modifier="nowrap" className={META}>Date</Th><Th screenReaderText="Details" /></Tr>
+              <Tr><Th sort={th("change")}>Change</Th><Th sort={th("user")} modifier="nowrap" className={META}>User</Th><Th sort={th("ip")} modifier="nowrap" className={META}>IP address</Th><Th sort={th("date")} modifier="nowrap" className={META}>Date</Th><Th screenReaderText="Details" /></Tr>
             </Thead>
             <Tbody>
-              {items.map((e) => {
+              {sorted.map((e) => {
                 const chosen = e.id === selected?.id;
                 const sentence = historySentence(e, owner).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>));
                 return (

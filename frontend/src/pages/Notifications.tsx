@@ -28,6 +28,7 @@ import {
   audience, delivered, DELIVERIES, DELIVERY_LABELS, deliverySummary, KIND_OPTIONS, type Delivery,
 } from "../notifications";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
+import { useSort } from "../components/useSort";
 
 const DELIVERY_OPTIONS = DELIVERIES.map((value) => ({ value, label: DELIVERY_LABELS[value] }));
 
@@ -63,7 +64,11 @@ function NotifierList() {
     && (skip === "delivery" || !deliveries.length || deliveries.some((d) => delivered(n, d as Delivery)))
     && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(n)));
   const shown = all.filter((n) => matches(n));
-  const paging = usePaging(shown, JSON.stringify([search, types, deliveries, ownerFilter]));
+  const { sorted, th } = useSort(shown, {
+    name: (n) => n.name, type: (n) => NOTIFIER_LABELS[n.kind], through: (n) => credential(n.credential_id)?.name,
+    to: (n) => audience(n), last: (n) => deliverySummary(n),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([search, types, deliveries, ownerFilter]));
   const rows = paging.shown;
   const filtered = !!(q || types.length || deliveries.length || ownerFilter.length);
   const clearFilters = () => { setSearch(""); setTypes([]); setDeliveries([]); setOwnerFilter([]); };
@@ -138,7 +143,7 @@ function NotifierList() {
               </ToolbarContent>
             </Toolbar>
             <Table aria-label="Notifiers" variant="compact" className="glodrik-notifiers">
-              <Thead><Tr><Th>Notifier</Th><Th>Type</Th><Th>Sends through</Th><Th>To</Th><Th modifier="nowrap">Last 30 days</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Thead><Tr><Th sort={th("name")}>Notifier</Th><Th sort={th("type")}>Type</Th><Th sort={th("through")}>Sends through</Th><Th sort={th("to")}>To</Th><Th sort={th("last")} modifier="nowrap">Last 30 days</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
                 {rows.map((n) => {
                   const c = credential(n.credential_id);

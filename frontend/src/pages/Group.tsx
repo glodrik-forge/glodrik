@@ -28,6 +28,7 @@ import { grantLink } from "../organization";
 import { DeleteGroupModal } from "./Organization";
 import { AddMemberModal } from "./OrganizationMembers";
 import "./project-detail.css";
+import { useSort } from "../components/useSort";
 
 const TABS = ["details", "members", "roles"] as const;
 type TabKey = (typeof TABS)[number];
@@ -122,7 +123,10 @@ function Members({ group, members, error, canAdmin, onChange }: {
   const [removing, setRemoving] = useState<Member | null>(null);
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => (members ?? []).filter((m) => !q || `${m.username} ${m.name}`.toLowerCase().includes(q)), [members, q]);
-  const paging = usePaging(shown, q);
+  const { sorted, th } = useSort(shown, {
+    name: (m) => m.name || m.username, source: (m) => (m.source === "oidc" ? "Directory" : "Added here"),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, q);
 
   return (
     <>
@@ -142,7 +146,7 @@ function Members({ group, members, error, canAdmin, onChange }: {
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Members" variant="compact">
-          <Thead><Tr><Th>Member</Th><Th>Source</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th sort={th("name")}>Member</Th><Th sort={th("source")}>Source</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
             {paging.shown.map((m) => (
               <Tr key={m.user_id}>
@@ -186,13 +190,17 @@ function Members({ group, members, error, canAdmin, onChange }: {
 
 /** The roles the group has, where (as far as the user sees), each opening its place. */
 function Roles({ roles, error }: { roles?: Grant[]; error: string | null }) {
-  const paging = usePaging(roles ?? []);
+  const { sorted, th } = useSort(roles ?? [], {
+    where: (r) => r.scope_name ?? r.scope_id, kind: (r) => SCOPE_LABELS[r.scope_type as keyof typeof SCOPE_LABELS] ?? r.scope_type,
+    role: (r) => ROLE_LABELS[r.role],
+  });
+  const paging = usePaging(sorted);
   return (
     <>
       {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
       <div className="glodrik-panel">
         <Table aria-label="Roles" variant="compact">
-          <Thead><Tr><Th>Where</Th><Th>Kind</Th><Th>Role</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("kind")}>Kind</Th><Th sort={th("role")}>Role</Th></Tr></Thead>
           <Tbody>
             {paging.shown.map((r) => {
               const to = grantLink(r.scope_type, r.scope_id);

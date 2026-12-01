@@ -24,6 +24,7 @@ import { KIND_ICONS, KIND_TONES, toneClass, type IconKind } from "../kindIcons";
 import { grantLink, memberLeaves } from "../organization";
 import "./organization.css";
 import "./project-form.css";
+import { useSort } from "../components/useSort";
 
 const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
 const GroupIcon = KIND_ICONS.group;
@@ -38,7 +39,11 @@ export function MembersTab({ org, groups }: { org: Organization; groups: UserGro
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => (members.data ?? []).filter((m) => (!q || `${m.username} ${m.name}`.toLowerCase().includes(q))
     && (!inGroups.length || m.groups.some((g) => inGroups.includes(g.id)))), [members.data, q, inGroups]);
-  const paging = usePaging(shown, JSON.stringify([q, inGroups]));
+  const { sorted, th } = useSort(shown, {
+    name: (m) => m.name || m.username, groups: (m) => m.groups.map((g) => g.name).join(", "),
+    roles: (m) => m.roles.length, last: (m) => (m.last_login_at ? -new Date(m.last_login_at).getTime() : null),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([q, inGroups]));
   const groupOptions = groups.map((g) => ({ value: g.id, label: g.name }));
 
   return (
@@ -65,7 +70,7 @@ export function MembersTab({ org, groups }: { org: Organization; groups: UserGro
         </Toolbar>
         <Table aria-label="Members" variant="compact" className="glodrik-members">
           <Thead>
-            <Tr><Th>Member</Th><Th>Groups</Th><Th>Own roles</Th>{admin && <Th modifier="nowrap">Last sign-in</Th>}
+            <Tr><Th sort={th("name")}>Member</Th><Th sort={th("groups")}>Groups</Th><Th sort={th("roles")}>Own roles</Th>{admin && <Th sort={th("last")} modifier="nowrap">Last sign-in</Th>}
               <Th screenReaderText="Actions" /></Tr>
           </Thead>
           <Tbody>

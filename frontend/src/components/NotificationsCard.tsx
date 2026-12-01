@@ -27,6 +27,7 @@ import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
 import { History, type TabHistory } from "./History";
 import "./notifications-card.css";
+import { useSort } from "../components/useSort";
 
 export const EVENT_LABELS: Record<NotifyEvent, string> = {
   started: "Started", succeeded: "Succeeded", failed: "Failed", not_started: "Didn't start",
@@ -88,7 +89,12 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
   const shown = all.filter((x) => (!q || (x.notifier_name ?? "").toLowerCase().includes(q))
     && (!events.length || events.some((e) => x.events.includes(e as NotifyEvent)))
     && (!sources.length || sources.includes(x.inherited ? "inherited" : "direct")));
-  const paging = usePaging(shown, JSON.stringify([search, events, sources]));
+  const { sorted, th } = useSort(shown, {
+    name: (x) => x.notifier_name, type: (x) => { const n = byId.get(x.notifier_id); return n ? NOTIFIER_LABELS[n.kind] : null; },
+    source: (x) => (x.inherited ? 1 : 0),
+    ...Object.fromEntries(EVENTS.map((e) => [e, (x: Subscription) => (x.events.includes(e) ? 0 : 1)])),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([search, events, sources]));
   const filtered = !!(q || events.length || sources.length);
   const clearFilters = () => { setSearch(""); setEvents([]); setSources([]); };
 
@@ -161,10 +167,10 @@ export function NotificationsTable({ scope, organizationId, ownerTeam, canEdit, 
           <Table aria-label="Notifications" variant="compact">
             <Thead>
               <Tr>
-                <Th>Notifier</Th>
-                <Th modifier="nowrap">Type</Th>
-                {inherits && <Th modifier="nowrap">Source</Th>}
-                {EVENTS.map((e) => <Th key={e} modifier="nowrap" textCenter info={{ tooltip: EVENT_HELP[e] }}>{EVENT_LABELS[e]}</Th>)}
+                <Th sort={th("name")}>Notifier</Th>
+                <Th sort={th("type")} modifier="nowrap">Type</Th>
+                {inherits && <Th sort={th("source")} modifier="nowrap">Source</Th>}
+                {EVENTS.map((e) => <Th key={e} sort={th(e)} modifier="nowrap" textCenter info={{ tooltip: EVENT_HELP[e] }}>{EVENT_LABELS[e]}</Th>)}
                 <Th screenReaderText="Actions" />
               </Tr>
             </Thead>

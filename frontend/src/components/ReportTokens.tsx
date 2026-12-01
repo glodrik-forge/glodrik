@@ -22,6 +22,7 @@ import { TableFooter, usePaging } from "./TableFooter";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { useSort } from "../components/useSort";
 
 const TeamIcon = KIND_ICONS.team;
 
@@ -53,7 +54,11 @@ export function ReportTokens({ org, teams }: { org: Organization; teams: Team[] 
     && (!use.length || use.includes(t.last_used_at ? "used" : "never"))),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [all, q, teamFilter, use, teams]);
-  const paging = usePaging(rows, JSON.stringify([q, teamFilter, use]));
+  const { sorted, th } = useSort(rows, {
+    name: (t) => t.name, team: (t) => teamName(t.team_id), created: (t) => -new Date(t.created_at).getTime(),
+    last: (t) => (t.last_used_at ? -new Date(t.last_used_at).getTime() : null),
+  });
+  const paging = usePaging(sorted, JSON.stringify([q, teamFilter, use]));
   const teamOptions = [...new Set(all.map((t) => t.team_id))].map((id) => ({ value: id, label: teamName(id) }))
     .sort((a, b) => a.label.localeCompare(b.label));
   const filtered = !!(q || teamFilter.length || use.length);
@@ -81,7 +86,7 @@ export function ReportTokens({ org, teams }: { org: Organization; teams: Team[] 
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Reporting tokens" variant="compact">
-          <Thead><Tr><Th>Name</Th><Th>Team</Th><Th>Created</Th><Th modifier="nowrap">Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th sort={th("name")}>Name</Th><Th sort={th("team")}>Team</Th><Th sort={th("created")}>Created</Th><Th sort={th("last")} modifier="nowrap">Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
             {paging.shown.map((t) => (
               <Tr key={t.id}>

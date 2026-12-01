@@ -26,6 +26,7 @@ import { useUrlSearch } from "../components/useUrlSearch";
 import { useBreadcrumb } from "../breadcrumb";
 import { MeContext } from "../me";
 import "./project-form.css";
+import { useSort } from "../components/useSort";
 
 /** Same rule as the API (schemas.MIN_PASSWORD). */
 export const MIN_PASSWORD = 12;
@@ -108,7 +109,11 @@ export function UsersPage() {
     && (skip === "org" || !orgs.length || (u.organizations?.length ? u.organizations : [NO_ORG]).some((o) => orgs.includes(o)))
     && (skip === "seen" || !seen.length || seen.includes(seenBucket(u)));
   const shown = all.filter((u) => matches(u));
-  const paging = usePaging(shown, JSON.stringify([q, roles, signIns, states, orgs, seen]));
+  const { sorted, th } = useSort(shown, {
+    name: (u) => u.name || u.username, email: (u) => u.email, role: (u) => (u.is_admin ? 0 : 1), signin: (u) => (u.sso ? 1 : 0),
+    orgs: (u) => (u.organizations ?? []).join(", "), last: (u) => (u.last_login_at ? -new Date(u.last_login_at).getTime() : null),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([q, roles, signIns, states, orgs, seen]));
   const filtered = !!(q || roles.length || signIns.length || states.length || orgs.length || seen.length);
   const clearFilters = () => { setSearch(""); setRoles([]); setSignIns([]); setStates([]); setOrgs([]); setSeen([]); };
   const pick = (chosen: string[], set: (v: string[]) => void) => (k: string) => set(chosen.length === 1 && chosen[0] === k ? [] : [k]);
@@ -158,8 +163,8 @@ export function UsersPage() {
           </Toolbar>
           <Table aria-label="Users" variant="compact" className="glodrik-members">
             <Thead>
-              <Tr><Th>User</Th><Th>Email</Th><Th>Role</Th><Th>Sign-in</Th><Th modifier="nowrap">Organizations</Th>
-                <Th modifier="nowrap">Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
+              <Tr><Th sort={th("name")}>User</Th><Th sort={th("email")}>Email</Th><Th sort={th("role")}>Role</Th><Th sort={th("signin")}>Sign-in</Th><Th sort={th("orgs")} modifier="nowrap">Organizations</Th>
+                <Th sort={th("last")} modifier="nowrap">Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
             </Thead>
             <Tbody>
               {paging.shown.map((u) => {

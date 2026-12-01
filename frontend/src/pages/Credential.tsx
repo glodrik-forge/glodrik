@@ -23,6 +23,7 @@ import { DeleteCredentialModal } from "./Credentials";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { LiveUpdates } from "../components/LiveUpdates";
 import "./project-detail.css";
+import { useSort } from "../components/useSort";
 
 const TABS = ["details", "jobs", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
@@ -161,14 +162,17 @@ function KindRows({ c }: { c: Credential }) {
 /** Where it's set, as what; places the user can't see are counted. */
 function UsedBy({ usage, error }: { usage?: CredentialUsage; error: string | null }) {
   const uses = usage?.uses ?? [];
+  const { sorted, th } = useSort(uses, {
+    where: (u) => u.name, kind: (u) => USE_KINDS[u.kind] ?? u.kind, as: (u) => u.role,
+  });
   return (
     <>
       <Card title="Used by" subtitle={usage?.hidden ? `and ${usage.hidden} place${usage.hidden === 1 ? "" : "s"} you can't see` : undefined}
         after={uses.length > 0 && (
           <Table aria-label="Used by" variant="compact">
-            <Thead><Tr><Th>Where</Th><Th>Kind</Th><Th>As</Th></Tr></Thead>
+            <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("kind")}>Kind</Th><Th sort={th("as")}>As</Th></Tr></Thead>
             <Tbody>
-              {uses.map((u) => (
+              {sorted.map((u) => (
                 <Tr key={`${u.kind}:${u.id}:${u.role}`}>
                   <Td dataLabel="Where">
                     {u.kind in KIND_ICONS ? <KindLink kind={u.kind as IconKind} to={placeLink(u)}>{u.name}</KindLink>

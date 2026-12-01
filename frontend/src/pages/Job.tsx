@@ -31,6 +31,7 @@ import { useBreadcrumb } from "../breadcrumb";
 import { KindTitle } from "../components/KindTitle";
 import "./project-detail.css";
 import "./job.css";
+import { useSort } from "../components/useSort";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -168,14 +169,17 @@ function OutputLink({ params, children }: { params: Record<string, string>; chil
 function HostsTable({ hosts }: { hosts: JobHost[] }) {
   const rows = [...hosts].sort((a, b) => (b.failed + b.unreachable) - (a.failed + a.unreachable)
     || a.host.localeCompare(b.host, undefined, { numeric: true }));
-  const paging = usePaging(rows);
+  const { sorted, th } = useSort(rows, {
+    host: (h) => h.host, results: (h) => h.failed + h.unreachable, rescued: (h) => h.rescued, duration: (h) => h.duration,
+  });
+  const paging = usePaging(sorted);
   if (!rows.length) return <p className="glodrik-muted">No host results yet.</p>;
   return (
     <>
       <div className="glodrik-panel">
         <Table aria-label="Hosts" variant="compact">
           <Thead>
-            <Tr><Th>Host</Th><Th>Results</Th><Th modifier="fitContent">Rescued</Th><Th modifier="fitContent">Duration</Th></Tr>
+            <Tr><Th sort={th("host")}>Host</Th><Th sort={th("results")}>Results</Th><Th sort={th("rescued")} modifier="fitContent">Rescued</Th><Th sort={th("duration")} modifier="fitContent">Duration</Th></Tr>
           </Thead>
           <Tbody>
             {paging.shown.map((h) => (
@@ -195,7 +199,11 @@ function HostsTable({ hosts }: { hosts: JobHost[] }) {
 }
 
 function TasksTable({ tasks }: { tasks: JobTask[] }) {
-  const paging = usePaging(tasks);
+  const { sorted, th } = useSort(tasks, {
+    task: (t) => t.task, module: (t) => t.action, where: (t) => t.task_path, hosts: (t) => t.hosts,
+    results: (t) => t.failed + t.unreachable, slowest: (t) => t.duration_max, all: (t) => t.duration_total,
+  });
+  const paging = usePaging(sorted);
   if (!tasks.length) return <p className="glodrik-muted">No task results yet.</p>;
   const slowest = Math.max(...tasks.map((t) => t.duration_max));
   return (
@@ -203,8 +211,8 @@ function TasksTable({ tasks }: { tasks: JobTask[] }) {
       <div className="glodrik-panel">
         <Table aria-label="Tasks" variant="compact">
           <Thead>
-            <Tr><Th>Task</Th><Th>Module</Th><Th>Where</Th><Th modifier="fitContent">Hosts</Th><Th modifier="wrap">Results</Th>
-              <Th modifier="wrap">Slowest host</Th><Th modifier="wrap">All hosts</Th></Tr>
+            <Tr><Th sort={th("task")}>Task</Th><Th sort={th("module")}>Module</Th><Th sort={th("where")}>Where</Th><Th sort={th("hosts")} modifier="fitContent">Hosts</Th><Th sort={th("results")} modifier="wrap">Results</Th>
+              <Th sort={th("slowest")} modifier="wrap">Slowest host</Th><Th sort={th("all")} modifier="wrap">All hosts</Th></Tr>
           </Thead>
           <Tbody>
             {paging.shown.map((t, i) => (

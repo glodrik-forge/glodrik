@@ -27,6 +27,7 @@ import { useInTeam, useOwners } from "../owners";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { coreMinor, coreVersions, inspecting, STATE_LABELS, stateOf, STATES, type EnvironmentState } from "../environments";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
+import { useSort } from "../components/useSort";
 
 const STATE_OPTIONS = STATES.map((value) => ({ value, label: STATE_LABELS[value] }));
 const EnvIcon = KIND_ICONS.execution_environment;
@@ -60,7 +61,11 @@ export function EnvironmentsPage() {
     && (skip === "state" || !states.length || states.includes(stateOf(e)))
     && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(e)));
   const shown = all.filter((e) => matches(e));
-  const paging = usePaging(shown, JSON.stringify([search, cores, states, ownerFilter]));
+  const { sorted, th } = useSort(shown, {
+    name: (e) => e.name, image: (e) => e.image, core: (e) => e.inspection?.ansible_core,
+    pull: (e) => PULL_POLICIES[e.pull], state: (e) => STATES.indexOf(stateOf(e)),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([search, cores, states, ownerFilter]));
   const rows = paging.shown;
   const filtered = !!(q || cores.length || states.length || ownerFilter.length);
   const clearFilters = () => { setSearch(""); setCores([]); setStates([]); setOwnerFilter([]); };
@@ -133,7 +138,7 @@ export function EnvironmentsPage() {
               </ToolbarContent>
             </Toolbar>
             <Table aria-label="Execution environments" variant="compact" className="glodrik-environments">
-              <Thead><Tr><Th>Environment</Th><Th>Image</Th><Th modifier="nowrap">ansible-core</Th><Th modifier="nowrap">Pull</Th><Th>State</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Thead><Tr><Th sort={th("name")}>Environment</Th><Th sort={th("image")}>Image</Th><Th sort={th("core")} modifier="nowrap">ansible-core</Th><Th sort={th("pull")} modifier="nowrap">Pull</Th><Th sort={th("state")}>State</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
                 {rows.map((e) => (
                   <Tr key={e.id}>

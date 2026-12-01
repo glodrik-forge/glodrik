@@ -27,6 +27,7 @@ import { GrantAccessModal, initials } from "./GrantAccess";
 import { useLoad } from "./useLoad";
 import { ConfirmModal } from "./ConfirmModal";
 import "./permissions.css";
+import { useSort } from "../components/useSort";
 
 /** The roles that mean something on an object type, from least to most, with what each allows there. */
 export const TYPE_ROLES: Partial<Record<ScopeType, { role: Role; help: string }[]>> = {
@@ -213,7 +214,10 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
       // Direct first, then inherited from the nearest; by name within.
       .sort((a, b) => Number(a.inherited) - Number(b.inherited) || who(a).localeCompare(who(b)));
   }, [all, search, types, chosenRoles, sources]);
-  const paging = usePaging(rows, JSON.stringify([search, types, chosenRoles, sources]));
+  const { sorted, th } = useSort(rows, {
+    principal: (g) => who(g), role: (g) => ALL_ROLES.indexOf(g.role), source: (g) => (g.inherited ? `${g.scope_type} ${g.scope_name ?? ""}` : ""),
+  });
+  const paging = usePaging(sorted, JSON.stringify([search, types, chosenRoles, sources]));
   const filtered = !!(search.trim() || types.length || chosenRoles.length || sources.length);
   const clearFilters = () => { setSearch(""); setTypes([]); setChosenRoles([]); setSources([]); };
 
@@ -308,7 +312,7 @@ export function PermissionsView({ scope, organizationName, children, compact }: 
             </ToolbarContent>
           </Toolbar>
           <Table aria-label={`Access to ${scope.name}`} variant="compact" className="glodrik-permissions-table">
-            <Thead><Tr><Th width={40}>Principal</Th><Th>Role</Th><Th>Access source</Th><Th screenReaderText="Actions" /></Tr></Thead>
+            <Thead><Tr><Th sort={th("principal")} width={40}>Principal</Th><Th sort={th("role")}>Role</Th><Th sort={th("source")}>Access source</Th><Th screenReaderText="Actions" /></Tr></Thead>
             <Tbody>
               {paging.shown.map((g) => (
                 <Tr key={g.id}>

@@ -31,6 +31,7 @@ import { inspecting, PULL_HELP, registryOf } from "../environments";
 import { DeleteEnvironmentModal } from "./Environments";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import "./project-detail.css";
+import { useSort } from "../components/useSort";
 
 const TABS = ["details", "jobs", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
@@ -195,13 +196,16 @@ export function EnvironmentPage() {
 function Workers({ ee, workers }: { ee: ExecutionEnvironment; workers?: EnvironmentWorker[] }) {
   const have = workers?.filter((w) => w.has_image).length ?? 0;
   const inspected = ee.inspection?.digest;
+  const { sorted, th } = useSort(workers ?? [], {
+    name: (w) => w.name, image: (w) => (w.has_image ? 0 : 1), digest: (w) => w.digest,
+  }, { key: "name", dir: "asc" });
   return (
     <Card title="Workers" subtitle={workers ? `${have} of ${workers.length} running playbooks have it` : undefined}
       after={workers && workers.length > 0 && (
         <Table aria-label="Workers" variant="compact">
-          <Thead><Tr><Th>Worker</Th><Th>Image</Th><Th>Digest</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("name")}>Worker</Th><Th sort={th("image")}>Image</Th><Th sort={th("digest")}>Digest</Th></Tr></Thead>
           <Tbody>
-            {workers.map((w) => (
+            {sorted.map((w) => (
               <Tr key={w.name}>
                 <Td dataLabel="Worker">{w.name}{w.state !== "online" && <span className="glodrik-muted"> ({w.state})</span>}</Td>
                 <Td dataLabel="Image">
@@ -223,14 +227,17 @@ function Workers({ ee, workers }: { ee: ExecutionEnvironment; workers?: Environm
 /** The templates and inventory sources that run in it; those the user can't see are counted. */
 function UsedBy({ usage, error }: { usage?: EnvironmentUsage; error: string | null }) {
   const uses = usage?.uses ?? [];
+  const { sorted, th } = useSort(uses, {
+    where: (u) => u.name, kind: (u) => u.kind,
+  });
   return (
     <>
       <Card title="Used by" subtitle={usage?.hidden ? `and ${usage.hidden} you can't see` : undefined}
         after={uses.length > 0 && (
           <Table aria-label="Used by" variant="compact">
-            <Thead><Tr><Th>Where</Th><Th>Kind</Th></Tr></Thead>
+            <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("kind")}>Kind</Th></Tr></Thead>
             <Tbody>
-              {uses.map((u) => (
+              {sorted.map((u) => (
                 <Tr key={`${u.kind}:${u.id}`}>
                   <Td dataLabel="Where">
                     {u.kind === "template" ? <KindLink kind="template" to={`/templates/${u.id}`}>{u.name}</KindLink>
@@ -254,7 +261,10 @@ function Collections({ collections }: { collections: { name: string; version: st
   const [search, setSearch] = useState("");
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => collections.filter((c) => !q || c.name.toLowerCase().includes(q)), [collections, q]);
-  const paging = usePaging(shown, q);
+  const { sorted, th } = useSort(shown, {
+    name: (c) => c.name, version: (c) => c.version,
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, q);
   return (
     <div>
       <div className="glodrik-panel">
@@ -267,7 +277,7 @@ function Collections({ collections }: { collections: { name: string; version: st
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Collections" variant="compact">
-          <Thead><Tr><Th>Collection</Th><Th>Version</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("name")}>Collection</Th><Th sort={th("version")}>Version</Th></Tr></Thead>
           <Tbody>
             {paging.shown.map((c) => (
               <Tr key={c.name}>

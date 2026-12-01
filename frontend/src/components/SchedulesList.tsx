@@ -24,6 +24,7 @@ import { useListKeys } from "./useListKeys";
 import { useLoad } from "./useLoad";
 import { useInTeam, useOwners } from "../owners";
 import { History, type TabHistory } from "./History";
+import { useSort } from "../components/useSort";
 
 /** "2026-11-28 03:00": a planned run, in the browser's time. */
 const formatWhen = (iso: string) => formatDateTime(iso);
@@ -84,7 +85,12 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
   const shown = all.filter((x) => (!q || [x.name, x.description, x.target_name, x.text].some((v) => v.toLowerCase().includes(q)))
     && (!targets.length || targets.includes(x.target_type)) && (!states.length || states.includes(state(x)))
     && (!onDay || onDay.has(x.id)));
-  const paging = usePaging(shown, JSON.stringify([search, targets, states, day]));
+  const { sorted, th } = useSort(shown, {
+    name: (x) => x.name, runs: (x) => x.target_name, when: (x) => x.text,
+    next: (x) => (x.enabled && x.next_run_at ? new Date(x.next_run_at).getTime() : null),
+    last: (x) => (x.last_job ? -new Date(x.last_job.created_at).getTime() : null), active: (x) => (x.enabled ? 0 : 1),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([search, targets, states, day]));
   const rows = paging.shown;
   const filtered = !!(q || targets.length || states.length || day !== null);
   const clearFilters = () => { setSearch(""); setTargets([]); setStates([]); setDay(null); };
@@ -144,12 +150,12 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
         <Table aria-label="Schedules" className="glodrik-schedules" variant="compact">
           <Thead>
             <Tr>
-              <Th modifier="nowrap">Schedule</Th>
-              {wide && <Th modifier="nowrap">Runs</Th>}
-              <Th>When</Th>
-              <Th modifier="nowrap">Next run</Th>
-              <Th modifier="nowrap">Last run</Th>
-              <Th modifier="nowrap">Active</Th>
+              <Th sort={th("name")} modifier="nowrap">Schedule</Th>
+              {wide && <Th sort={th("runs")} modifier="nowrap">Runs</Th>}
+              <Th sort={th("when")}>When</Th>
+              <Th sort={th("next")} modifier="nowrap">Next run</Th>
+              <Th sort={th("last")} modifier="nowrap">Last run</Th>
+              <Th sort={th("active")} modifier="nowrap">Active</Th>
               <Th screenReaderText="Actions" />
             </Tr>
           </Thead>

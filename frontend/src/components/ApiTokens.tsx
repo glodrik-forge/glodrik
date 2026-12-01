@@ -10,6 +10,7 @@ import { api } from "../api";
 import { CopyButton } from "./CopyButton";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
+import { useSort } from "../components/useSort";
 
 interface ApiToken {
   id: string; name: string; created_at: string; expires_at: string | null; last_used_at: string | null; token?: string;
@@ -28,6 +29,11 @@ export function cliSnippet(origin: string): string {
 
 export function ApiTokensModal({ onClose }: { onClose: () => void }) {
   const tokens = useLoad((s) => api.get<ApiToken[]>("/me/tokens", s), []);
+  const { sorted, th } = useSort(tokens.data ?? [], {
+    name: (t) => t.name, created: (t) => -new Date(t.created_at).getTime(),
+    expires: (t) => (t.expires_at ? new Date(t.expires_at).getTime() : null),
+    last: (t) => (t.last_used_at ? -new Date(t.last_used_at).getTime() : null),
+  });
   const [name, setName] = useState("");
   const [days, setDays] = useState(90);
   const [made, setMade] = useState<ApiToken | null>(null);
@@ -75,9 +81,9 @@ export function ApiTokensModal({ onClose }: { onClose: () => void }) {
           </Alert>
         )}
         <Table aria-label="API tokens" variant="compact">
-          <Thead><Tr><Th>Name</Th><Th>Created</Th><Th>Expires</Th><Th>Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th sort={th("name")}>Name</Th><Th sort={th("created")}>Created</Th><Th sort={th("expires")}>Expires</Th><Th sort={th("last")}>Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
-            {(tokens.data ?? []).map((t) => {
+            {sorted.map((t) => {
               const expired = t.expires_at !== null && new Date(t.expires_at) < new Date();
               return (
                 <Tr key={t.id}>

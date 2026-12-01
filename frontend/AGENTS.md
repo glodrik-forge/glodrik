@@ -259,7 +259,12 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
 - **Toolbar:** search first (`SearchInput`, "Find a …"), then filters as `FilterSelect` (multiple choice, the choices
   as removable labels), sort at the end. Filters, search, sort and page live in the URL when the API pages the
   list. Lists sorted in the browser sort by their column headers instead (`useSort`, `src/components/useSort.ts`:
-  natural order, empty values last). With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
+  natural order, empty values last): **every data column of every such list sorts** (since 2026-12-01), in pages,
+  tabs, cards and dialogs alike, the actions column not. Lists whose order means something (newest first, a job's
+  tasks as they ran, hosts with failures first, direct grants first) keep it until a header is clicked (`useSort`
+  without `initial`); the others start by name. Not sorted: ordered lists whose order is the setting (Galaxy
+  servers, inventory sources, survey choices), editors of what's typed or chosen (PickList, a credential's entries),
+  and lists the API pages (a sort select at the toolbar's end instead, as on Jobs and the audit log). With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
 - **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
 - **Rows:** hover is `--glodrik-row-hover` (a subtle graphite tint, from the panel CSS, don't override it). A failed row is
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look, an accent edge

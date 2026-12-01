@@ -34,6 +34,7 @@ import { DeleteNotifierModal } from "./Notifications";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { LiveUpdates } from "../components/LiveUpdates";
 import "./project-detail.css";
+import { useSort } from "../components/useSort";
 
 const TABS = ["details", "jobs", "deliveries"] as const;
 type TabKey = (typeof TABS)[number];
@@ -169,13 +170,16 @@ export function NotifierPage() {
 /** The places it's attached to (those the user sees), each opening its Notifications tab, and for which events. */
 function Attached({ subs, error }: { subs?: Subscription[]; error: string | null }) {
   const list = subs ?? [];
+  const { sorted, th } = useSort(list, {
+    place: (x) => x.scope_name, events: (x) => x.events.map((e) => EVENT_LABELS[e]).join(", "),
+  });
   return (
     <>
       <Card title="Attached to" after={list.length > 0 && (
         <Table aria-label="Attached to" variant="compact">
-          <Thead><Tr><Th>Place</Th><Th>Events</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("place")}>Place</Th><Th sort={th("events")}>Events</Th></Tr></Thead>
           <Tbody>
-            {list.map((x) => (
+            {sorted.map((x) => (
               <Tr key={x.id}>
                 <Td dataLabel="Place">
                   {["template", "project", "inventory"].includes(x.scope_type)
@@ -200,7 +204,10 @@ function Deliveries({ sent, error }: { sent?: Notification[]; error: string | nu
   const [statuses, setStatuses] = useState<string[]>([]);
   const all = useMemo(() => sent ?? [], [sent]);
   const shown = all.filter((x) => !statuses.length || statuses.includes(x.status));
-  const paging = usePaging(shown, statuses.join());
+  const { sorted, th } = useSort(shown, {
+    when: (x) => -new Date(x.created_at).getTime(), about: (x) => x.subject ?? x.event, to: (x) => x.recipients.join(", "), status: (x) => x.status,
+  });
+  const paging = usePaging(sorted, statuses.join());
   return (
     <div>
       {error && <Alert variant="danger" isInline isPlain title={error} />}
@@ -214,7 +221,7 @@ function Deliveries({ sent, error }: { sent?: Notification[]; error: string | nu
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Deliveries" variant="compact">
-          <Thead><Tr><Th>When</Th><Th>About</Th><Th>To</Th><Th>Status</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("when")}>When</Th><Th sort={th("about")}>About</Th><Th sort={th("to")}>To</Th><Th sort={th("status")}>Status</Th></Tr></Thead>
           <Tbody>
             {paging.shown.map((x) => (
               <Tr key={x.id}>

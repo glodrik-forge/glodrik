@@ -43,6 +43,8 @@ import { ProjectContentCard, TILE_ICONS, useProjectContent } from "./ProjectCont
 import { KIND_ICONS, toneClass } from "../kindIcons";
 import "./project-detail.css";
 import { KindTitle } from "../components/KindTitle";
+import { RowActions } from "../components/RowActions";
+import { useSort } from "../components/useSort";
 
 type TabKey = "details" | "content" | "permissions" | "jobs" | "schedules" | "notifications" | "stats";
 /** A content kind's icon in the automation colour, as on the Content tab's tiles. */
@@ -291,21 +293,6 @@ function RenameSecretModal({ p, secret, onClose, onDone }: {
   );
 }
 
-function SecretMenu({ w, onRemove }: { w: WebhookSecret; onRemove: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
-      toggle={(ref) => (
-        <MenuToggle ref={ref} variant="plain" aria-label={`More for ${w.name}`} isExpanded={open}
-          onClick={() => setOpen((o) => !o)}><EllipsisVIcon /></MenuToggle>
-      )}>
-      <DropdownList>
-        <DropdownItem isDanger onClick={() => { setOpen(false); onRemove(); }}>Remove secret</DropdownItem>
-      </DropdownList>
-    </Dropdown>
-  );
-}
-
 /** Sync on push's secrets: who may start syncs from a git server, so they're with the roles. Several, to
  * rotate without a gap and for mirrors; each shown once, when it's made. Admins make and remove them. */
 function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
@@ -316,6 +303,10 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   const h = hooks.data;
   const url = h ? `${window.location.origin}${h.path}` : "";
   const [removing, setRemoving] = useState<WebhookSecret | null>(null);
+  const { sorted, th } = useSort(h?.secrets ?? [], {
+    name: (w) => w.name, by: (w) => w.created_by, made: (w) => -new Date(w.created_at).getTime(),
+    last: (w) => (w.last_used_at ? -new Date(w.last_used_at).getTime() : null),
+  });
   return (
     <section className="glodrik-panel glodrik-card glodrik-webhooks" aria-label="Webhook secrets">
       <header className="glodrik-card-head glodrik-card-head-tall">
@@ -336,9 +327,9 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
         {h && (h.secrets.length ? (
           <div className="glodrik-panel">
             <Table aria-label="Webhook secrets" variant="compact">
-              <Thead><Tr><Th>Name</Th><Th modifier="nowrap">Made by</Th><Th>Made</Th><Th modifier="nowrap">Last used</Th><Th modifier="fitContent" className="glodrik-row-action">Actions</Th></Tr></Thead>
+              <Thead><Tr><Th sort={th("name")}>Name</Th><Th sort={th("by")} modifier="nowrap">Made by</Th><Th sort={th("made")}>Made</Th><Th sort={th("last")} modifier="nowrap">Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
-                {h.secrets.map((w) => (
+                {sorted.map((w) => (
                   <Tr key={w.id}>
                     <Td dataLabel="Name" className="glodrik-mono glodrik-strong">{w.name}</Td>
                     <Td dataLabel="Made by">{w.created_by ?? <span className="glodrik-muted">–</span>}</Td>
@@ -347,16 +338,9 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
                       {w.last_used_at ? <Tooltip content={formatTime(w.last_used_at)}><span tabIndex={0}>{formatAgo(w.last_used_at)}</span></Tooltip>
                         : <span className="glodrik-muted">never</span>}
                     </Td>
-                    <Td dataLabel="Actions" className="glodrik-row-action">
-                      {admin ? (
-                        <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
-                          <Tooltip content="Rename">
-                            <Button variant="plain" aria-label={`Rename ${w.name}`} icon={<PencilAltIcon />}
-                              onClick={() => setRenaming(w)} />
-                          </Tooltip>
-                          <SecretMenu w={w} onRemove={() => setRemoving(w)} />
-                        </Flex>
-                      ) : <span className="glodrik-muted">–</span>}
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                      {admin && <RowActions name={w.name} edit={() => setRenaming(w)}
+                        more={[{ label: "Remove secret", danger: true, onClick: () => setRemoving(w) }]} />}
                     </Td>
                   </Tr>
                 ))}

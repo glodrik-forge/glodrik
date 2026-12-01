@@ -21,6 +21,7 @@ import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
 import { Link } from "react-router";
+import { useSort } from "../components/useSort";
 
 const SOURCE_OPTIONS = [
   { value: "own", label: "Its own" }, { value: "organization", label: "The organization's" }, { value: "none", label: "None" },
@@ -37,7 +38,11 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
   const all = useMemo(() => defaultRows(org, teams), [org, teams]);
   const q = search.trim().toLowerCase();
   const rows = all.filter((r) => (!q || r.name.toLowerCase().includes(q)) && (!sources.length || sources.includes(r.source)));
-  const paging = usePaging(rows, JSON.stringify([q, sources]));
+  const { sorted, th } = useSort(rows, {
+    where: (r) => (r.kind === "organization" ? "" : r.name), credential: (r) => (r.credential ? creds.data?.find((c) => c.id === r.credential)?.name : null),
+    effective: (r) => (r.effective ? creds.data?.find((c) => c.id === r.effective)?.name : null),
+  });
+  const paging = usePaging(sorted, JSON.stringify([q, sources]));
   const filtered = !!(q || sources.length);
   const clearFilters = () => { setSearch(""); setSources([]); };
   const mayEdit = (r: DefaultRow) => can(r.kind === "organization" ? org : teams.find((t) => t.id === r.id), "admin");
@@ -64,7 +69,7 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Default credentials" variant="compact">
-          <Thead><Tr><Th>Where</Th><Th>Default credential</Th><Th>Its hosts without one get</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("credential")}>Default credential</Th><Th sort={th("effective")}>Its hosts without one get</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
             {paging.shown.map((r) => {
               const Icon = KIND_ICONS[r.kind];

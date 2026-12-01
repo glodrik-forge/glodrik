@@ -15,8 +15,9 @@ const compare = (a: Value, b: Value) => {
 };
 
 /** rows sorted by one of keys (a value per row), and `th(key)` for a header's `sort` prop. Ties keep the
- * rows' order. Empty values go last in both directions. */
-export function useSort<T>(rows: T[], keys: Record<string, (row: T) => Value>, initial: { key: string; dir: SortDir }) {
+ * rows' order. Empty values go last in both directions. Without `initial` the rows keep the order they came in
+ * (newest first, the order tasks ran) until a header is clicked. */
+export function useSort<T>(rows: T[], keys: Record<string, (row: T) => Value>, initial: { key: string; dir: SortDir } = { key: "", dir: "asc" }) {
   const [by, setBy] = useState(initial);
   const names = Object.keys(keys);
   const sorted = useMemo(() => {

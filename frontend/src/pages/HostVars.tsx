@@ -7,6 +7,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import type { HostGroup } from "../groups";
 import { hostVars, merged, type VarOrigin } from "../hostvars";
 import { VarsView, yamlValue } from "../components/VarsField";
+import { useSort } from "../components/useSort";
 
 function From({ from }: { from: VarOrigin }) {
   if (from.kind !== "group") return <span className="glodrik-tag">{from.kind === "host" ? "this host" : "inventory"}</span>;
@@ -27,6 +28,10 @@ export function HostVariables({ inventoryVars, groups, own }: {
   const [find, setFind] = useState("");
   const vars = useMemo(() => hostVars(inventoryVars, groups, own), [inventoryVars, groups, own]);
   const shown = find ? vars.filter((v) => v.name.toLowerCase().includes(find.toLowerCase())) : vars;
+  const { sorted, th } = useSort(shown, {
+    name: (v) => v.name, value: (v) => JSON.stringify(v.value),
+    from: (v) => (v.from.kind === "group" ? `group ${v.from.name}` : v.from.kind === "host" ? "this host" : "inventory"),
+  });
   return (
     <section aria-label="Variables">
       <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }} className="pf-v6-u-mb-sm">
@@ -55,9 +60,9 @@ export function HostVariables({ inventoryVars, groups, own }: {
       ) : (
         <div className="glodrik-panel">
           <Table aria-label="Variables in effect" variant="compact">
-            <Thead><Tr><Th modifier="fitContent">Variable</Th><Th>Value</Th><Th modifier="fitContent">From</Th></Tr></Thead>
+            <Thead><Tr><Th sort={th("name")} modifier="fitContent">Variable</Th><Th sort={th("value")}>Value</Th><Th sort={th("from")} modifier="fitContent">From</Th></Tr></Thead>
             <Tbody>
-              {shown.map((v) => (
+              {sorted.map((v) => (
                 <Tr key={v.name}>
                   <Td dataLabel="Variable" className="glodrik-mono">{v.name}</Td>
                   <Td dataLabel="Value">

@@ -34,6 +34,7 @@ import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { countTiles, roleOf } from "../organization";
 import { MembersTab } from "./OrganizationMembers";
 import "./project-detail.css";
+import { useSort } from "../components/useSort";
 
 const TABS = ["details", "teams", "members", "groups", "credentials", "galaxy", "notifications", "external", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
@@ -171,7 +172,10 @@ function TeamsTab({ org, teams, error, onChange }: { org: Organization; teams?: 
   const [deleting, setDeleting] = useState<Team | null>(null);
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => (teams ?? []).filter((t) => !q || `${t.name} ${t.description}`.toLowerCase().includes(q)), [teams, q]);
-  const paging = usePaging(shown, q);
+  const { sorted, th } = useSort(shown, {
+    name: (t) => t.name, role: (t) => roleOf(t.access),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, q);
   const orgAdmin = can(org, "admin");
   return (
     <>
@@ -191,7 +195,7 @@ function TeamsTab({ org, teams, error, onChange }: { org: Organization; teams?: 
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Teams" variant="compact">
-          <Thead><Tr><Th>Team</Th><Th>Your role</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th sort={th("name")}>Team</Th><Th sort={th("role")}>Your role</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
             {paging.shown.map((t) => (
               <Tr key={t.id}>
@@ -230,7 +234,10 @@ function GroupsTab({ org, groups, error, onChange }: { org: Organization; groups
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => (groups ?? []).filter((g) => !q || [g.name, g.description, ...g.directory_groups]
     .some((v) => v.toLowerCase().includes(q))), [groups, q]);
-  const paging = usePaging(shown, q);
+  const { sorted, th } = useSort(shown, {
+    name: (g) => g.name, members: (g) => g.member_count ?? 0, directory: (g) => g.directory_groups.join(", "),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, q);
   const orgAdmin = can(org, "admin");
   return (
     <>
@@ -250,7 +257,7 @@ function GroupsTab({ org, groups, error, onChange }: { org: Organization; groups
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Groups" variant="compact">
-          <Thead><Tr><Th>Group</Th><Th modifier="nowrap">Members</Th><Th>Directory groups</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th sort={th("name")}>Group</Th><Th sort={th("members")} modifier="nowrap">Members</Th><Th sort={th("directory")}>Directory groups</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
             {paging.shown.map((g) => (
               <Tr key={g.id}>

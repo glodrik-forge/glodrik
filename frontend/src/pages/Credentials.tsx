@@ -23,6 +23,7 @@ import { credentialSummary, isSet, KIND_OPTIONS, SECRET_FIELDS, secretLabel, USE
 import { KIND_ICONS } from "../kindIcons";
 import { CredentialIcon } from "../components/CredentialIcon";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
+import { useSort } from "../components/useSort";
 
 type Usage = "used" | "unused";
 const USAGE_LABELS: Record<Usage, string> = { used: "In use", unused: "Unused" };
@@ -53,7 +54,12 @@ export function CredentialsPage() {
     && (skip === "usage" || !usages.length || usages.includes(usageOf(c)))
     && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(c)));
   const shown = all.filter((c) => matches(c));
-  const paging = usePaging(shown, JSON.stringify([search, types, ownerFilter, usages]));
+  const { sorted, th } = useSort(shown, {
+    name: (c) => c.name, type: (c) => CREDENTIAL_KINDS[c.kind] ?? c.kind,
+    details: (c) => credentialSummary(c, countCertificates(c.certificates ?? "")),
+    stored: (c) => (SECRET_FIELDS[c.kind]?.filter((f) => isSet(c, f)).length ?? 0) + (c.environment?.length ?? 0),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([search, types, ownerFilter, usages]));
   const rows = paging.shown;
   const filtered = !!(q || types.length || ownerFilter.length || usages.length);
   const clearFilters = () => { setSearch(""); setTypes([]); setOwnerFilter([]); setUsages([]); };
@@ -111,7 +117,7 @@ export function CredentialsPage() {
               </ToolbarContent>
             </Toolbar>
             <Table aria-label="Credentials" variant="compact" className="glodrik-credentials">
-              <Thead><Tr><Th>Credential</Th><Th>Type</Th><Th>Details</Th><Th>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
+              <Thead><Tr><Th sort={th("name")}>Credential</Th><Th sort={th("type")}>Type</Th><Th sort={th("details")}>Details</Th><Th sort={th("stored")}>Stored</Th><Th screenReaderText="Actions" /></Tr></Thead>
               <Tbody>
                 {rows.map((c) => (
                   <Tr key={c.id}>

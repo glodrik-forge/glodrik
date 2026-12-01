@@ -4,10 +4,15 @@ import { api, type AuditPage } from "../api";
 import { actionLabel, clientName } from "../audit";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
+import { useSort } from "../components/useSort";
 
 /** The user's own recent sign-ins, failed ones and sign-outs, to notice one that wasn't them. */
 export function SignInsModal({ onClose }: { onClose: () => void }) {
   const log = useLoad((s) => api.get<AuditPage>("/me/sign-ins?limit=20", s), []);
+  const { sorted, th } = useSort(log.data?.items ?? [], {
+    time: (e) => -new Date(e.time).getTime(), what: (e) => actionLabel(e.action),
+    from: (e) => e.forwarded_for?.split(",")[0]?.trim() || e.source, client: (e) => clientName(e.user_agent),
+  });
   return (
     <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="sign-ins-title">
       <ModalHeader title="Recent sign-ins" labelId="sign-ins-title"
@@ -15,9 +20,9 @@ export function SignInsModal({ onClose }: { onClose: () => void }) {
       <ModalBody>
         {log.error && <Alert variant="danger" isInline isPlain title={log.error} />}
         <Table aria-label="Recent sign-ins" variant="compact">
-          <Thead><Tr><Th>Time</Th><Th>What</Th><Th>From</Th><Th>Client</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("time")}>Time</Th><Th sort={th("what")}>What</Th><Th sort={th("from")}>From</Th><Th sort={th("client")}>Client</Th></Tr></Thead>
           <Tbody>
-            {(log.data?.items ?? []).map((e) => {
+            {sorted.map((e) => {
               const failed = e.action === "session.failed";
               return (
                 <Tr key={e.id} className={failed ? "glodrik-row-failed" : undefined}>

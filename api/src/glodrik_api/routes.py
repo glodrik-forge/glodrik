@@ -3819,13 +3819,16 @@ AuditFilterDep = Annotated[AuditFilter, Depends()]
 
 @admin.get("/audit", response_model=s.AuditOut)
 def list_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
-               limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0):
-    """The audit log, newest first, with the filters' choices: the object types and actors of the matching
-    entries (each ignoring its own filter)."""
+               limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
+               sort: Annotated[str, Query(pattern="^(newest|oldest|actor|action)$")] = "newest"):
+    """The audit log, newest first (or oldest first, or by actor or action, each newest first), with the
+    filters' choices: the object types and actors of the matching entries (each ignoring its own filter)."""
     A = m.AuditEntry
     conds = f.where(acc)
     total = session.scalar(select(func.count()).select_from(A).where(*conds))
-    items = session.scalars(select(A).where(*conds).order_by(A.id.desc()).limit(limit).offset(offset)).all()
+    order = {"newest": [A.id.desc()], "oldest": [A.id.asc()],
+             "actor": [func.lower(A.actor_name), A.id.desc()], "action": [A.action, A.id.desc()]}[sort]
+    items = session.scalars(select(A).where(*conds).order_by(*order).limit(limit).offset(offset)).all()
     types = session.scalars(select(A.object_type).where(*f.where(acc, with_object_type=False))
                             .group_by(A.object_type).order_by(A.object_type)).all()
     actors = session.scalars(select(A.actor_name).where(*f.where(acc, with_actor=False))

@@ -20,6 +20,7 @@ import { RESULT_LOOK, split } from "../components/Results";
 import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
+import { useSort } from "../components/useSort";
 
 const RESULTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"] as const;
 const SHOWN_RUNS = 50;
@@ -70,7 +71,11 @@ export function HostPage() {
   const auditLink = useAuditLink(h && inventory.data ? { id: h.id, name: h.name, organization_id: inventory.data.organization_id } : null);
   const inGroups = useMemo(() => (h ? hostGroups(h.name, groups.data ?? []) : []), [h, groups.data]);
   const rows = jobs.data ?? [];
-  const paging = usePaging(rows);
+  const { sorted, th } = useSort(rows, {
+    job: (r) => r.job.number, status: (r) => r.job.status, created: (r) => -new Date(r.job.created_at).getTime(),
+    results: (r) => r.failed + r.unreachable, duration: (r) => r.duration,
+  });
+  const paging = usePaging(sorted);
   const withFailures = rows.filter((r) => r.failed > 0 || r.unreachable > 0).length;
   const error = inventory.error ?? host.error ?? jobs.error;
   // Its own connection, as the form sets it (null: not visible to you).
@@ -156,8 +161,8 @@ export function HostPage() {
           <div className="glodrik-panel">
             <Table aria-label="Jobs of this host" variant="compact">
               <Thead>
-                <Tr><Th>Job</Th><Th>Status</Th><Th>Created</Th><Th modifier="wrap">Results on this host</Th>
-                  <Th modifier="fitContent">Duration</Th></Tr>
+                <Tr><Th sort={th("job")}>Job</Th><Th sort={th("status")}>Status</Th><Th sort={th("created")}>Created</Th><Th sort={th("results")} modifier="wrap">Results on this host</Th>
+                  <Th sort={th("duration")} modifier="fitContent">Duration</Th></Tr>
               </Thead>
               <Tbody>
                 {paging.shown.map((r) => (

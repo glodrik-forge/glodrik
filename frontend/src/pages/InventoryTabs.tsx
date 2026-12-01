@@ -16,6 +16,7 @@ import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { parseVars, VarsField, varsText, VarsView } from "../components/VarsField";
+import { useSort } from "../components/useSort";
 
 const SOURCED = "It comes from a source: remove it there";
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -42,7 +43,11 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
     return (hosts ?? []).filter((h) => !q || h.name.toLowerCase().includes(q) || h.address.toLowerCase().includes(q)
       || h.sources.some((x) => x.name.toLowerCase().includes(q))).sort(byName);
   }, [hosts, search]);
-  const paging = usePaging(shown, search);
+  const { sorted, th } = useSort(shown, {
+    name: (h) => h.name, address: (h) => h.address, port: (h) => h.port,
+    from: (h) => [h.manual ? "Made by hand" : "", ...h.sources.map((x) => x.name)].join(" "),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, search);
   useListKeys({
     table: "table.glodrik-inventory-hosts", search: "input[aria-label='Find a host']",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
@@ -71,7 +76,7 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
           </EmptyState>
         ) : (
           <Table aria-label="Hosts" variant="compact" className="glodrik-inventory-hosts">
-            <Thead><Tr><Th>Host</Th><Th>Address</Th><Th className="glodrik-number">Port</Th><Th>From</Th><Th screenReaderText="Actions" /></Tr></Thead>
+            <Thead><Tr><Th sort={th("name")}>Host</Th><Th sort={th("address")}>Address</Th><Th sort={th("port")} className="glodrik-number">Port</Th><Th sort={th("from")}>From</Th><Th screenReaderText="Actions" /></Tr></Thead>
             <Tbody>
               {paging.shown.map((h) => (
                 <Tr key={h.id}>
@@ -117,8 +122,13 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
     return (groups ?? []).filter((g) => !q || g.name.toLowerCase().includes(q)
       || g.sources.some((x) => x.name.toLowerCase().includes(q))).sort(byName);
   }, [groups, search]);
-  const paging = usePaging(shown, search);
   const parents = (g: Group) => (groups ?? []).filter((p) => p.children.includes(g.name)).map((p) => p.name);
+  const { sorted, th } = useSort(shown, {
+    name: (g) => g.name, hosts: (g) => g.hosts.length, children: (g) => g.children.join(", "),
+    in: (g) => parents(g).join(", "), priority: (g) => g.priority,
+    from: (g) => [g.manual ? "Made by hand" : "", ...g.sources.map((x) => x.name)].join(" "),
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, search);
   useListKeys({
     table: "table.glodrik-inventory-groups", search: "input[aria-label='Find a group']",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
@@ -149,8 +159,8 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
           <Table aria-label="Groups" variant="compact" className="glodrik-inventory-groups">
             <Thead>
               <Tr>
-                <Th>Group</Th><Th className="glodrik-number">Hosts</Th><Th>Child groups</Th><Th>In</Th>
-                <Th className="glodrik-number">Priority</Th><Th>From</Th><Th screenReaderText="Actions" />
+                <Th sort={th("name")}>Group</Th><Th sort={th("hosts")} className="glodrik-number">Hosts</Th><Th sort={th("children")}>Child groups</Th><Th sort={th("in")}>In</Th>
+                <Th sort={th("priority")} className="glodrik-number">Priority</Th><Th sort={th("from")}>From</Th><Th screenReaderText="Actions" />
               </Tr>
             </Thead>
             <Tbody>

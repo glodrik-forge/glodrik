@@ -2,7 +2,7 @@
 // as a diagram (the frontend, API instances, PostgreSQL and Valkey, workers, their connection brokers and the
 // gateways) and as lists in tabs, in the URL. Services report a heartbeat or answer the API; brokers are the
 // running playbook jobs; gateways only forward SSH, so their state comes from their hosts in the last day's jobs.
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   Alert, Button, Checkbox, EmptyState, Flex, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader, PageSection,
@@ -34,6 +34,7 @@ import { formatAgo, formatTime } from "../components/format";
 import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import "./topology.css";
+import { useSort } from "../components/useSort";
 
 interface Component { name: string; status: Health; details: Record<string, unknown> }
 interface Copy {
@@ -286,13 +287,18 @@ function Identity({ kind, name, sub }: { kind: Kind; name: React.ReactNode; sub?
   );
 }
 
+const HEALTH_ORDER: Record<Health, number> = { ok: 0, warning: 1, down: 2, idle: 3, off: 4 };
+
 function ServicesTab({ rows }: { rows: Service[] }) {
+  const { sorted, th } = useSort(rows, {
+    service: (x) => x.name, state: (x) => HEALTH_ORDER[x.health], version: (x) => x.version, details: (x) => x.details,
+  });
   return (
     <div className="glodrik-panel">
       <Table aria-label="Services" variant="compact">
-        <Thead><Tr><Th>Service</Th><Th>State</Th><Th>Version</Th><Th>Details</Th></Tr></Thead>
+        <Thead><Tr><Th sort={th("service")}>Service</Th><Th sort={th("state")}>State</Th><Th sort={th("version")}>Version</Th><Th sort={th("details")}>Details</Th></Tr></Thead>
         <Tbody>
-          {rows.map((s) => (
+          {sorted.map((s) => (
             <Tr key={s.key}>
               <Td dataLabel="Service"><Identity kind={s.kind} name={s.name} sub={s.sub} /></Td>
               <Td dataLabel="State"><HealthBadge health={s.health} word={s.word} why={s.why} /></Td>
@@ -310,6 +316,11 @@ function WorkersTab({ workers, onChange, onError }: { workers: Worker[]; onChang
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Worker | null>(null);
   const [removing, setRemoving] = useState<Worker | null>(null);
+  const { sorted, th } = useSort(workers, {
+    name: (w) => w.name, takes: (w) => ROLE[w.role], state: (w) => HEALTH_ORDER[workerHealth(w)],
+    heartbeat: (w) => -new Date(w.last_seen_at).getTime(), running: (w) => w.running, version: (w) => w.version,
+    heal: (w) => (w.role === "playbooks" ? (w.self_heal ? w.self_heal_minutes : 1e6) : null),
+  }, { key: "name", dir: "asc" });
   async function act(f: () => Promise<unknown>) {
     onError(null);
     try {
@@ -326,11 +337,11 @@ function WorkersTab({ workers, onChange, onError }: { workers: Worker[]; onChang
         <Table aria-label="Workers" variant="compact">
           <Thead>
             <Tr>
-              <Th screenReaderText="Copies" /><Th>Worker</Th><Th>Takes</Th><Th>State</Th><Th modifier="nowrap">Last heartbeat</Th>
-              <Th className="glodrik-number" modifier="nowrap">Running</Th><Th modifier="nowrap">Version</Th><Th modifier="nowrap">Self-healing</Th><Th screenReaderText="Actions" />
+              <Th screenReaderText="Copies" /><Th sort={th("name")}>Worker</Th><Th sort={th("takes")}>Takes</Th><Th sort={th("state")}>State</Th><Th sort={th("heartbeat")} modifier="nowrap">Last heartbeat</Th>
+              <Th sort={th("running")} className="glodrik-number" modifier="nowrap">Running</Th><Th sort={th("version")} modifier="nowrap">Version</Th><Th sort={th("heal")} modifier="nowrap">Self-healing</Th><Th screenReaderText="Actions" />
             </Tr>
           </Thead>
-          {workers.map((w, i) => {
+          {sorted.map((w, i) => {
             const expanded = open.has(w.id);
             const failed = w.copies.filter((c) => c.status === "failed").length;
             const copying = w.role === "playbooks";
@@ -372,25 +383,7 @@ function WorkersTab({ workers, onChange, onError }: { workers: Worker[]; onChang
                   <Tr isExpanded={expanded}>
                     <Td colSpan={9}>
                       <ExpandableRowContent>
-                        <Table aria-label={`Copies of ${w.name}`} variant="compact" borders={false}>
-                          <Thead><Tr><Th>Project</Th><Th>Copy</Th><Th>As of</Th><Th>Source</Th><Th>Error</Th></Tr></Thead>
-                          <Tbody>
-                            {w.copies.map((c) => (
-                              <Fragment key={c.project_id}>
-                                <Tr>
-                                  <Td dataLabel="Project"><Link to={`/projects/${c.project_id}`}>{c.project_name || shortCommit(c.project_id)}</Link></Td>
-                                  <Td dataLabel="Copy">
-                                    <HealthBadge health={{ ok: "ok", failed: "down", missing: "warning", copying: "idle" }[c.status] as Health}
-                                      word={c.status === "missing" ? "not on the source" : c.status} />
-                                  </Td>
-                                  <Td dataLabel="As of">{c.as_of ? formatTime(c.as_of) : none()}</Td>
-                                  <Td dataLabel="Source" className="glodrik-mono">{c.source ?? "–"}</Td>
-                                  <Td dataLabel="Error">{c.error ?? ""}</Td>
-                                </Tr>
-                              </Fragment>
-                            ))}
-                          </Tbody>
-                        </Table>
+                        <CopiesTable w={w} />
                       </ExpandableRowContent>
                     </Td>
                   </Tr>
@@ -412,6 +405,34 @@ function WorkersTab({ workers, onChange, onError }: { workers: Worker[]; onChang
         </ConfirmModal>
       )}
     </>
+  );
+}
+
+/** A copying worker's copies of the projects, in its expanded row. */
+function CopiesTable({ w }: { w: Worker }) {
+  const { sorted, th } = useSort(w.copies, {
+    project: (c) => c.project_name, copy: (c) => c.status, asof: (c) => (c.as_of ? -new Date(c.as_of).getTime() : null),
+    source: (c) => c.source, error: (c) => c.error,
+  }, { key: "project", dir: "asc" });
+  return (
+    <Table aria-label={`Copies of ${w.name}`} variant="compact" borders={false}>
+      <Thead><Tr><Th sort={th("project")}>Project</Th><Th sort={th("copy")}>Copy</Th><Th sort={th("asof")}>As of</Th>
+        <Th sort={th("source")}>Source</Th><Th sort={th("error")}>Error</Th></Tr></Thead>
+      <Tbody>
+        {sorted.map((c) => (
+          <Tr key={c.project_id}>
+            <Td dataLabel="Project"><Link to={`/projects/${c.project_id}`}>{c.project_name || shortCommit(c.project_id)}</Link></Td>
+            <Td dataLabel="Copy">
+              <HealthBadge health={{ ok: "ok", failed: "down", missing: "warning", copying: "idle" }[c.status] as Health}
+                word={c.status === "missing" ? "not on the source" : c.status} />
+            </Td>
+            <Td dataLabel="As of">{c.as_of ? formatTime(c.as_of) : none()}</Td>
+            <Td dataLabel="Source" className="glodrik-mono">{c.source ?? "–"}</Td>
+            <Td dataLabel="Error">{c.error ?? ""}</Td>
+          </Tr>
+        ))}
+      </Tbody>
+    </Table>
   );
 }
 
@@ -456,12 +477,16 @@ function SelfHealModal({ worker, onClose, onDone }: { worker: Worker; onClose: (
 }
 
 function BrokersTab({ brokers }: { brokers: Broker[] }) {
-  const paging = usePaging(brokers);
+  const { sorted, th } = useSort(brokers, {
+    broker: (b) => b.number, job: (b) => b.template_name, worker: (b) => b.worker,
+    since: (b) => (b.started_at ? -new Date(b.started_at).getTime() : null),
+  });
+  const paging = usePaging(sorted);
   return (
     <>
       <div className="glodrik-panel">
         <Table aria-label="Brokers" variant="compact">
-          <Thead><Tr><Th>Broker</Th><Th>Job</Th><Th>Worker</Th><Th modifier="nowrap">Running since</Th></Tr></Thead>
+          <Thead><Tr><Th sort={th("broker")}>Broker</Th><Th sort={th("job")}>Job</Th><Th sort={th("worker")}>Worker</Th><Th sort={th("since")} modifier="nowrap">Running since</Th></Tr></Thead>
           <Tbody>
             {paging.shown.map((b) => (
               <Tr key={b.job_id}>
@@ -488,7 +513,12 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
   const q = search.trim().toLowerCase();
   const shown = gateways.filter((g) => (!q || [g.name, g.address, g.owner].some((v) => v.toLowerCase().includes(q)))
     && (!states.length || states.includes(g.status)));
-  const paging = usePaging(shown, JSON.stringify([q, states]));
+  const { sorted, th } = useSort(shown, {
+    name: (g) => g.name, address: (g) => `${g.address}:${g.port}`, through: (g) => gateways.find((x) => x.id === g.via_id)?.name,
+    hosts: (g) => g.hosts, day: (g) => g.reached + g.unreachable, last: (g) => (g.last_used_at ? -new Date(g.last_used_at).getTime() : null),
+    state: (g) => HEALTH_ORDER[g.status],
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([q, states]));
   const filtered = !!(q || states.length);
   const clearFilters = () => { setSearch(""); setStates([]); };
   const name = (id: string | null) => gateways.find((g) => g.id === id)?.name;
@@ -508,8 +538,8 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
         </Toolbar>
         <Table aria-label="Gateways" variant="compact">
           <Thead>
-            <Tr><Th>Gateway</Th><Th>Address</Th><Th>Through</Th><Th className="glodrik-number">Hosts</Th>
-              <Th modifier="nowrap">Last 24 hours</Th><Th modifier="nowrap">Last used</Th><Th>State</Th></Tr>
+            <Tr><Th sort={th("name")}>Gateway</Th><Th sort={th("address")}>Address</Th><Th sort={th("through")}>Through</Th><Th sort={th("hosts")} className="glodrik-number">Hosts</Th>
+              <Th sort={th("day")} modifier="nowrap">Last 24 hours</Th><Th sort={th("last")} modifier="nowrap">Last used</Th><Th sort={th("state")}>State</Th></Tr>
           </Thead>
           <Tbody>
             {paging.shown.map((g) => (

@@ -32,6 +32,7 @@ import {
 } from "../sources";
 import "./inventory-list.css";
 import { KIND_ICONS, toneClass } from "../kindIcons";
+import { useSort } from "../components/useSort";
 
 /** How many inventories the coverage bar shows by name; the rest together as "Other". */
 const NAMED = 5;
@@ -79,7 +80,12 @@ export function InventoriesPage() {
     && (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(i)))
     && (!types.length || types.includes(inventoryType(i)))
     && (!states.length || states.includes(inventorySyncState(i))));
-  const paging = usePaging(shown, JSON.stringify([search, ownerFilter, types, states]));
+  const { sorted, th } = useSort(shown, {
+    name: (i) => i.name, type: (i) => TYPE_LABELS[inventoryType(i)], hosts: (i) => i.host_count,
+    groups: (i) => i.group_count, sources: (i) => i.sources.map((x) => x.name).join(", "),
+    last: (i) => { const at = lastSyncStarted(i); return at ? -new Date(at).getTime() : null; },
+  }, { key: "name", dir: "asc" });
+  const paging = usePaging(sorted, JSON.stringify([search, ownerFilter, types, states]));
   const rows = paging.shown;
   const mayCreate = owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
   const filtered = !!(q || ownerFilter.length || types.length || states.length);
@@ -182,12 +188,12 @@ export function InventoriesPage() {
                     isSelected: allSelected, isHeaderSelectDisabled: !selectable.length,
                     onSelect: (_e, on) => selectable.forEach((i) => toggle(i.id, on)),
                   }} />
-                  <Th>Inventory</Th>
-                  <Th className="glodrik-col-type">Type</Th>
-                  <Th className="glodrik-number glodrik-col-count">Hosts</Th>
-                  <Th className="glodrik-number glodrik-col-count">Groups</Th>
-                  <Th className="glodrik-col-sources">Sources</Th>
-                  <Th className="glodrik-col-last-sync">Last sync</Th>
+                  <Th sort={th("name")}>Inventory</Th>
+                  <Th sort={th("type")} className="glodrik-col-type">Type</Th>
+                  <Th sort={th("hosts")} className="glodrik-number glodrik-col-count">Hosts</Th>
+                  <Th sort={th("groups")} className="glodrik-number glodrik-col-count">Groups</Th>
+                  <Th sort={th("sources")} className="glodrik-col-sources">Sources</Th>
+                  <Th sort={th("last")} className="glodrik-col-last-sync">Last sync</Th>
                   <Th screenReaderText="Actions" className="glodrik-col-actions" />
                 </Tr>
               </Thead>

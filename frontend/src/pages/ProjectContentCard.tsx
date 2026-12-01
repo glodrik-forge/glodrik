@@ -22,6 +22,7 @@ import {
 } from "../projects";
 import { ContentItemDetails } from "./ContentItemDetails";
 import { PlaybookDetails } from "./PlaybookDetails";
+import { useSort } from "../components/useSort";
 
 /** The content of the project's last successful sync of its branch: null before one that reported it. */
 export function useProjectContent(project: Project) {
@@ -49,7 +50,11 @@ export function ProjectContentCard({ project }: { project: Project }) {
   const data = content.data;
   const playbooks = tab.key === "playbooks";
   const rows = projectContentRows(data, tab.key, filter, playbooks ? dirs : []);
-  const paging = usePaging(rows, `${tab.key}:${filter}:${dirs.join(",")}`);
+  const { sorted, th } = useSort(rows, {
+    name: (i) => i.name, version: (i) => i.version, source: (i) => i.source, directory: (i) => i.directory,
+    description: (i) => i.description,
+  });
+  const paging = usePaging(sorted, `${tab.key}:${filter}:${dirs.join(",")}`);
   const byDir = useMemo(() => playbooksByDirectory(data?.playbooks ?? []), [data]);
   const dirOptions = useMemo(() => [...new Set((data?.playbooks ?? []).map((pb) => topDirectoryOf(pb.path)))].sort()
     .map((dir) => ({ value: dir || "/", label: directoryLabel(dir) })), [data]);
@@ -140,10 +145,10 @@ export function ProjectContentCard({ project }: { project: Project }) {
             {rows.length ? (
               <Table aria-label={tab.label} variant="compact" className="glodrik-project-content-table">
                 <Thead><Tr>
-                  <Th>{playbooks ? "Playbook" : "Name"}</Th>
-                  {!playbooks && <><Th modifier="fitContent">Version</Th><Th modifier="fitContent">Source</Th></>}
-                  <Th modifier="fitContent">Directory</Th>
-                  <Th className="glodrik-split-hide">Description</Th>
+                  <Th sort={th("name")}>{playbooks ? "Playbook" : "Name"}</Th>
+                  {!playbooks && <><Th sort={th("version")} modifier="fitContent">Version</Th><Th sort={th("source")} modifier="fitContent">Source</Th></>}
+                  <Th sort={th("directory")} modifier="fitContent">Directory</Th>
+                  <Th sort={th("description")} className="glodrik-split-hide">Description</Th>
                   <Th screenReaderText="Details" />
                 </Tr></Thead>
                 <Tbody>

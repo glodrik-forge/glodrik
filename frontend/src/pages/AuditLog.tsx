@@ -50,6 +50,11 @@ const KINDS: { value: string; label: string; actions: string[] }[] = [
   { value: "sessions", label: "Sign-ins", actions: ["session."] },
 ];
 const RESULTS = [{ value: "success", label: "Success" }, { value: "failed", label: "Failed" }];
+/** The API pages the log, so it sorts there, as Jobs does. */
+const SORTS = [
+  { key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" },
+  { key: "actor", label: "By actor" }, { key: "action", label: "By action" },
+] as const;
 
 /** The chart's categories, as the API counts them. */
 const CATEGORIES = [
@@ -153,9 +158,11 @@ export function AuditLogPage({ me }: { me: User }) {
   const object = params.get("object");
   const objectName = params.get("object_name") ?? object;
   const selectedId = Number(params.get("event")) || null;
+  const sort = SORTS.find((s) => s.key === params.get("sort"))?.key ?? "newest";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : DEFAULT_PER_PAGE;
   const [search, setSearch] = useState(q);
+  const [sortOpen, setSortOpen] = useState(false);
   const [now] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
   const [rangeOpen, setRangeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -197,8 +204,8 @@ export function AuditLogPage({ me }: { me: User }) {
     if (object) qs.set("object", object);
     return qs.toString();
   }, [start, current?.id, me.is_admin, kinds.join(), types.join(), actors.join(), results.join(), q, object]); // eslint-disable-line react-hooks/exhaustive-deps
-  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
-    [query, page, perPage]);
+  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&sort=${sort}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
+    [query, sort, page, perPage]);
   const activity = useLoad((s) => api.get<AuditActivity>(`/audit/activity?${query}&tz=${encodeURIComponent(TIME_ZONE)}`, s), [query]);
   const data = log.data;
   const items = data?.items ?? [];
@@ -310,6 +317,19 @@ export function AuditLogPage({ me }: { me: User }) {
               <FilterSelect category="Action" options={KINDS} chosen={kinds} onChange={(v) => update({ kind: v })} />
               <FilterSelect category="Resource" options={typeOptions} chosen={types} onChange={(v) => update({ type: v })} />
               <FilterSelect category="Result" options={RESULTS} chosen={results} onChange={(v) => update({ result: v })} />
+            </ToolbarGroup>
+            <ToolbarGroup align={{ default: "alignEnd" }}>
+              <ToolbarItem>
+                <Select isOpen={sortOpen} onOpenChange={setSortOpen} selected={sort} popperProps={{ position: "end" }}
+                  onSelect={(_e, v) => { update({ sort: v === "newest" ? null : String(v) }); setSortOpen(false); }}
+                  toggle={(ref) => (
+                    <MenuToggle ref={ref} onClick={() => setSortOpen((o) => !o)} isExpanded={sortOpen} aria-label="Sort">
+                      {SORTS.find((s) => s.key === sort)!.label}
+                    </MenuToggle>
+                  )}>
+                  <SelectList>{SORTS.map((s) => <SelectOption key={s.key} value={s.key}>{s.label}</SelectOption>)}</SelectList>
+                </Select>
+              </ToolbarItem>
             </ToolbarGroup>
           </ToolbarContent>
         </Toolbar>

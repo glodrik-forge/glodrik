@@ -18,6 +18,7 @@ import { type Survey, type SurveyQuestion } from "../survey";
 import { QUESTION_TYPES, surveyDefault, surveyOverview, type QuestionEntry, type SurveyRule } from "../surveyOverview";
 import { SurveyMap, SurveyRuleLink } from "./SurveyMap";
 import "./survey-overview.css";
+import { useSort } from "../components/useSort";
 
 type SelectQuestion = (id: string | null) => void;
 type QuestionLink = (id: string) => string;
@@ -99,7 +100,11 @@ function QuestionList({ questions, selected, onSelect }: {
   const q = search.trim().toLowerCase();
   const filtered = questions.filter(({ title, question }) =>
     [question.label, question.variable, title].some((text) => text.toLowerCase().includes(q)));
-  const paging = usePaging(filtered, q);
+  const { sorted, th } = useSort(filtered, {
+    question: (x) => x.question.label || x.question.variable, section: (x) => x.title, type: (x) => QUESTION_TYPES[x.question.type],
+    visibility: (x) => (x.visibility.length ? 1 : 0),
+  });
+  const paging = usePaging(sorted, q);
   useListKeys({ table: ".glodrik-survey-table", search: "#glodrik-survey-find" });
   return (
     <div>
@@ -113,7 +118,7 @@ function QuestionList({ questions, selected, onSelect }: {
           </ToolbarContent>
         </Toolbar>
         {paging.shown.length ? <Table aria-label="Survey questions" variant="compact" className="glodrik-survey-table">
-          <Thead><Tr><Th>Question</Th><Th>Section</Th><Th>Type</Th><Th className="glodrik-split-hide">Visibility</Th>
+          <Thead><Tr><Th sort={th("question")}>Question</Th><Th sort={th("section")}>Section</Th><Th sort={th("type")}>Type</Th><Th sort={th("visibility")} className="glodrik-split-hide">Visibility</Th>
             <Th screenReaderText="Question details" /></Tr></Thead>
           <Tbody>
             {paging.shown.map(({ id, title, question, visibility }) => (
