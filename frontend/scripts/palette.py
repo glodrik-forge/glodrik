@@ -78,9 +78,9 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("--glodrik-neutral", "text", "Canceled, never synced, local, paused; the live dot when paused."),
     ]),
     ("Kinds", "One colour family per kind of object (kindIcons.ts KIND_TONES), for its icons and charts, never for states.", [
-        ("--glodrik-kind-automation", "text", "Automation: projects, templates, jobs, schedules, automation content (icons in the navigation, search, project rows, Content tiles; the playbooks-by-directory chart; the chosen tile's border and tint)."),
+        ("--glodrik-kind-automation", "text", "Automation: the overview, projects, templates, jobs, schedules, automation content (icons in the navigation, search, project rows, Content tiles; the playbooks-by-directory chart; the chosen tile's border and tint)."),
         ("--glodrik-kind-infra", "text", "Infrastructure: inventories, hosts, credentials, execution environments, notifiers (icons)."),
-        ("--glodrik-kind-admin", "text", "Administration and utilities: overview, organization, users, topology, audit log (icons)."),
+        ("--glodrik-kind-admin", "text", "Administration and utilities: organization, users, topology, audit log (icons)."),
     ]),
     ("Status badges", "Filled badges with an icon (.glodrik-badge-*): background (-bg) with its text (-fg).", [
         ("--glodrik-badge-success-bg", "badge", "Successful, Synced, Enabled."),

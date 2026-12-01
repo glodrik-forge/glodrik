@@ -40,9 +40,9 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   an icon for a kind in a component. Import icons one per file (`@patternfly/react-icons/dist/esm/icons/…-icon`),
   not from the `@patternfly/react-icons` package as a whole.
 - **Kind colours** (`KIND_TONES` and `toneClass` in `src/kindIcons.ts`, tokens `--glodrik-kind-*`): **blue** for
-  automation (projects, templates, jobs, schedules, automation content), **teal** for infrastructure (inventories,
+  automation (the overview, projects, templates, jobs, schedules, automation content: the Workspace group; the overview since 2026-12-01, silver before), **teal** for infrastructure (inventories,
   hosts, credentials, execution environments, notifiers: since 2026-11-30, silver before), **silver** for
-  administration and utilities (overview, organization, teams, groups, users, topology, audit log; a Permissions tab
+  administration and utilities (organization, teams, groups, users, topology, audit log; a Permissions tab
   takes its object's tone, silver on the organization and teams). They colour a kind's icons (navigation, search, project
   rows, the Content tiles) and its charts (`t.blue`), never states: badges keep the status colours, and "in
   progress" (running, syncing) is orange (`--glodrik-progress`). Playbooks, roles and collections are all blue,

@@ -272,7 +272,7 @@ function Shell({ me }: { me: User }) {
   }, []);
   const groups: { title: string; entries: NavEntry[] }[] = [
     { title: "Workspace", entries: [
-      { to: "/overview", label: "Overview", icon: <HomeIcon />, tone: "admin" },
+      { to: "/overview", label: "Overview", icon: <HomeIcon />, tone: "automation" },
       { to: "/projects", label: "Projects", icon: <KIND_ICONS.project />, tone: "automation" },
       { to: "/templates", label: "Templates", icon: <KIND_ICONS.template />, tone: "automation" },
       { to: "/jobs", label: "Jobs", icon: <KIND_ICONS.job />, tone: "automation" },
