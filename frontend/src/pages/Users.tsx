@@ -11,7 +11,8 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
-import { api, type User } from "../api";
+import { api, type AuditActivity, type User } from "../api";
+import { ChartCard, HBars, Legend, ShareBar, TimeBars, useChartTokens } from "../charts";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
 import { Helper, Section } from "../components/FormCard";
@@ -19,7 +20,7 @@ import { initials } from "../components/GrantAccess";
 import { KindTitle } from "../components/KindTitle";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatTime } from "../components/format";
+import { TIME_ZONE, formatDate, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { useBreadcrumb } from "../breadcrumb";
@@ -68,6 +69,19 @@ function NewPasswordFields({ id, label, username, password, confirm, onPassword,
 const ROLE_OPTIONS = [{ value: "admin", label: "System admin" }, { value: "user", label: "User" }];
 const SIGN_IN_OPTIONS = [{ value: "password", label: "Password" }, { value: "sso", label: "Single sign-on" }];
 const STATE_OPTIONS = [{ value: "active", label: "Active" }, { value: "disabled", label: "Disabled" }];
+const SEEN_OPTIONS = [
+  { value: "week", label: "Last 7 days" }, { value: "month", label: "Last 30 days" },
+  { value: "older", label: "Longer ago" }, { value: "never", label: "Never" },
+];
+const NO_ORG = "\u0000none"; // the Organization filter's "None": in no organization
+const DAY = 864e5;
+
+/** When a user last signed in, as the Last sign-in filter and chart group it. */
+export function seenBucket(u: Pick<User, "last_login_at">, now = Date.now()): string {
+  if (!u.last_login_at) return "never";
+  const age = now - new Date(u.last_login_at).getTime();
+  return age <= 7 * DAY ? "week" : age <= 30 * DAY ? "month" : "older";
+}
 const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
 
 export function UsersPage() {
@@ -79,20 +93,25 @@ export function UsersPage() {
   const [signIns, setSignIns] = useState<string[]>([]);
   const [states, setStates] = useState<string[]>([]);
   const [orgs, setOrgs] = useState<string[]>([]);
+  const [seen, setSeen] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
   const all = useMemo(() => users.data ?? [], [users.data]);
-  const orgOptions = useMemo(() => [...new Set(all.flatMap((u) => u.organizations ?? []))].sort()
-    .map((o) => ({ value: o, label: o })), [all]);
+  const orgOptions = useMemo(() => [...[...new Set(all.flatMap((u) => u.organizations ?? []))].sort()
+    .map((o) => ({ value: o, label: o })), ...(all.some((u) => !u.organizations?.length) ? [{ value: NO_ORG, label: "None" }] : [])], [all]);
   const q = search.trim().toLowerCase();
-  const shown = all.filter((u) => (!q || [u.username, u.name, u.email].some((v) => v.toLowerCase().includes(q)))
+  // Each chart counts what the other filters leave, without its own: its other parts stay choosable.
+  const matches = (u: User, skip?: "seen" | "org") => (!q || [u.username, u.name, u.email].some((v) => v.toLowerCase().includes(q)))
     && (!roles.length || roles.includes(u.is_admin ? "admin" : "user"))
     && (!signIns.length || signIns.includes(u.sso ? "sso" : "password"))
     && (!states.length || states.includes(u.disabled ? "disabled" : "active"))
-    && (!orgs.length || (u.organizations ?? []).some((o) => orgs.includes(o))));
-  const paging = usePaging(shown, JSON.stringify([q, roles, signIns, states, orgs]));
-  const filtered = !!(q || roles.length || signIns.length || states.length || orgs.length);
-  const clearFilters = () => { setSearch(""); setRoles([]); setSignIns([]); setStates([]); setOrgs([]); };
+    && (skip === "org" || !orgs.length || (u.organizations?.length ? u.organizations : [NO_ORG]).some((o) => orgs.includes(o)))
+    && (skip === "seen" || !seen.length || seen.includes(seenBucket(u)));
+  const shown = all.filter((u) => matches(u));
+  const paging = usePaging(shown, JSON.stringify([q, roles, signIns, states, orgs, seen]));
+  const filtered = !!(q || roles.length || signIns.length || states.length || orgs.length || seen.length);
+  const clearFilters = () => { setSearch(""); setRoles([]); setSignIns([]); setStates([]); setOrgs([]); setSeen([]); };
+  const pick = (chosen: string[], set: (v: string[]) => void) => (k: string) => set(chosen.length === 1 && chosen[0] === k ? [] : [k]);
 
   async function setDisabled(user: User, disabled: boolean) {
     setError(null);
@@ -114,6 +133,10 @@ export function UsersPage() {
           </div>
           <Button icon={<PlusIcon />} onClick={() => navigate("/users/new")}>New user</Button>
         </Flex>
+        {all.length > 0 && (
+          <UserCharts bySeen={all.filter((u) => matches(u, "seen"))} byOrg={all.filter((u) => matches(u, "org"))}
+            orgOptions={orgOptions} seen={seen} orgs={orgs} onSeen={pick(seen, setSeen)} onOrg={pick(orgs, setOrgs)} />
+        )}
       </PageSection>
       <PageSection isFilled>
         {(users.error || error) && <Alert variant="danger" isInline title={users.error ?? error} className="pf-v6-u-mb-md" />}
@@ -128,6 +151,7 @@ export function UsersPage() {
                 <FilterSelect category="Role" options={ROLE_OPTIONS} chosen={roles} onChange={setRoles} />
                 <FilterSelect category="Sign-in" options={SIGN_IN_OPTIONS} chosen={signIns} onChange={setSignIns} />
                 <FilterSelect category="State" options={STATE_OPTIONS} chosen={states} onChange={setStates} />
+                <FilterSelect category="Last sign-in" options={SEEN_OPTIONS} chosen={seen} onChange={setSeen} />
                 {orgOptions.length > 1 && <FilterSelect category="Organization" options={orgOptions} chosen={orgs} onChange={setOrgs} />}
               </ToolbarGroup>
             </ToolbarContent>
@@ -195,6 +219,56 @@ export function UsersPage() {
         </ConfirmModal>
       )}
     </>
+  );
+}
+
+const dayKey = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+
+/** Above the list: sign-ins of the last 30 days from the audit log (successful and failed), when users last signed
+ * in and how many are in each organization; the last two, a part or bar sets the filter. */
+function UserCharts({ bySeen, byOrg, orgOptions, seen, orgs, onSeen, onOrg }: {
+  bySeen: User[]; byOrg: User[]; orgOptions: { value: string; label: string }[]; seen: string[]; orgs: string[];
+  onSeen: (k: string) => void; onOrg: (k: string) => void;
+}) {
+  const t = useChartTokens();
+  const start = useMemo(() => { const d = new Date(Date.now() - 29 * DAY); d.setHours(0, 0, 0, 0); return d; }, []);
+  const activity = (action: string) => (sig: AbortSignal) => api.get<AuditActivity>(
+    `/audit/activity?action=${action}&start=${encodeURIComponent(start.toISOString())}&tz=${encodeURIComponent(TIME_ZONE)}`, sig);
+  const ok = useLoad(activity("session.created"), [start]);
+  const failed = useLoad(activity("session.failed"), [start]);
+  const days = useMemo(() => Array.from({ length: 30 }, (_, i) => dayKey(new Date(start.getTime() + i * DAY + 12 * 36e5))), [start]);
+  const perDay = (a?: AuditActivity) => { const m = new Map((a?.days ?? []).map((d) => [d.day, d.authentication])); return days.map((d) => m.get(d) ?? 0); };
+  const okDays = perDay(ok.data);
+  const failedDays = perDay(failed.data);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const seenColors: Record<string, string> = { week: t.success, month: t.teal, older: t.warning, never: t.neutral };
+  const parts = SEEN_OPTIONS.map((o) => ({ key: o.value, label: o.label, color: seenColors[o.value]!,
+    value: bySeen.filter((u) => seenBucket(u) === o.value).length }));
+  const plural = (n: number) => `${n} user${n === 1 ? "" : "s"}`;
+  return (
+    <div className="glodrik-stats-row glodrik-page-charts">
+      <ChartCard title="Sign-ins" subtitle={`Last 30 days: ${sum(okDays)} successful, ${sum(failedDays)} failed`}
+        link={{ to: "/audit?range=30d&kind=sessions", list: "sign-ins" }}>
+        {ok.error || failed.error ? <Alert variant="danger" isInline isPlain title={ok.error ?? failed.error} /> : (
+          <TimeBars label="Sign-ins per day, successful and failed" labels={days.map((d) => formatDate(`${d}T12:00:00`, { year: false }))}
+            series={[{ key: "ok", label: "Successful", color: t.success, data: okDays },
+              { key: "failed", label: "Failed", color: t.danger, data: failedDays }]} height={150} />
+        )}
+      </ChartCard>
+      <ChartCard title="Last sign-in" subtitle={plural(bySeen.length)}>
+        <div className="glodrik-share">
+          <ShareBar parts={parts} label="Users by last sign-in" onPartClick={onSeen} />
+          <Legend direction="row" label="Users by last sign-in: filter the list" selected={seen} items={parts} onSelect={onSeen} />
+        </div>
+      </ChartCard>
+      <ChartCard title="Users by organization" subtitle={plural(byOrg.length)}>
+        <HBars label="Users per organization; select one to filter the list" categories={orgOptions.map((o) => o.label)}
+          series={[{ key: "users", label: "Users", color: t.admin,
+            data: orgOptions.map((o) => byOrg.filter((u) => (u.organizations?.length ? u.organizations : [NO_ORG]).includes(o.value)).length) }]}
+          height={Math.max(80, orgOptions.length * 26)} onBarClick={(i) => { const o = orgOptions[i]; if (o) onOrg(o.value); }}
+          chosen={orgOptions.flatMap((o, i) => (orgs.includes(o.value) ? [i] : []))} />
+      </ChartCard>
+    </div>
   );
 }
 
