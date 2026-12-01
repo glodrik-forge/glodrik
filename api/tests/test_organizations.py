@@ -323,3 +323,41 @@ def test_members(api, org, database_url):
                   {"g": ops["id"], "u": bob["id"]})
     engine.dispose()
     api.delete(f"/organizations/{o['id']}/members/{bob['id']}", expect=409)
+
+
+def test_a_reference_wrong_from_before_doesnt_block_others(api, org, database_url):
+    """References set before they had to stay with their owner (2026-11-28): a team's Galaxy credential among the
+    organization's servers. Changing the organization's default machine credential still works; adding it to the
+    Galaxy servers again is refused."""
+    o, linux = org["org"], org["linux"]
+    galaxy = api.post("/credentials", {"name": "galaxy", "kind": "galaxy", "url": "https://galaxy.ansible.com/",
+                                       "team_id": linux["id"]})
+    machine = api.post("/credentials", {"name": "machine", "username": "deploy", "password": "x",
+                                        "organization_id": o["id"]})
+    engine = create_engine(database_url)
+    with engine.begin() as c:
+        c.execute(text("UPDATE organizations SET galaxy_credential_ids = CAST(:ids AS jsonb) WHERE id = :id"),
+                  {"ids": f'["{galaxy["id"]}"]', "id": o["id"]})
+    engine.dispose()
+    out = api.patch(f"/organizations/{o['id']}", {"default_credential_id": machine["id"]})
+    assert out["default_credential_id"] == machine["id"]
+    # Kept while it stays as it is; taken out, it can't be added again, and the refusal says why, a line each.
+    api.patch(f"/organizations/{o['id']}", {"galaxy_credential_ids": [galaxy["id"]]})
+    # Another of the servers moved to the organization: only that one is checked.
+    published = api.post("/credentials", {"name": "published", "kind": "galaxy", "url": "https://hub.corp/api/galaxy/",
+                                          "team_id": linux["id"]})
+    engine = create_engine(database_url)
+    with engine.begin() as c:
+        c.execute(text("UPDATE organizations SET galaxy_credential_ids = CAST(:ids AS jsonb) WHERE id = :id"),
+                  {"ids": f'["{galaxy["id"]}", "{published["id"]}"]', "id": o["id"]})
+    engine.dispose()
+    api.patch(f"/credentials/{published['id']}", {"team_id": None})
+    # Moved back to a team: refused, naming what holds it.
+    refused = api.patch(f"/credentials/{published['id']}", {"team_id": linux["id"]}, expect=422)
+    assert refused["detail"] == ("Can't save credential published, because:\n- credential published belongs to team "
+                                 f"Linux and isn't shared with the whole organization (organization {o['name']}'s "
+                                 "Galaxy servers)")
+    api.patch(f"/organizations/{o['id']}", {"galaxy_credential_ids": []})
+    refused = api.patch(f"/organizations/{o['id']}", {"galaxy_credential_ids": [galaxy["id"]]}, expect=422)
+    assert refused["detail"] == (f"Can't save organization {o['name']}, because:\n- credential galaxy belongs to team "
+                                 "Linux and isn't shared with the whole organization")

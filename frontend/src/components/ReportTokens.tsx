@@ -1,17 +1,29 @@
 /** Reporting tokens: the teams' tokens for external runs, which the glodrik.report collection's callback plugin
- * reports with (docs: design/external-runs.md). Team admins (and organization admins) create and revoke them; a
- * token's value is shown once, with how to set up a controller. */
-import { useState } from "react";
+ * reports with (docs: design/external-runs.md), as the organization's External runs tab: a list like the others
+ * (search, Team and Last used filters, New reporting token at its end). Team admins (and organization admins) create
+ * and revoke them; a token's value is shown once, with how to set up a controller. */
+import { useMemo, useState } from "react";
 import {
-  Alert, Button, CodeBlock, CodeBlockAction, CodeBlockCode, Content, Form, FormGroup, FormSelect, FormSelectOption,
-  Modal, ModalBody, ModalFooter, ModalHeader, TextInput, Toolbar, ToolbarContent, ToolbarItem,
+  Alert, Button, CodeBlock, CodeBlockAction, CodeBlockCode, Content, EmptyState, EmptyStateBody, EmptyStateFooter, Form,
+  FormGroup, Modal, ModalBody, ModalFooter, ModalHeader, SearchInput, TextInput, Toolbar, ToolbarContent, ToolbarGroup,
+  ToolbarItem,
 } from "@patternfly/react-core";
-import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type Organization, type ReportToken, type Team } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
 import { CopyButton } from "./CopyButton";
+import { KindLink } from "./DetailCard";
+import { FilterSelect } from "./FilterSelect";
+import { MenuSelect } from "./FormCard";
+import { RowActions } from "./RowActions";
+import { TableFooter, usePaging } from "./TableFooter";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+
+const TeamIcon = KIND_ICONS.team;
 
 /** What a controller needs: the collection from this Glodrik, and the environment the plugin reads. */
 export function setupSnippet(origin: string, token: string): string {
@@ -23,53 +35,93 @@ export function setupSnippet(origin: string, token: string): string {
   ].join("\n");
 }
 
+const USE_OPTIONS = [{ value: "used", label: "Used" }, { value: "never", label: "Never used" }];
+
 export function ReportTokens({ org, teams }: { org: Organization; teams: Team[] }) {
   const tokens = useLoad((s) => api.get<ReportToken[]>(`/report-tokens?organization=${org.id}`, s), [org.id]);
+  const [search, setSearch] = useState("");
+  const [teamFilter, setTeamFilter] = useState<string[]>([]);
+  const [use, setUse] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<ReportToken | null>(null);
   const adminTeams = teams.filter((t) => can(t, "admin"));
   const teamName = (id: string) => teams.find((t) => t.id === id)?.name ?? "–";
+  const all = tokens.data ?? [];
+  const q = search.trim().toLowerCase();
+  const rows = useMemo(() => all.filter((t) => (!q || `${t.name} ${teamName(t.team_id)}`.toLowerCase().includes(q))
+    && (!teamFilter.length || teamFilter.includes(t.team_id))
+    && (!use.length || use.includes(t.last_used_at ? "used" : "never"))),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [all, q, teamFilter, use, teams]);
+  const paging = usePaging(rows, JSON.stringify([q, teamFilter, use]));
+  const teamOptions = [...new Set(all.map((t) => t.team_id))].map((id) => ({ value: id, label: teamName(id) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const filtered = !!(q || teamFilter.length || use.length);
+  const clearFilters = () => { setSearch(""); setTeamFilter([]); setUse([]); };
+
   return (
     <>
-      <Content component="p" className="glodrik-muted">
-        Playbooks run elsewhere, with ansible-playbook on a controller of your own, show up as external runs when the
-        glodrik.report collection reports them: with their full output, host results and notifications, in the
-        token's team. A token can only report runs. Team admins create them here.
-      </Content>
-      {tokens.error && <Alert variant="danger" isInline title={tokens.error} />}
-      {adminTeams.length > 0 && (
-        <Toolbar><ToolbarContent><ToolbarItem>
-          <Button onClick={() => setCreating(true)}>New reporting token</Button>
-        </ToolbarItem></ToolbarContent></Toolbar>
-      )}
+      {tokens.error && <Alert variant="danger" isInline title={tokens.error} className="pf-v6-u-mb-md" />}
       <div className="glodrik-panel">
+        <Toolbar clearAllFilters={clearFilters}>
+          <ToolbarContent>
+            <ToolbarItem>
+              <SearchInput aria-label="Find a token" placeholder="Find a token…" value={search}
+                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+            </ToolbarItem>
+            <ToolbarGroup variant="filter-group">
+              <FilterSelect category="Team" options={teamOptions} chosen={teamFilter} onChange={setTeamFilter} />
+              <FilterSelect category="Last used" options={USE_OPTIONS} chosen={use} onChange={setUse} />
+            </ToolbarGroup>
+            {adminTeams.length > 0 && (
+              <ToolbarItem align={{ default: "alignEnd" }}>
+                <Button variant="secondary" icon={<PlusIcon />} onClick={() => setCreating(true)}>New reporting token</Button>
+              </ToolbarItem>
+            )}
+          </ToolbarContent>
+        </Toolbar>
         <Table aria-label="Reporting tokens" variant="compact">
-          <Thead><Tr><Th>Name</Th><Th>Team</Th><Th>Created</Th><Th>Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th>Name</Th><Th>Team</Th><Th>Created</Th><Th modifier="nowrap">Last used</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
-            {(tokens.data ?? []).map((t) => (
+            {paging.shown.map((t) => (
               <Tr key={t.id}>
-                <Td dataLabel="Name">{t.name}</Td>
-                <Td dataLabel="Team">{teamName(t.team_id)}</Td>
+                <Td dataLabel="Name" className="glodrik-strong">{t.name}</Td>
+                <Td dataLabel="Team"><KindLink kind="team" to={`/teams/${t.team_id}`}>{teamName(t.team_id)}</KindLink></Td>
                 <Td dataLabel="Created">{formatTime(t.created_at)}{t.created_by && <span className="glodrik-muted"> by {t.created_by}</span>}</Td>
-                <Td dataLabel="Last used">{t.last_used_at ? formatTime(t.last_used_at) : "never"}</Td>
-                <Td isActionCell>
-                  <ActionsColumn items={[{ title: "Revoke", isDanger: true, onClick: () => setRevoking(t) }]} />
+                <Td dataLabel="Last used" modifier="nowrap">{t.last_used_at ? formatTime(t.last_used_at) : <span className="glodrik-muted">Never</span>}</Td>
+                <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                  <RowActions name={t.name} more={[{ label: "Revoke", danger: true, onClick: () => setRevoking(t) }]} />
                 </Td>
               </Tr>
             ))}
-            {tokens.data && !tokens.data.length && (
-              <Tr><Td colSpan={5} className="glodrik-muted">No reporting tokens{adminTeams.length ? " yet" : " of teams you're an admin of"}.</Td></Tr>
-            )}
           </Tbody>
         </Table>
+        {tokens.data && !rows.length && (filtered ? (
+          <EmptyState titleText="No token matches" headingLevel="h2" variant="sm">
+            <EmptyStateFooter><Button variant="link" onClick={clearFilters}>Clear the filters</Button></EmptyStateFooter>
+          </EmptyState>
+        ) : (
+          <EmptyState titleText="No reporting tokens yet" headingLevel="h2" variant="sm">
+            <EmptyStateBody>
+              Playbooks run with ansible-playbook on a controller of your own show up as external runs when the
+              glodrik.report collection reports them with a team's token: with their output, host results and
+              notifications. A token can only report runs.
+            </EmptyStateBody>
+          </EmptyState>
+        ))}
       </div>
+      {rows.length > 0 && <TableFooter {...paging.footer} />}
       {creating && <NewTokenModal teams={adminTeams} onClose={() => setCreating(false)} onMade={tokens.reload} />}
       {revoking && (
-        <ConfirmModal title={`Revoke ${revoking.name}?`} confirm="Revoke"
+        <ConfirmModal title="Revoke token?" confirm="Revoke token" icon={<TrashIcon />}
           action={() => api.delete(`/report-tokens/${revoking.id}`)}
           onClose={() => setRevoking(null)} onDone={() => { setRevoking(null); tokens.reload(); }}>
-          Controllers using it can't report any more; a run that's reporting now ends as stopped reporting. Its
-          runs stay.
+          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Token">
+            <li><span className="glodrik-strong glodrik-break">{revoking.name}</span>
+              <span className="glodrik-muted">{teamName(revoking.team_id)}</span></li>
+          </ul>
+          <p>Controllers using it can't report any more; a run that's reporting now ends as stopped reporting. Its
+            runs stay.</p>
         </ConfirmModal>
       )}
     </>
@@ -100,15 +152,15 @@ function NewTokenModal({ teams, onClose, onMade }: { teams: Team[]; onClose: () 
     <Modal isOpen onClose={onClose} variant={made ? "medium" : "small"} aria-labelledby="token-title">
       <ModalHeader labelId="token-title" title={made ? `Reporting token ${made.name}` : "New reporting token"}
         description={made ? "Copy it now: it isn't shown again. Keep it like a password, out of ansible.cfg and git." : undefined} />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
+      <ModalBody className="glodrik-dialog-body">
+        {error && <Alert variant="danger" isInline title={error} />}
         {made?.token ? (
           <>
             <Content component="p">On the controller, install the collection and set the plugin's environment:</Content>
             <CodeBlock actions={<CodeBlockAction><CopyButton text={snippet} label="setup" /></CodeBlockAction>}>
               <CodeBlockCode>{snippet}</CodeBlockCode>
             </CodeBlock>
-            <Content component="p" className="glodrik-muted pf-v6-u-mt-md">
+            <Content component="p" className="glodrik-muted">
               Or in ansible.cfg: <span className="glodrik-mono">callbacks_enabled = glodrik.report.report</span> under
               [defaults], and <span className="glodrik-mono">url = …</span> under [callback_glodrik_report]; the token
               stays in the environment.
@@ -117,22 +169,20 @@ function NewTokenModal({ teams, onClose, onMade }: { teams: Team[]; onClose: () 
         ) : (
           <Form id="token-form" onSubmit={(e) => void create(e)}>
             <FormGroup label="Team" fieldId="t-team" isRequired>
-              <FormSelect id="t-team" value={teamId} onChange={(_e, v) => setTeamId(v)}>
-                {teams.map((t) => <FormSelectOption key={t.id} value={t.id} label={t.name} />)}
-              </FormSelect>
+              <MenuSelect id="t-team" value={teamId} onChange={setTeamId} filter={teams.length > 10}
+                options={teams.map((t) => ({ value: t.id, label: t.name, icon: <TeamIcon className={toneClass(KIND_TONES.team)} aria-hidden /> }))} />
             </FormGroup>
             <FormGroup label="Name" fieldId="t-name" isRequired>
-              <TextInput id="t-name" value={name} onChange={(_e, v) => setName(v)} maxLength={127} autoFocus
-                placeholder="e.g. the controller's name" />
+              <TextInput id="t-name" value={name} onChange={(_e, v) => setName(v)} maxLength={127} autoFocus isRequired />
             </FormGroup>
           </Form>
         )}
       </ModalBody>
-      <ModalFooter>
+      <ModalFooter className="glodrik-dialog-footer">
         {made ? <Button onClick={onClose}>Done</Button> : (
           <>
-            <Button type="submit" form="token-form" isLoading={busy} isDisabled={busy || !teamId || !name.trim()}>Create token</Button>
-            <Button variant="link" onClick={onClose}>Cancel</Button>
+            <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" form="token-form" icon={<PlusIcon />} isLoading={busy} isDisabled={busy || !teamId || !name.trim()}>Create token</Button>
           </>
         )}
       </ModalFooter>

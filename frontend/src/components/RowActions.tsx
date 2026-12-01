@@ -3,6 +3,7 @@
  * rarer actions and, last and red, Delete: behind the menu, so it isn't one click away. Edit and Delete show only
  * where the user may do them; a Delete that can't be done now (a host from a source) is disabled with its reason.
  * `children` come last (a row's chevron). */
+import { Fragment } from "react";
 import { Link } from "react-router";
 import { Button, Flex, Tooltip } from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
@@ -13,7 +14,8 @@ export interface RowAction { label: string; icon: React.ReactNode; onClick: () =
 
 export function RowActions({ name, main, edit, remove, more = [], children }: {
   name: string;
-  main?: RowAction | false;
+  /** One main action, or a few (an ordered list's Move up and Move down). */
+  main?: RowAction | false | RowAction[];
   /** Its edit page (a link, so it can open in a new tab) or what opens its edit dialog. */
   edit?: string | (() => void) | false;
   /** Asks before deleting (ConfirmModal); `{ disabled }`: why it can't be deleted now. */
@@ -30,7 +32,9 @@ export function RowActions({ name, main, edit, remove, more = [], children }: {
   return (
     <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}
       alignItems={{ default: "alignItemsCenter" }} className="glodrik-row-actions">
-      {main && icon(main.label, main.icon, { onClick: main.onClick, isAriaDisabled: main.disabled })}
+      {(Array.isArray(main) ? main : main ? [main] : []).map((m) => (
+        <Fragment key={m.label}>{icon(m.label, m.icon, { onClick: m.onClick, isAriaDisabled: m.disabled })}</Fragment>
+      ))}
       {editTo && icon("Edit", <PencilAltIcon />, typeof editTo === "string"
         ? { component: (props: object) => <Link {...props} to={editTo} /> } : { onClick: editTo })}
       <RowMenu name={name} items={[

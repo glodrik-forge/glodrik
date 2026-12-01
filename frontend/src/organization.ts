@@ -1,5 +1,5 @@
 // The organization, its teams and groups (docs: design/users-and-permissions.md): what their pages share.
-import type { Capability, OrgMember, PlaceSummary } from "./api";
+import type { Capability, Organization, OrgMember, PlaceSummary, Team } from "./api";
 import type { IconKind } from "./kindIcons";
 
 /** A group's directory groups as typed: one per line (or comma-separated), without blanks or repeats. */
@@ -55,4 +55,25 @@ export function memberLeaves(m: Pick<OrgMember, "groups" | "roles">): string {
   if (m.groups.length) parts.push(`leave ${m.groups.length === 1 ? "the group" : "the groups"} ${m.groups.map((g) => g.name).join(", ")}`);
   if (m.roles.length) parts.push(`lose ${m.roles.length === 1 ? "their own role" : `their ${m.roles.length} own roles`} in the organization`);
   return parts.length ? `They ${parts.join(" and ")}.` : "They lose access to the organization.";
+}
+
+/** A row of the Default credentials tab: the organization first, then its teams by name. source: where the hosts
+ * without a credential of their own get theirs ("own", "organization" for a team without its own, or "none"). */
+export interface DefaultRow {
+  kind: "organization" | "team"; id: string; name: string; credential: string | null; effective: string | null;
+  source: "own" | "organization" | "none";
+}
+
+export function defaultRows(org: Pick<Organization, "id" | "name" | "default_credential_id">,
+  teams: Pick<Team, "id" | "name" | "default_credential_id">[]): DefaultRow[] {
+  const orgDefault = org.default_credential_id ?? null;
+  return [
+    { kind: "organization", id: org.id, name: org.name, credential: orgDefault, effective: orgDefault,
+      source: orgDefault ? "own" : "none" },
+    ...[...teams].sort((a, b) => a.name.localeCompare(b.name)).map((t): DefaultRow => {
+      const own = t.default_credential_id ?? null;
+      return { kind: "team", id: t.id, name: t.name, credential: own, effective: own ?? orgDefault,
+        source: own ? "own" : orgDefault ? "organization" : "none" };
+    }),
+  ];
 }

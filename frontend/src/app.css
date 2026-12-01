@@ -723,3 +723,6 @@ pre.glodrik-mail-preview {
 
 /* Dialogs: the body starts below the close button, which is taller than the title's line. */
 .pf-v6-c-modal-box__body { --pf-v6-c-modal-box__header--body--PaddingBlockStart: var(--pf-t--global--spacer--lg); }
+
+/* The API's errors may list their reasons a line each ("Can't save …, because:" then "- …"): alerts keep the lines. */
+.pf-v6-c-alert__title { white-space: pre-line; }

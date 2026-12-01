@@ -7,7 +7,15 @@ admin can't link the Lab team's proxy into the Default team's project either.
 
 Checked once before each commit, for the references the transaction touched: a reference set or changed, its
 target or its owner changed (moved to another team), or a share removed. So every path is covered (forms,
-moves, sharing, the API) without each endpoint repeating it.
+moves, sharing, the API) without each endpoint repeating it. Only what changed is checked: an object's own
+references that changed (all of them when it's new or moved), and a reference whose target changed (moved, or a
+share removed); one that was wrong before (set before these rules, 2026-11-28) doesn't block anything else.
+
+A refusal names what was saved and, one per line, what's in the way:
+
+    Can't save credential published, because:
+    - credential published belongs to team Network and isn't shared with the whole organization (organization
+      Default's Galaxy servers)
 """
 
 from __future__ import annotations
@@ -24,6 +32,8 @@ from . import models as m
 from .access import owner_may_use, team_shares
 
 TOUCHED = "references_touched"
+# Per object changed by itself: the reference attributes it changed, or None for all of them (new, or moved).
+FIELDS = "references_fields"
 
 TARGETS = {"credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project,
            "execution_environment": m.ExecutionEnvironment, "notifier": m.Notifier}
@@ -131,34 +141,84 @@ def _candidates(session: Session, ref: Ref, touched: set) -> list:
     return rows
 
 
-def conflicts(session: Session, touched: set) -> list[str]:
-    """What the touched references refer to that their owner may not use, as sentences."""
+def _attr(ref: Ref) -> str:
+    """The model's attribute behind ref's field (a list's relationship)."""
+    return {"vault_credential_ids": "vault_credentials", "application_credential_ids": "application_credentials",
+            "credential_ids": "credentials"}.get(ref.field, ref.field)
+
+
+def conflicts(session: Session, touched: set, fields: dict | None = None, saved=None) -> list[str]:
+    """What the touched references refer to that their owner may not use, one line each. fields: per object changed
+    by itself, the reference attributes it changed (None: all of them, it's new or moved). Every other reference is
+    checked only where its target was touched, or its owner (an inventory moved). saved: what the request saves,
+    whose own references need no "(… its …)"."""
     shares = team_shares(session)
+    fields = fields or {}
     out = []
     for ref in REFS:
         for row in _candidates(session, ref, touched):
             ids = ref.ids(row) if ref.ids else [getattr(row, ref.field)]
-            owner_team, _ = ref.owner(session, row)
+            owner_team, owner_id = ref.owner(session, row)
+            whole = ((row.id in fields and (fields[row.id] is None or _attr(ref) in fields[row.id]))
+                     or (owner_id != row.id and owner_id in touched))
             for tid in ids:
-                if tid is None:
+                if tid is None or (not whole and tid not in touched):
                     continue
                 target = session.get(TARGETS[ref.target], tid)
                 if target is None or owner_may_use(owner_team, target.team_id,
                                                    shares.get((ref.target, target.id), set())):
                     continue
-                out.append(_sentence(session, ref, row, owner_team, target))
+                out.append(_line(session, ref, row, owner_team, target, row is saved))
     return out
 
 
-def _sentence(session: Session, ref: Ref, row, owner_team, target) -> str:
+# What a reference is to its holder, in words ("organization Default's Galaxy servers").
+FIELD_LABELS = {
+    ("project", "credential_id"): "source control credential", ("template", "credential_id"): "machine credential",
+    ("host", "credential_id"): "machine credential", ("inventory_group", "credential_id"): "machine credential",
+    ("notifier", "credential_id"): "credential", ("inventory_source", "credential_ids"): "credentials",
+    "proxy_credential_id": "proxy", "ca_credential_id": "certificate authorities", "project_id": "project",
+    "inventory_id": "inventory", "execution_environment_id": "execution environment",
+    "vault_credential_ids": "vault credentials", "application_credential_ids": "credentials", "gateway_id": "gateway",
+    "via_id": "gateway", "registry_credential_id": "registry credential", "notifier_id": "notifier",
+    "default_credential_id": "default credential", "galaxy_credential_ids": "Galaxy servers",
+}
+
+
+def describe(session: Session, kind: str, obj) -> str:
+    """An object as a message names it: "template deploy", "notification" (no name)."""
+    name = getattr(obj, "name", None)
+    return f"{LABELS[kind]} {name}" if name else LABELS[kind]
+
+
+def _line(session: Session, ref: Ref, row, owner_team, target, own: bool) -> str:
     def team_name(tid):
         t = session.get(m.Team, tid)
         return f"team {t.name}" if t else "another team"
     owner = team_name(owner_team) if owner_team else "the whole organization"
-    name = getattr(row, "name", None)
-    what = f"{LABELS[ref.kind]} {name}" if name else LABELS[ref.kind]
-    return (f"{ref.field} of {what}: {LABELS[ref.target]} {target.name} belongs to {team_name(target.team_id)} "
+    line = (f"- {LABELS[ref.target]} {target.name} belongs to {team_name(target.team_id)} "
             f"and isn't shared with {owner}")
+    if not own:
+        field = FIELD_LABELS.get((ref.kind, ref.field)) or FIELD_LABELS.get(ref.field, ref.field)
+        line += f" ({describe(session, ref.kind, row)}'s {field})"
+    return line
+
+
+KINDS = {m.Project: "project", m.Template: "template", m.Inventory: "inventory",
+         m.InventorySource: "inventory_source", m.Host: "host", m.Group: "inventory_group", m.Credential: "credential",
+         m.Gateway: "gateway", m.ExecutionEnvironment: "execution_environment", m.Notifier: "notifier",
+         m.NotificationSubscription: "notification_subscription", m.Team: "team", m.Organization: "organization",
+         m.Folder: "folder"}
+LABELS.setdefault("folder", "folder")
+
+
+def _saved(session: Session, fields: dict):
+    """What the request saves: the first object it changed itself."""
+    for oid in fields:
+        for obj in (*session.new, *session.identity_map.values()):
+            if getattr(obj, "id", None) == oid and type(obj) in KINDS:
+                return obj
+    return None
 
 
 # --- the session hook ------------------------------------------------------------------------------
@@ -168,26 +228,29 @@ def _sentence(session: Session, ref: Ref, row, owner_team, target) -> str:
 OWNERSHIP = ("team_id", "inventory_id", "folder_id", "organization_id", "template_id", "project_id")
 RELEVANT: dict[type, set[str]] = {}
 for _ref in REFS:
-    RELEVANT.setdefault(_ref.model, set(OWNERSHIP)).add(
-        {"vault_credential_ids": "vault_credentials", "application_credential_ids": "application_credentials",
-         "credential_ids": "credentials"}.get(_ref.field, _ref.field))
+    RELEVANT.setdefault(_ref.model, set(OWNERSHIP)).add(_attr(_ref))
 
 
-def _changed(obj) -> bool:
-    """A reference or the owner of a tracked object changed (not, say, a host's variables from a sync)."""
+def _changed(obj) -> set[str]:
+    """Which references or owner attributes of a tracked object changed (not, say, a host's variables from a
+    sync)."""
     state = inspect(obj)
     keys = RELEVANT.get(type(obj), set(OWNERSHIP))
-    return any(k in state.attrs and state.attrs[k].history.has_changes() for k in keys)
+    return {k for k in keys if k in state.attrs and state.attrs[k].history.has_changes()}
 
 
 def _after_flush(session: Session, _ctx) -> None:
     touched = session.info.setdefault(TOUCHED, set())
+    fields = session.info.setdefault(FIELDS, {})
     for obj in session.new:
         if isinstance(obj, TRACKED):
             touched.add(obj.id)
+            fields[obj.id] = None
     for obj in session.dirty:
-        if isinstance(obj, TRACKED) and _changed(obj):
+        if isinstance(obj, TRACKED) and (keys := _changed(obj)):
             touched.add(obj.id)
+            before = fields.get(obj.id, set())
+            fields[obj.id] = None if before is None or keys & set(OWNERSHIP) else before | keys
     for obj in (*session.new, *session.dirty, *session.deleted):
         if isinstance(obj, m.Grant) and obj.grantee_team_id is not None:
             touched.add(obj.scope[1])  # a share added or removed: what was shared
@@ -198,15 +261,19 @@ def _before_commit(session: Session) -> None:
         return
     session.flush()
     touched = session.info.pop(TOUCHED, None)
+    fields = session.info.pop(FIELDS, None)
     if not touched:
         return
-    found = conflicts(session, touched)
+    saved = _saved(session, fields or {})
+    found = conflicts(session, touched, fields, saved)
     if found:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "; ".join(dict.fromkeys(found)))
+        head = f"Can't save {describe(session, KINDS[type(saved)], saved)}, because:" if saved else "Can't save, because:"
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "\n".join([head, *dict.fromkeys(found)]))
 
 
 def _forget(session: Session, *_args) -> None:
     session.info.pop(TOUCHED, None)
+    session.info.pop(FIELDS, None)
 
 
 def install() -> None:
