@@ -2158,6 +2158,32 @@ def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _sync_started(session, _sync_steps(session, [_owned(session, acc, "project", id, VIEW)]))[0]
 
 
+@admin.get("/projects/{id}/usage", response_model=s.ProjectUsage)
+def project_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """The templates and inventory sources that use it: those the user can see, and how many others there are.
+    While any does, it can't be deleted."""
+    project = _owned(session, acc, "project", id, VIEW)
+    uses: list[s.ProjectUse] = []
+    hidden = 0
+    for t in session.scalars(select(m.Template).where(m.Template.project_id == project.id).order_by(m.Template.name)):
+        if VIEW in acc.template(t):
+            uses.append(s.ProjectUse(id=t.id, name=t.name, kind="template", path=t.playbook))
+        else:
+            hidden += 1
+    inventories: dict[uuid.UUID, m.Inventory | None] = {}
+    for src in session.scalars(select(m.InventorySource).where(m.InventorySource.project_id == project.id)
+                               .order_by(m.InventorySource.name)):
+        if src.inventory_id not in inventories:
+            inv = session.get(m.Inventory, src.inventory_id)
+            inventories[src.inventory_id] = inv if inv is not None and VIEW in acc.owned("inventory", inv) else None
+        if inv := inventories[src.inventory_id]:
+            uses.append(s.ProjectUse(id=src.id, name=f"{inv.name}: {src.name}", kind="inventory_source", path=src.path,
+                                     inventory_id=inv.id))
+        else:
+            hidden += 1
+    return s.ProjectUsage(uses=uses, hidden=hidden)
+
+
 @admin.get("/projects/{id}/history", response_model=s.AuditOut)
 def project_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
                     limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):

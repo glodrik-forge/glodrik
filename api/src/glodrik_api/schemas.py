@@ -626,6 +626,19 @@ class EnvironmentWorker(BaseModel):
     digest: str | None
 
 
+class ProjectUse(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str  # template or inventory_source
+    path: str  # a template's playbook, an inventory source's path in the project
+    inventory_id: uuid.UUID | None = None  # an inventory source's
+
+
+class ProjectUsage(BaseModel):
+    uses: list[ProjectUse]
+    hidden: int = 0  # templates and inventory sources the user can't see
+
+
 class EnvironmentUse(BaseModel):
     id: uuid.UUID
     name: str

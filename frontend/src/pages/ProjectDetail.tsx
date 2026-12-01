@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, Form, FormGroup, MenuToggle, Modal, ModalBody,
-  ModalFooter, ModalHeader, PageSection, Tab, Tabs, TabTitleText, TextInput, Title, Tooltip,
+  ModalFooter, ModalHeader, EmptyState, EmptyStateBody, PageSection, SearchInput, Tab, Tabs, TabTitleText, TextInput, Title,
+  Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
@@ -15,7 +16,7 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
-  api, can, countCertificates, shortCommit, type Credential, type Project, type Template, type WebhookSecret,
+  api, can, countCertificates, shortCommit, type Credential, type Project, type ProjectUsage, type WebhookSecret,
   type Webhooks,
 } from "../api";
 import { PermissionsView } from "../components/Permissions";
@@ -26,7 +27,7 @@ import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { FieldHelp } from "../components/FormCard";
-import { Card, Row, SettingStatus } from "../components/DetailCard";
+import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
 import { History, useAuditLink } from "../components/History";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -40,13 +41,15 @@ import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { ProjectActivity } from "./ProjectActivity";
 import { ProjectContentCard, TILE_ICONS, useProjectContent } from "./ProjectContentCard";
-import { KIND_ICONS, toneClass } from "../kindIcons";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import "./project-detail.css";
 import { KindTitle } from "../components/KindTitle";
 import { RowActions } from "../components/RowActions";
 import { useSort } from "../components/useSort";
+import { FilterSelect } from "../components/FilterSelect";
+import { TableFooter, usePaging } from "../components/TableFooter";
 
-type TabKey = "details" | "content" | "permissions" | "jobs" | "schedules" | "notifications" | "stats";
+type TabKey = "details" | "content" | "used" | "permissions" | "jobs" | "schedules" | "notifications" | "stats";
 /** A content kind's icon in the automation colour, as on the Content tab's tiles. */
 function ContentIcon({ kind }: { kind: keyof typeof TILE_ICONS }) {
   const Icon = TILE_ICONS[kind];
@@ -374,16 +377,75 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   );
 }
 
-/** Deleting a project: refused while templates use it, so those are listed and Delete waits for them to go. Like
- * "Sync all", what it's about is a bordered list: the project, then the templates in the way. */
+const USE_KINDS = { template: "Template", inventory_source: "Inventory source" } as const;
+const useLink = (u: ProjectUsage["uses"][number]) =>
+  u.kind === "template" ? `/templates/${u.id}` : `/inventories/${u.inventory_id}?tab=sources`;
+
+/** The Used by tab: the templates and inventory sources that run from the project, with the playbook or inventory
+ * path each uses; a project may have hundreds, so with a search, a kind filter and paging. */
+function UsedByTab({ usage, error }: { usage?: ProjectUsage; error: string | null }) {
+  const [search, setSearch] = useState("");
+  const [kinds, setKinds] = useState<string[]>([]);
+  const q = search.trim().toLowerCase();
+  const uses = usage?.uses ?? [];
+  const shown = useMemo(() => uses.filter((u) => (!kinds.length || kinds.includes(u.kind))
+    && (!q || u.name.toLowerCase().includes(q) || u.path.toLowerCase().includes(q))), [uses, kinds, q]);
+  const { sorted, th } = useSort(shown, {
+    where: (u) => u.name, kind: (u) => USE_KINDS[u.kind], path: (u) => u.path,
+  }, { key: "where", dir: "asc" });
+  const paging = usePaging(sorted, `${q}|${kinds.join()}`);
+  const clear = () => { setSearch(""); setKinds([]); };
+  return (
+    <div>
+      {error && <Alert variant="danger" isInline isPlain title={error} />}
+      <div className="glodrik-panel">
+        <Toolbar clearAllFilters={clear}>
+          <ToolbarContent>
+            <ToolbarItem>
+              <SearchInput aria-label="Find a template or source" placeholder="Find a template or source…" value={search}
+                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+            </ToolbarItem>
+            <ToolbarGroup variant="filter-group">
+              <FilterSelect category="Kind" options={Object.entries(USE_KINDS).map(([value, label]) => ({ value, label }))}
+                chosen={kinds} onChange={setKinds} />
+            </ToolbarGroup>
+          </ToolbarContent>
+        </Toolbar>
+        <Table aria-label="Used by" variant="compact">
+          <Thead><Tr><Th sort={th("where")}>Name</Th><Th sort={th("kind")}>Kind</Th><Th sort={th("path")}>Playbook or path</Th></Tr></Thead>
+          <Tbody>
+            {paging.shown.map((u) => (
+              <Tr key={`${u.kind}:${u.id}`}>
+                <Td dataLabel="Name"><KindLink kind={u.kind === "template" ? "template" : "inventory"} to={useLink(u)}>{u.name}</KindLink></Td>
+                <Td dataLabel="Kind">{USE_KINDS[u.kind]}</Td>
+                <Td dataLabel="Playbook or path"><span className="glodrik-mono glodrik-break">{u.path}</span></Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+        {usage && !shown.length && (
+          <EmptyState titleText={uses.length ? "Nothing matches" : usage.hidden ? "None you can see" : "Nothing uses it yet"}
+            headingLevel="h3" variant="sm">
+            {uses.length > 0 && <EmptyStateBody><Button variant="link" isInline onClick={clear}>Clear the filters</Button></EmptyStateBody>}
+          </EmptyState>
+        )}
+      </div>
+      <TableFooter {...paging.footer} />
+      {usage?.hidden ? <p className="glodrik-muted">And {usage.hidden} you can't see.</p> : null}
+    </div>
+  );
+}
+
+/** Deleting a project: refused while templates or inventory sources use it, so those are listed and Delete waits
+ * for them to go. Like "Sync all", what it's about is a bordered list: the project, then what's in the way. */
 export function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose: () => void; onDone: () => void }) {
-  const templates = useLoad((s) => api.get<Template[]>(`/templates?project=${p.id}`, s), [p.id]);
-  const using = templates.data ?? [];
+  const usage = useLoad((s) => api.get<ProjectUsage>(`/projects/${p.id}/usage`, s), [p.id]);
+  const using = usage.data?.uses ?? [];
+  const blocked = using.length + (usage.data?.hidden ?? 0);
   const ProjectIcon = p.kind === "git" ? GitIcon : KIND_ICONS.project;
-  const TemplateIcon = KIND_ICONS.template;
   return (
     <ConfirmModal title="Delete project?" confirm="Delete project" icon={<TrashIcon />}
-      disabled={!templates.data || using.length > 0}
+      disabled={!usage.data || blocked > 0}
       action={() => api.delete(`/projects/${p.id}`)} onClose={onClose} onDone={onDone}>
       <ul className="glodrik-panel glodrik-dialog-list" aria-label="Project">
         <li>
@@ -392,21 +454,28 @@ export function DeleteProjectModal({ p, onClose, onDone }: { p: Project; onClose
           {p.kind === "git" && <span className="glodrik-dialog-chip glodrik-chip glodrik-mono glodrik-break">{branchLabel(p)}</span>}
         </li>
       </ul>
-      {templates.error && <Alert variant="danger" isInline isPlain title={templates.error} />}
-      {using.length > 0 ? (
+      {usage.error && <Alert variant="danger" isInline isPlain title={usage.error} />}
+      {blocked > 0 ? (
         <>
-          <p>{using.length === 1 ? "A template uses" : `${using.length} templates use`} this project. Point
-            {using.length === 1 ? " it" : " them"} at another project or delete {using.length === 1 ? "it" : "them"} first:</p>
-          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Templates using it">
-            {using.map((t) => (
-              <li key={t.id}>
-                <TemplateIcon className={toneClass("automation")} aria-hidden />
-                <Link to={`/templates/${t.id}`} className="glodrik-name-link glodrik-break">{t.name}</Link>
-              </li>
-            ))}
-          </ul>
+          <p>{blocked === 1 ? "A template or inventory source uses" : `${blocked} templates and inventory sources use`} this
+            project{usage.data?.hidden ? `, ${usage.data.hidden} of them ones you can't see` : ""}. Point
+            {blocked === 1 ? " it" : " them"} at another project or delete {blocked === 1 ? "it" : "them"} first:</p>
+          {using.length > 0 && (
+            <ul className="glodrik-panel glodrik-dialog-list" aria-label="What uses it">
+              {using.map((u) => {
+                const kind = u.kind === "template" ? "template" : "inventory";
+                const Icon = KIND_ICONS[kind];
+                return (
+                  <li key={`${u.kind}:${u.id}`}>
+                    <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />
+                    <Link to={useLink(u)} className="glodrik-name-link glodrik-break">{u.name}</Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </>
-      ) : templates.data && (
+      ) : usage.data && (
         <p>Its settings, roles and webhook secrets go{p.kind === "git" ? ", and workers drop its clone" : ""}. Its syncs and job runs are kept.</p>
       )}
     </ConfirmModal>
@@ -419,8 +488,11 @@ export function ProjectPage() {
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const owners = useOwners();
   const [params, setParams] = useSearchParams();
-  const tab = (["details", "content", "permissions", "jobs", "schedules", "notifications", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
+  const tab = (["details", "content", "used", "permissions", "jobs", "schedules", "notifications", "stats"].includes(params.get("tab") ?? "") ? params.get("tab") : "details") as TabKey;
   const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
+  // Loaded again on coming back to the tab: a template made meanwhile shows.
+  const usage = useLoad((s) => (tab === "used" ? api.get<ProjectUsage>(`/projects/${id}/usage`, s) : Promise.resolve(undefined)),
+    [id, tab === "used"]);
   const [menu, setMenu] = useState(false);
   const { sync, error: syncError } = useSync(project.reload);
   const p = project.data?.id === id ? project.data : undefined;
@@ -506,6 +578,7 @@ export function ProjectPage() {
             className="glodrik-project-tabs" isOverflowHorizontal>
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             {p.kind === "git" && <Tab eventKey="content" title={<TabTitleText>Content</TabTitleText>} />}
+            <Tab eventKey="used" title={<TabTitleText>Used by</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             {p.kind === "git" && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
             {p.kind === "git" && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
@@ -538,6 +611,7 @@ export function ProjectPage() {
               auditLink={auditLink} />
           </>}
           {tab === "content" && p.kind === "git" && <ProjectContentCard project={p} />}
+          {tab === "used" && <UsedByTab usage={usage.data} error={usage.error} />}
           {tab === "jobs" && <JobRunsTab scope={{ kind: "project", project: p }} live={live} />}
           {tab === "schedules" && p.kind === "git" && <SchedulesList scope={{ kind: "project", id: p.id }} mayCreate={can(p, "use")}
             history={{ path: `/projects/${p.id}/history`, owner: "project", auditLink }} />}

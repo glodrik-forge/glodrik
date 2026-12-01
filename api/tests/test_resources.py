@@ -351,3 +351,15 @@ def test_inventories_count_hosts_and_groups(api, setup):
     assert (listed["host_count"], listed["group_count"]) == (3, 2)
     empty = api.post("/inventories", {"name": f"empty-{uid()}"})
     assert (empty["host_count"], empty["group_count"]) == (0, 0)
+
+
+def test_project_usage(api, setup):
+    """A project's templates and inventory sources, with what each runs from it; while any uses it, it stays."""
+    p, inv = setup["project"], setup["inv"]
+    src = api.post(f"/inventories/{inv['id']}/sources", {"name": "git", "project_id": p["id"], "path": "hosts.yml"})
+    usage = api.get(f"/projects/{p['id']}/usage")
+    assert [(u["kind"], u["id"], u["path"]) for u in usage["uses"]] == [
+        ("template", setup["template"]["id"], "site.yml"), ("inventory_source", src["id"], "hosts.yml")]
+    assert usage["uses"][1]["name"] == f"{inv['name']}: git" and usage["uses"][1]["inventory_id"] == inv["id"]
+    assert usage["hidden"] == 0
+    api.delete(f"/projects/{p['id']}", expect=409)

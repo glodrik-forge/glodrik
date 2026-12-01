@@ -789,6 +789,9 @@ export interface ExecutionEnvironment extends Owned {
 }
 
 export interface EnvironmentWorker { name: string; state: string; has_image: boolean; digest: string | null }
+export interface ProjectUse { id: string; name: string; kind: "template" | "inventory_source"; path: string; inventory_id: string | null }
+/** What uses a project: what the user sees, and how many others there are. */
+export interface ProjectUsage { uses: ProjectUse[]; hidden: number }
 export interface EnvironmentUse { id: string; name: string; kind: "template" | "inventory_source"; inventory_id: string | null }
 /** Where an environment is used: what the user sees, and how many others there are. */
 export interface EnvironmentUsage { uses: EnvironmentUse[]; hidden: number }
