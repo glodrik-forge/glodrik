@@ -368,10 +368,18 @@ body {
 .glodrik-sidebar-label, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
 .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { background: transparent; }
 
-/* Links: one look everywhere, underlined on hover only. Without specificity, so a class that sets its own
-   (a tile, a badge, "View all") wins; PatternFly's components (nav, tabs, breadcrumbs) keep theirs. */
+/* Links: one look everywhere, always underlined (since 2026-12-01; on hover only before, and they were hard to
+   find): a soft line in the link's colour, full on hover. Without specificity, so a class that sets its own
+   (a tile, a badge, "Open list") wins; PatternFly's components (nav, tabs, breadcrumbs) keep theirs. */
+:root {
+  --glodrik-link-underline: color-mix(in srgb, currentColor 45%, transparent);
+  --glodrik-link-offset: 3px;
+}
 :where(a) { text-decoration: none; }
-:where(a:not([class*="pf-v6-c-"])):hover { text-decoration: underline; text-underline-offset: 2px; }
+:where(a:not([class*="pf-v6-c-"])) {
+  text-decoration: underline solid var(--glodrik-link-underline); text-underline-offset: var(--glodrik-link-offset);
+}
+:where(a:not([class*="pf-v6-c-"])):hover { text-decoration-color: currentColor; }
 .glodrik-open-list, .glodrik-name-link { color: var(--glodrik-link); }
 .glodrik-open-list:hover, .glodrik-name-link:hover { color: var(--glodrik-link-hover); }
 /* Status badges (app.css .glodrik-badge): one colour pair per tone. */

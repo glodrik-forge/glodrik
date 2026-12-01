@@ -25,8 +25,11 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 - **Text helpers:** `.glodrik-muted`, `.glodrik-small`, `.glodrik-strong`, `.glodrik-ellipsis`.
 - **Links:** a link to a whole list (a card's heading, a kind in search) is `OpenListLink`: "Open list →", never
   underlined, with the list's name for screen readers. An object's name that opens it is the link itself
-  (`.glodrik-name-link`: bold, underlined on hover only), not a separate "View …" link beside it. No "View …"
-  labels. Links in a detail card's values (DetailCard) are underlined on hover only too. So is `KindLink` (an object's kind icon and name) wherever it is, cards and list cells alike.
+  (`.glodrik-name-link`: bold), not a separate "View …" link beside it. No "View …" labels. **Every text link is
+  underlined** (since 2026-12-01; on hover only before, and links were hard to find): a soft line in the link's
+  colour (`--glodrik-link-underline`), full on hover, in both themes; names, `KindLink`, detail card values, inline
+  link buttons alike. Colour alone doesn't mark a link. Not underlined: "Open list →", navigation (sidebar, tabs,
+  breadcrumbs, footer), and links that are badges, tiles or cards.
 - **Icons:** one icon per kind of object (template, project, inventory, host, credential, environment, job), from
   `KIND_ICONS` in `src/kindIcons.ts`, wherever the kind shows: the navigation, search, a details page's heading (`KindTitle`), a run (`runIcon`: a sync has the sync icon, every other run the job's; in jobs lists' rows, a job's heading
   through `KindTitle`'s `icon` and the cancel dialog), a credential's type (`CREDENTIAL_ICONS`, `credentialIcon`: Machine

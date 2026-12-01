@@ -280,7 +280,8 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   color: var(--pf-t--global--text--color--link--default);
   cursor: pointer;
 }
-.glodrik-link-label:hover { text-decoration: underline; text-underline-offset: 2px; }
+.glodrik-link-label { text-decoration: underline solid var(--glodrik-link-underline); text-underline-offset: var(--glodrik-link-offset); }
+.glodrik-link-label:hover { text-decoration-color: currentColor; }
 
 /* The results chart (components/ResultsChart.tsx): the chart library writes its texts' colours inline for a
    light background; in both themes they follow the page's text colour. */
@@ -404,9 +405,9 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
 .glodrik-template-name > svg { flex: none; }
 .glodrik-folder-link {
   display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start;
-  cursor: pointer; text-decoration: none;
+  cursor: pointer; text-decoration: underline solid var(--glodrik-link-underline); text-underline-offset: var(--glodrik-link-offset);
 }
-.glodrik-folder-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.glodrik-folder-link:hover { text-decoration-color: currentColor; }
 .glodrik-folder-link.glodrik-inline { display: inline; }
 .glodrik-scroll-x { overflow-x: auto; }
 
@@ -535,7 +536,7 @@ kbd {
 }
 
 /* Links. A whole list from a card's or a search group's heading: OpenListLink, "Open list →", never underlined.
-   An object's name that opens it (Overview, lists): .glodrik-name-link, underlined on hover only. Colours in theme.css. */
+   An object's name that opens it (Overview, lists): .glodrik-name-link, underlined like every link. Colours in theme.css. */
 .glodrik-open-list { display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
 .glodrik-open-list, .glodrik-open-list:hover { text-decoration: none; }
 /* A list row's object: its kind's or type's icon (a project's, a credential's), large, beside its name and details. */
@@ -645,12 +646,20 @@ pre.glodrik-mail-preview {
   --pf-v6-c-breadcrumb__link--hover--TextDecorationLine: underline;
   --pf-v6-c-breadcrumb__link--hover--TextDecorationStyle: solid;
 }
-/* Inline link buttons ("Show all time", "Clear the filters") like every link: underlined on hover only. */
+/* Inline link buttons ("Show all time", "Clear the filters") like every link: a soft underline, full on hover. */
 :root .pf-v6-c-button {
-  --pf-v6-c-button--m-link--m-inline--TextDecorationLine: none;
+  --pf-v6-c-button--m-link--m-inline--TextDecorationLine: underline;
+  --pf-v6-c-button--m-link--m-inline--TextDecorationStyle: solid;
+  --pf-v6-c-button--m-link--m-inline--TextDecorationColor: var(--glodrik-link-underline);
+  --pf-v6-c-button--m-link--m-inline--TextUnderlineOffset: var(--glodrik-link-offset);
   --pf-v6-c-button--m-link--m-inline--hover--TextDecorationLine: underline;
   --pf-v6-c-button--m-link--m-inline--hover--TextDecorationStyle: solid;
-  --pf-v6-c-button--m-link--m-inline--m-clicked--TextDecorationLine: none;
+  --pf-v6-c-button--m-link--m-inline--hover--TextDecorationColor: currentColor;
+  --pf-v6-c-button--m-link--m-inline--hover--TextUnderlineOffset: var(--glodrik-link-offset);
+  --pf-v6-c-button--m-link--m-inline--m-clicked--TextDecorationLine: underline;
+  --pf-v6-c-button--m-link--m-inline--m-clicked--TextDecorationStyle: solid;
+  --pf-v6-c-button--m-link--m-inline--m-clicked--TextDecorationColor: currentColor;
+  --pf-v6-c-button--m-link--m-inline--m-clicked--TextUnderlineOffset: var(--glodrik-link-offset);
 }
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { text-decoration: none; }
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link):is(:hover, :focus-visible) {
