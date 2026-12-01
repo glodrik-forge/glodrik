@@ -11,6 +11,7 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, countCertificates, type Credential, type CredentialKind } from "../api";
 import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
+import { SecretInput } from "../components/SecretInput";
 import { CredentialIcon } from "../components/CredentialIcon";
 import { credentialIcon } from "../kindIcons";
 import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
@@ -27,8 +28,8 @@ const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const HTTP_URL = /^https?:\/\/\S+$/;
 
-/** An entry being edited: stored entries have no value until a new one is typed. */
-interface EntryDraft { key: number; name: string; file: boolean; value: string; stored: boolean }
+/** An entry being edited: stored entries are locked (SecretInput) and have no value until unlocked and typed. */
+interface EntryDraft { key: number; name: string; file: boolean; value: string; stored: boolean; unlocked?: boolean }
 
 export function CredentialFormPage() {
   const { id } = useParams();
@@ -58,13 +59,14 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
   const [entries, setEntries] = useState<EntryDraft[]>(() => (credential?.environment ?? []).map((e, i) => (
     { key: i + 1, name: e.name, file: e.file, value: "", stored: true })));
   const [secrets, setSecrets] = useState<Partial<Record<SecretField, string>>>({});
-  const [clear, setClear] = useState<Set<SecretField>>(new Set());
+  // Stored secrets unlocked for a new value; one left empty is removed on saving.
+  const [unlocked, setUnlocked] = useState<Set<SecretField>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const back = credential ? `/credentials/${credential.id}` : "/credentials";
   useBreadcrumb(credential ? [{ label: credential.name, to: back }, { label: "Edit" }] : [{ label: "New credential" }]);
 
-  const has = (f: SecretField) => Boolean(secrets[f] || (credential && isSet(credential, f) && !clear.has(f)));
+  const has = (f: SecretField) => Boolean(secrets[f] || (credential && isSet(credential, f) && !unlocked.has(f)));
   const u = username.trim();
   const proxyUrlOk = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
   const smtpUrlOk = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
@@ -78,7 +80,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
     galaxy: HTTP_URL.test(url.trim()) && (!authUrl.trim() || HTTP_URL.test(authUrl.trim())),
     netbox: HTTP_URL.test(url.trim()) && has("password"),
     environment: entries.length > 0 && entries.every((e, i) => ENV_NAME.test(names[i]!) && names.indexOf(names[i]!) === i
-      && (e.stored || e.value)),
+      && ((e.stored && !e.unlocked) || e.value)),
     smtp: smtpUrlOk && Boolean(u) === has("password"),
     entra: /^[A-Za-z0-9.-]{1,100}$/.test(tenant.trim()) && GUID.test(u) && has("password"),
     vault: (!u || VAULT_ID.test(u)) && has("password"),
@@ -107,7 +109,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
     }
     for (const f of SECRET_FIELDS[kind]) {
       if (secrets[f]) body[f] = secrets[f];
-      else if (clear.has(f)) body[f] = null;
+      else if (unlocked.has(f)) body[f] = null;
     }
     setBusy(true);
     setError(null);
@@ -194,8 +196,8 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
               {SECRET_FIELDS[kind].map((f) => (
                 <SecretGroup key={f} field={f} label={secretLabel(kind, f)} required={secretRequired(kind, f)}
                   value={secrets[f] ?? ""} onChange={(v) => setSecrets((x) => ({ ...x, [f]: v }))}
-                  stored={Boolean(credential && isSet(credential, f))} cleared={clear.has(f)}
-                  onClear={() => setClear((c) => { const n = new Set(c); if (n.has(f)) n.delete(f); else n.add(f); return n; })} />
+                  stored={Boolean(credential && isSet(credential, f))} unlocked={unlocked.has(f)}
+                  onUnlock={(on) => setUnlocked((c) => { const n = new Set(c); if (on) n.add(f); else n.delete(f); return n; })} />
               ))}
               {(kind === "ca" || kind === "smtp") && (
                 <FormGroup label={kind === "ca" ? "Certificates" : "Server certificate authorities"} isRequired={kind === "ca"}
@@ -216,7 +218,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
               {kind === "environment" && (
                 <FormGroup label="Entries" isRequired fieldId="c-entries" className="glodrik-form-wide"
                   labelHelp={<FieldHelp label="Entries">A variable goes into the job's or sync's environment; a file is written
-                    for it, and the variable holds its path. Values are stored encrypted: leave a stored one empty to keep it.</FieldHelp>}>
+                    for it, and the variable holds its path. Values are stored encrypted.</FieldHelp>}>
                   <EnvironmentEntries entries={entries} onChange={setEntries} />
                 </FormGroup>
               )}
@@ -234,25 +236,19 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
   );
 }
 
-/** A secret: write-only. A stored one stays unless a new value is typed or it's removed. */
-function SecretGroup({ field, label, required, value, onChange, stored, cleared, onClear }: {
+/** A secret: write-only. A stored one is locked (SecretInput) until unlocked for a new value; an optional one
+ * unlocked and left empty is removed on saving. */
+function SecretGroup({ field, label, required, value, onChange, stored, unlocked, onUnlock }: {
   field: SecretField; label: string; required: boolean; value: string; onChange: (v: string) => void;
-  stored: boolean; cleared: boolean; onClear: () => void;
+  stored: boolean; unlocked: boolean; onUnlock: (on: boolean) => void;
 }) {
   const id = `c-${field}`;
   return (
     <FormGroup label={label} isRequired={required} fieldId={id} className={field === "ssh_private_key" ? "glodrik-form-wide" : undefined}>
-      {field === "ssh_private_key" ? (
-        <TextArea id={id} value={value} rows={4} className="glodrik-mono" autoComplete="off" resizeOrientation="vertical"
-          onChange={(_e, v) => onChange(v)} />
-      ) : (
-        <TextInput id={id} type="password" value={value} autoComplete="new-password" onChange={(_e, v) => onChange(v)} />
-      )}
-      {stored && (
-        <FormHelperText><HelperText><HelperTextItem>
-          {cleared ? "Removed when saved." : "Stored; leave it empty to keep it."}{" "}
-          <Button variant="link" isInline onClick={onClear}>{cleared ? "Keep it" : "Remove it"}</Button>
-        </HelperTextItem></HelperText></FormHelperText>
+      <SecretInput id={id} label={label} value={value} onChange={onChange} stored={stored} unlocked={unlocked} onUnlock={onUnlock}
+        multiline={field === "ssh_private_key" ? 4 : undefined} />
+      {stored && unlocked && !value && !required && (
+        <FormHelperText><HelperText><HelperTextItem>Removed when saved.</HelperTextItem></HelperText></FormHelperText>
       )}
     </FormGroup>
   );
@@ -284,13 +280,9 @@ function EnvironmentEntries({ entries, onChange }: { entries: EntryDraft[]; onCh
                     options={[{ value: "variable", label: "Variable" }, { value: "file", label: "File" }]} />
                 </Td>
                 <Td dataLabel="Value">
-                  {e.file ? (
-                    <TextArea aria-label="File content" value={e.value} rows={2} className="glodrik-mono" autoComplete="off"
-                      placeholder={e.stored ? "Stored" : undefined} onChange={(_ev, v) => set(e.key, { value: v })} />
-                  ) : (
-                    <TextInput aria-label="Value" type="password" value={e.value} autoComplete="new-password"
-                      placeholder={e.stored ? "Stored" : undefined} onChange={(_ev, v) => set(e.key, { value: v })} />
-                  )}
+                  <SecretInput label={e.file ? "File content" : "Value"} value={e.value} onChange={(v) => set(e.key, { value: v })}
+                    stored={e.stored} unlocked={Boolean(e.unlocked)} onUnlock={(on) => set(e.key, { unlocked: on })}
+                    multiline={e.file ? 2 : undefined} />
                 </Td>
                 <Td isActionCell>
                   <Button variant="plain" icon={<TrashIcon />} aria-label={`Remove ${e.name || "entry"}`}

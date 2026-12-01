@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Alert, Button, Form, FormGroup, PageSection, TextArea, TextInput } from "@patternfly/react-core";
 import { api, can, usableBy, type Credential, type Notifier } from "../api";
 import { FieldHelp, Helper, HelpCheckbox, MenuSelect, Section } from "../components/FormCard";
+import { SecretInput } from "../components/SecretInput";
 import { KindTitle } from "../components/KindTitle";
 import { credentialOption } from "../components/CredentialIcon";
 import { NotifierIcon } from "../components/NotificationsCard";
@@ -39,6 +40,7 @@ function NotifierForm({ notifier, owners }: { notifier?: Notifier; owners: Owner
   const [kind, setKind] = useState<Notifier["kind"]>(notifier?.kind ?? "email");
   const [credentialId, setCredentialId] = useState(notifier?.credential_id ?? "");
   const [webhook, setWebhook] = useState("");
+  const [webhookUnlocked, setWebhookUnlocked] = useState(false);
   const [sender, setSender] = useState(notifier?.sender ?? "");
   const [recipients, setRecipients] = useState((notifier?.recipients ?? []).join("\n"));
   const [launcher, setLauncher] = useState(notifier?.notify_launcher ?? false);
@@ -59,7 +61,7 @@ function NotifierForm({ notifier, owners }: { notifier?: Notifier; owners: Owner
   const list = parseRecipients(recipients);
   const pattern = kind === "slack" ? SLACK_WEBHOOK : TEAMS_WEBHOOK;
   const webhookBad = Boolean(webhook.trim()) && !pattern.test(webhook.trim());
-  const webhookOk = webhook.trim() ? !webhookBad : Boolean(notifier?.has_webhook_url);
+  const webhookOk = webhook.trim() ? !webhookBad : Boolean(notifier?.has_webhook_url) && !webhookUnlocked;
   const senderBad = Boolean(sender.trim()) && !EMAIL.test(sender.trim());
   const valid = Boolean(name.trim() && owner && (kind !== "email" ? webhookOk
     : credentialId && EMAIL.test(sender.trim()) && list !== null && (list.length > 0 || launcher)));
@@ -91,12 +93,12 @@ function NotifierForm({ notifier, owners }: { notifier?: Notifier; owners: Owner
   }
 
   const webhookField = (label: string, help: React.ReactNode) => (
-    <FormGroup label={label} isRequired={!notifier?.has_webhook_url} fieldId="n-webhook" className="glodrik-form-wide"
+    <FormGroup label={label} isRequired fieldId="n-webhook" className="glodrik-form-wide"
       labelHelp={<FieldHelp label={label}>{help} It's secret: anyone with it can post there.</FieldHelp>}>
-      <TextInput id="n-webhook" type="password" value={webhook} onChange={(_e, v) => setWebhook(v)} autoComplete="off"
-        className="glodrik-mono" validated={webhookBad ? "error" : "default"} />
+      <SecretInput id="n-webhook" label={label} value={webhook} onChange={setWebhook} mono validated={webhookBad ? "error" : "default"}
+        stored={Boolean(notifier?.has_webhook_url)} unlocked={webhookUnlocked} onUnlock={setWebhookUnlocked} />
       {webhookBad ? <Helper variant="error">Not a {kind === "slack" ? "Slack incoming webhook" : "Workflows webhook"} URL.</Helper>
-        : notifier?.has_webhook_url && <Helper>Stored ({notifier.webhook_host}); leave it empty to keep it.</Helper>}
+        : notifier?.has_webhook_url && !webhookUnlocked && notifier.webhook_host && <Helper>To {notifier.webhook_host}</Helper>}
     </FormGroup>
   );
 

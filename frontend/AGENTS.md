@@ -457,6 +457,10 @@ lowercase words.
 
 - Secrets are never shown or sent back. Fields say "set" / "not set", the audit log "set" or "changed". The one
   exception is a webhook secret, shown once when it's made.
+- **A stored secret in a form is locked** (`SecretInput`, since 2026-12-01, as AAP does): a disabled field reading
+  ENCRYPTED with a key button ("Replace") beside it; unlocked, it's an empty field with an arrow back ("Keep the
+  stored one") that locks it again and drops what was typed. An optional secret unlocked and left empty is removed on
+  saving ("Removed when saved."). Credentials' secrets, an environment credential's entries, a notifier's webhook URL.
 - The UI offers only what the user may do (`can(obj, "edit")` and friends, from `access` on every object).
 - **References:** a picker for a credential, gateway, inventory, project, execution environment or notifier offers only
   what the user may use (`can(x, "use")`) and the edited object's owner may refer to (`usableBy(x, ownerTeam)`: the
