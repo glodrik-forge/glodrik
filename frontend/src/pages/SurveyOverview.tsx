@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Inspect a template's saved survey (design/surveys.md). Editing and preview use the template form and wizard. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";

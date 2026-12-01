@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Gateway certificates, signed with Glodrik's SSH user CA (GLODRIK_CA_KEY).
 
 A job's broker logs in to gateways with its own key and a short-lived

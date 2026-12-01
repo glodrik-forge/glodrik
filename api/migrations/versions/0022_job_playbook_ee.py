@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """jobs record their playbook and EE image; both in stats.jobs
 
 Revision ID: 3f8a6d2b9c41

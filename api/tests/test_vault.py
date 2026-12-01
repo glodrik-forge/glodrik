@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Vault credentials (docs: design/vault.md): the credential kind, templates' and test runs' vault credentials, and
 the job spec's vaults."""
 

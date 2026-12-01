@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """timeouts for syncs and jobs; where workers copy a project's clone from
 
 Revision ID: 6b1f8d3e5a27

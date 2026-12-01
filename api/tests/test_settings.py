@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Installation-wide settings on the settings page (settings.FIELDS, settings_store.py; docs: design/settings.md)."""
 
 import pytest
@@ -102,3 +104,12 @@ def test_single_sign_on(api, client, fake, monkeypatch, clean):  # noqa: F811
     assert client.app.state.oidc.settings.client_secret == "s3cret"
     api.patch("/settings", {"oidc_issuer": ""})
     assert client.app.state.oidc is None
+
+
+def test_about(client, make_user):
+    """Glodrik's version for every signed-in user; nobody else."""
+    user = make_user()
+    headers = sign_in(client, user["username"], PASSWORD)
+    r = client.get("/api/about", headers=headers)
+    assert r.status_code == 200 and r.json()["version"]
+    assert client.get("/api/about").status_code == 401

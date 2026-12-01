@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A role or collection of a synced commit in full, beside the automation content's list (AGENTS.md, "Details
  * beside the list"), on the playbook's look (PlaybookDetails.tsx): where it comes from, and what its
  * meta/main.yml or collection manifest says. */

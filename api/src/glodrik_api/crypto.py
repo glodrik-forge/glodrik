@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Credential encryption: AES-256-GCM with GLODRIK_SECRET_KEY.
 
 Stored format: version byte (1) | 12-byte random nonce | ciphertext+tag.

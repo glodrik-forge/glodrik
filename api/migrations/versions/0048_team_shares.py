@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Sharing with a team (docs: design/folders-and-permissions.md, "Sharing"): a grant's principal may be a team,
 which then may use the scope (role "use" only) in its own objects.
 

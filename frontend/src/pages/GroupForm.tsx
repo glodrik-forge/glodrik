@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a group of an inventory: a page of its own, like the host form. A group a source reports
 // changes only its credential, gateway and hand-made members (docs: design/inventory-sources.md).
 import { useState } from "react";

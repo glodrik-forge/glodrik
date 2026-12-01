@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Words for the audit log's entries (glodrik-api's audit.py): the audit log page, an object's history and
 // the user's own sign-ins use them.
 import type { AuditEntry } from "./api";

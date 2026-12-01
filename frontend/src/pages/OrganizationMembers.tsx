@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The organization's Members tab (docs: design/folders-and-permissions.md, "In the UI"): who is in it, through its
 // groups or a role of their own; organization admins add someone to a group and take people out. Accounts
 // themselves are Administration › Users.

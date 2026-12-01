@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """glodrik: Glodrik's command line client (docs: design/cli-and-test-runs.md).
 
     glodrik login [--url URL]          store a personal API token (made in Glodrik: account menu → API tokens)

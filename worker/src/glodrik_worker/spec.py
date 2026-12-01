@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Job spec v1: the contract between the API and the worker.
 
 The spec arrives as JSON. This module validates it and works out, for each

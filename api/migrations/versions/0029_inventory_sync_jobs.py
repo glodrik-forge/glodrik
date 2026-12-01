@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """inventory sync jobs: their source and what they changed
 
 Revision ID: 2b7d4f9a6c13

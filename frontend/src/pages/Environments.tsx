@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The execution environments list (docs: design/execution-environments.md): the images jobs run in, owned like
 // credentials, by ansible-core and state; each opens its page (Environment.tsx), the form is a page of its own
 // (EnvironmentForm.tsx).

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Queue, worker endpoints, event storage and live events."""
 
 from __future__ import annotations

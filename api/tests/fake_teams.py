@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """A fake of Teams' Workflows webhook, Entra ID's token endpoint and Slack's incoming webhooks, for tests: keeps
 what's posted, answers with a chosen status (and, for Slack, an error code as the body)."""
 

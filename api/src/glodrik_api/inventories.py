@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Inventory sources' claims and layers (docs: design/inventory-sources.md).
 
 Every host, group, membership and nesting is claimed by its hand-made entry (manual) and by sources.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A chart's legend, the same beside every chart: a swatch, the name and its count; optionally a total. With
  * onSelect its items are toggle buttons that filter what the chart is about (selected: the pressed ones). */
 export function Legend({ items, total, direction = "column", label = "Legend", onSelect, selected = [] }: {

@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* A Teams notifier's card (AdaptiveCardView): roughly as Teams shows it, in the app's colours. */
 .glodrik-ac-frame {
   --glodrik-ac-line: var(--pf-t--global--border--color--default);

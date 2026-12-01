@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The project's statistics tab (ProjectStats.tsx): Glodrik's figures and charts (src/charts). */
 
 .glodrik-stats { display: flex; flex-direction: column; gap: 0.75rem; }

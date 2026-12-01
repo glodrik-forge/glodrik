@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Automation content of a synced commit (catalog.py): playbooks with their first play's name, roles and
 collections from the repository and from the requirements files."""
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Schedules as a list (docs: design/schedules.md): the Schedules page has all of the organization's, a
  * template's, project's or inventory's Schedules tab its own (scope). A row opens the schedule's form; the
  * switch pauses and resumes it; the next run is in the browser's time, the rule in the schedule's. */

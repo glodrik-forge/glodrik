@@ -1,6 +1,8 @@
 [project]
 name = "glodrik-cli"
 version = "0.1.0"
+license = "AGPL-3.0-or-later"
+authors = [{ name = "René Koch" }]
 description = "Glodrik's command line client: test runs of a working copy, and more to come"
 requires-python = ">=3.11"
 dependencies = []  # the standard library only: Glodrik also serves the CLI as a single file (glodrik.pyz)
@@ -12,7 +14,7 @@ test = ["pytest"]
 glodrik = "glodrik_cli.main:main"
 
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

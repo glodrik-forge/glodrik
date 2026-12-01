@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Which commits workers keep (docs: design/projects.md, "Cleanup and retention").
 
 Every sync keeps the commit it fetched with refs/glodrik/<commit> in the worker's clone, and so do content

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A table row's actions (AGENTS.md, "Tables"), the same on every list: the row's main action if it has one
  * (Sync, Launch, Send a test) and Edit, both plain icon buttons with a tooltip, then the "⋮" (RowMenu) with the
  * rarer actions and, last and red, Delete: behind the menu, so it isn't one click away. Edit and Delete show only

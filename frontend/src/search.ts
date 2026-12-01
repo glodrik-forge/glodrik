@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The search dialog's logic (components/SearchDialog.tsx, docs: design/search.md): where a hit leads, the
  * kinds' names, the pages whose name matches, and the options the arrow keys move through. */
 import type { SearchGroup, SearchHit, SearchKind } from "./api";

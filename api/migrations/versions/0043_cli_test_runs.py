@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Personal API tokens (the glodrik CLI) and test runs of a working copy (docs: design/cli-and-test-runs.md).
 
 Revision ID: 9c4e7a2b6d31

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """GLODRIK_DATE_FORMAT: texts (schedule descriptions, notifications) read dates as the UI does."""
 
 from datetime import datetime

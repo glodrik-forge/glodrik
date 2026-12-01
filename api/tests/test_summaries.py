@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Event filters, job summaries, host history, retention and the stats views."""
 
 from __future__ import annotations

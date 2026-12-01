@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Playbook tags from ansible-playbook --list-tags (tags.py)."""
 
 import shutil

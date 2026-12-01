@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The credentials list: what logs in where and the secrets stored, by type and owner; each opens its page
 // (Credential.tsx), the form is a page of its own (CredentialForm.tsx). Docs: design/credentials-and-jump-hosts.md.
 import { useMemo, useState } from "react";

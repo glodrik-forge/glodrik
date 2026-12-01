@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Git projects (docs: design/projects.md): sync jobs, the worker's clones, and extracting a commit.
 
 The worker keeps one full clone per project in its project cache:

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The one footer under every list table (AGENTS.md, "Tables"): on the left notes about the list (if any), on the
  * right PatternFly's compact pagination, which also gives the count, "1 - 20 of 27" with the rows per page in its menu, and the arrows.
  * It shows once there is a row, also when everything fits on one page. Lists that page in the API keep page and

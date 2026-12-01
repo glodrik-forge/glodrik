@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The tree of teams and their folders beside a list (templates, jobs): a root for everything, the teams, their
 // folders with counts that include subfolders, a filter, and Hide to give the list the room. The page keeps the
 // selected place (src/tree.ts: TOP, "team:<id>" or a folder id) and whether the tree is hidden. With "Show teams"

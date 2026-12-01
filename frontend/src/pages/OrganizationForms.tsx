@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Editing the organization, and creating and editing its teams and groups: pages of their own on the project form's
 // blueprint (AGENTS.md, "Page frame"; docs: design/users-and-permissions.md). One form: a name and a description;
 // a group also its directory groups.

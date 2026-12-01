@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The templates page (mockups of 2026-11-24): the health of the templates in the chosen place and their runs of the
 // last 7 days, the tree of teams and folders (src/components/FolderTree.tsx), and the list of every template in
 // the place, subfolders included unless switched off. The place, search, status filter and that switch are in

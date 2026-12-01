@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing an inventory source: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame").
 // Docs: design/inventory-sources.md.
 import { useState } from "react";

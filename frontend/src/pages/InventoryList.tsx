@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The inventories list (mockup of 2026-11-09): host coverage and source sync activity above, the list with its
 // type, sources, last sync and source status, search, filters, sync and retry, and the shared table footer.
 import { useEffect, useMemo, useState } from "react";

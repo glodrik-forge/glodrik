@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Search anything (docs: design/search.md): the header's search dialog (Ctrl/Cmd+K), over the navigation's pages
  * and GET /api/search. Three hits per kind, filter chips by kind, "Open list" in a kind's heading to its list
  * searched for the query, and "Show 10 more" in the footer: the next hits in the dialog's order (with one kind

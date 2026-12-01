@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Teams notifiers: the webhook URL (encrypted) and its host; the credential is optional (Teams: an Entra app).
 
 Revision ID: 6d2f9b4e1a37

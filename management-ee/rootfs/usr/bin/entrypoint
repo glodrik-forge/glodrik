@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # The entrypoint of AAP's execution environments (ansible-builder's), with the same behaviour, so this image
 # runs like any EE in Glodrik, AAP and AWX, and EEs built on it keep working:
 # - a user ID missing from /etc/passwd (OpenShift's random UIDs; containerd doesn't add them as podman and

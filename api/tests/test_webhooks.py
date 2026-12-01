@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Sync on push (docs: design/projects.md, "Sync on push"): GitHub, GitLab, Gitea and Forgejo webhooks."""
 
 from __future__ import annotations

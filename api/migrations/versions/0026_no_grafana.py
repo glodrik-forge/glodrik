@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Grafana removed: the stats views see every organization again
 
 Revision ID: 4a9c2e7f1d36

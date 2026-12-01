@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo } from "react";
 import { api, can, type Organization, type Owned, type Team } from "./api";
 import { useLoad } from "./components/useLoad";

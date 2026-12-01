@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Glodrik's inspection of an execution environment (docs: design/execution-environments.md), run as `sh -c` in
 # the image without network: one line of JSON with the versions, collections and tools the image has.
 ap=$(command -v ansible-playbook 2>/dev/null)

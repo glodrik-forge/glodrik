@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The settings page (docs: design/settings.md): installation-wide settings for system admins, on the form page's
  * blueprint. A setting the environment sets is shown locked with its variable; the others are saved in Glodrik and
  * apply at once. Secrets are write-only (SecretInput). */

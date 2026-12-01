@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The organization, its teams and groups (docs: design/users-and-permissions.md): what their pages share.
 import type { Capability, Organization, OrgMember, PlaceSummary, Team } from "./api";
 import type { IconKind } from "./kindIcons";

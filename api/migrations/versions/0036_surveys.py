@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """dynamic surveys on templates, secret survey answers on jobs
 
 Revision ID: 5c1e9a7d2f40

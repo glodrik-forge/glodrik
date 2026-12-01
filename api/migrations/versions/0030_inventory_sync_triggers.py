@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """inventory sync triggers: the syncs a launch waits for, and a sync again after a new project commit
 
 Revision ID: 5e8a3c1f7b42

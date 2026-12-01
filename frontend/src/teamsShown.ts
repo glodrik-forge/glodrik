@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Whether the folder trees, their lists and the places' labels show teams (on by default). Hiding them is for
 // organizations where one team does all the work: the layer stays, the UI just leaves it out. Remembered in this
 // browser; every component that asks follows a change at once.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // An execution environment's page, laid out as the credential's: its settings as the form sets them, what the
 // latest inspection found, which workers have the image, where it's used, its collections and recent changes; the
 // jobs and syncs that ran in it; its permissions (docs: design/execution-environments.md).

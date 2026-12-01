@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The object form pages (ProjectForm.tsx and the others): form cards, the actions in a bar at the bottom. The
    project form is the blueprint (AGENTS.md, "Page frame"): one centred column, no side cards, help beside the labels,
    less common options folded. The other forms still have cards beside theirs. */

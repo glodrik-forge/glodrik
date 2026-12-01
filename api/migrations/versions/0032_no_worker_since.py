@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """when dispatch last started finding no eligible worker for a pending job
 
 Revision ID: 3f6b9d2e8a47

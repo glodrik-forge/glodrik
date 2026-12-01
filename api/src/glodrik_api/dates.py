@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """How dates and times read in texts (GLODRIK_DATE_FORMAT; docs: api/README.md): one format for the whole
 installation, the UI's too (it gets it with /me). Set once at start (app.create_app)."""
 

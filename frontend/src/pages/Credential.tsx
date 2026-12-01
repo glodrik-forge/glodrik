@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A credential's page, laid out as the inventory's: its settings as the form sets them (secrets only as set or not),
 // where it's used, its recent changes; the jobs and syncs given it; and its permissions (docs:
 // design/credentials-and-jump-hosts.md).

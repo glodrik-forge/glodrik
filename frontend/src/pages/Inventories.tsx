@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // An inventory's page, laid out as the template's: its details (what it holds, its recent changes), hosts, groups,
 // own variables, sources and permissions, each a tab (in the URL, ?tab=).
 import { useCallback, useState } from "react";

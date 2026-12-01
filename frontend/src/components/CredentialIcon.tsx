@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A credential shown anywhere: its type's icon (kindIcons.ts credentialIcon) in the infrastructure tone, as a link
 // to its page, or as a menu's option. One icon per type, the same everywhere.
 import { credentialIcon, KIND_TONES, toneClass } from "../kindIcons";

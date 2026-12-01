@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Git projects: source control credentials, syncs as jobs, jobs running a recorded commit, launching again."""
 
 from __future__ import annotations

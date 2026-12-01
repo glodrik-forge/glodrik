@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Cancelling jobs (docs: design/jobs-and-insights.md, "Cancelling jobs"): waiting and pending jobs at once,
 running ones through their worker, a sync with the jobs waiting for it."""
 

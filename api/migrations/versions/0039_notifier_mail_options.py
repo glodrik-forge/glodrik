@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Notifiers: the time zone of their mails' times, and whether failed tasks' output goes in them.
 
 Revision ID: 4c8e1a7d2f05

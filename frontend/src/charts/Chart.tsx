@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The chart kit's base (docs: design/jobs-and-insights.md, "Charts: Glodrik's own"): Apache ECharts, module by
 // module and loaded on demand (echarts.ts), drawn on canvas with a theme from theme.css, so dark and light
 // follow the app. Legends are Glodrik's own HTML (Legend.tsx), the same beside every chart; tooltips look like

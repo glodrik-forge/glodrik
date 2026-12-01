@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { Credential, CredentialUse } from "./api";
 import { credentialSummary, KIND_OPTIONS, placeLink, secretLabel, secretRequired } from "./credentials";

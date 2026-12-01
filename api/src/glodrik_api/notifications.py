@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Notifications (docs: design/notifications.md).
 
 Collecting: when a job's status changes to running (started) or to successful, failed or error (succeeded,

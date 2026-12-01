@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The permissions view (Permissions.tsx): the overview, the list, then further sections; the grant access page. */
 
 .glodrik-permissions { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }

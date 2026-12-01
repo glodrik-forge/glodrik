@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The viewer's time zone: days in charts and lists are its days. */
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """collections and roles from requirements files, Galaxy servers per organization
 
 Revision ID: 8f2d5b1c6e40

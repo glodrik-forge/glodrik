@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Execution environment images on this worker (docs: design/execution-environments.md): pulling them as their
 pull policy says, with the registry login of their registry credential, listing those it has (for the
 heartbeat), and inspecting one (scripts/ee_inspect.sh: versions, collections, tools).

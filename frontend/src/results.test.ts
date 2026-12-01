@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, it } from "vitest";
 import { filterQuery } from "./api";
 import { split, sum } from "./components/Results";

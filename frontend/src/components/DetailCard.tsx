@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** An object page's cards (project, host, inventory variables): a title with an optional Edit, and rows of term
  * and value. */
 import { Button, Title } from "@patternfly/react-core";
@@ -10,8 +12,10 @@ import "./detail-card.css";
 
 /** A card: a title with an optional Edit, rows of term and value, and optionally something across the card's
  * width after them (after: e.g. a table). */
-export function Card({ title, subtitle, onEdit, children, className = "", after }: {
+export function Card({ title, subtitle, onEdit, action, children, className = "", after }: {
   title: string; subtitle?: React.ReactNode; onEdit?: () => void; children?: React.ReactNode;
+  /** At the heading's end instead of Edit: an OpenListLink. */
+  action?: React.ReactNode;
   className?: string; after?: React.ReactNode;
 }) {
   return (
@@ -22,6 +26,7 @@ export function Card({ title, subtitle, onEdit, children, className = "", after 
           {subtitle && <div className="glodrik-muted glodrik-small">{subtitle}</div>}
         </div>
         {onEdit && <Button variant="link" size="sm" icon={<PencilAltIcon />} onClick={onEdit}>Edit</Button>}
+        {action}
       </header>
       {children !== undefined && <dl className="glodrik-card-rows">{children}</dl>}
       {after && <div className="glodrik-card-after">{after}</div>}

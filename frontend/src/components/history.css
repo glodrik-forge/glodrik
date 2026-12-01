@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* An object's recent changes in the audit log (History.tsx): a table of change, user, IP address and date; the
    chosen entry opens beside it (.glodrik-details-split, app.css). */
 .glodrik-history-wrap { margin-block-start: 1rem; }

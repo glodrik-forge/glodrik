@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """update on launch and a branch per template
 
 Revision ID: 9d3b6f1a2c48

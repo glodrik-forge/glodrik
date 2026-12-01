@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """automation content per sync, descriptions
 
 Revision ID: 2b6e8f4a9c17

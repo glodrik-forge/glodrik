@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """FastAPI application.
 
 Authentication: users send their session's token (auth.py) as a bearer token,

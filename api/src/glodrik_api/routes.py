@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """API routes. /api/health and signing in need nothing; everything else a session, and each route checks
 the user's capabilities (access.py); /api/internal needs the worker token."""
 
@@ -109,6 +111,13 @@ def get_health(request: Request, response: Response) -> dict:
     if any(v != "ok" for v in result.values()):
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return result
+
+
+@admin.get("/about")
+def about() -> dict:
+    """Glodrik's version, as this API instance runs it, for the About page (every signed-in user; the other
+    components' versions are the topology's, for system admins)."""
+    return {"version": topology.version()}
 
 
 # --- sessions and users (auth.py) --------------------------------------------------

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The one select for a machine credential (hosts, groups, templates, team and organization defaults): the
 // organization's machine credentials the user and the object's owner may use, plus the one set now (kept choosable without use).
 import { MenuSelect } from "./FormCard";

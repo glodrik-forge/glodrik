@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Administration › Users (docs: design/users-and-permissions.md): every account, for system admins, as a list like
 // the others (search, filters, New user at the top); new and edited on a form page of their own (UserFormPage), the
 // password among them; enabling and deleting in the row's menu. What they may do comes from roles in the organizations.

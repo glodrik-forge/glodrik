@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Choosing several things in a form (a source's credentials, a host's groups, a group's members): what's chosen
  * under its label as a short table with Remove, and a select to add more. Rows can be locked with a reason (a source put them
  * there). With `custom`, entries can also be typed (a template's delegate patterns). Short lists of a fixed kind

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The Overview page (docs: design/overview.md): the organization's automation at a glance. Figures for a period
 // (job runs, success rate, typical run, active jobs, each compared with the period before), the job activity and duration charts, what needs
 // attention, what runs now, the latest runs, the next schedules and how syncs stand. Live: it reloads every

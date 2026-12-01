@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """A fake OpenID Connect provider for tests: discovery, keys, token and userinfo endpoints on 127.0.0.1.
 
 The test signs a user in by giving the claims for a code (`fake.grant(code, claims)`); the token endpoint checks

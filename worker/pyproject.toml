@@ -1,6 +1,8 @@
 [project]
 name = "glodrik-worker"
 version = "0.1.0"
+license = "AGPL-3.0-or-later"
+authors = [{ name = "René Koch" }]
 description = "Glodrik worker: renders job specs and runs them in execution environments"
 requires-python = ">=3.15"
 dependencies = ["valkey>=6.2", "pyyaml>=6"]
@@ -9,7 +11,7 @@ dependencies = ["valkey>=6.2", "pyyaml>=6"]
 test = ["pytest"]
 
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

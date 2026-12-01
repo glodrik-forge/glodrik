@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """the audit log: append-only, entries hash-chained (audit.py)
 
 Revision ID: 8b6e2d4a1c73

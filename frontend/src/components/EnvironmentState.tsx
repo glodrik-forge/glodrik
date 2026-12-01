@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** An execution environment's state as a badge (app.css .glodrik-badge), wherever it shows: the list, its page.
  * As a sync's: ready like synced, inspecting in progress, waiting grey with a clock, never inspected grey with a
  * circle; a failed inspection red, an image that lacks what jobs need dark red (jobs can't run in it), with why

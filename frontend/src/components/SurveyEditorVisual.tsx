@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo, useState } from "react";
 import { Alert, Button, Checkbox, FormGroup, TextArea, TextInput, Title, TreeView, type TreeViewDataItem } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";

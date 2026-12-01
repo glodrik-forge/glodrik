@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200

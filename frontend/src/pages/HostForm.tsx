@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a host: a page of its own, like the other object forms (AGENTS.md, "Page frame"). A host a
 // source reports changes only its credential, gateway and hand-made groups (docs: design/inventory-sources.md).
 import { useState } from "react";

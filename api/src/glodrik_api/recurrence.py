@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """When a schedule runs (docs: design/schedules.md): a rule the form can build, in a time zone.
 
     {"frequency": "weeks", "interval": 2, "start": "2026-12-01T03:00", "weekdays": ["mon", "thu"],

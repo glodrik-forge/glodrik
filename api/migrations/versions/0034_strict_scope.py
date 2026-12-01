@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """strict scope per template, and the scope a job ran with
 
 Revision ID: 8e2c4f6a1b37

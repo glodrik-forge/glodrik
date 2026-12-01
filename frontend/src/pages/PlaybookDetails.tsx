@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** One playbook of a synced commit in full, beside the automation content's list (AGENTS.md, "Details beside the
  * list"): its name and path, every play's options as the file has them, and the file at the synced commit,
  * without tasks, handlers and variables (the worker leaves them out: they can be long). */

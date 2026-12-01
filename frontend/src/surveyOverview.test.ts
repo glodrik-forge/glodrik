@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { conditionVariables, type SurveyPage, type SurveyQuestion } from "./survey";
 import { surveyConnections, surveyContinuations, surveyExhaustive, surveyOtherwise, surveyOverview, surveyQuestionGroups } from "./surveyOverview";

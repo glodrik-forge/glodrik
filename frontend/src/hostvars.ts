@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A host's variables as its jobs get them from the inventory: the inventory's (all) first, then its groups in
 // Ansible's order (groups.ts), then the host's own; a later layer replaces a variable whole, as Ansible does by
 // default. The worker hands Ansible exactly these layers, so this is what the playbook starts with.

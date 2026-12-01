@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Build the job spec v1 (glodrik-worker's contract) for a job.
 
 Only credentials and gateways referenced by the job's inventory, and the

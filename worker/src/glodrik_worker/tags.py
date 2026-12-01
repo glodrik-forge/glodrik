@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The tags of a synced commit's playbooks (docs: design/projects.md, "Content"): what `ansible-playbook
 --list-tags` reports per play, run after a successful sync in the management EE without network, with the
 project's roles and collections and the installed requirements on the paths as a job has them.

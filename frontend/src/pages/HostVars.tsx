@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A host's variables on its page: each with the value in effect and where it comes from (the inventory, a group,
 // the host), the values it replaced beneath, or all of them as the YAML the playbook starts with.
 import { useMemo, useState } from "react";

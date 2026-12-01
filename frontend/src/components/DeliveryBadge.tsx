@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A notification's status as a badge (app.css .glodrik-badge), as a job's (StatusLabel): sent like successful,
  * failed red, waiting to be sent grey with a clock, not "running". */
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";

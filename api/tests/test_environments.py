@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Execution environments (environments.py, docs: design/execution-environments.md): owned like credentials,
 picked by templates, inventory sources and test runs, pulled with a registry credential, inspected by workers."""
 

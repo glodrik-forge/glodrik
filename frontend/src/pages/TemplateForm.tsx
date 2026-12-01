@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing a template: a page of its own (/templates/new?team=&folder=, /templates/{id}/edit), like
 // the other object forms (AGENTS.md, "Page frame"). Projects and inventories come from the team's organization.
 import { useMemo, useState } from "react";

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { Button, Title, Tooltip } from "@patternfly/react-core";

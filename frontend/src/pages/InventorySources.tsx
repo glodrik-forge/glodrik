@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // An inventory's Sources tab: its sources in their order, with their last sync and the Sync button
 // (docs: design/inventory-sources.md, "UI"). Adding and editing is a form page (SourceForm.tsx).
 import { useEffect, useState } from "react";

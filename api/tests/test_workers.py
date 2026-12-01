@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Workers in the database, dispatching jobs to workers that have their commit, copies, down, resync,
 self-healing and the topology view (docs: design/workers.md)."""
 

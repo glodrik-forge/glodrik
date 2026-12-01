@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Writes the docs repo's design/colors.md from Glodrik's theme.css: every --glodrik-* colour token in both themes,
 its usage, and samples (inline HTML) on the theme's own surface.
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """job summaries, event result columns, stats views
 
 Revision ID: 8c2e5f0a91d7

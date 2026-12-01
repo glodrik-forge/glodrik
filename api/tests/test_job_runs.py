@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The job runs list (GET /job-runs): filters, paging, host outcomes, export; job numbers and triggers."""
 
 from __future__ import annotations

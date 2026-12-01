@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """how many gateway certificates a job got for hosts added at run time
 
 Revision ID: 2d7f5b9c3e18

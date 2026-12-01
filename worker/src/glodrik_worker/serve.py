@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Worker loop: take jobs from the queue, run them, stream their events.
 
     python -m glodrik_worker serve

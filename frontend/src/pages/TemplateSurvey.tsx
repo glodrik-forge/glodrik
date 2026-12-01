@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Survey editor for a saved template or a draft in the template form (docs: design/surveys.md). */
 import { useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router";

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A table row's "⋮" (AGENTS.md, "Tables": one visible action at most, the rest here). Items can be disabled with
  * a reason, shown as the item's description; warning items (Disable) are orange; danger items come last, after a
  * divider. */

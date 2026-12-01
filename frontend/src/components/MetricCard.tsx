@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A dashboard figure: its title, the value with an optional visualization beside it (a sparkline, a share bar),
  * a note and the comparison with the period before (tone: better or worse). */
 export function MetricCard({ title, value, note, compare, visualization, tone }: {

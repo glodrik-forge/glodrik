@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Sync on push (docs: design/projects.md, "Sync on push"): GitHub, GitLab, Gitea and Forgejo call
 POST /api/webhooks/projects/<id> on a push; a push to the project's own branch syncs it.
 

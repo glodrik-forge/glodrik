@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """A test run's working copy (upload.py): checked against its hash, unpacked without leaving its directory."""
 
 from __future__ import annotations

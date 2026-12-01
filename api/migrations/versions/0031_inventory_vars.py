@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """an inventory's own variables for "all": the hand-made layer before its sources'
 
 Revision ID: 7c4e2a8f1d95

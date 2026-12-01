@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { AuditEntry } from "./api";
 import { actionLabel, auditCategory, changeSummary, eventChange, eventResource, eventSource, eventSubline, eventTitle, historySentence, objectLink } from "./audit";

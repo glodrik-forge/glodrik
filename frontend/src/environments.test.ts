@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { ExecutionEnvironment } from "./api";
 import { coreMinor, coreVersions, IMAGE, registryHost, registryOf, stateOf, stateWord } from "./environments";

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """submodules and Git LFS for projects; proxy and CA credentials
 
 Revision ID: 2e7a4c9f0b13

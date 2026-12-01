@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """users, sessions, who launched a job
 
 Revision ID: 5b7d3e19c4a2

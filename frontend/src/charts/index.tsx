@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Glodrik's charts (docs: design/jobs-and-insights.md, "Charts: Glodrik's own"): one look for every chart, on
 // EChart (Chart.tsx). Pages pass data and colours by meaning (statusColors, CATEGORICAL), never options.
 import { useCallback, useMemo, useState } from "react";

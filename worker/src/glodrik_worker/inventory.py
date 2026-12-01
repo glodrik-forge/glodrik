@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Inventory source syncs (docs: design/inventory-sources.md).
 
 A sync runs Glodrik's own playbook (playbooks/inventory.yml) with ansible-runner in the source's EE

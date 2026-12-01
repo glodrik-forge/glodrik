@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """What a synced commit offers (docs: design/projects.md, "What a sync shows: automation content").
 
 After a successful sync the worker lists the checkout's playbooks (with the first play's name and every play's

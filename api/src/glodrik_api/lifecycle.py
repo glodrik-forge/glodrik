@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Finishing jobs: what a worker reports (POST /api/internal/jobs/{id}/finish) and what the API decides
 for jobs whose worker went quiet (timeouts). See docs: design/projects.md.
 

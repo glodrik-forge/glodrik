@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Git projects: sync specs, the sync job directory, finding playbooks."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The current organization's page (docs: design/users-and-permissions.md), laid out as an object's: what it holds,
 // its defaults and recent changes; its teams and groups (each with a page of its own: Team.tsx, Group.tsx), its
 // default credentials, Galaxy servers, notifications, external runs and permissions. Tabs are in the URL.

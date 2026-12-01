@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Microsoft Teams notifications (docs: design/notifications.md): an Adaptive Card, made from the same report
 as the mails (mail.report), posted to a Teams Workflows webhook ("When a Teams webhook request is received").
 

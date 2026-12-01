@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The shell's breadcrumb (AGENTS.md, "Pages"): the navigation group, the page's section and, on object and form
  * pages, the way there: every step but the last a link. It is the only way back; pages have no back link. */
 import { createContext, useContext, useEffect, useRef } from "react";

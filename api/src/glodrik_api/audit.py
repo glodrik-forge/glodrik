@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The audit log (docs: design/audit-log.md): every change in Glodrik, who made it and when.
 
 Changes to the objects in SPECS are recorded on their own: after each flush, the inserted, changed and

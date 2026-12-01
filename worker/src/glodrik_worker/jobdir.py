@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Render a job into two directories: one for the EE, one for the broker.
 
 EE directory, mounted at /runner in the EE (ansible-runner's private data dir):

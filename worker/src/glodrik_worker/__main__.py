@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Worker command line.
 
     python -m glodrik_worker run SPEC.json [--events FILE] [--keep-jobdir]

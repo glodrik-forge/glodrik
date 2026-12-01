@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Alembic environment. The URL comes from the caller or GLODRIK_DATABASE_URL."""
 
 import os

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Project details activity (design/ui-cli-and-tui.md), from the same filtered API as Job runs. */
 import { Alert } from "@patternfly/react-core";
 import { useNavigate } from "react-router";

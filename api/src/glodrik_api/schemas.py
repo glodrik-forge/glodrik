@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Request and response schemas.
 
 The validation rules match glodrik-worker's job spec checks, so anything the

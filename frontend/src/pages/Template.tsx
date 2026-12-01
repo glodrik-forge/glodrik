@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
 // and the tabs Details (charts, then cards), Survey, Jobs, Schedules, Notifications, Permissions and Statistics (?tab=).
 import { useState } from "react";

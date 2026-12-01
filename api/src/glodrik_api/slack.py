@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Slack notifications (docs: design/notifications.md): a Block Kit message, made from the same report as the
 mails (mail.report), posted to a Slack app's incoming webhook. The message shows the app's name and icon, so a
 Slack app named Glodrik with its logo posts as Glodrik (guides/slack-notifications.md).

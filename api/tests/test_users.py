@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Users, sessions and who may do what (auth.py)."""
 
 from __future__ import annotations
@@ -157,7 +159,9 @@ PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/ses
           ("POST", "/api/external/runs"), ("POST", "/api/external/runs/{id}/events"),
           ("POST", "/api/external/runs/{id}/finish"), ("GET", "/api/external/collection"),
           # The user's own API tokens, and the CLI's download (test_testruns.py)
-          ("GET", "/api/me/tokens"), ("POST", "/api/me/tokens"), ("GET", "/api/cli/glodrik.pyz")}
+          ("GET", "/api/me/tokens"), ("POST", "/api/me/tokens"), ("GET", "/api/cli/glodrik.pyz"),
+          # Glodrik's version, the same for everyone signed in (test_settings.py)
+          ("GET", "/api/about")}
 
 
 def test_users_without_grants_get_nothing(client, make_user, admin, default_team):

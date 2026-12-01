@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for the Glodrik API. Signing in sets the session as a cookie the API keeps HttpOnly (no script here can
 // read it), so every tab of the browser is signed in at once. Requests send REQUEST_HEADER, which the API wants with
 // the cookie for changes: another site's page can't send it. Signing in and out in one tab tells the others.

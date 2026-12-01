@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Mask secrets in job output before it leaves the worker.
 
 The EE never holds SSH keys or SSH passwords, but it does hold become

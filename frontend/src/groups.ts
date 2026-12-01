@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The groups a host is in, in the order Ansible merges their variables: a later group wins. Same order as
 // glodrik-worker's spec.host_groups (credentials and gateways), so what the host page shows is what jobs do.
 import type { Group } from "./api";

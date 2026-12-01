@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A team's page (docs: design/users-and-permissions.md), laid out as the organization's: what it holds, its default
 // credential and recent changes; the notifiers attached to it; its permissions.
 import { useState } from "react";

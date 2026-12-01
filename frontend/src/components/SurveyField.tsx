@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A template's survey editor (docs: design/surveys.md): YAML, checked by the API as it's typed (POST
  * /surveys/check, the one place that knows the rules), the problems by line in the field's helper text like
  * VarsField's, and a preview in the launch wizard. Empty: no survey. */

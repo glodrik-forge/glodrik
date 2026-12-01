@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Dynamic surveys (docs: design/surveys.md) in the browser: the conditions and the checks of answers as the API
 // has them (api/src/glodrik_api/survey.py), so the launch wizard shows and hides pages, questions and choices as
 // they're answered, and finds the problems before the API does. Both are tested against api/tests/survey_cases.json.

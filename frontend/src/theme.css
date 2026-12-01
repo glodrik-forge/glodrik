@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Glodrik's theme on top of PatternFly 6 (docs: design/ui-cli-and-tui.md, "Theme and pages"): PatternFly's
    components and accessibility, Glodrik's look. Only semantic tokens are overridden, so components follow.
    Dark is the default (class pf-v6-theme-dark on <html>, set by theme.ts); light is kept.

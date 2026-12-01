@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """several webhook secrets per project; sync on push as a project setting
 
 Revision ID: 9e4b1c7d2f36

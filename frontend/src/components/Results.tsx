@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Counts, ResultStatus } from "../api";
 
 /** Ansible's words for its results; their colours are theme.css's --glodrik-result-* (badges .glodrik-result-*,

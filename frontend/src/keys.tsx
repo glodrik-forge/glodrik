@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The keyboard help (docs: design/ui-cli-and-tui.md, "Keyboard first"): one dialog for the whole app, opened by
  * `?` anywhere or the footer's "Keyboard shortcuts". It lists the keys that work everywhere and, on a page with
  * keys of its own (a list's `useListKeys`), those too. Pages don't show a hint of their own. */

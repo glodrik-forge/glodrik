@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A Teams notifier's Adaptive Card, shown roughly as Teams does (docs: design/notifications.md). Only the
  * elements Glodrik's cards use (api: teams.py): ColumnSet, Column, Container, RichTextBlock with TextRuns,
  * TextBlock, Image and Action.OpenUrl. Not a general renderer: unknown elements are left out. */

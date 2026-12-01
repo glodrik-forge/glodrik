@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Server-sent events over fetch (with the session cookie), read and parsed here: fetch reconnects with
 // Last-Event-ID as this code decides, and a refused stream ends instead of retrying forever.
 

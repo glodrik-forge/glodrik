@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """git projects, sync jobs, source control credentials
 
 Revision ID: 4a9e2c7d1b36

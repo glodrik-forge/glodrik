@@ -71,7 +71,12 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
 ## The shell
 
 - **Header:** where you are (section and page), search (Ctrl/Cmd+K), the theme switch, the notification inbox,
-  help, the account menu. The inbox, help and Settings open placeholders until those features exist.
+  help (a menu: Documentation, About Glodrik; the help center later), the account menu. The inbox opens a
+  placeholder until it exists. Settings (sidebar, system admins) is the settings page.
+- **License:** Glodrik is AGPL-3.0-or-later (the collection GPL-3.0-or-later): a new source file starts with the
+  two SPDX lines the others have. The build lists the third-party packages it bundles with their licenses
+  (`vite.config.ts`, shown on the About page); a new dependency must be under a license compatible with the AGPL
+  (MIT, BSD, ISC, Apache-2.0, OFL, LGPL, GPL-3.0, AGPL-3.0; not GPL-2.0-only, SSPL, BUSL or "non-commercial").
 - **Search** (`SearchDialog`, `src/search.ts`, docs `design/search.md`): one dialog over `GET /api/search` and the
   navigation's pages. A new searchable kind goes into the API's search, `KIND_LABELS`, `hitLink` and, if its list
   can search, `allLink`. Lists take their search text from `?q=` with `useUrlSearch`, so "Open list" lands there.

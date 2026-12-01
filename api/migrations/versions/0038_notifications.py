@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """notifications: notifiers, their subscriptions and the outbox
 
 Revision ID: 9e4b2c6a8d13

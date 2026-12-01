@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A notifier's page, laid out as the credential's: its settings as the form sets them (a webhook URL only as set),
 // where it's attached, its recent changes; and what it sent (docs: design/notifications.md).
 import { useMemo, useState } from "react";

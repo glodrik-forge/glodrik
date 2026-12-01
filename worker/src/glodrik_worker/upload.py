@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """A test run's working copy (the glodrik CLI's upload, docs: design/cli-and-test-runs.md): checked against the
 hash the API recorded, then unpacked as plain data. tarfile's "data" filter refuses absolute paths, paths and
 links leading out of the directory, devices and special permissions, so an archive can't write outside it."""

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The project's Content tab (design/projects.md, "What a sync shows"): what the last successful sync found. Count
  * tiles choose the kind (?content=), a chart of playbooks per top-level directory filters the list like its
  * toolbar's Directory filter, and a playbook opens beside the list (?playbook=), as an audit entry does. */

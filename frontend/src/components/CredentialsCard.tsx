@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A template's credentials: its machine credential (docs: design/credentials-and-jump-hosts.md), its vault
 // credentials and its application credentials, each a link to it in the credentials' list.
 import { api, type Credential, type Template } from "../api";

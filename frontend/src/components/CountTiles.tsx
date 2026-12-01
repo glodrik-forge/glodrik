@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A Details tab's counts as tiles (app.css .glodrik-tiles, as the Content tab's), each with its kind's icon:
  * what an organization or a team holds (organization.ts countTiles). onOpen: where a tile leads; without it the
  * tiles only count. */

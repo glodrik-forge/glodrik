@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Execution environments: their state from the latest inspection, images and registries, pull policies (docs:
 // design/execution-environments.md). Shared by the list, the form and the page.
 import { PULL_POLICIES, type ExecutionEnvironment, type PullPolicy } from "./api";

@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* --- the application shell (App.tsx) --- */
 
 .pf-v6-c-page.glodrik-page {
@@ -636,7 +638,7 @@ pre.glodrik-mail-preview {
 :root .pf-v6-c-tabs__item.pf-m-current .pf-v6-c-tabs__link { font-weight: 600; }
 
 /* The shell's type scale (AGENTS.md, "Type scale"): 12, 14 and 16 px; icons apart. */
-.glodrik-masthead-actions .pf-v6-c-button { font-size: 1.2rem; }
+.glodrik-masthead-actions :is(.pf-v6-c-button, .pf-v6-c-menu-toggle.pf-m-plain) { font-size: 1.2rem; }
 .glodrik-sidebar .pf-v6-c-nav__link-icon { font-size: 1.1rem; }
 .glodrik-sidebar .pf-v6-c-nav__link-text, .glodrik-shell-crumb, .glodrik-user-name { font-size: var(--pf-t--global--font--size--body--lg); }
 .glodrik-shell-crumb .pf-v6-c-breadcrumb__item:last-child { font-weight: 650; }

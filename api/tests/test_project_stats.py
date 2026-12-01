@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The project statistics tab's figures and charts (GET /projects/{id}/stats)."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { FINISHED, type ContentItem, type Project, type ProjectContent } from "./api";
 
 /** A project's state on the projects list: from its last sync, or local. */

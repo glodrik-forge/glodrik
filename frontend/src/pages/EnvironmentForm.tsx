@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing an execution environment: a page of its own, on the project form's blueprint (AGENTS.md,
 // "Page frame"; docs: design/execution-environments.md). A new image, pull policy or registry is inspected again.
 import { useState } from "react";

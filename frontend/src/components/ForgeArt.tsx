@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Decorative artwork and the automation symbols connected to its anvil. */
 export function ForgeArt() {
   return (

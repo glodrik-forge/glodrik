@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """job warnings, playbooks per sync, why a project's sync failed, sync on push
 
 Revision ID: 7e3b9d1f5a82

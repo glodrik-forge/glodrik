@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** One icon and one colour (tone) per kind of object, wherever a kind is shown: the navigation, search and
  * content. A kind's icon and tone are chosen here only, so they can't differ between places. */
 import ClipboardListIcon from "@patternfly/react-icons/dist/esm/icons/clipboard-list-icon";

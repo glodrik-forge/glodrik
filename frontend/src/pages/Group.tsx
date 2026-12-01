@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A group's page (docs: design/users-and-permissions.md): its single sign-on groups and recent changes, its members
 // (organization admins add and remove them), and the roles it has, which its members get.
 import { useMemo, useState } from "react";

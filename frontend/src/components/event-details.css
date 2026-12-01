@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* One audit log entry in full (EventDetails.tsx). */
 .glodrik-event { display: flex; flex-direction: column; min-width: 0; }
 .glodrik-event-head {

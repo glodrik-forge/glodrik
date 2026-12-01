@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Dynamic surveys (docs: design/surveys.md).
 
 A survey is pages of questions. Pages, questions and single choices can have a condition (`when`) on

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests run against the dev PostgreSQL and Valkey (deploy/dev/dev.py up).
 
 Each test session creates its own database and drops it afterwards.

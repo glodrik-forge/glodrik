@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """python -m glodrik_api [--port 8000]: run the API for development.
 
 python -m glodrik_api ensure-admin <username>: create that user as an admin, or

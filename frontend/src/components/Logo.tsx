@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The compact mark from the marketing artwork. Nearby text names the app. */
 export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
   return <img src="/glodrik-mark.webp" alt="" width={size} height={size} className={className} />;

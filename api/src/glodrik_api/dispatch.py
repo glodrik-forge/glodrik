@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Dispatching jobs to workers (docs: design/workers.md).
 
 A pending job without a worker, or whose worker is no longer online, gets the eligible worker with the

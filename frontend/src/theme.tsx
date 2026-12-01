@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Dark or light (docs: design/ui-cli-and-tui.md, "Theme and pages"): dark by default. The setting (choose) is
  * kept per browser, "system" follows the operating system; the header's switch (toggle) overrides it for this
  * browser tab's session only. PatternFly switches with the class pf-v6-theme-dark on

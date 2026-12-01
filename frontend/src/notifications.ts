@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Notifiers: who hears about jobs and syncs (docs: design/notifications.md). Shared by the list, the form and the
 // notifier's page.
 import type { Notification, Notifier, Subscription } from "./api";

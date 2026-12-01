@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { Folder } from "./api";
 import { buildTree, inPlace, locationLabel, pathLabel, placeCounts, placeLabel, subtreeIds, TEAM, TOP } from "./tree";

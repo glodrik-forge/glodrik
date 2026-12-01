@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # Glodrik's inventory sync, run in the source's EE (inventory.py). Variables come from the job's extra
 # vars; /runner/project is the project's commit, /runner/secrets, /runner/files and /runner/out are in the

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The management EE's layout, tools and plugins (README.md). Needs podman; builds the image unless
 GLODRIK_MANAGEMENT_EE names one."""
 

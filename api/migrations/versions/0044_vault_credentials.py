@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Vault credentials: Ansible Vault passwords for templates and test runs (docs: design/vault.md).
 
 Revision ID: 5b8d1f3a7c42

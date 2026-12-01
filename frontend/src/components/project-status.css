@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* A sync state (ProjectStatus.tsx) is a badge (app.css .glodrik-badge); linked to its sync job, a canceled last
    sync noted below it. */
 .glodrik-project-status-link { text-decoration: none; }

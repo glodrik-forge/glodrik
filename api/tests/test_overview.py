@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The Overview page's figures (GET /overview): a period's playbook jobs and the one before, per day, what runs,
 what needs attention, the latest runs, and how syncs stand. Jobs are made in a week long ago, so other tests'
 jobs don't count."""

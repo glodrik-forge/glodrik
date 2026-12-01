@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The Notifications page (docs: design/notifications.md): the organization's notifiers by type and by what they sent
 // in the last 30 days; each opens its page (Notifier.tsx), the form is a page of its own (NotifierForm.tsx).
 // Notifiers are owned like credentials; they're attached on the places they report on (NotificationsTab).

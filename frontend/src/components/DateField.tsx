@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Date and time fields in the app's date format (format.ts), not the browser's: its date and time inputs follow the
  * system's locale (11/29/2026, 03:00 AM), whatever Glodrik shows elsewhere. Values stay YYYY-MM-DD and HH:MM. */
 import { DatePicker, TimePicker } from "@patternfly/react-core";

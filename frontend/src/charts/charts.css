@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Glodrik's charts (src/charts): the legend, the donut's middle, the heatmap's scale. */
 .glodrik-legend { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.45rem 1rem; color: var(--glodrik-text); font-size: var(--pf-t--global--font--size--body--default); }
 .glodrik-legend-column { flex-direction: column; }

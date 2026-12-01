@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The working copy a test run uploads: the files git would commit (tracked and untracked, without what
 .gitignore ignores) or, outside git, every file but the usual clutter; as tar.gz, with git's facts."""
 

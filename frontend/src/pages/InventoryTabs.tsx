@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // An inventory's Hosts, Groups and Variables tabs (its Sources tab is InventorySources.tsx). Hand-made hosts and
 // groups are added and edited on form pages (HostForm.tsx, GroupForm.tsx); sourced ones change only what the
 // design allows (docs: design/inventory-sources.md, "Editing sourced entries").

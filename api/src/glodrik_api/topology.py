@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The topology view (docs: design/workers.md): every component and its state.
 
 Each API instance keeps a heartbeat in Valkey (<prefix>:api:<instance>, expiring), with its version and

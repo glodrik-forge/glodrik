@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """credential kinds for inventory sources: netbox and environment
 
 Revision ID: 9d2f5b7e3a61

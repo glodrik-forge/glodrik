@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Organizations, teams and who owns what (step 1 of permissions)."""
 
 from __future__ import annotations

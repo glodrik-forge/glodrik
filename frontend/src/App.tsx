@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useContext, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
@@ -34,6 +36,8 @@ import { TeamPage } from "./pages/Team";
 import { UserGroupPage } from "./pages/Group";
 import { ChangePasswordModal, UserFormPage, UsersPage } from "./pages/Users";
 import { SettingsPage } from "./pages/Settings";
+import { AboutPage } from "./pages/About";
+import { DOCUMENTATION_URL, SOURCE_URL } from "./links";
 import { TopologyPage } from "./pages/Topology";
 import { AuditLogPage } from "./pages/AuditLog";
 import { SignInsModal } from "./components/SignIns";
@@ -95,6 +99,25 @@ function useMe(auth: AuthState): { me: User | null; error: string | null } {
 
 /** also: other paths that belong to the entry (the organization's teams and groups). */
 type NavEntry = { to: string; label: string; icon: React.ReactNode; tone: KindTone; show?: boolean; also?: string[] };
+
+/** The masthead's help: the documentation and the About page (a help center later). */
+function HelpMenu() {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  return (
+    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
+      toggle={(ref) => (
+        <MenuToggle ref={ref} variant="plain" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Help">
+          <HelpIcon />
+        </MenuToggle>
+      )}>
+      <DropdownList>
+        <DropdownItem to={DOCUMENTATION_URL} isExternalLink onClick={() => setOpen(false)}>Documentation</DropdownItem>
+        <DropdownItem onClick={() => { setOpen(false); navigate("/about"); }}>About Glodrik</DropdownItem>
+      </DropdownList>
+    </Dropdown>
+  );
+}
 
 function UserMenu({ me }: { me: User }) {
   const [open, setOpen] = useState(false);
@@ -222,11 +245,8 @@ function ShellNavLink({ href, onClick, ...props }: ComponentProps<"a">) {
   }} />;
 }
 
-const SOURCE_URL = "https://github.com/glodrik-forge/glodrik";
-const DOCUMENTATION_URL = SOURCE_URL + "#readme";
 const SHELL_PANELS = {
   notifications: { title: "Notification inbox", message: "The in-app notification inbox is planned." },
-  help: { title: "Help", message: "A help center is planned." },
 };
 type ShellPanel = keyof typeof SHELL_PANELS | "search";
 
@@ -237,7 +257,6 @@ function ShellDialog({ panel, onClose }: { panel: Exclude<ShellPanel, "search">;
       <ModalHeader title={title} labelId="glodrik-shell-dialog-title" />
       <ModalBody>
         <p>{message}</p>
-        {panel === "help" && <a href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">Documentation</a>}
         {panel === "notifications" && <Link to="/notifications" onClick={onClose}>Notification configuration</Link>}
       </ModalBody>
     </Modal>
@@ -338,7 +357,10 @@ function Shell({ me }: { me: User }) {
             )} />
         ) : (
           <BreadcrumbItem key={i} className="glodrik-shell-crumb-current" aria-current="page"><span title={c.label}>{c.label}</span></BreadcrumbItem>
-        )) : <BreadcrumbItem aria-current="page">{active?.label ?? "Glodrik"}</BreadcrumbItem>}
+        )) : <BreadcrumbItem aria-current="page">
+          {/* A page outside the navigation (Settings, About) names itself. */}
+          {active?.label ?? (trail?.pathname === location.pathname ? trail.items[0]?.label : undefined) ?? "Glodrik"}
+        </BreadcrumbItem>}
       </Breadcrumb>
       <div className="glodrik-masthead-tools">
         <Button variant="secondary" className="glodrik-shell-search" icon={<SearchIcon />} aria-label="Search Glodrik"
@@ -351,7 +373,7 @@ function Shell({ me }: { me: User }) {
             title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             onClick={toggle} />
           <Button variant="plain" icon={<BellIcon />} aria-label="Notification inbox" onClick={() => setPanel("notifications")} />
-          <Button variant="plain" icon={<HelpIcon />} aria-label="Help" onClick={() => setPanel("help")} />
+          <HelpMenu />
         </div>
         <UserMenu me={me} />
       </div>
@@ -468,6 +490,7 @@ function Shell({ me }: { me: User }) {
             <Route path="/groups/:id/edit" element={<UserGroupFormPage />} />
             {me.is_admin && <Route path="/users" element={<UsersPage />} />}
             {me.is_admin && <Route path="/settings" element={<SettingsPage />} />}
+            <Route path="/about" element={<AboutPage me={me} />} />
             {me.is_admin && <Route path="/users/new" element={<UserFormPage />} />}
             {me.is_admin && <Route path="/users/:id/edit" element={<UserFormPage />} />}
             {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { MeContext } from "../me";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";

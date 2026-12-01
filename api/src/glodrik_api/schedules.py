@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The scheduler (docs: design/schedules.md): a thread in every API process that starts the due schedules'
 jobs. Each due schedule is locked (FOR UPDATE SKIP LOCKED), so with several API processes each run starts
 once; routes.run_schedule starts the job or records why not, and sets the next run first."""

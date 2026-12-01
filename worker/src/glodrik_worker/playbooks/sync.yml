@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # Glodrik's project sync, run in the management EE (projects.py). Variables come from the job's extra vars;
 # /cache is the project's directory in the worker's project cache, /runner/secrets, /runner/files and

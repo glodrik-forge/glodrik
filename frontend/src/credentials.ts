@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Credential kinds: what each holds and is for, its secrets' labels, and where one is used (docs:
 // design/credentials-and-jump-hosts.md). Shared by the credentials list, form and page.
 import { CREDENTIAL_KINDS, type Credential, type CredentialKind, type CredentialUse } from "./api";

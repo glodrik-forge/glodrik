@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """OIDC: users' identities at the provider, and the provider's groups a Glodrik group takes its members from.
 
 Revision ID: 8b3e5d1f7c29

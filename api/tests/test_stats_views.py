@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The stats views (migration 0026): a read-only interface for an operator's own tools. A login role made a
 member of glodrik_stats reads every view, for every organization, and nothing else."""
 

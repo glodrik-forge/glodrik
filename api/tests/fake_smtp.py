@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """A small SMTP server for tests: plain SMTP with AUTH PLAIN, keeping what it receives. Not a mail server:
 enough for smtplib's client (EHLO, AUTH, MAIL, RCPT, DATA, QUIT)."""
 

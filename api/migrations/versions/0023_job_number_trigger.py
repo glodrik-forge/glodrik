@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """jobs get a number (#1847) and a trigger
 
 Revision ID: 7c2e9a4f1b58

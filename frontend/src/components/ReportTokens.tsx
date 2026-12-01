@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Reporting tokens: the teams' tokens for external runs, which the glodrik.report collection's callback plugin
  * reports with (docs: design/external-runs.md), as the organization's External runs tab: a list like the others
  * (search, Team and Last used filters, New reporting token at its end). Team admins (and organization admins) create

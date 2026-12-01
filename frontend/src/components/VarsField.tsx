@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Variables in forms and on pages (templates' extra variables, hosts, groups, an inventory's own) as YAML, the way
  * Ansible writes them. One editor and one view for all of them. The API stores and sends JSON; YAML 1.2's core
  * schema maps onto it (no dates, no custom tags), so what's typed is what's stored.

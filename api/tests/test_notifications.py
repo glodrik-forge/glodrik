@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Notifications: SMTP credentials, notifiers, subscriptions, the outbox filled with a job's changes, and
 sending (docs: design/notifications.md). A fake SMTP server receives the mail; sending runs with a chosen
 "now" (notifications.send_due), so nothing waits."""

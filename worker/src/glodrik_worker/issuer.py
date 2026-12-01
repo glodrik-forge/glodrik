@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Gateway certificates.
 
 Each job gets its own SSH key pair for the gateways. A CA that the gateways

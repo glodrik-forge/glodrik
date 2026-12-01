@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The job runs lists (JobRuns.tsx): the Jobs page and the Jobs tabs. Charts use the shared chart kit;
    the panel, table header and failed rows are on every page (app.css). */
 

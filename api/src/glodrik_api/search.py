@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Search anything (docs: design/search.md): one endpoint behind the UI's search dialog (Ctrl/Cmd+K).
 
 GET /api/search?q=…&organization=… finds templates, projects, inventories, hosts, credentials, execution

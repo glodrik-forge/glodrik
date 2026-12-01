@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Personal API tokens and test runs of a working copy (testruns.py, docs: design/cli-and-test-runs.md)."""
 
 from __future__ import annotations

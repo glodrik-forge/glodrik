@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Vault passwords in jobs and the vault scan (docs: design/vault.md), without an EE: the scan's result is faked
 here; deploy/tests/system/test_vault.py runs it in a real one."""
 

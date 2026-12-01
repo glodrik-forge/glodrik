@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The survey's visibility diagram. The cards are HTML controls, and connectors show conditions or continuation. */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";

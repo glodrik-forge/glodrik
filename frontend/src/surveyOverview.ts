@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { ConditionError, conditionVariables, parseCondition, SECRET, type ConditionNode, type QuestionType, type Survey, type SurveyPage, type SurveyQuestion } from "./survey";
 
 export const QUESTION_TYPES: Record<QuestionType, string> = {

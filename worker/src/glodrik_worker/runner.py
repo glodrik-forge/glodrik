@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Run a job: work out its scope, start its broker, run the EE, clean up.
 
 Each job runs two rootless containers:

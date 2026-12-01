@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Notification mails (docs: design/notifications.md): what a notification says (report()), as plain text
 and as HTML (render()).
 

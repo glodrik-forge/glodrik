@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Installation-wide settings set on the settings page (docs: design/settings.md); a secret one encrypted.
 
 Revision ID: 3f7b2d9c4e18

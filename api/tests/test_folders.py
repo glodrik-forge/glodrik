@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Folders of templates: tree, moves, names, filters."""
 
 from __future__ import annotations

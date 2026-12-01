@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The Jobs page: the tree of teams and folders (src/components/FolderTree.tsx) and the job runs of the chosen
 // place (JobRunsTab) in one explorer panel, as on the templates page, with the charts above. A job is where its template is now; syncs and jobs whose template
 // is gone are at their team's top level, an organization's own syncs only under "All jobs". The place and the

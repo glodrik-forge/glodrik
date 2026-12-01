@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """stats.jobs gets the commit a job ran (or a sync fetched), for the syncs in the project statistics
 
 Revision ID: 5d1f8b3e7a92

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The user's personal API tokens, for the glodrik CLI and scripts (docs: design/cli-and-test-runs.md): with the
  * user's permissions, until they expire or are revoked. A new token is shown once, with how to sign in the CLI. */
 import { useState } from "react";

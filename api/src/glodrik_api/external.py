@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """External runs: Ansible runs on other machines (customers' own controllers), reported by the glodrik.report
 collection's callback plugin (docs: design/external-runs.md).
 

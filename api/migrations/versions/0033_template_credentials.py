@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """a machine credential per template, and default machine credentials of teams and organizations
 
 Revision ID: 5a1d7e3c9b62

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The browser's survey logic against the API's cases (api/tests/survey_cases.json), so both agree.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

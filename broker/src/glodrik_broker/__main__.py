@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Glodrik connection broker.
 
 Runs next to a job's execution environment (EE) and holds the job's SSH

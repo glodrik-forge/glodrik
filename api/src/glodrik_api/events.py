@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Stores job events from Valkey in PostgreSQL.
 
 A background thread per API instance reads the event stream as consumer

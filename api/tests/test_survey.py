@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The survey module on its own: the cases in survey_cases.json are shared with the browser's evaluator
 (frontend/src/survey.test.ts), so both read conditions and answers the same way."""
 

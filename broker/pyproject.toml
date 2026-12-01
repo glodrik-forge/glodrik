@@ -1,6 +1,8 @@
 [project]
 name = "glodrik-broker"
 version = "0.1.0"
+license = "AGPL-3.0-or-later"
+authors = [{ name = "René Koch" }]
 description = "Glodrik connection broker: authenticated SSH master connections for one job"
 requires-python = ">=3.15"
 dependencies = []

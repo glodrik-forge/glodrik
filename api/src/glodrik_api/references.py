@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """References stay within what their owner may use (docs: design/folders-and-permissions.md, "Sharing").
 
 An object owned by a team may refer to what the organization owns, what its team owns and what is shared with

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Which notifiers a place sends to, and for which events (docs: design/notifications.md): a tab of its own on the
  * template, project, inventory and organization pages, beside Schedules (NotificationsTab), and a dialog for teams
  * and folders (NotificationsModal). Attaching

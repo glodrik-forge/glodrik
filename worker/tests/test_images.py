@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Execution environment images (images.py, docs: design/execution-environments.md) with a fake podman: pull
 policies, the registry login as a temporary auth file, the images a worker reports, inspections; and the spec.
 deploy/tests/system/test_environments.py runs them with the real one."""

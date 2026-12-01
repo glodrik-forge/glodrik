@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** The planned runs of a schedules list's enabled schedules over the next seven days (docs: design/schedules.md),
  * above the list as a chart is: each day its times and schedules, a busy day the first few and a count (all of them
  * on hover). A day narrows the list to the schedules that run on it; choosing it again shows them all. */

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** Cancelling runs, from a job's page or a jobs list (one or the selected): a waiting or pending one at once, a
  * running one through its worker (a sync also cancels the jobs waiting for it). The dialog blueprint: the runs as
  * the bordered list, what happens, "Keep running" beside the action. */

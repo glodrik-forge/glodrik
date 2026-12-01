@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """project syncs apart in the statistics
 
 Revision ID: 5d8a2c7e1b94

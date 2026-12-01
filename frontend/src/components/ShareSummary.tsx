@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChartCard, Legend, ShareBar } from "../charts";
 
 /** Shows how a total breaks down, alongside a link to the underlying list. */

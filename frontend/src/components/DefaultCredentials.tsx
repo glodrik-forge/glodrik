@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The Organization page's Default credentials tab (docs: design/credentials-and-jump-hosts.md): the organization's
 // default machine credential and each team's, as one list like the other tabs (search, the Default filter, how
 // defaults apply beside it). Hosts that get no credential from their host, groups or template get their template's

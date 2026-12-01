@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """organizations, teams, owners
 
 Revision ID: 9d4a6c2e7f13

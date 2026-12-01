@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Stored secrets that don't decrypt (saved with another GLODRIK_SECRET_KEY, or with Sindri's associated data
 before the rename): a job says which credential, instead of the worker getting a 500; saving the credential's
 secrets again repairs it."""

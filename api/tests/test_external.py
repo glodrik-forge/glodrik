@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """External runs: reporting tokens, the reporting endpoints, the reaper, and the collection's tarball
 (external.py, docs: design/external-runs.md). The plugin itself is tested against a real ansible-playbook in the
 system tests (test_external_runs.py)."""

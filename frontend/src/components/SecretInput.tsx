@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A write-only secret's field (AGENTS.md, "Forms"): a stored one shows locked as ENCRYPTED, as AAP does; the key
 // unlocks it for a new value, the arrow back locks it again and keeps the stored one.
 import { Button, InputGroup, InputGroupItem, TextArea, TextInput, Tooltip } from "@patternfly/react-core";

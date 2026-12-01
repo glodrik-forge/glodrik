@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The Templates tree's dialogs: a new or renamed folder, moving folders and templates, deleting them. Laid out
 // like the dialog blueprint (AGENTS.md, "Dialogs"): Cancel then the action at the right, what it's about as a list.
 import { useMemo, useState } from "react";

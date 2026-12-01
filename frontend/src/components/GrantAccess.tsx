@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Button, MenuToggle, Modal, ModalBody, ModalFooter, ModalHeader, SearchInput, Select, SelectList, SelectOption, Title,

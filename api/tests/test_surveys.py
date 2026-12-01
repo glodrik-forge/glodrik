@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Surveys on templates, launches with answers, secret answers and relaunches (docs: design/surveys.md)."""
 
 from __future__ import annotations

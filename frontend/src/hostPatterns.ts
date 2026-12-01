@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A template's delegate hosts are Ansible host patterns, as the API checks them (schemas._host_pattern): names,
 // groups, wildcards, ~regex, ! and &. Ansible resolves them in the job's EE.
 

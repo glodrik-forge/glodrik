@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The topology diagram (pages/Topology.tsx): boxes outlined in their state's colour, each opening its tab. */
 .glodrik-topology-panel { margin-block-start: 1rem; padding: 1rem; overflow-x: auto; }
 .glodrik-topology { display: block; margin-inline: auto; }

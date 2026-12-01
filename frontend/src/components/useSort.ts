@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Sorting a list by its column headers (AGENTS.md, "Tables"): in the browser (useSort), or by the API for lists
 // it pages (sortHeader: JobRuns, AuditLog).
 import { useMemo, useState } from "react";

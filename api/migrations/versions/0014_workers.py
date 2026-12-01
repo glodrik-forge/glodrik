@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """workers, their copies of projects, and jobs dispatched to them
 
 Revision ID: 3c8e2a7f4d19

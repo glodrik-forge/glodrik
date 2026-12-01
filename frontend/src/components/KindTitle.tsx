@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /** A details page's name with its kind's icon in the kind's colour (kindIcons.ts), the same on every details page.
  * A job's page passes its run's icon (runIcon: a sync has the sync icon). */
 import type { ReactNode } from "react";

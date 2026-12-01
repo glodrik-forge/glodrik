@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Administration › Topology (docs: design/workers.md, "Topology"): every part of this Glodrik and how it's doing,
 // as a diagram (the frontend, API instances, PostgreSQL and Valkey, workers, their connection brokers and the
 // gateways) and as lists in tabs, in the URL. Services report a heartbeat or answer the API; brokers are the
@@ -52,7 +54,7 @@ interface Gateway {
   id: string; name: string; address: string; port: number; via_id: string | null; owner: string; hosts: number;
   reached: number; unreachable: number; last_used_at: string | null; status: Health;
 }
-interface Topology {
+export interface Topology {
   api: Component[]; database: Component; valkey: Component; workers: Worker[]; brokers: Broker[]; gateways: Gateway[];
 }
 
@@ -62,7 +64,7 @@ const REFRESH_MS = 5000;
 const TABS = ["services", "workers", "brokers", "gateways"] as const;
 type TabKey = (typeof TABS)[number];
 const ROLE = { all: "Syncs and playbooks", syncs: "Syncs", playbooks: "Playbooks" };
-const ICONS = {
+export const ICONS = {
   frontend: GlobeIcon, api: ExchangeAltIcon, database: DatabaseIcon, valkey: StreamIcon, worker: CogsIcon,
   broker: PlugIcon, gateway: RouteIcon,
 };
@@ -108,9 +110,9 @@ function bytes(n: unknown): string {
 }
 
 /** The services as rows: the frontend (this page), each API instance, PostgreSQL and Valkey. */
-interface Service { key: string; kind: Kind; name: string; sub: string; health: Health; word: string; version: string; details: string; why?: string | null }
+export interface Service { key: string; kind: Kind; name: string; sub: string; health: Health; word: string; version: string; details: string; why?: string | null }
 
-function services(t: Topology): Service[] {
+export function services(t: Topology): Service[] {
   const version = import.meta.env.DEV ? "development build" : String(import.meta.env.VITE_GLODRIK_VERSION ?? "–");
   const out: Service[] = [{ key: "frontend", kind: "frontend", name: "Frontend", sub: window.location.host, health: "ok",
     word: "serving", version, details: "This page, and /api forwarded to the API" }];

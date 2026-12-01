@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Groups, grants and what each role may do (access.py, step 2 of permissions)."""
 
 from __future__ import annotations
