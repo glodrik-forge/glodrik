@@ -33,6 +33,7 @@ import { OrganizationFormPage, TeamFormPage, UserGroupFormPage } from "./pages/O
 import { TeamPage } from "./pages/Team";
 import { UserGroupPage } from "./pages/Group";
 import { ChangePasswordModal, UserFormPage, UsersPage } from "./pages/Users";
+import { SettingsPage } from "./pages/Settings";
 import { TopologyPage } from "./pages/Topology";
 import { AuditLogPage } from "./pages/AuditLog";
 import { SignInsModal } from "./components/SignIns";
@@ -226,7 +227,6 @@ const DOCUMENTATION_URL = SOURCE_URL + "#readme";
 const SHELL_PANELS = {
   notifications: { title: "Notification inbox", message: "The in-app notification inbox is planned." },
   help: { title: "Help", message: "A help center is planned." },
-  settings: { title: "Settings", message: "A settings page is planned. Account options are available from the account menu." },
 };
 type ShellPanel = keyof typeof SHELL_PANELS | "search";
 
@@ -252,6 +252,7 @@ function ShortcutsButton() {
 
 function Shell({ me }: { me: User }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [trail, setTrail] = useState<Trail | null>(null);
   const [tail, setTail] = useState<Tail | null>(null);
   const breadcrumb = useMemo(() => ({ setTrail, setTail }), []);
@@ -387,7 +388,10 @@ function Shell({ me }: { me: User }) {
         </Nav>
       </PageSidebarBody>
       <PageSidebarBody className="glodrik-sidebar-bottom">
-        <Button variant="plain" icon={<SettingsIcon />} onClick={() => setPanel("settings")}>Settings</Button>
+        {me.is_admin && (
+          <Button variant="plain" icon={<SettingsIcon />} onClick={() => navigate("/settings")}
+            className={location.pathname.startsWith("/settings") ? "glodrik-current" : undefined}>Settings</Button>
+        )}
         <PageToggleButton id="glodrik-sidebar-collapse" aria-label="Collapse sidebar" aria-controls="glodrik-sidebar" icon={<CollapseIcon />}>
           Collapse sidebar
         </PageToggleButton>
@@ -463,6 +467,7 @@ function Shell({ me }: { me: User }) {
             <Route path="/groups/:id" element={<UserGroupPage />} />
             <Route path="/groups/:id/edit" element={<UserGroupFormPage />} />
             {me.is_admin && <Route path="/users" element={<UsersPage />} />}
+            {me.is_admin && <Route path="/settings" element={<SettingsPage />} />}
             {me.is_admin && <Route path="/users/new" element={<UserFormPage />} />}
             {me.is_admin && <Route path="/users/:id/edit" element={<UserFormPage />} />}
             {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}

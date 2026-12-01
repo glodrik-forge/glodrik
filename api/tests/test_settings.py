@@ -1,0 +1,104 @@
+"""Installation-wide settings on the settings page (settings.FIELDS, settings_store.py; docs: design/settings.md)."""
+
+import pytest
+from sqlalchemy import delete
+
+from conftest import sign_in
+from glodrik_api import models as m
+from glodrik_api import settings_store
+from test_oidc import fake  # noqa: F401 - fixture
+from test_resources import api  # noqa: F401 - fixture
+from test_users import PASSWORD, make_user  # noqa: F401 - fixture
+
+SSO_ENV = ("GLODRIK_OIDC_ISSUER", "GLODRIK_OIDC_CLIENT_ID", "GLODRIK_OIDC_CLIENT_SECRET", "GLODRIK_OIDC_NAME",
+           "GLODRIK_OIDC_ADMIN_GROUPS", "GLODRIK_OIDC_CA_FILE")
+
+
+@pytest.fixture
+def clean(client):
+    """Leaves no stored setting behind, and the app on the environment's settings again."""
+    yield
+    state = client.app.state
+    with state.sessions() as db:
+        db.execute(delete(m.SettingValue))
+        db.commit()
+    settings_store.reload(state)
+
+
+def by_key(r) -> dict:
+    return {x["key"]: x for x in r["settings"]}
+
+
+def test_who_and_what(api, client, make_user, clean):
+    """System admins see every setting with where it comes from; others don't see them at all."""
+    got = by_key(api.get("/settings"))
+    assert got["event_retention_days"] == {"key": "event_retention_days", "env": "GLODRIK_EVENT_RETENTION_DAYS",
+                                           "source": "default", "value": 90, "set": True, "default": 90}
+    # The tests' environment sets this one: shown, locked.
+    assert got["worker_offline_seconds"]["source"] == "environment" and got["worker_offline_seconds"]["value"] == 86400
+    user = make_user()
+    headers = sign_in(client, user["username"], PASSWORD)
+    assert client.get("/api/settings", headers=headers).status_code == 403
+    assert client.patch("/api/settings", json={"date_format": "eu"}, headers=headers).status_code == 403
+
+
+def test_saved_applied_audited_and_reset(api, client, clean):
+    """A saved setting applies at once (here: how /me says dates read), is in the audit log, and goes back to its
+    default when emptied. The environment's are refused, as are values out of range."""
+    got = by_key(api.patch("/settings", {"date_format": "eu", "event_retention_days": 30}))
+    assert (got["date_format"]["value"], got["date_format"]["source"]) == ("eu", "settings")
+    assert api.get("/me")["date_format"] == "eu"
+    assert client.app.state.settings.event_retention_days == 30
+    entry = api.get("/audit?action=settings.updated&limit=1")["items"][0]
+    assert entry["changes"]["date_format"] == {"old": None, "new": "eu"}
+    got = by_key(api.patch("/settings", {"date_format": ""}))
+    assert (got["date_format"]["value"], got["date_format"]["source"]) == ("iso", "default")
+    assert api.get("/me")["date_format"] == "iso"
+    for body, why in (({"worker_offline_seconds": 120}, "GLODRIK_WORKER_OFFLINE_SECONDS"),
+                      ({"event_retention_days": -1}, "between 0 and 3650"),
+                      ({"event_retention_days": 1.5}, "whole number"),
+                      ({"date_format": "de"}, "one of iso"),
+                      ({"nonsense": 1}, "no such setting")):
+        r = api.patch("/settings", body, expect=422)
+        assert why in r["detail"], (body, r)
+
+
+def test_other_instances_follow(api, client, clean):
+    """Another API instance's save reaches this one through the version in Valkey."""
+    state = client.app.state
+    watcher = settings_store.Watcher(state)
+    watcher.seen = state.valkey.get(settings_store.version_key(state))
+    with state.sessions() as db:
+        db.add(m.SettingValue(key="commit_retention_days", value=12))
+        db.commit()
+    watcher.check()
+    assert state.settings.commit_retention_days == 90  # no new version: nothing to load
+    state.valkey.incr(settings_store.version_key(state))
+    watcher.check()
+    assert state.settings.commit_retention_days == 12
+
+
+def test_single_sign_on(api, client, fake, monkeypatch, clean):  # noqa: F811
+    """Single sign-on set on the page: checked against the provider first, complete or refused, the secret
+    never returned; emptying the issuer turns it off."""
+    for k in SSO_ENV:
+        monkeypatch.delenv(k, raising=False)
+    checked = api.post("/settings/sso-check", {"issuer": fake.base}, expect=200)
+    assert checked["issuer"] == fake.base and checked["token_endpoint"]
+    assert "can't be reached" in api.post("/settings/sso-check", {"issuer": "http://127.0.0.1:9"}, expect=422)["detail"]
+    r = api.patch("/settings", {"oidc_issuer": fake.base}, expect=422)
+    assert "client ID and the client secret" in r["detail"]
+    got = by_key(api.patch("/settings", {"oidc_issuer": fake.base, "oidc_client_id": "glodrik",
+                                         "oidc_client_secret": "s3cret", "oidc_name": "Keycloak",
+                                         "oidc_admin_groups": ["ops", "admins"]}))
+    assert got["oidc_client_secret"]["value"] is None and got["oidc_client_secret"]["set"] is True
+    assert got["oidc_admin_groups"]["value"] == ["admins", "ops"]
+    p = client.app.state.oidc
+    assert p is not None and p.settings.client_secret == "s3cret" and p.settings.name == "Keycloak"
+    entry = api.get("/audit?action=settings.updated&limit=1")["items"][0]
+    assert entry["changes"]["oidc_client_secret"] == "set" and "s3cret" not in str(entry)
+    # Leaving the secret out keeps it.
+    api.patch("/settings", {"oidc_name": "Our Keycloak"})
+    assert client.app.state.oidc.settings.client_secret == "s3cret"
+    api.patch("/settings", {"oidc_issuer": ""})
+    assert client.app.state.oidc is None

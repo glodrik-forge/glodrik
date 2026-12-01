@@ -41,8 +41,12 @@ from . import schemas as s
 from .access import TEST, USE
 from .app import AccessDep, CurrentSession, SessionDep, SignedIn, Worker
 
-MAX_UPLOAD = int(float(os.environ.get("GLODRIK_TEST_RUN_MAX_MB", "50")) * 1024 * 1024)
-MAX_UNPACKED = 4 * MAX_UPLOAD
+
+
+def max_upload(request: Request) -> int:
+    """The largest working copy a test run may upload, compressed (the settings page, GLODRIK_TEST_RUN_MAX_MB);
+    it may unpack to 4 times that."""
+    return int(request.app.state.settings.test_run_max_mb * 1024 * 1024)
 MAX_FILES = 20_000
 UPLOAD_WAIT = timedelta(minutes=10)
 
@@ -90,7 +94,7 @@ def delete_token(id: uuid.UUID, found: CurrentSession, session: SessionDep) -> R
 
 
 @user.post("/test-runs", response_model=s.JobOut, status_code=201)
-def create_test_run(body: s.TestRunIn, found: CurrentSession, session: SessionDep, acc: AccessDep):
+def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, session: SessionDep, acc: AccessDep):
     """A test run waiting for its upload. Needs test on the team (the inventory's unless team_id names another of
     the organization), use on the inventory, the execution environment and the credentials."""
     from .routes import _owned, use_ref, vault_credentials
@@ -115,9 +119,9 @@ def create_test_run(body: s.TestRunIn, found: CurrentSession, session: SessionDe
     playbook = PurePosixPath(body.playbook)
     if playbook.is_absolute() or ".." in playbook.parts:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "playbook: a relative path in the working copy")
-    if body.upload.size > MAX_UPLOAD:
+    if body.upload.size > (limit := max_upload(request)):
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
-                            f"the working copy is larger than {MAX_UPLOAD // 1024 // 1024} MB (GLODRIK_TEST_RUN_MAX_MB)")
+                            f"the working copy is larger than {limit // 1024 // 1024} MB (Settings, test runs)")
     external = {k: v for k, v in body.external.items() if k in ("controller", "user", "cwd", "git", "cli_version")}
     external["upload"] = body.upload.model_dump()
     job = m.Job(id=uuid.uuid4(), kind="playbook", trigger="cli", status="waiting",
@@ -136,9 +140,9 @@ def create_test_run(body: s.TestRunIn, found: CurrentSession, session: SessionDe
     return job
 
 
-def check_tarball(data: bytes) -> int:
+def check_tarball(data: bytes, max_unpacked: int) -> int:
     """The number of files, if data is a tar.gz of plain files and directories with relative paths inside it,
-    not unpacking to more than MAX_UNPACKED; else 422 saying why."""
+    not unpacking to more than max_unpacked bytes; else 422 saying why."""
     def bad(why: str) -> HTTPException:
         return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"the working copy {why}")
     files = total = 0
@@ -156,8 +160,8 @@ def check_tarball(data: bytes) -> int:
                     raise bad(f"has something that isn't a file or directory: {member.name!r}")
                 files += member.isfile()
                 total += member.size
-                if total > MAX_UNPACKED or files > MAX_FILES:
-                    raise bad(f"unpacks to more than {MAX_UNPACKED // 1024 // 1024} MB or {MAX_FILES} files")
+                if total > max_unpacked or files > MAX_FILES:
+                    raise bad(f"unpacks to more than {max_unpacked // 1024 // 1024} MB or {MAX_FILES} files")
     except (tarfile.TarError, OSError, EOFError) as e:
         raise bad(f"isn't a tar.gz archive ({e})") from None
     return files
@@ -174,7 +178,7 @@ def _store_upload(request: Request, id: uuid.UUID, data: bytes, user_id: uuid.UU
     if len(data) != want.get("size") or hashlib.sha256(data).hexdigest() != want.get("sha256"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "the working copy isn't the one announced (size or SHA-256 differ)")
-    files = check_tarball(data)
+    files = check_tarball(data, 4 * max_upload(request))
     session.add(m.JobUpload(job_id=job.id, data=data))
     job.external = {**job.external, "upload": {**want, "files": files}}
     job.status, job.pending_reason = "pending", None
@@ -192,12 +196,13 @@ def _store_upload(request: Request, id: uuid.UUID, data: bytes, user_id: uuid.UU
 @user.put("/test-runs/{id}/upload", response_model=s.JobOut)
 async def upload(id: uuid.UUID, request: Request, found: CurrentSession, session: SessionDep):
     """The working copy as tar.gz (the request's body); by whoever created the run."""
-    if int(request.headers.get("content-length") or 0) > MAX_UPLOAD:
+    limit = max_upload(request)
+    if int(request.headers.get("content-length") or 0) > limit:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the working copy is too large")
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
-        if len(data) > MAX_UPLOAD:
+        if len(data) > limit:
             raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the working copy is too large")
     return await run_in_threadpool(_store_upload, request, id, bytes(data), found.user.id, session)
 

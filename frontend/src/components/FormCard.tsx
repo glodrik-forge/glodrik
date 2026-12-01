@@ -109,17 +109,18 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 
 export const MAX_SECONDS = 86400;
 
-/** Seconds, with the unit after the field. */
-export function Seconds({ id, value, onChange, valid, disabled }: {
+/** A number with its unit after the field: seconds unless told otherwise. */
+export function Seconds({ id, value, onChange, valid, disabled, unit = "seconds", min = 0, max = MAX_SECONDS }: {
   id: string; value: string; onChange: (v: string) => void; valid: boolean; disabled?: boolean;
+  unit?: string; min?: number; max?: number;
 }) {
   return (
     <InputGroup className="glodrik-input-unit">
       <InputGroupItem isFill>
-        <TextInput id={id} type="number" min={0} max={MAX_SECONDS} value={value} isDisabled={disabled}
+        <TextInput id={id} type="number" min={min} max={max} value={value} isDisabled={disabled}
           validated={valid ? "default" : "error"} onChange={(_e, v) => onChange(v)} />
       </InputGroupItem>
-      <InputGroupText>seconds</InputGroupText>
+      <InputGroupText>{unit}</InputGroupText>
     </InputGroup>
   );
 }

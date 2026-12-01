@@ -7,7 +7,7 @@ export const OBJECT_TYPES: Record<string, string> = {
   credential: "Credential", gateway: "Gateway", inventory: "Inventory", host: "Host",
   inventory_group: "Inventory group", inventory_source: "Inventory source", project: "Project", webhook_secret: "Webhook secret", folder: "Folder",
   template: "Template", worker: "Worker", job: "Job", schedule: "Schedule", notifier: "Notifier", notification_subscription: "Notification",
-  execution_environment: "Execution environment",
+  execution_environment: "Execution environment", settings: "Settings",
 };
 export const typeLabel = (t: string) => OBJECT_TYPES[t] ?? t;
 
@@ -130,7 +130,7 @@ const EVENT_TITLES: Record<string, string> = {
   "session.created": "Signed in", "session.ended": "Signed out", "session.failed": "Sign-in failed",
   "template.launched": "Job launched", "job.relaunched": "Job relaunched", "job.canceled": "Job canceled",
   "job.certificate_issued": "Certificate issued", "project.synced": "Sync started",
-  "inventory_source.synced": "Sync started",
+  "inventory_source.synced": "Sync started", "settings.updated": "Settings changed",
 };
 const PLAIN_VERBS: Record<string, string> = { created: "created", updated: "updated", deleted: "deleted" };
 

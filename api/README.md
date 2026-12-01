@@ -21,34 +21,38 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 
 ## Settings
 
+The variables below marked with ⚙ are also on the settings page (system admins, docs: design/settings.md); a set
+variable wins and locks it there, otherwise the page's value applies, else the default. The others are environment
+only.
+
 | Variable | Meaning |
 |---|---|
 | `GLODRIK_DATABASE_URL` | `postgresql+psycopg://...` |
 | `GLODRIK_VALKEY_URL` | `redis://:<password>@host:port/0` |
 | `GLODRIK_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
 | `GLODRIK_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |
-| `GLODRIK_URL` | Glodrik's address as users open it (the UI), e.g. `https://glodrik.example.com`: the links in notification mails, and where single sign-on sends users back to (`<GLODRIK_URL>/api/oidc/callback`, needed with `GLODRIK_OIDC_ISSUER`). Without it mails have no links and the API warns at start. |
-| `GLODRIK_OIDC_ISSUER` | Single sign-on through an OpenID Connect provider (`oidc.py`, docs: design/oidc.md and guides/keycloak.md) when set: the provider's issuer, e.g. `https://keycloak.example.com/realms/glodrik`. https, except on 127.0.0.1 and localhost. |
-| `GLODRIK_OIDC_CLIENT_ID`, `GLODRIK_OIDC_CLIENT_SECRET` | The confidential client at the provider (client_secret_basic); needed with the issuer |
-| `GLODRIK_OIDC_NAME` | The login page's button: "Sign in with …", default "Single sign-on" |
-| `GLODRIK_OIDC_ADMIN_GROUPS` | Comma-separated provider groups whose members are system admins (set at each sign-in; without it, the admin right of SSO users is set in Glodrik) |
-| `GLODRIK_OIDC_GROUPS_CLAIM` | The claim with the user's groups, default `groups`; a dotted name reads a nested claim (`realm_access.roles`) |
-| `GLODRIK_OIDC_USERNAME_CLAIM` | The claim that names a new user, default `preferred_username` |
-| `GLODRIK_OIDC_SCOPES` | Default `openid profile email` |
-| `GLODRIK_OIDC_LINK_BY_NAME` | `true`: a first sign-in may take over a local user of the same name (never a system admin); its password is removed. Default off: such a sign-in is refused. |
-| `GLODRIK_OIDC_CA_FILE` | The provider's CA (PEM), besides the system's |
-| `GLODRIK_TEST_RUN_MAX_MB` | The largest working copy a test run may upload (compressed), default 50; it may unpack to 4 times that, at most 20,000 files |
+| ⚙ `GLODRIK_URL` | Glodrik's address as users open it (the UI), e.g. `https://glodrik.example.com`: the links in notification mails, and where single sign-on sends users back to (`<GLODRIK_URL>/api/oidc/callback`, needed with `GLODRIK_OIDC_ISSUER`). Without it mails have no links and the API warns at start. |
+| ⚙ `GLODRIK_OIDC_ISSUER` | Single sign-on through an OpenID Connect provider (`oidc.py`, docs: design/oidc.md and guides/keycloak.md) when set: the provider's issuer, e.g. `https://keycloak.example.com/realms/glodrik`. https, except on 127.0.0.1 and localhost. |
+| ⚙ `GLODRIK_OIDC_CLIENT_ID`, `GLODRIK_OIDC_CLIENT_SECRET` | The confidential client at the provider (client_secret_basic); needed with the issuer |
+| ⚙ `GLODRIK_OIDC_NAME` | The login page's button: "Sign in with …", default "Single sign-on" |
+| ⚙ `GLODRIK_OIDC_ADMIN_GROUPS` | Comma-separated provider groups whose members are system admins (set at each sign-in; without it, the admin right of SSO users is set in Glodrik) |
+| ⚙ `GLODRIK_OIDC_GROUPS_CLAIM` | The claim with the user's groups, default `groups`; a dotted name reads a nested claim (`realm_access.roles`) |
+| ⚙ `GLODRIK_OIDC_USERNAME_CLAIM` | The claim that names a new user, default `preferred_username` |
+| ⚙ `GLODRIK_OIDC_SCOPES` | Default `openid profile email` |
+| ⚙ `GLODRIK_OIDC_LINK_BY_NAME` | `true`: a first sign-in may take over a local user of the same name (never a system admin); its password is removed. Default off: such a sign-in is refused. |
+| ⚙ `GLODRIK_OIDC_CA_FILE` | The provider's CA (PEM), besides the system's |
+| ⚙ `GLODRIK_TEST_RUN_MAX_MB` | The largest working copy a test run may upload (compressed), default 50; it may unpack to 4 times that, at most 20,000 files |
 | `GLODRIK_CLI_DIR` | The CLI's source (`cli/src`), served as `glodrik.pyz` at `/api/cli/glodrik.pyz`; default this repository's |
 | `GLODRIK_COLLECTION_DIR` | The `glodrik.report` collection's source, served as a tarball at `/api/external/collection`; default this repository's `collection/` |
 | `GLODRIK_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
-| `GLODRIK_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
+| ⚙ `GLODRIK_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
 | `GLODRIK_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `glodrik`. Tests use their own. |
-| `GLODRIK_DATE_FORMAT` | How dates and times read, in the UI (it gets it with `/me`) and in texts such as schedule descriptions and notifications: `iso` 2026-11-28 15:00 (default), `eu` 28.11.2026 15:00, `uk` 28/11/2026 15:00, `us` 11/28/2026 3:00 PM (`dates.py`). Date and time fields take them in that form. |
-| `GLODRIK_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
+| ⚙ `GLODRIK_DATE_FORMAT` | How dates and times read, in the UI (it gets it with `/me`) and in texts such as schedule descriptions and notifications: `iso` 2026-11-28 15:00 (default), `eu` 28.11.2026 15:00, `uk` 28/11/2026 15:00, `us` 11/28/2026 3:00 PM (`dates.py`). Date and time fields take them in that form. |
+| ⚙ `GLODRIK_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |
 | `GLODRIK_MAINTENANCE_INTERVAL` | Seconds between summarizing finished jobs, default 5. 0 turns it off (the API tests do that and run it themselves). |
-| `GLODRIK_COMMIT_RETENTION_DAYS` | Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync and the project's commit; older ones may go (`retention.py`). Default 90, 0 keeps everything. |
-| `GLODRIK_WORKER_OFFLINE_SECONDS` | A worker without a heartbeat for this long is offline: no new jobs, its pending jobs are assigned again; default 60 |
-| `GLODRIK_NO_WORKER_TIMEOUT_SECONDS` | A pending job no worker could take for this long (no worker online, none with its commit) ends with an error naming why; the clock starts when dispatch first finds no worker for it (`no_worker_since` on the job); default 3600, 0: it waits |
+| ⚙ `GLODRIK_COMMIT_RETENTION_DAYS` | Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync and the project's commit; older ones may go (`retention.py`). Default 90, 0 keeps everything. |
+| ⚙ `GLODRIK_WORKER_OFFLINE_SECONDS` | A worker without a heartbeat for this long is offline: no new jobs, its pending jobs are assigned again; default 60 |
+| ⚙ `GLODRIK_NO_WORKER_TIMEOUT_SECONDS` | A pending job no worker could take for this long (no worker online, none with its commit) ends with an error naming why; the clock starts when dispatch first finds no worker for it (`no_worker_since` on the job); default 3600, 0: it waits |
 
 ## Data model
 

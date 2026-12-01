@@ -59,6 +59,8 @@
   padding-block: 0.65rem 1rem;
 }
 .glodrik-sidebar-bottom > .pf-v6-c-button { display: flex; justify-content: flex-start; gap: 0.9rem; }
+/* Settings while it's open: marked as the navigation marks the current page. */
+.glodrik-sidebar-bottom > .pf-v6-c-button.glodrik-current { background: var(--glodrik-nav-current-bg); color: var(--glodrik-nav-current-text); }
 /* The shell's separators, in the theme's colour. */
 .pf-v6-c-masthead.glodrik-masthead { border-block-end: 1px solid var(--glodrik-sidebar-border); }
 .glodrik-shell-footer { border-block-start: 1px solid var(--glodrik-sidebar-border); }

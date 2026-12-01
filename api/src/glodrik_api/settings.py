@@ -1,11 +1,13 @@
-"""Settings from the environment. `deploy/dev/dev.py env` prints them for development."""
+"""Settings: bootstrap from the environment, installation-wide ones from the environment or the settings page
+(FIELDS; docs: design/settings.md). `deploy/dev/dev.py env` prints the environment for development."""
 
 from __future__ import annotations
 
 import base64
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 
 class SettingsError(RuntimeError):
@@ -14,8 +16,7 @@ class SettingsError(RuntimeError):
 
 @dataclass(frozen=True)
 class OidcSettings:
-    """Signing in through an OpenID Connect provider (oidc.py, docs: design/oidc.md); on when
-    GLODRIK_OIDC_ISSUER is set."""
+    """Signing in through an OpenID Connect provider (oidc.py, docs: design/oidc.md); on when an issuer is set."""
     issuer: str  # https://keycloak.example.com/realms/glodrik
     client_id: str
     client_secret: str
@@ -25,32 +26,134 @@ class OidcSettings:
     groups_claim: str = "groups"
     admin_groups: frozenset[str] = frozenset()  # their members are system admins
     link_by_name: bool = False  # a first sign-in may take over a local user of the same name (not an admin)
-    ca_file: Path | None = None  # the provider's CA, besides the system's
+    ca: str | None = None  # the provider's CA certificates (PEM), besides the system's
 
-    @classmethod
-    def from_env(cls, public_url: str | None) -> "OidcSettings | None":
-        issuer = os.environ.get("GLODRIK_OIDC_ISSUER", "").rstrip("/")
-        if not issuer:
+
+# --- installation-wide settings ----------------------------------------------------------------------------
+# docs: design/settings.md. Each can be set in the environment (GLODRIK_…, which wins and locks it on the settings
+# page) or on the settings page (stored in the database, settings_store.py); otherwise its default applies.
+# Bootstrap values (database, Valkey, keys, tokens) and internal intervals are environment only.
+
+
+@dataclass(frozen=True)
+class Field:
+    key: str  # a Settings attribute, or oidc_<OidcSettings attribute>
+    env: str
+    kind: str  # url, choice, number, integer, text, secret, list, bool, pem
+    default: Any = None
+    low: float | None = None
+    high: float | None = None
+    choices: tuple[str, ...] = ()
+
+    def parse_env(self, raw: str) -> Any:
+        """The environment's text as a value; a file's content for pem (the variable names the file)."""
+        try:
+            if self.kind == "pem":
+                return self.check(Path(raw).read_text())
+            if self.kind in ("number", "integer"):
+                return self.check(float(raw))
+            if self.kind == "bool":
+                return raw.strip().lower() in ("1", "true", "yes")
+            if self.kind == "list":
+                return self.check([x.strip() for x in raw.split(",") if x.strip()])
+            return self.check(raw)
+        except (ValueError, OSError) as e:
+            raise SettingsError(f"{self.env}: {e}") from None
+
+    def check(self, value: Any) -> Any:
+        """The value checked and normalized (ValueError says why); None or "" is the default (or none)."""
+        if value is None or value == "" or value == []:
             return None
-        local = issuer.startswith(("http://127.0.0.1", "http://localhost"))
-        if not issuer.startswith("https://") and not local:
-            raise SettingsError("GLODRIK_OIDC_ISSUER must be an https:// URL")
-        if not public_url:
-            raise SettingsError("GLODRIK_OIDC_ISSUER needs GLODRIK_URL, for the address the provider sends users back to")
-        client_id, secret = os.environ.get("GLODRIK_OIDC_CLIENT_ID"), os.environ.get("GLODRIK_OIDC_CLIENT_SECRET")
-        if not client_id or not secret:
-            raise SettingsError("GLODRIK_OIDC_ISSUER needs GLODRIK_OIDC_CLIENT_ID and GLODRIK_OIDC_CLIENT_SECRET")
-        ca = os.environ.get("GLODRIK_OIDC_CA_FILE")
-        return cls(
-            issuer=issuer, client_id=client_id, client_secret=secret,
-            name=os.environ.get("GLODRIK_OIDC_NAME") or "Single sign-on",
-            scopes=os.environ.get("GLODRIK_OIDC_SCOPES") or "openid profile email",
-            username_claim=os.environ.get("GLODRIK_OIDC_USERNAME_CLAIM") or "preferred_username",
-            groups_claim=os.environ.get("GLODRIK_OIDC_GROUPS_CLAIM") or "groups",
-            admin_groups=frozenset(g.strip() for g in os.environ.get("GLODRIK_OIDC_ADMIN_GROUPS", "").split(",") if g.strip()),
-            link_by_name=os.environ.get("GLODRIK_OIDC_LINK_BY_NAME", "").lower() in ("1", "true", "yes"),
-            ca_file=Path(ca) if ca else None,
-        )
+        k = self.kind
+        if k in ("number", "integer"):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError("must be a number")
+            if k == "integer" and value != int(value):
+                raise ValueError("must be a whole number")
+            if (self.low is not None and value < self.low) or (self.high is not None and value > self.high):
+                raise ValueError(f"must be between {self.low:g} and {self.high:g}")
+            return int(value) if k == "integer" else float(value)
+        if k == "bool":
+            if not isinstance(value, bool):
+                raise ValueError("must be true or false")
+            return value
+        if k == "list":
+            if not isinstance(value, list) or not all(isinstance(x, str) and x.strip() for x in value):
+                raise ValueError("must be a list of names")
+            if len(value) > 100 or any(len(x) > 255 for x in value):
+                raise ValueError("at most 100 names of 255 characters")
+            return sorted({x.strip() for x in value})
+        if not isinstance(value, str):
+            raise ValueError("must be text")
+        value = value.strip()
+        if k == "choice" and value not in self.choices:
+            raise ValueError(f"must be one of {', '.join(self.choices)}")
+        if k == "url":
+            value = value.rstrip("/")
+            local = value.startswith(("http://127.0.0.1", "http://localhost"))
+            https_only = self.key == "oidc_issuer"
+            if not (value.startswith("https://") or (value.startswith("http://") and (local or not https_only))):
+                raise ValueError("must be an https:// address" if https_only else "must be an http:// or https:// address")
+            if len(value) > 1024 or any(c.isspace() for c in value):
+                raise ValueError("isn't an address")
+        if k == "pem" and "-----BEGIN CERTIFICATE-----" not in value:
+            raise ValueError("must hold PEM certificates")
+        if k in ("text", "secret", "choice") and len(value) > 1024:
+            raise ValueError("is too long")
+        if k == "pem" and len(value) > 200_000:
+            raise ValueError("is too long")
+        return value
+
+
+FIELDS: tuple[Field, ...] = (
+    Field("public_url", "GLODRIK_URL", "url"),
+    Field("date_format", "GLODRIK_DATE_FORMAT", "choice", "iso", choices=("iso", "eu", "uk", "us")),
+    Field("oidc_issuer", "GLODRIK_OIDC_ISSUER", "url"),
+    Field("oidc_client_id", "GLODRIK_OIDC_CLIENT_ID", "text"),
+    Field("oidc_client_secret", "GLODRIK_OIDC_CLIENT_SECRET", "secret"),
+    Field("oidc_name", "GLODRIK_OIDC_NAME", "text", "Single sign-on"),
+    Field("oidc_scopes", "GLODRIK_OIDC_SCOPES", "text", "openid profile email"),
+    Field("oidc_username_claim", "GLODRIK_OIDC_USERNAME_CLAIM", "text", "preferred_username"),
+    Field("oidc_groups_claim", "GLODRIK_OIDC_GROUPS_CLAIM", "text", "groups"),
+    Field("oidc_admin_groups", "GLODRIK_OIDC_ADMIN_GROUPS", "list", []),
+    Field("oidc_link_by_name", "GLODRIK_OIDC_LINK_BY_NAME", "bool", False),
+    Field("oidc_ca", "GLODRIK_OIDC_CA_FILE", "pem"),
+    Field("cert_validity_hours", "GLODRIK_CERT_VALIDITY_HOURS", "number", 8.0, 0.25, 168),
+    Field("worker_offline_seconds", "GLODRIK_WORKER_OFFLINE_SECONDS", "number", 60.0, 30, 86400),
+    Field("no_worker_timeout_seconds", "GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "number", 3600.0, 0, 30 * 86400),
+    Field("test_run_max_mb", "GLODRIK_TEST_RUN_MAX_MB", "number", 50.0, 1, 1024),
+    Field("event_retention_days", "GLODRIK_EVENT_RETENTION_DAYS", "integer", 90, 0, 3650),
+    Field("commit_retention_days", "GLODRIK_COMMIT_RETENTION_DAYS", "integer", 90, 0, 3650),
+)
+BY_KEY = {f.key: f for f in FIELDS}
+
+
+def env_values() -> dict[str, Any]:
+    """The settings the environment sets (and so locks), checked."""
+    return {f.key: f.parse_env(os.environ[f.env]) for f in FIELDS if os.environ.get(f.env, "").strip()}
+
+
+def oidc_settings(values: dict[str, Any], public_url: str | None) -> OidcSettings | None:
+    """Single sign-on from the settings' values; None without an issuer. Refuses an incomplete configuration."""
+    get = lambda k: values.get(k) if values.get(k) is not None else BY_KEY[k].default  # noqa: E731
+    issuer = get("oidc_issuer")
+    if not issuer:
+        return None
+    if not public_url:
+        raise SettingsError("single sign-on needs Glodrik's public address, where the provider sends users back to")
+    if not get("oidc_client_id") or not get("oidc_client_secret"):
+        raise SettingsError("single sign-on needs the client ID and the client secret")
+    return OidcSettings(issuer=issuer, client_id=get("oidc_client_id"), client_secret=get("oidc_client_secret"),
+                        name=get("oidc_name"), scopes=get("oidc_scopes"), username_claim=get("oidc_username_claim"),
+                        groups_claim=get("oidc_groups_claim"), admin_groups=frozenset(get("oidc_admin_groups")),
+                        link_by_name=bool(get("oidc_link_by_name")), ca=get("oidc_ca"))
+
+
+def apply(base: "Settings", values: dict[str, Any]) -> "Settings":
+    """base with every installation-wide setting from values, or its default (raises SettingsError)."""
+    simple = {f.key: values[f.key] if values.get(f.key) is not None else f.default
+              for f in FIELDS if not f.key.startswith("oidc_")}
+    return replace(base, **simple, oidc=oidc_settings(values, simple["public_url"]))
 
 
 @dataclass(frozen=True)
@@ -81,6 +184,7 @@ class Settings:
     # Workers keep the commits of jobs that finished within this many days (and always each branch's latest
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
     commit_retention_days: int = 90
+    test_run_max_mb: float = 50.0  # the largest working copy a test run may upload (compressed)
     oidc: OidcSettings | None = None
 
     @classmethod
@@ -95,32 +199,21 @@ class Settings:
         if len(worker) < 32:
             raise SettingsError("GLODRIK_WORKER_TOKEN must be at least 32 characters")
 
-        date_format = os.environ.get("GLODRIK_DATE_FORMAT") or "iso"
-        if date_format not in ("iso", "eu", "uk", "us"):
-            raise SettingsError("GLODRIK_DATE_FORMAT must be iso, eu, uk or us")
-
         key = base64.b64decode(need("GLODRIK_SECRET_KEY"))
         if len(key) != 32:
             raise SettingsError("GLODRIK_SECRET_KEY must be 32 bytes, base64-encoded")
 
         ca = os.environ.get("GLODRIK_CA_KEY")
-        public_url = (os.environ.get("GLODRIK_URL") or "").rstrip("/") or None
-        return cls(
+        base = cls(
             database_url=need("GLODRIK_DATABASE_URL"),
             valkey_url=need("GLODRIK_VALKEY_URL"),
             worker_token=worker,
             secret_key=key,
             ca_key=Path(ca) if ca else None,
             valkey_prefix=os.environ.get("GLODRIK_VALKEY_PREFIX", "glodrik"),
-            cert_validity_hours=float(os.environ.get("GLODRIK_CERT_VALIDITY_HOURS", "8")),
-            event_retention_days=int(os.environ.get("GLODRIK_EVENT_RETENTION_DAYS", "90")),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),
             scheduler_interval=float(os.environ.get("GLODRIK_SCHEDULER_INTERVAL", "15")),
-            date_format=date_format,
-            worker_offline_seconds=float(os.environ.get("GLODRIK_WORKER_OFFLINE_SECONDS", "60")),
-            no_worker_timeout_seconds=float(os.environ.get("GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "3600")),
-            public_url=public_url,
             notification_interval=float(os.environ.get("GLODRIK_NOTIFICATION_INTERVAL", "5")),
-            commit_retention_days=int(os.environ.get("GLODRIK_COMMIT_RETENTION_DAYS", "90")),
-            oidc=OidcSettings.from_env(public_url),
         )
+        # The environment's own; the settings page's are added once the database is reachable (settings_store.py).
+        return apply(base, env_values())

@@ -122,8 +122,8 @@ class Provider:
     def __init__(self, settings: OidcSettings, redirect_uri: str) -> None:
         self.settings, self.redirect_uri = settings, redirect_uri
         self.ssl = ssl.create_default_context()
-        if settings.ca_file:
-            self.ssl.load_verify_locations(cafile=str(settings.ca_file))
+        if settings.ca:
+            self.ssl.load_verify_locations(cadata=settings.ca)
         self._meta: tuple[dict, float] | None = None
         self._keys: tuple[list[dict], float] | None = None
         self._lock = threading.Lock()
@@ -150,7 +150,7 @@ class Provider:
                 return self._meta[0]
         meta = self._request(f"{self.settings.issuer}/.well-known/openid-configuration")
         if meta.get("issuer") != self.settings.issuer:
-            raise OidcError(f"the provider calls itself {meta.get('issuer')!r}, not GLODRIK_OIDC_ISSUER")
+            raise OidcError(f"the provider calls itself {meta.get('issuer')!r}, not the configured issuer")
         for need in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
             if not meta.get(need):
                 raise OidcError(f"the provider's configuration has no {need}")

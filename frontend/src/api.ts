@@ -378,6 +378,17 @@ export interface ContentItem {
   collection?: string | null;
 }
 
+/** An installation-wide setting (GET /settings): its value (never a secret's), where it comes from (the environment
+ * locks it), the variable that would set it, and its default. */
+export interface SettingItem {
+  key: string;
+  env: string;
+  source: "environment" | "settings" | "default";
+  value: unknown;
+  set: boolean;
+  default: unknown;
+}
+
 /** A playbook of a synced commit. */
 export interface ContentPlaybook {
   path: string;

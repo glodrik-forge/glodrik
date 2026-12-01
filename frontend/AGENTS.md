@@ -455,6 +455,11 @@ lowercase words.
 
 ## Secrets and permissions
 
+- **Installation-wide settings** are on the settings page (`pages/Settings.tsx`, the sidebar's Settings, system admins
+  only; docs: design/settings.md): a new one gets a `FIELDS` entry in the API's `settings.py` (its variable, kind,
+  default, bounds) and a field here; one the environment sets is shown locked with "Set by GLODRIK_X in the
+  environment". Per-machine and bootstrap settings stay environment only, never on a page.
+
 - Secrets are never shown or sent back. Fields say "set" / "not set", the audit log "set" or "changed". The one
   exception is a webhook secret, shown once when it's made.
 - **A stored secret in a form is locked** (`SecretInput`, since 2026-12-01, as AAP does): a disabled field reading

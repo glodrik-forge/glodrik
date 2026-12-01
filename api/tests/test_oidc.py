@@ -323,21 +323,22 @@ def test_claim_helpers():
 
 
 def test_settings(monkeypatch):
-    from glodrik_api.settings import SettingsError
+    """Single sign-on from the environment (the settings page's are in test_settings.py)."""
+    from glodrik_api.settings import SettingsError, env_values, oidc_settings
     for k in ("GLODRIK_OIDC_CLIENT_ID", "GLODRIK_OIDC_CLIENT_SECRET", "GLODRIK_OIDC_ADMIN_GROUPS", "GLODRIK_OIDC_NAME",
-              "GLODRIK_OIDC_LINK_BY_NAME"):
+              "GLODRIK_OIDC_LINK_BY_NAME", "GLODRIK_OIDC_CA_FILE"):
         monkeypatch.delenv(k, raising=False)  # the dev env sets some (its Keycloak)
     monkeypatch.setenv("GLODRIK_OIDC_ISSUER", "http://keycloak.example.com/realms/x")
-    with pytest.raises(SettingsError, match="https"):
-        OidcSettings.from_env("https://glodrik.example.com")
+    with pytest.raises(SettingsError, match="GLODRIK_OIDC_ISSUER: must be an https"):
+        env_values()
     monkeypatch.setenv("GLODRIK_OIDC_ISSUER", "https://keycloak.example.com/realms/x/")
-    with pytest.raises(SettingsError, match="GLODRIK_URL"):
-        OidcSettings.from_env(None)
-    with pytest.raises(SettingsError, match="CLIENT_ID"):
-        OidcSettings.from_env("https://glodrik.example.com")
+    with pytest.raises(SettingsError, match="public address"):
+        oidc_settings(env_values(), None)
+    with pytest.raises(SettingsError, match="client ID"):
+        oidc_settings(env_values(), "https://glodrik.example.com")
     monkeypatch.setenv("GLODRIK_OIDC_CLIENT_ID", "glodrik")
     monkeypatch.setenv("GLODRIK_OIDC_CLIENT_SECRET", "s")
     monkeypatch.setenv("GLODRIK_OIDC_ADMIN_GROUPS", "a, b ,")
-    cfg = OidcSettings.from_env("https://glodrik.example.com")
+    cfg = oidc_settings(env_values(), "https://glodrik.example.com")
     assert cfg.issuer == "https://keycloak.example.com/realms/x" and cfg.admin_groups == {"a", "b"}
     assert not cfg.link_by_name and cfg.name == "Single sign-on"

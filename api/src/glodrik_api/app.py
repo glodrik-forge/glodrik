@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import audit, auth, dates, notifications, oidc, references
+from . import audit, auth, dates, notifications, oidc, references, settings_store
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -48,9 +48,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store.start()
         threads = [store]
         if settings.maintenance_interval > 0:
-            threads.append(Maintenance(app.state.sessions, settings.event_retention_days,
-                                       settings.maintenance_interval))
+            app.state.maintenance = Maintenance(app.state.sessions, app.state.settings.event_retention_days,
+                                                settings.maintenance_interval)
+            threads.append(app.state.maintenance)
             threads[-1].start()
+        threads.append(settings_store.Watcher(app.state))
+        threads[-1].start()
         threads.append(Reaper(app.state.sessions, app.state.valkey, app.state.keys))
         threads[-1].start()
         threads.append(app.state.dispatcher)
@@ -61,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.notification_interval > 0:
             threads.append(app.state.sender)
             app.state.sender.start()
-            if not settings.public_url:
+            if not app.state.settings.public_url:
                 notifications.log.warning("GLODRIK_URL isn't set: notification mails have no links to the job")
         heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
         heartbeat.start()
@@ -84,6 +87,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sender = notifications.Sender(app.state, settings.notification_interval or 5.0)
     app.state.oidc = (oidc.Provider(settings.oidc, f"{settings.public_url}/api/oidc/callback")
                       if settings.oidc else None)
+    app.state.maintenance = None
+    settings_store.reload(app.state)  # the settings page's values on top of the environment's
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):
@@ -93,12 +98,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-Id"] = request.state.request_id
         return response
 
-    from . import environments, external, routes, search, testruns
+    from . import environments, external, routes, search, settings_routes, testruns
     app.include_router(routes.router)
     app.include_router(external.router)
     app.include_router(testruns.router)
     app.include_router(environments.router)
     app.include_router(search.router)
+    app.include_router(settings_routes.router)
     return app
 
 
