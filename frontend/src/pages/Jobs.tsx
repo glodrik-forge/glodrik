@@ -17,7 +17,7 @@ import { placeCounts, TEAM, TOP } from "../tree";
 import { JOBS_LIVE_MS, JobRunsTab, RunsPeriodSelect, runsPeriod } from "./JobRuns";
 
 /** The list's own parameters that a new place keeps: the period and the filters (not the search or the page). */
-const KEEP = ["range", "from", "to", "status", "template", "inventory", "trigger", "sort", "rows", "sub"];
+const KEEP = ["range", "from", "to", "status", "template", "inventory", "trigger", "sort", "dir", "rows", "sub"];
 
 export function JobsPage() {
   const [params, setParams] = useSearchParams();

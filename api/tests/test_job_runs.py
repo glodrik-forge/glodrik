@@ -87,8 +87,12 @@ def test_job_runs(api, git, client):
     assert runs(api, p, start=start, q=f"%23{by[ids['bad']]['number']}")["items"][0]["id"] == ids["bad"]
     assert runs(api, p, start=start, q="100%25")["total"] == 0  # LIKE wildcards are literal
     assert runs(api, p)["total"] == 6  # no period: all of them
-    assert runs(api, p, start=start, sort="longest")["items"][0]["id"] == ids["bad"]
-    assert runs(api, p, start=start, sort="oldest")["items"][0]["id"] == ids["ok"]
+    assert runs(api, p, start=start, sort="duration")["items"][0]["id"] == ids["bad"]
+    assert runs(api, p, start=start, dir="asc")["items"][0]["id"] == ids["ok"]
+    statuses = [j["status"] for j in runs(api, p, start=start, sort="status", dir="asc")["items"]]
+    order = ["successful", "failed", "error", "canceled", "running", "pending", "waiting"]
+    assert len(set(statuses)) > 1 and statuses == sorted(statuses, key=order.index)  # in the filter's order
+    api.get(f"/job-runs?project={p['id']}&sort=newest", expect=422)
     page = runs(api, p, start=start, limit=2, offset=2)
     assert page["total"] == 5 and [j["id"] for j in page["items"]] == [ids["again"], ids["bad"]]
     runs_bad = api.get(f"/job-runs?project={p['id']}&status=lost", expect=422)

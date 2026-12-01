@@ -25,6 +25,7 @@ import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFoot
 import { useListKeys } from "../components/useListKeys";
 import { TIME_ZONE, formatClock, formatDate, formatDuration, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
+import { sortHeader } from "../components/useSort";
 import { branchLabel } from "../projects";
 import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import "./job-runs.css";
@@ -42,10 +43,8 @@ const RANGES = [
   { key: "all", label: "All time", ms: 0 },
 ] as const;
 type RangeKey = (typeof RANGES)[number]["key"];
-const SORTS = [
-  { key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" },
-  { key: "longest", label: "Longest first" }, { key: "shortest", label: "Shortest first" },
-] as const;
+/** The columns the API sorts runs by; newest first unless a header says otherwise. */
+const SORTS = ["job", "status", "inventory", "started", "hosts", "trigger"];
 /** How often a jobs list refreshes while live (the page's Live updates shows it). */
 export const JOBS_LIVE_MS = 5000;
 
@@ -262,7 +261,9 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const narrow = scope.kind === "place";
   const inventory = listParam(params, "inventory");
   const trigger = listParam(params, "trigger");
-  const sort = SORTS.find((s) => s.key === params.get("sort"))?.key ?? "newest";
+  const sort = { key: SORTS.find((k) => k === params.get("sort")) ?? "started", dir: params.get("dir") === "asc" ? "asc" : "desc" } as const;
+  const newest = (by: { key: string; dir: string }) => by.key === "started" && by.dir === "desc";
+  const th = sortHeader(SORTS, sort, (by) => update({ sort: newest(by) ? null : by.key, dir: newest(by) ? null : by.dir }));
   const page = Math.max(1, Number(params.get("page")) || 1);
   const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : DEFAULT_PER_PAGE;
   const q = params.get("q") ?? "";
@@ -272,7 +273,6 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<Job[] | null>(null);
-  const [sortOpen, setSortOpen] = useState(false);
 
   /** Changes some of the URL's filters; any change but the page goes back to the first page. */
   function update(changes: Record<string, string | string[] | null>) {
@@ -296,7 +296,7 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
 
   const { range, span, ...per } = runsPeriod(params, now);
   const query = useMemo(() => {
-    const qs = new URLSearchParams({ ...base, sort });
+    const qs = new URLSearchParams({ ...base, sort: sort.key, dir: sort.dir });
     if (per.start) qs.set("start", per.start);
     if (per.end) qs.set("end", per.end);
     for (const [k, vs] of [["status", status], ["template", template], ["inventory", inventory], ["trigger", trigger]] as const) {
@@ -304,7 +304,7 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
     }
     if (q) qs.set("q", q);
     return qs;
-  }, [key, JSON.stringify(base), sort, per.start, per.end, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, JSON.stringify(base), sort.key, sort.dir, per.start, per.end, status.join(), template.join(), inventory.join(), trigger.join(), q]); // eslint-disable-line react-hooks/exhaustive-deps
   const pageQuery = `${query}&limit=${perPage}&offset=${(page - 1) * perPage}`;
   const runs = useLoad((s) => api.get<JobRuns>(`/job-runs?${pageQuery}`, s), [pageQuery]);
   const data = runs.data;
@@ -448,17 +448,6 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
                   isAriaDisabled={!data?.total} />
               </Tooltip>
             </ToolbarItem>
-            <ToolbarItem>
-              <Select isOpen={sortOpen} onOpenChange={setSortOpen} selected={sort} popperProps={{ position: "end" }}
-                onSelect={(_e, v) => { update({ sort: v === "newest" ? null : String(v) }); setSortOpen(false); }}
-                toggle={(ref) => (
-                  <MenuToggle ref={ref} onClick={() => setSortOpen((o) => !o)} isExpanded={sortOpen} aria-label="Sort">
-                    {SORTS.find((s) => s.key === sort)!.label}
-                  </MenuToggle>
-                )}>
-                <SelectList>{SORTS.map((s) => <SelectOption key={s.key} value={s.key}>{s.label}</SelectOption>)}</SelectList>
-              </Select>
-            </ToolbarItem>
           </ToolbarGroup>
         </ToolbarContent>
       </Toolbar>
@@ -468,12 +457,12 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
             <Tr>
               <Th select={{ isSelected: allSelected, onSelect: (_e, on) => setSelected(on ? new Set(items.map((j) => j.id)) : new Set()) }}
                 aria-label="Select all on this page" className="glodrik-col-select" />
-              <Th modifier="wrap">{narrow ? "Job / inventory" : "Job"}</Th>
-              <Th modifier="wrap" className={narrow ? "glodrik-col-run-status" : undefined}>{narrow ? "Status / started" : "Status"}</Th>
-              {!narrow && <Th modifier="wrap">Inventory</Th>}
-              {!narrow && <Th modifier="wrap">Started / duration</Th>}
-              <Th modifier="wrap" className={narrow ? "glodrik-col-hosts" : undefined}>Host outcomes</Th>
-              {!narrow && <Th modifier="wrap">Trigger</Th>}
+              <Th sort={th("job")} modifier="wrap">{narrow ? "Job / inventory" : "Job"}</Th>
+              <Th sort={th("status")} modifier="wrap" className={narrow ? "glodrik-col-run-status" : undefined}>{narrow ? "Status / started" : "Status"}</Th>
+              {!narrow && <Th sort={th("inventory")} modifier="wrap">Inventory</Th>}
+              {!narrow && <Th sort={th("started")} modifier="wrap">Started / duration</Th>}
+              <Th sort={th("hosts")} modifier="wrap" className={narrow ? "glodrik-col-hosts" : undefined}>Host outcomes</Th>
+              {!narrow && <Th sort={th("trigger")} modifier="wrap">Trigger</Th>}
               <Th screenReaderText="Actions" className="glodrik-col-actions" />
             </Tr>
           </Thead>

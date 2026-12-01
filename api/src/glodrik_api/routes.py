@@ -3246,7 +3246,8 @@ class RunFilter:
                  trigger: Annotated[list[str] | None, Query()] = None,
                  q: Annotated[str | None, Query(max_length=200)] = None,
                  id: Annotated[list[uuid.UUID] | None, Query(max_length=1000)] = None,
-                 sort: Annotated[str, Query(pattern="^(newest|oldest|longest|shortest)$")] = "newest") -> None:
+                 sort: Annotated[str, Query(pattern="^(job|status|inventory|started|duration|hosts|trigger)$")] = "started",
+                 dir: Annotated[str, Query(pattern="^(asc|desc)$")] = "desc") -> None:
         for value, allowed, name in ((status, RUN_STATUSES, "status"), (trigger, RUN_TRIGGERS, "trigger")):
             if bad := [v for v in value or [] if v not in allowed]:
                 raise HTTPException(status_code=422, detail=f"{name}: one of {list(allowed)}, not {bad[0]!r}")
@@ -3258,7 +3259,8 @@ class RunFilter:
                 except ValueError:
                     raise HTTPException(status_code=422, detail=f"template: an id, sync, playbook or external, not {v!r}") from None
         self.project, self.organization, self.start, self.end = project, organization, start, end
-        self.status, self.trigger, self.q, self.ids, self.sort = status, trigger, (q or "").strip(), id, sort
+        self.status, self.trigger, self.q, self.ids = status, trigger, (q or "").strip(), id
+        self.sort, self.dir = sort, dir
         self.templates, self.syncs = templates, "sync" in (template or [])
         self.external = "external" in (template or [])
         self.playbooks = "playbook" in (template or [])
@@ -3345,11 +3347,23 @@ class RunFilter:
         return conds
 
     def order(self) -> list:
-        J = m.Job
-        took = func.coalesce(J.finished_at, func.now()) - J.started_at
-        return {"newest": [J.created_at.desc(), J.number.desc()], "oldest": [J.created_at, J.number],
-                "longest": [took.desc().nulls_last(), J.created_at.desc()],
-                "shortest": [took.asc().nulls_last(), J.created_at.desc()]}[self.sort]
+        """By a column of the list (sort, dir); ties and the default newest first. Status in the filter's
+        order, hosts by how many failed or were unreachable."""
+        J, H = m.Job, m.JobHostSummary
+        statuses = [x for v in RUN_STATUSES.values() for x in v]
+        column = {
+            "job": func.lower(J.template_name),
+            "status": case(*((J.status == x, i) for i, x in enumerate(statuses)), else_=len(statuses)),
+            "inventory": select(func.lower(m.Inventory.name)).where(m.Inventory.id == J.inventory_id)
+                         .correlate(J).scalar_subquery(),
+            "started": J.created_at,
+            "duration": func.coalesce(J.finished_at, func.now()) - J.started_at,
+            "hosts": select(func.count()).where(H.job_id == J.id, or_(H.failed > 0, H.unreachable > 0))
+                     .correlate(J).scalar_subquery(),
+            "trigger": J.trigger,
+        }[self.sort]
+        first = (column.asc() if self.dir == "asc" else column.desc()).nulls_last()
+        return [first, J.created_at.desc(), J.number.desc()] if self.sort != "started" else [first, getattr(J.number, self.dir)()]
 
 
 RunFilterDep = Annotated[RunFilter, Depends()]
@@ -3820,14 +3834,16 @@ AuditFilterDep = Annotated[AuditFilter, Depends()]
 @admin.get("/audit", response_model=s.AuditOut)
 def list_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
                limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
-               sort: Annotated[str, Query(pattern="^(newest|oldest|actor|action)$")] = "newest"):
-    """The audit log, newest first (or oldest first, or by actor or action, each newest first), with the
-    filters' choices: the object types and actors of the matching entries (each ignoring its own filter)."""
+               sort: Annotated[str, Query(pattern="^(time|actor|action|result)$")] = "time",
+               dir: Annotated[str, Query(pattern="^(asc|desc)$")] = "desc"):
+    """The audit log, newest first or sorted by a column (ties newest first), with the filters' choices: the
+    object types and actors of the matching entries (each ignoring its own filter)."""
     A = m.AuditEntry
     conds = f.where(acc)
     total = session.scalar(select(func.count()).select_from(A).where(*conds))
-    order = {"newest": [A.id.desc()], "oldest": [A.id.asc()],
-             "actor": [func.lower(A.actor_name), A.id.desc()], "action": [A.action, A.id.desc()]}[sort]
+    column = {"time": A.id, "actor": func.lower(A.actor_name), "action": A.action,
+              "result": A.action.endswith(".failed", autoescape=True)}[sort]
+    order = [column.asc() if dir == "asc" else column.desc()] + ([A.id.desc()] if sort != "time" else [])
     items = session.scalars(select(A).where(*conds).order_by(*order).limit(limit).offset(offset)).all()
     types = session.scalars(select(A.object_type).where(*f.where(acc, with_object_type=False))
                             .group_by(A.object_type).order_by(A.object_type)).all()

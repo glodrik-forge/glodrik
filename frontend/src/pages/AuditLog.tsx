@@ -25,6 +25,7 @@ import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
+import { sortHeader } from "../components/useSort";
 import { useOrg } from "../org";
 import "./audit-log.css";
 import { TIME_ZONE, formatDate, formatDateTime } from "../components/format";
@@ -50,11 +51,8 @@ const KINDS: { value: string; label: string; actions: string[] }[] = [
   { value: "sessions", label: "Sign-ins", actions: ["session."] },
 ];
 const RESULTS = [{ value: "success", label: "Success" }, { value: "failed", label: "Failed" }];
-/** The API pages the log, so it sorts there, as Jobs does. */
-const SORTS = [
-  { key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" },
-  { key: "actor", label: "By actor" }, { key: "action", label: "By action" },
-] as const;
+/** The columns the API sorts the log by; newest first unless a header says otherwise. */
+const SORTS = ["time", "actor", "action", "result"];
 
 /** The chart's categories, as the API counts them. */
 const CATEGORIES = [
@@ -158,11 +156,12 @@ export function AuditLogPage({ me }: { me: User }) {
   const object = params.get("object");
   const objectName = params.get("object_name") ?? object;
   const selectedId = Number(params.get("event")) || null;
-  const sort = SORTS.find((s) => s.key === params.get("sort"))?.key ?? "newest";
+  const sort = { key: SORTS.find((k) => k === params.get("sort")) ?? "time", dir: params.get("dir") === "asc" ? "asc" : "desc" } as const;
+  const th = sortHeader(SORTS, sort, (by) => update({ sort: by.key === "time" && by.dir === "desc" ? null : by.key,
+    dir: by.key === "time" && by.dir === "desc" ? null : by.dir }));
   const page = Math.max(1, Number(params.get("page")) || 1);
   const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : DEFAULT_PER_PAGE;
   const [search, setSearch] = useState(q);
-  const [sortOpen, setSortOpen] = useState(false);
   const [now] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
   const [rangeOpen, setRangeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -204,8 +203,8 @@ export function AuditLogPage({ me }: { me: User }) {
     if (object) qs.set("object", object);
     return qs.toString();
   }, [start, current?.id, me.is_admin, kinds.join(), types.join(), actors.join(), results.join(), q, object]); // eslint-disable-line react-hooks/exhaustive-deps
-  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&sort=${sort}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
-    [query, sort, page, perPage]);
+  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&sort=${sort.key}&dir=${sort.dir}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
+    [query, sort.key, sort.dir, page, perPage]);
   const activity = useLoad((s) => api.get<AuditActivity>(`/audit/activity?${query}&tz=${encodeURIComponent(TIME_ZONE)}`, s), [query]);
   const data = log.data;
   const items = data?.items ?? [];
@@ -318,28 +317,15 @@ export function AuditLogPage({ me }: { me: User }) {
               <FilterSelect category="Resource" options={typeOptions} chosen={types} onChange={(v) => update({ type: v })} />
               <FilterSelect category="Result" options={RESULTS} chosen={results} onChange={(v) => update({ result: v })} />
             </ToolbarGroup>
-            <ToolbarGroup align={{ default: "alignEnd" }}>
-              <ToolbarItem>
-                <Select isOpen={sortOpen} onOpenChange={setSortOpen} selected={sort} popperProps={{ position: "end" }}
-                  onSelect={(_e, v) => { update({ sort: v === "newest" ? null : String(v) }); setSortOpen(false); }}
-                  toggle={(ref) => (
-                    <MenuToggle ref={ref} onClick={() => setSortOpen((o) => !o)} isExpanded={sortOpen} aria-label="Sort">
-                      {SORTS.find((s) => s.key === sort)!.label}
-                    </MenuToggle>
-                  )}>
-                  <SelectList>{SORTS.map((s) => <SelectOption key={s.key} value={s.key}>{s.label}</SelectOption>)}</SelectList>
-                </Select>
-              </ToolbarItem>
-            </ToolbarGroup>
           </ToolbarContent>
         </Toolbar>
               <Table aria-label="Audit log" variant="compact" className="glodrik-audit-table">
                 <Thead>
                   <Tr>
-                    <Th>Time</Th>
-                    <Th>Actor</Th>
-                    <Th>Action / resource</Th>
-                    <Th className="glodrik-audit-result">Result</Th>
+                    <Th sort={th("time")}>Time</Th>
+                    <Th sort={th("actor")}>Actor</Th>
+                    <Th sort={th("action")}>Action / resource</Th>
+                    <Th sort={th("result")} className="glodrik-audit-result">Result</Th>
                     <Th screenReaderText="Details" />
                   </Tr>
                 </Thead>

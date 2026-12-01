@@ -182,9 +182,10 @@ def test_filters_and_export(api, client, admin, tmp_path):
     rows = list(csv.DictReader(io.StringIO(r.text)))
     assert r.headers["content-type"].startswith("text/csv") and len(rows) == 2
     assert json.loads(rows[0]["changes"]) == lines[0]["changes"] and rows[0]["hash"] == lines[0]["hash"]
-    # Sorted: oldest first, by action (each newest first).
-    assert [e["action"] for e in entries(api, object=p["id"], sort="oldest")] == ["project.created", "project.updated"]
-    assert [e["action"] for e in entries(api, object=p["id"], sort="action")] == ["project.created", "project.updated"]
+    # Sorted by a column: oldest first, by action (A to Z and back).
+    assert [e["action"] for e in entries(api, object=p["id"], dir="asc")] == ["project.created", "project.updated"]
+    assert [e["action"] for e in entries(api, object=p["id"], sort="action", dir="asc")] == ["project.created", "project.updated"]
+    assert [e["action"] for e in entries(api, object=p["id"], sort="action")] == ["project.updated", "project.created"]
     assert client.get("/api/audit?sort=sideways", headers=admin).status_code == 422
     assert client.get("/api/audit?organization=nonsense", headers=admin).status_code == 422
     assert client.get("/api/audit?result=maybe", headers=admin).status_code == 422

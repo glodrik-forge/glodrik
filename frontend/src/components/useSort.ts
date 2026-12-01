@@ -1,5 +1,5 @@
-// Sorting a list in the browser by its column headers (AGENTS.md, "Tables"). Lists the API pages sort with a
-// select in their toolbar instead (JobRuns).
+// Sorting a list by its column headers (AGENTS.md, "Tables"): in the browser (useSort), or by the API for lists
+// it pages (sortHeader: JobRuns, AuditLog).
 import { useMemo, useState } from "react";
 import type { ThProps } from "@patternfly/react-table";
 
@@ -31,10 +31,14 @@ export function useSort<T>(rows: T[], keys: Record<string, (row: T) => Value>, i
       return sign * compare(a, b) || x.i - y.i;
     }).map((x) => x.r);
   }, [rows, by]); // eslint-disable-line react-hooks/exhaustive-deps
-  const th = (key: string): ThProps["sort"] => ({
+  return { sorted, th: sortHeader(names, by, setBy), by };
+}
+
+/** `th(key)` for a header's `sort` prop, for the column names, the current sort and what changes it. */
+export function sortHeader(names: string[], by: { key: string; dir: SortDir }, set: (by: { key: string; dir: SortDir }) => void) {
+  return (key: string): ThProps["sort"] => ({
     columnIndex: names.indexOf(key),
     sortBy: { index: names.indexOf(by.key), direction: by.dir, defaultDirection: "asc" },
-    onSort: (_e, _index, dir) => setBy({ key, dir: dir as SortDir }),
+    onSort: (_e, _index, dir) => set({ key, dir: dir as SortDir }),
   });
-  return { sorted, th, by };
 }
