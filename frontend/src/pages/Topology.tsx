@@ -1,15 +1,41 @@
-import { Fragment, useEffect, useState } from "react";
+// Administration › Topology (docs: design/workers.md, "Topology"): every part of this Glodrik and how it's doing,
+// as a diagram (the frontend, API instances, PostgreSQL and Valkey, workers, their connection brokers and the
+// gateways) and as lists in tabs, in the URL. Services report a heartbeat or answer the API; brokers are the
+// running playbook jobs; gateways only forward SSH, so their state comes from their hosts in the last day's jobs.
+import { Fragment, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import {
-  Alert, Button, Content, Flex, FormSelect, FormSelectOption, Label, PageSection, Switch, Title, Tooltip,
+  Alert, Button, Checkbox, EmptyState, Flex, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader, PageSection,
+  SearchInput, Tab, Tabs, TabTitleText, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
+import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
+import CogsIcon from "@patternfly/react-icons/dist/esm/icons/cogs-icon";
+import DatabaseIcon from "@patternfly/react-icons/dist/esm/icons/database-icon";
+import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt-icon";
+import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
+import ExclamationTriangleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon";
+import GlobeIcon from "@patternfly/react-icons/dist/esm/icons/globe-icon";
+import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
+import PlugIcon from "@patternfly/react-icons/dist/esm/icons/plug-icon";
+import RouteIcon from "@patternfly/react-icons/dist/esm/icons/route-icon";
+import StreamIcon from "@patternfly/react-icons/dist/esm/icons/stream-icon";
+import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, shortCommit } from "../api";
-import { formatTime } from "../components/format";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { FilterSelect } from "../components/FilterSelect";
+import { MenuSelect } from "../components/FormCard";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { RowActions } from "../components/RowActions";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { formatAgo, formatTime } from "../components/format";
+import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import "./topology.css";
 
-/** docs: design/workers.md */
-interface Component { name: string; status: "ok" | "warning" | "down" | "off"; details: Record<string, unknown> }
+interface Component { name: string; status: Health; details: Record<string, unknown> }
 interface Copy {
   project_id: string; project_name: string; status: "copying" | "ok" | "failed" | "missing"; source: string | null;
   as_of: string | null; error: string | null; updated_at: string;
@@ -20,29 +46,56 @@ interface Worker {
   self_heal: boolean; self_heal_minutes: number; resync_requested_at: string | null; registered_at: string;
   last_seen_at: string; copies: Copy[];
 }
-interface Topology { api: Component[]; database: Component; valkey: Component; workers: Worker[] }
+interface Broker { job_id: string; number: number; template_name: string; worker: string | null; started_at: string | null }
+interface Gateway {
+  id: string; name: string; address: string; port: number; via_id: string | null; owner: string; hosts: number;
+  reached: number; unreachable: number; last_used_at: string | null; status: Health;
+}
+interface Topology {
+  api: Component[]; database: Component; valkey: Component; workers: Worker[]; brokers: Broker[]; gateways: Gateway[];
+}
 
-type Health = "ok" | "warning" | "down" | "off";
-const COLOR: Record<Health, string> = {
-  ok: "var(--pf-t--global--color--status--success--default)",
-  warning: "var(--pf-t--global--color--status--warning--default)",
-  down: "var(--pf-t--global--color--status--danger--default)",
-  off: "var(--pf-t--global--border--color--default)",
+/** ok, warning, down; off: not in use (or not configured); idle: nothing to tell from (a gateway no job used). */
+type Health = "ok" | "warning" | "down" | "off" | "idle";
+const REFRESH_MS = 5000;
+const TABS = ["services", "workers", "brokers", "gateways"] as const;
+type TabKey = (typeof TABS)[number];
+const ROLE = { all: "Syncs and playbooks", syncs: "Syncs", playbooks: "Playbooks" };
+const ICONS = {
+  frontend: GlobeIcon, api: ExchangeAltIcon, database: DatabaseIcon, valkey: StreamIcon, worker: CogsIcon,
+  broker: PlugIcon, gateway: RouteIcon,
 };
-const LABEL: Record<Health, "green" | "orange" | "red" | "grey"> = { ok: "green", warning: "orange", down: "red", off: "grey" };
+type Kind = keyof typeof ICONS;
+const LOOK: Record<Health, { tone: string; icon: React.ReactNode }> = {
+  ok: { tone: "success", icon: <CheckCircleIcon /> },
+  warning: { tone: "progress", icon: <ExclamationTriangleIcon /> },
+  down: { tone: "danger", icon: <ExclamationCircleIcon /> },
+  off: { tone: "neutral", icon: <CircleIcon /> },
+  idle: { tone: "neutral", icon: <CircleIcon /> },
+};
+const GATEWAY_WORDS: Record<Health, string> = {
+  ok: "reaching", warning: "some unreachable", down: "unreachable", idle: "no recent jobs", off: "not in use",
+};
+const GATEWAY_OPTIONS = (["ok", "warning", "down", "idle", "off"] as Health[]).map((v) => ({ value: v, label: GATEWAY_WORDS[v] }));
+const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
+
+/** A component's state as a badge (app.css .glodrik-badge), as everywhere a state shows; `why` as a tooltip. */
+function HealthBadge({ health, word, why }: { health: Health; word: string; why?: string | null }) {
+  const look = LOOK[health];
+  const badge = (
+    <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone}`} tabIndex={why ? 0 : undefined}>
+      {look.icon}{word}
+    </span>
+  );
+  return why ? <Tooltip content={why}>{badge}</Tooltip> : badge;
+}
 
 function workerHealth(w: Worker): Health {
   if (!w.online || w.state === "down") return "down";
   if (w.state === "disabled") return "off";
-  return w.copies.some((c) => c.status === "copying") ? "warning" : "ok";
+  return w.copies.some((c) => c.status === "copying" || c.status === "failed") ? "warning" : "ok";
 }
-
-function workerStatus(w: Worker): string {
-  if (!w.online) return "offline";
-  return w.state;
-}
-
-const ROLE = { all: "syncs and playbooks", syncs: "syncs", playbooks: "playbooks" };
+const workerWord = (w: Worker) => (!w.online ? "offline" : w.state);
 
 function bytes(n: unknown): string {
   const v = Number(n);
@@ -53,263 +106,436 @@ function bytes(n: unknown): string {
   return `${x.toFixed(i ? 1 : 0)} ${units[i]}`;
 }
 
-interface Box { id: string; title: string; sub: string; health: Health; x: number; y: number }
+/** The services as rows: the frontend (this page), each API instance, PostgreSQL and Valkey. */
+interface Service { key: string; kind: Kind; name: string; sub: string; health: Health; word: string; version: string; details: string; why?: string | null }
 
-/** Components in three rows (API instances; PostgreSQL and Valkey; workers), lines for who talks to whom,
- * dashed lines from copying workers to the worker they copy from. */
-function Diagram({ t }: { t: Topology }) {
-  const W = 180, H = 56, gap = 24;
-  const rowWidth = (n: number) => n * W + (n - 1) * gap;
-  const workers = t.workers;
-  const width = Math.max(rowWidth(Math.max(t.api.length, 1)), rowWidth(2), rowWidth(Math.max(workers.length, 1))) + 40;
-  const place = <T,>(items: T[], f: (item: T, x: number) => Box): Box[] => {
-    const start = (width - rowWidth(items.length)) / 2;
-    return items.map((it, i) => f(it, start + i * (W + gap)));
+function services(t: Topology): Service[] {
+  const version = import.meta.env.DEV ? "development build" : String(import.meta.env.VITE_GLODRIK_VERSION ?? "–");
+  const out: Service[] = [{ key: "frontend", kind: "frontend", name: "Frontend", sub: window.location.host, health: "ok",
+    word: "serving", version, details: "This page, and /api forwarded to the API" }];
+  if (!t.api.length) out.push({ key: "api", kind: "api", name: "API", sub: "no heartbeat", health: "down", word: "down", version: "–", details: "–" });
+  for (const a of t.api) {
+    const d = a.details;
+    const threads = Object.keys((d.threads ?? {}) as Record<string, boolean>).length;
+    const stopped = (d.stopped_threads as string[] | undefined) ?? [];
+    out.push({ key: `api:${a.name}`, kind: "api", name: "API", sub: String(d.host ?? a.name), health: a.status,
+      word: a.status === "ok" ? "running" : "threads stopped", version: String(d.version ?? "–"),
+      details: `Since ${formatTime(String(d.started_at))} · ${threads} background threads`,
+      why: stopped.length ? `Stopped: ${stopped.join(", ")}` : null });
+  }
+  const db = t.database.details;
+  out.push({ key: "database", kind: "database", name: "PostgreSQL", sub: "Database", health: t.database.status,
+    word: t.database.status === "down" ? "unreachable" : t.database.status === "warning" ? "busy" : "running",
+    version: db.error ? "–" : String(db.version), why: db.error ? String(db.error) : null,
+    details: db.error ? "–" : `${bytes(db.size_bytes)} · ${db.connections} of ${db.max_connections} connections` });
+  const v = t.valkey.details;
+  const queues = Object.entries((v.worker_queues ?? {}) as Record<string, number>).map(([k, n]) => `${k} ${n}`).join(", ");
+  out.push({ key: "valkey", kind: "valkey", name: "Valkey", sub: "Queue and live events", health: t.valkey.status,
+    word: t.valkey.status === "down" ? "unreachable" : "running", version: v.error ? "–" : String(v.version),
+    why: v.error ? String(v.error) : null,
+    details: v.error ? "–" : `${bytes(v.used_memory)} · ${v.connected_clients} clients · ${v.events} events waiting${queues ? ` · queues: ${queues}` : ""}` });
+  return out;
+}
+
+interface Box { id: string; kind: Kind; title: string; sub: string; health: Health; x: number; y: number; tab: TabKey }
+const BOX_W = 160, BOX_H = 52, GAP_Y = 14, COL = 186, MAX_COL = 6;
+
+/** Every component in columns, left to right as a request goes: frontend, API instances, PostgreSQL and Valkey,
+ * workers, their brokers, the gateways (inner ones right of the gateway they're reached through). Solid lines:
+ * who talks to whom; dashed: workers copying the sync worker's projects. A box opens its tab. */
+function Diagram({ t, svc, onOpen }: { t: Topology; svc: Service[]; onOpen: (tab: TabKey) => void }) {
+  const depth = (g: Gateway): number => {
+    let d = 0, cur: Gateway | undefined = g;
+    const seen = new Set<string>();
+    while (cur?.via_id && !seen.has(cur.id)) { seen.add(cur.id); cur = t.gateways.find((x) => x.id === cur!.via_id); d++; }
+    return d;
   };
-  const apis = place(t.api.length ? t.api : [null], (a, x) => a
-    ? { id: `api:${a.name}`, title: "API", sub: String(a.details.host ?? a.name), health: a.status, x, y: 20 }
-    : { id: "api:none", title: "API", sub: "no instance", health: "down", x, y: 20 });
-  const services = place([t.database, t.valkey], (c, x) =>
-    ({ id: c.name, title: c.name, sub: c.status === "off" ? "not configured" : String(c.details.version ?? c.status), health: c.status, x, y: 130 }));
-  const ws = place(workers.length ? workers : [null], (w, x) => w
-    ? { id: `worker:${w.name}`, title: w.name, sub: `${ROLE[w.role]} · ${workerStatus(w)}`, health: workerHealth(w), x, y: 240 }
-    : { id: "worker:none", title: "Workers", sub: "none registered", health: "down", x, y: 240 });
-  const byId = Object.fromEntries([...apis, ...services, ...ws].map((b) => [b.id, b]));
+  const gwCols: Gateway[][] = [];
+  for (const g of t.gateways) (gwCols[depth(g)] ??= []).push(g);
+  const players = t.workers.filter((w) => w.role !== "syncs");
+  const fromService = (x: Service) => ({ id: x.key, kind: x.kind, title: x.name, sub: x.sub, health: x.health, tab: "services" as TabKey });
+  const cols: Omit<Box, "x" | "y">[][] = [
+    svc.filter((x) => x.kind === "frontend").map(fromService),
+    svc.filter((x) => x.kind === "api").map(fromService),
+    svc.filter((x) => x.kind === "database" || x.kind === "valkey").map(fromService),
+    (t.workers.length ? t.workers : [null]).map((w) => w
+      ? { id: `worker:${w.name}`, kind: "worker" as Kind, title: w.name, sub: `${ROLE[w.role]} · ${workerWord(w)}`, health: workerHealth(w), tab: "workers" as TabKey }
+      : { id: "worker:none", kind: "worker" as Kind, title: "Workers", sub: "none registered", health: "down" as Health, tab: "workers" as TabKey }),
+    players.map((w) => {
+      const n = t.brokers.filter((b) => b.worker === w.name).length;
+      return { id: `broker:${w.name}`, kind: "broker" as Kind, title: "Brokers", sub: `${n} running on ${w.name}`,
+        health: (n ? "ok" : "idle") as Health, tab: "brokers" as TabKey };
+    }),
+    ...gwCols.map((c) => c.map((g) => ({ id: `gateway:${g.id}`, kind: "gateway" as Kind, title: g.name,
+      sub: `${g.address}:${g.port}`, health: g.status, tab: "gateways" as TabKey }))),
+  ].filter((c) => c.length);
+  // Long columns end in "n more", which opens the tab.
+  const capped = cols.map((c) => c.length <= MAX_COL ? c : [...c.slice(0, MAX_COL - 1),
+    { id: `more:${c[0]!.kind}`, kind: c[0]!.kind, title: `${c.length - MAX_COL + 1} more`, sub: "Open the list", health: "idle" as Health, tab: c[0]!.tab }]);
+  const colHeight = (n: number) => n * BOX_H + (n - 1) * GAP_Y;
+  const height = Math.max(...capped.map((c) => colHeight(c.length))) + 32;
+  const width = capped.length * COL - (COL - BOX_W) + 32;
+  const boxes: Box[] = capped.flatMap((c, ci) => {
+    const top = (height - colHeight(c.length)) / 2;
+    return c.map((b, i) => ({ ...b, x: 16 + ci * COL, y: top + i * (BOX_H + GAP_Y) }));
+  });
+  const byId = Object.fromEntries(boxes.map((b) => [b.id, b]));
+  const of = (kind: Kind) => boxes.filter((b) => b.kind === kind);
   const lines: { from: Box; to: Box; dashed?: boolean }[] = [];
-  for (const a of apis) for (const sv of services) if (sv.health !== "off") lines.push({ from: a, to: sv });
-  const valkey = byId[t.valkey.name];
-  for (const w of ws) if (valkey) lines.push({ from: w, to: valkey });
-  const sources = workers.filter((w) => w.source);
-  for (const w of workers.filter((x) => x.role === "playbooks")) {
-    const from = byId[`worker:${w.name}`];
-    for (const src of sources) {
-      const to = byId[`worker:${src.name}`];
-      if (from && to) lines.push({ from, to, dashed: true });
-    }
+  const link = (from?: Box, to?: Box, dashed = false) => { if (from && to) lines.push({ from, to, dashed }); };
+  for (const a of of("api")) {
+    link(of("frontend")[0], a);
+    for (const x of [...of("database"), ...of("valkey")]) if (x.health !== "off") link(a, x);
   }
-  const center = (b: Box) => ({ x: b.x + W / 2, y: b.y + H / 2 });
+  for (const w of of("worker")) link(of("valkey")[0], w);
+  for (const w of players) {
+    const broker = byId[`broker:${w.name}`];
+    link(byId[`worker:${w.name}`], broker);
+    for (const g of gwCols[0] ?? []) link(broker, byId[`gateway:${g.id}`]);
+  }
+  for (const g of t.gateways) if (g.via_id) link(byId[`gateway:${g.via_id}`], byId[`gateway:${g.id}`]);
+  const sources = t.workers.filter((w) => w.source);
+  for (const w of t.workers.filter((x) => x.role === "playbooks")) for (const src of sources) {
+    link(byId[`worker:${w.name}`], byId[`worker:${src.name}`], true);
+  }
+  // A curve from one box's right edge to the next column's left edge.
+  const curve = (a: Box, b: Box) => {
+    const x1 = a.x + BOX_W, y1 = a.y + BOX_H / 2, x2 = b.x, y2 = b.y + BOX_H / 2, mid = (x1 + x2) / 2;
+    return `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
+  };
+  const cut = (x: string, n: number) => (x.length > n ? `${x.slice(0, n - 1)}…` : x);
   return (
-    <svg viewBox={`0 0 ${width} ${240 + H + 20}`} role="img" aria-label="Topology diagram" className="glodrik-topology">
-      {lines.map((l, i) => {
-        const a = center(l.from), b = center(l.to);
-        if (l.dashed) {
-          // Under the worker row, so it doesn't cross the boxes.
-          const yb = l.from.y + H + 12;
-          return <path key={i} d={`M ${a.x} ${l.from.y + H} V ${yb} H ${b.x} V ${l.to.y + H}`} fill="none"
-            stroke="var(--pf-t--global--text--color--subtle)" strokeDasharray="4 3" />;
-        }
-        return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--pf-t--global--border--color--default)" />;
+    <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Topology diagram" className="glodrik-topology"
+      width={width} height={height}>
+      {lines.map((l, i) => l.dashed ? (
+        // Workers in one column: out to the right and back.
+        <path key={i} className="glodrik-topology-copy" d={`M ${l.from.x + BOX_W} ${l.from.y + BOX_H / 2} h 14 V ${l.to.y + BOX_H / 2} h -14`} />
+      ) : <path key={i} d={curve(l.from, l.to)} className="glodrik-topology-line" />)}
+      {boxes.map((b) => {
+        const Icon = ICONS[b.kind];
+        return (
+          <g key={b.id} className={`glodrik-topology-box glodrik-health-${b.health}`} role="button" tabIndex={0}
+            aria-label={`${b.title}: ${b.sub}`} onClick={() => onOpen(b.tab)}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(b.tab); } }}>
+            <rect x={b.x} y={b.y} width={BOX_W} height={BOX_H} rx={8} />
+            <circle cx={b.x + BOX_W - 13} cy={b.y + 14} r={4.5} className="glodrik-topology-dot" />
+            <svg x={b.x + 11} y={b.y + 9} width={16} height={16} className="glodrik-topology-icon" aria-hidden><Icon /></svg>
+            <text x={b.x + 33} y={b.y + 22} className="glodrik-topology-title">{cut(b.title, 15)}</text>
+            <text x={b.x + 11} y={b.y + 41} className="glodrik-topology-sub">{cut(b.sub, 24)}</text>
+          </g>
+        );
       })}
-      {[...apis, ...services, ...ws].map((b) => (
-        <g key={b.id}>
-          <rect x={b.x} y={b.y} width={W} height={H} rx={8} fill="var(--pf-t--global--background--color--primary--default)"
-            stroke={COLOR[b.health]} strokeWidth={2} />
-          <circle cx={b.x + 14} cy={b.y + 18} r={5} fill={COLOR[b.health]} />
-          <text x={b.x + 26} y={b.y + 22} className="glodrik-topology-title">{b.title.length > 20 ? `${b.title.slice(0, 19)}…` : b.title}</text>
-          <text x={b.x + 14} y={b.y + 42} className="glodrik-topology-sub">{b.sub.length > 26 ? `${b.sub.slice(0, 25)}…` : b.sub}</text>
-        </g>
-      ))}
     </svg>
-  );
-}
-
-function details(c: Component): string {
-  const d = c.details;
-  if (d.error) return String(d.error);
-  switch (c.name) {
-    case "PostgreSQL":
-      return `${d.version} · ${bytes(d.size_bytes)} · ${d.connections} of ${d.max_connections} connections`;
-    case "Valkey": {
-      const queues = Object.entries((d.worker_queues ?? {}) as Record<string, number>).map(([k, v]) => `${k}: ${v}`).join(", ");
-      return `${d.version} · ${bytes(d.used_memory)} · ${d.connected_clients} clients · events ${d.events}${queues ? ` · queues ${queues}` : ""}`;
-    }
-    default: {
-      const threads = Object.keys((d.threads ?? {}) as Record<string, boolean>).length;
-      const stopped = (d.stopped_threads as string[] | undefined) ?? [];
-      return `${d.host} · ${d.version} · since ${formatTime(String(d.started_at))} · ${threads} threads${stopped.length ? `, stopped: ${stopped.join(", ")}` : ""}`;
-    }
-  }
-}
-
-function WorkerActions({ w, onDone, onError }: { w: Worker; onDone: () => void; onError: (e: string) => void }) {
-  const [forgetting, setForgetting] = useState(false);
-  async function act(f: () => Promise<unknown>) {
-    try {
-      await f();
-      onDone();
-    } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
-    }
-  }
-  return (
-    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
-      {w.role === "playbooks" && (
-        <Tooltip content="Copy every project again; a down worker is online again once all copies work.">
-          <Button variant="link" isInline isDisabled={Boolean(w.resync_requested_at)}
-            onClick={() => void act(() => api.post(`/workers/${w.id}/resync`, {}))}>
-            {w.resync_requested_at ? "Resync requested" : "Resync"}
-          </Button>
-        </Tooltip>
-      )}
-      <Button variant="link" isInline onClick={() => void act(() => api.patch(`/workers/${w.id}`, { enabled: w.state === "disabled" }))}>
-        {w.state === "disabled" ? "Enable" : "Disable"}
-      </Button>
-      {!w.online && (
-        <Button variant="link" isInline isDanger onClick={() => setForgetting(true)}>Remove</Button>
-      )}
-      {forgetting && (
-        <ConfirmModal title={`Remove worker ${w.name}?`} confirm="Remove worker"
-          action={() => api.delete(`/workers/${w.id}`)} onClose={() => setForgetting(false)}
-          onDone={() => { setForgetting(false); onDone(); }}>
-          It's offline. Glodrik forgets it; it registers again if it comes back.
-        </ConfirmModal>
-      )}
-    </Flex>
-  );
-}
-
-function SelfHeal({ w, onDone, onError }: { w: Worker; onDone: () => void; onError: (e: string) => void }) {
-  async function save(body: Record<string, unknown>) {
-    try {
-      await api.patch(`/workers/${w.id}`, body);
-      onDone();
-    } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
-    }
-  }
-  if (w.role !== "playbooks") return <span className="glodrik-muted">–</span>;
-  return (
-    <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
-      <Switch id={`heal-${w.id}`} aria-label={`Self-healing for ${w.name}`} isChecked={w.self_heal}
-        onChange={(_e, v) => void save({ self_heal: v })} />
-      <FormSelect id={`heal-min-${w.id}`} aria-label="Retry every" value={String(w.self_heal_minutes)}
-        isDisabled={!w.self_heal} onChange={(_e, v) => void save({ self_heal_minutes: Number(v) })}>
-        {[1, 2, 5, 10, 15, 30, 60].map((m) => <FormSelectOption key={m} value={String(m)} label={`every ${m} min`} />)}
-      </FormSelect>
-    </Flex>
   );
 }
 
 export function TopologyPage() {
   const topo = useLoad((s) => api.get<Topology>("/topology", s), []);
+  const [params, setParams] = useSearchParams();
+  const tab: TabKey = TABS.find((x) => x === params.get("tab")) ?? "services";
+  const setTab = (k: TabKey) => setParams(k === "services" ? {} : { tab: k }, { replace: true });
+  const [live, setLive] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const { reload } = topo;
-  useEffect(() => {
-    const timer = setInterval(reload, 5000);
-    return () => clearInterval(timer);
-  }, [reload]);
+  useLiveRefresh(live, REFRESH_MS, topo.reload);
   const t = topo.data;
-  const components = t ? [...t.api.map((a) => ({ ...a, label: `API ${a.details.host ?? a.name}` })),
-    ...[t.database, t.valkey].map((c) => ({ ...c, label: c.name }))] : [];
+  const svc = useMemo(() => (t ? services(t) : []), [t]);
+  const title = (label: string) => <TabTitleText>{label}</TabTitleText>;
 
   return (
     <>
-      <PageSection>
-        <Title headingLevel="h1">Topology</Title>
-        <Content component="p" className="glodrik-muted">
-          Every component of this Glodrik and its state, refreshed every 5 seconds. Dashed lines: workers copying the sync worker's projects.
-        </Content>
-      </PageSection>
-      <PageSection>
-        {(topo.error || error) && <Alert variant="danger" isInline title={topo.error ?? error} />}
-        {t && <Diagram t={t} />}
-      </PageSection>
-      {t && (
-        <PageSection>
-          <Title headingLevel="h2">Components</Title>
-          <div className="glodrik-panel">
-            <Table aria-label="Components" variant="compact">
-              <Thead><Tr><Th>Component</Th><Th>State</Th><Th>Details</Th></Tr></Thead>
-              <Tbody>
-                {components.map((c) => (
-                  <Tr key={c.label}>
-                    <Td dataLabel="Component">{c.label}</Td>
-                    <Td dataLabel="State"><Label isCompact color={LABEL[c.status]}>{c.status}</Label></Td>
-                    <Td dataLabel="Details">{details(c)}</Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
+      <PageSection className="glodrik-project-detail-head">
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
+          <div>
+            <Title headingLevel="h1">Topology</Title>
+            <p className="glodrik-muted">Every part of this Glodrik and how it's doing.</p>
           </div>
-        </PageSection>
-      )}
-      {t && (
-        <PageSection isFilled>
-          <Title headingLevel="h2">Workers</Title>
-          {!t.workers.length ? <p className="glodrik-muted">No worker has registered yet.</p> : (
-            <div className="glodrik-panel">
-              <Table aria-label="Workers" variant="compact">
-                <Thead>
-                  <Tr>
-                    <Th screenReaderText="Copies" /><Th>Worker</Th><Th>Takes</Th><Th>State</Th><Th>Last heartbeat</Th>
-                    <Th>Running</Th><Th>Version</Th><Th>Self-healing</Th><Th screenReaderText="Actions" />
+          <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={REFRESH_MS} />
+        </Flex>
+        {(topo.error || error) && <Alert variant="danger" isInline title={topo.error ?? error} className="pf-v6-u-mt-md" />}
+        {t && (
+          <div className="glodrik-panel glodrik-topology-panel">
+            <Diagram t={t} svc={svc} onOpen={setTab} />
+          </div>
+        )}
+        {t && (
+          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Topology" className="pf-v6-u-mt-md">
+            <Tab eventKey="services" title={title("Services")} />
+            <Tab eventKey="workers" title={title("Workers")} />
+            <Tab eventKey="brokers" title={title("Brokers")} />
+            <Tab eventKey="gateways" title={title("Gateways")} />
+          </Tabs>
+        )}
+      </PageSection>
+      <PageSection isFilled>
+        {t && tab === "services" && <ServicesTab rows={svc} />}
+        {t && tab === "workers" && <WorkersTab workers={t.workers} onChange={topo.reload} onError={setError} />}
+        {t && tab === "brokers" && <BrokersTab brokers={t.brokers} />}
+        {t && tab === "gateways" && <GatewaysTab gateways={t.gateways} />}
+      </PageSection>
+    </>
+  );
+}
+
+function Identity({ kind, name, sub }: { kind: Kind; name: React.ReactNode; sub?: React.ReactNode }) {
+  const Icon = ICONS[kind];
+  return (
+    <div className="glodrik-row-identity">
+      <span className="glodrik-row-icon"><Icon className="glodrik-tone-admin" aria-hidden /></span>
+      <div><div className="glodrik-strong">{name}</div>{sub && <div className="glodrik-muted">{sub}</div>}</div>
+    </div>
+  );
+}
+
+function ServicesTab({ rows }: { rows: Service[] }) {
+  return (
+    <div className="glodrik-panel">
+      <Table aria-label="Services" variant="compact">
+        <Thead><Tr><Th>Service</Th><Th>State</Th><Th>Version</Th><Th>Details</Th></Tr></Thead>
+        <Tbody>
+          {rows.map((s) => (
+            <Tr key={s.key}>
+              <Td dataLabel="Service"><Identity kind={s.kind} name={s.name} sub={s.sub} /></Td>
+              <Td dataLabel="State"><HealthBadge health={s.health} word={s.word} why={s.why} /></Td>
+              <Td dataLabel="Version" className="glodrik-mono">{s.version}</Td>
+              <Td dataLabel="Details">{s.details}</Td>
+            </Tr>
+          ))}
+        </Tbody>
+      </Table>
+    </div>
+  );
+}
+
+function WorkersTab({ workers, onChange, onError }: { workers: Worker[]; onChange: () => void; onError: (e: string | null) => void }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<Worker | null>(null);
+  const [removing, setRemoving] = useState<Worker | null>(null);
+  async function act(f: () => Promise<unknown>) {
+    onError(null);
+    try {
+      await f();
+      onChange();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (!workers.length) return <div className="glodrik-panel"><EmptyState titleText="No worker has registered yet" headingLevel="h2" variant="sm" /></div>;
+  return (
+    <>
+      <div className="glodrik-panel">
+        <Table aria-label="Workers" variant="compact">
+          <Thead>
+            <Tr>
+              <Th screenReaderText="Copies" /><Th>Worker</Th><Th>Takes</Th><Th>State</Th><Th modifier="nowrap">Last heartbeat</Th>
+              <Th className="glodrik-number" modifier="nowrap">Running</Th><Th modifier="nowrap">Version</Th><Th modifier="nowrap">Self-healing</Th><Th screenReaderText="Actions" />
+            </Tr>
+          </Thead>
+          {workers.map((w, i) => {
+            const expanded = open.has(w.id);
+            const failed = w.copies.filter((c) => c.status === "failed").length;
+            const copying = w.role === "playbooks";
+            return (
+              <Tbody key={w.id} isExpanded={expanded}>
+                <Tr>
+                  <Td expand={w.copies.length ? {
+                    rowIndex: i, isExpanded: expanded,
+                    onToggle: () => setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }),
+                  } : undefined} />
+                  <Td dataLabel="Worker">
+                    <Identity kind="worker" name={w.name} sub={w.source && <span className="glodrik-mono">Source {w.source}</span>} />
+                  </Td>
+                  <Td dataLabel="Takes">{ROLE[w.role]}</Td>
+                  <Td dataLabel="State">
+                    <HealthBadge health={workerHealth(w)} word={workerWord(w)} why={w.state === "down" ? w.down_reason : null} />
+                    {copying && <div className="glodrik-muted">{w.copies.length} copies{failed ? `, ${failed} failed` : ""}</div>}
+                  </Td>
+                  <Td dataLabel="Last heartbeat" modifier="nowrap">
+                    <Tooltip content={formatTime(w.last_seen_at)}><span tabIndex={0}>{formatAgo(w.last_seen_at)}</span></Tooltip>
+                  </Td>
+                  <Td dataLabel="Running" className="glodrik-number">{w.running}</Td>
+                  <Td dataLabel="Version" className="glodrik-mono">{w.version ?? "–"}</Td>
+                  <Td dataLabel="Self-healing">{copying ? (w.self_heal ? `Every ${w.self_heal_minutes} min` : none("Off")) : none()}</Td>
+                  <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                    <RowActions name={w.name}
+                      main={copying && { label: w.resync_requested_at ? "Resync requested" : "Resync", icon: <SyncIcon />,
+                        disabled: !!w.resync_requested_at, onClick: () => void act(() => api.post(`/workers/${w.id}/resync`, {})) }}
+                      edit={copying && (() => setEditing(w))}
+                      more={[
+                        w.state === "disabled"
+                          ? { label: "Enable", onClick: () => void act(() => api.patch(`/workers/${w.id}`, { enabled: true })) }
+                          : { label: "Disable", warning: true, onClick: () => void act(() => api.patch(`/workers/${w.id}`, { enabled: false })) },
+                        { label: "Remove", danger: true, onClick: () => setRemoving(w), disabled: w.online && "It's online" },
+                      ]} />
+                  </Td>
+                </Tr>
+                {w.copies.length > 0 && (
+                  <Tr isExpanded={expanded}>
+                    <Td colSpan={9}>
+                      <ExpandableRowContent>
+                        <Table aria-label={`Copies of ${w.name}`} variant="compact" borders={false}>
+                          <Thead><Tr><Th>Project</Th><Th>Copy</Th><Th>As of</Th><Th>Source</Th><Th>Error</Th></Tr></Thead>
+                          <Tbody>
+                            {w.copies.map((c) => (
+                              <Fragment key={c.project_id}>
+                                <Tr>
+                                  <Td dataLabel="Project"><Link to={`/projects/${c.project_id}`}>{c.project_name || shortCommit(c.project_id)}</Link></Td>
+                                  <Td dataLabel="Copy">
+                                    <HealthBadge health={{ ok: "ok", failed: "down", missing: "warning", copying: "idle" }[c.status] as Health}
+                                      word={c.status === "missing" ? "not on the source" : c.status} />
+                                  </Td>
+                                  <Td dataLabel="As of">{c.as_of ? formatTime(c.as_of) : none()}</Td>
+                                  <Td dataLabel="Source" className="glodrik-mono">{c.source ?? "–"}</Td>
+                                  <Td dataLabel="Error">{c.error ?? ""}</Td>
+                                </Tr>
+                              </Fragment>
+                            ))}
+                          </Tbody>
+                        </Table>
+                      </ExpandableRowContent>
+                    </Td>
                   </Tr>
-                </Thead>
-                {t.workers.map((w, i) => {
-                  const expanded = open.has(w.id);
-                  const failed = w.copies.filter((c) => c.status === "failed").length;
-                  return (
-                    <Tbody key={w.id} isExpanded={expanded}>
-                      <Tr>
-                        <Td expand={w.copies.length ? {
-                          rowIndex: i, isExpanded: expanded,
-                          onToggle: () => setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }),
-                        } : undefined} />
-                        <Td dataLabel="Worker">
-                          {w.name}
-                          {w.source && <div className="glodrik-muted glodrik-mono">source {w.source}</div>}
-                        </Td>
-                        <Td dataLabel="Takes">{ROLE[w.role]}</Td>
-                        <Td dataLabel="State">
-                          <Label isCompact color={LABEL[workerHealth(w)]}>{workerStatus(w)}</Label>
-                          {w.down_reason && w.state === "down" && <div className="glodrik-muted">{w.down_reason}</div>}
-                          {w.role === "playbooks" && (
-                            <div className="glodrik-muted">{w.copies.length} copies{failed ? `, ${failed} failed` : ""}</div>
-                          )}
-                        </Td>
-                        <Td dataLabel="Last heartbeat">{formatTime(w.last_seen_at)}</Td>
-                        <Td dataLabel="Running">{w.running}</Td>
-                        <Td dataLabel="Version">{w.version ?? "–"}</Td>
-                        <Td dataLabel="Self-healing"><SelfHeal w={w} onDone={reload} onError={setError} /></Td>
-                        <Td dataLabel="Actions" isActionCell><WorkerActions w={w} onDone={reload} onError={setError} /></Td>
-                      </Tr>
-                      {w.copies.length > 0 && (
-                        <Tr isExpanded={expanded}>
-                          <Td colSpan={9}>
-                            <ExpandableRowContent>
-                              <Table aria-label={`Copies of ${w.name}`} variant="compact" borders={false}>
-                                <Thead><Tr><Th>Project</Th><Th>Copy</Th><Th>As of</Th><Th>Source</Th><Th>Error</Th></Tr></Thead>
-                                <Tbody>
-                                  {w.copies.map((c) => (
-                                    <Fragment key={c.project_id}>
-                                      <Tr>
-                                        <Td dataLabel="Project">{c.project_name || shortCommit(c.project_id)}</Td>
-                                        <Td dataLabel="Copy">
-                                          <Label isCompact color={{ ok: "green", failed: "red", missing: "orange", copying: "blue" }[c.status] as "green"}>
-                                            {c.status === "missing" ? "not on the source" : c.status}
-                                          </Label>
-                                        </Td>
-                                        <Td dataLabel="As of">{c.as_of ? formatTime(c.as_of) : "–"}</Td>
-                                        <Td dataLabel="Source" className="glodrik-mono">{c.source ?? "–"}</Td>
-                                        <Td dataLabel="Error">{c.error ?? ""}</Td>
-                                      </Tr>
-                                    </Fragment>
-                                  ))}
-                                </Tbody>
-                              </Table>
-                            </ExpandableRowContent>
-                          </Td>
-                        </Tr>
-                      )}
-                    </Tbody>
-                  );
-                })}
-              </Table>
-            </div>
-          )}
-        </PageSection>
+                )}
+              </Tbody>
+            );
+          })}
+        </Table>
+      </div>
+      {editing && <SelfHealModal worker={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); onChange(); }} />}
+      {removing && (
+        <ConfirmModal title="Remove worker?" confirm="Remove worker" icon={<TrashIcon />}
+          action={() => api.delete(`/workers/${removing.id}`)} onClose={() => setRemoving(null)}
+          onDone={() => { setRemoving(null); onChange(); }}>
+          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Worker">
+            <li><CogsIcon className="glodrik-tone-admin" aria-hidden /><span className="glodrik-strong">{removing.name}</span></li>
+          </ul>
+          <p>It's offline. Glodrik forgets it; it registers again if it comes back.</p>
+        </ConfirmModal>
       )}
+    </>
+  );
+}
+
+/** A copying worker's self-healing: a down worker resyncs on its own every so many minutes. */
+function SelfHealModal({ worker, onClose, onDone }: { worker: Worker; onClose: () => void; onDone: () => void }) {
+  const [on, setOn] = useState(worker.self_heal);
+  const [minutes, setMinutes] = useState(String(worker.self_heal_minutes));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/workers/${worker.id}`, { self_heal: on, self_heal_minutes: Number(minutes) });
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal variant="small" isOpen onClose={busy ? undefined : onClose} aria-labelledby="heal-title">
+      <ModalHeader title={`Self-healing of ${worker.name}`} labelId="heal-title" />
+      <ModalBody className="glodrik-dialog-body">
+        <Form id="heal-form" onSubmit={save}>
+          {error && <Alert variant="danger" isInline title={error} />}
+          <Checkbox id="heal-on" label="Resync on its own while it's down" isChecked={on} onChange={(_e, v) => setOn(v)} />
+          <FormGroup label="Every" fieldId="heal-minutes">
+            <MenuSelect id="heal-minutes" value={minutes} onChange={setMinutes} isDisabled={!on}
+              options={[1, 2, 5, 10, 15, 30, 60].map((m) => ({ value: String(m), label: `${m} min` }))} />
+          </FormGroup>
+        </Form>
+      </ModalBody>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button type="submit" form="heal-form" icon={<CheckIcon />} isLoading={busy}
+          isDisabled={busy || (on === worker.self_heal && Number(minutes) === worker.self_heal_minutes)}>Save</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+function BrokersTab({ brokers }: { brokers: Broker[] }) {
+  const paging = usePaging(brokers);
+  return (
+    <>
+      <div className="glodrik-panel">
+        <Table aria-label="Brokers" variant="compact">
+          <Thead><Tr><Th>Broker</Th><Th>Job</Th><Th>Worker</Th><Th modifier="nowrap">Running since</Th></Tr></Thead>
+          <Tbody>
+            {paging.shown.map((b) => (
+              <Tr key={b.job_id}>
+                <Td dataLabel="Broker"><Identity kind="broker" name={`Broker of #${b.number}`} sub="Holds the job's SSH logins" /></Td>
+                <Td dataLabel="Job"><Link to={`/jobs/${b.job_id}`} className="glodrik-name-link">#{b.number} {b.template_name}</Link></Td>
+                <Td dataLabel="Worker">{b.worker ?? none()}</Td>
+                <Td dataLabel="Running since" modifier="nowrap">
+                  {b.started_at ? <Tooltip content={formatTime(b.started_at)}><span tabIndex={0}>{formatAgo(b.started_at)}</span></Tooltip> : none()}
+                </Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+        {!brokers.length && <EmptyState titleText="No playbook is running" headingLevel="h2" variant="sm" />}
+      </div>
+      {brokers.length > 0 && <TableFooter {...paging.footer} notes="One per running playbook job, beside its execution environment" />}
+    </>
+  );
+}
+
+function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
+  const [search, setSearch] = useState("");
+  const [states, setStates] = useState<string[]>([]);
+  const q = search.trim().toLowerCase();
+  const shown = gateways.filter((g) => (!q || [g.name, g.address, g.owner].some((v) => v.toLowerCase().includes(q)))
+    && (!states.length || states.includes(g.status)));
+  const paging = usePaging(shown, JSON.stringify([q, states]));
+  const filtered = !!(q || states.length);
+  const clearFilters = () => { setSearch(""); setStates([]); };
+  const name = (id: string | null) => gateways.find((g) => g.id === id)?.name;
+  return (
+    <>
+      <div className="glodrik-panel">
+        <Toolbar clearAllFilters={clearFilters}>
+          <ToolbarContent>
+            <ToolbarItem>
+              <SearchInput aria-label="Find a gateway" placeholder="Find a gateway…" value={search}
+                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+            </ToolbarItem>
+            <ToolbarGroup variant="filter-group">
+              <FilterSelect category="State" options={GATEWAY_OPTIONS} chosen={states} onChange={setStates} />
+            </ToolbarGroup>
+          </ToolbarContent>
+        </Toolbar>
+        <Table aria-label="Gateways" variant="compact">
+          <Thead>
+            <Tr><Th>Gateway</Th><Th>Address</Th><Th>Through</Th><Th className="glodrik-number">Hosts</Th>
+              <Th modifier="nowrap">Last 24 hours</Th><Th modifier="nowrap">Last used</Th><Th>State</Th></Tr>
+          </Thead>
+          <Tbody>
+            {paging.shown.map((g) => (
+              <Tr key={g.id}>
+                <Td dataLabel="Gateway"><Identity kind="gateway" name={g.name} sub={g.owner} /></Td>
+                <Td dataLabel="Address" className="glodrik-mono glodrik-break">{g.address}:{g.port}</Td>
+                <Td dataLabel="Through">{name(g.via_id) ?? none(g.via_id ? "one you can't see" : "Directly")}</Td>
+                <Td dataLabel="Hosts" className="glodrik-number">{g.hosts}</Td>
+                <Td dataLabel="Last 24 hours">
+                  {g.reached + g.unreachable ? <>{g.reached} reached{g.unreachable > 0 && <span className="glodrik-danger-text"> · {g.unreachable} unreachable</span>}</> : none("No jobs")}
+                </Td>
+                <Td dataLabel="Last used" modifier="nowrap">
+                  {g.last_used_at ? <Tooltip content={formatTime(g.last_used_at)}><span tabIndex={0}>{formatAgo(g.last_used_at)}</span></Tooltip> : none()}
+                </Td>
+                <Td dataLabel="State"><HealthBadge health={g.status} word={GATEWAY_WORDS[g.status]} /></Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+        {!shown.length && (
+          <EmptyState titleText={gateways.length ? "No gateway matches" : "No gateways"} headingLevel="h2" variant="sm">
+            {filtered && <Button variant="link" onClick={clearFilters}>Clear the filters</Button>}
+          </EmptyState>
+        )}
+      </div>
+      {shown.length > 0 && <TableFooter {...paging.footer} notes="From their hosts in the last 24 hours' jobs: gateways only forward SSH" />}
     </>
   );
 }

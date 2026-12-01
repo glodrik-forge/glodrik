@@ -282,21 +282,6 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 }
 .glodrik-link-label:hover { text-decoration: underline; text-underline-offset: 2px; }
 
-/* The topology diagram (pages/Topology.tsx). */
-.glodrik-topology {
-  width: 100%;
-  max-height: 22rem;
-}
-.glodrik-topology-title {
-  fill: var(--pf-t--global--text--color--regular);
-  font-size: 14px;
-  font-weight: 600;
-}
-.glodrik-topology-sub {
-  fill: var(--pf-t--global--text--color--subtle);
-  font-size: 12px;
-}
-
 /* The results chart (components/ResultsChart.tsx): the chart library writes its texts' colours inline for a
    light background; in both themes they follow the page's text colour. */
 .glodrik-results-chart text,

@@ -1,7 +1,9 @@
 """The topology view (docs: design/workers.md): every component and its state.
 
 Each API instance keeps a heartbeat in Valkey (<prefix>:api:<instance>, expiring), with its version and
-background threads; topology() adds PostgreSQL, Valkey and the workers with their copies.
+background threads; topology() adds PostgreSQL, Valkey, the workers with their copies, the connection brokers
+(one per running playbook job) and the gateways with how their hosts did in the last day's jobs. Gateways have
+no heartbeat of their own: they only forward SSH, so their jobs are what tells.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from importlib import metadata
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from . import models as m
 from . import queue
@@ -126,6 +128,81 @@ def workers(session, offline_seconds: float, now: datetime | None = None) -> lis
     return out
 
 
+GATEWAY_WINDOW = timedelta(days=1)
+
+
+def brokers(session) -> list[s.BrokerOut]:
+    jobs = session.scalars(select(m.Job).where(m.Job.status == "running", m.Job.kind == "playbook")
+                           .order_by(m.Job.started_at)).all()
+    return [s.BrokerOut(job_id=j.id, number=j.number, template_name=j.template_name, worker=j.worker,
+                        started_at=j.started_at) for j in jobs]
+
+
+def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tuple[uuid.UUID, str]]]:
+    """Per gateway, the (inventory, host name) pairs set to it: on the host, or on one of its groups or their
+    parents when the host has none of its own (the job's own order picks between groups; close enough here)."""
+    ids = [g.id for g in gateways]
+    out: dict[uuid.UUID, set[tuple[uuid.UUID, str]]] = {i: set() for i in ids}
+    own = {}
+    for h in session.scalars(select(m.Host).where(m.Host.gateway_id.in_(ids))):
+        out[h.gateway_id].add((h.inventory_id, h.name))
+        own[h.id] = h.gateway_id
+    groups = session.scalars(select(m.Group).where(m.Group.gateway_id.in_(ids))).all()
+    if not groups:
+        return out
+    children: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for parent, child in session.execute(select(m.group_children.c.parent_id, m.group_children.c.child_id)):
+        children.setdefault(parent, []).append(child)
+    for g in groups:
+        todo, seen = [g.id], set()
+        while todo:
+            gid = todo.pop()
+            if gid in seen:
+                continue
+            seen.add(gid)
+            todo += children.get(gid, [])
+        rows = session.execute(select(m.Host.id, m.Host.inventory_id, m.Host.name, m.Host.gateway_id)
+                               .join(m.group_hosts, m.group_hosts.c.host_id == m.Host.id)
+                               .where(m.group_hosts.c.group_id.in_(seen))).all()
+        out[g.gateway_id].update((inv, name) for _hid, inv, name, gw in rows if gw is None)
+    return out
+
+
+def gateways(session, now: datetime | None = None) -> list[s.GatewayStateOut]:
+    now = now or datetime.now(UTC)
+    gws = session.scalars(select(m.Gateway).order_by(m.Gateway.name)).all()
+    if not gws:
+        return []
+    teams = dict(session.execute(select(m.Team.id, m.Team.name)).all())
+    orgs = dict(session.execute(select(m.Organization.id, m.Organization.name)).all())
+    behind = _hosts_behind(session, gws)
+    wanted = set().union(*behind.values())
+    results: dict[tuple[uuid.UUID, str], tuple[int, int, datetime | None]] = {}
+    if wanted:
+        rows = session.execute(
+            select(m.Job.inventory_id, m.JobHostSummary.host,
+                   func.count().filter(m.JobHostSummary.unreachable == 0),
+                   func.count().filter(m.JobHostSummary.unreachable > 0), func.max(m.Job.finished_at))
+            .join(m.Job, m.Job.id == m.JobHostSummary.job_id)
+            .where(m.Job.finished_at >= now - GATEWAY_WINDOW,
+                   m.Job.inventory_id.in_({inv for inv, _ in wanted}))
+            .group_by(m.Job.inventory_id, m.JobHostSummary.host)).all()
+        results = {(inv, host): (ok, bad, last) for inv, host, ok, bad, last in rows}
+    out = []
+    for g in gws:
+        pairs = behind[g.id]
+        found = [results[p] for p in pairs if p in results]
+        reached, unreachable = sum(r[0] for r in found), sum(r[1] for r in found)
+        last = max((r[2] for r in found if r[2]), default=None)
+        status = ("off" if not pairs else "idle" if not reached + unreachable else
+                  "down" if not reached else "warning" if unreachable else "ok")
+        owner = teams.get(g.team_id, "?") if g.team_id else orgs.get(g.organization_id, "?")
+        out.append(s.GatewayStateOut(id=g.id, name=g.name, address=g.address, port=g.port, via_id=g.via_id,
+                                     owner=owner, hosts=len(pairs), reached=reached, unreachable=unreachable,
+                                     last_used_at=last, status=status))
+    return out
+
+
 def topology(session, v, keys: queue.Keys, settings) -> s.TopologyOut:
     started = time.monotonic()
     try:
@@ -134,6 +211,7 @@ def topology(session, v, keys: queue.Keys, settings) -> s.TopologyOut:
         api = []
     ws = workers(session, settings.worker_offline_seconds)
     rows = session.scalars(select(m.Worker)).all()
-    out = s.TopologyOut(api=api, database=_database(session), valkey=_valkey(v, keys, rows), workers=ws)
+    out = s.TopologyOut(api=api, database=_database(session), valkey=_valkey(v, keys, rows), workers=ws,
+                        brokers=brokers(session), gateways=gateways(session))
     log.debug("topology in %.3f s", time.monotonic() - started)
     return out

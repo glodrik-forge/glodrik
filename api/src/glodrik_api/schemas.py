@@ -1888,11 +1888,39 @@ class ComponentOut(Out):
     details: dict[str, Any] = {}
 
 
+class BrokerOut(Out):
+    """A running playbook job's connection broker, next to its EE on its worker."""
+    job_id: uuid.UUID
+    number: int
+    template_name: str
+    worker: str | None
+    started_at: datetime | None
+
+
+class GatewayStateOut(Out):
+    """A gateway and how it did, from the jobs of the last day: hosts set to it (on the host or a group) that
+    were reached or unreachable. status: ok, warning (some unreachable), down (all), idle (no job reached for
+    them), off (no host uses it)."""
+    id: uuid.UUID
+    name: str
+    address: str
+    port: int
+    via_id: uuid.UUID | None
+    owner: str
+    hosts: int
+    reached: int
+    unreachable: int
+    last_used_at: datetime | None
+    status: str
+
+
 class TopologyOut(Out):
     api: list[ComponentOut]
     database: ComponentOut
     valkey: ComponentOut
     workers: list[WorkerOut]
+    brokers: list[BrokerOut] = []
+    gateways: list[GatewayStateOut] = []
 
 
 class FinishIn(In):

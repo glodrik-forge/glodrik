@@ -9,6 +9,8 @@ const API = process.env.GLODRIK_API_URL ?? "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react()],
+  // The UI's version (package.json), for the Topology page's Frontend row.
+  define: { "import.meta.env.VITE_GLODRIK_VERSION": JSON.stringify(process.env.npm_package_version ?? "unknown") },
   server: {
     host: "127.0.0.1",
     port: 5173,

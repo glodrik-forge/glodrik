@@ -327,3 +327,36 @@ def test_no_worker_timeout_setting(monkeypatch):
     from glodrik_api.settings import Settings
     monkeypatch.setenv("GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "900")
     assert Settings.from_env().no_worker_timeout_seconds == 900
+
+
+def test_topology_brokers_and_gateways(api, client, setup):
+    """A running playbook job is a broker on its worker; a gateway's state comes from its hosts in the last day's
+    jobs (set on a group: its members and its children's), and a gateway no host uses is off."""
+    from glodrik_api import models as m
+    t, now = setup["template"], datetime.now(UTC)
+    with client.app.state.sessions() as s:
+        base = dict(kind="playbook", template_id=uuid.UUID(t["id"]), template_name=t["name"],
+                    organization_id=uuid.UUID(setup["inv"]["organization_id"]), inventory_id=uuid.UUID(t["inventory_id"]))
+        running = m.Job(id=uuid.uuid4(), status="running", worker="w", started_at=now, **base)
+        done = m.Job(id=uuid.uuid4(), status="failed", worker="w", started_at=now - timedelta(hours=1),
+                     finished_at=now - timedelta(minutes=50), **base)
+        old = m.Job(id=uuid.uuid4(), status="failed", started_at=now - timedelta(days=3),
+                    finished_at=now - timedelta(days=3), **base)
+        s.add_all([running, done, old])
+        s.flush()
+        s.add_all([m.JobHostSummary(job_id=done.id, host="target9", ok=2),
+                   m.JobHostSummary(job_id=done.id, host="target8", unreachable=1),
+                   m.JobHostSummary(job_id=old.id, host="delegate", unreachable=1)])
+        s.commit()
+        running_id = str(running.id)
+    topo = api.get("/topology")
+    broker = next(b for b in topo["brokers"] if b["job_id"] == running_id)
+    assert broker["worker"] == "w" and broker["template_name"] == t["name"]
+    gws = {g["id"]: g for g in topo["gateways"]}
+    dmz, outer = gws[setup["dmz"]["id"]], gws[setup["outer"]["id"]]
+    assert (dmz["hosts"], dmz["reached"], dmz["unreachable"], dmz["status"]) == (3, 1, 1, "warning")
+    assert dmz["via_id"] == setup["outer"]["id"] and dmz["last_used_at"]
+    assert (outer["hosts"], outer["status"]) == (0, "off")
+    with client.app.state.sessions() as s:
+        s.get(m.Job, uuid.UUID(running_id)).status = "canceled"
+        s.commit()
