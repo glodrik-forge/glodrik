@@ -41,7 +41,7 @@ from urllib.parse import quote
 
 import yaml
 
-from . import catalog
+from . import catalog, tags
 from .mask import Masker
 from .spec import REF_RE, UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
 
@@ -292,6 +292,7 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
             error = "The sync didn't report its commit"
         else:
             found = catalog.scan(cache / "repo", cache / ".install" if content else None)
+            tags.add(found["playbooks"], cache, ee_uid, management_ee(), podman(), bool(content), spec.job_id)
             playbooks = [pb["path"] for pb in found["playbooks"]]
     else:
         error = sync_failure_reason(follower.events)

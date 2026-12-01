@@ -384,6 +384,10 @@ export interface ContentPlaybook {
   name: string | null;
   plays?: Record<string, unknown>[];
   plays_more?: number;
+  /** Each play's tags (its own and its tasks'), from ansible-playbook --list-tags; tags_error: why Ansible couldn't
+   * list them; neither: not listed (syncs before 2026-12-01). */
+  tags?: { play: string; tags: string[] }[];
+  tags_error?: string;
 }
 
 /** What a branch's latest successful sync found (GET /projects/{id}/content?branch=). */

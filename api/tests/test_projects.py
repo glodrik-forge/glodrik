@@ -631,7 +631,9 @@ def test_sync_error_on_the_project(api, git, client, worker):
 CATALOG = {"playbooks": [{"path": "site.yml", "name": "Apply the complete Linux baseline",
                           "plays": [{"name": "Apply the complete Linux baseline", "hosts": "all", "become": True,
                                      "roles": ["common", {"role": "nginx", "tags": ["web"]}]}],
-                          "plays_more": 0}],
+                          "plays_more": 0,
+                          "tags": [{"play": "Apply the complete Linux baseline", "tags": ["always", "web"]}],
+                          "tags_error": None}],
            "roles": [{"name": "baseline", "path": "roles/baseline", "source": "repository", "version": None,
                       "description": "Linux baseline", "meta": {"author": "ops", "dependencies": ["common"]},
                       "collection": None},
@@ -666,6 +668,8 @@ def test_automation_content_descriptions_and_project_jobs(api, git, client, work
                     {"playbooks": [{"path": "/etc/passwd"}]},
                     {"playbooks": [{"path": "site.yml", "plays": [{}] * 51}]},
                     {"playbooks": [{"path": "site.yml", "plays_more": -1}]},
+                    {"playbooks": [{"path": "site.yml", "tags": [{"play": "p", "tags": ["x" * 101]}]}]},
+                    {"playbooks": [{"path": "site.yml", "tags_error": "x" * 301}]},
                     {"collections": [{**CATALOG["collections"][0], "description": "x" * 301}]}):
         r = client.post(f"/api/internal/jobs/{bad['id']}/finish", headers=worker,
                         json={"status": "successful", "project_revision": C1, "catalog": catalog})

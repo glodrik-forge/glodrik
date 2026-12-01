@@ -22,6 +22,36 @@ export function Value({ value }: { value: unknown }) {
   return <pre className="glodrik-mono glodrik-playbook-yaml">{yamlValue(value)}</pre>;
 }
 
+/** The tags per play, as ansible-playbook --list-tags reports them (the play's own and its tasks', not those in
+ * files included dynamically), or why Ansible couldn't list them. */
+function Tags({ playbook }: { playbook: ContentPlaybook }) {
+  const tags = playbook.tags;
+  const plays = playbook.plays ?? [];
+  // Named as the plays above while they're the same plays (imports bring in plays of their own).
+  const same = tags?.length === plays.length && !plays.some((p) => p.import_playbook ?? p["ansible.builtin.import_playbook"]);
+  const label = (name: string, i: number) => (same ? playTitle(plays[i]!, i) : name);
+  return (
+    <section className="glodrik-event-change" aria-label="Tags">
+      <Title headingLevel="h3" size="md">Tags</Title>
+      {playbook.tags_error ? <p className="glodrik-muted glodrik-break">Ansible couldn't list them: {playbook.tags_error}</p>
+        : !tags ? <p className="glodrik-muted">Sync the project again to see its tags.</p>
+        : !tags.some((p) => p.tags.length) ? <p className="glodrik-muted">None</p>
+        : (
+          <dl className="glodrik-event-facts">
+            {tags.map((p, i) => (
+              <div key={i}>
+                <dt>{label(p.play, i)}</dt>
+                <dd>{p.tags.length
+                  ? <span className="glodrik-playbook-tags">{p.tags.map((t) => <span key={t} className="glodrik-chip glodrik-mono">{t}</span>)}</span>
+                  : <span className="glodrik-muted">None</span>}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+    </section>
+  );
+}
+
 export function PlaybookDetails({ playbook, revision, href, onClose }: {
   playbook: ContentPlaybook; revision: string; href: string | null; onClose: () => void;
 }) {
@@ -54,6 +84,7 @@ export function PlaybookDetails({ playbook, revision, href, onClose }: {
           </section>
         ))}
         {more > 0 && <p className="glodrik-muted">{more} more play{more === 1 ? " isn't" : "s aren't"} shown.</p>}
+        {plays && <Tags playbook={playbook} />}
       </div>
       {href && (
         <footer className="glodrik-event-foot">

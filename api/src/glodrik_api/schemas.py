@@ -1787,6 +1787,12 @@ class WebhooksOut(Out):
 CatalogText = Annotated[str, Field(max_length=300)]
 
 
+class PlayTags(In):
+    """A play's tags as ansible-playbook --list-tags reports them: its own and its tasks'."""
+    play: CatalogText
+    tags: list[Annotated[str, Field(max_length=100)]] = Field(default=[], max_length=200)
+
+
 class CatalogPlaybook(In):
     path: Playbook
     name: CatalogText | None = None
@@ -1794,6 +1800,10 @@ class CatalogPlaybook(In):
     # the plays that didn't fit. Workers before 2026-11-27 send neither.
     plays: list[dict] = Field(default=[], max_length=50)
     plays_more: int = Field(default=0, ge=0)
+    # The tags per play (the worker's tags.py), or why Ansible couldn't list them; neither: not listed (workers
+    # before 2026-12-01, or past the worker's time budget).
+    tags: list[PlayTags] | None = Field(default=None, max_length=50)
+    tags_error: CatalogText | None = None
 
 
 class CatalogItem(In):

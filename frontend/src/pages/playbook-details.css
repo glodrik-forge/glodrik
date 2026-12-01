@@ -5,3 +5,5 @@
 .glodrik-playbook-yaml { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The playbook's icon and file name as the panel's title. */
 .glodrik-playbook-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0; overflow-wrap: anywhere; }
+/* A play's tags (Tags): chips that wrap. */
+.glodrik-playbook-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
