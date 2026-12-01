@@ -1,5 +1,5 @@
-// Server-sent events over fetch. EventSource can't send an Authorization
-// header, so the stream is read and parsed here.
+// Server-sent events over fetch (with the session cookie), read and parsed here: fetch reconnects with
+// Last-Event-ID as this code decides, and a refused stream ends instead of retrying forever.
 
 export interface SseMessage {
   id?: string;
@@ -52,7 +52,6 @@ export class StreamRefused extends Error {
  */
 export async function streamEvents(
   url: string,
-  token: string,
   onMessage: (m: SseMessage) => void,
   signal: AbortSignal,
 ): Promise<void> {
@@ -60,7 +59,7 @@ export async function streamEvents(
   let ended = false;
   for (let attempt = 0; !ended && !signal.aborted; attempt++) {
     try {
-      const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "text/event-stream" };
+      const headers: Record<string, string> = { Accept: "text/event-stream" };
       if (lastId) headers["Last-Event-ID"] = lastId;
       const r = await fetch(url, { headers, signal });
       if (r.status >= 400 && r.status < 500) throw new StreamRefused(r.status);

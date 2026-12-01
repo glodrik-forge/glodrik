@@ -53,9 +53,33 @@ def test_sign_in(client, make_user):
     body = r.json()
     assert body["user"]["username"] == "bob" and body["user"]["last_login_at"]
     assert "password_hash" not in body["user"]
-    assert "set-cookie" not in r.headers  # the bearer token only
+    # The UI's session cookie: for every tab, unreadable by scripts, only for /api, not sent from other sites.
+    cookie = r.headers["set-cookie"]
+    assert cookie.startswith("glodrik_session=") and "HttpOnly" in cookie and "Path=/api" in cookie
+    assert "SameSite=strict" in cookie and "Secure" not in cookie  # plain HTTP here
+    client.cookies.clear()
     me = client.get("/api/me", headers={"Authorization": f"Bearer {body['token']}"})
     assert me.status_code == 200 and me.json()["name"] == "Bob"
+
+
+def test_session_cookie(client, make_user):
+    """The cookie signs the UI's requests in every tab; a change needs the UI's request header, which another site's
+    page can't send; signing out ends the session and clears the cookie."""
+    make_user("tabby")
+    r = client.post("/api/session", json={"username": "tabby", "password": PASSWORD})
+    assert client.get("/api/me").json()["username"] == "tabby"  # the cookie alone
+    refused = client.post("/api/me/tokens", json={"name": "t"})
+    assert refused.status_code == 403 and "X-Glodrik-Request" in refused.json()["detail"]
+    assert client.delete("/api/session").status_code == 403  # signing out is a change, too
+    assert client.get("/api/me").status_code == 200
+    out = client.delete("/api/session", headers={"X-Glodrik-Request": "1"})
+    assert out.status_code == 204 and 'glodrik_session=""' in out.headers["set-cookie"]
+    client.cookies.set("glodrik_session", r.json()["token"], path="/api")
+    assert client.get("/api/me").status_code == 401  # the session ended
+    # Behind HTTPS (a proxy saying so) the cookie is Secure.
+    https = client.post("/api/session", json={"username": "tabby", "password": PASSWORD},
+                        headers={"X-Forwarded-Proto": "https"})
+    assert "Secure" in https.headers["set-cookie"]
 
 
 def test_wrong_password_and_unknown_user_look_the_same(client, make_user):

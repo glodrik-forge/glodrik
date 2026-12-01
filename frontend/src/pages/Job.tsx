@@ -11,7 +11,7 @@ import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import {
   can,
-  api, FINISHED, filterQuery, getToken, RESULTS, type Job, type JobEvent, type JobHost, type JobTask,
+  api, FINISHED, filterQuery, RESULTS, type Job, type JobEvent, type JobHost, type JobTask,
   type OutputFilter, type Project, type ResultStatus, type Template, shortCommit, type Inventory, type InventoryChanges,
 } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -140,7 +140,7 @@ function Output({ jobId, filter, finished, deleted, follow, onEnd }: {
     setEvents([]);
     setError(null);
     const ctl = new AbortController();
-    streamEvents(`/api/jobs/${jobId}/events/stream${query ? `?${query}` : ""}`, getToken() ?? "", (m) => {
+    streamEvents(`/api/jobs/${jobId}/events/stream${query ? `?${query}` : ""}`, (m) => {
       if (m.event === "job_event") setEvents((prev) => addEvents(prev, [JSON.parse(m.data)]));
       if (m.event === "end") onEnd();
     }, ctl.signal).catch((e) => setError(e instanceof Error ? e.message : String(e)));

@@ -1,33 +1,50 @@
-// Client for the Glodrik API. Signing in returns a session token, sent as a
-// bearer token; it's kept in sessionStorage, so it's gone when the tab closes.
+// Client for the Glodrik API. Signing in sets the session as a cookie the API keeps HttpOnly (no script here can
+// read it), so every tab of the browser is signed in at once. Requests send REQUEST_HEADER, which the API wants with
+// the cookie for changes: another site's page can't send it. Signing in and out in one tab tells the others.
 import type { Survey } from "./survey";
 
+const REQUEST_HEADER = { "X-Glodrik-Request": "1" };
+const SIGNAL_KEY = "glodrik.session"; // localStorage: "in" or "out" with a time, read by the other tabs
 
-const TOKEN_KEY = "glodrik.token";
+/** Whether this browser is signed in: unknown until /me answers, out after a 401 or signing out. */
+export type AuthState = "unknown" | "in" | "out";
+let auth: AuthState = "unknown";
+const listeners = new Set<() => void>();
 
-export function getToken(): string | null {
-  try {
-    return sessionStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
+export const authState = (): AuthState => auth;
+
+function setAuth(next: AuthState, tellOtherTabs = false): void {
+  if (tellOtherTabs) {
+    try {
+      localStorage.setItem(SIGNAL_KEY, `${next} ${Date.now()}`);
+    } catch {
+      /* private mode: the other tabs notice at their next request */
+    }
   }
-}
-
-export function setToken(token: string | null): void {
-  try {
-    if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    else sessionStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* private mode: the token lives only as long as the page */
-  }
+  if (auth === next) return;
+  auth = next;
   listeners.forEach((l) => l());
 }
 
-const listeners = new Set<() => void>();
-export function onTokenChange(l: () => void): () => void {
+export function onAuthChange(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
 }
+
+// Another tab signed in or out: follow it ("unknown" asks /me again).
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== SIGNAL_KEY || !e.newValue) return;
+    if (e.newValue.startsWith("out")) setAuth("out");
+    else if (auth === "out") setAuth("unknown");  // a tab on the sign-in page asks /me again
+  });
+}
+
+/** Signed in here (password or single sign-on): the other tabs on the sign-in page follow. */
+export const markSignedIn = (): void => setAuth("in", true);
+
+/** /me answered: this tab is signed in (nothing to tell the others). */
+export const confirmSignedIn = (): void => setAuth("in");
 
 export interface User {
   id: string;
@@ -67,10 +84,10 @@ export function ssoLoginUrl(next: string): string {
 }
 
 // A code works once; React runs effects twice in development, so each code is exchanged once only.
-const exchanges = new Map<string, Promise<{ token: string } | { error: string }>>();
+const exchanges = new Map<string, Promise<{ ok: true } | { error: string }>>();
 
-/** After the provider: the API's one-time code for the session's token (for setToken), or why not. */
-export function exchangeSsoCode(code: string): Promise<{ token: string } | { error: string }> {
+/** After the provider: the API's one-time code for the session (it sets the cookie), or why not. */
+export function exchangeSsoCode(code: string): Promise<{ ok: true } | { error: string }> {
   let p = exchanges.get(code);
   if (!p) {
     p = (async () => {
@@ -78,7 +95,7 @@ export function exchangeSsoCode(code: string): Promise<{ token: string } | { err
         const r = await fetch("/api/oidc/exchange", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
         });
-        if (r.ok) return { token: ((await r.json()) as { token: string }).token };
+        if (r.ok) return { ok: true as const };
         return { error: r.status === 401 ? "The sign-in has expired. Please sign in again." : `The API answered ${r.status}.` };
       } catch {
         return { error: "The API can't be reached." };
@@ -102,7 +119,7 @@ export async function signIn(username: string, password: string): Promise<string
     return "The API can't be reached.";
   }
   if (r.status === 201) {
-    setToken(((await r.json()) as { token: string }).token);
+    markSignedIn();
     return null;
   }
   if (r.status === 401) return "Wrong username or password.";
@@ -113,11 +130,10 @@ export async function signIn(username: string, password: string): Promise<string
   return `The API answered ${r.status}.`;
 }
 
-/** Ends the session and forgets the token. */
+/** Ends the session (the API clears the cookie), here and in the other tabs. */
 export async function signOut(): Promise<void> {
-  await fetch("/api/session", { method: "DELETE", headers: { Authorization: `Bearer ${getToken() ?? ""}` } })
-    .catch(() => undefined);
-  setToken(null);
+  await fetch("/api/session", { method: "DELETE", headers: REQUEST_HEADER }).catch(() => undefined);
+  setAuth("out", true);
 }
 
 export class ApiError extends Error {
@@ -142,7 +158,7 @@ export function errorMessage(body: unknown, status: number): string {
 }
 
 export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${getToken() ?? ""}` };
+  const headers: Record<string, string> = { ...REQUEST_HEADER };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const r = await fetch(`/api${path}`, {
     method,
@@ -150,17 +166,17 @@ export async function request<T>(method: string, path: string, body?: unknown, s
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   });
-  if (r.status === 401) setToken(null);
+  if (r.status === 401) setAuth("out");
   if (r.status === 204) return undefined as T;
   const data = await r.json().catch(() => null);
   if (!r.ok) throw new ApiError(r.status, errorMessage(data, r.status));
   return data as T;
 }
 
-/** Saves what path answers as a file (the API needs the token, so a plain link won't do). */
+/** Saves what path answers as a file, with the error in the page if it fails (a plain link would show the API's). */
 export async function download(path: string, filename: string): Promise<void> {
-  const r = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken() ?? ""}` } });
-  if (r.status === 401) setToken(null);
+  const r = await fetch(`/api${path}`, { headers: REQUEST_HEADER });
+  if (r.status === 401) setAuth("out");
   if (!r.ok) throw new ApiError(r.status, errorMessage(await r.json().catch(() => null), r.status));
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement("a");

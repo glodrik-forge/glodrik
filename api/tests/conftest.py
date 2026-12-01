@@ -106,7 +106,16 @@ def sign_in(client, username: str, password: str) -> dict:
     """Authorization header for a new session."""
     r = client.post("/api/session", json={"username": username, "password": password})
     assert r.status_code == 201, r.text
+    client.cookies.clear()  # the UI's session cookie: the tests sign their requests with the header
     return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+@pytest.fixture(autouse=True)
+def _no_session_cookie(client):
+    """The shared client keeps no UI session cookie between tests (test_session_cookie covers it)."""
+    client.cookies.clear()
+    yield
+    client.cookies.clear()
 
 
 @pytest.fixture(scope="session")

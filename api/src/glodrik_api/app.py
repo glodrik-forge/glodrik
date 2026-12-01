@@ -133,10 +133,20 @@ def _is_worker(request: Request, token: str) -> bool:
     return hmac.compare_digest(token, request.app.state.settings.worker_token)
 
 
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
 def current_session(request: Request, session: Annotated[Session, Depends(get_session)],
                     authorization: Annotated[str | None, Header()] = None) -> UserSession:
-    """The signed-in user's session: 401 without a valid one, 403 for the worker token."""
-    token = _bearer(authorization)
+    """The signed-in user's session, from the bearer token or the UI's session cookie: 401 without a valid one,
+    403 for the worker token. A cookie-signed change needs the UI's request header (auth.CSRF_HEADER)."""
+    cookie = request.cookies.get(auth.SESSION_COOKIE)
+    if not authorization and cookie:
+        if request.method not in SAFE_METHODS and not request.headers.get(auth.CSRF_HEADER):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"missing the {auth.CSRF_HEADER} header")
+        token = cookie
+    else:
+        token = _bearer(authorization)
     found = find_session(session, token) or auth.find_api_token(session, token)
     if found is None:
         if _is_worker(request, token):

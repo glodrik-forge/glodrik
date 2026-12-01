@@ -5,6 +5,12 @@ Users are internal: a username and an Argon2id password hash. Signing in
 sends as a bearer token. The database only holds the token's SHA-256 hash, so
 a copy of the database can't be used to sign in.
 
+The UI gets the token as a cookie as well (SESSION_COOKIE: HttpOnly, so no
+script can read it; SameSite=Strict and only for /api), so every tab of the
+browser shares the session. A cookie-signed request that changes something must
+also carry CSRF_HEADER, which another site's page can't send. The CLI and API
+tokens use the Authorization header, which needs neither.
+
 Sessions end after SESSION_HOURS, when signing out, and for all of a user's
 sessions when the user is disabled or deleted or their password changes.
 
@@ -32,6 +38,8 @@ from . import models as m
 from .queue import Keys
 
 SESSION_HOURS = 12
+SESSION_COOKIE = "glodrik_session"
+CSRF_HEADER = "X-Glodrik-Request"
 MAX_FAILURES = 10
 FAILURE_WINDOW = 15 * 60
 
@@ -74,6 +82,18 @@ def create_session(db: Session, user: m.User) -> str:
                          expires_at=now + timedelta(hours=SESSION_HOURS)))
     user.last_login_at = now
     return token
+
+
+def set_session_cookie(response, request, token: str) -> None:
+    """The session for every tab: HttpOnly, SameSite=Strict, only sent to /api; Secure over HTTPS (also behind a
+    proxy that says so)."""
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_HOURS * 3600, path="/api", httponly=True,
+                        samesite="strict", secure=https)
+
+
+def clear_session_cookie(response) -> None:
+    response.delete_cookie(SESSION_COOKIE, path="/api", httponly=True, samesite="strict")
 
 
 def find_session(db: Session, token: str | None) -> m.UserSession | None:

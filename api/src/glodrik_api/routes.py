@@ -267,12 +267,13 @@ def oidc_callback(request: Request, session: SessionDep, state: str = "", code: 
 
 
 @router.post("/oidc/exchange", response_model=s.LoginOut)
-def oidc_exchange(body: s.OidcExchange, request: Request, session: SessionDep):
-    """The UI's one-time code (a minute, once) for the session's token."""
+def oidc_exchange(body: s.OidcExchange, request: Request, response: Response, session: SessionDep):
+    """The UI's one-time code (a minute, once) for the session's token, also set as the session cookie."""
     token = request.app.state.valkey.getdel(request.app.state.keys.oidc_code(_sha(body.code)))
     found = auth.find_session(session, token.decode()) if token else None
     if found is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "the sign-in code is unknown or used; please sign in again")
+    auth.set_session_cookie(response, request, token.decode())
     return {"token": token.decode(), "user": found.user}
 
 
@@ -282,7 +283,7 @@ def _token(authorization: str | None) -> str | None:
 
 @router.post("/session", response_model=s.LoginOut, status_code=201)
 def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Response):
-    """Signs in: returns a session token for the Authorization header."""
+    """Signs in: returns a session token for the Authorization header, and sets it as the UI's session cookie."""
     throttle = auth.Throttle(request.app.state.valkey, request.app.state.keys)
     user = session.scalar(select(m.User).where(m.User.username == body.username))
 
@@ -306,19 +307,26 @@ def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Re
     session.info["actor"] = audit.user(user)
     audit.record(session, "session.created", "user", user.id, user.username)
     session.commit()
+    auth.set_session_cookie(response, request, token)
     return {"token": token, "user": user}
 
 
 @router.delete("/session", status_code=204)
-def sign_out(session: SessionDep, authorization: Annotated[str | None, Header()] = None) -> Response:
-    """Ends the session of the bearer token. Needs none: without a valid one, nothing happens."""
+def sign_out(session: SessionDep, request: Request,
+             authorization: Annotated[str | None, Header()] = None) -> Response:
+    """Ends the session of the bearer token or the session cookie, and clears the cookie. Needs neither: without a
+    valid one, nothing happens."""
     token = _token(authorization)
+    if token is None and (token := request.cookies.get(auth.SESSION_COOKIE)) and not request.headers.get(auth.CSRF_HEADER):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"missing the {auth.CSRF_HEADER} header")
     if (found := auth.find_session(session, token)) is not None:
         audit.record(session, "session.ended", "user", found.user.id, found.user.username,
                      actor=audit.user(found.user))
     auth.end_session(session, token)
     session.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    out = Response(status_code=status.HTTP_204_NO_CONTENT)
+    auth.clear_session_cookie(out)
+    return out
 
 
 @router.get("/me", response_model=s.MeOut)

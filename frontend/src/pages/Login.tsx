@@ -7,7 +7,7 @@ import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-i
 import EyeIcon from "@patternfly/react-icons/dist/esm/icons/eye-icon";
 import EyeSlashIcon from "@patternfly/react-icons/dist/esm/icons/eye-slash-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
-import { exchangeSsoCode, setToken, signIn, ssoInfo, ssoLoginUrl, type SsoInfo } from "../api";
+import { exchangeSsoCode, markSignedIn, signIn, ssoInfo, ssoLoginUrl, type SsoInfo } from "../api";
 import { ForgeArt } from "../components/ForgeArt";
 import { Logo } from "../components/Logo";
 import "./login.css";
@@ -40,9 +40,9 @@ export function Login() {
     if (!ssoCode) return;
     const next = afterSignIn(new URLSearchParams(location.search).get("next") ?? "/");
     void exchangeSsoCode(ssoCode).then((r) => {
-      if ("token" in r) {
+      if ("ok" in r) {
         navigate(next, { replace: true });
-        setToken(r.token);
+        markSignedIn();
       } else {
         setError(r.error);
         navigate("/login", { replace: true });

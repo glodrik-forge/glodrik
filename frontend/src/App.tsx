@@ -23,7 +23,7 @@ import SunIcon from "@patternfly/react-icons/dist/esm/icons/rh-standard-sun-icon
 import { Wordmark } from "./components/Logo";
 import { SearchDialog } from "./components/SearchDialog";
 import { useTheme } from "./theme";
-import { api, can, getToken, onTokenChange, signOut, type User } from "./api";
+import { api, authState, can, confirmSignedIn, onAuthChange, signOut, type AuthState, type User } from "./api";
 import { useOwners } from "./owners";
 import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
@@ -67,26 +67,28 @@ import { EnvironmentsPage } from "./pages/Environments";
 import { EnvironmentPage } from "./pages/Environment";
 import { EnvironmentFormPage } from "./pages/EnvironmentForm";
 
-function useToken(): string | null {
-  const [token, set] = useState(getToken);
-  useEffect(() => onTokenChange(() => set(getToken())), []);
-  return token;
+function useAuth(): AuthState {
+  const [state, set] = useState(authState);
+  useEffect(() => onAuthChange(() => set(authState())), []);
+  return state;
 }
 
-/** The signed-in user; a 401 (expired session) clears the token, which shows the sign-in page. */
-function useMe(token: string | null): { me: User | null; error: string | null } {
+/** The signed-in user, asked for whenever the browser may be signed in (a new tab, another tab signed in); a 401
+ * (no session or an expired one) marks it signed out, which shows the sign-in page. */
+function useMe(auth: AuthState): { me: User | null; error: string | null } {
   const [me, setMe] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const signedOut = auth === "out";
   useEffect(() => {
     setMe(null);
     setError(null);
-    if (!token) return;
+    if (signedOut) return;
     const ctl = new AbortController();
-    api.get<User>("/me", ctl.signal).then((u) => { setDateFormat(u.date_format); setMe(u); }, (e) => {
-      if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+    api.get<User>("/me", ctl.signal).then((u) => { setDateFormat(u.date_format); setMe(u); confirmSignedIn(); }, (e) => {
+      if (!ctl.signal.aborted && authState() !== "out") setError(e instanceof Error ? e.message : String(e));
     });
     return () => ctl.abort();
-  }, [token]);
+  }, [signedOut]);
   return { me, error };
 }
 
@@ -186,9 +188,9 @@ function TeamSwitcher({ compact }: { compact: boolean }) {
 }
 
 export function App() {
-  const token = useToken();
-  const { me, error } = useMe(token);
-  if (!token) return <Login />;
+  const auth = useAuth();
+  const { me, error } = useMe(auth);
+  if (auth === "out") return <Login />;
   if (!me) {
     return (
       <Bullseye>
