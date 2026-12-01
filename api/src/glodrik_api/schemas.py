@@ -187,6 +187,7 @@ class UserOut(Out):
     sso: bool = False  # signs in through the OpenID Connect provider; no password of its own
     created_at: datetime
     last_login_at: datetime | None
+    organizations: list[str] = []  # the names of those they're a member of (the users list only)
 
 
 class MeOut(UserOut):
@@ -347,6 +348,23 @@ class MemberOut(BaseModel):
     username: str
     name: str
     source: str  # "local" (added by hand) or "oidc" (from the provider's groups at sign-in)
+
+
+class OrgMemberGroup(BaseModel):
+    id: uuid.UUID
+    name: str
+    source: str  # as MemberOut's
+
+
+class OrgMemberOut(BaseModel):
+    """A member of an organization: in one of its groups, or with a role of their own in it."""
+    user_id: uuid.UUID
+    username: str
+    name: str
+    disabled: bool
+    last_login_at: datetime | None  # for organization admins only
+    groups: list[OrgMemberGroup]
+    roles: list[GrantOut]  # their own, not their groups'
 
 
 class GrantIn(In):

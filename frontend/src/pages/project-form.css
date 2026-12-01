@@ -58,12 +58,13 @@
 .pf-v6-c-form.glodrik-form-main:is(.glodrik-form-narrow, .glodrik-form-full) { gap: 1.25rem; }
 :is(.glodrik-form-narrow, .glodrik-form-full) .glodrik-form-card { padding: 1rem 1.5rem 1.25rem; }
 :is(.glodrik-form-narrow, .glodrik-form-full) .glodrik-form-grid { gap: 1rem 1.5rem; }
-/* Taller fields and menus (about 40px): easier to read and hit. On the control itself, where PatternFly sets them. */
-:is(.glodrik-form-narrow, .glodrik-form-full) .pf-v6-c-form-control {
+/* Taller fields and menus (about 40px): easier to read and hit; in dialogs too. On the control itself, where
+   PatternFly sets them. */
+:is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body) .pf-v6-c-form-control {
   --pf-v6-c-form-control--PaddingBlockStart--base: var(--pf-t--global--spacer--sm);
   --pf-v6-c-form-control--PaddingBlockEnd--base: var(--pf-t--global--spacer--sm);
 }
-:is(.glodrik-form-narrow, .glodrik-form-full) .pf-v6-c-menu-toggle.glodrik-menu-select {
+:is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body) .pf-v6-c-menu-toggle.glodrik-menu-select {
   --pf-v6-c-menu-toggle--PaddingBlockStart: var(--pf-t--global--spacer--sm);
   --pf-v6-c-menu-toggle--PaddingBlockEnd: var(--pf-t--global--spacer--sm);
 }

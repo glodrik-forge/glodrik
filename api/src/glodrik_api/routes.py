@@ -366,7 +366,13 @@ def _not_yourself(current: m.User, user: m.User, what: str) -> None:
 
 @admin.get("/users", response_model=list[s.UserOut])
 def list_users(session: SessionDep, _: AdminUser):
-    return session.scalars(select(m.User).order_by(m.User.username)).all()
+    """With the organizations each is a member of (_member_ids)."""
+    orgs: dict[uuid.UUID, set[str]] = {}
+    for org in session.scalars(select(m.Organization)):
+        for uid in session.scalars(_member_ids(org.id)):
+            orgs.setdefault(uid, set()).add(org.name)
+    return [s.UserOut.model_validate(u).model_copy(update={"organizations": sorted(orgs.get(u.id, ()))})
+            for u in session.scalars(select(m.User).order_by(m.User.username))]
 
 
 @admin.post("/users", response_model=s.UserOut, status_code=201)
@@ -538,6 +544,73 @@ def organization_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
         return _history(session, and_(A.object_type == "notification_subscription", A.parent_id.is_(None),
                                       A.organization_id == id), limit, offset)
     return _history(session, _own_and_grants("organization", id, topic), limit, offset)
+
+
+def _member_ids(org_id: uuid.UUID):
+    """The organization's members: in one of its groups, or with a role of their own in it."""
+    in_groups = select(m.user_group_members.c.user_id).join(
+        m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id).where(m.UserGroup.organization_id == org_id)
+    with_roles = select(m.Grant.user_id).where(m.Grant.organization_id == org_id, m.Grant.user_id.is_not(None))
+    return in_groups.union(with_roles)
+
+
+@admin.get("/organizations/{id}/members", response_model=list[s.OrgMemberOut])
+def organization_members(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Who is in the organization (its Members tab), for everyone who sees it: each with their groups there and
+    their own roles on the places the user sees; the last sign-in only for organization admins."""
+    get_or_404(session, m.Organization, id)
+    _need_org(acc, id, VIEW)
+    admin_ = ADMIN in acc.org(id)
+    users = session.scalars(select(m.User).where(m.User.id.in_(_member_ids(id))).order_by(m.User.username)).all()
+    groups: dict[uuid.UUID, list[s.OrgMemberGroup]] = {}
+    for uid, gid, name, source in session.execute(
+            select(m.user_group_members.c.user_id, m.UserGroup.id, m.UserGroup.name, m.user_group_members.c.source)
+            .join(m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id)
+            .where(m.UserGroup.organization_id == id).order_by(m.UserGroup.name)):
+        groups.setdefault(uid, []).append(s.OrgMemberGroup(id=gid, name=name, source=source))
+    roles: dict[uuid.UUID, list[s.GrantOut]] = {}
+    seen: dict[tuple[str, uuid.UUID], bool] = {}
+    for g in session.scalars(select(m.Grant).where(m.Grant.organization_id == id, m.Grant.user_id.is_not(None))):
+        if g.scope not in seen:
+            try:
+                _scope(session, acc, *g.scope, VIEW)
+                seen[g.scope] = True
+            except HTTPException:
+                seen[g.scope] = False
+        if seen[g.scope]:
+            roles.setdefault(g.user_id, []).append(_grant_out(g))
+    order = lambda x: (x.scope_type != "organization", x.scope_type, x.scope_name or "")  # noqa: E731
+    return [s.OrgMemberOut(user_id=u.id, username=u.username, name=u.name, disabled=u.disabled,
+                           last_login_at=u.last_login_at if admin_ else None, groups=groups.get(u.id, []),
+                           roles=sorted(roles.get(u.id, []), key=order)) for u in users]
+
+
+@admin.delete("/organizations/{id}/members/{user_id}", status_code=204)
+def remove_organization_member(id: uuid.UUID, user_id: uuid.UUID, session: SessionDep, acc: AccessDep) -> Response:
+    """Takes the user out of the organization's groups and their own roles in it, for organization admins. Not
+    while a directory group makes them a member: the next sign-in would put them back."""
+    org = get_or_404(session, m.Organization, id)
+    _need_org(acc, id, ADMIN)
+    user = session.get(m.User, user_id)
+    if user is None or user_id not in set(session.scalars(_member_ids(id))):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such member")
+    memberships = session.execute(
+        select(m.UserGroup, m.user_group_members.c.source)
+        .join(m.user_group_members, m.user_group_members.c.user_group_id == m.UserGroup.id)
+        .where(m.UserGroup.organization_id == id, m.user_group_members.c.user_id == user_id)).all()
+    directory = sorted(g.name for g, source in memberships if source == "oidc")
+    if directory:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"a member through the directory ({', '.join(directory)}); change it there")
+    for g, _ in memberships:
+        session.execute(m.user_group_members.delete().where(m.user_group_members.c.user_group_id == g.id,
+                                                            m.user_group_members.c.user_id == user_id))
+        audit.record(session, "user_group.member_removed", "user_group", g.id, g.name, {"user": user.username},
+                     organization_id=org.id)
+    for grant in session.scalars(select(m.Grant).where(m.Grant.organization_id == id, m.Grant.user_id == user_id)):
+        session.delete(grant)
+    commit(session)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @admin.get("/organizations/{id}/summary", response_model=s.PlaceSummary)

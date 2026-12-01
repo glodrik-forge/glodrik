@@ -288,3 +288,38 @@ def test_summaries_and_histories(api, org):
     assert api.get(f"/organizations/{o['id']}/history?topic=access")["items"] == []
     assert api.get(f"/teams/{linux['id']}/history?topic=access")["items"][0]["object_type"] == "grant"
     assert api.get(f"/groups/{group['id']}/history")["items"][-1]["action"] == "user_group.created"
+
+
+def test_members(api, org, database_url):
+    """The Members tab: who is in the organization through its groups or roles of their own, removing them, and
+    the users list naming each one's organizations."""
+    o, linux = org["org"], org["linux"]
+    n = uuid.uuid4().hex[:6]
+    ann = api.post("/users", {"username": f"ann-{n}", "password": "a long password!", "name": "Ann"})
+    bob = api.post("/users", {"username": f"bob-{n}", "password": "a long password!"})
+    api.post("/users", {"username": f"eve-{n}", "password": "a long password!"})  # not a member
+    ops = api.post("/groups", {"organization_id": o["id"], "name": "ops"})
+    api.post(f"/groups/{ops['id']}/members", {"username": ann["username"]})
+    api.post("/grants", {"username": ann["username"], "role": "admin", "scope_type": "team", "scope_id": linux["id"]})
+    api.post("/grants", {"username": bob["username"], "role": "viewer", "scope_type": "organization", "scope_id": o["id"]})
+    members = {x["username"]: x for x in api.get(f"/organizations/{o['id']}/members")}
+    assert set(members) == {ann["username"], bob["username"]}
+    assert [(g["name"], g["source"]) for g in members[ann["username"]]["groups"]] == [("ops", "local")]
+    assert [(r["scope_name"], r["role"]) for r in members[ann["username"]]["roles"]] == [("Linux", "admin")]
+    assert members[bob["username"]]["roles"][0]["scope_type"] == "organization"
+    users = {u["username"]: u for u in api.get("/users")}
+    assert users[ann["username"]]["organizations"] == [o["name"]]
+    assert users[f"eve-{n}"]["organizations"] == []
+
+    api.delete(f"/organizations/{o['id']}/members/{ann['id']}")
+    assert {x["username"] for x in api.get(f"/organizations/{o['id']}/members")} == {bob["username"]}
+    assert api.get(f"/groups/{ops['id']}/members") == []
+    api.delete(f"/organizations/{o['id']}/members/{ann['id']}", expect=404)
+
+    # A member through the directory stays: the next sign-in would put them back.
+    engine = create_engine(database_url)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO user_group_members (user_group_id, user_id, source) VALUES (:g, :u, 'oidc')"),
+                  {"g": ops["id"], "u": bob["id"]})
+    engine.dispose()
+    api.delete(f"/organizations/{o['id']}/members/{bob['id']}", expect=409)

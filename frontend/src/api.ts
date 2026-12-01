@@ -40,6 +40,8 @@ export interface User {
   last_login_at: string | null;
   /** Signs in through the single sign-on provider: no password in Glodrik. */
   sso: boolean;
+  /** The organizations they're a member of (the users list only). */
+  organizations?: string[];
   /** How dates read (/me only; components/format.ts). */
   date_format?: string;
 }
@@ -230,6 +232,19 @@ export interface Member {
   name: string;
   /** "local": added here; "oidc": from the provider's groups at sign-in. */
   source: string;
+}
+
+/** A member of an organization (its Members tab): in one of its groups, or with a role of their own in it. */
+export interface OrgMember {
+  user_id: string;
+  username: string;
+  name: string;
+  disabled: boolean;
+  /** For organization admins only. */
+  last_login_at: string | null;
+  groups: { id: string; name: string; source: string }[];
+  /** Their own, not their groups'. */
+  roles: Grant[];
 }
 
 export const ROLES = ["viewer", "use", "operator", "tester", "editor", "admin"] as const;

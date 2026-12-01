@@ -235,6 +235,8 @@ only layout and padding.
   per event, choosing the Event filter), then the list: search, Event filter, Add notifier, a checkbox column per event,
   Remove in the row's menu. Count tiles are one style (`.glodrik-tiles`, `.glodrik-tile`), as on the Content tab; what an organization or team
   holds is `CountTiles` (organization.ts `countTiles`).
+  Adding a member to a group is `AddMemberModal` (OrganizationMembers.tsx) everywhere: the organization's Members tab
+  chooses the group, a group's page passes its own. Dialogs' fields and menus are as tall as a form page's.
   `NotificationsModal` is for places without a page (teams and folders in the Templates tree): the same list, no tiles.
   `AccessModal` (Permissions.tsx) is the same for access: `PermissionsView` with `compact` (no tiles, no chart) in a
   large dialog, for teams and folders in the tree; objects with a details page (templates, projects, inventories,

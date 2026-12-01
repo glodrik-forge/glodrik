@@ -1,0 +1,4 @@
+/* The organization's Members tab: a member's groups and own roles, one per line. */
+.glodrik-member-list { display: grid; gap: 0.25rem; }
+.glodrik-member-role { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.glodrik-members .pf-v6-c-table__td { vertical-align: middle; }

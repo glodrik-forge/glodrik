@@ -32,9 +32,10 @@ import { useOrg } from "../org";
 import { useOwners } from "../owners";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { countTiles, roleOf } from "../organization";
+import { MembersTab } from "./OrganizationMembers";
 import "./project-detail.css";
 
-const TABS = ["details", "teams", "groups", "credentials", "galaxy", "notifications", "external", "permissions"] as const;
+const TABS = ["details", "teams", "members", "groups", "credentials", "galaxy", "notifications", "external", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
 const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
 const TeamIcon = KIND_ICONS.team;
@@ -68,7 +69,7 @@ export function OrganizationPage() {
   const teamAdmin = orgAdmin || (teams.data ?? []).some((t) => can(t, "admin"));
   const shown = TABS.filter((t) => t !== "external" || teamAdmin);
   const titles: Record<TabKey, string> = {
-    details: "Details", teams: "Teams", groups: "Groups", credentials: "Default credentials", galaxy: "Galaxy servers",
+    details: "Details", teams: "Teams", members: "Members", groups: "Groups", credentials: "Default credentials", galaxy: "Galaxy servers",
     notifications: "Notifications", external: "External runs", permissions: "Permissions",
   };
 
@@ -115,6 +116,7 @@ export function OrganizationPage() {
           </div>
         )}
         {tab === "teams" && <TeamsTab org={org} teams={teams.data} error={teams.error} onChange={() => { teams.reload(); summary.reload(); }} />}
+        {tab === "members" && <MembersTab org={org} groups={groups.data ?? []} />}
         {tab === "groups" && <GroupsTab org={org} groups={groups.data} error={groups.error} onChange={() => { groups.reload(); summary.reload(); }} />}
         {tab === "credentials" && (
           <DefaultCredentials org={org} teams={teams.data ?? []} owners={owners} onChange={() => { reloadOrgs(); teams.reload(); }} />

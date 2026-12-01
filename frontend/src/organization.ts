@@ -1,5 +1,5 @@
 // The organization, its teams and groups (docs: design/users-and-permissions.md): what their pages share.
-import type { Capability, PlaceSummary } from "./api";
+import type { Capability, OrgMember, PlaceSummary } from "./api";
 import type { IconKind } from "./kindIcons";
 
 /** A group's directory groups as typed: one per line (or comma-separated), without blanks or repeats. */
@@ -47,4 +47,12 @@ export function grantLink(scopeType: string, id: string): string | null {
     case "execution_environment": return `/environments/${id}`;
     default: return null;
   }
+}
+
+/** What removing a member from the organization takes from them, in words (the confirmation). */
+export function memberLeaves(m: Pick<OrgMember, "groups" | "roles">): string {
+  const parts: string[] = [];
+  if (m.groups.length) parts.push(`leave ${m.groups.length === 1 ? "the group" : "the groups"} ${m.groups.map((g) => g.name).join(", ")}`);
+  if (m.roles.length) parts.push(`lose ${m.roles.length === 1 ? "their own role" : `their ${m.roles.length} own roles`} in the organization`);
+  return parts.length ? `They ${parts.join(" and ")}.` : "They lose access to the organization.";
 }

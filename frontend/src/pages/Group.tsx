@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, Flex, Form, MenuToggle, PageSection, SearchInput,
-  Tab, Tabs, TabTitleText, TextInput, Toolbar, ToolbarContent, ToolbarItem,
+  Alert, Button, Dropdown, DropdownItem, DropdownList, EmptyState, Flex, MenuToggle, PageSection, SearchInput,
+  Tab, Tabs, TabTitleText, Toolbar, ToolbarContent, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
@@ -26,6 +26,7 @@ import { useOrg } from "../org";
 import { KIND_ICONS, type IconKind } from "../kindIcons";
 import { grantLink } from "../organization";
 import { DeleteGroupModal } from "./Organization";
+import { AddMemberModal } from "./OrganizationMembers";
 import "./project-detail.css";
 
 const TABS = ["details", "members", "roles"] as const;
@@ -117,31 +118,15 @@ function Members({ group, members, error, canAdmin, onChange }: {
   group: UserGroup; members?: Member[]; error: string | null; canAdmin: boolean; onChange: () => void;
 }) {
   const [search, setSearch] = useState("");
-  const [username, setUsername] = useState("");
   const [adding, setAdding] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => (members ?? []).filter((m) => !q || `${m.username} ${m.name}`.toLowerCase().includes(q)), [members, q]);
   const paging = usePaging(shown, q);
 
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (!username.trim()) return;
-    setAddError(null);
-    try {
-      await api.post(`/groups/${group.id}/members`, { username: username.trim() });
-      setUsername("");
-      setAdding(false);
-      onChange();
-    } catch (err) {
-      setAddError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
   return (
     <>
-      {(error || addError) && <Alert variant="danger" isInline isPlain title={error ?? addError} className="pf-v6-u-mb-md" />}
+      {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-md" />}
       <div className="glodrik-panel">
         <Toolbar>
           <ToolbarContent>
@@ -151,16 +136,7 @@ function Members({ group, members, error, canAdmin, onChange }: {
             </ToolbarItem>
             {canAdmin && (
               <ToolbarItem align={{ default: "alignEnd" }}>
-                {adding ? (
-                  <Form onSubmit={add} aria-label="Add a member">
-                    <Flex gap={{ default: "gapSm" }} flexWrap={{ default: "nowrap" }}>
-                      <TextInput aria-label="Username" value={username} onChange={(_e, v) => setUsername(v)} autoFocus
-                        autoCapitalize="none" spellCheck={false} />
-                      <Button type="submit" variant="secondary" isDisabled={!username.trim()}>Add member</Button>
-                      <Button variant="link" onClick={() => { setAdding(false); setUsername(""); setAddError(null); }}>Cancel</Button>
-                    </Flex>
-                  </Form>
-                ) : <Button variant="secondary" icon={<PlusIcon />} onClick={() => setAdding(true)}>Add member</Button>}
+                <Button variant="secondary" icon={<PlusIcon />} onClick={() => setAdding(true)}>Add member</Button>
               </ToolbarItem>
             )}
           </ToolbarContent>
@@ -190,6 +166,7 @@ function Members({ group, members, error, canAdmin, onChange }: {
         {members && !shown.length && <EmptyState titleText={members.length ? "No member matches" : "No members yet"} headingLevel="h2" variant="sm" />}
       </div>
       {!!members?.length && <TableFooter {...paging.footer} />}
+      {adding && <AddMemberModal groups={[group]} onClose={() => setAdding(false)} onDone={onChange} />}
       {removing && (
         <ConfirmModal title="Remove member?" confirm="Remove member" icon={<TrashIcon />}
           action={() => api.delete(`/groups/${group.id}/members/${removing.user_id}`)} onClose={() => setRemoving(null)}

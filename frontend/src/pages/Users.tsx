@@ -97,7 +97,7 @@ export function UsersPage() {
           </Toolbar>
           <Table aria-label="Users" variant="compact">
             <Thead>
-              <Tr><Th>Username</Th><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
+              <Tr><Th>Username</Th><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th modifier="nowrap">Organizations</Th><Th modifier="nowrap">Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
             </Thead>
             <Tbody>
               {paging.shown.map((u) => (
@@ -110,6 +110,11 @@ export function UsersPage() {
                   <Td dataLabel="Name">{u.name}</Td>
                   <Td dataLabel="Email">{u.email}</Td>
                   <Td dataLabel="Role">{u.is_admin ? <Label isCompact color="blue">System admin</Label> : "User"}</Td>
+                  <Td dataLabel="Organizations">
+                    {u.organizations?.length
+                      ? <span className="glodrik-tags">{u.organizations.map((o) => <span key={o} className="glodrik-tag">{o}</span>)}</span>
+                      : <span className="glodrik-muted">None</span>}
+                  </Td>
                   <Td dataLabel="Last sign-in">{u.last_login_at ? formatTime(u.last_login_at) : "never"}</Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">{actions(u)}</Td>
                 </Tr>
