@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, MenuToggle, SearchInput, Select, SelectList, SelectOption, Toolbar, ToolbarContent, ToolbarFilter, ToolbarGroup, ToolbarItem,
   Tooltip,
@@ -17,6 +17,7 @@ import TerminalIcon from "@patternfly/react-icons/dist/esm/icons/terminal-icon";
 import StopIcon from "@patternfly/react-icons/dist/esm/icons/stop-icon";
 import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
+import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import {
   api, download, FINISHED, type Credential, type ExecutionEnvironment, type Notifier, type HostOutcomes, type Job, type JobRun, type JobRuns, type ProjectStats, type JobTrigger,
@@ -272,6 +273,7 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const [search, setSearch] = useState(q);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
   const [clock, setClock] = useState(Date.now());
+  const navigate = useNavigate();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<Job[] | null>(null);
@@ -349,6 +351,8 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   });
 
   const chosen = items.filter((j) => selected.has(j.id));
+  // Two runs chosen: compare them, the earlier one first.
+  const pair = chosen.length === 2 ? [...chosen].sort((x, y) => x.number - y.number) : null;
   const cancelable = chosen.filter((j) => !FINISHED.includes(j.status));
   const allSelected = items.length > 0 && items.every((j) => selected.has(j.id));
   const filtered = !!(status.length || template.length || inventory.length || trigger.length || q);
@@ -433,6 +437,14 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
                   Export {chosen.length}
                 </Button>
               </ToolbarItem>
+              {pair && (
+                <ToolbarItem>
+                  <Button variant="secondary" icon={<ColumnsIcon />}
+                    onClick={() => navigate(`/jobs/compare?${new URLSearchParams({ a: pair[0].id, b: pair[1].id })}`)}>
+                    Compare
+                  </Button>
+                </ToolbarItem>
+              )}
               {cancelable.length > 0 && (
                 <ToolbarItem>
                   <Button variant="secondary" isDanger icon={<BanIcon />} onClick={() => setCanceling(cancelable)}>

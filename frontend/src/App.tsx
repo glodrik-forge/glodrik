@@ -55,6 +55,7 @@ import { NotifierFormPage } from "./pages/NotifierForm";
 import { ScheduleFormPage } from "./pages/ScheduleForm";
 import { SchedulesPage } from "./pages/Schedules";
 import { JobPage } from "./pages/Job";
+import { ComparePage } from "./pages/Compare";
 import { InventoryPage } from "./pages/Inventories";
 import { InventoryFormPage } from "./pages/InventoryForm";
 import { SourceFormPage } from "./pages/SourceForm";
@@ -449,6 +450,7 @@ function Shell({ me }: { me: User }) {
             </Route>
             <Route path="/templates/:id/survey/edit" element={<TemplateSurveyEditPage />} />
             <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/jobs/compare" element={<ComparePage />} />
             <Route path="/jobs/:id" element={<JobPage />} />
             <Route path="/schedules" element={<SchedulesPage />} />
             <Route path="/schedules/new" element={<ScheduleFormPage />} />

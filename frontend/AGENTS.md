@@ -212,9 +212,13 @@ only layout and padding.
   equal-width cards that stack on narrower screens.
 - **A job's page** follows the template's: the run's icon and status in the heading, where it came from below it
   ("Template:", "Project:", "Inventory:" as a plain link, like the template's "Folder:"), Launch again or Sync again
-  as the main action. Then cards: Job (what it ran, in the template's Job card's order: project, playbook, commit,
+  as the main action, "Compare with #N" (the template's run before) beside it. Then cards: Job (what it ran, in the template's Job card's order: project, playbook, commit,
   inventory, limit, scope, planned hosts, environment, timeout) or Sync, beside Run (created, duration, who, worker,
-  return code), Results (the donut) and Extra variables. Why it failed or couldn't run is a red alert. The Output tab's toolbar: the host as a `MenuSelect`, the results' toggles, the task search
+  return code), Results (the donut) and Extra variables. Why it failed or couldn't run is a red alert. **Comparing runs** (`Compare.tsx`, `/jobs/compare?a=&b=`, logic in `compare.ts`): the two runs' cards, "Launched
+  differently", then a host search and "Only differences" (on by default), the Hosts card and the Tasks grid (tasks by
+  hosts, a changed result as both badges with an arrow, a large duration change below it); a cell opens both runs'
+  output beside the grid, the lines only one has marked (`.glodrik-compare-marked`). Two runs chosen in a Jobs list
+  compare with "Compare". The Output tab's toolbar: the host as a `MenuSelect`, the results' toggles, the task search
   (filtering as typed), Follow at its end. In the Hosts and Tasks tabs a host's or task's name opens its output.
 - **Every option the edit form sets shows on the details page**, none hidden behind a disclosure: cards named like
   the form's sections, rows with the form's labels in its order, and an unset option says what it means ("None:

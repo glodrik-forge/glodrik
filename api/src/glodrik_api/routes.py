@@ -31,8 +31,8 @@ from sqlalchemy.orm import object_session, selectinload
 
 from . import dates, environments, mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
-from . import (audit, auth, certs, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries, topology,
-               webhooks)
+from . import (audit, auth, certs, compare, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries,
+               topology, webhooks)
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -3640,6 +3640,24 @@ def _job(session, acc, id: uuid.UUID) -> m.Job:
     return job
 
 
+@admin.get("/jobs/compare")
+def compare_jobs(a: uuid.UUID, b: uuid.UUID, session: SessionDep, acc: AccessDep) -> dict:
+    """Two runs' results by task and host, and how they were launched differently (compare.py)."""
+    return compare.compare(session, _job(session, acc, a), _job(session, acc, b))
+
+
+@admin.get("/jobs/{id}/previous")
+def previous_job(id: uuid.UUID, session: SessionDep, acc: AccessDep) -> dict | None:
+    """The finished run of the same template before this one, to compare with; none: null."""
+    job = _job(session, acc, id)
+    if job.template_id is None:
+        return None
+    prev = session.scalars(select(m.Job).where(
+        m.Job.template_id == job.template_id, m.Job.kind == job.kind, m.Job.status.in_(FINISHED),
+        m.Job.created_at < job.created_at).order_by(m.Job.created_at.desc()).limit(1)).first()
+    return {"id": str(prev.id), "number": prev.number} if prev is not None and VIEW in acc.job(prev) else None
+
+
 @admin.get("/jobs/{id}", response_model=s.JobOut)
 def get_job(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _job(session, acc, id)
@@ -3661,11 +3679,12 @@ class EventFilter:
 
     def __init__(self, host: Annotated[str | None, Query(max_length=253)] = None,
                  status: Annotated[list[s.EventStatus] | None, Query()] = None,
-                 task: Annotated[str | None, Query(max_length=200)] = None) -> None:
-        self.host, self.status, self.task = host, status, task
+                 task: Annotated[str | None, Query(max_length=200)] = None,
+                 task_uuid: Annotated[str | None, Query(max_length=64)] = None) -> None:
+        self.host, self.status, self.task, self.task_uuid = host, status, task, task_uuid
 
     def __bool__(self) -> bool:
-        return bool(self.host or self.status or self.task)
+        return bool(self.host or self.status or self.task or self.task_uuid)
 
     def where(self, job_id: uuid.UUID):
         e = m.JobEvent
@@ -3678,6 +3697,8 @@ class EventFilter:
             match.append(e.status.in_(self.status))
         if self.task:
             match.append(e.task.ilike(contains(self.task), escape="\\"))
+        if self.task_uuid:  # one task, as compare names it
+            match.append(e.task_uuid == self.task_uuid)
         matching_tasks = select(e.task_uuid).where(*match, e.task_uuid.is_not(None))
         return and_(e.job_id == job_id, or_(
             and_(*match),

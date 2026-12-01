@@ -10,6 +10,7 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { LogViewer } from "@patternfly/react-log-viewer";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
+import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import {
   can,
@@ -366,6 +367,9 @@ export function JobPage() {
   const syncIds = job.data?.inventory_sync_ids.join(",") ?? "";
   const inventorySyncs = useLoad((s) => Promise.all((syncIds ? syncIds.split(",") : []).map((sid) =>
     api.get<Job>(`/jobs/${sid}`, s).catch(() => sid))), [syncIds]);
+  // The template's run before this one, finished, to compare with (Compare.tsx).
+  const previous = useLoad((s) => (finished && job.data?.kind === "playbook" && templateId
+    ? api.get<{ id: string; number: number } | null>(`/jobs/${id}/previous`, s) : Promise.resolve(null)), [id, finished, templateId]);
   const [relaunchError, setRelaunchError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
   const me = useContext(MeContext);
@@ -463,6 +467,12 @@ export function JobPage() {
                 <Button variant="secondary" isDanger icon={<BanIcon />} isDisabled={Boolean(j.cancel_requested_at)}
                   onClick={() => setCanceling(true)}>
                   {j.cancel_requested_at ? "Canceling…" : "Cancel"}
+                </Button>
+              )}
+              {previous.data && (
+                <Button variant="secondary" icon={<ColumnsIcon />}
+                  onClick={() => navigate(`/jobs/compare?${new URLSearchParams({ a: previous.data!.id, b: j.id })}`)}>
+                  Compare with #{previous.data.number}
                 </Button>
               )}
               {((j.kind === "project_sync" && can(p, "use")) || (j.kind === "inventory_sync" && j.inventory_source_id && can(inv, "use"))) && (

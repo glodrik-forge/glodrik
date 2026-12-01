@@ -120,6 +120,8 @@
   --glodrik-chart-error: var(--glodrik-chart-dark-danger);
   --glodrik-result-skipped: var(--glodrik-kind-automation);
   --glodrik-result-ignored: var(--glodrik-chart-teal);
+  /* Comparing runs: an output line the other run doesn't have. */
+  --glodrik-compare-marked-bg: var(--glodrik-result-changed-bg);
   /* The audit log's categories. */
   --glodrik-audit-configuration: var(--glodrik-chart-success);
   --glodrik-audit-access: var(--glodrik-kind-automation);
@@ -442,3 +444,6 @@ body {
   border-color: var(--glodrik-kind-automation);
   background: color-mix(in srgb, var(--glodrik-kind-automation) 10%, var(--glodrik-surface));
 }
+
+/* Comparing runs (Compare.tsx): an output line only this run has. */
+.glodrik-compare-marked { background: var(--glodrik-compare-marked-bg); }
