@@ -1,15 +1,30 @@
-import { useContext, useState } from "react";
+// Administration › Users (docs: design/users-and-permissions.md): every account, for system admins, as a list like
+// the others (search, filters, New user at the top); new and edited on a form page of their own (UserFormPage), the
+// password among them; enabling and deleting in the row's menu. What they may do comes from roles in the organizations.
+import { useContext, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import {
-  Alert, Button, Checkbox, Content, Form, FormGroup, FormHelperText, HelperText, HelperTextItem, Label, Modal,
-  ModalBody, ModalFooter, ModalHeader, PageSection, TextInput, Title, Toolbar, ToolbarContent, ToolbarItem,
+  Alert, Button, Checkbox, EmptyState, EmptyStateBody, Flex, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader,
+  PageSection, SearchInput, TextInput, Title, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { RowActions } from "../components/RowActions";
+import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, type User } from "../api";
-import { useLoad } from "../components/useLoad";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { FilterSelect } from "../components/FilterSelect";
+import { Helper, Section } from "../components/FormCard";
+import { initials } from "../components/GrantAccess";
+import { KindTitle } from "../components/KindTitle";
+import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatTime } from "../components/format";
+import { useLoad } from "../components/useLoad";
+import { useUrlSearch } from "../components/useUrlSearch";
+import { useBreadcrumb } from "../breadcrumb";
 import { MeContext } from "../me";
+import "./project-form.css";
 
 /** Same rule as the API (schemas.MIN_PASSWORD). */
 export const MIN_PASSWORD = 12;
@@ -21,35 +36,63 @@ export function passwordProblem(password: string, username: string): string | nu
   return null;
 }
 
-function useSubmit(onClose: () => void, onDone: () => void) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function submit(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-      onDone();
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { error, busy, submit };
+/** A new password typed twice: ready when it's valid and both match (or, where it's optional, both are empty). */
+export function passwordReady(password: string, confirm: string, username: string, required: boolean): boolean {
+  if (!password && !confirm) return !required;
+  return !!password && !passwordProblem(password, username) && password === confirm;
 }
 
-type Dialog =
-  | { kind: "create" } | { kind: "edit"; user: User } | { kind: "password"; user: User } | { kind: "delete"; user: User };
+/** The new password and its confirmation, side by side: everywhere a password is set. `note` follows the length. */
+function NewPasswordFields({ id, label, username, password, confirm, onPassword, onConfirm, required, note }: {
+  id: string; label: string; username: string; password: string; confirm: string; onPassword: (v: string) => void;
+  onConfirm: (v: string) => void; required: boolean; note: string;
+}) {
+  const problem = passwordProblem(password, username);
+  const mismatch = !!confirm && confirm !== password;
+  return (
+    <div className="glodrik-form-grid">
+      <FormGroup label={label} isRequired={required} fieldId={id}>
+        <TextInput id={id} type="password" value={password} onChange={(_e, v) => onPassword(v)} isRequired={required}
+          autoComplete="new-password" validated={problem ? "error" : "default"} />
+        <Helper variant={problem ? "error" : undefined}>{problem ?? `At least ${MIN_PASSWORD} characters. ${note}`}</Helper>
+      </FormGroup>
+      <FormGroup label="Confirm password" isRequired={required} fieldId={`${id}-confirm`}>
+        <TextInput id={`${id}-confirm`} type="password" value={confirm} onChange={(_e, v) => onConfirm(v)} isRequired={required}
+          autoComplete="new-password" validated={mismatch ? "error" : "default"} />
+        {mismatch && <Helper variant="error">Doesn't match.</Helper>}
+      </FormGroup>
+    </div>
+  );
+}
+
+const ROLE_OPTIONS = [{ value: "admin", label: "System admin" }, { value: "user", label: "User" }];
+const SIGN_IN_OPTIONS = [{ value: "password", label: "Password" }, { value: "sso", label: "Single sign-on" }];
+const STATE_OPTIONS = [{ value: "active", label: "Active" }, { value: "disabled", label: "Disabled" }];
+const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
 
 export function UsersPage() {
   const me = useContext(MeContext);
+  const navigate = useNavigate();
   const users = useLoad((s) => api.get<User[]>("/users", s), []);
-  const paging = usePaging(users.data ?? []);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [search, setSearch] = useUrlSearch();
+  const [roles, setRoles] = useState<string[]>([]);
+  const [signIns, setSignIns] = useState<string[]>([]);
+  const [states, setStates] = useState<string[]>([]);
+  const [orgs, setOrgs] = useState<string[]>([]);
+  const [deleting, setDeleting] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const close = () => setDialog(null);
+  const all = useMemo(() => users.data ?? [], [users.data]);
+  const orgOptions = useMemo(() => [...new Set(all.flatMap((u) => u.organizations ?? []))].sort()
+    .map((o) => ({ value: o, label: o })), [all]);
+  const q = search.trim().toLowerCase();
+  const shown = all.filter((u) => (!q || [u.username, u.name, u.email].some((v) => v.toLowerCase().includes(q)))
+    && (!roles.length || roles.includes(u.is_admin ? "admin" : "user"))
+    && (!signIns.length || signIns.includes(u.sso ? "sso" : "password"))
+    && (!states.length || states.includes(u.disabled ? "disabled" : "active"))
+    && (!orgs.length || (u.organizations ?? []).some((o) => orgs.includes(o))));
+  const paging = usePaging(shown, JSON.stringify([q, roles, signIns, states, orgs]));
+  const filtered = !!(q || roles.length || signIns.length || states.length || orgs.length);
+  const clearFilters = () => { setSearch(""); setRoles([]); setSignIns([]); setStates([]); setOrgs([]); };
 
   async function setDisabled(user: User, disabled: boolean) {
     setError(null);
@@ -61,179 +104,223 @@ export function UsersPage() {
     }
   }
 
-  function actions(user: User) {
-    const self = user.id === me?.id;
-    return (
-      <RowActions name={user.username} edit={() => setDialog({ kind: "edit", user })}
-        remove={self ? { disabled: "You can't delete yourself" } : () => setDialog({ kind: "delete", user })}
-        more={[
-          // Single sign-on users have no password in Glodrik (the API refuses one).
-          !user.sso && { label: "Set password", onClick: () => setDialog({ kind: "password", user }) },
-          user.disabled
-            ? { label: "Enable", onClick: () => void setDisabled(user, false) }
-            : { label: "Disable", onClick: () => void setDisabled(user, true), disabled: self && "You can't disable yourself" },
-        ]} />
-    );
-  }
-
   return (
     <>
       <PageSection>
-        <Title headingLevel="h1">Users</Title>
-        <Content component="p" className="glodrik-muted">
-          System admins can do everything in every organization and manage users. Everyone else gets access
-          through grants on organizations, teams, folders and objects.
-        </Content>
+        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
+          <div>
+            <Title headingLevel="h1">Users</Title>
+            <p className="glodrik-muted">Everyone who can sign in. What they may do comes from their roles in the organizations.</p>
+          </div>
+          <Button icon={<PlusIcon />} onClick={() => navigate("/users/new")}>New user</Button>
+        </Flex>
       </PageSection>
       <PageSection isFilled>
-        {(users.error || error) && <Alert variant="danger" isInline title={users.error ?? error} />}
+        {(users.error || error) && <Alert variant="danger" isInline title={users.error ?? error} className="pf-v6-u-mb-md" />}
         <div className="glodrik-panel">
-          <Toolbar>
+          <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
             <ToolbarContent>
               <ToolbarItem>
-                <Button onClick={() => setDialog({ kind: "create" })}>New user</Button>
+                <SearchInput aria-label="Find a user" placeholder="Find a user…" value={search}
+                  onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
               </ToolbarItem>
+              <ToolbarGroup variant="filter-group">
+                <FilterSelect category="Role" options={ROLE_OPTIONS} chosen={roles} onChange={setRoles} />
+                <FilterSelect category="Sign-in" options={SIGN_IN_OPTIONS} chosen={signIns} onChange={setSignIns} />
+                <FilterSelect category="State" options={STATE_OPTIONS} chosen={states} onChange={setStates} />
+                {orgOptions.length > 1 && <FilterSelect category="Organization" options={orgOptions} chosen={orgs} onChange={setOrgs} />}
+              </ToolbarGroup>
             </ToolbarContent>
           </Toolbar>
-          <Table aria-label="Users" variant="compact">
+          <Table aria-label="Users" variant="compact" className="glodrik-members">
             <Thead>
-              <Tr><Th>Username</Th><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th modifier="nowrap">Organizations</Th><Th modifier="nowrap">Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
+              <Tr><Th>User</Th><Th>Email</Th><Th>Role</Th><Th>Sign-in</Th><Th modifier="nowrap">Organizations</Th>
+                <Th modifier="nowrap">Last sign-in</Th><Th screenReaderText="Actions" /></Tr>
             </Thead>
             <Tbody>
-              {paging.shown.map((u) => (
-                <Tr key={u.id}>
-                  <Td dataLabel="Username">
-                    {u.username}{u.id === me?.id && <span className="glodrik-muted"> (you)</span>}
-                    {u.sso && <> <Label isCompact color="teal">SSO</Label></>}
-                    {u.disabled && <> <Label isCompact color="grey">Disabled</Label></>}
-                  </Td>
-                  <Td dataLabel="Name">{u.name}</Td>
-                  <Td dataLabel="Email">{u.email}</Td>
-                  <Td dataLabel="Role">{u.is_admin ? <Label isCompact color="blue">System admin</Label> : "User"}</Td>
-                  <Td dataLabel="Organizations">
-                    {u.organizations?.length
-                      ? <span className="glodrik-tags">{u.organizations.map((o) => <span key={o} className="glodrik-tag">{o}</span>)}</span>
-                      : <span className="glodrik-muted">None</span>}
-                  </Td>
-                  <Td dataLabel="Last sign-in">{u.last_login_at ? formatTime(u.last_login_at) : "never"}</Td>
-                  <Td dataLabel="Actions" isActionCell className="glodrik-row-action">{actions(u)}</Td>
-                </Tr>
-              ))}
+              {paging.shown.map((u) => {
+                const self = u.id === me?.id;
+                return (
+                  <Tr key={u.id}>
+                    <Td dataLabel="User">
+                      <div className="glodrik-row-identity">
+                        <span className="glodrik-avatar" aria-hidden>{initials(u.name || u.username)}</span>
+                        <div>
+                          <div>
+                            <Link to={`/users/${u.id}/edit`} className="glodrik-name-link">{u.name || u.username}</Link>
+                            {self && <> <span className="glodrik-tag">You</span></>}
+                            {u.disabled && <> <span className="glodrik-tag">Disabled</span></>}
+                          </div>
+                          {u.name && u.name !== u.username && <div className="glodrik-muted">{u.username}</div>}
+                        </div>
+                      </div>
+                    </Td>
+                    <Td dataLabel="Email" className="glodrik-break">{u.email || none()}</Td>
+                    <Td dataLabel="Role">{u.is_admin ? <span className="glodrik-role">System admin</span> : "User"}</Td>
+                    <Td dataLabel="Sign-in" modifier="nowrap">{u.sso ? "Single sign-on" : "Password"}</Td>
+                    <Td dataLabel="Organizations">
+                      {u.organizations?.length
+                        ? <span className="glodrik-tags">{u.organizations.map((o) => <span key={o} className="glodrik-tag">{o}</span>)}</span>
+                        : none("None")}
+                    </Td>
+                    <Td dataLabel="Last sign-in" modifier="nowrap">{u.last_login_at ? formatTime(u.last_login_at) : none("Never")}</Td>
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                      <RowActions name={u.username} edit={`/users/${u.id}/edit`}
+                        remove={self ? { disabled: "You can't delete yourself" } : () => setDeleting(u)}
+                        more={[
+                          u.disabled
+                            ? { label: "Enable", onClick: () => void setDisabled(u, false) }
+                            : { label: "Disable", warning: true, onClick: () => void setDisabled(u, true), disabled: self && "You can't disable yourself" },
+                        ]} />
+                    </Td>
+                  </Tr>
+                );
+              })}
             </Tbody>
           </Table>
+          {users.data && !shown.length && (
+            <EmptyState titleText="No user matches" headingLevel="h2" variant="sm">
+              {filtered && <EmptyStateBody><Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button></EmptyStateBody>}
+            </EmptyState>
+          )}
         </div>
-        {users.data && <TableFooter {...paging.footer} />}
+        {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
-      {dialog?.kind === "create" && <UserModal onClose={close} onDone={users.reload} />}
-      {dialog?.kind === "edit" && <UserModal user={dialog.user} self={dialog.user.id === me?.id} onClose={close} onDone={users.reload} />}
-      {dialog?.kind === "password" && <SetPasswordModal user={dialog.user} onClose={close} onDone={users.reload} />}
-      {dialog?.kind === "delete" && <DeleteUserModal user={dialog.user} onClose={close} onDone={users.reload} />}
+      {deleting && (
+        <ConfirmModal title="Delete user?" confirm="Delete user" icon={<TrashIcon />}
+          action={() => api.delete(`/users/${deleting.id}`)} onClose={() => setDeleting(null)}
+          onDone={() => { setDeleting(null); users.reload(); }}>
+          <UserItem user={deleting} />
+          <p>They're signed out. Jobs they launched keep their username. To keep the account, disable it instead.</p>
+        </ConfirmModal>
+      )}
     </>
   );
 }
 
-function UserModal({ user, self, onClose, onDone }: { user?: User; self?: boolean; onClose: () => void; onDone: () => void }) {
+/** The user a dialog is about, as its bordered list. */
+function UserItem({ user }: { user: User }) {
+  return (
+    <ul className="glodrik-panel glodrik-dialog-list" aria-label="User">
+      <li><span className="glodrik-avatar" aria-hidden>{initials(user.name || user.username)}</span>
+        <span className="glodrik-break"><span className="glodrik-strong">{user.name || user.username}</span>
+          <span className="glodrik-muted"> · {user.username}</span></span></li>
+    </ul>
+  );
+}
+
+/** A user, new (/users/new) or edited (/users/{id}/edit), on the form page blueprint. */
+export function UserFormPage() {
+  const { id } = useParams();
+  const user = useLoad((s) => (id ? api.get<User>(`/users/${id}`, s) : Promise.resolve(undefined)), [id]);
+  if (id && !user.data) {
+    return <PageSection>{user.error ? <Alert variant="danger" isInline title={user.error} /> : <span className="glodrik-muted">Loading…</span>}</PageSection>;
+  }
+  return <UserForm key={user.data?.id ?? "new"} user={user.data} />;
+}
+
+function UserForm({ user }: { user?: User }) {
+  const me = useContext(MeContext);
+  const navigate = useNavigate();
+  const self = user?.id === me?.id;
   const [username, setUsername] = useState("");
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [isAdmin, setIsAdmin] = useState(user?.is_admin ?? false);
+  // Editing, a password typed here replaces theirs (single sign-on users have none in Glodrik).
   const [password, setPassword] = useState("");
-  const { error, busy, submit } = useSubmit(onClose, onDone);
-  const problem = user ? null : passwordProblem(password, username);
-  const save = () => submit(() => user
-    ? api.patch(`/users/${user.id}`, { name, email, is_admin: isAdmin })
-    : api.post("/users", { username, name, email, is_admin: isAdmin, password }));
-  const ready = user || (username.trim() && password && !problem);
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready = (!!user || !!username.trim()) && passwordReady(password, confirm, user?.username ?? username, !user);
+  const back = user ? `/users?q=${encodeURIComponent(user.username)}` : "/users";
+  useBreadcrumb(user ? [{ label: user.username, to: back }, { label: "Edit" }] : [{ label: "New user" }]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = user
+        ? await api.patch<User>(`/users/${user.id}`, { name, email, is_admin: isAdmin, ...(password ? { password } : {}) })
+        : await api.post<User>("/users", { username: username.trim(), name, email, is_admin: isAdmin, password });
+      navigate(`/users?q=${encodeURIComponent(saved.username)}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="user-title">
-      <ModalHeader title={user ? `Edit ${user.username}` : "New user"} labelId="user-title" />
-      <ModalBody>
-        <Form id="user-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-          {error && <Alert variant="danger" isInline isPlain title={error} />}
+    <>
+      <PageSection className="glodrik-form-page-head">
+        <div className="glodrik-form-narrow glodrik-form-head">
+          <KindTitle kind="user">{user ? "Edit user" : "New user"}</KindTitle>
+          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+        </div>
+      </PageSection>
+      <PageSection isFilled className="glodrik-form-page-body">
+        <Form id="user-form" onSubmit={submit} className="glodrik-form-main glodrik-form-narrow">
+          {error && <Alert variant="danger" isInline title={error} />}
           {user?.sso && (
-            <Alert variant="info" isInline isPlain title="Signs in through single sign-on: the provider updates the name and email at every sign-in, and the system admin right too if admin groups are set up." />
+            <Alert variant="info" isInline title="Signs in through single sign-on: the provider sets the name and email at every
+              sign-in, and the system admin role too where admin groups are set up." />
           )}
-          {!user && (
-            <FormGroup label="Username" isRequired fieldId="user-username">
-              <TextInput id="user-username" value={username} onChange={(_e, v) => setUsername(v)} isRequired autoFocus
-                maxLength={63} autoCapitalize="none" spellCheck={false} autoComplete="off" />
-              <FormHelperText><HelperText><HelperTextItem>
-                Lowercase letters, digits, ".", "_", "-" and "@". Can't be changed later.
-              </HelperTextItem></HelperText></FormHelperText>
-            </FormGroup>
+          <Section title="Account">
+            <div className="glodrik-form-grid">
+              <FormGroup label="Username" isRequired={!user} fieldId="u-username" className="glodrik-form-wide">
+                <TextInput id="u-username" value={user ? user.username : username} onChange={(_e, v) => setUsername(v)}
+                  isRequired={!user} isDisabled={!!user} autoFocus={!user} maxLength={63} autoCapitalize="none"
+                  spellCheck={false} autoComplete="off" />
+                {!user && <Helper>Lowercase letters, digits, ".", "_", "-" and "@". Can't be changed later.</Helper>}
+              </FormGroup>
+              <FormGroup label="Name" fieldId="u-name">
+                <TextInput id="u-name" value={name} onChange={(_e, v) => setName(v)} maxLength={127} autoFocus={!!user} />
+              </FormGroup>
+              <FormGroup label="Email" fieldId="u-email">
+                <TextInput id="u-email" type="email" value={email} onChange={(_e, v) => setEmail(v)} maxLength={254} />
+              </FormGroup>
+            </div>
+          </Section>
+          {!user?.sso && (
+            <Section title="Password">
+              <NewPasswordFields id="u-password" label={user ? "New password" : "Password"} username={user?.username ?? username}
+                password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} required={!user}
+                note={user ? "Signs them out everywhere." : "Give it to the user; they can change it."} />
+            </Section>
           )}
-          <FormGroup label="Name" fieldId="user-name">
-            <TextInput id="user-name" value={name} onChange={(_e, v) => setName(v)} maxLength={127} autoFocus={!!user} />
-          </FormGroup>
-          <FormGroup label="Email" fieldId="user-email">
-            <TextInput id="user-email" type="email" value={email} onChange={(_e, v) => setEmail(v)} maxLength={254} />
-          </FormGroup>
-          {!user && (
-            <FormGroup label="Password" isRequired fieldId="user-password">
-              <TextInput id="user-password" type="password" value={password} onChange={(_e, v) => setPassword(v)}
-                isRequired autoComplete="new-password" validated={problem ? "error" : "default"} />
-              <FormHelperText><HelperText><HelperTextItem variant={problem ? "error" : "default"}>
-                {problem ?? `At least ${MIN_PASSWORD} characters. Give it to the user; they can change it.`}
-              </HelperTextItem></HelperText></FormHelperText>
-            </FormGroup>
-          )}
-          <FormGroup fieldId="user-admin">
-            <Checkbox id="user-admin" label="System admin" isChecked={isAdmin} onChange={(_e, v) => setIsAdmin(v)}
-              isDisabled={self} description={self ? "You can't remove this from yourself." : "Can do everything in every organization and manage users."} />
-          </FormGroup>
+          <Section title="Role">
+            <Checkbox id="u-admin" label="System admin" isChecked={isAdmin} onChange={(_e, v) => setIsAdmin(v)} isDisabled={self}
+              description={self ? "You can't take this from yourself." : "Does everything in every organization and manages users."} />
+          </Section>
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !ready}>{user ? "Save changes" : "Create user"}</Button>
+          </div>
         </Form>
-      </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="user-form" isLoading={busy} isDisabled={busy || !ready}>{user ? "Save" : "Create"}</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
-      </ModalFooter>
-    </Modal>
+      </PageSection>
+    </>
   );
 }
 
-function SetPasswordModal({ user, onClose, onDone }: { user: User; onClose: () => void; onDone: () => void }) {
-  const [password, setPassword] = useState("");
-  const { error, busy, submit } = useSubmit(onClose, onDone);
-  const problem = passwordProblem(password, user.username);
-  return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="set-password-title">
-      <ModalHeader title={`Set password for ${user.username}`} labelId="set-password-title"
-        description="Signs the user out everywhere." />
-      <ModalBody>
-        <Form id="set-password-form" onSubmit={(e) => { e.preventDefault(); void submit(() => api.patch(`/users/${user.id}`, { password })); }}>
-          {error && <Alert variant="danger" isInline isPlain title={error} />}
-          <FormGroup label="New password" isRequired fieldId="set-password">
-            <TextInput id="set-password" type="password" value={password} onChange={(_e, v) => setPassword(v)} isRequired
-              autoFocus autoComplete="new-password" validated={problem ? "error" : "default"} />
-            <FormHelperText><HelperText><HelperTextItem variant={problem ? "error" : "default"}>
-              {problem ?? `At least ${MIN_PASSWORD} characters.`}
-            </HelperTextItem></HelperText></FormHelperText>
-          </FormGroup>
-        </Form>
-      </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="set-password-form" isLoading={busy} isDisabled={busy || !password || !!problem}>Set password</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
-      </ModalFooter>
-    </Modal>
-  );
-}
-
-function DeleteUserModal({ user, onClose, onDone }: { user: User; onClose: () => void; onDone: () => void }) {
-  const { error, busy, submit } = useSubmit(onClose, onDone);
-  return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="delete-user-title">
-      <ModalHeader title={`Delete user ${user.username}?`} labelId="delete-user-title" titleIconVariant="warning" />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} />}
-        The user is signed out. Jobs they launched keep their username. To keep the account, disable it instead.
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="danger" isLoading={busy} isDisabled={busy} onClick={() => submit(() => api.delete(`/users/${user.id}`))}>Delete</Button>
-        <Button variant="link" onClick={onClose}>Cancel</Button>
-      </ModalFooter>
-    </Modal>
-  );
+/** A dialog's form: its error, busy state and submit. */
+function useSubmit(onDone: () => void) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { error, busy, submit };
 }
 
 /** Changing your own password: needs the current one; your other sessions end. */
@@ -241,14 +328,13 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const me = useContext(MeContext);
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [done, setDone] = useState(false);
-  const { error, busy, submit } = useSubmit(() => setDone(true), () => undefined);
-  const problem = passwordProblem(password, me?.username ?? "");
+  const { error, busy, submit } = useSubmit(() => setDone(true));
   return (
-    <Modal isOpen onClose={onClose} variant="small" aria-labelledby="change-password-title">
-      <ModalHeader title="Change password" labelId="change-password-title"
-        description="Signs you out in other browsers and tabs." />
-      <ModalBody>
+    <Modal isOpen onClose={busy ? undefined : onClose} variant="small" aria-labelledby="change-password-title">
+      <ModalHeader title="Change password" labelId="change-password-title" />
+      <ModalBody className="glodrik-dialog-body">
         {done ? (
           <Alert variant="success" isInline isPlain title="Your password was changed." />
         ) : (
@@ -256,28 +342,24 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
             e.preventDefault();
             void submit(() => api.put("/me/password", { current_password: current, new_password: password }));
           }}>
-            {error && <Alert variant="danger" isInline isPlain title={error.replace(/^current_password: /, "Current password: ")} />}
+            {error && <Alert variant="danger" isInline title={error.replace(/^current_password: /, "Current password: ")} />}
             <input type="text" autoComplete="username" value={me?.username ?? ""} hidden readOnly />
             <FormGroup label="Current password" isRequired fieldId="current-password">
               <TextInput id="current-password" type="password" value={current} onChange={(_e, v) => setCurrent(v)}
                 isRequired autoFocus autoComplete="current-password" />
             </FormGroup>
-            <FormGroup label="New password" isRequired fieldId="new-password">
-              <TextInput id="new-password" type="password" value={password} onChange={(_e, v) => setPassword(v)}
-                isRequired autoComplete="new-password" validated={problem ? "error" : "default"} />
-              <FormHelperText><HelperText><HelperTextItem variant={problem ? "error" : "default"}>
-                {problem ?? `At least ${MIN_PASSWORD} characters.`}
-              </HelperTextItem></HelperText></FormHelperText>
-            </FormGroup>
+            <NewPasswordFields id="new-password" label="New password" username={me?.username ?? ""} password={password}
+              confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} required
+              note="Signs you out in other browsers and tabs." />
           </Form>
         )}
       </ModalBody>
-      <ModalFooter>
+      <ModalFooter className="glodrik-dialog-footer">
         {done ? <Button onClick={onClose}>Close</Button> : (
           <>
-            <Button type="submit" form="change-password-form" isLoading={busy}
-              isDisabled={busy || !current || !password || !!problem}>Change password</Button>
-            <Button variant="link" onClick={onClose}>Cancel</Button>
+            <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+            <Button type="submit" form="change-password-form" icon={<CheckIcon />} isLoading={busy}
+              isDisabled={busy || !current || !passwordReady(password, confirm, me?.username ?? "", true)}>Change password</Button>
           </>
         )}
       </ModalFooter>

@@ -726,3 +726,6 @@ pre.glodrik-mail-preview {
 
 /* The API's errors may list their reasons a line each ("Can't save …, because:" then "- …"): alerts keep the lines. */
 .pf-v6-c-alert__title { white-space: pre-line; }
+
+/* A row menu's cautionary item (Disable): orange, as danger items are red. */
+.glodrik-menu-warning .pf-v6-c-menu__item-main { color: var(--glodrik-warning); }

@@ -22,6 +22,7 @@ import SitemapIcon from "@patternfly/react-icons/dist/esm/icons/sitemap-icon";
 import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
 import HashtagIcon from "@patternfly/react-icons/dist/esm/icons/hashtag-icon";
+import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
 import UserFriendsIcon from "@patternfly/react-icons/dist/esm/icons/user-friends-icon";
@@ -31,14 +32,14 @@ import type { CredentialKind, Notifier, SearchKind } from "./api";
  * (where and with what it runs), neutral silver for administration and utilities. */
 export type KindTone = "automation" | "infra" | "admin";
 
-/** The kinds with an icon: the searchable ones, schedules (their form's title), notifiers, and the
- * organization, its teams and groups. */
-export type IconKind = SearchKind | "schedule" | "notifier" | "organization" | "team" | "group";
+/** The kinds with an icon: the searchable ones, schedules (their form's title), notifiers, the organization, its
+ * teams and groups, and users. */
+export type IconKind = SearchKind | "schedule" | "notifier" | "organization" | "team" | "group" | "user";
 
 export const KIND_TONES: Record<IconKind, KindTone> = {
   template: "automation", project: "automation", job: "automation", schedule: "automation",
   inventory: "infra", host: "infra", credential: "infra", execution_environment: "infra", notifier: "infra",
-  organization: "admin", team: "admin", group: "admin",
+  organization: "admin", team: "admin", group: "admin", user: "admin",
 };
 
 /** An object's tone by its type, also for types without an icon (a folder: the automation blue, as the workspace). */
@@ -50,7 +51,7 @@ export const toneClass = (tone: KindTone) => `glodrik-tone-${tone}`;
 export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   template: LayerGroupIcon, project: FolderIcon, inventory: ServerIcon, host: DesktopIcon, credential: KeyIcon,
   execution_environment: CubeIcon, job: PlayIcon, schedule: CalendarIcon, notifier: BellIcon,
-  organization: BuildingIcon, team: UsersIcon, group: UserFriendsIcon,
+  organization: BuildingIcon, team: UsersIcon, group: UserFriendsIcon, user: UserIcon,
 };
 
 /** One icon per notifier type, wherever a notifier shows (its page, links, menus, lists, a place's Notifications

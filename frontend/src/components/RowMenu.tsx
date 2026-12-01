@@ -1,10 +1,11 @@
 /** A table row's "⋮" (AGENTS.md, "Tables": one visible action at most, the rest here). Items can be disabled with
- * a reason, shown as the item's description; danger items come last, after a divider. */
+ * a reason, shown as the item's description; warning items (Disable) are orange; danger items come last, after a
+ * divider. */
 import { useState } from "react";
 import { Divider, Dropdown, DropdownItem, DropdownList, MenuToggle } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 
-export interface RowMenuItem { label: string; onClick: () => void; danger?: boolean; disabled?: string | false }
+export interface RowMenuItem { label: string; onClick: () => void; danger?: boolean; warning?: boolean; disabled?: string | false }
 
 export function RowMenu({ name, items }: { name: string; items: (RowMenuItem | false | null | undefined)[] }) {
   const [open, setOpen] = useState(false);
@@ -13,7 +14,7 @@ export function RowMenu({ name, items }: { name: string; items: (RowMenuItem | f
   const plain = shown.filter((x) => !x.danger);
   const danger = shown.filter((x) => x.danger);
   const item = (x: RowMenuItem) => (
-    <DropdownItem key={x.label} isDanger={x.danger} isAriaDisabled={!!x.disabled} description={x.disabled || undefined}
+    <DropdownItem key={x.label} isDanger={x.danger} className={x.warning ? "glodrik-menu-warning" : undefined} isAriaDisabled={!!x.disabled} description={x.disabled || undefined}
       onClick={() => { setOpen(false); x.onClick(); }}>{x.label}</DropdownItem>
   );
   return (

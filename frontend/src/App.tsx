@@ -32,7 +32,7 @@ import { OrganizationPage } from "./pages/Organization";
 import { OrganizationFormPage, TeamFormPage, UserGroupFormPage } from "./pages/OrganizationForms";
 import { TeamPage } from "./pages/Team";
 import { UserGroupPage } from "./pages/Group";
-import { ChangePasswordModal, UsersPage } from "./pages/Users";
+import { ChangePasswordModal, UserFormPage, UsersPage } from "./pages/Users";
 import { TopologyPage } from "./pages/Topology";
 import { AuditLogPage } from "./pages/AuditLog";
 import { SignInsModal } from "./components/SignIns";
@@ -461,6 +461,8 @@ function Shell({ me }: { me: User }) {
             <Route path="/groups/:id" element={<UserGroupPage />} />
             <Route path="/groups/:id/edit" element={<UserGroupFormPage />} />
             {me.is_admin && <Route path="/users" element={<UsersPage />} />}
+            {me.is_admin && <Route path="/users/new" element={<UserFormPage />} />}
+            {me.is_admin && <Route path="/users/:id/edit" element={<UserFormPage />} />}
             {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
             {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
             <Route path="*" element={<Navigate to="/overview" replace />} />
