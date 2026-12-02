@@ -6,10 +6,10 @@ Glodrik's REST API: FastAPI, SQLAlchemy 2, Alembic and PostgreSQL, with Valkey f
 
 ## Development
 
-The API runs as a process on the host. PostgreSQL and Valkey run as rootless containers from `glodrik-deploy`:
+The API runs as a process on the host. PostgreSQL and Valkey run as rootless containers from `dev/dev.py` (`../dev/README.md`):
 
 ```
-../deploy/dev/dev.py up
+../dev/dev.py up
 set -a; . ~/.local/state/glodrik-dev/env; set +a
 
 python3 -m venv .venv && .venv/bin/pip install -e '.[test]'

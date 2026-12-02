@@ -38,8 +38,6 @@ WantedBy=default.target
 - **Not rootful:** under rootful podman, this OpenSSH build denies every login unless the container has `CAP_AUDIT_WRITE`. Rootful isn't supported anyway.
 - **Firewall:** only Glodrik controllers should reach port 2222. Per-source penalties are off (`PerSourcePenalties no`), because every broker connects from the controller's address and a few failed jobs would otherwise lock out all of them. With certificate-only logins there's nothing to guess.
 
-`lab/lab.py gateway` in `glodrik-deploy` builds the image and deploys it to the lab.
-
 ## Image
 
 Based on `quay.io/hummingbird/core-runtime:latest-builder`, with `openssh-server` installed. Hummingbird has no OpenSSH image. A slimmer image built from the non-builder variant is possible later.

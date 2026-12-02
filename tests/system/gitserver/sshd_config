@@ -1,0 +1,12 @@
+Port 2222
+HostKey /etc/gitserver/run/host_ed25519
+PidFile none
+AuthorizedKeysFile /etc/gitserver/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+StrictModes no
+AllowUsers git
+PermitTTY no
+AllowTcpForwarding no
+X11Forwarding no

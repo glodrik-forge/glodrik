@@ -1,0 +1,19 @@
+---
+# Values that look like secrets, which no credential holds: the built-in detectors and a pattern from the settings mask them.
+- name: Print what looks like secrets
+  hosts: localhost
+  gather_facts: false
+  vars:
+    db_password: hunter2-plain
+  tasks:
+    - name: A token in a message
+      ansible.builtin.debug:
+        msg: "using ghp_{{ 'a1B2' * 9 }} to clone"
+
+    - name: A variable named like a password
+      ansible.builtin.debug:
+        var: db_password
+
+    - name: The settings' own pattern
+      ansible.builtin.debug:
+        msg: "customer CUST-123456"

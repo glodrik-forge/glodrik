@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The CLI's pieces that need no Glodrik: what goes up, git's facts, settings, extra variables. The rest runs
-against a real one in the system tests (deploy/tests/system/test_cli.py)."""
+against a real one in the system tests (tests/system/test_cli.py)."""
 
 from __future__ import annotations
 

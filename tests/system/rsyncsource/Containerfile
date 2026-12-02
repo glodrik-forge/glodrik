@@ -1,0 +1,20 @@
+# Test-only stand-in for a sync worker's SSH access: sshd on 2222 for the user glodrik (65532), whose key
+# (from /etc/rsyncsource/authorized_keys) may only read /srv/projects through rrsync, as the docs
+# describe for a real sync worker. Run with --userns keep-id:uid=65532 and the project cache mounted
+# read-only at /srv/projects. rsync is installed with its docs: Fedora ships rrsync among them.
+FROM quay.io/hummingbird/core-runtime:latest-builder
+
+USER 0
+RUN dnf -y --setopt=install_weak_deps=0 --setopt=tsflags= install openssh-server rsync python3 \
+ && dnf clean all \
+ && rm -f /etc/ssh/ssh_host_* /etc/ssh/sshd_config.d/* \
+ && (grep -q '^glodrik:' /etc/passwd || echo 'glodrik:x:65532:65532:glodrik:/srv:/bin/sh' >> /etc/passwd) \
+ && (grep -q '^glodrik:' /etc/group || echo 'glodrik:x:65532:' >> /etc/group) \
+ && (grep -q '^glodrik:' /etc/shadow || echo 'glodrik:*:20000::::::' >> /etc/shadow) \
+ && mkdir -p /etc/rsyncsource/run && chown 65532:65532 /etc/rsyncsource /etc/rsyncsource/run
+COPY sshd_config /etc/rsyncsource/sshd_config
+RUN chmod 0644 /etc/rsyncsource/sshd_config
+
+USER 65532:65532
+EXPOSE 2222
+ENTRYPOINT ["/bin/sh", "-ec", "ssh-keygen -q -t ed25519 -N '' -f /etc/rsyncsource/run/host_ed25519 && exec /usr/sbin/sshd -D -e -f /etc/rsyncsource/sshd_config"]

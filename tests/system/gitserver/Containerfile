@@ -1,0 +1,24 @@
+# Test-only git server for the project sync tests: git over SSH (port 2222, user git, key from
+# /etc/gitserver/authorized_keys) and over HTTP with basic auth (port 8080, user and password from
+# GIT_HTTP_USER and GIT_HTTP_PASSWORD), HTTPS on 8443 with a certificate in /etc/gitserver/tls, a
+# minimal Git LFS server (objects in /srv/lfs) and an HTTPS proxy with basic auth on 3128
+# (PROXY_USER, PROXY_PASSWORD). Repositories live in /srv/git. Runs as 65532: a non-root sshd can
+# only log in its own user, so that user is "git".
+FROM quay.io/hummingbird/core-runtime:latest-builder
+
+USER 0
+RUN dnf -y --setopt=install_weak_deps=0 install openssh-server git-core python3 \
+ && dnf clean all \
+ && rm -f /etc/ssh/ssh_host_* /etc/ssh/sshd_config.d/* \
+ && echo 'git:x:65532:65532:git:/srv/git:/usr/bin/git-shell' >> /etc/passwd \
+ && echo 'git:x:65532:' >> /etc/group \
+ && echo 'git:*:20000::::::' >> /etc/shadow \
+ && mkdir -p /srv/git /srv/lfs /srv/files /etc/gitserver \
+ && chown 65532:65532 /srv/git /srv/lfs /srv/files /etc/gitserver
+COPY sshd_config /etc/gitserver/sshd_config
+COPY githttp.py proxy.py entrypoint /usr/local/libexec/
+RUN chmod 0755 /usr/local/libexec/entrypoint /usr/local/libexec/githttp.py /usr/local/libexec/proxy.py && chmod 0644 /etc/gitserver/sshd_config
+
+USER 65532:65532
+EXPOSE 2222 8080 8443 3128
+ENTRYPOINT ["/usr/local/libexec/entrypoint"]

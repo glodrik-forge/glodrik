@@ -1,0 +1,19 @@
+---
+# A template's application credentials: a variable and a file (its path in a variable) in the playbook's environment.
+- name: Use the application credentials
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: The token from the environment
+      ansible.builtin.debug:
+        msg: "token={{ lookup('ansible.builtin.env', 'APP_TOKEN') }}"
+
+    - name: The file's content
+      ansible.builtin.debug:
+        msg: "file={{ lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'APP_KEYFILE')) }}"
+
+    - name: Both are there
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'APP_TOKEN') | length > 0
+          - lookup('ansible.builtin.env', 'APP_KEYFILE') is search('/runner/secrets/')

@@ -1,0 +1,8 @@
+---
+- name: Fails on purpose
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Fail
+      ansible.builtin.fail:
+        msg: failing on purpose

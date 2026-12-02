@@ -1,0 +1,99 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Launch through the API, run on the worker, events stored and streamed."""
+
+from __future__ import annotations
+
+import json
+import uuid
+
+import pytest
+
+from conftest import EE, HERE
+
+
+@pytest.fixture(scope="module")
+def template(api):
+    """Templates for localhost playbooks; the inventory's host is never contacted."""
+    n = uuid.uuid4().hex[:6]
+    inv = api.call("POST", "/inventories", {"name": f"sys-{n}"})
+    api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": "unused", "address": "192.0.2.1"})
+    proj = api.call("POST", "/projects", {"name": f"sys-{n}", "path": str(HERE / "project")})
+
+    def make(playbook):
+        return api.call("POST", "/templates", {"name": f"sys-{n}-{uuid.uuid4().hex[:4]}-{playbook}",
+                                               "project_id": proj["id"],
+                                               "playbook": playbook, "inventory_id": inv["id"], "execution_environment_id": api.ee(EE)})
+    return make
+
+
+def test_successful_job(api, template):
+    t = template("hello.yml")
+    job = api.call("POST", f"/templates/{t['id']}/launch", {"extra_vars": {"greeting": "servus"}})
+    assert job["status"] == "pending"
+    done = api.wait_finished(job["id"])
+    assert (done["status"], done["rc"], done["error"]) == ("successful", 0, None), done
+    assert done["worker"] == "system-test" and done["ee_digest"].startswith("sha256:")
+    assert done["scope"] == []  # localhost needs no connection
+    assert done["certificate_issued_at"] is None  # no gateway, no certificate
+
+    events = api.call("GET", f"/jobs/{job['id']}/events")
+    assert len(events) == done["event_count"] > 0
+    hello = next(e for e in events if e["event"] == "runner_on_ok" and e["task"] == "Say hello")
+    assert hello["data"]["event_data"]["res"]["stdout"] == "hello-from-glodrik"
+    assert "greeting=servus" in "\n".join(e["stdout"] for e in events)
+    assert [e["counter"] for e in events] == sorted(e["counter"] for e in events)
+
+    sse = api.stream(f"/jobs/{job['id']}/events/stream")
+    assert sse.count("event: job_event") == len(events)
+    assert sse.rstrip().endswith('"status": "successful", "rc": 0}')
+
+
+def test_failed_job(api, template):
+    t = template("fail.yml")
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    assert (done["status"], done["rc"]) == ("failed", 2)
+    events = api.call("GET", f"/jobs/{done['id']}/events")
+    assert any(e["event"] == "runner_on_failed" for e in events)
+
+
+def test_job_that_cannot_run(api, template):
+    t = template("hello.yml")
+    api.call("PATCH", f"/templates/{t['id']}", {"playbook": "missing.yml"})
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    assert done["status"] == "error" and "missing.yml" in done["error"]
+
+
+def test_application_credentials(api, template):
+    """A template's application credentials reach the playbook's environment, a file by its path; the values
+    are masked in the output."""
+    token, key = f"app-tok3n-{uuid.uuid4().hex[:8]}", f"app-key-{uuid.uuid4().hex[:8]}"
+    cred = api.call("POST", "/credentials", {"name": f"app-{uuid.uuid4().hex[:6]}", "kind": "environment",
+                                             "team_id": api.team["id"], "environment": [
+                                                 {"name": "APP_TOKEN", "value": token},
+                                                 {"name": "APP_KEYFILE", "file": True, "value": key}]})
+    t = template("application.yml")
+    api.call("PATCH", f"/templates/{t['id']}", {"application_credential_ids": [cred["id"]]})
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    assert done["status"] == "successful", done
+    out = "\n".join(e["stdout"] for e in api.call("GET", f"/jobs/{done['id']}/events"))
+    assert "token=$masked$" in out and "file=$masked$" in out
+    assert token not in out and key not in out
+
+
+def test_masked_patterns(api, template):
+    """What looks like a secret is masked though no credential holds it: the built-in detectors and the settings'
+    own patterns, in the stored output and its event data."""
+    api.call("PATCH", "/settings", {"mask_patterns": [r"CUST-\d{6}"]})
+    try:
+        done = api.wait_finished(api.call("POST", f"/templates/{template('patterns.yml')['id']}/launch", {})["id"])
+    finally:
+        api.call("PATCH", "/settings", {"mask_patterns": []})
+    assert done["status"] == "successful", done
+    events = api.call("GET", f"/jobs/{done['id']}/events")
+    out = json.dumps(events)
+    assert "ghp_a1B2" not in out and "hunter2-plain" not in out and "CUST-123456" not in out
+    res = {e["task"]: e["data"]["event_data"].get("res", {}) for e in events if e["event"] == "runner_on_ok"}
+    assert res["A token in a message"]["msg"] == "using $masked$ to clone"
+    assert res["A variable named like a password"]["db_password"] == "$masked$"
+    assert res["The settings' own pattern"]["msg"] == "customer $masked$"

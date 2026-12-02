@@ -23,13 +23,13 @@ GLODRIK_DEV_CA=/path/to/user_ca .venv/bin/python -m glodrik_worker run spec.json
 | `GLODRIK_EE_UID` | The EE's UID, default 1000. The broker runs as 65532; both map to the worker's own user. |
 | `GLODRIK_PODMAN` | Default `podman` |
 
-The acceptance tests against real VMs are in `glodrik-deploy`.
+The system tests (`../tests/system`) run the worker with the backend, the broker and real EEs.
 
 ## Serving
 
 ```
-set -a; . ~/.local/state/glodrik-dev/env; set +a     # from deploy/dev/dev.py
-GLODRIK_DEV_CA=~/.local/state/glodrik-lab/ca/user_ca .venv/bin/python -m glodrik_worker serve
+set -a; . ~/.local/state/glodrik-dev/env; set +a     # from dev/dev.py
+.venv/bin/python -m glodrik_worker serve
 ```
 
 For each job, the worker:
@@ -98,7 +98,7 @@ The JSON contract between the API and the worker.
     "ops":    {"kind": "ssh", "username": "ops", "password": "...", "become_password": "..."}
   },
   "gateways": {
-    "dmz": {"address": "192.168.130.10", "port": 2222, "gateway": null}
+    "dmz": {"address": "192.0.2.10", "port": 2222, "gateway": null}
   },
   "inventory": {
     "hosts":  {"app01": {"address": "10.1.2.3", "credential": "ops", "gateway": "dmz", "vars": {}}},

@@ -1,0 +1,16 @@
+# Survey answers are extra variables; a secret answer reaches the play and is masked in the output.
+- name: Survey answers
+  hosts: target9
+  gather_facts: false
+  tasks:
+    - name: Platform and region
+      ansible.builtin.debug:
+        msg: "{{ platform }} {{ region | default('none') }} {{ datastore | default('none') }}"
+
+    - name: Print the secret
+      ansible.builtin.debug:
+        msg: "password={{ admin_password }}"
+
+    - name: Use the secret on the host
+      ansible.builtin.command: "echo {{ admin_password | length }}"
+      changed_when: false

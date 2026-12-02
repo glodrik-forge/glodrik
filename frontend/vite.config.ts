@@ -9,7 +9,7 @@ import { execSync } from "node:child_process";
 
 // In development, Vite serves the UI and forwards /api to the API process
 // (GLODRIK_API_URL, default http://127.0.0.1:8000, see
-// deploy/dev/dev.py). In the container, nginx does the same.
+// dev/dev.py). In the container, nginx does the same.
 const API = process.env.GLODRIK_API_URL ?? "http://127.0.0.1:8000";
 
 /** The commit the UI was built from, for the About page; empty outside a git checkout. */

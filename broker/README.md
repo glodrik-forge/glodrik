@@ -45,7 +45,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 .venv/bin/pytest
 ```
 
-The unit tests use a fake `ssh`. The acceptance tests in `glodrik-deploy` run the broker against the lab.
+The unit tests use a fake `ssh`; the system tests (`../tests/system`) run the real one.
 
 ## Image
 

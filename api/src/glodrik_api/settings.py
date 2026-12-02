@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Settings: bootstrap from the environment, installation-wide ones from the environment or the settings page
-(FIELDS; docs: design/settings.md). `deploy/dev/dev.py env` prints the environment for development."""
+(FIELDS; docs: design/settings.md). `dev/dev.py env` prints the environment for development."""
 
 from __future__ import annotations
 

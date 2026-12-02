@@ -1,0 +1,12 @@
+---
+- name: Hello from the EE
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Say hello
+      ansible.builtin.command: echo hello-from-glodrik
+      changed_when: false
+
+    - name: Show a variable
+      ansible.builtin.debug:
+        msg: "greeting={{ greeting | default('none') }}"

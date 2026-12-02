@@ -1,0 +1,12 @@
+Port 2222
+HostKey /etc/rsyncsource/run/host_ed25519
+PidFile none
+AuthorizedKeysFile /etc/rsyncsource/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+StrictModes no
+AllowUsers glodrik
+PermitTTY no
+AllowTcpForwarding no
+X11Forwarding no

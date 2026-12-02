@@ -61,4 +61,4 @@ Flags win over the file.
 PYTHONPATH=src python -m pytest tests
 ```
 
-Against a real Glodrik: `deploy/tests/system/test_cli.py`.
+Against a real Glodrik: `tests/system/test_cli.py`.

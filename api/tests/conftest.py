@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Tests run against the dev PostgreSQL and Valkey (deploy/dev/dev.py up).
+"""Tests run against the dev PostgreSQL and Valkey (dev/dev.py up).
 
 Each test session creates its own database and drops it afterwards.
 """
@@ -28,7 +28,7 @@ DEV_ENV = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) /
 
 def dev_env() -> dict[str, str]:
     if not DEV_ENV.exists():
-        pytest.exit(f"{DEV_ENV} not found: run deploy/dev/dev.py up first", returncode=2)
+        pytest.exit(f"{DEV_ENV} not found: run dev/dev.py up first", returncode=2)
     return dict(line.split("=", 1) for line in DEV_ENV.read_text().splitlines() if "=" in line)
 
 

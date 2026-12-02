@@ -1,0 +1,16 @@
+# What the EE can reach on the network, while its broker holds connections.
+# Targets come from the extra var probe (a list of host:port).
+- name: Probe the network from the EE
+  hosts: targets
+  gather_facts: false
+  tasks:
+    - name: Connect to a target first, so the broker is in use
+      ansible.builtin.command: id -un
+      changed_when: false
+
+    - name: Probe
+      ansible.builtin.command:
+        argv: "{{ [ansible_playbook_python, playbook_dir ~ '/files/probe.py'] + probe }}"
+      delegate_to: localhost
+      run_once: true
+      changed_when: false

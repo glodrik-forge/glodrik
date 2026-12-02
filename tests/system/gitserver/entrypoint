@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+set -e
+mkdir -p /etc/gitserver/run
+ssh-keygen -q -t ed25519 -N '' -f /etc/gitserver/run/host_ed25519
+/usr/local/libexec/githttp.py &
+[ -n "$PROXY_USER" ] && /usr/local/libexec/proxy.py &
+exec /usr/sbin/sshd -D -e -f /etc/gitserver/sshd_config

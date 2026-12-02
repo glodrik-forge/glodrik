@@ -520,8 +520,8 @@ A change in behaviour comes with its tests and its docs, in the same change:
 
 - Logic (what a link leads to, ordering, merging, parsing) lives in a plain module in `src/*.ts`, not in a
   component, and gets a vitest next to it (`search.ts` and `search.test.ts`).
-- Anything a user can click or type gets a step in `../deploy/tests/system/test_ui.py`.
+- Anything a user can click or type gets a step in `../tests/system/test_ui.py`.
 - The feature's design doc in the docs repo (`design/…`, named at the top of the component) says what the UI does
   now. An `AGENTS.md` bullet isn't a replacement for it. The system tests in
-`../deploy/tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
+`../tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
 clicks. Look at the result in a browser, in both themes, next to an existing page with the same pattern.
