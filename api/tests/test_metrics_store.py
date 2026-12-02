@@ -154,3 +154,42 @@ def test_metricpoints_kept_the_same_in_the_worker():
     here = Path(metricpoints.__file__)
     worker = here.parents[3] / "worker" / "src" / "glodrik_worker" / "metricpoints.py"
     assert worker.read_text() == here.read_text()
+
+
+def test_frontend_reports(store, client, admin, valkey_client, settings):
+    """A frontend's reporter sends through its nginx, which names it; only known figures are taken, and the
+    frontend shows on the topology."""
+    name = f"web-{uuid.uuid4().hex[:6]}"
+    report = {"version": "1.2.3", "points": [
+        {"n": "container.cpu.utilization", "u": "1", "l": {}, "v": 0.25},
+        {"n": "container.memory.usage", "u": "By", "l": {}, "v": 4_000_000},
+        {"n": "nginx.connections", "l": {"state": "writing"}, "v": 3},
+        {"n": "nginx.connections", "l": {"state": "waiting"}, "v": 5},
+        {"n": "nginx.requests", "l": {}, "v": 12.5},
+        {"n": "made.up", "l": {}, "v": 1},  # not a frontend's figure
+        {"n": "nginx.connections", "l": {"state": "other"}, "v": 1},  # not one of its labels
+    ]}
+    assert client.post("/api/frontends/report", json=report).status_code == 403  # not through a frontend's nginx
+    assert client.post("/api/frontends/report", json=report, headers={"X-Glodrik-Frontend": "../x"}).status_code == 403
+    assert client.post("/api/frontends/report", json=report, headers={"X-Glodrik-Frontend": name}).status_code == 204
+    import time
+    deadline = time.monotonic() + 15
+    while len([x for x in store.list_series("frontend") if x["instance"] == name]) < 5:
+        assert time.monotonic() < deadline, "not written"
+        time.sleep(0.3)
+    got = {(x["name"], json.dumps(x["labels"])) for x in store.list_series("frontend") if x["instance"] == name}
+    assert got == {("container.cpu.utilization", "{}"), ("container.memory.usage", "{}"), ("nginx.requests", "{}"),
+                   ("nginx.connections", '{"state": "writing"}'), ("nginx.connections", '{"state": "waiting"}')}
+    front = next(f for f in client.get("/api/topology", headers=admin).json()["frontends"] if f["name"] == name)
+    assert front["details"]["version"] == "1.2.3" and front["details"]["connections"] == 8
+    assert front["details"]["cpu"] == 0.25 and front["details"]["requests"] == 12.5
+    valkey_client.delete(f"{settings.valkey_prefix}:frontend:{name}")
+
+
+def test_browser_reports(client, admin):
+    """Signed-in browsers report what they saw; the figures are the API's (telemetry.py)."""
+    body = {"page_loads": [1.2], "calls": [0.05, 0.3], "failed": 1}
+    assert client.post("/api/browser", json=body).status_code == 401
+    assert client.post("/api/browser", json=body, headers=admin).status_code == 204
+    assert client.post("/api/browser", json={**body, "failed": -1}, headers=admin).status_code == 422
+    assert client.post("/api/browser", json={"calls": [0.1] * 501}, headers=admin).status_code == 422

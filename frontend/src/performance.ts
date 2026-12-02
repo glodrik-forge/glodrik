@@ -3,10 +3,12 @@
 /** The topology's performance graphs (components/PerformanceCharts.tsx, docs: design/observability.md, "In the UI"):
  * which figures of the metrics store each component's graphs show, and the store's series as chart lines. */
 
-export type PerfKind = "api" | "worker" | "postgresql" | "valkey" | "brokers" | "gateway";
-/** The store's component each kind reads: a worker's brokers and a gateway are measured by the workers. */
+export type PerfKind = "frontend" | "browsers" | "api" | "worker" | "postgresql" | "valkey" | "brokers" | "gateway";
+/** The store's component each kind reads: a worker's brokers and a gateway are measured by the workers, what
+ * browsers saw by the API instances they reported to. */
 export const COMPONENT: Record<PerfKind, string> = {
-  api: "api", worker: "worker", postgresql: "postgresql", valkey: "valkey", brokers: "worker", gateway: "worker",
+  frontend: "frontend", browsers: "api", api: "api", worker: "worker", postgresql: "postgresql", valkey: "valkey",
+  brokers: "worker", gateway: "worker",
 };
 export type PerfPeriod = "1h" | "24h" | "7d" | "90d";
 export const PERIODS: { key: PerfPeriod; label: string }[] = [
@@ -38,6 +40,24 @@ const HTTP_RATE = ["http.server.request.duration.rate", "http.server.duration.ra
 const HTTP_P = (q: string) => [`http.server.request.duration.${q}`, `http.server.duration.${q}`];
 
 export const GRAPHS: Record<PerfKind, PerfGraph[]> = {
+  frontend: [
+    { title: "Requests", format: "rate", lines: [{ names: ["nginx.requests"], label: "Requests" }] },
+    { title: "Connections", format: "count", lines: [{ names: ["nginx.connections"], by: "state",
+      words: { reading: "Reading", writing: "Writing", waiting: "Idle" } }] },
+    { title: "CPU", format: "percent", lines: [{ names: ["container.cpu.utilization"], label: "Container" }] },
+    { title: "Memory", format: "bytes", lines: [{ names: ["container.memory.usage"], label: "Container" }] },
+  ],
+  browsers: [
+    { title: "Page load", format: "seconds", lines: [
+      { names: ["glodrik.browser.page.load.p50"], label: "Median", combine: "max" },
+      { names: ["glodrik.browser.page.load.p95"], label: "95th percentile", combine: "max" }] },
+    { title: "API calls", format: "rate", lines: [
+      { names: ["glodrik.browser.api.duration.rate"], label: "Answered" },
+      { names: ["glodrik.browser.api.failed"], label: "Failed", tone: "danger" }] },
+    { title: "API response time", format: "seconds", lines: [
+      { names: ["glodrik.browser.api.duration.p50"], label: "Median", combine: "max" },
+      { names: ["glodrik.browser.api.duration.p95"], label: "95th percentile", combine: "max" }] },
+  ],
   api: [
     { title: "Requests", format: "rate", lines: [
       { names: HTTP_RATE, match: { outcome: "ok" }, label: "Answered" },

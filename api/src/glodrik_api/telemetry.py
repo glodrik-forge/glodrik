@@ -33,6 +33,16 @@ JOB_WAIT = METER.create_histogram("glodrik.job.wait", unit="s",
                                   description="From a job's launch until a worker started it, by kind")
 JOBS_FINISHED = METER.create_counter("glodrik.jobs.finished", unit="{job}",
                                      description="Jobs that finished, by kind and status")
+# What browsers saw (POST /api/browser): their page loads, their API calls, and calls that failed.
+_SECONDS = [0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]
+BROWSER_PAGE_LOAD = METER.create_histogram("glodrik.browser.page.load", unit="s",
+                                           description="Full page loads in browsers, until the page was usable",
+                                           explicit_bucket_boundaries_advisory=_SECONDS)
+BROWSER_CALLS = METER.create_histogram("glodrik.browser.api.duration", unit="s",
+                                       description="The UI's API calls as browsers timed them",
+                                       explicit_bucket_boundaries_advisory=_SECONDS)
+BROWSER_FAILED = METER.create_counter("glodrik.browser.api.failed", unit="{call}",
+                                      description="The UI's API calls that failed: a server error or no answer")
 # Not traced: health checks and the live streams, which stay open as long as someone watches.
 EXCLUDED_URLS = "/api/health,/api/jobs/[^/]+/events/stream"
 SIGNALS = ("traces", "metrics", "logs")

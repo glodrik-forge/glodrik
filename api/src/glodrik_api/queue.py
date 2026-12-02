@@ -16,6 +16,8 @@
   worker checks for it every second and stops the job.
 - <prefix>:api:<instance>: each API instance's heartbeat (a hash that
   expires), for the topology view.
+- <prefix>:frontend:<host>: each frontend's heartbeat with its latest figures
+  (a hash that expires; frontends.py), for the topology view.
 
 The prefix (GLODRIK_VALKEY_PREFIX, default "glodrik") keeps test runs apart
 from a development instance on the same Valkey.
@@ -52,6 +54,9 @@ class Keys:
 
     def api(self, instance: str) -> str:
         return f"{self.prefix}:api:{instance}"
+
+    def frontend(self, instance: str) -> str:
+        return f"{self.prefix}:frontend:{instance}"
 
     def login_failures(self, username: str) -> str:
         return f"{self.prefix}:login-failures:{username}"

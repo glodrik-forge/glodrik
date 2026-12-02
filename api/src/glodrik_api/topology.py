@@ -24,7 +24,7 @@ from importlib import metadata
 from sqlalchemy import func, select, text
 
 from . import models as m
-from . import queue
+from . import frontends, queue
 from . import schemas as s
 
 log = logging.getLogger("glodrik.topology")
@@ -236,7 +236,11 @@ def topology(session, v, keys: queue.Keys, settings, metrics_engine=None) -> s.T
         api = []
     ws = workers(session, settings.worker_offline_seconds)
     rows = session.scalars(select(m.Worker)).all()
-    out = s.TopologyOut(api=api, database=_database(session), valkey=_valkey(v, keys, rows), workers=ws,
+    try:
+        fronts = frontends.listing(v, keys)
+    except Exception:  # noqa: BLE001 - as above
+        fronts = []
+    out = s.TopologyOut(api=api, frontends=fronts, database=_database(session), valkey=_valkey(v, keys, rows), workers=ws,
                         brokers=brokers(session), gateways=gateways(session, connections=_connections(metrics_engine)))
     log.debug("topology in %.3f s", time.monotonic() - started)
     return out

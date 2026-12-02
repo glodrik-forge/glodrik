@@ -55,7 +55,9 @@ podman build -t localhost/glodrik-frontend:latest .
 podman run -d --name glodrik-frontend --network glodrik -p 8080:8080 localhost/glodrik-frontend:latest
 ```
 
-- Built with `quay.io/hummingbird/nodejs:26-builder`, served by `quay.io/hummingbird/nginx:1.30`. Both run as 65532; nginx listens on 8080 and writes nothing outside `/tmp`.
+- Built with `quay.io/hummingbird/nodejs:26-builder`; served by nginx, installed into the `quay.io/hummingbird/python:3.15` runtime (as Hummingbird builds its images, so no package manager). Runs as 65532; nginx listens on 8080 and writes nothing outside `/tmp`.
+- The first process is the reporter (`reporter/glodrik_frontend_reporter.py`, only the standard library): it starts nginx, passes signals on and ends with it, and every `GLODRIK_METRICS_INTERVAL` seconds (15) sends the container's CPU and memory (its cgroup) and nginx's connections and requests (`stub_status`) to the API's metrics store, for the topology view. Both go through nginx's internal server on `127.0.0.1:8081`, which only the container itself reaches: `/status` and `/report`, forwarded to the API with the frontend's host name. Its tests: `python3 -m pytest reporter`.
+- The UI reports what the browser saw (page loads, its API calls' times, calls that failed) every minute while signed in, to `POST /api/browser` (`src/browserFigures.ts`).
 - nginx forwards `/api/` to the upstream in `/etc/nginx/glodrik/api-upstream.conf`, by default `glodrik-api:8000` on the same podman network. Mount another file there to point elsewhere.
 - Every other path serves `index.html`, so links to pages work. Built assets are cached for a year (their names contain hashes); `index.html` isn't cached.
 - Security headers: a Content-Security-Policy that only allows the UI's own scripts and styles (plus inline styles, which PatternFly uses), `X-Frame-Options: DENY`, `nosniff` and no referrer.

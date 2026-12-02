@@ -58,7 +58,8 @@ interface Gateway {
   measured: "connections" | "jobs";
 }
 export interface Topology {
-  api: Component[]; database: Component; valkey: Component; workers: Worker[]; brokers: Broker[]; gateways: Gateway[];
+  /** Missing from an API older than the UI (during an upgrade). */
+  api: Component[]; frontends?: Component[]; database: Component; valkey: Component; workers: Worker[]; brokers: Broker[]; gateways: Gateway[];
 }
 
 /** ok, warning, down; off: not in use (or not configured); idle: nothing to tell from (a gateway no job used). */
@@ -112,12 +113,19 @@ function bytes(n: unknown): string {
   return `${x.toFixed(i ? 1 : 0)} ${units[i]}`;
 }
 
-/** The services as rows: the frontend (this page), each API instance, PostgreSQL and Valkey. */
+/** The services as rows: each frontend (or this page's, when none reports: a development server), each API instance,
+ * PostgreSQL and Valkey. */
 export interface Service { key: string; kind: Kind; name: string; sub: string; health: Health; word: string; version: string; details: string; why?: string | null }
 
 export function services(t: Topology): Service[] {
   const version = import.meta.env.DEV ? "development build" : String(import.meta.env.VITE_GLODRIK_VERSION ?? "–");
-  const out: Service[] = [{ key: "frontend", kind: "frontend", name: "Frontend", sub: window.location.host, health: "ok",
+  const out: Service[] = t.frontends?.length ? t.frontends.map((f) => {
+    const d = f.details as { version?: string; cpu?: number; memory?: number; connections?: number; requests?: number };
+    const figures = [d.cpu !== undefined && `${(d.cpu * 100).toFixed(1)} % CPU`, d.memory !== undefined && bytes(d.memory),
+      `${d.connections ?? 0} connections`, d.requests !== undefined && `${d.requests.toFixed(1)} requests/s`];
+    return { key: `frontend:${f.name}`, kind: "frontend" as Kind, name: "Frontend", sub: f.name, health: f.status,
+      word: "serving", version: d.version || "–", details: figures.filter(Boolean).join(" · ") };
+  }) : [{ key: "frontend", kind: "frontend", name: "Frontend", sub: window.location.host, health: "ok",
     word: "serving", version, details: "This page, and /api forwarded to the API" }];
   if (!t.api.length) out.push({ key: "api", kind: "api", name: "API", sub: "no heartbeat", health: "down", word: "down", version: "–", details: "–" });
   for (const a of t.api) {
@@ -190,7 +198,7 @@ function Diagram({ t, svc, onOpen }: { t: Topology; svc: Service[]; onOpen: (tab
   const lines: { from: Box; to: Box; dashed?: boolean }[] = [];
   const link = (from?: Box, to?: Box, dashed = false) => { if (from && to) lines.push({ from, to, dashed }); };
   for (const a of of("api")) {
-    link(of("frontend")[0], a);
+    for (const f of of("frontend")) link(f, a);
     for (const x of [...of("database"), ...of("valkey")]) if (x.health !== "off") link(a, x);
   }
   for (const w of of("worker")) link(of("valkey")[0], w);
@@ -297,9 +305,13 @@ export function TopologyPage() {
   );
 }
 
-/** The Services tab's components with graphs: each API instance, PostgreSQL and Valkey (once they reported). */
+/** The Services tab's components with graphs: each frontend, what browsers saw, each API instance, PostgreSQL and
+ * Valkey (once they reported). */
 function serviceChoices(t: Topology, stores: { postgresql?: string; valkey?: string } | undefined): PerfChoice[] {
-  const out: PerfChoice[] = t.api.map((c) => ({ key: `api:${c.name}`, label: `API ${c.name}`, kind: "api", instance: c.name }));
+  const out: PerfChoice[] = (t.frontends ?? []).map((f) => ({ key: `frontend:${f.name}`, label: `Frontend ${f.name}`,
+    kind: "frontend" as const, instance: f.name }));
+  out.push({ key: "browsers", label: "Browsers", kind: "browsers" });
+  out.push(...t.api.map((c) => ({ key: `api:${c.name}`, label: `API ${c.name}`, kind: "api" as const, instance: c.name })));
   if (stores?.postgresql) out.push({ key: "postgresql", label: "PostgreSQL", kind: "postgresql", instance: stores.postgresql });
   if (stores?.valkey) out.push({ key: "valkey", label: "Valkey", kind: "valkey", instance: stores.valkey });
   return out;

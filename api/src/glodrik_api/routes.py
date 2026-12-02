@@ -33,6 +33,7 @@ from . import dates, environments, mail, notifications, oidc, recurrence, slack,
 from . import survey as survey_mod
 from . import (audit, auth, certs, compare, crypto, dispatch, inventories, jobspec, lifecycle, metrics_store, retention,
                summaries, telemetry, topology, webhooks)
+from . import frontends
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -495,6 +496,27 @@ def metric_points(request: Request, _: AdminUser, component: Annotated[str, Quer
     end = datetime.now(UTC)
     return metrics_store.Store(request.app.state.metrics_engine).query(component, instance, name,
                                                                         end - METRIC_PERIODS[period], end, labels)
+
+
+@router.post("/frontends/report", status_code=204)
+def frontend_report(request: Request, body: s.FrontendReportIn,
+                    frontend: Annotated[str | None, Header(alias=frontends.HEADER)] = None) -> None:
+    """A frontend's figures from its reporter, through its nginx, which names it (frontends.py)."""
+    if not frontend or not frontends.INSTANCE.match(frontend):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"only through a frontend's nginx ({frontends.HEADER})")
+    st = request.app.state
+    frontends.record(st.valkey, st.keys, st.settings.valkey_prefix, frontend, body)
+
+
+@admin.post("/browser", status_code=204)
+def browser_report(body: s.BrowserReportIn, _: CurrentSession) -> None:
+    """What the UI saw in this browser since its last report, as the API's figures (telemetry.py)."""
+    for seconds in body.page_loads:
+        telemetry.BROWSER_PAGE_LOAD.record(min(max(seconds, 0.0), 600.0))
+    for seconds in body.calls:
+        telemetry.BROWSER_CALLS.record(min(max(seconds, 0.0), 600.0))
+    if body.failed:
+        telemetry.BROWSER_FAILED.add(body.failed)
 
 
 @admin.get("/topology", response_model=s.TopologyOut)

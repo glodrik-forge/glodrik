@@ -1947,11 +1947,34 @@ class GatewayStateOut(Out):
 
 class TopologyOut(Out):
     api: list[ComponentOut]
+    frontends: list[ComponentOut] = []
     database: ComponentOut
     valkey: ComponentOut
     workers: list[WorkerOut]
     brokers: list[BrokerOut] = []
     gateways: list[GatewayStateOut] = []
+
+
+class FrontendPointIn(BaseModel):
+    n: str = Field(max_length=63)
+    u: str = Field("", max_length=31)
+    l: dict[str, str] = Field(default_factory=dict, max_length=3)
+    v: float
+
+
+class FrontendReportIn(BaseModel):
+    """A frontend's figures from its reporter (frontends.py)."""
+    at: float | None = None
+    version: str = Field("", max_length=40)
+    points: list[FrontendPointIn] = Field(default_factory=list, max_length=40)
+
+
+class BrowserReportIn(In):
+    """What a browser saw since its last report (seconds): full page loads, API calls answered, and calls that
+    failed (a server error or no answer)."""
+    page_loads: list[float] = Field(default_factory=list, max_length=20)
+    calls: list[float] = Field(default_factory=list, max_length=500)
+    failed: int = Field(0, ge=0, le=10_000)
 
 
 class FinishIn(In):

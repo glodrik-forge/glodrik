@@ -1,13 +1,34 @@
 # Build the UI with Node, serve it with nginx. Both images run as 65532.
+#
+# The served image is built like Hummingbird's own: the builder installs nginx into a copy of the Python runtime
+# image's root (dnf --installroot), so the result has no package manager. Its first process is the reporter
+# (reporter/glodrik_frontend_reporter.py), which starts nginx and reports the container's figures to the API.
+ARG BASE=quay.io/hummingbird/python:3.15
+
 FROM quay.io/hummingbird/nodejs:26-builder AS build
 WORKDIR /app
 COPY --chown=65532:65532 package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY --chown=65532:65532 . .
-RUN npm run build
+RUN npm run build && node -p "require('./package.json').version" > /app/version
 
-FROM quay.io/hummingbird/nginx:1.30
+FROM ${BASE} AS runtime
+
+FROM ${BASE}-builder AS rootfs
+USER 0
+COPY --from=runtime / /rootfs
+RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 install nginx-core \
+ && dnf --installroot=/rootfs clean all \
+ && rm -rf /rootfs/var/cache/* /rootfs/var/log/dnf*
+
+FROM scratch
+COPY --from=rootfs /rootfs /
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/api-upstream.conf /etc/nginx/glodrik/api-upstream.conf
+COPY reporter/glodrik_frontend_reporter.py /opt/glodrik-frontend/
+COPY --from=build /app/version /opt/glodrik-frontend/version
 COPY --from=build /app/dist /usr/share/nginx/html
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 PYTHONUNBUFFERED=1
+USER 65532:65532
 EXPOSE 8080
+ENTRYPOINT ["python3.15", "/opt/glodrik-frontend/glodrik_frontend_reporter.py"]

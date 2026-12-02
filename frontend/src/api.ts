@@ -3,6 +3,7 @@
 // Client for the Glodrik API. Signing in sets the session as a cookie the API keeps HttpOnly (no script here can
 // read it), so every tab of the browser is signed in at once. Requests send REQUEST_HEADER, which the API wants with
 // the cookie for changes: another site's page can't send it. Signing in and out in one tab tells the others.
+import { noteCall, noteNoAnswer, startReporting } from "./browserFigures";
 import type { Survey } from "./survey";
 
 const REQUEST_HEADER = { "X-Glodrik-Request": "1" };
@@ -162,12 +163,20 @@ export function errorMessage(body: unknown, status: number): string {
 export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { ...REQUEST_HEADER };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const r = await fetch(`/api${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal,
-  });
+  const started = performance.now();
+  let r: Response;
+  try {
+    r = await fetch(`/api${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (e) {
+    if (!signal?.aborted) noteNoAnswer();
+    throw e;
+  }
+  noteCall((performance.now() - started) / 1000, r.status);
   if (r.status === 401) setAuth("out");
   if (r.status === 204) return undefined as T;
   const data = await r.json().catch(() => null);
@@ -195,6 +204,14 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   delete: (path: string) => request<void>("DELETE", path),
 };
+
+/** Reports what this browser saw, every minute while signed in (browserFigures.ts); past request(), so the
+ * reports aren't counted themselves. */
+export function reportBrowserFigures(): void {
+  startReporting((report) => fetch("/api/browser", {
+    method: "POST", headers: { ...REQUEST_HEADER, "Content-Type": "application/json" }, body: JSON.stringify(report),
+  }), () => auth === "in");
+}
 
 // --- resources -----------------------------------------------------------------
 

@@ -161,7 +161,9 @@ PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/ses
           # The user's own API tokens, and the CLI's download (test_testruns.py)
           ("GET", "/api/me/tokens"), ("POST", "/api/me/tokens"), ("GET", "/api/cli/glodrik.pyz"),
           # Glodrik's version, the same for everyone signed in (test_settings.py)
-          ("GET", "/api/about")}
+          ("GET", "/api/about"),
+          # What every signed-in browser saw (test_metrics_store.py)
+          ("POST", "/api/browser")}
 
 
 def test_users_without_grants_get_nothing(client, make_user, admin, default_team):
