@@ -152,16 +152,7 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
         git_config["http.sslVerify"] = "false"  # the project's choice: git and git-lfs don't check the certificate
     # ansible-galaxy (requirements files): the organization's servers in order, through the project's proxy,
     # trusting its CAs (see sync.yml for the bundle).
-    if spec.galaxy:
-        names = [f"glodrik{i}" for i in range(len(spec.galaxy))]
-        env["ANSIBLE_GALAXY_SERVER_LIST"] = ",".join(names)
-        for name, g in zip(names, spec.galaxy):
-            prefix = f"ANSIBLE_GALAXY_SERVER_{name.upper()}"
-            env[f"{prefix}_URL"] = g.url
-            if g.token:
-                env[f"{prefix}_TOKEN"] = g.token
-            if g.auth_url:
-                env[f"{prefix}_AUTH_URL"] = g.auth_url
+    env.update(galaxy_env(spec.galaxy))
     if spec.proxy is not None:
         env["https_proxy"] = env["http_proxy"] = proxy_url(spec.proxy)
     elif spec.proxy_direct:
@@ -189,6 +180,23 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
             extra["glodrik_key_passphrase"] = True
     _write(eedir / "env" / "extravars", json.dumps(extra))
     _write(eedir / "env" / "envvars", json.dumps(env))
+
+
+def galaxy_env(servers) -> dict[str, str]:
+    """ansible-galaxy's settings for the organization's servers, in order (none: its default, galaxy.ansible.com)."""
+    env: dict[str, str] = {}
+    if not servers:
+        return env
+    names = [f"glodrik{i}" for i in range(len(servers))]
+    env["ANSIBLE_GALAXY_SERVER_LIST"] = ",".join(names)
+    for name, g in zip(names, servers):
+        prefix = f"ANSIBLE_GALAXY_SERVER_{name.upper()}"
+        env[f"{prefix}_URL"] = g.url
+        if g.token:
+            env[f"{prefix}_TOKEN"] = g.token
+        if g.auth_url:
+            env[f"{prefix}_AUTH_URL"] = g.auth_url
+    return env
 
 
 def proxy_url(proxy) -> str:

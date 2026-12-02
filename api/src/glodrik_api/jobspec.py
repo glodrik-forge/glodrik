@@ -80,13 +80,7 @@ def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> 
         proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
     ca = project.ca_credential.certificates if project.ca_credential is not None else None
     _note(used, project.ca_credential)
-    # The organization's Galaxy and Automation Hub servers, in order.
-    galaxy = []
-    org = session.get(m.Organization, project.organization_id)
-    for cid in (org.galaxy_credential_ids if org else []):
-        c = session.get(m.Credential, uuid.UUID(str(cid)))
-        if c is not None and c.kind == "galaxy":
-            galaxy.append({"url": c.url, "auth_url": c.auth_url, "token": decrypted(c).get("password")})
+    galaxy = galaxy_servers(session, project.organization_id, secret_key, used)
     return {
         "version": SPEC_VERSION,
         "kind": "project_sync",
@@ -99,6 +93,19 @@ def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> 
                     "proxy_direct": project.proxy_direct and project.proxy_credential is None,
                     "install_requirements": project.install_requirements, "galaxy": galaxy},
     }
+
+
+def galaxy_servers(session, organization_id, secret_key: bytes, used: set[uuid.UUID]) -> list[dict]:
+    """The organization's Galaxy and Automation Hub servers, in order, for ansible-galaxy: a project sync's and a
+    test run's requirements files."""
+    out = []
+    org = session.get(m.Organization, organization_id)
+    for cid in (org.galaxy_credential_ids if org else []):
+        c = session.get(m.Credential, uuid.UUID(str(cid)))
+        if c is not None and c.kind == "galaxy":
+            _note(used, c)
+            out.append({"url": c.url, "auth_url": c.auth_url, "token": _secrets(secret_key, c).get("password")})
+    return out
 
 
 def _commit(session, job: m.Job) -> dict:
@@ -316,6 +323,10 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
     if job.trigger == "cli" and job.template_id is None:
         up = (job.external or {}).get("upload") or {}
         project = {"upload": {"sha256": up.get("sha256"), "size": up.get("size")}}
+        # Its requirements files, installed before it runs (a template's job has them in the content commit).
+        if (job.external or {}).get("install_requirements"):
+            project |= {"install_requirements": True,
+                        "galaxy": galaxy_servers(session, job.organization_id, secret_key, used)}
     elif job.project_revision is not None:
         project = _commit(session, job)
     elif job.template.project.kind == "local":

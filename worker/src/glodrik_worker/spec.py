@@ -154,6 +154,9 @@ class JobSpec:
     # A test run's working copy (the CLI's upload), fetched from the API instead of a project.
     upload_sha256: str | None = None
     upload_size: int | None = None
+    # A test run's requirements files, installed before it runs (requirements.py), from the organization's servers.
+    install_requirements: bool = False
+    galaxy: list[GalaxyServer] = field(default_factory=list)
     # For hosts that get no credential from their host or groups: the template's, the team's or the
     # organization's default (default_credential_from says which).
     default_credential: str | None = None
@@ -165,7 +168,8 @@ class JobSpec:
     def secrets(self) -> list[str]:
         return ([s for c in self.credentials.values() for s in c.secrets()] + list(self.secret_vars.values())
                 + [v.password for v in self.vaults] + ([self.ee_registry.password] if self.ee_registry else [])
-                + list(self.environment.values()) + list(self.files.values()))
+                + list(self.environment.values()) + list(self.files.values())
+                + [g.token for g in self.galaxy if g.token])
 
 
 @dataclass(frozen=True)
@@ -442,26 +446,32 @@ def parse_sync(data: dict) -> SyncSpec:
             raise SpecError(f"{where}: ssh_private_key is not a private key")
     proxy = _proxy(p.get("proxy"), "project proxy")
     cas = _cas(p, "project")
-    galaxy = []
-    servers = p.get("galaxy") or []
-    if not isinstance(servers, list) or len(servers) > 20:
-        raise SpecError("project: galaxy must be a list of at most 20 servers")
-    for i, g in enumerate(servers):
-        where = f"project galaxy[{i}]"
-        if not isinstance(g, dict):
-            raise SpecError(f"{where}: must be an object")
-        server = GalaxyServer(url=_str(g, "url", where), auth_url=_str(g, "auth_url", where, required=False),
-                              token=_str(g, "token", where, required=False))
-        for u in (server.url, server.auth_url):
-            if u is not None and not HTTP_URL_RE.match(u):
-                raise SpecError(f"{where}: invalid URL {u!r}")
-        galaxy.append(server)
+    galaxy = _galaxy(p.get("galaxy"), "project")
     return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred,
                     track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
                     proxy=proxy, ca_certificates=cas, skip_tls_verify=_bool(p, "skip_tls_verify", "project"),
                     proxy_direct=_bool(p, "proxy_direct", "project") and proxy is None,
                     timeout=_timeout(data), mask_patterns=_mask_patterns(data),
                     install_requirements=_bool(p, "install_requirements", "project"), galaxy=galaxy)
+
+
+def _galaxy(servers, where: str) -> list[GalaxyServer]:
+    """The organization's Galaxy and Automation Hub servers, in order."""
+    servers = servers or []
+    if not isinstance(servers, list) or len(servers) > 20:
+        raise SpecError(f"{where}: galaxy must be a list of at most 20 servers")
+    out = []
+    for i, g in enumerate(servers):
+        at = f"{where} galaxy[{i}]"
+        if not isinstance(g, dict):
+            raise SpecError(f"{at}: must be an object")
+        server = GalaxyServer(url=_str(g, "url", at), auth_url=_str(g, "auth_url", at, required=False),
+                              token=_str(g, "token", at, required=False))
+        for u in (server.url, server.auth_url):
+            if u is not None and not HTTP_URL_RE.match(u):
+                raise SpecError(f"{at}: invalid URL {u!r}")
+        out.append(server)
+    return out
 
 
 def _revision(value) -> str | None:
@@ -693,6 +703,8 @@ def parse(data: dict) -> JobSpec:
         project_content_revision=_revision(data.get("project_content_revision")) if repo else None,
         upload_sha256=upload["sha256"] if upload else None,
         upload_size=upload["size"] if upload else None,
+        install_requirements=_bool(data, "install_requirements", "spec") if upload else False,
+        galaxy=_galaxy(data.get("galaxy"), "spec") if upload else [],
         timeout=_timeout(data), mask_patterns=_mask_patterns(data),
         default_credential=default_credential,
         default_credential_from=default_from,

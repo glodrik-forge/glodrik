@@ -303,11 +303,16 @@ function ExternalRows({ j, inventory }: { j: Job; inventory?: Inventory | null }
         <Row term="Options">{[mode, tags.length ? `tags: ${tags.join(", ")}` : ""].filter(Boolean).join(" · ")}</Row>
       )}
       {testRun ? (
-        <Row term="Uploaded">
-          {x.upload ? `${x.upload.files ?? "?"} files, ${formatBytes(x.upload.size)}` : "–"} from {x.controller ?? "?"}
-          <span className="glodrik-muted"> · glodrik CLI {x.cli_version ?? ""}</span>
-          {x.upload && <div className="glodrik-muted glodrik-mono" title="SHA-256 of the upload">{x.upload.sha256.slice(0, 16)}…</div>}
-        </Row>
+        <>
+          <Row term="Uploaded">
+            {x.upload ? `${x.upload.files ?? "?"} files, ${formatBytes(x.upload.size)}` : "–"} from {x.controller ?? "?"}
+            <span className="glodrik-muted"> · glodrik CLI {x.cli_version ?? ""}</span>
+            {x.upload && <div className="glodrik-muted glodrik-mono" title="SHA-256 of the upload">{x.upload.sha256.slice(0, 16)}…</div>}
+          </Row>
+          {x.install_requirements != null && (
+            <Row term="Install requirements"><SettingStatus enabled={x.install_requirements} /></Row>
+          )}
+        </>
       ) : (
         <Row term="Reported by">
           glodrik.report {x.plugin_version ?? ""} · ansible-core {x.ansible_version ?? "?"}

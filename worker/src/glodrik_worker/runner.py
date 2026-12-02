@@ -37,6 +37,7 @@ from pathlib import Path
 
 from . import images as images_mod
 from . import projects, telemetry
+from . import requirements as requirements_mod
 from . import scope as scope_mod
 from . import upload as upload_mod
 from . import vault as vault_mod
@@ -375,6 +376,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                 if fetch_upload is None:
                     raise upload_mod.UploadError("no way to fetch the working copy")
                 upload_mod.extract(fetch_upload(), dest, spec.upload_sha256)
+                requirements_mod.install(spec, dest, canceled, started)
         elif spec.project_dir is None:
             def fill(dest: Path) -> None:
                 fetch_commit(spec, dest, on_copy, warnings)

@@ -126,6 +126,7 @@ def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, 
                             f"the working copy is larger than {limit // 1024 // 1024} MB (Settings, test runs)")
     external = {k: v for k, v in body.external.items() if k in ("controller", "user", "cwd", "git", "cli_version")}
     external["upload"] = body.upload.model_dump()
+    external["install_requirements"] = body.install_requirements
     job = m.Job(id=uuid.uuid4(), kind="playbook", trigger="cli", status="waiting",
                 pending_reason="waiting for the working copy from the CLI",
                 template_name=playbook.name[:127], playbook=str(playbook), inventory_id=inv.id,
@@ -188,7 +189,8 @@ def _store_upload(request: Request, id: uuid.UUID, data: bytes, user_id: uuid.UU
     audit.record(session, "job.test_run", "job", job.id, f"#{job.number} {job.template_name}", {
         "job": job.number, "playbook": job.playbook, "inventory_id": job.inventory_id, "limit": job.limit,
         "extra_vars": job.extra_vars or None, "sha256": want.get("sha256"), "size": len(data), "files": files,
-        "controller": x.get("controller"), "cwd": x.get("cwd"), "commit": (x.get("git") or {}).get("commit")},
+        "controller": x.get("controller"), "cwd": x.get("cwd"), "commit": (x.get("git") or {}).get("commit"),
+        "install_requirements": x.get("install_requirements")},
         organization_id=job.organization_id, team_id=job.team_id)
     session.commit()
     dispatch_now(request.app.state, session, job)

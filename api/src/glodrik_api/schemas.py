@@ -1310,6 +1310,8 @@ class TestRunIn(In):
     delegate_hosts: Annotated[list[HostPattern], Field(max_length=100)] = []
     strict_scope: bool = False
     timeout_seconds: Annotated[int, Field(ge=0, le=86400)] = 0
+    # The copy's collections/requirements.yml and roles/requirements.yml, installed before it runs.
+    install_requirements: bool = True
     upload: UploadInfo
     # Where it comes from: controller, user, cwd, git {commit, branch, remote, dirty}, cli_version.
     external: dict[str, Any] = {}

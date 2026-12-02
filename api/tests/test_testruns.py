@@ -143,6 +143,34 @@ def test_a_test_run(client, admin, inventory, worker, valkey_client, settings):
                           headers=admin).json()["items"]
 
 
+def test_requirements(client, admin, inventory, worker, default_team):
+    """The copy's requirements files are installed by default, from the organization's Galaxy servers; the CLI can
+    turn it off."""
+    org = default_team["organization_id"]
+    r = client.post("/api/credentials", json={"name": f"hub-{uuid.uuid4().hex[:6]}", "kind": "galaxy",
+                                              "url": "https://hub.corp/api/galaxy/", "password": "hub-t0ken",
+                                              "organization_id": org}, headers=admin)
+    assert r.status_code == 201, r.text
+    hub = r.json()
+    assert client.patch(f"/api/organizations/{org}", json={"galaxy_credential_ids": [hub["id"]]},
+                        headers=admin).status_code == 200
+    try:
+        specs = []
+        for kw in ({}, {"install_requirements": False}):
+            job = client.post("/api/test-runs", json=body(inventory, **kw), headers=admin).json()
+            assert job["external"]["install_requirements"] == kw.get("install_requirements", True)
+            assert client.put(f"/api/test-runs/{job['id']}/upload", content=COPY, headers=admin).status_code == 200
+            specs.append(client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json())
+        on, off = specs
+        assert on["install_requirements"] is True
+        assert on["galaxy"] == [{"url": "https://hub.corp/api/galaxy/", "auth_url": None, "token": "hub-t0ken"}]
+        assert "install_requirements" not in off and "galaxy" not in off
+        entries = client.get("/api/audit", params={"action": "job.test_run"}, headers=admin).json()["items"]
+        assert entries[0]["changes"]["install_requirements"] is False
+    finally:
+        client.patch(f"/api/organizations/{org}", json={"galaxy_credential_ids": []}, headers=admin)
+
+
 def test_who_may_test(client, admin, inventory, make_user, default_team):  # noqa: F811
     user = make_user()
     headers = sign_in(client, user["username"], PASSWORD)

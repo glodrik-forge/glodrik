@@ -515,6 +515,7 @@ export interface ExternalInfo {
   /** A test run's (the glodrik CLI): its version, and the uploaded working copy. */
   cli_version?: string;
   upload?: { sha256: string; size: number; files?: number };
+  install_requirements?: boolean;
 }
 
 /** A team's token for reporting external runs; the value only when it's created. */

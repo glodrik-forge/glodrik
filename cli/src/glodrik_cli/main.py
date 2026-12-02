@@ -12,7 +12,7 @@
 
 Settings come from flags, then the environment (GLODRIK_URL, GLODRIK_TOKEN, GLODRIK_CA_FILE), then the
 nearest .glodrik.toml ([run]: inventory, team, ee, credential, vault_credentials, limit, exclude, timeout,
-strict) for run, then
+strict, requirements) for run, then
 ~/.config/glodrik/config.json (login).
 """
 
@@ -243,6 +243,7 @@ def cmd_run(args) -> int:
             "vault_credential_ids": [v["id"] for v in vaults],
             "delegate_hosts": args.delegate or settings.get("delegate_hosts", []),
             "strict_scope": bool(args.strict or settings.get("strict", False)),
+            "install_requirements": not args.no_requirements and bool(settings.get("requirements", True)),
             "timeout_seconds": int(args.timeout if args.timeout is not None else settings.get("timeout", 0)),
             "upload": {"sha256": packed.sha256, "size": len(packed.data), "files": len(packed.files)},
             "external": {"controller": socket.gethostname(), "user": getpass.getuser(), "cwd": str(root),
@@ -329,6 +330,8 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--delegate", action="append", help="a delegate_to host pattern outside the plays (repeatable)")
     run.add_argument("--strict", action="store_true", help="only the hosts the plays match (strict scope)")
     run.add_argument("--timeout", type=int, help="seconds; 0: none")
+    run.add_argument("--no-requirements", action="store_true",
+                     help="don't install collections/requirements.yml and roles/requirements.yml before the run")
     run.add_argument("-C", "--dir", default=".", help="the working copy (default: here)")
     run.add_argument("--list-files", action="store_true", help="only list what would be uploaded")
     run.add_argument("--no-follow", action="store_true", help="start it and print its address")
