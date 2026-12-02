@@ -30,7 +30,8 @@
 
     - name: Read the inventory
       ansible.builtin.command:
-        argv: [ansible-inventory, -i, "{{ glodrik_path }}", --list, --export, --output, /runner/out/inventory.json]
+        # ansible-inventory -i <path> --list --export --output …, and a --vault-id per vault password (inventory.py).
+        argv: "{{ glodrik_inventory_argv }}"
         chdir: /runner/project
       environment: "{{ lookup('ansible.builtin.file', '/runner/secrets/environment.json') | from_json }}"
       register: glodrik_inventory

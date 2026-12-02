@@ -153,7 +153,7 @@ def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False) -> list[str]:
 def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
     cmd = _in_ee(spec, eedir) + [
         "ansible-playbook", "--list-hosts",
-        "-i", f"{EE_ROOT}/inventory/hosts.json", "-e", f"@{EE_ROOT}/env/extravars", *vault_args(spec),
+        "-i", f"{EE_ROOT}/inventory/hosts.json", "-e", f"@{EE_ROOT}/env/extravars", *vault_args(spec.vaults),
     ]
     if spec.limit:
         cmd += ["--limit", spec.limit]
@@ -382,8 +382,8 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         # What the project's vaulted content decrypts to, masked like the credentials' secrets (vault.py).
         vaulted = vault_mod.scan(spec, eedir, _in_ee(spec, eedir, stdin=True))
         if vaulted.failed and spec.vaults:
-            warnings.append(f"{vaulted.failed} vaulted value(s) in the project don't open with the job's vault "
-                            "credentials: Ansible can't decrypt them either")
+            warnings.append(f"{vaulted.failed} vaulted value(s) in the project or its inventory don't open with the "
+                            "job's vault credentials: Ansible can't decrypt them either")
         # The planned hosts (matched and declared) are recorded and opened at once; the others in scope
         # connect on demand (every inventory host, unless the template has strict scope).
         planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir), delegates_cmd(spec, eedir), warnings)

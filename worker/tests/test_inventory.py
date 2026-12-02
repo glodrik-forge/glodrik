@@ -66,7 +66,7 @@ def test_render_keeps_secrets_to_the_task(tmp_path, monkeypatch):
     for f in ("env/envvars", "env/extravars", f"bin/{inventory.PLAYBOOK_NAME}"):
         text = (eedir / f).read_text()
         assert "tok3n" not in text and "apiVersion" not in text
-    assert json.loads((eedir / "env" / "extravars").read_text())["glodrik_path"] == "inventory/netbox_inventory.yml"
+    assert json.loads((eedir / "env" / "extravars").read_text())["glodrik_inventory_argv"][:3] == ["ansible-inventory", "-i", "inventory/netbox_inventory.yml"]
     assert oct(os.stat(eedir / "secrets" / "environment.json").st_mode & 0o777) == "0o600"
     cmd = inventory.command(s, eedir, 1000)
     assert "tok3n" not in " ".join(cmd) and cmd[-1] == f"/runner/bin/{inventory.PLAYBOOK_NAME}"

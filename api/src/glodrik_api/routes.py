@@ -706,7 +706,7 @@ def _place_summary(session, acc, organization: uuid.UUID, team: uuid.UUID | None
 def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: SessionDep, acc: AccessDep):
     org = get_or_404(session, m.Organization, id)
     _need_org(acc, id, ADMIN)
-    _no_nulls(body, "name", "description", "galaxy_credential_ids")
+    _no_nulls(body, "name", "description", "galaxy_credential_ids", "default_vault_credential_ids")
     if body.galaxy_credential_ids is not None:
         ids = body.galaxy_credential_ids
         if len(set(ids)) != len(ids):
@@ -722,7 +722,11 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
     if "default_credential_id" in body.model_fields_set:
         _machine_credential(session, acc, body.default_credential_id, "default_credential_id", id,
                             org.default_credential_id)
-    apply(org, body, skip=("galaxy_credential_ids",))
+    if body.default_vault_credential_ids is not None:
+        org.default_vault_credentials = vault_credentials(
+            session, acc, body.default_vault_credential_ids, id, set(org.default_vault_credential_ids),
+            "default_vault_credential_ids")
+    apply(org, body, skip=("galaxy_credential_ids", "default_vault_credential_ids"))
     commit(session)
     return with_access(org, acc.org(id))
 
@@ -783,11 +787,15 @@ def team_summary(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 def update_team(id: uuid.UUID, body: s.TeamPatch, session: SessionDep, acc: AccessDep):
     team = get_or_404(session, m.Team, id)
     _need_team(acc, id, ADMIN)
-    _no_nulls(body, "name", "description")
+    _no_nulls(body, "name", "description", "default_vault_credential_ids")
     if "default_credential_id" in body.model_fields_set:
         _machine_credential(session, acc, body.default_credential_id, "default_credential_id",
                             team.organization_id, team.default_credential_id)
-    apply(team, body)
+    if body.default_vault_credential_ids is not None:
+        team.default_vault_credentials = vault_credentials(
+            session, acc, body.default_vault_credential_ids, team.organization_id,
+            set(team.default_vault_credential_ids), "default_vault_credential_ids")
+    apply(team, body, skip=("default_vault_credential_ids",))
     commit(session)
     return with_access(team, acc.team(id))
 
@@ -1386,7 +1394,8 @@ def _credential_use_counts(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int
                m.InventorySource.proxy_credential_id, m.InventorySource.ca_credential_id, m.Host.credential_id,
                m.Group.credential_id, m.ExecutionEnvironment.registry_credential_id, m.Notifier.credential_id,
                m.template_vault_credentials.c.credential_id, m.template_application_credentials.c.credential_id,
-               m.inventory_source_credentials.c.credential_id]
+               m.inventory_source_credentials.c.credential_id, m.inventory_source_vault_credentials.c.credential_id,
+               m.team_vault_credentials.c.credential_id, m.organization_vault_credentials.c.credential_id]
     for col in columns:
         for cid, n in session.execute(select(col, func.count()).where(col.in_(ids)).group_by(col)):
             counts[cid] = counts.get(cid, 0) + n
@@ -1472,8 +1481,14 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
             add("organization", o, "default machine credential", acc.sees_org(o.id))
         if str(cred.id) in [str(x) for x in (o.galaxy_credential_ids or [])]:
             add("organization", o, "Galaxy server", acc.sees_org(o.id))
-    for t in where(m.Team, m.Team.default_credential_id):
-        add("team", t, "default machine credential", acc.sees_team(t.id))
+        if cred.id in o.default_vault_credential_ids:
+            add("organization", o, "default vault credential", acc.sees_org(o.id))
+    teams = {t.id: (t, "default machine credential") for t in where(m.Team, m.Team.default_credential_id)}
+    for t in session.scalars(select(m.Team).join(m.team_vault_credentials, m.team_vault_credentials.c.team_id == m.Team.id)
+                             .where(m.team_vault_credentials.c.credential_id == cred.id)):
+        teams.setdefault(t.id, (t, "default vault credential"))
+    for t, role in sorted(teams.values(), key=lambda x: x[0].name):
+        add("team", t, role, acc.sees_team(t.id))
     for p in where(m.Project, m.Project.credential_id, m.Project.proxy_credential_id, m.Project.ca_credential_id):
         role = ("source control" if p.credential_id == cred.id else "proxy" if p.proxy_credential_id == cred.id
                 else "certificate authorities")
@@ -1495,10 +1510,11 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     sources = {x.id: (x, "proxy" if x.proxy_credential_id == cred.id else "certificate authorities")
                for x in where(m.InventorySource, m.InventorySource.proxy_credential_id,
                               m.InventorySource.ca_credential_id)}
-    for x in session.scalars(select(m.InventorySource).join(
-            m.inventory_source_credentials, m.inventory_source_credentials.c.source_id == m.InventorySource.id)
-            .where(m.inventory_source_credentials.c.credential_id == cred.id)):
-        sources.setdefault(x.id, (x, "source credential"))
+    for table, role in ((m.inventory_source_credentials, "source credential"),
+                        (m.inventory_source_vault_credentials, "vault")):
+        for x in session.scalars(select(m.InventorySource).join(table, table.c.source_id == m.InventorySource.id)
+                                 .where(table.c.credential_id == cred.id)):
+            sources.setdefault(x.id, (x, role))
     for x, role in sorted(sources.values(), key=lambda v: v[0].name):
         add("inventory_source", x, role, sees_inventory(x.inventory_id), x.inventory_id)
     for model, kind in ((m.Host, "host"), (m.Group, "group")):
@@ -1900,6 +1916,10 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
     if body.credential_ids is not None and ("credential_ids" in body.model_fields_set or isinstance(body, s.In)):
         src.credentials = environment_credentials(session, acc, body.credential_ids, inv.organization_id,
                                                   "credential_ids", set(old.get("credential_ids", ())))
+    if body.vault_credential_ids is not None and ("vault_credential_ids" in body.model_fields_set
+                                                  or isinstance(body, s.In)):
+        src.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, inv.organization_id,
+                                                  set(old.get("vault_credential_ids", ())))
 
 
 @admin.get("/inventories/{inv_id}/sources", response_model=list[s.InventorySourceOut])
@@ -1916,7 +1936,7 @@ def create_source(inv_id: uuid.UUID, body: s.InventorySourceIn, session: Session
     last = session.scalar(select(func.max(m.InventorySource.position))
                           .where(m.InventorySource.inventory_id == inv_id))
     src = m.InventorySource(id=uuid.uuid4(), inventory_id=inv_id, position=(last or 0) + 1,
-                            **body.model_dump(exclude={"credential_ids"}))
+                            **body.model_dump(exclude={"credential_ids", "vault_credential_ids"}))
     _check_source(session, acc, inv, src, body, {})
     session.add(src)
     commit(session)
@@ -1935,11 +1955,12 @@ def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch
     src = _source(session, acc, inv_id, id, EDIT)
     old = {"project_id": src.project_id, "proxy_credential_id": src.proxy_credential_id,
            "ca_credential_id": src.ca_credential_id, "credential_ids": {c.id for c in src.credentials},
-           "execution_environment_id": src.execution_environment_id}
+           "vault_credential_ids": set(src.vault_credential_ids), "execution_environment_id": src.execution_environment_id}
     for f in ("name", "project_id", "path"):
         if f in body.model_fields_set and getattr(body, f) is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{f}: can't be empty")
-    apply(src, body, skip=("credential_ids",))
+    _no_nulls(body, "credential_ids", "vault_credential_ids")
+    apply(src, body, skip=("credential_ids", "vault_credential_ids"))
     _check_source(session, acc, src.inventory, src, body, old)
     commit(session)
     return _sources_out(session, [src])[0]

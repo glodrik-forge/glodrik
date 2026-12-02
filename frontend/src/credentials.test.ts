@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { Credential, CredentialUse } from "./api";
-import { credentialSummary, KIND_OPTIONS, placeLink, secretLabel, secretRequired } from "./credentials";
+import { credentialSummary, inheritedVaults, KIND_OPTIONS, placeLink, secretLabel, secretRequired, vaultDefaults } from "./credentials";
 
 const cred = (patch: Partial<Credential>): Credential => ({
   id: "c", name: "c", kind: "ssh", username: "", url: null, auth_url: null, certificates: null, environment: null,
@@ -40,5 +40,25 @@ describe("KIND_OPTIONS", () => {
     const labels = KIND_OPTIONS.map((o) => o.label);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
     expect(labels[0]).toBe("Ansible Vault");
+  });
+});
+
+describe("inheritedVaults", () => {
+  const vault = (id: string, vaultId: string) => cred({ id, name: id, kind: "vault", username: vaultId });
+  const byId = new Map([vault("own-prod", "prod"), vault("team-prod", "prod"), vault("team-test", "test"),
+    vault("org-test", "test"), vault("org-shared", "shared"), vault("org-default", "")].map((c) => [c.id, c]));
+  const defaults = vaultDefaults({ default_vault_credential_ids: ["team-prod", "team-test"] },
+    { default_vault_credential_ids: ["org-test", "org-shared", "org-default"] });
+
+  it("adds the team's, then the organization's defaults for vault IDs nothing before has", () => {
+    expect(inheritedVaults(["own-prod"], defaults, byId)).toEqual([
+      { id: "team-test", from: "team" }, { id: "org-shared", from: "organization" }, { id: "org-default", from: "organization" }]);
+    expect(inheritedVaults([], vaultDefaults(null, { default_vault_credential_ids: ["org-test"] }), byId))
+      .toEqual([{ id: "org-test", from: "organization" }]);
+  });
+
+  it("counts one the user can't see as its own vault ID", () => {
+    expect(inheritedVaults(["hidden"], vaultDefaults({ default_vault_credential_ids: ["hidden2"] }, null), byId))
+      .toEqual([{ id: "hidden2", from: "team" }]);
   });
 });

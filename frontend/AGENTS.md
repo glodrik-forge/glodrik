@@ -207,7 +207,8 @@ only layout and padding.
   entries with `custom`): its label (with the help as a popover) above the chosen rows, a trash icon to remove one,
   the "Add …" menu below,
   with rows a source put there locked, `MachineCredentialSelect` for a machine credential (hosts, groups, templates,
-  defaults). Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
+  defaults), `VaultCredentialsPick` for vault credentials (templates, sources, defaults) and `VaultCredentialList` to
+  show them with the defaults a job also gets. Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
   `after`. Use `SettingStatus` for on/off options (Enabled/Disabled) and `.glodrik-card-grid-even` for
   equal-width cards that stack on narrower screens.
 - **A job's page** follows the template's: the run's icon and status in the heading, where it came from below it

@@ -255,9 +255,11 @@ class InventorySyncSpec:
     mask_patterns: list[str] = field(default_factory=list)  # the admins' own, besides mask.DETECTORS
     ee_pull: str = "never"  # for ee_image; Glodrik's management EE is never pulled
     ee_registry: Registry | None = None
+    # Ansible Vault passwords for the source's vaulted files (docs: design/vault.md): one --vault-id each.
+    vaults: list[Vault] = field(default_factory=list)
 
     def secrets(self) -> list[str]:
-        out = [*self.environment.values(), *self.files.values()]
+        out = [*self.environment.values(), *self.files.values(), *(v.password for v in self.vaults)]
         if self.proxy is not None and self.proxy.password:
             out.append(self.proxy.password)
         if self.ee_registry is not None:
@@ -405,7 +407,8 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
     return InventorySyncSpec(job_id=job_id, ee_image=_str(data, "ee_image", "spec", required=False),
                              path=relative_path(data.get("path"), "spec: path"), project_dir=project_dir,
                              environment=environment, files=files, proxy=_proxy(data.get("proxy"), "spec: proxy"),
-                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), mask_patterns=_mask_patterns(data), **_pull(data), **project)
+                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), mask_patterns=_mask_patterns(data),
+                             vaults=parse_vaults(data.get("vaults") or []), **_pull(data), **project)
 
 
 def parse_sync(data: dict) -> SyncSpec:

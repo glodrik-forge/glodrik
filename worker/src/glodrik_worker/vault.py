@@ -9,6 +9,9 @@ decrypts to is masked in the job's output like a credential's secret (mask.py).
 
 As all masking, a safety net: a playbook that transforms a value (reverses it, splits it) still shows it, and
 values shorter than MIN_VALUE aren't masked (they'd hide other text everywhere).
+
+An inventory sync scans the same way before ansible-inventory runs, and afterwards seals what it wrote: the values
+of whole encrypted vars files, which ansible-inventory writes in plain text, are encrypted again (seal).
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from importlib import resources
 from pathlib import Path
 
 from .jobdir import EE_ROOT
-from .spec import JobSpec
+from .spec import InventorySyncSpec, JobSpec
 
 SCAN = resources.files(__package__).joinpath("scripts", "vault_scan.py")
 MARKER = b"$ANSIBLE_VAULT;"
@@ -66,14 +69,35 @@ def scan_cmd(ee: list[str]) -> list[str]:
     return [*ee, "sh", "-c", f'exec $(sed -n "1s/^#!//p" "$(command -v ansible-playbook)") {script}']
 
 
-def scan(spec: JobSpec, eedir: Path, ee: list[str]) -> Scan:
-    """What the project's vaulted content decrypts to; nothing (and no container) without any. ee: as for
-    scan_cmd, with the EE directory mounted at EE_ROOT and the project as the working directory."""
+def scan(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str]) -> Scan:
+    """What the vaulted content of the project and of a playbook job's inventory (inline values of inventory sources,
+    encrypted again by their syncs) decrypts to; nothing (and no container) without any. ee: as for scan_cmd, with
+    the EE directory mounted at EE_ROOT and the project as the working directory."""
     files = vaulted_files(eedir / "project")
+    inventory = eedir / "inventory" / "hosts.json"
+    if inventory.is_file() and MARKER in inventory.read_bytes():
+        files.append("../inventory/hosts.json")
     if not files:
         return Scan()
+    out = _run(spec, eedir, ee, {"files": files}, "the vaulted content couldn't be read in the EE to mask it")
+    values = [v for v in out["values"] if isinstance(v, str) and len(v) >= MIN_VALUE]
+    return Scan(values=values, failed=int(out.get("failed") or 0), files=len(files))
+
+
+def seal(spec: InventorySyncSpec, eedir: Path, ee: list[str], inventory: str) -> int:
+    """Encrypts again the variables of the inventory ansible-inventory wrote (inventory: its path in the EE) that
+    came from whole encrypted files (scripts/vault_scan.py); how many. Nothing without vaulted content."""
+    files = vaulted_files(eedir / "project")
+    if not files:
+        return 0
+    out = _run(spec, eedir, ee, {"files": files, "seal": inventory},
+               "the vaulted variables couldn't be encrypted again in the EE")
+    return int(out.get("sealed") or 0)
+
+
+def _run(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str], request: dict, failure: str) -> dict:
     (eedir / "bin" / "glodrik-vault-scan").write_bytes(SCAN.read_bytes())
-    request = {"ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)], "files": files}
+    request = {"ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)], **request}
     try:
         r = subprocess.run(scan_cmd(ee), input=json.dumps(request), capture_output=True, text=True,
                            timeout=TIMEOUT)
@@ -85,6 +109,5 @@ def scan(spec: JobSpec, eedir: Path, ee: list[str]) -> Scan:
         out = None
     if not isinstance(out, dict) or not isinstance(out.get("values"), list):
         tail = (r.stderr or r.stdout).strip().splitlines()[-3:]
-        raise VaultScanError("the vaulted content couldn't be read in the EE to mask it: " + " ".join(tail))
-    values = [v for v in out["values"] if isinstance(v, str) and len(v) >= MIN_VALUE]
-    return Scan(values=values, failed=int(out.get("failed") or 0), files=len(files))
+        raise VaultScanError(f"{failure}: " + " ".join(tail))
+    return out

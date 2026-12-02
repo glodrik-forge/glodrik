@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Credential kinds: what each holds and is for, its secrets' labels, and where one is used (docs:
 // design/credentials-and-jump-hosts.md). Shared by the credentials list, form and page.
-import { CREDENTIAL_KINDS, type Credential, type CredentialKind, type CredentialUse } from "./api";
+import { CREDENTIAL_KINDS, type Credential, type CredentialKind, type CredentialUse, type Organization, type Team } from "./api";
 
 /** The credential kinds whose variables and files go into a job's environment: an inventory source's
  * credentials, a template's application credentials. */
@@ -108,4 +108,34 @@ export function placeLink(u: CredentialUse): string {
     case "notifier": return `/notifications/${u.id}`;
     default: return "/notifications";
   }
+}
+
+/** A vault credential's vault ID: Ansible's "default" without one. */
+export const vaultIdOf = (c: Pick<Credential, "username">) => c.username || "default";
+
+/** A default vault credential a job also gets, and whose default it is. */
+export interface InheritedVault { id: string; from: "team" | "organization" }
+
+/** The defaults a job gets besides its own vault credentials (docs: design/vault.md): its team's, then its
+ * organization's, each for a vault ID nothing before it has. One the user can't see counts as its own vault ID. */
+export function inheritedVaults(own: string[], defaults: { from: InheritedVault["from"]; ids: string[] }[],
+  byId: Map<string, Credential>): InheritedVault[] {
+  const taken = new Set(own.map((id) => (byId.get(id) ? vaultIdOf(byId.get(id)!) : id)));
+  const out: InheritedVault[] = [];
+  for (const { from, ids } of defaults) {
+    for (const id of ids) {
+      const key = byId.get(id) ? vaultIdOf(byId.get(id)!) : id;
+      if (taken.has(key)) continue;
+      taken.add(key);
+      out.push({ id, from });
+    }
+  }
+  return out;
+}
+
+/** A team's and its organization's default vault credentials, in the order they apply (inheritedVaults). */
+export function vaultDefaults(team: Pick<Team, "default_vault_credential_ids"> | null | undefined,
+  org: Pick<Organization, "default_vault_credential_ids"> | null | undefined): { from: InheritedVault["from"]; ids: string[] }[] {
+  return [{ from: "team", ids: team?.default_vault_credential_ids ?? [] },
+    { from: "organization", ids: org?.default_vault_credential_ids ?? [] }];
 }

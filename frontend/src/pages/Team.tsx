@@ -13,6 +13,8 @@ import { api, can, type Credential, type PlaceSummary, type Team } from "../api"
 import { Card, Row } from "../components/DetailCard";
 import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
+import { VaultCredentialList } from "../components/VaultCredentialsPick";
+import { vaultDefaults } from "../credentials";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -92,11 +94,14 @@ export function TeamPage() {
           <div className="glodrik-project-details">
             {summary.data && <CountTiles label="What it holds" tiles={countTiles(summary.data, true)} onOpen={open && ((x) => open(x.to))} />}
             <div className="glodrik-card-grid glodrik-card-grid-even">
-              <Card title="Default credential" onEdit={orgAdmin ? () => navigate("/organization?tab=credentials") : undefined}>
+              <Card title="Default credentials" onEdit={orgAdmin ? () => navigate("/organization?tab=credentials") : undefined}>
                 <Row term="Machine credential">
                   {t.default_credential_id
                     ? (credential(t.default_credential_id) ? <CredentialLink c={credential(t.default_credential_id)!} /> : none("One you can't see"))
                     : none("None: the organization's")}
+                </Row>
+                <Row term="Vault credentials">
+                  <VaultCredentialList own={t.default_vault_credential_ids} defaults={vaultDefaults(null, org)} creds={creds.data} />
                 </Row>
               </Card>
             </div>

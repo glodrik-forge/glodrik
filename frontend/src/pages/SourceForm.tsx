@@ -13,10 +13,11 @@ import { environmentLabel } from "../environments";
 import { FieldHelp, HelpCheckbox, Helper, MAX_SECONDS, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";
+import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { CredentialIcon, credentialOption } from "../components/CredentialIcon";
-import { ENVIRONMENT_KINDS } from "../credentials";
+import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
 import { useBreadcrumb } from "../breadcrumb";
 import "./project-form.css";
 
@@ -45,6 +46,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
     proxy_credential_id: source?.proxy_credential_id ?? "", ca_credential_id: source?.ca_credential_id ?? "",
   });
   const [credentialIds, setCredentialIds] = useState<string[]>(source?.credential_ids ?? []);
+  const [vaultIds, setVaultIds] = useState<string[]>(source?.vault_credential_ids ?? []);
   const [flags, setFlags] = useState({
     sync_after_project: source?.sync_after_project ?? false, update_on_launch: source?.update_on_launch ?? false,
   });
@@ -85,7 +87,7 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
     const body = {
       name: form.name.trim(), description: form.description.trim(), project_id: form.project_id,
       path: form.path.trim(), execution_environment_id: form.execution_environment_id || null, credential_ids: credentialIds,
-      proxy_credential_id: form.proxy_credential_id || null, ca_credential_id: form.ca_credential_id || null,
+      vault_credential_ids: vaultIds, proxy_credential_id: form.proxy_credential_id || null, ca_credential_id: form.ca_credential_id || null,
       ...flags, update_cache_seconds: Number(cache), timeout_seconds: Number(timeout),
     };
     setBusy(true);
@@ -167,6 +169,12 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
               help={<>NetBox and Environment credentials give the plugin its URL, tokens and files. They reach the
                 ansible-inventory run only, and their values are masked in its output. Two credentials can't set the
                 same variable.</>} />
+            <VaultCredentialsPick id="s-vault" creds={creds.data} value={vaultIds} onChange={setVaultIds} owners={owners}
+              ownerTeam={inventory.team_id}
+              defaults={vaultDefaults(owners.team(inventory.team_id), owners.organizations.find((o) => o.id === org))}
+              help={<>Ansible Vault passwords for the project's encrypted files ansible-inventory reads, such as group_vars
+                beside the path, one per vault ID. Values of encrypted files are stored encrypted again, and jobs decrypt
+                them with their own vault credentials.</>} />
             <div className="glodrik-form-mores">
               <MoreOptions title="Connection settings" set={!!(form.proxy_credential_id || form.ca_credential_id)}
                 summary={[proxyName ? `Proxy: ${proxyName}` : "Proxy",

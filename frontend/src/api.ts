@@ -227,6 +227,8 @@ export interface Organization {
   galaxy_credential_ids: string[];
   /** The machine credential for hosts that get none from host, groups, template or team. */
   default_credential_id: string | null;
+  /** Vault credentials every job of the organization gets for vault IDs its own and its team's don't have. */
+  default_vault_credential_ids: string[];
   access: Capability[];
 }
 
@@ -237,6 +239,8 @@ export interface Team {
   description: string;
   /** The machine credential for the team's templates' hosts that get none from host, groups or template. */
   default_credential_id: string | null;
+  /** Vault credentials the team's jobs get for vault IDs their own don't have; before the organization's. */
+  default_vault_credential_ids: string[];
   access: Capability[];
 }
 
@@ -743,6 +747,8 @@ export interface InventorySource {
   /** null: Glodrik's management EE. */
   execution_environment_id: string | null;
   credential_ids: string[];
+  /** For the project's vaulted files ansible-inventory reads. */
+  vault_credential_ids: string[];
   proxy_credential_id: string | null;
   ca_credential_id: string | null;
   sync_after_project: boolean;

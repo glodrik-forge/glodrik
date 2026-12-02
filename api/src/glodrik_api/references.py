@@ -108,6 +108,8 @@ REFS = (
     Ref(m.InventorySource, "inventory_source", "ca_credential_id", "credential", _inventory),
     Ref(m.InventorySource, "inventory_source", "credential_ids", "credential", _inventory,
         ids=lambda src: [c.id for c in src.credentials]),
+    Ref(m.InventorySource, "inventory_source", "vault_credential_ids", "credential", _inventory,
+        ids=lambda src: [c.id for c in src.vault_credentials]),
     Ref(m.Host, "host", "credential_id", "credential", _inventory),
     Ref(m.Host, "host", "gateway_id", "gateway", _inventory),
     Ref(m.Group, "inventory_group", "credential_id", "credential", _inventory),
@@ -117,7 +119,11 @@ REFS = (
     Ref(m.Notifier, "notifier", "credential_id", "credential", _self),
     Ref(m.NotificationSubscription, "notification_subscription", "notifier_id", "notifier", _subscription),
     Ref(m.Team, "team", "default_credential_id", "credential", _team),
+    Ref(m.Team, "team", "default_vault_credential_ids", "credential", _team,
+        ids=lambda t: [c.id for c in t.default_vault_credentials]),
     Ref(m.Organization, "organization", "default_credential_id", "credential", _organization),
+    Ref(m.Organization, "organization", "default_vault_credential_ids", "credential", _organization,
+        ids=lambda o: [c.id for c in o.default_vault_credentials]),
     Ref(m.Organization, "organization", "galaxy_credential_ids", "credential", _organization,
         ids=lambda o: [uuid.UUID(str(x)) for x in (o.galaxy_credential_ids or [])]),
 )
@@ -146,7 +152,8 @@ def _candidates(session: Session, ref: Ref, touched: set) -> list:
 def _attr(ref: Ref) -> str:
     """The model's attribute behind ref's field (a list's relationship)."""
     return {"vault_credential_ids": "vault_credentials", "application_credential_ids": "application_credentials",
-            "credential_ids": "credentials"}.get(ref.field, ref.field)
+            "credential_ids": "credentials", "default_vault_credential_ids": "default_vault_credentials"
+            }.get(ref.field, ref.field)
 
 
 def conflicts(session: Session, touched: set, fields: dict | None = None, saved=None) -> list[str]:
@@ -184,6 +191,7 @@ FIELD_LABELS = {
     "vault_credential_ids": "vault credentials", "application_credential_ids": "credentials", "gateway_id": "gateway",
     "via_id": "gateway", "registry_credential_id": "registry credential", "notifier_id": "notifier",
     "default_credential_id": "default credential", "galaxy_credential_ids": "Galaxy servers",
+    "default_vault_credential_ids": "default vault credentials",
 }
 
 

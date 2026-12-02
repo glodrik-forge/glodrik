@@ -13,7 +13,8 @@ import { FieldHelp, Helper, HelpCheckbox, MenuSelect, MoreOptions, Seconds, Sect
 import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
-import { ENVIRONMENT_KINDS } from "../credentials";
+import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
+import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
 import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { formatTime } from "../components/format";
@@ -182,10 +183,6 @@ function TemplateForm({ template, location, folders, owners }: {
   const team = owners.team(place?.team_id);
   const org = owners.organizations.find((o) => o.id === organizationId);
   const chosenEe = ees.data?.find((x) => x.id === form.execution_environment_id);
-  const vaults = (creds.data ?? []).filter((c) => c.kind === "vault");
-  const vaultById = Object.fromEntries(vaults.map((c) => [c.id, c]));
-  const vaultIdOf = (c: Credential) => c.username || "default";
-  const vaultIdsTaken = new Set(vaultIds.map((id) => vaultById[id]).filter(Boolean).map(vaultIdOf));
   const apps = (creds.data ?? []).filter((c) => ENVIRONMENT_KINDS.includes(c.kind));
   const appById = Object.fromEntries(apps.map((c) => [c.id, c]));
   const credName = (id: string) => creds.data?.find((c) => c.id === id)?.name ?? "a credential not visible to you";
@@ -342,17 +339,9 @@ function TemplateForm({ template, location, folders, owners }: {
                   none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None: hosts without one can't be reached"} isDisabled={!place} />
               </FormGroup>
               <div className="glodrik-form-wide">
-                <PickList id="t-vault" label="Vault credentials" columns={["Credential", "Vault ID"]}
-                  items={vaultIds.map((id) => {
-                    const c = vaultById[id];
-                    return { id, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                      detail: c ? vaultIdOf(c) : undefined, icon: c && <CredentialIcon kind={c.kind} /> };
-                  })}
-                  options={vaults.filter((c) => !vaultIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id) && !vaultIdsTaken.has(vaultIdOf(c)))
-                    .map((c) => ({ id: c.id, label: `${c.name}: ${vaultIdOf(c)} (${owners.ownerLabel(c)})`, icon: <CredentialIcon kind={c.kind} /> }))}
-                  onAdd={(v) => setVaultIds((xs) => [...xs, v])}
-                  onRemove={(v) => setVaultIds((xs) => xs.filter((x) => x !== v))}
-                  disabled={!place}
+                <VaultCredentialsPick id="t-vault" creds={creds.data} value={vaultIds} onChange={setVaultIds} owners={owners}
+                  ownerTeam={place?.team_id} disabled={!place}
+                  defaults={vaultDefaults(team, org)}
                   help="Ansible Vault passwords for the project's encrypted variables and files, one per vault ID. What they decrypt is masked in the job's output." />
               </div>
               <div className="glodrik-form-wide">

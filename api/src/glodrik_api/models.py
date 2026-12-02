@@ -91,7 +91,14 @@ class Organization(Base):
     default_credential_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True)
     default_credential: Mapped[Credential | None] = relationship(foreign_keys=[default_credential_id])
+    # Vault credentials every job of the organization gets, unless a team's or its own has the same vault ID.
+    default_vault_credentials: Mapped[list[Credential]] = relationship(secondary="organization_vault_credentials",
+                                                                       order_by="Credential.name")
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def default_vault_credential_ids(self) -> list[uuid.UUID]:
+        return [c.id for c in self.default_vault_credentials]
 
 
 class Team(Base):
@@ -106,7 +113,14 @@ class Team(Base):
     default_credential_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True)
     default_credential: Mapped[Credential | None] = relationship(foreign_keys=[default_credential_id])
+    # Vault credentials the team's jobs get, unless their own has the same vault ID; before the organization's.
+    default_vault_credentials: Mapped[list[Credential]] = relationship(secondary="team_vault_credentials",
+                                                                       order_by="Credential.name")
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def default_vault_credential_ids(self) -> list[uuid.UUID]:
+        return [c.id for c in self.default_vault_credentials]
 
 
 user_group_members = Table(
@@ -377,10 +391,26 @@ inventory_source_credentials = Table(
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 
-# A template's vault credentials (kind "vault"), each passed to Ansible with --vault-id.
+# A template's vault credentials (kind "vault"), each passed to Ansible with --vault-id; an inventory source's for
+# its syncs; a team's and an organization's defaults (docs: design/vault.md).
 template_vault_credentials = Table(
     "template_vault_credentials", Base.metadata,
     Column("template_id", ForeignKey("templates.id", ondelete="CASCADE"), primary_key=True),
+    Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
+)
+inventory_source_vault_credentials = Table(
+    "inventory_source_vault_credentials", Base.metadata,
+    Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True),
+    Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
+)
+team_vault_credentials = Table(
+    "team_vault_credentials", Base.metadata,
+    Column("team_id", ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True),
+    Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
+)
+organization_vault_credentials = Table(
+    "organization_vault_credentials", Base.metadata,
+    Column("organization_id", ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 
@@ -474,6 +504,8 @@ class InventorySource(Base):
     execution_environment: Mapped[ExecutionEnvironment | None] = relationship()
     credentials: Mapped[list[Credential]] = relationship(secondary=inventory_source_credentials,
                                                          order_by="Credential.name")
+    vault_credentials: Mapped[list[Credential]] = relationship(secondary=inventory_source_vault_credentials,
+                                                               order_by="Credential.name")
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
     ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
@@ -494,6 +526,10 @@ class InventorySource(Base):
     sync_status: Mapped[str | None] = mapped_column(String(20))
     sync_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def vault_credential_ids(self) -> list[uuid.UUID]:
+        return [c.id for c in self.vault_credentials]
 
 
 class HostSource(Base):

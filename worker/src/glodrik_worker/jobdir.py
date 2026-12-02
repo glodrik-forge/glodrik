@@ -48,7 +48,7 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from .spec import (RESERVED_GATEWAY_PREFIX, Credential, Gateway, JobSpec, gateway_chain, group_ancestors,
+from .spec import (RESERVED_GATEWAY_PREFIX, Credential, Gateway, JobSpec, Vault, gateway_chain, group_ancestors,
                    group_order, resolve)
 
 EE_ROOT = "/runner"
@@ -263,16 +263,22 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     app_env = {**spec.environment, **{name: f"{EE_ROOT}/secrets/file-{name}" for name in spec.files}}
     _write(eedir / "env" / "envvars", json.dumps({**app_env, **EE_ENVVARS, **content_paths(eedir / "project"),
                                                   **callbacks_env(eedir / "project")}))
+    write_vaults(eedir, spec.vaults)
     if spec.vaults:
+        _write(eedir / "env" / "cmdline", " ".join(vault_args(spec.vaults)))
+
+
+def write_vaults(eedir: Path, vaults: list[Vault]) -> None:
+    """The vault passwords as files in the EE directory, mode 0600: a playbook job's and an inventory sync's."""
+    if vaults:
         (eedir / "vault").mkdir(mode=0o700)
-        for i, v in enumerate(spec.vaults):
+        for i, v in enumerate(vaults):
             _write(eedir / "vault" / str(i), v.password)
-        _write(eedir / "env" / "cmdline", " ".join(vault_args(spec)))
 
 
-def vault_args(spec: JobSpec) -> list[str]:
-    """--vault-id for each of the job's vault passwords, as files in the EE (their ids are names, no quoting)."""
-    return [a for i, v in enumerate(spec.vaults) for a in ("--vault-id", f"{v.id}@{EE_ROOT}/vault/{i}")]
+def vault_args(vaults: list[Vault]) -> list[str]:
+    """--vault-id for each vault password, as files in the EE (write_vaults; their ids are names, no quoting)."""
+    return [a for i, v in enumerate(vaults) for a in ("--vault-id", f"{v.id}@{EE_ROOT}/vault/{i}")]
 
 
 # Glodrik's own callback for runs elsewhere (the glodrik.report collection, docs: design/external-runs.md) must

@@ -5,8 +5,8 @@ import type { Capability } from "./api";
 import { makeOwners } from "./owners";
 import { defaultOwner } from "./components/OwnerSelect";
 
-const org = (id: string, name: string) => ({ id, name, description: "", access: [], galaxy_credential_ids: [], default_credential_id: null });
-const team = (id: string, organization_id: string, name: string) => ({ id, organization_id, name, description: "", access: [], default_credential_id: null });
+const org = (id: string, name: string) => ({ id, name, description: "", access: [], galaxy_credential_ids: [], default_credential_id: null, default_vault_credential_ids: [] });
+const team = (id: string, organization_id: string, name: string) => ({ id, organization_id, name, description: "", access: [], default_credential_id: null, default_vault_credential_ids: [] });
 
 describe("makeOwners", () => {
   it("names teams alone while there's one organization", () => {

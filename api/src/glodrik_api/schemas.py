@@ -222,6 +222,9 @@ class PasswordChange(In):
     new_password: Password
 
 
+VAULTS_MAX = 10  # vault credentials of a template, test run, inventory source, team or organization
+
+
 # --- organizations, teams, owners ------------------------------------------------
 
 
@@ -237,6 +240,8 @@ class OrganizationPatch(Patch):
     galaxy_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
     # The machine credential for hosts that get none from host, groups, template or team (null: none).
     default_credential_id: uuid.UUID | None = None
+    # Vault credentials for every job of the organization, each vault ID once (docs: design/vault.md).
+    default_vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
 
 
 # What the signed-in user may do with an object: view, use, run, edit, admin (access.py).
@@ -249,6 +254,7 @@ class OrganizationOut(Out):
     description: str
     galaxy_credential_ids: list[uuid.UUID] = []
     default_credential_id: uuid.UUID | None = None
+    default_vault_credential_ids: list[uuid.UUID] = []
     created_at: datetime
     access: Access = []
 
@@ -278,6 +284,8 @@ class TeamPatch(Patch):
     description: str | None = None
     # The machine credential for the team's templates' hosts that get none from host, groups or template.
     default_credential_id: uuid.UUID | None = None
+    # Vault credentials for the team's jobs, before the organization's of the same vault ID.
+    default_vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
 
 
 class TeamOut(Out):
@@ -286,6 +294,7 @@ class TeamOut(Out):
     name: str
     description: str
     default_credential_id: uuid.UUID | None = None
+    default_vault_credential_ids: list[uuid.UUID] = []
     created_at: datetime
     access: Access = []
 
@@ -794,6 +803,8 @@ class InventorySourceIn(In):
     path: Playbook  # a relative path inside the project: a file, a directory or a plugin configuration
     execution_environment_id: uuid.UUID | None = None  # None: Glodrik's management EE
     credential_ids: list[uuid.UUID] = Field(default=[], max_length=20)
+    # For the project's vaulted files ansible-inventory reads (group_vars beside the path, say).
+    vault_credential_ids: list[uuid.UUID] = Field(default=[], max_length=VAULTS_MAX)
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
     sync_after_project: bool = False
@@ -809,6 +820,7 @@ class InventorySourcePatch(Patch):
     path: Playbook | None = None
     execution_environment_id: uuid.UUID | None = None
     credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
+    vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
     sync_after_project: bool | None = None
@@ -828,6 +840,7 @@ class InventorySourceOut(Out):
     path: str
     execution_environment_id: uuid.UUID | None
     credential_ids: list[uuid.UUID]
+    vault_credential_ids: list[uuid.UUID]
     proxy_credential_id: uuid.UUID | None
     ca_credential_id: uuid.UUID | None
     sync_after_project: bool
@@ -995,7 +1008,6 @@ class FolderOut(BaseModel):
 # --- templates -------------------------------------------------------------------
 
 
-VAULTS_MAX = 10  # vault credentials of a template or test run
 APPLICATION_CREDENTIALS_MAX = 10  # a template's application credentials
 
 

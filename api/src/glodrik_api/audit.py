@@ -54,8 +54,8 @@ class Spec:
 
 ALWAYS_IGNORED = frozenset({"id", "created_at", "updated_at"})
 SPECS: dict[type, Spec] = {
-    m.Organization: Spec("organization"),
-    m.Team: Spec("team"),
+    m.Organization: Spec("organization", collections=("default_vault_credentials",)),
+    m.Team: Spec("team", collections=("default_vault_credentials",)),
     m.UserGroup: Spec("user_group", collections=("members",)),
     m.Grant: Spec("grant"),
     m.User: Spec("user", ignore=frozenset({"last_login_at"}), secret=frozenset({"password_hash"})),
@@ -66,7 +66,7 @@ SPECS: dict[type, Spec] = {
         "inspected_at"})),
     m.Inventory: Spec("inventory"),
     m.Host: Spec("host", ignore=frozenset({"manual"}), parent=("inventory", "inventory_id")),
-    m.InventorySource: Spec("inventory_source", collections=("credentials",), parent=("inventory", "inventory_id"),
+    m.InventorySource: Spec("inventory_source", collections=("credentials", "vault_credentials"), parent=("inventory", "inventory_id"),
                             ignore=frozenset({"all_vars", "revision", "synced_at", "sync_job_id", "sync_status",
                                               "sync_error", "sync_again"})),
     m.Group: Spec("inventory_group", ignore=frozenset({"manual"}), collections=("hosts", "children"),

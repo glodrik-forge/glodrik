@@ -149,7 +149,11 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
     else:
         raise SpecError("the job has no commit of its git project")
     environment, files = credential_environment(source.credentials, secret_key, "the inventory source")
-    _note(used, *source.credentials, source.proxy_credential, source.ca_credential)
+    # The inventory's owner's defaults: its team's (none for one the organization owns), its organization's.
+    inv = source.inventory
+    vaults = effective_vaults(source.vault_credentials, session.get(m.Team, inv.team_id) if inv.team_id else None,
+                              session.get(m.Organization, inv.organization_id))
+    _note(used, *source.credentials, *vaults, source.proxy_credential, source.ca_credential)
     proxy = None
     if (pc := source.proxy_credential) is not None:
         login = _secrets(secret_key, pc)
@@ -166,6 +170,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
         "files": files,
         "proxy": proxy,
         "ca_certificates": source.ca_credential.certificates if source.ca_credential is not None else None,
+        "vaults": vault_spec(vaults, secret_key),
     }
 
 
@@ -227,6 +232,22 @@ def default_credential(t: m.Template | Plan) -> tuple[m.Credential | None, str |
         if cred is not None:
             return cred, where
     return None, None
+
+
+def effective_vaults(own: list[m.Credential], team: m.Team | None,
+                     organization: m.Organization) -> list[m.Credential]:
+    """The vault credentials a job gets (docs: design/vault.md): its own (a template's, a test run's, a source's),
+    then its team's defaults, then its organization's; for each vault ID the first."""
+    out: dict[str, m.Credential] = {}
+    for creds in (own, team.default_vault_credentials if team is not None else [], organization.default_vault_credentials):
+        for c in creds:
+            out.setdefault(c.username or "default", c)
+    return list(out.values())
+
+
+def vault_spec(vaults: list[m.Credential], secret_key: bytes) -> list[dict]:
+    """Ansible Vault passwords, one --vault-id each."""
+    return [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")} for c in vaults]
 
 
 def unknown_delegates(session, t: m.Template | Plan) -> list[str]:
@@ -312,7 +333,8 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         spec_creds[name] = {"kind": c.kind, "username": c.username, **secrets}
 
     environment, files = credential_environment(t.application_credentials, secret_key, "the template")
-    _note(used, *creds.values(), *t.vault_credentials, *t.application_credentials)
+    vaults = effective_vaults(t.vault_credentials, t.team, t.team.organization)
+    _note(used, *creds.values(), *vaults, *t.application_credentials)
 
     try:
         secret_vars = crypto.decrypt_vars(secret_key, job.id, job.secret_vars) if job.secret_vars else {}
@@ -333,8 +355,7 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         "secret_vars": secret_vars,
         "credentials": spec_creds,
         # Ansible Vault passwords, one --vault-id each (docs: design/vault.md).
-        "vaults": [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")}
-                   for c in t.vault_credentials],
+        "vaults": vault_spec(vaults, secret_key),
         # Application credentials: variables, and files whose path a variable names, in the playbook's environment.
         "environment": environment,
         "files": files,

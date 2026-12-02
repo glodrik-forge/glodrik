@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Organization page's Default credentials tab (docs: design/credentials-and-jump-hosts.md): the organization's
-// default machine credential and each team's, as one list like the other tabs (search, the Default filter, how
-// defaults apply beside it). Hosts that get no credential from their host, groups or template get their template's
-// team's default, else the organization's. Organization and team admins change them with the row's Edit.
+// The Organization page's Default credentials tab (docs: design/credentials-and-jump-hosts.md, design/vault.md): the
+// organization's default machine credential and default vault credentials and each team's, as one list like the other
+// tabs (search, the Default filter, how defaults apply beside it). Hosts that get no credential from their host, groups
+// or template get their template's team's default, else the organization's; jobs get the team's and then the
+// organization's vault credentials for vault IDs their own don't have. Organization and team admins change them with
+// the row's Edit.
 import { useMemo, useState } from "react";
 import {
   Alert, Button, EmptyState, EmptyStateFooter, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader, Popover,
@@ -16,9 +18,11 @@ import { api, can, type Credential, type Organization, type Team } from "../api"
 import type { Owners } from "../owners";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { defaultRows, type DefaultRow } from "../organization";
+import { vaultDefaults } from "../credentials";
 import { CredentialLink } from "./CredentialIcon";
 import { FilterSelect } from "./FilterSelect";
 import { MachineCredentialSelect } from "./MachineCredentialSelect";
+import { VaultCredentialList, VaultCredentialsPick } from "./VaultCredentialsPick";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
@@ -53,7 +57,11 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
     const c = creds.data?.find((x) => x.id === id);
     return c ? <CredentialLink c={c} /> : <span className="glodrik-muted">One you can't see</span>;
   };
-
+  // A row's vault credentials: its own, and for a team the organization's for vault IDs it doesn't have.
+  const vaults = (r: DefaultRow) => (
+    <VaultCredentialList own={(r.kind === "team" ? teams.find((x) => x.id === r.id) : org)?.default_vault_credential_ids ?? []}
+      defaults={r.kind === "team" ? vaultDefaults(null, org) : undefined} creds={creds.data} />
+  );
   return (
     <>
       {creds.error && <Alert variant="danger" isInline title={creds.error} className="pf-v6-u-mb-md" />}
@@ -71,7 +79,7 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Default credentials" variant="compact">
-          <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("credential")}>Default credential</Th><Th sort={th("effective")}>Its hosts without one get</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("credential")}>Default credential</Th><Th sort={th("effective")}>Its hosts without one get</Th><Th>Vault credentials</Th><Th screenReaderText="Actions" /></Tr></Thead>
           <Tbody>
             {paging.shown.map((r) => {
               const Icon = KIND_ICONS[r.kind];
@@ -93,6 +101,7 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
                   <Td dataLabel="Its hosts without one get">
                     {effective ?? <span className="glodrik-muted">Nothing: they can't be reached</span>}
                   </Td>
+                  <Td dataLabel="Vault credentials">{vaults(r)}</Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                     <RowActions name={r.name} edit={mayEdit(r) && (() => setEditing(r))} />
                   </Td>
@@ -109,7 +118,8 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
       </div>
       {rows.length > 0 && <TableFooter {...paging.footer} />}
       {editing && (
-        <EditDefaultModal row={editing} creds={creds.data} owners={owners} onClose={() => setEditing(null)}
+        <EditDefaultModal row={editing} vaults={(editing.kind === "team" ? teams.find((x) => x.id === editing.id) : org)?.default_vault_credential_ids ?? []}
+          creds={creds.data} owners={owners} onClose={() => setEditing(null)}
           onDone={() => { setEditing(null); onChange(); }} />
       )}
     </>
@@ -120,8 +130,12 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
 function DefaultsHelp() {
   return (
     <Popover headerContent="Default credentials" maxWidth="28rem" bodyContent={(
-      <p>A job's hosts get their machine credential from the host, else from their groups, else from the template. Hosts
-        without any get the template's team's default, else the organization's. Changes apply to the next jobs.</p>
+      <>
+        <p>A job's hosts get their machine credential from the host, else from their groups, else from the template. Hosts
+          without any get the template's team's default, else the organization's.</p>
+        <p>Jobs and inventory syncs get their own vault credentials, then their team's defaults, then the organization's:
+          for each vault ID the first. Changes apply to the next jobs.</p>
+      </>
     )}>
       <Button variant="link" icon={<OutlinedQuestionCircleIcon />}>About default credentials</Button>
     </Popover>
@@ -129,10 +143,12 @@ function DefaultsHelp() {
 }
 
 /** Changing one default, on the dialog blueprint. */
-function EditDefaultModal({ row, creds, owners, onClose, onDone }: {
-  row: DefaultRow; creds?: Credential[]; owners: Owners; onClose: () => void; onDone: () => void;
+function EditDefaultModal({ row, vaults, creds, owners, onClose, onDone }: {
+  row: DefaultRow; vaults: string[]; creds?: Credential[]; owners: Owners; onClose: () => void; onDone: () => void;
 }) {
   const [value, setValue] = useState(row.credential ?? "");
+  const [vaultIds, setVaultIds] = useState(vaults);
+  const changed = value !== (row.credential ?? "") || JSON.stringify(vaultIds) !== JSON.stringify(vaults);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const team = row.kind === "team";
@@ -142,7 +158,8 @@ function EditDefaultModal({ row, creds, owners, onClose, onDone }: {
     setBusy(true);
     setError(null);
     try {
-      await api.patch(team ? `/teams/${row.id}` : `/organizations/${row.id}`, { default_credential_id: value || null });
+      await api.patch(team ? `/teams/${row.id}` : `/organizations/${row.id}`,
+        { default_credential_id: value || null, default_vault_credential_ids: vaultIds });
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -151,8 +168,8 @@ function EditDefaultModal({ row, creds, owners, onClose, onDone }: {
   }
 
   return (
-    <Modal variant="small" isOpen onClose={busy ? undefined : onClose} aria-labelledby="default-title">
-      <ModalHeader title={`Default credential of ${row.name}`} labelId="default-title" />
+    <Modal variant="medium" isOpen onClose={busy ? undefined : onClose} aria-labelledby="default-title">
+      <ModalHeader title={`Default credentials of ${row.name}`} labelId="default-title" />
       <ModalBody className="glodrik-dialog-body">
         <Form id="default-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline title={error} />}
@@ -160,12 +177,16 @@ function EditDefaultModal({ row, creds, owners, onClose, onDone }: {
             <MachineCredentialSelect id="default-credential" creds={creds} value={value} current={row.credential} owners={owners}
               owner={team ? row.id : null} none={team ? "None: the organization's" : "None"} onChange={setValue} />
           </FormGroup>
+          <VaultCredentialsPick id="default-vault" creds={creds} value={vaultIds} onChange={setVaultIds} owners={owners}
+            ownerTeam={team ? row.id : null}
+            help={team ? "For the team's jobs and its inventories' syncs, one per vault ID; their own vault credentials come first, the organization's defaults after."
+              : "For every job and inventory sync of the organization, one per vault ID, after their own and their team's."} />
         </Form>
       </ModalBody>
       <ModalFooter className="glodrik-dialog-footer">
         <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
         <Button type="submit" form="default-form" icon={<CheckIcon />} isLoading={busy}
-          isDisabled={busy || value === (row.credential ?? "")}>Save</Button>
+          isDisabled={busy || !changed}>Save</Button>
       </ModalFooter>
     </Modal>
   );

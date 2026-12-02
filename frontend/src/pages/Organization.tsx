@@ -20,6 +20,7 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
 import { DefaultCredentials } from "../components/DefaultCredentials";
+import { VaultCredentialList } from "../components/VaultCredentialsPick";
 import { GalaxyServers } from "../components/GalaxyServers";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
@@ -144,17 +145,19 @@ export function OrganizationPage() {
   );
 }
 
-/** The organization's defaults, as their tabs set them: the machine credential and the Galaxy servers in order. */
+/** The organization's defaults, as their tabs set them: the machine and vault credentials, and the Galaxy servers in
+ * order. */
 function OrganizationDefaults({ org, onEdit }: { org: Organization; onEdit?: (t: TabKey) => void }) {
   const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${org.id}`, s), [org.id]);
   const byId = new Map((creds.data ?? []).map((c) => [c.id, c]));
   const link = (id: string) => (byId.get(id) ? <CredentialLink c={byId.get(id)!} /> : none("One you can't see"));
   return (
     <div className="glodrik-card-grid glodrik-card-grid-even">
-      <Card title="Default credential" onEdit={onEdit && (() => onEdit("credentials"))}>
+      <Card title="Default credentials" onEdit={onEdit && (() => onEdit("credentials"))}>
         <Row term="Machine credential">
           {org.default_credential_id ? link(org.default_credential_id) : none("None: hosts without one can't be reached")}
         </Row>
+        <Row term="Vault credentials"><VaultCredentialList own={org.default_vault_credential_ids} creds={creds.data} /></Row>
       </Card>
       <Card title="Galaxy servers" onEdit={onEdit && (() => onEdit("galaxy"))}>
         <Row term="In order">

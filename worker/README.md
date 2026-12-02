@@ -111,7 +111,7 @@ The JSON contract between the API and the worker.
 - **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups.
 - **`delegate_hosts`:** Ansible host patterns (names, groups, wildcards, `~regex`, `!`, `&`) for hosts the play delegates to that its plays don't match; the limit doesn't apply to them. With strict scope, delegated tasks to other hosts fail with "not in this job's scope".
 - **`secret_vars`:** secret survey answers. They go into the EE's extra variables with `extra_vars` and are masked in the output like credentials' secrets.
-- **`vaults`:** `[{id, password}]`, Ansible Vault passwords with their vault IDs (`default` without one), each ID once. They and what the project's vaulted content decrypts to are masked.
+- **`vaults`:** `[{id, password}]`, Ansible Vault passwords with their vault IDs (`default` without one), each ID once. They and what the project's vaulted content decrypts to are masked. An inventory sync's spec has them too: one `--vault-id` each for `ansible-inventory`, and the values of whole encrypted vars files are encrypted again before the inventory goes to the API (`vault.seal`).
 - **`mask_patterns`:** the settings page's own masking patterns, besides the built-in detectors.
 - **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`.
 - **Host keys aren't checked,** as in AAP. The spec carries none.
