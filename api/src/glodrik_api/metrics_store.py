@@ -140,6 +140,8 @@ class Store:
         self.engine = engine
         self.series: dict[tuple, int] = {}
         self.partitions: set[date] = set()
+        self.seen_at = 0.0  # when last_seen was last brought up to date
+        self.seen: set[int] = set()  # the series written since
 
     def _series_ids(self, c, batch: dict) -> list[int]:
         ids = []
@@ -177,6 +179,11 @@ class Store:
         if rows:
             with self.engine.begin() as c:
                 c.execute(WRITE_SQL, rows)
+                self.seen |= {r["s"] for r in rows}
+                if time.time() - self.seen_at >= 60:  # the graphs offer what reported lately
+                    c.execute(text("UPDATE metrics.series SET last_seen = now() WHERE id = ANY(:ids)"),
+                              {"ids": sorted(self.seen)})
+                    self.seen, self.seen_at = set(), time.time()
         return len(rows)
 
     def roll_up_minutes(self, hour: datetime) -> None:
@@ -194,15 +201,17 @@ class Store:
                                      ORDER BY component, instance, name"""), {"c": component}).mappings().all()
         return [dict(r) for r in rows]
 
-    def query(self, component: str, instance: str, name: str, start: datetime, end: datetime) -> list[dict]:
-        """The series of a figure between start and end, at the resolution the span calls for: 15 s up to a day,
-        minutes up to a week, hours beyond. Each: {labels, unit, resolution, points: [[time, avg, min, max]]}."""
+    def query(self, component: str, instance: str, names: str | list[str], start: datetime, end: datetime) -> list[dict]:
+        """The series of figures between start and end, at the resolution the span calls for: 15 s up to a day,
+        minutes up to a week, hours beyond. Each: {name, labels, unit, resolution, points: [[time, avg, min, max]]}."""
+        names = [names] if isinstance(names, str) else list(names)
         span = end - start
         resolution = "15s" if span <= timedelta(days=1, minutes=5) else "1m" if span <= timedelta(days=7, hours=1) else "1h"
         with self.engine.connect() as c:
-            series = c.execute(text("""SELECT id, labels, unit FROM metrics.series
-                                       WHERE component = :c AND instance = :i AND name = :n ORDER BY labels::text"""),
-                               {"c": component, "i": instance, "n": name}).mappings().all()
+            series = c.execute(text("""SELECT id, name, labels, unit FROM metrics.series
+                                       WHERE component = :c AND instance = :i AND name = ANY(:n)
+                                       ORDER BY name, labels::text"""),
+                               {"c": component, "i": instance, "n": names}).mappings().all()
             out = []
             for s in series:
                 if resolution == "15s":
@@ -219,7 +228,8 @@ class Store:
                         WHERE t.series_id = :s AND t.{col} >= :start - interval '1 day' AND t.{col} < :end
                           AND u.c > 0 ORDER BY 1"""), {"s": s["id"], "start": start, "end": end}).all()
                 points = [[r[0].isoformat(), r[1], r[2], r[3]] for r in rows if start <= r[0] <= end]
-                out.append({"labels": s["labels"], "unit": s["unit"], "resolution": resolution, "points": points})
+                out.append({"name": s["name"], "labels": s["labels"], "unit": s["unit"], "resolution": resolution,
+                            "points": points})
         return out
 
 

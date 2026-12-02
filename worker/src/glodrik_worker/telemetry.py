@@ -37,7 +37,6 @@ SIGNALS = ("traces", "metrics", "logs")
 SYSTEM_METRICS = {
     "system.cpu.utilization": ["idle", "user", "system", "iowait"],
     "system.memory.utilization": ["used", "free", "cached"],
-    "system.filesystem.utilization": None,
     "process.cpu.utilization": None,
     "process.memory.usage": None,
     "process.thread.count": None,
@@ -182,6 +181,8 @@ def setup(service: str, version: str, instance: str) -> bool:
     set_logger_provider(logger_provider)
     logging.getLogger().addHandler(LoggingHandler(level=logging.INFO, logger_provider=logger_provider))
     _State.installed = True
+    JOBS_RUNNING.add(0)  # graphed from the start, not only after the first job or pull
+    IMAGE_PULLS.add(0, {"result": "pulled"})
     configure(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"), os.environ.get("OTEL_EXPORTER_OTLP_HEADERS"))
     return True
 
@@ -211,6 +212,24 @@ def job(job_id: str):
             span.set_attributes({"glodrik.job.kind": outcome["kind"], "glodrik.job.status": outcome["status"]})
             if outcome["status"] in ("failed", "error"):
                 span.set_status(trace.Status(trace.StatusCode.ERROR, outcome["status"]))
+
+
+def watch_disk(path) -> None:
+    """glodrik.worker.disk.utilization: how full the file system with path is (the project cache); OpenTelemetry's
+    system metrics don't measure file systems yet."""
+    import shutil
+
+    from opentelemetry.metrics import Observation
+
+    def used(_options):
+        try:
+            u = shutil.disk_usage(path)
+        except OSError:
+            return
+        yield Observation(u.used / u.total if u.total else 0.0)
+
+    METER.create_observable_gauge("glodrik.worker.disk.utilization", [used], unit="1",
+                                  description="How full the file system of the project cache is")
 
 
 def inject(headers: dict) -> dict:

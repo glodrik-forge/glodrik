@@ -35,6 +35,7 @@ import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime } from "../components/format";
 import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import { PerformanceCharts, type PerfChoice } from "../components/PerformanceCharts";
 import "./topology.css";
 import { useSort } from "../components/useSort";
 
@@ -243,6 +244,14 @@ export function TopologyPage() {
   const t = topo.data;
   const svc = useMemo(() => (t ? services(t) : []), [t]);
   const title = (label: string) => <TabTitleText>{label}</TabTitleText>;
+  // Where the metrics store has PostgreSQL's and Valkey's figures: the instance that reported last.
+  const stores = useLoad(async (s) => {
+    const latest = async (component: string) => {
+      const rows = await api.get<{ instance: string; last_seen: string }[]>(`/metrics/series?component=${component}`, s);
+      return [...rows].sort((a, b) => b.last_seen.localeCompare(a.last_seen))[0]?.instance;
+    };
+    return { postgresql: await latest("postgresql"), valkey: await latest("valkey") };
+  }, []);
 
   return (
     <>
@@ -270,13 +279,24 @@ export function TopologyPage() {
         )}
       </PageSection>
       <PageSection isFilled>
+        {t && tab === "services" && <PerformanceCharts live={live} choices={serviceChoices(t, stores.data)} />}
         {t && tab === "services" && <ServicesTab rows={svc} />}
+        {t && tab === "workers" && <PerformanceCharts live={live} choices={t.workers.map((w) => ({
+          key: `worker:${w.name}`, label: `Worker ${w.name}`, kind: "worker" as const, instance: w.name }))} />}
         {t && tab === "workers" && <WorkersTab workers={t.workers} onChange={topo.reload} onError={setError} />}
         {t && tab === "brokers" && <BrokersTab brokers={t.brokers} />}
         {t && tab === "gateways" && <GatewaysTab gateways={t.gateways} />}
       </PageSection>
     </>
   );
+}
+
+/** The Services tab's components with graphs: each API instance, PostgreSQL and Valkey (once they reported). */
+function serviceChoices(t: Topology, stores: { postgresql?: string; valkey?: string } | undefined): PerfChoice[] {
+  const out: PerfChoice[] = t.api.map((c) => ({ key: `api:${c.name}`, label: `API ${c.name}`, kind: "api", instance: c.name }));
+  if (stores?.postgresql) out.push({ key: "postgresql", label: "PostgreSQL", kind: "postgresql", instance: stores.postgresql });
+  if (stores?.valkey) out.push({ key: "valkey", label: "Valkey", kind: "valkey", instance: stores.valkey });
+  return out;
 }
 
 function Identity({ kind, name, sub }: { kind: Kind; name: React.ReactNode; sub?: React.ReactNode }) {

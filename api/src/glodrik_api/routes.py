@@ -485,9 +485,10 @@ def metric_series(request: Request, _: AdminUser,
 
 @admin.get("/metrics")
 def metric_points(request: Request, _: AdminUser, component: Annotated[str, Query(max_length=63)],
-                  instance: Annotated[str, Query(max_length=255)], name: Annotated[str, Query(max_length=255)],
+                  instance: Annotated[str, Query(max_length=255)],
+                  name: Annotated[list[str], Query(max_length=30)],
                   period: Annotated[str, Query(pattern="^(1h|24h|7d|90d)$")] = "1h") -> list[dict]:
-    """A figure's series over the last hour, day, week or 90 days, at the resolution the period calls for."""
+    """Figures' series (name repeatable) over the last hour, day, week or 90 days, at the period's resolution."""
     end = datetime.now(UTC)
     return metrics_store.Store(request.app.state.metrics_engine).query(component, instance, name,
                                                                         end - METRIC_PERIODS[period], end)

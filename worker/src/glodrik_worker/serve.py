@@ -566,6 +566,7 @@ def main() -> None:
     )
     # The worker's figures for the API's metrics store go through Valkey (metricpoints.py, the API's metrics_store.py).
     metrics_stream = f"{prefix}:metrics"
+    telemetry.watch_disk(projects.cache_root())
     metricpoints.set_sink(lambda batch: worker.v.xadd(metrics_stream, {"batch": json.dumps(batch)},
                                                       maxlen=200_000, approximate=True))
     copier = None

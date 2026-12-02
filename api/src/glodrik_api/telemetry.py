@@ -188,6 +188,7 @@ def setup(service: str, version: str, instance: str, system_metrics: dict | None
     if logging.getLogger("glodrik").level == logging.NOTSET:
         logging.getLogger("glodrik").setLevel(logging.INFO)  # Glodrik's own information goes out too
     _State.installed = True
+    EVENTS_STORED.add(0)  # graphed from the start, not only after the first job's output
     configure(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"), os.environ.get("OTEL_EXPORTER_OTLP_HEADERS"))
     return True
 

@@ -120,10 +120,11 @@ export function ShareBar({ parts, label, onPartClick, height = 14 }: {
   return <EChart option={option} height={height} label={label} onClick={onPartClick ? click : undefined} />;
 }
 
-/** Lines over days, e.g. median and 95th percentile; marks as in TimeBars. */
-export function Lines({ labels, titles, series, height = 200, marks = [], label, format = String }: {
+/** Lines over days or times, e.g. median and 95th percentile; marks as in TimeBars. Long series (more than 60
+ * values) without their dots; empty: what the tooltip says where no line has a value. */
+export function Lines({ labels, titles, series, height = 200, marks = [], label, format = String, empty = "No runs" }: {
   labels: string[]; titles?: string[]; series: Series<number | null>[]; height?: number; label: string;
-  marks?: { index: number; label: string }[]; format?: (n: number) => string;
+  marks?: { index: number; label: string }[]; format?: (n: number) => string; empty?: string;
 }) {
   const t = useChartTokens();
   const option = useMemo(() => ({
@@ -135,20 +136,21 @@ export function Lines({ labels, titles, series, height = 200, marks = [], label,
         const i = ps[0]?.dataIndex ?? 0;
         const rows = ps.filter((p) => p.value != null).map((p) => `<div>${dot(p.color)}${esc(p.seriesName)}: ${format(p.value!)}</div>`);
         const note = marks.filter((m) => m.index === i).map((m) => `<div style="opacity:.8">${esc(m.label)}</div>`);
-        return `<div style="font-weight:600">${esc(titles?.[i] ?? labels[i] ?? "")}</div>${rows.join("") || "<div>No runs</div>"}${note.join("")}`;
+        return `<div style="font-weight:600">${esc(titles?.[i] ?? labels[i] ?? "")}</div>${rows.join("") || `<div>${esc(empty)}</div>`}${note.join("")}`;
       },
     },
     xAxis: { type: "category", data: labels, boundaryGap: false, ...axis(t, { splitLine: { show: false } }) },
     yAxis: { type: "value", ...axis(t, { axisLine: { show: false }, axisLabel: { color: t.muted, formatter: format } }) },
     series: series.map((s, n) => ({
-      type: "line", name: s.label, data: s.data, connectNulls: true, symbol: "circle", symbolSize: 7, showSymbol: true,
+      type: "line", name: s.label, data: s.data, connectNulls: true, symbol: "circle", symbolSize: 7,
+      showSymbol: s.data.length <= 60,
       lineStyle: { color: s.color, width: 2 }, itemStyle: { color: s.color },
       ...(n === 0 && marks.length ? {
         markLine: { symbol: ["none", "none"], silent: true, animation: false, label: { show: false },
                     lineStyle: { color: t.muted, type: "dashed", width: 1 }, data: marks.map((m) => ({ xAxis: m.index })) },
       } : {}),
     })),
-  }), [t, labels, titles, series, marks, format]);
+  }), [t, labels, titles, series, marks, format, empty]);
   return <EChart option={option} height={height} label={label} />;
 }
 
