@@ -52,7 +52,7 @@ from pathlib import Path
 
 import valkey
 
-from . import images, projects, runner, telemetry
+from . import images, metricpoints, projects, runner, telemetry
 from .mask import Masker
 from .spec import InventorySyncSpec, SyncSpec, parse_any
 
@@ -564,6 +564,10 @@ def main() -> None:
         env.get("GLODRIK_WORKER_NAME") or socket.gethostname(),
         env.get("GLODRIK_WORKER_JOBS", "all"),
     )
+    # The worker's figures for the API's metrics store go through Valkey (metricpoints.py, the API's metrics_store.py).
+    metrics_stream = f"{prefix}:metrics"
+    metricpoints.set_sink(lambda batch: worker.v.xadd(metrics_stream, {"batch": json.dumps(batch)},
+                                                      maxlen=200_000, approximate=True))
     copier = None
     if worker.role == "playbooks":
         copier = Copier(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"]), prefix)

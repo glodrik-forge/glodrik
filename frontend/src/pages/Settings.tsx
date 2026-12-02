@@ -77,6 +77,12 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
       help: "Days after a job finished until its output (the raw events) goes; its summary stays. 0 keeps it." },
     { key: "commit_retention_days", label: "Commits kept for", kind: "number", unit: "days", min: 0, max: 3650,
       help: "Workers keep the commits of jobs that finished within this many days, besides each branch's latest sync. 0 keeps all." },
+    { key: "metrics_retention_15s_days", label: "Performance figures every 15 s kept for", kind: "number", unit: "days",
+      min: 1, max: 30, help: "The topology's graphs of the last hour and day read these." },
+    { key: "metrics_retention_1m_days", label: "Performance figures per minute kept for", kind: "number", unit: "days",
+      min: 1, max: 90, help: "The topology's graphs of the last week read these." },
+    { key: "metrics_retention_1h_days", label: "Performance figures per hour kept for", kind: "number", unit: "days",
+      min: 1, max: 3650, help: "The topology's graphs of longer periods read these." },
   ] },
 ];
 const FIELDS = SECTIONS.flatMap((s) => s.fields);

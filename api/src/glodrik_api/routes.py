@@ -31,8 +31,8 @@ from sqlalchemy.orm import object_session, selectinload
 
 from . import dates, environments, mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
-from . import (audit, auth, certs, compare, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries,
-               telemetry, topology, webhooks)
+from . import (audit, auth, certs, compare, crypto, dispatch, inventories, jobspec, lifecycle, metrics_store, retention,
+               summaries, telemetry, topology, webhooks)
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -470,6 +470,27 @@ def list_organizations(session: SessionDep, acc: AccessDep):
 
 
 # --- workers and topology (docs: design/workers.md) --------------------------------------
+
+
+METRIC_PERIODS = {"1h": timedelta(hours=1), "24h": timedelta(days=1), "7d": timedelta(days=7),
+                  "90d": timedelta(days=90)}
+
+
+@admin.get("/metrics/series")
+def metric_series(request: Request, _: AdminUser,
+                  component: Annotated[str | None, Query(max_length=63)] = None) -> list[dict]:
+    """The metrics store's series (metrics_store.py): component, instance, name, labels, unit, last seen."""
+    return metrics_store.Store(request.app.state.metrics_engine).list_series(component)
+
+
+@admin.get("/metrics")
+def metric_points(request: Request, _: AdminUser, component: Annotated[str, Query(max_length=63)],
+                  instance: Annotated[str, Query(max_length=255)], name: Annotated[str, Query(max_length=255)],
+                  period: Annotated[str, Query(pattern="^(1h|24h|7d|90d)$")] = "1h") -> list[dict]:
+    """A figure's series over the last hour, day, week or 90 days, at the resolution the period calls for."""
+    end = datetime.now(UTC)
+    return metrics_store.Store(request.app.state.metrics_engine).query(component, instance, name,
+                                                                        end - METRIC_PERIODS[period], end)
 
 
 @admin.get("/topology", response_model=s.TopologyOut)

@@ -171,8 +171,10 @@ def setup(service: str, version: str, instance: str, system_metrics: dict | None
     tracer_provider = TracerProvider(resource=res)
     tracer_provider.add_span_processor(BatchSpanProcessor(_State.switches["traces"]))
     trace.set_tracer_provider(tracer_provider)
-    metrics.set_meter_provider(MeterProvider(
-        resource=res, metric_readers=[PeriodicExportingMetricReader(_State.switches["metrics"])]))
+    from . import metricpoints
+    metrics.set_meter_provider(MeterProvider(resource=res, metric_readers=[
+        PeriodicExportingMetricReader(_State.switches["metrics"]),
+        metricpoints.reader("api", instance)]))  # Glodrik's metrics store
     SystemMetricsInstrumentor(config=system_metrics or PROCESS_METRICS).instrument()
     logger_provider = LoggerProvider(resource=res)
     logger_provider.add_log_record_processor(BatchLogRecordProcessor(_State.switches["logs"]))

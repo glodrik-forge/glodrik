@@ -155,6 +155,10 @@ FIELDS: tuple[Field, ...] = (
     # OpenTelemetry's own variables: the environment's win, as for every setting (telemetry.py).
     Field("otlp_endpoint", "OTEL_EXPORTER_OTLP_ENDPOINT", "url"),
     Field("otlp_headers", "OTEL_EXPORTER_OTLP_HEADERS", "secret"),
+    # Glodrik's metrics store, by resolution (metrics_store.py).
+    Field("metrics_retention_15s_days", "GLODRIK_METRICS_RETENTION_15S_DAYS", "integer", 3, 1, 30),
+    Field("metrics_retention_1m_days", "GLODRIK_METRICS_RETENTION_1M_DAYS", "integer", 7, 1, 90),
+    Field("metrics_retention_1h_days", "GLODRIK_METRICS_RETENTION_1H_DAYS", "integer", 90, 1, 3650),
 )
 BY_KEY = {f.key: f for f in FIELDS}
 
@@ -222,6 +226,10 @@ class Settings:
     # headers (key=value, comma-separated); none: nothing is sent.
     otlp_endpoint: str | None = None
     otlp_headers: str | None = None
+    # Days the metrics store keeps its 15 s values, its minutes and its hours (metrics_store.py).
+    metrics_retention_15s_days: int = 3
+    metrics_retention_1m_days: int = 7
+    metrics_retention_1h_days: int = 90
     oidc: OidcSettings | None = None
 
     @classmethod

@@ -20,7 +20,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import audit, auth, dates, notifications, oidc, references, settings_store, telemetry
+from . import (audit, auth, dates, metricpoints, metrics_store, notifications, oidc, references, settings_store,
+               telemetry, topology)
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -68,6 +69,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.sender.start()
             if not app.state.settings.public_url:
                 notifications.log.warning("GLODRIK_URL isn't set: notification mails have no links to the job")
+        # Glodrik's metrics store: every component's points through Valkey, written and kept up by the API.
+        metrics_store.ensure_schema(app.state.metrics_engine)
+        store = metrics_store.Store(app.state.metrics_engine)
+        metricpoints.set_sink(metrics_store.push(app.state.valkey, settings.valkey_prefix))
+        threads.append(metrics_store.Writer(store, app.state.valkey, settings.valkey_prefix))
+        threads[-1].start()
+        threads.append(metrics_store.Keeper(
+            store, app.state.valkey, settings.valkey_prefix, topology.INSTANCE, sample_engine=engine,
+            retention=lambda: {"s15": app.state.settings.metrics_retention_15s_days,
+                               "m1": app.state.settings.metrics_retention_1m_days,
+                               "h1": app.state.settings.metrics_retention_1h_days},
+            interval=metricpoints.interval()))
+        threads[-1].start()
         heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
         heartbeat.start()
         threads.append(heartbeat)
@@ -80,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Glodrik", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
+    app.state.metrics_engine = metrics_store.engine_for(engine)
     app.state.sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
     app.state.keys = Keys(settings.valkey_prefix)
