@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """External runs (docs: design/external-runs.md): a real ansible-playbook with the glodrik.report collection,
-installed from the system tests' API, reports to it. With the host's ansible-core, and with the EE's older one
-(the callback API changed in 2.19). Also: Glodrik unreachable (the playbook goes on) and an interrupted run.
+installed from the system tests' API, reports to it. With the tests' own ansible-core (requirements.txt), and with
+an older one (older-ansible/: the callback API changed in 2.19). Also: Glodrik unreachable (the playbook goes on) and an interrupted run.
 No lab needed: the playbooks run against localhost."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import EE
+from conftest import EE, HERE
 
 pytestmark = pytest.mark.skipif(shutil.which("ansible-playbook") is None, reason="no ansible-playbook on this host")
 
@@ -138,10 +138,13 @@ def test_a_reported_run(api, token, collections, repo):
     assert f"/jobs/{job['id']}" in r.stdout or f"#{job['number']}" in r.stdout
 
 
-def test_an_older_ansible_in_the_ee(api, token, collections, repo):
-    """ansible-core before 2.19 hands callbacks another result object."""
-    if subprocess.run(["podman", "image", "exists", EE]).returncode != 0:
-        pytest.skip(f"{EE} isn't pulled")
+OLDER_ANSIBLE = "localhost/glodrik-test-older-ansible"
+
+
+def test_an_older_ansible(api, token, collections, repo):
+    """ansible-core before 2.19 hands callbacks another result object (older-ansible/: 2.18)."""
+    subprocess.run(["podman", "build", "-q", "-t", OLDER_ANSIBLE, str(HERE / "older-ansible")], check=True,
+                   capture_output=True)
     d, commit = repo
     before = {j["id"] for j in runs_of(api, token)}
     r = subprocess.run(["podman", "run", "--rm", "--network", "host", "--user", "0", "-e", "HOME=/tmp",
@@ -149,13 +152,13 @@ def test_an_older_ansible_in_the_ee(api, token, collections, repo):
                         "-e", f"GLODRIK_REPORT_URL={api.url}", "-e", f"GLODRIK_REPORT_TOKEN={token['token']}",
                         "-e", "ANSIBLE_COLLECTIONS_PATH=/collections", "-e", "ANSIBLE_CALLBACKS_ENABLED=glodrik.report.report",
                         "-e", "GIT_CONFIG_COUNT=1", "-e", "GIT_CONFIG_KEY_0=safe.directory", "-e", "GIT_CONFIG_VALUE_0=*",
-                        EE, "ansible-playbook", "-i", "localhost,", "-c", "local", "site.yml"],
+                        OLDER_ANSIBLE, "ansible-playbook", "-i", "localhost,", "-c", "local", "site.yml"],
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 2, r.stdout + r.stderr
     assert "Glodrik: reported as external run #" in r.stdout, r.stdout + r.stderr
     job = next(j for j in runs_of(api, token) if j["id"] not in before)
     check_run(api, job)
-    assert not job["external"]["ansible_version"].startswith("2.2")  # really an older one
+    assert job["external"]["ansible_version"].startswith("2.18.")  # really an older one
 
 
 def test_glodrik_unreachable(token, collections, repo, tmp_path):
@@ -225,7 +228,9 @@ def test_ignored_in_glodriks_own_jobs(api, token, collections, tmp_path, enabled
     assert job["status"] == "successful", job
     text = "\n".join(e["stdout"] for e in api.call("GET", f"/jobs/{job['id']}/events"))
     assert '"msg": "hi"' in text
-    assert "glodrik.report" not in text and "GLODRIK_REPORT" not in text and "callback" not in text.lower(), text
+    # Nothing about the plugin; Ansible's own notice that the tree callback is deprecated (2.22) aside.
+    own = "\n".join(line for line in text.splitlines() if "tree" not in line)
+    assert "glodrik.report" not in own and "GLODRIK_REPORT" not in own and "callback" not in own.lower(), text
     assert {j["id"] for j in api.call("GET", "/jobs") if j["kind"] == "external"} == before
 
 

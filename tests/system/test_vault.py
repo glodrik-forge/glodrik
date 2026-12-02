@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import subprocess
 import uuid
 
@@ -66,7 +67,9 @@ def test_vaulted_values_are_masked(cli, api, working_copy, vault_credential):  #
     assert r.returncode == 0, r.stdout + r.stderr
     out = r.stdout + r.stderr
     assert "$masked$" in out and '"db_password": "$masked$"' in out
-    assert "token $masked$, inline $masked$" in out
+    # Glodrik masks what the vault credential decrypts to; ansible-core 2.22 already redacts vaulted values in
+    # templated strings itself.
+    assert re.search(r"token \$(masked|REDACTED)\$, inline \$(masked|REDACTED)\$", out), out
     for secret in (DB_PASSWORD, API_TOKEN, INLINE, B64, "pw-prod-123"):
         assert secret not in out
     job_id = r.stderr.strip().rsplit("/jobs/", 1)[1]
@@ -130,7 +133,7 @@ def test_inventory_source_with_vaulted_variables(cli, api, tmp_path, vault_crede
     r = cli("run", "site.yml", "--vault-credential", vault_credential["name"], cwd=wc)
     out = r.stdout + r.stderr
     assert r.returncode == 0, out
-    assert "$masked$ $masked$ $masked$" in out
+    assert re.search(r"(\$(masked|REDACTED)\$ ?){3}", out), out  # Glodrik's mask, or ansible-core 2.22's own
     for secret in (DB_PASSWORD, API_TOKEN, INLINE):
         assert secret not in out
 

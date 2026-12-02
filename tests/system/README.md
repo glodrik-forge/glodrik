@@ -18,7 +18,9 @@ They need podman (rootless) and `ssh-keygen`. The tests start the backend and a 
 and `worker/`, with a throwaway database and their own Valkey prefix on the dev services, and sign in as `admin`
 with `GLODRIK_ADMIN_PASSWORD` from the dev env file (`~/.local/state/glodrik-dev/env`). They build what they run
 from this repository: the management EE (`management-ee/`), the connection broker (`broker/`), the frontend's
-image (`frontend/`), a test git server (`gitserver/`) and an SSH server for copying clones (`rsyncsource/`).
+image (`frontend/`), a test git server (`gitserver/`), an SSH server for copying clones (`rsyncsource/`) and a
+controller with an ansible-core before 2.19 (`older-ansible/`). The tests' own ansible-core (`requirements.txt`)
+plays a controller elsewhere in `test_external_runs.py`.
 
 | Variable | Meaning |
 |---|---|

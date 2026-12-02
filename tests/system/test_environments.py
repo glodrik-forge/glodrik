@@ -34,7 +34,7 @@ def test_inspection(api):
     ins = ee["inspection"]
     assert ins["ansible_core"].startswith("2.") and ins["python"] and ins["ansible_runner"]
     assert ins["digest"].startswith("sha256:") and ins["os"]
-    assert ins["tools"]["ssh"] and ins["tools"]["setsid"] and ins["tools"]["ansible-runner"]
+    assert ins["tools"]["ssh"] and ins["tools"]["ansible-runner"] and "setsid" in ins["tools"]  # the broker's, reported
     assert ee["missing"] == []
     names = {c["name"] for c in ins["collections"]}
     assert names and not any(n.startswith("ansible._") for n in names)

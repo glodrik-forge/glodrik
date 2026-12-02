@@ -24,6 +24,8 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).parent
+# The tests' own tools first (ansible-playbook from requirements.txt), also for the processes they start.
+os.environ["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}"
 REPOS = HERE.parents[1]
 API = REPOS / "api"
 sys.path.insert(0, str(API / "tests"))

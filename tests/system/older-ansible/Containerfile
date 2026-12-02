@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# An ansible-core before 2.19 (which hands callbacks another result object), for test_external_runs.py: a
+# controller with an older Ansible reporting through the glodrik.report collection. Not an EE.
+FROM quay.io/hummingbird/python:3.13-builder
+USER 0
+RUN dnf -y --setopt=install_weak_deps=0 install git-core && dnf clean all
+RUN python3.13 -m pip install --no-cache-dir --root-user-action=ignore ansible-core==2.18.20
