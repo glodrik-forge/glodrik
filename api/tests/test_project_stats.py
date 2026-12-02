@@ -200,3 +200,28 @@ def test_inventory_stats(api, git, client):
                    f"&end={END.isoformat().replace('+', '%2B')}&limit=100")
     assert runs["total"] == 8
     api.get(f"/inventories/{uuid.uuid4()}/stats?{q}", expect=404)
+
+
+def test_host_results(api, git, client):
+    """Each host's latest result on the inventory: its worst in the newest job with results for it."""
+    p, t = git["project"], git["template"]
+    inv = api.post("/inventories", {"name": f"results-{uid()}"})["id"]
+    other = api.post("/inventories", {"name": f"other-{uid()}"})["id"]
+    with client.app.state.sessions() as session:
+        def job(minutes, hosts, inventory=inv):
+            at = END - timedelta(minutes=minutes)
+            j = m.Job(id=uuid.uuid4(), kind="playbook", project_id=p["id"], organization_id=p["organization_id"],
+                      team_id=p["team_id"], template_id=t["id"], template_name=t["name"], inventory_id=inventory,
+                      status="successful", playbook="site.yml", created_at=at, started_at=at, finished_at=at)
+            session.add(j)
+            session.flush()
+            for h, failed, unreachable, changed in hosts:
+                session.add(m.JobHostSummary(job_id=j.id, host=h, failed=failed, unreachable=unreachable, changed=changed))
+            return j.id
+        job(30, (("web1", 1, 0, 0), ("db1", 0, 0, 0)))
+        newest = job(10, (("web1", 0, 0, 2), ("web2", 0, 1, 0)))
+        job(5, (("db1", 3, 0, 0),), inventory=other)  # another inventory's
+        session.commit()
+    got = {r["host"]: (r["result"], r["job_id"]) for r in api.get(f"/inventories/{inv}/host-results")}
+    assert got["web1"] == ("changed", str(newest)) and got["web2"] == ("unreachable", str(newest))
+    assert got["db1"][0] == "ok"

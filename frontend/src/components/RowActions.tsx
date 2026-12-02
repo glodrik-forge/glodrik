@@ -3,8 +3,7 @@
 /** A table row's actions (AGENTS.md, "Tables"), the same on every list: the row's main action if it has one
  * (Sync, Launch, Send a test) and Edit, both plain icon buttons with a tooltip, then the "⋮" (RowMenu) with the
  * rarer actions and, last and red, Delete: behind the menu, so it isn't one click away. Edit and Delete show only
- * where the user may do them; a Delete that can't be done now (a host from a source) is disabled with its reason.
- * `children` come last (a row's chevron). */
+ * where the user may do them; a Delete that can't be done now (a host from a source) is disabled with its reason. */
 import { Fragment } from "react";
 import { Link } from "react-router";
 import { Button, Flex, Tooltip } from "@patternfly/react-core";
@@ -14,7 +13,7 @@ import { RowMenu, type RowMenuItem } from "./RowMenu";
 /** A row's main action as an icon: what the tooltip and screen readers say, e.g. "Sync". */
 export interface RowAction { label: string; icon: React.ReactNode; onClick: () => void; disabled?: boolean }
 
-export function RowActions({ name, main, edit, remove, more = [], children }: {
+export function RowActions({ name, main, edit, remove, more = [] }: {
   name: string;
   /** One main action, or a few (an ordered list's Move up and Move down). */
   main?: RowAction | false | RowAction[];
@@ -23,7 +22,6 @@ export function RowActions({ name, main, edit, remove, more = [], children }: {
   /** Asks before deleting (ConfirmModal); `{ disabled }`: why it can't be deleted now. */
   remove?: (() => void) | { disabled: string } | false;
   more?: (RowMenuItem | false | null | undefined)[];
-  children?: React.ReactNode;
 }) {
   const icon = (label: string, iconNode: React.ReactNode, props: object) => (
     <Tooltip content={label}>
@@ -44,7 +42,6 @@ export function RowActions({ name, main, edit, remove, more = [], children }: {
         remove && { label: "Delete", danger: true, onClick: typeof remove === "function" ? remove : () => {},
           disabled: typeof remove === "function" ? false : remove.disabled },
       ]} />
-      {children}
     </Flex>
   );
 }

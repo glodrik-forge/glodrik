@@ -1,35 +1,46 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// An inventory's Hosts, Groups and Variables tabs (its Sources tab is InventorySources.tsx). Hand-made hosts and
+// An inventory's Hosts, Groups and Variables tabs (its Sources tab is InventorySources.tsx). Direct hosts and
 // groups are added and edited on form pages (HostForm.tsx, GroupForm.tsx); sourced ones change only what the
 // design allows (docs: design/inventory-sources.md, "Editing sourced entries").
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, Form, Modal, ModalBody, ModalFooter,
-  ModalHeader, SearchInput, Toolbar, ToolbarContent, ToolbarItem,
+  ModalHeader, SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
-import { api, can, type Group, type Host, type Inventory, type SourceRef } from "../api";
-import { ConfirmModal } from "../components/ConfirmModal";
-import { Card, Row } from "../components/DetailCard";
+import SaveIcon from "@patternfly/react-icons/dist/esm/icons/save-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { api, can, type Group, type Host, type HostResult, type Inventory, type SourceRef } from "../api";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { Card, KindLink, Row } from "../components/DetailCard";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { parseVars, VarsField, varsText, VarsView } from "../components/VarsField";
 import { useSort } from "../components/useSort";
+import { useLoad } from "../components/useLoad";
+import { FilterSelect } from "../components/FilterSelect";
+import { LAST_RESULT_LABELS, ORIGIN_LABELS, originOf, type LastResult } from "../sources";
+import { LargestGroupsCard, LastResultCard, OriginCard } from "./InventoryCharts";
 
 const SOURCED = "It comes from a source: remove it there";
+const ORIGIN_OPTIONS = Object.entries(ORIGIN_LABELS).map(([value, label]) => ({ value, label }));
+const RESULT_OPTIONS = Object.entries(LAST_RESULT_LABELS).map(([value, label]) => ({ value, label }));
+/** A chart's legend: that one value as the filter, or none when it's the only one chosen (as the credentials list). */
+const pick = (chosen: string[], set: (v: string[]) => void) => (k: string) => set(chosen.length === 1 && chosen[0] === k ? [] : [k]);
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
-/** Where a host or group comes from: its sources by name, and "manual" if it's also made by hand. */
+/** Where a host or group comes from: its sources by name, and "direct" if it's also set directly (in Glodrik: the UI
+ * or the API). */
 export function Origin({ manual, sources }: { manual: boolean; sources: SourceRef[] }) {
-  if (!sources.length) return <span className="glodrik-muted">Manual</span>;
+  if (!sources.length) return <span className="glodrik-muted">Direct</span>;
   return (
-    <span className="glodrik-tags" title="From git: only its credential, gateway and hand-made memberships change here">
+    <span className="glodrik-tags" title="From git: only its credential, gateway and direct memberships change here">
       {sources.map((x) => <span key={x.id} className="glodrik-tag glodrik-mono">{x.name}</span>)}
-      {manual && <span className="glodrik-tag">manual</span>}
+      {manual && <span className="glodrik-tag">direct</span>}
     </span>
   );
 }
@@ -39,17 +50,28 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
   const base = `/inventories/${inventory.id}/hosts`;
   const mayEdit = can(inventory, "edit");
   const [search, setSearch] = useState("");
+  const [origins, setOrigins] = useState<string[]>([]);
+  const [lastResults, setLastResults] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Host | null>(null);
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (hosts ?? []).filter((h) => !q || h.name.toLowerCase().includes(q) || h.address.toLowerCase().includes(q)
-      || h.sources.some((x) => x.name.toLowerCase().includes(q))).sort(byName);
-  }, [hosts, search]);
+  // Each host's latest result on the inventory, again when the hosts are (a sync, live updates).
+  const results = useLoad((s) => api.get<HostResult[]>(`/inventories/${inventory.id}/host-results`, s), [inventory.id, hosts]);
+  const resultByName = useMemo(() => new Map((results.data ?? []).map((r) => [r.host, r])), [results.data]);
+  const resultOf = (h: Host): LastResult => resultByName.get(h.name)?.result ?? "none";
+  const all = hosts ?? [];
+  const q = search.trim().toLowerCase();
+  // Every filter, but `except` (a chart counts what the others leave).
+  const matches = (h: Host, except?: "origin" | "result") => (!q || h.name.toLowerCase().includes(q)
+      || h.address.toLowerCase().includes(q) || h.sources.some((x) => x.name.toLowerCase().includes(q)))
+    && (except === "origin" || !origins.length || origins.includes(originOf(h)))
+    && (except === "result" || !lastResults.length || lastResults.includes(resultOf(h)));
+  const shown = all.filter((h) => matches(h)).sort(byName);
   const { sorted, th } = useSort(shown, {
     name: (h) => h.name, address: (h) => h.address, port: (h) => h.port,
-    from: (h) => [h.manual ? "Made by hand" : "", ...h.sources.map((x) => x.name)].join(" "),
+    from: (h) => [h.manual ? "Direct" : "", ...h.sources.map((x) => x.name)].join(" "),
+    result: (h) => Object.keys(LAST_RESULT_LABELS).indexOf(resultOf(h)),
   }, { key: "name", dir: "asc" });
-  const paging = usePaging(sorted, search);
+  const paging = usePaging(sorted, JSON.stringify([q, origins, lastResults]));
+  const clearFilters = () => { setSearch(""); setOrigins([]); setLastResults([]); };
   useListKeys({
     table: "table.glodrik-inventory-hosts", search: "input[aria-label='Find a host']",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
@@ -58,13 +80,26 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
   });
   return (
     <>
+      {all.length > 0 && (
+        <div className="glodrik-stats-row glodrik-stats-row-two pf-v6-u-mb-md">
+          <LastResultCard results={all.filter((h) => matches(h, "result")).map(resultOf)} chosen={lastResults}
+            onSelect={pick(lastResults, setLastResults)} />
+          <OriginCard origins={all.filter((h) => matches(h, "origin")).map(originOf)} noun="host" chosen={origins}
+            onSelect={pick(origins, setOrigins)} />
+        </div>
+      )}
+      {results.error && <Alert variant="danger" isInline title={results.error} className="pf-v6-u-mb-md" />}
       <div className="glodrik-panel">
-        <Toolbar>
+        <Toolbar clearAllFilters={clearFilters}>
           <ToolbarContent>
             <ToolbarItem>
               <SearchInput aria-label="Find a host" placeholder="Find a host by name, address or source" value={search}
                 onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
             </ToolbarItem>
+            <ToolbarGroup variant="filter-group">
+              <FilterSelect category="Last result" options={RESULT_OPTIONS} chosen={lastResults} onChange={setLastResults} />
+              <FilterSelect category="Origin" options={ORIGIN_OPTIONS} chosen={origins} onChange={setOrigins} />
+            </ToolbarGroup>
             {mayEdit && (
               <ToolbarItem align={{ default: "alignEnd" }}>
                 <Button icon={<PlusIcon />} onClick={() => navigate(`${base}/new`)}>Add host</Button>
@@ -74,18 +109,23 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
         </Toolbar>
         {hosts && !hosts.length ? (
           <EmptyState titleText="No hosts yet" headingLevel="h2" variant="sm">
-            <EmptyStateBody>Add hosts by hand, or let a source bring them from a project.</EmptyStateBody>
+            <EmptyStateBody>Add hosts directly, or let a source bring them from a project.</EmptyStateBody>
+          </EmptyState>
+        ) : hosts && !paging.shown.length ? (
+          <EmptyState titleText="No host matches" headingLevel="h2" variant="sm">
+            <EmptyStateBody><Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button></EmptyStateBody>
           </EmptyState>
         ) : (
           <Table aria-label="Hosts" variant="compact" className="glodrik-inventory-hosts">
-            <Thead><Tr><Th sort={th("name")}>Host</Th><Th sort={th("address")}>Address</Th><Th sort={th("port")} className="glodrik-number">Port</Th><Th sort={th("from")}>From</Th><Th screenReaderText="Actions" /></Tr></Thead>
+            <Thead><Tr><Th sort={th("name")}>Host</Th><Th sort={th("address")}>Address</Th><Th sort={th("port")} className="glodrik-number">Port</Th><Th sort={th("from")}>From</Th><Th sort={th("result")}>Last result</Th><Th screenReaderText="Actions" /></Tr></Thead>
             <Tbody>
               {paging.shown.map((h) => (
                 <Tr key={h.id}>
-                  <Td dataLabel="Host"><Link to={`${base}/${h.id}`} className="glodrik-name-link">{h.name}</Link></Td>
+                  <Td dataLabel="Host"><KindLink kind="host" to={`${base}/${h.id}`} className="glodrik-name-link">{h.name}</KindLink></Td>
                   <Td dataLabel="Address" className="glodrik-mono">{h.address}</Td>
                   <Td dataLabel="Port" className="glodrik-number">{h.port}</Td>
                   <Td dataLabel="From"><Origin manual={h.manual} sources={h.sources} /></Td>
+                  <Td dataLabel="Last result"><LastResultBadge host={h.name} result={resultByName.get(h.name)} /></Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                     {mayEdit && (
                       <RowActions name={h.name} edit={`${base}/${h.id}/edit`}
@@ -99,14 +139,14 @@ export function HostsTab({ inventory, hosts, onChange }: { inventory: Inventory;
         )}
       </div>
       {hosts && hosts.length > 0 && (
-        <TableFooter {...paging.footer}
-          notes={<>{search.trim() ? `Matching “${search.trim()}”, of ${hosts.length} in the inventory. ` : ""}</>} />
+        <TableFooter {...paging.footer} />
       )}
       {deleting && (
-        <ConfirmModal title={`Delete host ${deleting.name}?`} confirm="Delete host"
+        <ConfirmModal title="Delete host?" confirm="Delete host" icon={<TrashIcon />}
           action={() => api.delete(`${base}/${deleting.id}`)} onClose={() => setDeleting(null)}
           onDone={() => { setDeleting(null); onChange(); }}>
-          It leaves its groups. Past jobs keep their results for it.
+          <DialogObject kind="host" label="Host" name={deleting.name} />
+          <p>It leaves its groups. Past jobs keep their results for it.</p>
         </ConfirmModal>
       )}
     </>
@@ -118,19 +158,22 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
   const base = `/inventories/${inventory.id}/groups`;
   const mayEdit = can(inventory, "edit");
   const [search, setSearch] = useState("");
+  const [origins, setOrigins] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Group | null>(null);
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (groups ?? []).filter((g) => !q || g.name.toLowerCase().includes(q)
-      || g.sources.some((x) => x.name.toLowerCase().includes(q))).sort(byName);
-  }, [groups, search]);
+  const all = groups ?? [];
+  const q = search.trim().toLowerCase();
+  const matches = (g: Group, except?: "origin") => (!q || g.name.toLowerCase().includes(q)
+      || g.sources.some((x) => x.name.toLowerCase().includes(q)))
+    && (except === "origin" || !origins.length || origins.includes(originOf(g)));
+  const shown = all.filter((g) => matches(g)).sort(byName);
+  const clearFilters = () => { setSearch(""); setOrigins([]); };
   const parents = (g: Group) => (groups ?? []).filter((p) => p.children.includes(g.name)).map((p) => p.name);
   const { sorted, th } = useSort(shown, {
     name: (g) => g.name, hosts: (g) => g.hosts.length, children: (g) => g.children.join(", "),
     in: (g) => parents(g).join(", "), priority: (g) => g.priority,
-    from: (g) => [g.manual ? "Made by hand" : "", ...g.sources.map((x) => x.name)].join(" "),
+    from: (g) => [g.manual ? "Direct" : "", ...g.sources.map((x) => x.name)].join(" "),
   }, { key: "name", dir: "asc" });
-  const paging = usePaging(sorted, search);
+  const paging = usePaging(sorted, JSON.stringify([q, origins]));
   useListKeys({
     table: "table.glodrik-inventory-groups", search: "input[aria-label='Find a group']",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
@@ -139,13 +182,25 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
   });
   return (
     <>
+      {all.length > 0 && (
+        <div className="glodrik-stats-row glodrik-stats-row-two pf-v6-u-mb-md">
+          {/* A group's bar finds it in the list (or clears that again). */}
+          <LargestGroupsCard groups={shown} chosen={all.some((g) => g.name === search) ? search : null}
+            onSelect={(name) => setSearch((s) => (s === name ? "" : name))} />
+          <OriginCard origins={all.filter((g) => matches(g, "origin")).map(originOf)} noun="group" chosen={origins}
+            onSelect={pick(origins, setOrigins)} />
+        </div>
+      )}
       <div className="glodrik-panel">
-        <Toolbar>
+        <Toolbar clearAllFilters={clearFilters}>
           <ToolbarContent>
             <ToolbarItem>
               <SearchInput aria-label="Find a group" placeholder="Find a group by name or source" value={search}
                 onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} />
             </ToolbarItem>
+            <ToolbarGroup variant="filter-group">
+              <FilterSelect category="Origin" options={ORIGIN_OPTIONS} chosen={origins} onChange={setOrigins} />
+            </ToolbarGroup>
             {mayEdit && (
               <ToolbarItem align={{ default: "alignEnd" }}>
                 <Button icon={<PlusIcon />} onClick={() => navigate(`${base}/new`)}>Add group</Button>
@@ -156,6 +211,10 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
         {groups && !groups.length ? (
           <EmptyState titleText="No groups yet" headingLevel="h2" variant="sm">
             <EmptyStateBody>Groups let templates and limits target several hosts by one name, with variables for all of them.</EmptyStateBody>
+          </EmptyState>
+        ) : groups && !paging.shown.length ? (
+          <EmptyState titleText="No group matches" headingLevel="h2" variant="sm">
+            <EmptyStateBody><Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button></EmptyStateBody>
           </EmptyState>
         ) : (
           <Table aria-label="Groups" variant="compact" className="glodrik-inventory-groups">
@@ -171,7 +230,7 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
                 return (
                   <Tr key={g.id}>
                     <Td dataLabel="Group">
-                      {mayEdit ? <Link to={`${base}/${g.id}/edit`} className="glodrik-name-link">{g.name}</Link>
+                      {mayEdit ? <KindLink kind="inventory" to={`${base}/${g.id}/edit`} className="glodrik-name-link">{g.name}</KindLink>
                         : <span className="glodrik-strong" data-row-focus tabIndex={0}>{g.name}</span>}
                     </Td>
                     <Td dataLabel="Hosts" className="glodrik-number">{g.hosts.length}</Td>
@@ -193,15 +252,15 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
         )}
       </div>
       {groups && groups.length > 0 && (
-        <TableFooter {...paging.footer}
-          notes={<>{search.trim() ? `Matching “${search.trim()}”, of ${groups.length} in the inventory. ` : ""}</>} />
+        <TableFooter {...paging.footer} />
       )}
       {deleting && (
-        <ConfirmModal title={`Delete group ${deleting.name}?`} confirm="Delete group"
+        <ConfirmModal title="Delete group?" confirm="Delete group" icon={<TrashIcon />}
           action={() => api.delete(`${base}/${deleting.id}`)} onClose={() => setDeleting(null)}
           onDone={() => { setDeleting(null); onChange(); }}>
-          Its hosts and child groups stay in the inventory; they lose its variables. Templates or limits naming it
-          no longer match anything.
+          <DialogObject kind="inventory" label="Inventory group" name={deleting.name} />
+          <p>Its hosts and child groups stay in the inventory but lose its variables. Templates or limits naming it
+            no longer match anything.</p>
         </ConfirmModal>
       )}
     </>
@@ -215,7 +274,7 @@ export function VariablesTab({ inventory, onChange }: { inventory: Inventory; on
   const effect = inventory.vars_in_effect ?? own;
   const differs = JSON.stringify(effect) !== JSON.stringify(own);
   return (
-    <div className="glodrik-card-grid">
+    <div className="glodrik-card-grid glodrik-card-grid-even">
       <Card title="Its own variables" onEdit={can(inventory, "edit") ? () => setEditing(true) : undefined}>
         <Row term="For">every host, before its groups' and its own</Row>
         <Row term="Variables">
@@ -255,18 +314,29 @@ function VarsModal({ inventory, onClose, onDone }: { inventory: Inventory; onClo
   }
   return (
     <Modal isOpen onClose={busy ? undefined : onClose} variant="medium" aria-labelledby="vars-title">
-      <ModalHeader title={`Variables of ${inventory.name}`} labelId="vars-title" />
-      <ModalBody>
-        {error && <Alert variant="danger" isInline isPlain title={error} className="pf-v6-u-mb-sm" />}
-        <Form id="vars-form" onSubmit={save}>
+      <ModalHeader title="Edit inventory variables" labelId="vars-title" />
+      <ModalBody className="glodrik-dialog-body">
+        {error && <Alert variant="danger" isInline isPlain title={error} />}
+        <Form id="vars-form" className="glodrik-form-full" onSubmit={save}>
           <VarsField id="inv-vars" value={text} onChange={setText} rows={12}
             help="YAML. For every host; groups', hosts' and the sources' variables win. Not secret." />
         </Form>
       </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="vars-form" isLoading={busy} isDisabled={busy || vars === null}>Save</Button>
-        <Button variant="link" onClick={onClose} isDisabled={busy}>Cancel</Button>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button type="submit" form="vars-form" icon={<SaveIcon />} isLoading={busy} isDisabled={busy || vars === null}>Save changes</Button>
       </ModalFooter>
     </Modal>
+  );
+}
+
+/** A host's latest result on the inventory as a badge, opening that job with only this host's output. */
+function LastResultBadge({ host, result }: { host: string; result?: HostResult }) {
+  if (!result) return <span className="glodrik-muted">{LAST_RESULT_LABELS.none}</span>;
+  return (
+    <Link to={`/jobs/${result.job_id}?host=${encodeURIComponent(host)}`} title={`Job #${result.job_number}`}
+      className={`glodrik-badge glodrik-badge-compact glodrik-result-${result.result}`}>
+      {LAST_RESULT_LABELS[result.result]}
+    </Link>
   );
 }

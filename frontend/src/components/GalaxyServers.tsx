@@ -16,7 +16,7 @@ import OutlinedQuestionCircleIcon from "@patternfly/react-icons/dist/esm/icons/o
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, usableBy, type Credential, type Organization } from "../api";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CredentialIcon, CredentialLink, credentialOption } from "./CredentialIcon";
 import { MenuSelect } from "./FormCard";
 import { RowActions } from "./RowActions";
@@ -113,10 +113,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
         <ConfirmModal title="Remove Galaxy server?" confirm="Remove server" icon={<TrashIcon />}
           action={() => api.patch(`/organizations/${org.id}`, { galaxy_credential_ids: ids.filter((x) => x !== removing) })}
           onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); onChange(); }}>
-          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Server">
-            <li><CredentialIcon kind="galaxy" /><span className="glodrik-break"><span className="glodrik-strong">{name(removing)}</span>
-              {byId[removing]?.url && <span className="glodrik-muted"> · {byId[removing]!.url}</span>}</span></li>
-          </ul>
+          <DialogObject label="Server" icon={<CredentialIcon kind="galaxy" />} name={name(removing)} detail={byId[removing]?.url} />
           <p>Syncs no longer install requirements from it. The credential stays.</p>
         </ConfirmModal>
       )}

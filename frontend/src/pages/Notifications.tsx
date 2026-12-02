@@ -14,7 +14,7 @@ import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-i
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type Credential, type Notification, type Notifier } from "../api";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CredentialLink } from "../components/CredentialIcon";
 import { FilterSelect } from "../components/FilterSelect";
 import { NOTIFIER_LABELS, NotifierIcon } from "../components/NotificationsCard";
@@ -237,13 +237,7 @@ export function DeleteNotifierModal({ notifier: n, attached, onClose, onDone }: 
   return (
     <ConfirmModal title="Delete notifier?" confirm="Delete notifier" icon={<TrashIcon />}
       action={() => api.delete(`/notifiers/${n.id}`)} onClose={onClose} onDone={() => { onClose(); onDone(); }}>
-      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Notifier">
-        <li>
-          <NotifierIcon kind={n.kind} />
-          <span className="glodrik-strong glodrik-break">{n.name}</span>
-          <span className="glodrik-dialog-chip glodrik-chip">{NOTIFIER_LABELS[n.kind]}</span>
-        </li>
-      </ul>
+      <DialogObject label="Notifier" icon={<NotifierIcon kind={n.kind} />} name={n.name} chip={NOTIFIER_LABELS[n.kind]} />
       <p>{places ? `It's removed from the ${places === 1 ? "place" : `${places} places`} it's attached to; nothing more is sent through it.`
         : "Nothing more is sent through it."}</p>
     </ConfirmModal>

@@ -21,7 +21,7 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, usableBy, type Notifier, type NotifyEvent, type Subscription, type SubscriptionScope } from "../api";
 import { KIND_TONES, notifierIcon, toneClass } from "../kindIcons";
 import { KindLink } from "./DetailCard";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
 import { SCOPE_LABELS } from "./Permissions";
 import { RowActions } from "./RowActions";
@@ -255,13 +255,8 @@ function RemoveSubscription({ x, notifier, onClose, onDone }: {
   return (
     <ConfirmModal title="Remove notification?" confirm="Remove notification" icon={<TrashIcon />}
       action={() => api.delete(`/notification-subscriptions/${x.id}`)} onClose={onClose} onDone={onDone}>
-      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Notifier">
-        <li>
-          <NotifierIcon kind={notifier?.kind} />
-          <span className="glodrik-strong glodrik-break">{x.notifier_name ?? "A notifier not visible to you"}</span>
-          {notifier && <span className="glodrik-dialog-chip glodrik-chip">{NOTIFIER_LABELS[notifier.kind]}</span>}
-        </li>
-      </ul>
+      <DialogObject label="Notifier" icon={<NotifierIcon kind={notifier?.kind} />}
+        name={x.notifier_name ?? "A notifier not visible to you"} chip={notifier && NOTIFIER_LABELS[notifier.kind]} />
       <p>{events.length ? `No more messages go to it from here for: ${events.join(", ")}.` : "No more messages go to it from here."}
         {" "}The notifier itself stays.</p>
     </ConfirmModal>

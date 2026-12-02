@@ -650,6 +650,18 @@ class ProjectUsage(BaseModel):
     hidden: int = 0  # templates and inventory sources the user can't see
 
 
+class InventoryUse(BaseModel):
+    """A template using an inventory, with its playbook."""
+    id: uuid.UUID
+    name: str
+    playbook: str
+
+
+class InventoryUsage(BaseModel):
+    uses: list[InventoryUse]
+    hidden: int = 0  # templates the user can't see
+
+
 class EnvironmentUse(BaseModel):
     id: uuid.UUID
     name: str
@@ -1511,6 +1523,16 @@ class SchedulePreviewOut(BaseModel):
     text: str | None
     runs: list[datetime]
     error: str | None
+
+
+class HostResult(BaseModel):
+    """A host's latest result on an inventory: of the newest job it has results in, its worst (failed,
+    unreachable, changed or ok, as HostOutcomes counts it)."""
+    host: str
+    result: str
+    job_id: uuid.UUID
+    job_number: int
+    at: datetime
 
 
 class HostOutcomes(BaseModel):

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { inventorySyncState, inventoryType, lastSyncStarted, sourceState, sourceTriggers } from "./sources";
+import { inventorySyncState, inventoryType, lastSyncStarted, originOf, sourceState, sourceTriggers } from "./sources";
 
 describe("sourceState", () => {
   it("follows the last sync; a canceled one keeps the result before it", () => {
@@ -26,7 +26,7 @@ describe("sourceTriggers", () => {
 describe("inventories", () => {
   const src = (sync_status: string | null, synced_at: string | null = null, sync_started_at: string | null = null) =>
     ({ id: "x", name: "x", sync_status, sync_error: null, sync_job_id: null, synced_at, sync_started_at }) as never;
-  it("have a type from their sources and hand-made hosts", () => {
+  it("have a type from their sources and direct hosts", () => {
     expect(inventoryType({ sources: [], manual_host_count: 3 })).toBe("manual");
     expect(inventoryType({ sources: [src("successful", "t")], manual_host_count: 0 })).toBe("sourced");
     expect(inventoryType({ sources: [src("successful", "t")], manual_host_count: 2 })).toBe("mixed");
@@ -40,5 +40,13 @@ describe("inventories", () => {
     expect(lastSyncStarted({ sources: [src("successful", "2026-11-23T10:00:00Z", "2026-11-23T09:59:00Z"),
       src("failed", null, "2026-11-24T08:00:00Z")] })).toBe("2026-11-24T08:00:00Z");
     expect(lastSyncStarted({ sources: [src(null)] })).toBeNull();
+  });
+});
+
+describe("originOf", () => {
+  it("is direct without sources, from sources or both with them", () => {
+    expect(originOf({ manual: true, sources: [] })).toBe("direct");
+    expect(originOf({ manual: false, sources: [{ id: "s", name: "netbox" }] })).toBe("sourced");
+    expect(originOf({ manual: true, sources: [{ id: "s", name: "netbox" }] })).toBe("both");
   });
 });

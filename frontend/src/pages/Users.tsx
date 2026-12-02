@@ -15,7 +15,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, type AuditActivity, type User } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, TimeBars, useChartTokens } from "../charts";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
 import { Helper, Section } from "../components/FormCard";
 import { initials } from "../components/GrantAccess";
@@ -282,11 +282,8 @@ function UserCharts({ bySeen, byOrg, orgOptions, seen, orgs, onSeen, onOrg }: {
 /** The user a dialog is about, as its bordered list. */
 function UserItem({ user }: { user: User }) {
   return (
-    <ul className="glodrik-panel glodrik-dialog-list" aria-label="User">
-      <li><span className="glodrik-avatar" aria-hidden>{initials(user.name || user.username)}</span>
-        <span className="glodrik-break"><span className="glodrik-strong">{user.name || user.username}</span>
-          <span className="glodrik-muted"> · {user.username}</span></span></li>
-    </ul>
+    <DialogObject label="User" icon={<span className="glodrik-avatar" aria-hidden>{initials(user.name || user.username)}</span>}
+      name={user.name || user.username} detail={user.username} />
   );
 }
 

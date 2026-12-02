@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An inventory's Sources tab: its sources in their order, with their last sync and the Sync button
 // (docs: design/inventory-sources.md, "UI"). Adding and editing is a form page (SourceForm.tsx).
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useState } from "react";
+import { useNavigate } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, Toolbar,
   ToolbarContent, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { api, can, shortCommit, type Inventory, type InventorySource, type Project } from "../api";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { RowActions } from "../components/RowActions";
 import { SyncStateCell } from "../components/ProjectStatus";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -21,11 +22,10 @@ import { KindLink } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { sourceState, sourceTriggers } from "../sources";
 
-const REFRESH_MS = 2000;
-
-export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSynced: () => void }) {
+export function SourcesTab({ inventory, onSynced, live }: { inventory: Inventory; onSynced: () => void; live: boolean }) {
   const navigate = useNavigate();
   const base = `/inventories/${inventory.id}/sources`;
   const sources = useLoad((s) => api.get<InventorySource[]>(base, s), [base]);
@@ -42,11 +42,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
   // While a sync runs: its progress, and the hosts it changed once it's done.
   const syncing = rows.some((x) => sourceState(x) === "syncing");
   const { reload } = sources;
-  useEffect(() => {
-    if (!syncing) return;
-    const t = setInterval(reload, REFRESH_MS);
-    return () => { clearInterval(t); onSynced(); };
-  }, [syncing, reload, onSynced]);
+  useLiveRefresh(live, syncing ? SYNC_REFRESH_MS : LIVE_REFRESH_MS, reload);
 
   async function act(run: () => Promise<unknown>) {
     setError(null);
@@ -57,7 +53,10 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
       setError(err instanceof Error ? err.message : String(err));
     }
   }
-  const sync = (x: InventorySource) => act(() => api.post(`${base}/${x.id}/sync`, {}));
+  const sync = (x: InventorySource) => act(async () => {
+    await api.post(`${base}/${x.id}/sync`, {});
+    onSynced();
+  });
   const move = (i: number, d: number) => act(() => {
     const ids = rows.map((x) => x.id);
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
@@ -90,7 +89,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
         {sources.data && rows.length === 0 ? (
           <EmptyState titleText="No sources" headingLevel="h2" variant="sm">
             <EmptyStateBody>
-              The hosts and groups here are all made by hand. A source reads them from a project: inventory files,
+              The hosts and groups here are all direct. A source reads them from a project: inventory files,
               or a plugin configuration such as netbox_inventory.yml.
             </EmptyStateBody>
           </EmptyState>
@@ -112,7 +111,7 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
                   <Tr key={x.id} className={state === "failed" ? "glodrik-row-failed" : undefined}>
                     <Td dataLabel="#" className="glodrik-number">{i + 1}</Td>
                     <Td dataLabel="Source">
-                      {mayEdit ? <Link to={`${base}/${x.id}/edit`} className="glodrik-name-link">{x.name}</Link>
+                      {mayEdit ? <KindLink kind="inventory" to={`${base}/${x.id}/edit`} className="glodrik-name-link">{x.name}</KindLink>
                         : <span className="glodrik-strong" data-row-focus tabIndex={0}>{x.name}</span>}
                       {x.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{x.description}</div>}
                       {triggers.length > 0 && <div className="glodrik-muted glodrik-small">Syncs {triggers.join(" and ")}</div>}
@@ -157,13 +156,14 @@ export function SourcesTab({ inventory, onSynced }: { inventory: Inventory; onSy
       </div>
       {rows.length > 0 && <TableFooter {...paging.footer} notes="In sync order: later sources' variables win" />}
       {removing && (
-        <ConfirmModal title={`Remove the source ${removing.name}?`} confirm="Remove source"
+        <ConfirmModal title="Remove source?" confirm="Remove source" icon={<TrashIcon />}
           action={() => api.delete(`${base}/${removing.id}`)} onClose={() => setRemoving(null)}
           onDone={() => { setRemoving(null); reload(); onSynced(); }}>
-          {removing.exclusive_host_count
+          <DialogObject kind="inventory" label="Inventory source" name={removing.name} />
+          <p>{removing.exclusive_host_count
             ? `${removing.exclusive_host_count} host${removing.exclusive_host_count === 1 ? "" : "s"} only this source reports will be deleted, with the groups only it holds.`
-            : "No host goes: every host it reports is also made by hand or reported by another source."}
-          {" "}Templates using the inventory no longer get its variables.
+            : "No host is deleted: every host it reports is also direct or reported by another source."}
+            {" "}Templates using the inventory no longer get its variables.</p>
         </ConfirmModal>
       )}
     </>

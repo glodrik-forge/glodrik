@@ -333,6 +333,17 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 }
 .glodrik-fixed-table .glodrik-ellipsis { display: block; max-width: 100%; }
 .glodrik-fixed-table td[data-label]:not([data-label="Actions"]) { overflow: hidden; }
+/* Keep selection and actions in the stacked row on phones, giving the identity the full width. */
+@container pf-v6-contain-table (max-width: calc(48rem - 1px)) {
+  .glodrik-stacked-actions > tbody > tr { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-stacked-actions > tbody > tr > :is(.pf-v6-c-table__check, .pf-v6-c-table__action) {
+    grid-column: 1;
+    grid-row: auto;
+    width: auto;
+    margin-inline: 0;
+    text-align: start;
+  }
+}
 
 /* A list beside the tree of teams and folders (FolderTree): the tree can be hidden, giving the list the width;
    on narrow screens the tree goes above the list. */

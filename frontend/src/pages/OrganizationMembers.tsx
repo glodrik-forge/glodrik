@@ -13,7 +13,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type OrgMember, type Organization, type UserGroup } from "../api";
 import { ROLE_LABELS } from "../components/Access";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { KindLink } from "../components/DetailCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { MenuSelect } from "../components/FormCard";
@@ -141,11 +141,8 @@ export function MembersTab({ org, groups }: { org: Organization; groups: UserGro
         <ConfirmModal title="Remove member?" confirm="Remove member" icon={<TrashIcon />}
           action={() => api.delete(`/organizations/${org.id}/members/${removing.user_id}`)} onClose={() => setRemoving(null)}
           onDone={() => { setRemoving(null); members.reload(); }}>
-          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Member">
-            <li><span className="glodrik-avatar" aria-hidden>{initials(removing.name || removing.username)}</span>
-              <span className="glodrik-break"><span className="glodrik-strong">{removing.name || removing.username}</span>
-                <span className="glodrik-muted"> · {removing.username}</span></span></li>
-          </ul>
+          <DialogObject label="Member" icon={<span className="glodrik-avatar" aria-hidden>{initials(removing.name || removing.username)}</span>}
+            name={removing.name || removing.username} detail={removing.username} />
           <p>{memberLeaves(removing)}</p>
         </ConfirmModal>
       )}

@@ -291,8 +291,9 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look, an accent edge
   and the focus ring on its focused element; a failed row keeps its red edge, tint and badge when focused or
   chosen.
-- **Rows that open something** end with a chevron (`AngleRightIcon` with `.glodrik-row-chevron`, muted, accent on hover and when chosen). The
-  first column holds the link or button that opens it.
+- **Rows that open something when clicked** end with a chevron (`AngleRightIcon` with `.glodrik-row-chevron`, muted,
+  accent on hover and when chosen). The first column holds an accessible link or button for the same action.
+  Rows with individual name links or action buttons alone have no trailing chevron.
 - **Row actions: always `RowActions`** (`src/components/RowActions.tsx`), all icons: the row's main action if it has
   one (Sync, Retry sync, Launch, Send a test) and Edit as a pencil, plain icon buttons with a tooltip, then the "⋮"
   (`RowMenu`, plain like them) with the rarer actions (Access, Move, Members) and Delete last, in red after a
@@ -472,7 +473,9 @@ lowercase words.
 - Things that can't be undone ask first with `ConfirmModal` (laid out like the blueprint, the action in red): the
   button names the action ("Delete project", "Remove access"), the dialog stays open with the API's error if it
   fails. Redone ones ("Delete project", since 2026-11-28) ask "Delete project?" and show the object, and what's in
-  its way, as the bordered `.glodrik-dialog-list`; older ones still name the object in the title.
+  its way, as the bordered `.glodrik-dialog-list`; older ones still name the object in the title. The one object
+  a dialog is about is always `DialogObject` (ConfirmModal.tsx: icon, name, a muted detail, a chip); only lists of
+  several things (runs to cancel, Used by, users to add) write the list themselves.
 - Errors from the API show as an inline `Alert` where the action happened.
 
 ## Secrets and permissions

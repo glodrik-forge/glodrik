@@ -15,7 +15,7 @@ import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, PULL_POLICIES, type EnvironmentUsage, type ExecutionEnvironment } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
@@ -229,13 +229,8 @@ export function DeleteEnvironmentModal({ ee, usage, onClose, onDone }: {
     <ConfirmModal title="Delete execution environment?" confirm="Delete environment" icon={<TrashIcon />}
       disabled={!loaded.data || count > 0} action={() => api.delete(`/execution-environments/${ee.id}`)}
       onClose={onClose} onDone={() => { onClose(); onDone(); }}>
-      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Execution environment">
-        <li>
-          <EnvIcon className={toneClass(KIND_TONES.execution_environment)} aria-hidden />
-          <span className="glodrik-break"><span className="glodrik-strong">{ee.name}</span>
-            <span className="glodrik-muted glodrik-mono"> · {ee.image}</span></span>
-        </li>
-      </ul>
+      <DialogObject kind="execution_environment" label="Execution environment" name={ee.name}
+        detail={<span className="glodrik-mono">{ee.image}</span>} />
       {count > 0 ? (
         <>
           <p>It can't be deleted while {count === 1 ? "this uses" : `these ${count} use`} it:</p>

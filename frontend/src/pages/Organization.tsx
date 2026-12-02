@@ -16,7 +16,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type Credential, type Organization, type PlaceSummary, type Team, type UserGroup } from "../api";
 import { Card, Row } from "../components/DetailCard";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
 import { DefaultCredentials } from "../components/DefaultCredentials";
@@ -315,9 +315,7 @@ export function DeleteTeamModal({ team, onClose, onDone }: { team: Team; onClose
   return (
     <ConfirmModal title="Delete team?" confirm="Delete team" icon={<TrashIcon />} disabled={!summary.data || Boolean(left)}
       action={() => api.delete(`/teams/${team.id}`)} onClose={onClose} onDone={() => { onClose(); onDone(); }}>
-      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Team">
-        <li><TeamIcon className={adminTone} aria-hidden /><span className="glodrik-strong glodrik-break">{team.name}</span></li>
-      </ul>
+      <DialogObject kind="team" label="Team" name={team.name} />
       <p>{left ? `It can't be deleted while it holds ${left}.` : "Its jobs stay with the organization."}</p>
     </ConfirmModal>
   );
@@ -328,9 +326,7 @@ export function DeleteGroupModal({ group, onClose, onDone }: { group: UserGroup;
   return (
     <ConfirmModal title="Delete group?" confirm="Delete group" icon={<TrashIcon />}
       action={() => api.delete(`/groups/${group.id}`)} onClose={onClose} onDone={() => { onClose(); onDone(); }}>
-      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Group">
-        <li><GroupIcon className={adminTone} aria-hidden /><span className="glodrik-strong glodrik-break">{group.name}</span></li>
-      </ul>
+      <DialogObject kind="group" label="Group" name={group.name} />
       <p>Its members lose the roles the group has.</p>
     </ConfirmModal>
   );
@@ -344,9 +340,7 @@ function DeleteOrganizationModal({ org, summary, onClose, onDone }: {
   return (
     <ConfirmModal title="Delete organization?" confirm="Delete organization" icon={<TrashIcon />} disabled={!summary || Boolean(left)}
       action={() => api.delete(`/organizations/${org.id}`)} onClose={onClose} onDone={() => { onClose(); onDone(); }}>
-      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Organization">
-        <li><KIND_ICONS.organization className={adminTone} aria-hidden /><span className="glodrik-strong glodrik-break">{org.name}</span></li>
-      </ul>
+      <DialogObject kind="organization" label="Organization" name={org.name} />
       <p>{left ? `It can't be deleted while it holds ${left}.` : "Its jobs are deleted with it."}</p>
     </ConfirmModal>
   );

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a host: a page of its own, like the other object forms (AGENTS.md, "Page frame"). A host a
-// source reports changes only its credential, gateway and hand-made groups (docs: design/inventory-sources.md).
+// source reports changes only its credential, gateway and direct groups (docs: design/inventory-sources.md).
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
@@ -82,7 +82,7 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
     name: host?.name ?? "", address: host && host.address !== host.name ? host.address : "", port: String(host?.port ?? 22),
     vars: varsText(host?.vars), credential_id: host?.credential_id ?? "", gateway_id: host?.gateway_id ?? "",
   });
-  // The groups it's in by hand; those a source put it in are locked.
+  // The groups it's in directly; those a source put it in are locked.
   const lockedIn = new Set(groups.filter((g) => host && g.sourced_hosts.includes(host.name)).map((g) => g.id));
   const initial = groups.filter((g) => host && g.hosts.includes(host.name) && !lockedIn.has(g.id)).map((g) => g.id);
   const [groupIds, setGroupIds] = useState<string[]>(initial);
@@ -114,14 +114,14 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
     try {
       const base = `/inventories/${inventory.id}/hosts`;
       const saved = host ? await api.patch<Host>(`${base}/${host.id}`, body) : await api.post<Host>(base, body);
-      // Memberships are the groups' (by host name): the hand-made members of each group that changed.
-      const handMade = (g: Group) => g.hosts.filter((h) => !g.sourced_hosts.includes(h) && h !== host?.name);
+      // Memberships are the groups' (by host name): the direct members of each group that changed.
+      const direct = (g: Group) => g.hosts.filter((h) => !g.sourced_hosts.includes(h) && h !== host?.name);
       for (const g of groups) {
         const was = initial.includes(g.id);
         const now = groupIds.includes(g.id);
         if (was === now) continue;
         await api.patch(`/inventories/${inventory.id}/groups/${g.id}`,
-          { hosts: now ? [...handMade(g), saved.name] : handMade(g) });
+          { hosts: now ? [...direct(g), saved.name] : direct(g) });
       }
       navigate(`/inventories/${inventory.id}/hosts/${saved.id}`);
     } catch (err) {
@@ -141,7 +141,7 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
       <PageSection isFilled className="glodrik-form-page-body">
         <Form id="host-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
           {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
-          {host && sourced && <SourcedNote fromGit="name, address, port and variables" here="credential, gateway and hand-made groups"
+          {host && sourced && <SourcedNote fromGit="name, address, port and variables" here="credential, gateway and direct groups"
             sources={host.sources} />}
           <Section title="General">
             <div className="glodrik-form-grid">

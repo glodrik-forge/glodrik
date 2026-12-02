@@ -670,11 +670,11 @@ export interface Inventory extends Owned {
   description: string;
   host_count: number;
   group_count: number;
-  /** Hosts made by hand, also those sources report too. */
+  /** Direct hosts (made in Glodrik, in the UI or with the API), also those sources report too. */
   manual_host_count: number;
   /** Its sources in their order, as the inventories list shows them. */
   sources: SourceSummary[];
-  /** Its own variables for "all", the hand-made layer; vars_in_effect: with its sources' (one inventory only). */
+  /** Its own variables for "all", the direct layer; vars_in_effect: with its sources' (one inventory only). */
   vars: Record<string, unknown>;
   vars_in_effect?: Record<string, unknown> | null;
 }
@@ -700,7 +700,7 @@ export interface Gateway extends Owned {
 }
 
 /** A group of an inventory. hosts and children: from every claim; sourced_*: those a source put there, which
- * can't be removed by hand. manual and sources as for hosts. */
+ * can't be removed directly. manual and sources as for hosts. */
 export interface Group {
   id: string;
   name: string;
@@ -716,6 +716,9 @@ export interface Group {
   sourced_children: string[];
 }
 
+/** A host's latest result on an inventory: its worst in the newest job with results for it. */
+export interface HostResult { host: string; result: "failed" | "unreachable" | "changed" | "ok"; job_id: string; job_number: number; at: string }
+
 /** A source reporting a host or group. */
 export interface SourceRef { id: string; name: string }
 
@@ -727,7 +730,7 @@ export interface Host {
   vars: Record<string, unknown>;
   credential_id: string | null;
   gateway_id: string | null;
-  /** Made by hand (also when sources report it too). */
+  /** Direct (also when sources report it too). */
   manual: boolean;
   /** The sources reporting it, in their order; while any does, only credential and gateway change. */
   sources: SourceRef[];
@@ -832,6 +835,9 @@ export interface EnvironmentWorker { name: string; state: string; has_image: boo
 export interface ProjectUse { id: string; name: string; kind: "template" | "inventory_source"; path: string; inventory_id: string | null }
 /** What uses a project: what the user sees, and how many others there are. */
 export interface ProjectUsage { uses: ProjectUse[]; hidden: number }
+export interface InventoryUse { id: string; name: string; playbook: string }
+/** The templates using an inventory: what the user sees, and how many others there are. */
+export interface InventoryUsage { uses: InventoryUse[]; hidden: number }
 export interface EnvironmentUse { id: string; name: string; kind: "template" | "inventory_source"; inventory_id: string | null }
 /** Where an environment is used: what the user sees, and how many others there are. */
 export interface EnvironmentUsage { uses: EnvironmentUse[]; hidden: number }

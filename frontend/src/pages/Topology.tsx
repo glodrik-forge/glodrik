@@ -26,7 +26,7 @@ import StreamIcon from "@patternfly/react-icons/dist/esm/icons/stream-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, shortCommit } from "../api";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
 import { MenuSelect } from "../components/FormCard";
 import { LiveUpdates } from "../components/LiveUpdates";
@@ -438,9 +438,7 @@ function WorkersTab({ workers, onChange, onError }: { workers: Worker[]; onChang
         <ConfirmModal title="Remove worker?" confirm="Remove worker" icon={<TrashIcon />}
           action={() => api.delete(`/workers/${removing.id}`)} onClose={() => setRemoving(null)}
           onDone={() => { setRemoving(null); onChange(); }}>
-          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Worker">
-            <li><CogsIcon className="glodrik-tone-admin" aria-hidden /><span className="glodrik-strong">{removing.name}</span></li>
-          </ul>
+          <DialogObject label="Worker" icon={<CogsIcon className="glodrik-tone-admin" aria-hidden />} name={removing.name} />
           <p>It's offline. Glodrik forgets it; it registers again if it comes back.</p>
         </ConfirmModal>
       )}

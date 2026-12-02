@@ -12,9 +12,15 @@
 .glodrik-inventory-sources { margin-block-start: 0.35rem; text-decoration: none; }
 /* Fixed columns (app.css .glodrik-fixed-table), as on the projects list: the inventory takes what the others leave. */
 .glodrik-inventories .glodrik-col-type { --glodrik-col: 7rem; }
-.glodrik-inventories .glodrik-col-count { --glodrik-col: 5.75rem; }
+.glodrik-inventories .glodrik-col-count { --glodrik-col: 6.25rem; }
 .glodrik-inventories .glodrik-col-sources { --glodrik-col: 10rem; }
-.glodrik-inventories .glodrik-col-last-sync { --glodrik-col: 7rem; }
+.glodrik-inventories .glodrik-col-last-sync { --glodrik-col: 8rem; }
+.glodrik-inventories .glodrik-col-actions { --glodrik-col: 9rem; }
 .glodrik-inventories :is(.glodrik-col-type, .glodrik-col-count, .glodrik-col-sources, .glodrik-col-last-sync) {
   width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
+}
+.glodrik-inventories th:is(.glodrik-col-count, .glodrik-col-last-sync) {
+  --pf-v6-c-table--cell--PaddingInlineEnd: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-table__sort-indicator--MarginInlineStart: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-table__button--PaddingInlineEnd: var(--pf-t--global--spacer--xs);
 }

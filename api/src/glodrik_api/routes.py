@@ -1633,12 +1633,13 @@ def list_inventories(session: SessionDep, acc: AccessDep, organization: uuid.UUI
 
 @admin.get("/inventories/sync-activity", response_model=list[s.DayFigures])
 def inventories_sync_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
-                              organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
+                              organization: uuid.UUID | None = None, team: uuid.UUID | None = None,
+                              by_inventory: bool = False):
     """The inventories list's source sync activity: as for projects, the syncs of the sources of the
     inventories the user can see."""
     ids = [i.id for i in _list_owned(session, acc, "inventory", organization, team)]
     return _sync_activity(session, m.Job.kind == "inventory_sync", m.Job.inventory_id.in_(ids), start=start,
-                          end=end, tz=tz)
+                          end=end, tz=tz, by=m.Job.inventory_id if by_inventory else None)
 
 
 @admin.post("/inventories", response_model=s.InventoryOut, status_code=201)
@@ -1713,6 +1714,20 @@ def list_hosts(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
     _owned(session, acc, "inventory", inv_id, VIEW)
     return _hosts_out(session, list(session.scalars(
         select(m.Host).where(m.Host.inventory_id == inv_id).order_by(m.Host.name))))
+
+
+@admin.get("/inventories/{inv_id}/host-results", response_model=list[s.HostResult])
+def host_results(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Each host's latest result on the inventory, from the newest job with results for it that the user can see
+    (the Hosts tab's Last result). Hosts without any aren't listed. By host name, as jobs record them."""
+    _owned(session, acc, "inventory", inv_id, VIEW)
+    S, J = m.JobHostSummary, m.Job
+    rows = session.execute(
+        select(S.host, S.failed, S.unreachable, S.changed, J.id, J.number, J.created_at)
+        .join(J, J.id == S.job_id).where(J.inventory_id == inv_id, acc.job_condition())
+        .ext(distinct_on(S.host)).order_by(S.host, J.created_at.desc()))
+    return [s.HostResult(host=h, result="failed" if f else "unreachable" if u else "changed" if c else "ok",
+                         job_id=jid, job_number=n, at=at) for h, f, u, c, jid, n, at in rows]
 
 
 @admin.post("/inventories/{inv_id}/hosts", response_model=s.HostOut, status_code=201)
@@ -2349,6 +2364,21 @@ def template_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: da
     syncs_branch = branch or ([t.branch] if t.branch else None)
     return _stats(session, [m.Job.template_id == t.id], project, start, end, None, inventory, branch, ee, tz,
                   syncs_branch=syncs_branch)
+
+
+@admin.get("/inventories/{id}/usage", response_model=s.InventoryUsage)
+def inventory_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """The templates that use it: those the user can see, and how many others there are. While any does, it can't be
+    deleted."""
+    inv = _owned(session, acc, "inventory", id, VIEW)
+    uses: list[s.InventoryUse] = []
+    hidden = 0
+    for t in session.scalars(select(m.Template).where(m.Template.inventory_id == inv.id).order_by(m.Template.name)):
+        if VIEW in acc.template(t):
+            uses.append(s.InventoryUse(id=t.id, name=t.name, playbook=t.playbook))
+        else:
+            hidden += 1
+    return s.InventoryUsage(uses=uses, hidden=hidden)
 
 
 @admin.get("/inventories/{id}/stats", response_model=s.ProjectStatsOut)

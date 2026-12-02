@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from conftest import sign_in
+from test_users import PASSWORD, make_user  # noqa: F401 - a fixture
+
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
 WORKER_SRC = Path(__file__).resolve().parents[2] / "worker" / "src"
 
@@ -365,3 +368,19 @@ def test_project_usage(api, setup):
     assert usage["uses"][1]["name"] == f"{inv['name']}: git" and usage["uses"][1]["inventory_id"] == inv["id"]
     assert usage["hidden"] == 0
     api.delete(f"/projects/{p['id']}", expect=409)
+
+
+
+def test_inventory_usage(api, setup, client, admin, make_user):  # noqa: F811
+    """The templates using an inventory, as far as the user sees them; the others counted."""
+    inv, t = setup["inv"], setup["template"]
+    assert api.get(f"/inventories/{inv['id']}/usage") == {
+        "uses": [{"id": t["id"], "name": t["name"], "playbook": "site.yml"}], "hidden": 0}
+    other = api.post("/inventories", {"name": f"unused-{uid()}"})
+    assert api.get(f"/inventories/{other['id']}/usage") == {"uses": [], "hidden": 0}
+    user = make_user()
+    client.post("/api/grants", headers=admin, json={"user_id": user["id"], "role": "viewer", "scope_type": "inventory",
+                                                    "scope_id": inv["id"]})
+    headers = sign_in(client, user["username"], PASSWORD)
+    assert client.get(f"/api/inventories/{inv['id']}/usage", headers=headers).json() == {"uses": [], "hidden": 1}
+    assert client.get(f"/api/inventories/{other['id']}/usage", headers=headers).status_code == 404

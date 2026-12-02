@@ -42,12 +42,13 @@ export function repoPath(url: string | null): string {
  * found it, else (never synced) "default branch". */
 export const branchLabel = (p: Project) => (p.kind !== "git" ? "" : p.branch ?? p.synced_branch ?? "default branch");
 
-/** A project chart drills into the same run type, time window and outcome on its Job runs tab. */
-export function projectActivityLink(id: string, template: "sync" | "playbook",
+/** A project's or an inventory's Jobs tab (page: its path) narrowed to its syncs or its playbook jobs of a period,
+ * and a status: where a Details chart's day or Open list goes (DetailsActivity). */
+export function jobsTabLink(page: string, template: "sync" | "playbook",
   span: { start: number; end: number }, status?: string | null) {
   const q = new URLSearchParams({ tab: "jobs", template, from: String(span.start), to: String(span.end) });
   if (status) q.set("status", status);
-  return `/projects/${id}?${q}`;
+  return `${page}?${q}`;
 }
 
 /** The repository's web address, derived from its git URL: https URLs without ".git" and credentials,

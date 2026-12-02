@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a group of an inventory: a page of its own, like the host form. A group a source reports
-// changes only its credential, gateway and hand-made members (docs: design/inventory-sources.md).
+// changes only its credential, gateway and direct members (docs: design/inventory-sources.md).
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
@@ -112,7 +112,7 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
         <Form id="group-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
           {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
           {group && sourced && <SourcedNote fromGit="name, priority, variables and source members"
-            here="credential, gateway and hand-made members" sources={group.sources} />}
+            here="credential, gateway and direct members" sources={group.sources} />}
           <Section title="General">
             <div className="glodrik-form-grid">
               <FormGroup label="Name" isRequired fieldId="g-name" labelHelp={<FieldHelp label="Name">

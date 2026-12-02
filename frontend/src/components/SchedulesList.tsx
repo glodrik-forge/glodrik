@@ -13,7 +13,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Schedule, type ScheduleTarget } from "../api";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
 import { PlannedRunsCard, runningOn, usePlannedRuns } from "./PlannedRuns";
 import { formatAgo, formatDate, formatDateTime, formatIn, formatTime } from "./format";
@@ -234,13 +234,8 @@ export function SchedulesList({ scope, mayCreate, head, history }: {
         <ConfirmModal title="Delete schedule?" confirm="Delete schedule" icon={<TrashIcon />}
           action={() => api.delete(`/schedules/${deleting.id}`)} onClose={() => setDeleting(null)}
           onDone={() => { setDeleting(null); schedules.reload(); }}>
-          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Schedule">
-            <li>
-              <ScheduleIcon className={toneClass("automation")} aria-hidden />
-              <span className="glodrik-strong glodrik-break">{deleting.name}</span>
-              <span className="glodrik-dialog-chip glodrik-chip glodrik-break">{deleting.target_name}</span>
-            </li>
-          </ul>
+          <DialogObject label="Schedule" icon={<ScheduleIcon className={toneClass("automation")} aria-hidden />}
+            name={deleting.name} chip={deleting.target_name} />
           <p>{deleting.enabled && deleting.next_run_at
             ? <>No more runs start from it; the next was due {formatDateTime(deleting.next_run_at)}. Jobs it started stay in the job list.</>
             : "Jobs it started stay in the job list."}</p>

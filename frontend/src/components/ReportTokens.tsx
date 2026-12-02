@@ -14,7 +14,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type Organization, type ReportToken, type Team } from "../api";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CopyButton } from "./CopyButton";
 import { KindLink } from "./DetailCard";
 import { FilterSelect } from "./FilterSelect";
@@ -123,10 +123,7 @@ export function ReportTokens({ org, teams }: { org: Organization; teams: Team[] 
         <ConfirmModal title="Revoke token?" confirm="Revoke token" icon={<TrashIcon />}
           action={() => api.delete(`/report-tokens/${revoking.id}`)}
           onClose={() => setRevoking(null)} onDone={() => { setRevoking(null); tokens.reload(); }}>
-          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Token">
-            <li><span className="glodrik-strong glodrik-break">{revoking.name}</span>
-              <span className="glodrik-muted">{teamName(revoking.team_id)}</span></li>
-          </ul>
+          <DialogObject label="Token" name={revoking.name} detail={teamName(revoking.team_id)} />
           <p>Controllers using it can't report any more; a run that's reporting now ends as stopped reporting. Its
             runs stay.</p>
         </ConfirmModal>

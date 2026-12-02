@@ -35,17 +35,6 @@
   .glodrik-panel > .pf-v6-c-toolbar { padding: 0.75rem; }
 }
 
-/* Keep selection and the action in the stacked row on phones. PatternFly otherwise reserves a second grid
-   column for them, squeezing the project name. */
 @container pf-v6-contain-table (max-width: calc(48rem - 1px)) {
-  .glodrik-projects .glodrik-project-row { grid-template-columns: minmax(0, 1fr); }
-  .glodrik-projects .glodrik-project-row > .pf-v6-c-table__check,
-  .glodrik-projects .glodrik-project-row > .pf-v6-c-table__action {
-    grid-column: 1;
-    grid-row: auto;
-    width: auto;
-    margin-inline: 0;
-    text-align: start;
-  }
   .glodrik-project-revision { flex-wrap: wrap; }
 }

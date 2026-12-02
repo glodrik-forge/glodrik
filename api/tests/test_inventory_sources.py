@@ -556,6 +556,9 @@ def test_inventories_list_shows_sources(api, inv, client, worker):
     from urllib.parse import urlencode
     days = api.get(f"/inventories/sync-activity?{urlencode(q)}")
     assert sum(d["failed"] for d in days) >= 1 and sum(d["runs"] for d in days) >= 1
+    by_inventory = api.get(f"/inventories/sync-activity?{urlencode(q)}&by_inventory=true")
+    assert sum(d["failed"] for d in by_inventory if d["object_id"] == inv["id"]) == 1
+    assert sum(d["runs"] for d in by_inventory) == sum(d["runs"] for d in days)
 
 
 def test_inventory_vars_come_first(api, inv, db, client, worker):

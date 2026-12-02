@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project, ProjectContent } from "./api";
 import { formatAgo } from "./components/format";
-import { branchLabel, directoryOf, fileUrl, playbooksByDirectory, playTitle, projectContentLink, topDirectoryOf, projectActivityLink, projectContentRows, projectState, repoPath, webUrl } from "./projects";
+import { branchLabel, directoryOf, fileUrl, playbooksByDirectory, playTitle, projectContentLink, topDirectoryOf, jobsTabLink, projectContentRows, projectState, repoPath, webUrl } from "./projects";
 
 describe("repoPath", () => {
   it("reads https, scp-like and ssh URLs", () => {
@@ -74,8 +74,8 @@ describe("webUrl and fileUrl", () => {
 
 it("links activity to the matching project, type, period and status", () => {
   const span = { start: 1000, end: 2000 };
-  expect(projectActivityLink("id", "sync", span, "failed")).toBe("/projects/id?tab=jobs&template=sync&from=1000&to=2000&status=failed");
-  expect(projectActivityLink("id", "playbook", span)).toBe("/projects/id?tab=jobs&template=playbook&from=1000&to=2000");
+  expect(jobsTabLink("/projects/id", "sync", span, "failed")).toBe("/projects/id?tab=jobs&template=sync&from=1000&to=2000&status=failed");
+  expect(jobsTabLink("/inventories/id", "playbook", span)).toBe("/inventories/id?tab=jobs&template=playbook&from=1000&to=2000");
 });
 
 it("finds synced content by path or description and keeps the commit-relative path", () => {

@@ -80,7 +80,7 @@ function JobCard({ t, project, inventory, onEdit }: {
   );
 }
 
-/** The Details tab's charts, as the project's (ProjectActivity): its jobs of the last 30 days, how they ended and
+/** The Details tab's charts, as the project's (DetailsActivity): its jobs of the last 30 days, how they ended and
  * how long they took; a day or Open list opens them on the Jobs tab. */
 function TemplateActivity({ t, now }: { t: Template; now: number }) {
   const navigate = useNavigate();

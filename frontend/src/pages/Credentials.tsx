@@ -13,7 +13,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialUsage } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
 import { useListKeys } from "../components/useListKeys";
@@ -212,12 +212,7 @@ export function DeleteCredentialModal({ credential: c, usage, onClose, onDone }:
   return (
     <ConfirmModal title="Delete credential?" confirm="Delete credential" icon={<TrashIcon />} disabled={!loaded.data || count > 0}
       action={() => api.delete(`/credentials/${c.id}`)} onClose={onClose} onDone={() => { onClose(); onDone(); }}>
-      <ul className="glodrik-panel glodrik-dialog-list" aria-label="Credential">
-        <li>
-          <CredentialIcon kind={c.kind} />
-          <span className="glodrik-strong glodrik-break">{c.name}</span>
-        </li>
-      </ul>
+      <DialogObject label="Credential" icon={<CredentialIcon kind={c.kind} />} name={c.name} />
       {count > 0 ? (
         <>
           <p>It can't be deleted while {count === 1 ? "this place uses" : `these ${count} places use`} it:</p>

@@ -23,9 +23,9 @@ export function sourceTriggers(src: Pick<InventorySource, "sync_after_project" |
   return out;
 }
 
-/** manual: no sources; sourced: hosts from sources only; mixed: sources and hand-made hosts. */
+/** manual: no sources (labelled "Direct"); sourced: hosts from sources only; mixed: sources and direct hosts. */
 export type InventoryType = "manual" | "sourced" | "mixed";
-export const TYPE_LABELS: Record<InventoryType, string> = { manual: "Manual", sourced: "Sourced", mixed: "Mixed" };
+export const TYPE_LABELS: Record<InventoryType, string> = { manual: "Direct", sourced: "Sourced", mixed: "Mixed" };
 
 export function inventoryType(inv: Pick<Inventory, "sources" | "manual_host_count">): InventoryType {
   if (!inv.sources.length) return "manual";
@@ -51,3 +51,19 @@ export function lastSyncStarted(inv: Pick<Inventory, "sources">): string | null 
   const times = inv.sources.map((x) => x.sync_started_at ?? x.synced_at).filter((t): t is string => !!t);
   return times.length ? times.reduce((a, b) => (a > b ? a : b)) : null;
 }
+
+/** Where a host or group comes from (the Hosts and Groups tabs' Origin chart and filter): set directly in Glodrik (the
+ * UI or the API), reported by sources, or both. */
+export type EntryOrigin = "direct" | "sourced" | "both";
+export const ORIGIN_LABELS: Record<EntryOrigin, string> = { direct: "Direct", sourced: "From sources", both: "Both" };
+
+export function originOf(x: { manual: boolean; sources: unknown[] }): EntryOrigin {
+  if (!x.sources.length) return "direct";
+  return x.manual ? "both" : "sourced";
+}
+
+/** A host's latest result on the inventory (GET /inventories/{id}/host-results), "none" before any job ran on it. */
+export type LastResult = "failed" | "unreachable" | "changed" | "ok" | "none";
+export const LAST_RESULT_LABELS: Record<LastResult, string> = {
+  failed: "failed", unreachable: "unreachable", changed: "changed", ok: "ok", none: "not run yet",
+};

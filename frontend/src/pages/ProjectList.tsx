@@ -235,7 +235,7 @@ export function ProjectsPage() {
                 )}
               </ToolbarContent>
             </Toolbar>
-            <Table aria-label="Projects" className="glodrik-projects glodrik-fixed-table">
+            <Table aria-label="Projects" className="glodrik-projects glodrik-fixed-table glodrik-stacked-actions">
               <Thead>
                 <Tr>
                   <Th screenReaderText="Select" className="glodrik-col-select" select={{
@@ -253,7 +253,7 @@ export function ProjectsPage() {
                 {pageRows.map((p, i) => {
                   const state = projectState(p);
                   return (
-                    <Tr key={p.id} className={`glodrik-project-row${state === "failed" ? " glodrik-row-failed" : ""}`}>
+                    <Tr key={p.id} className={state === "failed" ? "glodrik-row-failed" : undefined}>
                       <Td select={{ rowIndex: i, isSelected: selected.has(p.id), isDisabled: !mayRun(p),
                         onSelect: (_e, on) => toggle(p.id, on) }} />
                       <Td dataLabel="Project">

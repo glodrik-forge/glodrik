@@ -27,7 +27,7 @@ import { StatsTab } from "./ProjectStats";
 import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { ConfirmModal } from "../components/ConfirmModal";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FieldHelp } from "../components/FormCard";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
@@ -41,7 +41,7 @@ import { useSync } from "./Projects";
 import { CopyButton } from "../components/CopyButton";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
-import { ProjectActivity } from "./ProjectActivity";
+import { DetailsActivity } from "./DetailsActivity";
 import { ProjectContentCard, TILE_ICONS, useProjectContent } from "./ProjectContentCard";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import "./project-detail.css";
@@ -188,13 +188,8 @@ const NAME_HELP = "Which git server uses it.";
  * at the right. */
 function SecretRow({ w }: { w: WebhookSecret }) {
   return (
-    <ul className="glodrik-panel glodrik-dialog-list" aria-label="Webhook secret">
-      <li>
-        <KeyIcon className={toneClass("automation")} aria-hidden />
-        <span className="glodrik-strong glodrik-break">{w.name}</span>
-        <span className="glodrik-dialog-chip glodrik-chip">{w.last_used_at ? `used ${formatAgo(w.last_used_at)}` : "never used"}</span>
-      </li>
-    </ul>
+    <DialogObject label="Webhook secret" icon={<KeyIcon className={toneClass("automation")} aria-hidden />} name={w.name}
+      chip={w.last_used_at ? `used ${formatAgo(w.last_used_at)}` : "never used"} />
   );
 }
 
@@ -593,7 +588,7 @@ export function ProjectPage() {
         <PageSection isFilled>
           {tab === "details" && (
             <div className="glodrik-project-details" key={p.id}>
-              <ProjectActivity project={p} now={now} />
+              <DetailsActivity of="project" id={p.id} syncs={p.kind === "git"} now={now} />
               <div className="glodrik-card-grid glodrik-card-grid-even">
                 <SourceCard p={p} onEdit={edit} />
                 {p.kind === "git" && <SyncCard p={p} onEdit={edit} />}

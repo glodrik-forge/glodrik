@@ -2,6 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
 import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@patternfly/react-core";
+import { KIND_ICONS, KIND_TONES, toneClass, type IconKind } from "../kindIcons";
+
+/** The one object a dialog is about, as the dialog blueprint's bordered list (AGENTS.md, "Dialogs"): its kind's icon
+ * (or `icon`: a credential's type, a user's initials), its name, a muted `detail` after a "·" (an image, a username)
+ * and a `chip` at the right (a notifier's type, a schedule's template). Lists of several things write the list. */
+export function DialogObject({ kind, icon, label, name, detail, chip }: {
+  kind?: IconKind; icon?: React.ReactNode; label: string; name: string; detail?: React.ReactNode; chip?: React.ReactNode;
+}) {
+  const Icon = kind ? KIND_ICONS[kind] : null;
+  return (
+    <ul className="glodrik-panel glodrik-dialog-list" aria-label={label}>
+      <li>
+        {icon ?? (Icon && kind && <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />)}
+        {detail ? <span className="glodrik-break"><span className="glodrik-strong">{name}</span><span className="glodrik-muted"> · {detail}</span></span>
+          : <span className="glodrik-strong glodrik-break">{name}</span>}
+        {chip && <span className="glodrik-dialog-chip glodrik-chip glodrik-break">{chip}</span>}
+      </li>
+    </ul>
+  );
+}
 
 /**
  * Asks before something that can't be undone (delete, remove, forget). The action runs from the dialog,
