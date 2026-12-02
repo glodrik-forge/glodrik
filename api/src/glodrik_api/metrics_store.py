@@ -194,6 +194,27 @@ class Store:
         with self.engine.begin() as c:
             c.execute(HOURS_SQL, {"day": day})
 
+    def connections(self, since: datetime) -> dict[str, dict]:
+        """The brokers' connections per gateway (its id, or "direct") since then, from every worker's figures:
+        {gateway: {result: count, ..., "last": when}}. A 15 s slot holds a rate per second, so 15 times it is
+        about the slot's count."""
+        with self.engine.connect() as c:
+            rows = c.execute(text("""
+                SELECT s.labels->>'gateway' AS gateway, s.labels->>'result' AS result, sum(u.v) AS rate,
+                       max(t.hour + (u.i - 1) * interval '15 seconds') AS last
+                FROM metrics.series s JOIN metrics.s15 t ON t.series_id = s.id,
+                     unnest(t.vals) WITH ORDINALITY u(v, i)
+                WHERE s.component = 'worker' AND s.name = 'glodrik.broker.connections'
+                  AND t.hour >= :since - interval '1 hour' AND u.v > 0
+                  AND t.hour + (u.i - 1) * interval '15 seconds' >= :since
+                GROUP BY 1, 2"""), {"since": since}).all()
+        out: dict[str, dict] = {}
+        for gateway, result, rate, last in rows:
+            g = out.setdefault(gateway or "direct", {"last": None})
+            g[result] = g.get(result, 0) + max(1, round(rate * 15))
+            g["last"] = max(filter(None, (g["last"], last)), default=None)
+        return out
+
     def list_series(self, component: str | None = None) -> list[dict]:
         with self.engine.connect() as c:
             rows = c.execute(text("""SELECT component, instance, name, labels, unit, last_seen FROM metrics.series
@@ -201,17 +222,22 @@ class Store:
                                      ORDER BY component, instance, name"""), {"c": component}).mappings().all()
         return [dict(r) for r in rows]
 
-    def query(self, component: str, instance: str, names: str | list[str], start: datetime, end: datetime) -> list[dict]:
+    def query(self, component: str, instance: str | None, names: str | list[str], start: datetime, end: datetime,
+              labels: dict[str, str] | None = None) -> list[dict]:
         """The series of figures between start and end, at the resolution the span calls for: 15 s up to a day,
-        minutes up to a week, hours beyond. Each: {name, labels, unit, resolution, points: [[time, avg, min, max]]}."""
+        minutes up to a week, hours beyond. instance None: every instance's (a gateway's figures from all workers);
+        labels: only series with these. Each: {name, instance, labels, unit, resolution, points: [[time, avg, min,
+        max]]}."""
         names = [names] if isinstance(names, str) else list(names)
         span = end - start
         resolution = "15s" if span <= timedelta(days=1, minutes=5) else "1m" if span <= timedelta(days=7, hours=1) else "1h"
         with self.engine.connect() as c:
-            series = c.execute(text("""SELECT id, name, labels, unit FROM metrics.series
-                                       WHERE component = :c AND instance = :i AND name = ANY(:n)
-                                       ORDER BY name, labels::text"""),
-                               {"c": component, "i": instance, "n": names}).mappings().all()
+            series = c.execute(text("""SELECT id, name, instance, labels, unit FROM metrics.series
+                                       WHERE component = :c AND (CAST(:i AS text) IS NULL OR instance = :i)
+                                         AND name = ANY(:n) AND labels @> CAST(:l AS jsonb)
+                                       ORDER BY name, instance, labels::text"""),
+                               {"c": component, "i": instance, "n": names, "l": json.dumps(labels or {})}
+                               ).mappings().all()
             out = []
             for s in series:
                 if resolution == "15s":
@@ -228,8 +254,8 @@ class Store:
                         WHERE t.series_id = :s AND t.{col} >= :start - interval '1 day' AND t.{col} < :end
                           AND u.c > 0 ORDER BY 1"""), {"s": s["id"], "start": start, "end": end}).all()
                 points = [[r[0].isoformat(), r[1], r[2], r[3]] for r in rows if start <= r[0] <= end]
-                out.append({"name": s["name"], "labels": s["labels"], "unit": s["unit"], "resolution": resolution,
-                            "points": points})
+                out.append({"name": s["name"], "instance": s["instance"], "labels": s["labels"], "unit": s["unit"],
+                            "resolution": resolution, "points": points})
         return out
 
 

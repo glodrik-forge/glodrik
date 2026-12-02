@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { formatValue, GRAPHS, namesOf, shape, type MetricSeries } from "./performance";
+import { axis, formatValue, GRAPHS, namesOf, shape, type MetricSeries } from "./performance";
 
+const T = (n: number) => new Date(Date.UTC(2026, 11, 2, 9, 0, n * 15)).toISOString();
 const s = (name: string, labels: Record<string, string>, points: [string, number][], unit = ""): MetricSeries =>
-  ({ name, labels, unit, resolution: "15s", points: points.map(([t, v]) => [t, v, v, v]) });
+  ({ name, labels, unit, resolution: "15s",
+     points: points.map(([t, v]) => [t.startsWith("t") ? T(Number(t.slice(1))) : t, v, v, v]) });
 
 describe("performance graphs", () => {
   it("asks for every figure once", () => {
@@ -18,10 +20,10 @@ describe("performance graphs", () => {
       s("http.server.duration.rate", { outcome: "ok" }, [["t1", 2], ["t2", 3]]),
       s("http.server.duration.rate", { outcome: "error" }, [["t2", 1]]),
     ]);
-    expect(got.times).toEqual(["t1", "t2"]);
+    expect(got.times).toEqual([Date.parse(T(1)), Date.parse(T(2))]);
     expect(got.lines).toEqual([
       { label: "Answered", tone: undefined, data: [2, 3] },
-      { label: "Server errors", tone: "danger", data: [null, 1] },
+      { label: "Server errors", tone: "danger", data: [0, 1] },  // a rate: nothing counted is 0
     ]);
     const cpu = shape(GRAPHS.worker[1], [
       s("system.cpu.utilization", { state: "user" }, [["t1", 0.2]]),
@@ -29,6 +31,31 @@ describe("performance graphs", () => {
       s("system.cpu.utilization", { state: "system" }, [["t1", 0.1]]),
     ]);
     expect(cpu.lines.map((l) => l.label)).toEqual(["system", "user"]);  // idle left out
+  });
+
+  it("adds up gateways and workers, takes the highest percentile", () => {
+    const got = shape(GRAPHS.brokers[2], [
+      s("glodrik.broker.connect.duration.p95", { gateway: "a" }, [["t1", 0.4]]),
+      s("glodrik.broker.connect.duration.p95", { gateway: "b" }, [["t1", 1.5]]),
+    ]);
+    expect(got.lines[1].data).toEqual([1.5]);
+    const conns = shape(GRAPHS.gateway[0], [
+      s("glodrik.broker.connections", { gateway: "a", result: "ok" }, [["t1", 2]]),
+      s("glodrik.broker.connections", { gateway: "a", result: "ok" }, [["t1", 3]]),
+    ]);
+    expect(conns.lines).toEqual([{ label: "Opened", tone: undefined, data: [5] }]);
+  });
+
+  it("lays lines on the period's axis: rates 0 where nothing was counted, others empty", () => {
+    const now = Date.parse(T(4)) + 3_000;
+    const grid = axis("1h", now);
+    expect(grid.length).toBe(240);
+    expect(grid[grid.length - 1]).toBe(Date.parse(T(4)));
+    const rate = shape(GRAPHS.gateway[0], [s("glodrik.broker.connections", { result: "ok" }, [["t3", 0.4]])], grid);
+    expect(rate.lines[0].data.slice(-3)).toEqual([0, 0.4, 0]);
+    const gauge = shape(GRAPHS.postgresql[0], [s("postgresql.connections", {}, [["t3", 5]])], grid);
+    expect(gauge.lines[0].data.slice(-2)).toEqual([5, null]);
+    expect(shape(GRAPHS.postgresql[0], [], grid).times).toEqual([]);  // nothing measured: "No figures"
   });
 
   it("reads milliseconds as seconds", () => {

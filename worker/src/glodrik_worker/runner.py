@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import images as images_mod
-from . import projects
+from . import projects, telemetry
 from . import scope as scope_mod
 from . import upload as upload_mod
 from . import vault as vault_mod
@@ -402,6 +402,7 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
                 cert = (issuer or issuer_from_env()).sign(gw_pub, spec.job_id, destinations)
                 cert.chmod(0o600)
         certifier = Certifier(brokerdir, spec.job_id, lambda: issuer or issuer_from_env())
+        connections = telemetry.ConnectionLog(brokerdir / "log" / "connections.jsonl")  # the broker's, as figures
         shared.mkdir(mode=0o700)
 
         # 3. Broker, then the EE in the broker's network namespace.
@@ -438,8 +439,10 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
             follower.poll()
             stopper.check()
             certifier.poll()
+            connections.poll()
             time.sleep(0.25)
         follower.poll()
+        connections.poll()
         if copier is not None:
             copier.join(timeout=5)
 

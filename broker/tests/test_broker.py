@@ -241,3 +241,29 @@ def test_runtime_host_behind_a_gateway_waits_for_its_certificate(env):
     finally:
         b.stopping = True
         t.join(10)
+
+
+def test_connection_attempts_recorded(env, tmp_path):
+    """Each attempt goes to connections.jsonl with its gateway and outcome, for the worker's figures; no host names."""
+    mod, tmp, shared = env
+    (tmp / "wrong").write_text("nope")
+    b, t = start(mod, tmp, {"good": {"gateway": "gw-1"}, "bad": {}, "pw": {"password_file": str(tmp / "wrong")}})
+    try:
+        assert wait_for(lambda: len(status(shared).get("hosts", {})) == 3
+                        and "connecting" not in status(shared)["hosts"].values())
+    finally:
+        b.stopping = True
+        t.join(10)
+    lines = [json.loads(x) for x in (tmp / "log" / "connections.jsonl").read_text().splitlines()]
+    got = sorted((x["gateway"] or "", x["result"]) for x in lines)
+    assert got == [("", "auth_failed"), ("", "failed"), ("gw-1", "ok")]
+    assert all(x["seconds"] >= 0 for x in lines) and "good" not in (tmp / "log" / "connections.jsonl").read_text()
+
+
+def test_outcomes():
+    import glodrik_broker.__main__ as mod
+    o = mod.Broker.outcome
+    assert o("Permission denied (publickey,password).") == "auth_failed"
+    assert o("ssh: connect to host 10.0.0.9 port 22: Connection timed out") == "unreachable"
+    assert o("no connection after 30s") == "unreachable"
+    assert o("Host key verification failed.") == "failed"

@@ -359,6 +359,20 @@ def test_topology_brokers_and_gateways(api, client, setup):
     assert (dmz["hosts"], dmz["reached"], dmz["unreachable"], dmz["status"]) == (3, 1, 1, "warning")
     assert dmz["via_id"] == setup["outer"]["id"] and dmz["last_used_at"]
     assert (outer["hosts"], outer["status"]) == (0, "off")
+    assert dmz["measured"] == "jobs"
+    # Once brokers connected through it (the workers' figures in the metrics store), those judge it: three
+    # connections opened, one refused login (the gateway worked), none failed.
+    from glodrik_api import metrics_store
+    store = metrics_store.Store(client.app.state.metrics_engine)
+    metrics_store.ensure_schema(store.engine)
+    at = (now - timedelta(minutes=5)).timestamp()
+    store.write([{"component": "worker", "instance": "w", "at": at, "points": [
+        {"n": "glodrik.broker.connections", "u": "{connection}/s", "l": {"gateway": setup["dmz"]["id"], "result": "ok"},
+         "v": 3 / 15},
+        {"n": "glodrik.broker.connections", "u": "{connection}/s",
+         "l": {"gateway": setup["dmz"]["id"], "result": "auth_failed"}, "v": 1 / 15}]}])
+    dmz = next(g for g in api.get("/topology")["gateways"] if g["id"] == setup["dmz"]["id"])
+    assert (dmz["measured"], dmz["reached"], dmz["unreachable"], dmz["status"]) == ("connections", 4, 0, "ok")
     with client.app.state.sessions() as s:
         s.get(m.Job, uuid.UUID(running_id)).status = "canceled"
         s.commit()

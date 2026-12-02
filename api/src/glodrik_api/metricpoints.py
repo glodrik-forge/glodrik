@@ -11,6 +11,8 @@ plain value, so the store's rollups treat all alike:
 - a counter: its rate per second over the interval;
 - a histogram: <name>.p50 and <name>.p95 (from its buckets) and <name>.rate.
 
+A gateway label is a gateway's id (bounded by the gateways an admin made).
+
 Labels are bounded: only those in LABELS stay (an HTTP status becomes outcome ok or error); points that become the
 same series are added up, or averaged for utilizations (unit 1).
 """
@@ -25,7 +27,7 @@ from collections.abc import Callable
 log = logging.getLogger("glodrik.metrics")
 
 LABELS = ("kind", "status", "state", "result", "outcome", "cpu.mode", "system.memory.state", "mountpoint",
-          "system.filesystem.mountpoint")
+          "system.filesystem.mountpoint", "gateway")
 _sink: Callable[[dict], None] | None = None
 
 

@@ -141,6 +141,11 @@ def test_writer_and_endpoints(api, store, client, settings, valkey_client, admin
     assert [p[1] for p in got[0]["points"]][-2:] == [0.5, 0.7]
     assert client.get("/api/metrics", params={"component": c, "instance": "i1", "name": "cpu", "period": "2y"},
                       headers=admin).status_code == 422
+    # Every instance's, narrowed by a label.
+    got = client.get("/api/metrics", params={"component": c, "name": "cpu", "label": "state=user"}, headers=admin).json()
+    assert [s["instance"] for s in got] == ["i1"]
+    assert client.get("/api/metrics", params={"component": c, "name": "cpu", "label": "state=idle"},
+                      headers=admin).json() == []
 
 
 def test_metricpoints_kept_the_same_in_the_worker():

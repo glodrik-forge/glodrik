@@ -277,7 +277,8 @@ def test_render_broker(tmp_path):
     for p in ["ssh/config", "broker.json", "pw/host-cred"]:
         assert stat.S_IMODE((out / p).stat().st_mode) == 0o600, p
     cfg = json.loads((out / "broker.json").read_text())
-    assert cfg["hosts"] == {"b": {"password_file": "/broker/pw/host-cred", "become_file": "/broker/pw/host-cred.become"}}
+    assert cfg["hosts"] == {"b": {"gateway": "outer", "password_file": "/broker/pw/host-cred",
+                                  "become_file": "/broker/pw/host-cred.become"}}  # the gateway for the figures
     assert (out / "pw/host-cred.become").read_text() == "bpw"
     assert cfg["scope"] == "strict" and cfg["runtime"] is None and cfg["prewarm"] == ["b"]
 

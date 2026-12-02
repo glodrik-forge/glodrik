@@ -1940,6 +1940,9 @@ class GatewayStateOut(Out):
     unreachable: int
     last_used_at: datetime | None
     status: str
+    # What reached and unreachable count: "connections" (the brokers' through it in the last day), or "jobs"
+    # (its hosts' results in the last day's jobs, where no connection went through it).
+    measured: str = "jobs"
 
 
 class TopologyOut(Out):

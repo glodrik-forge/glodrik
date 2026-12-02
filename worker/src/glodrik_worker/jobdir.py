@@ -472,8 +472,8 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[
 
     hosts: dict[str, dict] = {}
     for name in sorted(scope):
-        cred, _ = resolve(spec, name)
-        entry: dict = {}
+        cred, gw = resolve(spec, name)
+        entry: dict = {"gateway": gw.name} if gw is not None else {}  # its id: the broker's figures name it
         if cred is not None:
             store(cred)
             if cred.password:

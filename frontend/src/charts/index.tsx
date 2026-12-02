@@ -120,6 +120,13 @@ export function ShareBar({ parts, label, onPartClick, height = 14 }: {
   return <EChart option={option} height={height} label={label} onClick={onPartClick ? click : undefined} />;
 }
 
+/** The indexes of values with no value beside them. */
+function lone(data: (number | null)[]): Set<number> {
+  const out = new Set<number>();
+  data.forEach((v, i) => { if (v != null && data[i - 1] == null && data[i + 1] == null) out.add(i); });
+  return out;
+}
+
 /** Lines over days or times, e.g. median and 95th percentile; marks as in TimeBars. Long series (more than 60
  * values) without their dots; empty: what the tooltip says where no line has a value. */
 export function Lines({ labels, titles, series, height = 200, marks = [], label, format = String, empty = "No runs" }: {
@@ -142,8 +149,12 @@ export function Lines({ labels, titles, series, height = 200, marks = [], label,
     xAxis: { type: "category", data: labels, boundaryGap: false, ...axis(t, { splitLine: { show: false } }) },
     yAxis: { type: "value", ...axis(t, { axisLine: { show: false }, axisLabel: { color: t.muted, formatter: format } }) },
     series: series.map((s, n) => ({
-      type: "line", name: s.label, data: s.data, connectNulls: true, symbol: "circle", symbolSize: 7,
-      showSymbol: s.data.length <= 60,
+      type: "line", name: s.label, data: s.data, connectNulls: true, symbol: "circle",
+      // Long series without dots, but a value with no neighbour would vanish: it keeps its dot.
+      ...(s.data.length <= 60 ? { symbolSize: 7, showSymbol: true }
+        : lone(s.data).size ? { showSymbol: true,
+                                symbolSize: (_v: unknown, p: { dataIndex: number }) => (lone(s.data).has(p.dataIndex) ? 6 : 0) }
+          : { symbolSize: 7, showSymbol: false }),
       lineStyle: { color: s.color, width: 2 }, itemStyle: { color: s.color },
       ...(n === 0 && marks.length ? {
         markLine: { symbol: ["none", "none"], silent: true, animation: false, label: { show: false },

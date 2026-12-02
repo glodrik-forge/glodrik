@@ -12,15 +12,16 @@ import { formatClock, formatDate } from "./format";
 import { useLiveRefresh } from "./useLiveRefresh";
 import { useLoad } from "./useLoad";
 import "./performance-charts.css";
-import { formatValue, GRAPHS, namesOf, PERIODS, shape, type MetricSeries, type PerfGraph, type PerfKind,
+import { axis, COMPONENT, formatValue, GRAPHS, namesOf, PERIODS, shape, type MetricSeries, type PerfGraph, type PerfKind,
   type PerfPeriod } from "../performance";
 
-/** A component to choose: its kind and its instance in the store. */
-export interface PerfChoice { key: string; label: string; kind: PerfKind; instance: string }
+/** A component to choose: its kind and its instance in the store (none: every instance's, as a gateway's figures
+ * come from every worker), and the labels its series have (a gateway's id). */
+export interface PerfChoice { key: string; label: string; kind: PerfKind; instance?: string; labels?: Record<string, string> }
 
-function Graph({ graph, series, period }: { graph: PerfGraph; series: MetricSeries[]; period: PerfPeriod }) {
+function Graph({ graph, series, period, times: grid }: { graph: PerfGraph; series: MetricSeries[]; period: PerfPeriod; times: number[] }) {
   const t = useChartTokens();
-  const { times, lines } = useMemo(() => shape(graph, series), [graph, series]);
+  const { times, lines } = useMemo(() => shape(graph, series, grid), [graph, series, grid]);
   const palette = [t.blue, t.teal, t.warning, t.success, t.neutral];
   const short = period === "1h" || period === "24h";
   const labels = times.map((at) => (short ? formatClock(at) : `${formatDate(at, { year: false })} ${formatClock(at)}`));
@@ -51,11 +52,15 @@ export function PerformanceCharts({ choices, live }: { choices: PerfChoice[]; li
   };
   const data = useLoad((s) => {
     if (!chosen) return Promise.resolve([] as MetricSeries[]);
-    const q = new URLSearchParams({ component: chosen.kind, instance: chosen.instance, period });
+    const q = new URLSearchParams({ component: COMPONENT[chosen.kind], period });
+    if (chosen.instance) q.set("instance", chosen.instance);
+    for (const [k, v] of Object.entries(chosen.labels ?? {})) q.append("label", `${k}=${v}`);
     for (const n of namesOf(chosen.kind)) q.append("name", n);
     return api.get<MetricSeries[]>(`/metrics?${q}`, s);
-  }, [chosen?.kind, chosen?.instance, period]);
+  }, [chosen?.key, period]);
   useLiveRefresh(live, 15_000, data.reload);
+  // The period's whole time axis, as of the last load: every graph alike, and gaps where nothing was measured.
+  const grid = useMemo(() => axis(period, Date.now()), [period, data.data]);
   if (!chosen) return null;
   return (
     <section className="glodrik-perf" aria-label="Performance">
@@ -77,7 +82,7 @@ export function PerformanceCharts({ choices, live }: { choices: PerfChoice[]; li
         </ToolbarContent>
       </Toolbar>
       <div className="glodrik-stats-row">
-        {GRAPHS[chosen.kind].map((g) => <Graph key={g.title} graph={g} series={data.data ?? []} period={period} />)}
+        {GRAPHS[chosen.kind].map((g) => <Graph key={g.title} graph={g} series={data.data ?? []} period={period} times={grid} />)}
       </div>
     </section>
   );

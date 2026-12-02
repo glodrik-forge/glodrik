@@ -259,8 +259,9 @@ only layout and padding.
   and Source filters, "About … roles" (a popover with the type's roles, inheritance and the admins who have access
   anyway; no roles card, no banner), Grant access, Edit and Remove access in the row's actions. The role menus of Grant
   access and Edit show what each role allows below it. A tab's tiles and chart share `.glodrik-tab-overview`.
-  The topology's Services and Workers tabs start with `PerformanceCharts` (performance.ts): the component as a
-  `MenuSelect` (API instances, PostgreSQL, Valkey; each worker), the period as the stats tabs' segmented control (hour,
+  The topology's tabs start with `PerformanceCharts` (performance.ts): the component as a
+  `MenuSelect` (Services: API instances, PostgreSQL, Valkey; Workers: each worker; Brokers: each worker's brokers;
+  Gateways: each gateway, from every worker's connections through it), the period as the stats tabs' segmented control (hour,
   day, week, 90 days; both in the URL), then the component's graphs from the metrics store as `ChartCard`s with
   `Lines` in a `.glodrik-stats-row`, refreshed with the page's Live updates. A new figure is a line in `GRAPHS`.
   `StatsTab` starts with its toolbar (Template, Inventory, Branch and Environment as `FilterSelect`, a git project's

@@ -135,6 +135,18 @@ def workers(session, offline_seconds: float, now: datetime | None = None) -> lis
 GATEWAY_WINDOW = timedelta(days=1)
 
 
+def _connections(metrics_engine) -> dict[str, dict]:
+    """The brokers' connections per gateway in the last day, from the metrics store; none if it can't tell."""
+    if metrics_engine is None:
+        return {}
+    from .metrics_store import Store
+    try:
+        return Store(metrics_engine).connections(datetime.now(UTC) - GATEWAY_WINDOW)
+    except Exception:  # noqa: BLE001 - the store not there (yet): the jobs' results judge
+        log.exception("couldn't read the gateways' connections")
+        return {}
+
+
 def brokers(session) -> list[s.BrokerOut]:
     jobs = session.scalars(select(m.Job).where(m.Job.status == "running", m.Job.kind == "playbook")
                            .order_by(m.Job.started_at)).all()
@@ -172,8 +184,12 @@ def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tup
     return out
 
 
-def gateways(session, now: datetime | None = None) -> list[s.GatewayStateOut]:
+def gateways(session, now: datetime | None = None, connections: dict[str, dict] | None = None
+             ) -> list[s.GatewayStateOut]:
+    """connections: the brokers' connections per gateway in the last day (metrics_store.Store.connections); a
+    gateway they went through is judged by them, the others by their hosts' job results."""
     now = now or datetime.now(UTC)
+    connections = connections or {}
     gws = session.scalars(select(m.Gateway).order_by(m.Gateway.name)).all()
     if not gws:
         return []
@@ -198,16 +214,21 @@ def gateways(session, now: datetime | None = None) -> list[s.GatewayStateOut]:
         found = [results[p] for p in pairs if p in results]
         reached, unreachable = sum(r[0] for r in found), sum(r[1] for r in found)
         last = max((r[2] for r in found if r[2]), default=None)
-        status = ("off" if not pairs else "idle" if not reached + unreachable else
+        measured = "jobs"
+        if (c := connections.get(str(g.id))) is not None:
+            # A refused login still went through the gateway; a host not reached may be the gateway's fault.
+            reached, unreachable = c.get("ok", 0) + c.get("auth_failed", 0), c.get("unreachable", 0) + c.get("failed", 0)
+            last, measured = c["last"], "connections"
+        status = ("off" if not pairs and measured == "jobs" else "idle" if not reached + unreachable else
                   "down" if not reached else "warning" if unreachable else "ok")
         owner = teams.get(g.team_id, "?") if g.team_id else orgs.get(g.organization_id, "?")
         out.append(s.GatewayStateOut(id=g.id, name=g.name, address=g.address, port=g.port, via_id=g.via_id,
                                      owner=owner, hosts=len(pairs), reached=reached, unreachable=unreachable,
-                                     last_used_at=last, status=status))
+                                     last_used_at=last, status=status, measured=measured))
     return out
 
 
-def topology(session, v, keys: queue.Keys, settings) -> s.TopologyOut:
+def topology(session, v, keys: queue.Keys, settings, metrics_engine=None) -> s.TopologyOut:
     started = time.monotonic()
     try:
         api = _api(v, keys)
@@ -216,6 +237,6 @@ def topology(session, v, keys: queue.Keys, settings) -> s.TopologyOut:
     ws = workers(session, settings.worker_offline_seconds)
     rows = session.scalars(select(m.Worker)).all()
     out = s.TopologyOut(api=api, database=_database(session), valkey=_valkey(v, keys, rows), workers=ws,
-                        brokers=brokers(session), gateways=gateways(session))
+                        brokers=brokers(session), gateways=gateways(session, connections=_connections(metrics_engine)))
     log.debug("topology in %.3f s", time.monotonic() - started)
     return out

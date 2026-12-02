@@ -3,7 +3,11 @@
 /** The topology's performance graphs (components/PerformanceCharts.tsx, docs: design/observability.md, "In the UI"):
  * which figures of the metrics store each component's graphs show, and the store's series as chart lines. */
 
-export type PerfKind = "api" | "worker" | "postgresql" | "valkey";
+export type PerfKind = "api" | "worker" | "postgresql" | "valkey" | "brokers" | "gateway";
+/** The store's component each kind reads: a worker's brokers and a gateway are measured by the workers. */
+export const COMPONENT: Record<PerfKind, string> = {
+  api: "api", worker: "worker", postgresql: "postgresql", valkey: "valkey", brokers: "worker", gateway: "worker",
+};
 export type PerfPeriod = "1h" | "24h" | "7d" | "90d";
 export const PERIODS: { key: PerfPeriod; label: string }[] = [
   { key: "1h", label: "Hour" }, { key: "24h", label: "Day" }, { key: "7d", label: "Week" }, { key: "90d", label: "90 days" },
@@ -11,18 +15,23 @@ export const PERIODS: { key: PerfPeriod; label: string }[] = [
 
 /** A figure's series as GET /api/metrics returns them: [time, average, minimum, maximum]. */
 export interface MetricSeries {
-  name: string; labels: Record<string, string>; unit: string; resolution: string;
+  name: string; instance?: string; labels: Record<string, string>; unit: string; resolution: string;
   points: [string, number, number, number][];
 }
 
 /** How a graph's values read. */
 export type PerfFormat = "percent" | "bytes" | "rate" | "count" | "seconds";
 /** A line: the figure (its names, old and new OpenTelemetry names alike), the labels it must have, and its name; or
- * one line per value of a label (by), leaving out some values. Tone: a chart token. */
+ * one line per value of a label (by), leaving out some values. Tone: a chart token. Several series in one line
+ * (gateways, workers) are added up, or for times (percentiles) the highest taken: combine "max". */
 export interface PerfLine {
   names: string[]; match?: Record<string, string>; label?: string; by?: string; except?: string[];
-  tone?: "danger" | "neutral";
+  tone?: "danger" | "neutral"; combine?: "max";
+  /** by's values as they read (a connection's result). */
+  words?: Record<string, string>;
 }
+
+const RESULT_WORDS = { ok: "Opened", auth_failed: "Login refused", unreachable: "Not reached", failed: "Failed" };
 export interface PerfGraph { title: string; format: PerfFormat; lines: PerfLine[] }
 
 const HTTP_RATE = ["http.server.request.duration.rate", "http.server.duration.rate"];
@@ -55,6 +64,19 @@ export const GRAPHS: Record<PerfKind, PerfGraph[]> = {
     { title: "Cache hits", format: "percent", lines: [{ names: ["postgresql.cache_hit_ratio"], label: "Read from memory" }] },
     { title: "Database size", format: "bytes", lines: [{ names: ["postgresql.size"], label: "Size" }] },
   ],
+  brokers: [
+    { title: "Running brokers", format: "count", lines: [{ names: ["glodrik.worker.jobs.running"], label: "Brokers" }] },
+    { title: "Connections", format: "rate", lines: [{ names: ["glodrik.broker.connections"], by: "result", words: RESULT_WORDS }] },
+    { title: "Connect time", format: "seconds", lines: [
+      { names: ["glodrik.broker.connect.duration.p50"], label: "Median", combine: "max" },
+      { names: ["glodrik.broker.connect.duration.p95"], label: "95th percentile", combine: "max" }] },
+  ],
+  gateway: [
+    { title: "Connections through it", format: "rate", lines: [{ names: ["glodrik.broker.connections"], by: "result", words: RESULT_WORDS }] },
+    { title: "Connect time", format: "seconds", lines: [
+      { names: ["glodrik.broker.connect.duration.p50"], label: "Median", combine: "max" },
+      { names: ["glodrik.broker.connect.duration.p95"], label: "95th percentile", combine: "max" }] },
+  ],
   valkey: [
     { title: "Memory", format: "bytes", lines: [{ names: ["valkey.memory.used"], label: "Used" }] },
     { title: "Operations", format: "rate", lines: [{ names: ["valkey.operations"], label: "Operations" }] },
@@ -71,34 +93,52 @@ export function namesOf(kind: PerfKind): string[] {
 /** A value in the graph's unit: milliseconds as seconds, so old and new HTTP figures read alike. */
 const scaled = (s: MetricSeries, v: number) => (s.unit === "ms" ? v / 1000 : v);
 
-/** The graph's lines over the times any of them has: {times, lines: [{label, tone, data (null where none)}]}. */
-export function shape(graph: PerfGraph, series: MetricSeries[]) {
-  const lines: { label: string; tone?: string; values: Map<string, number> }[] = [];
+const add = (line: PerfLine, before: number | undefined, v: number) =>
+  (before === undefined ? v : line.combine === "max" ? Math.max(before, v) : before + v);
+
+/** Every time of the period at its resolution (ms since the epoch), up to now: the graphs' common axis. */
+export function axis(period: PerfPeriod, now: number): number[] {
+  const step = { "1h": 15_000, "24h": 15_000, "7d": 60_000, "90d": 3_600_000 }[period];
+  const span = { "1h": 3_600_000, "24h": 86_400_000, "7d": 7 * 86_400_000, "90d": 90 * 86_400_000 }[period];
+  const end = Math.floor(now / step) * step;
+  const out: number[] = [];
+  for (let t = end - span + step; t <= end; t += step) out.push(t);
+  return out;
+}
+
+/** The graph's lines over the times (ms) of axis, or any line has without one: {times, lines: [{label, tone, data
+ * (null where none; 0 for rates, which had nothing to count there)}]}. */
+export function shape(graph: PerfGraph, series: MetricSeries[], axisTimes?: number[]) {
+  const lines: { label: string; tone?: string; values: Map<number, number> }[] = [];
   for (const line of graph.lines) {
     const own = series.filter((s) => line.names.includes(s.name)
       && Object.entries(line.match ?? {}).every(([k, v]) => s.labels[k] === v));
     if (line.by) {
-      const groups = new Map<string, Map<string, number>>();
+      const groups = new Map<string, Map<number, number>>();
       for (const s of own) {
         const value = s.labels[line.by] ?? "";
         if (line.except?.includes(value)) continue;
-        const m = groups.get(value) ?? new Map<string, number>();
-        for (const [at, avg] of s.points) m.set(at, (m.get(at) ?? 0) + scaled(s, avg));
+        const m = groups.get(value) ?? new Map<number, number>();
+        for (const [at, avg] of s.points) m.set(Date.parse(at), add(line, m.get(Date.parse(at)), scaled(s, avg)));
         groups.set(value, m);
       }
       for (const [value, m] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
-        lines.push({ label: value || "–", tone: line.tone, values: m });
+        lines.push({ label: line.words?.[value] ?? (value || "–"), tone: line.tone, values: m });
       }
     } else {
-      const m = new Map<string, number>();
-      for (const s of own) for (const [at, avg] of s.points) m.set(at, (m.get(at) ?? 0) + scaled(s, avg));
+      const m = new Map<number, number>();
+      for (const s of own) {
+        for (const [at, avg] of s.points) m.set(Date.parse(at), add(line, m.get(Date.parse(at)), scaled(s, avg)));
+      }
       lines.push({ label: line.label ?? line.names[0], tone: line.tone, values: m });
     }
   }
-  const times = [...new Set(lines.flatMap((l) => [...l.values.keys()]))].sort();
+  const times = axisTimes ?? [...new Set(lines.flatMap((l) => [...l.values.keys()]))].sort((a, b) => a - b);
+  const none = graph.format === "rate" ? 0 : null;
+  const seen = lines.some((l) => l.values.size > 0);
   return {
-    times,
-    lines: lines.map((l) => ({ label: l.label, tone: l.tone, data: times.map((t) => l.values.get(t) ?? null) })),
+    times: seen ? times : [],
+    lines: lines.map((l) => ({ label: l.label, tone: l.tone, data: times.map((t) => l.values.get(t) ?? none) })),
   };
 }
 

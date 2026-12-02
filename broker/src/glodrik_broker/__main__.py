@@ -36,6 +36,12 @@ Output, in the shared directory (/cp, read-only for the EE):
     hosts          the inventory hosts the job may reach, one per line
     status.json    {"ready": bool, "hosts": {"<host>": "up" | "connecting" | "failed"}}
 
+And in its own log directory (/broker/log, the worker's to read, not the EE's):
+
+    connections.jsonl  one line per connection attempt, for the worker's figures (docs: design/observability.md):
+                   {"gateway": "<gateway id>" or null, "result": "ok" | "auth_failed" | "unreachable" |
+                    "failed", "seconds": <until up or given up>}
+
 "ready" turns true once the request socket listens. Masters that die or are
 stopped (ssh -O stop, as Ansible's reset_connection does) are reopened. A
 failed host is tried again on the next request, after a backoff.
@@ -86,6 +92,7 @@ class Master:
     become_file: str | None = None
     # ssh options for a runtime host (address, port, login); inventory hosts have theirs in ssh_config.
     options: list[str] = field(default_factory=list)
+    gateway: str | None = None  # the gateway it's reached through (its id), for the figures
     proc: subprocess.Popen | None = None
     started: float = 0.0
     up: bool = False
@@ -153,7 +160,7 @@ class Runtime:
             raise RequestError("no credential: none of its groups has one, and the job has no default")
         c = self.credentials[cred]
         m = Master(host, c.get("password_file"), c.get("become_file"),
-                   [f"HostName={address}", f"Port={port}", *c["options"]])
+                   [f"HostName={address}", f"Port={port}", *c["options"]], gateway=gateway)
         if gateway is not None:
             if gateway not in self.gateways:
                 raise RequestError(f"unknown gateway {gateway}")
@@ -189,7 +196,8 @@ class Broker:
         for host in config.get("prewarm", list(self.allowed)):
             if host in self.allowed:
                 self.masters[host] = Master(host, self.allowed[host].get("password_file"),
-                                            self.allowed[host].get("become_file"))
+                                            self.allowed[host].get("become_file"),
+                                            gateway=self.allowed[host].get("gateway"))
         self.stopping = False
         self._last_status: dict | None = None
         self.selector = selectors.DefaultSelector()
@@ -318,7 +326,8 @@ class Broker:
         if host in self.masters:
             return self.masters[host]
         if host in self.allowed:
-            m = Master(host, self.allowed[host].get("password_file"), self.allowed[host].get("become_file"))
+            m = Master(host, self.allowed[host].get("password_file"), self.allowed[host].get("become_file"),
+                       gateway=self.allowed[host].get("gateway"))
         elif self.runtime is None:
             raise RequestError("not in this job's scope" + (" (strict scope)" if self.strict else ""))
         else:
@@ -378,8 +387,34 @@ class Broker:
         m.proc = None
         m.socket.unlink(missing_ok=True)
 
+    @staticmethod
+    def record(m: Master, result: str) -> None:
+        """A connection attempt for the worker's figures (connections.jsonl): no host names, no reasons."""
+        line = json.dumps({"gateway": m.gateway, "result": result,
+                           "seconds": round(max(time.monotonic() - m.started, 0.0), 3) if m.started else 0.0})
+        try:
+            with (LOGS / "connections.jsonl").open("a") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
+
+    @staticmethod
+    def outcome(reason: str) -> str:
+        """What a failure says about the way there: a login refused, or the host not reached at all."""
+        r = reason.lower()
+        if "permission denied" in r or "authentication" in r or "too many authentication failures" in r:
+            return "auth_failed"
+        if any(w in r for w in ("timed out", "no route", "connection refused", "could not resolve",
+                                "name or service not known", "no connection after", "network is unreachable",
+                                "connection closed", "kex_exchange_identification", "broken pipe")):
+            return "unreachable"
+        return "failed"
+
     def failed(self, m: Master, reason: str) -> None:
+        if m.started:
+            self.record(m, self.outcome(reason))
         self.stop(m)
+        m.started = 0.0  # recorded: a failure before the next start (its certificate) isn't an attempt
         m.failures += 1
         m.attempted = True
         m.state = "failed"
@@ -420,6 +455,7 @@ class Broker:
         if alive and has_socket:
             if not m.up:
                 m.up, m.attempted, m.failures, m.state = True, True, 0, "up"
+                self.record(m, "ok")
                 (SHARED / "err" / m.host).unlink(missing_ok=True)
                 log(f"{m.host}: up")
                 self.answer(m, {"ok": True})

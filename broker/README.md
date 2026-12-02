@@ -26,6 +26,7 @@ The broker writes to `/cp`, which the EE mounts read-only:
 | `err/<host>` | Why the last connection attempt failed |
 | `hosts` | The inventory hosts in scope |
 | `status.json` | `{"ready": bool, "hosts": {"<host>": "up" \| "connecting" \| "failed"}}` |
+| `/broker/log/connections.jsonl` (its own directory, not the EE's) | One line per connection attempt: `{"gateway": "<id>" or null, "result": "ok" \| "auth_failed" \| "unreachable" \| "failed", "seconds": …}`; no host names or reasons. The worker reads it as it grows for its figures (`glodrik.broker.connections`, `glodrik.broker.connect.duration`). A host's gateway comes from `broker.json` (`hosts.<name>.gateway`) or, for a host added at run time, its groups'. |
 
 ## Behaviour
 

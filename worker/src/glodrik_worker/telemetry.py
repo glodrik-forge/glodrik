@@ -12,6 +12,7 @@ API's spans of them belong to it. Labels stay bounded: never a host, a job or a 
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import socket
@@ -29,6 +30,11 @@ JOBS_RUNNING = METER.create_up_down_counter("glodrik.worker.jobs.running", unit=
                                             description="Jobs this worker runs now")
 JOB_DURATION = METER.create_histogram("glodrik.worker.job.duration", unit="s",
                                       description="How long the worker ran a job, by kind and status")
+BROKER_CONNECTIONS = METER.create_counter(
+    "glodrik.broker.connections", unit="{connection}",
+    description="Connections the job's brokers opened, by gateway (its id; direct: none) and result")
+BROKER_CONNECT = METER.create_histogram("glodrik.broker.connect.duration", unit="s",
+                                        description="How long the brokers' connections took to open, by gateway")
 IMAGE_PULLS = METER.create_counter("glodrik.worker.image.pulls", unit="{pull}",
                                    description="Execution environment images pulled, by result")
 SIGNALS = ("traces", "metrics", "logs")
@@ -230,6 +236,36 @@ def watch_disk(path) -> None:
 
     METER.create_observable_gauge("glodrik.worker.disk.utilization", [used], unit="1",
                                   description="How full the file system of the project cache is")
+
+
+class ConnectionLog:
+    """The broker's connections.jsonl, read as it grows: each attempt counted by gateway and result, and the
+    connect time of those that opened."""
+
+    RESULTS = ("ok", "auth_failed", "unreachable", "failed")
+
+    def __init__(self, path) -> None:
+        self.path, self.offset = path, 0
+
+    def poll(self) -> None:
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.offset)
+                data = f.read()
+        except OSError:
+            return
+        end = data.rfind(b"\n") + 1  # whole lines only; the rest next time
+        self.offset += end
+        for line in data[:end].splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            gateway = str(entry.get("gateway") or "direct")[:64]
+            result = entry.get("result") if entry.get("result") in self.RESULTS else "failed"
+            BROKER_CONNECTIONS.add(1, {"gateway": gateway, "result": result})
+            if result == "ok":
+                BROKER_CONNECT.record(float(entry.get("seconds") or 0.0), {"gateway": gateway})
 
 
 def inject(headers: dict) -> dict:

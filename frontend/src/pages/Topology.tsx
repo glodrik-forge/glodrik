@@ -54,6 +54,8 @@ interface Broker { job_id: string; number: number; template_name: string; worker
 interface Gateway {
   id: string; name: string; address: string; port: number; via_id: string | null; owner: string; hosts: number;
   reached: number; unreachable: number; last_used_at: string | null; status: Health;
+  /** What reached and unreachable count: the brokers' connections through it, or its hosts in jobs. */
+  measured: "connections" | "jobs";
 }
 export interface Topology {
   api: Component[]; database: Component; valkey: Component; workers: Worker[]; brokers: Broker[]; gateways: Gateway[];
@@ -284,7 +286,11 @@ export function TopologyPage() {
         {t && tab === "workers" && <PerformanceCharts live={live} choices={t.workers.map((w) => ({
           key: `worker:${w.name}`, label: `Worker ${w.name}`, kind: "worker" as const, instance: w.name }))} />}
         {t && tab === "workers" && <WorkersTab workers={t.workers} onChange={topo.reload} onError={setError} />}
+        {t && tab === "brokers" && <PerformanceCharts live={live} choices={t.workers.map((w) => ({
+          key: `brokers:${w.name}`, label: `Brokers on ${w.name}`, kind: "brokers" as const, instance: w.name }))} />}
         {t && tab === "brokers" && <BrokersTab brokers={t.brokers} />}
+        {t && tab === "gateways" && <PerformanceCharts live={live} choices={t.gateways.map((g) => ({
+          key: `gateway:${g.id}`, label: g.name, kind: "gateway" as const, labels: { gateway: g.id } }))} />}
         {t && tab === "gateways" && <GatewaysTab gateways={t.gateways} />}
       </PageSection>
     </>
@@ -571,7 +577,10 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
                 <Td dataLabel="Through">{name(g.via_id) ?? none(g.via_id ? "one you can't see" : "Directly")}</Td>
                 <Td dataLabel="Hosts" className="glodrik-number">{g.hosts}</Td>
                 <Td dataLabel="Last 24 hours">
-                  {g.reached + g.unreachable ? <>{g.reached} reached{g.unreachable > 0 && <span className="glodrik-danger-text"> · {g.unreachable} unreachable</span>}</> : none("No jobs")}
+                  {!(g.reached + g.unreachable) ? none("No jobs")
+                    : g.measured === "connections"
+                      ? <>{g.reached} connections{g.unreachable > 0 && <span className="glodrik-danger-text"> · {g.unreachable} failed</span>}</>
+                      : <>{g.reached} reached{g.unreachable > 0 && <span className="glodrik-danger-text"> · {g.unreachable} unreachable</span>}</>}
                 </Td>
                 <Td dataLabel="Last used" modifier="nowrap">
                   {g.last_used_at ? <Tooltip content={formatTime(g.last_used_at)}><span tabIndex={0}>{formatAgo(g.last_used_at)}</span></Tooltip> : none()}
@@ -587,7 +596,7 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
           </EmptyState>
         )}
       </div>
-      {shown.length > 0 && <TableFooter {...paging.footer} notes="From their hosts in the last 24 hours' jobs: gateways only forward SSH" />}
+      {shown.length > 0 && <TableFooter {...paging.footer} notes="From the brokers' connections through them in the last 24 hours; from their hosts' job results where there were none" />}
     </>
   );
 }

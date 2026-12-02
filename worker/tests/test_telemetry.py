@@ -79,3 +79,21 @@ def test_sends_over_otlp():
         assert all(h.get("x-glodrik-token") == "s3cret" for h in rx.headers)
     finally:
         rx.close()
+
+
+def test_connection_log(tmp_path, monkeypatch):
+    """The broker's connections.jsonl becomes figures as it grows, whole lines only."""
+    from glodrik_worker import telemetry
+    counted, timed = [], []
+    monkeypatch.setattr(telemetry.BROKER_CONNECTIONS, "add", lambda n, labels: counted.append(labels))
+    monkeypatch.setattr(telemetry.BROKER_CONNECT, "record", lambda v, labels: timed.append((v, labels)))
+    path = tmp_path / "connections.jsonl"
+    log = telemetry.ConnectionLog(path)
+    log.poll()  # not there yet
+    path.write_text('{"gateway": "g1", "result": "ok", "seconds": 0.4}\n{"gateway": null, "result": "unreach')
+    log.poll()
+    assert counted == [{"gateway": "g1", "result": "ok"}] and timed == [(0.4, {"gateway": "g1"})]
+    with path.open("a") as f:
+        f.write('able", "seconds": 30}\n{"gateway": null, "result": "weird"}\n')
+    log.poll()
+    assert counted[1:] == [{"gateway": "direct", "result": "unreachable"}, {"gateway": "direct", "result": "failed"}]
