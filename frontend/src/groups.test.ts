@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { Group } from "./api";
-import { hostGroups } from "./groups";
+import { groupAncestors, groupHosts, hostGroups } from "./groups";
 
 const g = (name: string, o: Partial<Group> = {}): Group => ({
   id: name, name, hosts: [], children: [], vars: {}, priority: null, credential_id: null, gateway_id: null,
@@ -35,5 +35,21 @@ describe("hostGroups", () => {
     const xs = hostGroups("a", [g("a1", { children: ["b1"] }), g("b1", { children: ["c"] }), g("c", { hosts: ["a"] }),
       g("top", { children: ["c"] })]);
     expect(xs.map((x) => [x.group.name, x.depth])).toEqual([["a1", 1], ["top", 1], ["b1", 2], ["c", 3]]);
+  });
+});
+
+describe("groupAncestors and groupHosts", () => {
+  const all = [g("site", { children: ["web"] }), g("web", { hosts: ["a"], children: ["nginx"] }), g("nginx", { hosts: ["b", "a"] }),
+    g("other", { hosts: ["c"] })];
+
+  it("lists a group's parents at any depth, in Ansible's order", () => {
+    const xs = groupAncestors("nginx", all);
+    expect(names(xs)).toEqual(["site", "web"]);
+    expect(xs.map((x) => x.via)).toEqual(["web", undefined]);
+  });
+
+  it("lists its own hosts first, then its child groups' through the child of its own", () => {
+    expect(groupHosts(all[0]!, all)).toEqual([{ name: "a", via: "web" }, { name: "b", via: "web" }]);
+    expect(groupHosts(all[1]!, all)).toEqual([{ name: "a", via: undefined }, { name: "b", via: "nginx" }]);
   });
 });

@@ -190,6 +190,8 @@ A missing or unknown token answers 401; a known token on the wrong endpoints (th
 | `GET /api/variables/reserved` | admin | The variables Glodrik sets itself (connections), refused in hosts', groups', inventories' and templates' variables |
 | `GET /api/inventories/sync-activity` | admin | As `/api/projects/sync-activity`, for the syncs of the sources of the inventories the user can see; for the inventories list |
 | `GET /api/inventories/{id}/hosts/{id}/jobs` | admin | The host's jobs, newest first, with its results in each; `start`, `end`: only those created in that period, `limit`: at most 1000 (100 by default) |
+| `GET /api/inventories/{id}/groups/{id}/jobs` | admin | The jobs of the group's hosts (also through child groups), newest first: per job its hosts by their worst result and the slowest's duration; `start`, `end`, `limit` as for a host |
+| `GET /api/inventories/{id}/groups/{id}/history` | admin | The group's changes, newest first |
 | `GET /api/topology` | system admin | Every component and its state: API instances (heartbeats in Valkey, with their threads), PostgreSQL, Valkey (with queue lengths), workers with their copies |
 | `GET /api/workers`, `PATCH /api/workers/{id}`, `POST /api/workers/{id}/resync`, `DELETE /api/workers/{id}` | system admin | Workers with their copies; `enabled` (disabled: no new jobs), self-healing (`self_heal`, `self_heal_minutes`); a resync makes a copying worker copy everything again; forgetting a worker that's gone |
 | `POST /api/internal/workers/{name}/heartbeat` | worker | Registers the worker or updates it (role, source, version, running jobs); answers its state, a requested resync (once) and its self-healing setting |

@@ -34,6 +34,7 @@ import { OrganizationPage } from "./pages/Organization";
 import { OrganizationFormPage, TeamFormPage, UserGroupFormPage } from "./pages/OrganizationForms";
 import { TeamPage } from "./pages/Team";
 import { UserGroupPage } from "./pages/Group";
+import { InventoryGroupPage } from "./pages/InventoryGroup";
 import { ChangePasswordModal, UserFormPage, UsersPage } from "./pages/Users";
 import { SettingsPage } from "./pages/Settings";
 import { AboutPage } from "./pages/About";
@@ -463,6 +464,7 @@ function Shell({ me }: { me: User }) {
             <Route path="/inventories/:inv/hosts/:id/edit" element={<HostFormPage />} />
             <Route path="/inventories/:inv/groups/new" element={<GroupFormPage />} />
             <Route path="/inventories/:inv/groups/:id/edit" element={<GroupFormPage />} />
+            <Route path="/inventories/:inv/groups/:id" element={<InventoryGroupPage />} />
             <Route path="/inventories/:inv/sources/new" element={<SourceFormPage />} />
             <Route path="/inventories/:inv/sources/:id/edit" element={<SourceFormPage />} />
             <Route path="/inventories/:inv/hosts/:id" element={<HostPage />} />

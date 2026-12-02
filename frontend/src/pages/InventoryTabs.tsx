@@ -4,7 +4,7 @@
 // groups are added and edited on form pages (HostForm.tsx, GroupForm.tsx); sourced ones change only what the
 // design allows (docs: design/inventory-sources.md, "Editing sourced entries").
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   Alert, Button, EmptyState, EmptyStateBody, SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
 } from "@patternfly/react-core";
@@ -155,9 +155,7 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
   const navigate = useNavigate();
   const base = `/inventories/${inventory.id}/groups`;
   const mayEdit = can(inventory, "edit");
-  // ?find=: a group's name from a link (a host page's connection), the list's search.
-  const [params] = useSearchParams();
-  const [search, setSearch] = useState(() => params.get("find") ?? "");
+  const [search, setSearch] = useState("");
   const [origins, setOrigins] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Group | null>(null);
   const all = groups ?? [];
@@ -230,8 +228,7 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
                 return (
                   <Tr key={g.id}>
                     <Td dataLabel="Group">
-                      {mayEdit ? <KindLink kind="inventory" to={`${base}/${g.id}/edit`} className="glodrik-name-link">{g.name}</KindLink>
-                        : <span className="glodrik-strong" data-row-focus tabIndex={0}>{g.name}</span>}
+                      <KindLink kind="inventory" to={`${base}/${g.id}`} className="glodrik-name-link">{g.name}</KindLink>
                     </Td>
                     <Td dataLabel="Hosts" className="glodrik-number">{g.hosts.length}</Td>
                     <Td dataLabel="Child groups">{g.children.join(", ") || <span className="glodrik-muted">–</span>}</Td>
@@ -288,11 +285,11 @@ export function VariablesTab({ inventory }: { inventory: Inventory }) {
 }
 
 
-/** A host's latest result on the inventory as a badge, opening that job with only this host's output. */
-export function LastResultBadge({ host, result }: { host: string; result?: HostResult }) {
+/** A host's (or a group's hosts') latest result on the inventory as a badge, opening that job, a host's with only its output. */
+export function LastResultBadge({ host, result }: { host?: string; result?: Pick<HostResult, "result" | "job_id" | "job_number"> }) {
   if (!result) return <span className="glodrik-muted">{LAST_RESULT_LABELS.none}</span>;
   return (
-    <Link to={`/jobs/${result.job_id}?host=${encodeURIComponent(host)}`} title={`Job #${result.job_number}`}
+    <Link to={host ? `/jobs/${result.job_id}?host=${encodeURIComponent(host)}` : `/jobs/${result.job_id}`} title={`Job #${result.job_number}`}
       className={`glodrik-badge glodrik-badge-compact glodrik-result-${result.result}`}>
       {LAST_RESULT_LABELS[result.result]}
     </Link>

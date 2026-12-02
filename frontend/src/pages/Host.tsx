@@ -12,7 +12,9 @@ import { CredentialLink } from "../components/CredentialIcon";
 import "./project-detail.css";
 import { hostGroups } from "../groups";
 import { LastResultBadge, Origin } from "./InventoryTabs";
-import { groupLink, HostActivity, HostGroupsTab, HostJobsTab, HostStatsTab, HostVariablesTab, outcomeOf } from "./HostTabs";
+import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
+import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
+import { outcomeOf, type Entry } from "../entryRuns";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ChartTone } from "../charts";
@@ -35,6 +37,7 @@ export function HostPage() {
   const navigate = useNavigate();
   const [now] = useState(Date.now);
   const h = host.data;
+  const entry: Entry | undefined = h && { kind: "host", inventory: inv, host: h };
   useBreadcrumb([{ label: inventory.data?.name ?? "…", to: `/inventories/${inv}` }, { label: h?.name ?? "…" }]);
   const auditLink = useAuditLink(h && inventory.data ? { id: h.id, name: h.name, organization_id: inventory.data.organization_id } : null);
   const inGroups = useMemo(() => (h ? hostGroups(h.name, groups.data ?? []) : []), [h, groups.data]);
@@ -43,11 +46,10 @@ export function HostPage() {
   // The credential and gateway its jobs use, as the worker picks them (spec.resolve): its own, else the last of its
   // groups' in Ansible's order; a credential then falls back to the job's (the template's or a default).
   const group = (k: "credential_id" | "gateway_id") => [...inGroups].reverse().find((g) => g.group[k])?.group;
-  // A group's: which one, opening its form, or for those who can't edit, it in the inventory's Groups tab (groups
-  // have no page of their own). The host's own needs no note.
+  // A group's: which one, opening its page. The host's own needs no note.
   const via = (k: "credential_id" | "gateway_id") => {
     const g = group(k);
-    return g && inventory.data && <>from group <Link to={groupLink(inventory.data, g)}>{g.name}</Link></>;
+    return g && <>from group <Link to={groupPage(inv, g)}>{g.name}</Link></>;
   };
   const pick = (k: "credential_id" | "gateway_id") => h?.[k] ?? group(k)?.[k] ?? null;
   const credId = pick("credential_id"), gwId = pick("gateway_id");
@@ -67,8 +69,8 @@ export function HostPage() {
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <KindTitle kind="host">{h.name}</KindTitle>
-                {newest && <LastResultBadge host={h.name} result={{ host: h.name, result: outcomeOf(newest), job_id: newest.job.id,
-                  job_number: newest.job.number, at: newest.job.created_at }} />}
+                {newest && <LastResultBadge host={h.name} result={{ result: outcomeOf(newest), job_id: newest.job.id,
+                  job_number: newest.job.number }} />}
               </Flex>
               <div className="glodrik-muted glodrik-project-path">
                 Inventory: <Link to={`/inventories/${inv}`} className="glodrik-folder-link glodrik-inline">{inventory.data?.name ?? "…"}</Link>
@@ -101,7 +103,7 @@ export function HostPage() {
         <ChartTone tone="infra"><PageSection isFilled>
           {tab === "details" && (
             <div className="glodrik-project-details" key={h.id}>
-              <HostActivity inventory={inv} host={h.id} now={now} />
+              <EntryActivity e={entry!} now={now} />
               {/* The form's sections as cards, in its order. */}
               <div className="glodrik-card-grid glodrik-card-grid-even">
                 <Card title="General" onEdit={edit}>
@@ -126,8 +128,8 @@ export function HostPage() {
           {tab === "groups" && groups.data && inventory.data && <HostGroupsTab inventory={inventory.data} host={h}
             groups={groups.data} inGroups={inGroups} onChange={groups.reload} />}
           {tab === "variables" && inventory.data && groups.data && <HostVariablesTab inventory={inventory.data} host={h} groups={inGroups} />}
-          {tab === "jobs" && <HostJobsTab inventory={inv} host={h} />}
-          {tab === "stats" && <HostStatsTab inventory={inv} host={h} />}
+          {tab === "jobs" && <EntryJobsTab e={entry!} />}
+          {tab === "stats" && <EntryStatsTab e={entry!} />}
         </PageSection></ChartTone>
       )}
     </>

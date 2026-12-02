@@ -1880,6 +1880,58 @@ def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: 
     return _groups_out(session, [group])[0]
 
 
+def _group_host_names(group: m.Group) -> set[str]:
+    """The hosts in a group: its own and its child groups', at any depth."""
+    names, seen, todo = set(), set(), [group]
+    while todo:
+        g = todo.pop()
+        if g.id in seen:
+            continue
+        seen.add(g.id)
+        names.update(h.name for h in g.hosts)
+        todo.extend(g.children)
+    return names
+
+
+@admin.get("/inventories/{inv_id}/groups/{id}/jobs", response_model=list[s.GroupJobOut])
+def group_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
+               limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+               start: datetime | None = None, end: datetime | None = None):
+    """Jobs the group's hosts took part in that the user can see, newest first: per job, its hosts (those in the
+    group now, also through child groups) by their worst result there; start and end: only jobs created in that
+    period. As a host's, once the jobs are summarized."""
+    group = _in_inventory(session, acc, m.Group, inv_id, id, VIEW)
+    names = _group_host_names(group)
+    if not names:
+        return []
+    S = m.JobHostSummary
+    period = [*([m.Job.created_at >= start] if start else []), *([m.Job.created_at < end] if end else [])]
+    failed = S.failed > 0
+    unreachable = and_(S.failed == 0, S.unreachable > 0)
+    changed = and_(S.failed == 0, S.unreachable == 0, S.changed > 0)
+    counted = lambda cond: func.count().filter(cond)  # noqa: E731
+    per_job = (select(S.job_id, func.count().label("hosts"), counted(failed).label("failed"),
+                      counted(unreachable).label("unreachable"), counted(changed).label("changed"),
+                      func.max(S.duration).label("duration"))
+               .where(S.host.in_(names)).group_by(S.job_id).subquery())
+    rows = session.execute(
+        select(per_job, m.Job).join(m.Job, m.Job.id == per_job.c.job_id)
+        .where(m.Job.inventory_id == inv_id, acc.job_condition(), *period)
+        .order_by(m.Job.created_at.desc()).limit(limit)).all()
+    return [s.GroupJobOut(job=s.JobOut.model_validate(r.Job), hosts=r.hosts, failed=r.failed, unreachable=r.unreachable,
+                          changed=r.changed, ok=r.hosts - r.failed - r.unreachable - r.changed, duration=r.duration)
+            for r in rows]
+
+
+@admin.get("/inventories/{inv_id}/groups/{id}/history", response_model=s.AuditOut)
+def group_history(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
+                  limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+    """The group's changes, newest first. For everyone who sees its inventory."""
+    _in_inventory(session, acc, m.Group, inv_id, id, VIEW)
+    A = m.AuditEntry
+    return _history(session, and_(A.object_type == "inventory_group", A.object_id == str(id)), limit, offset)
+
+
 @admin.delete("/inventories/{inv_id}/groups/{id}", status_code=204)
 def delete_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
     group = _in_inventory(session, acc, m.Group, inv_id, id, EDIT)

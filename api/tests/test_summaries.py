@@ -155,7 +155,7 @@ def test_waits_for_missing_events(run, api, client, worker):
     assert api.get(f"/jobs/{run['id']}")["summarized_at"]
 
 
-def test_host_history(run, api, client, worker, setup):
+def test_host_and_group_history(run, api, client, worker, setup):
     inv = setup["inv"]["id"]
     hosts = {h["name"]: h for h in api.get(f"/inventories/{inv}/hosts")}
     api.post(f"/inventories/{inv}/hosts", {"name": "web1", "address": "10.9.0.1"})
@@ -173,6 +173,19 @@ def test_host_history(run, api, client, worker, setup):
         return [h["job"]["id"] for h in api.get(f"/inventories/{inv}/hosts/{web1['id']}/jobs?{q}")]
     assert run["id"] in period(created - timedelta(minutes=1), created + timedelta(minutes=1))
     assert run["id"] not in period(created + timedelta(seconds=1), created + timedelta(minutes=1))
+    # A group's jobs: its hosts, also through a child group, by their worst result; its history.
+    child = api.post(f"/inventories/{inv}/groups", {"name": "web", "hosts": ["web1"]})
+    parent = api.post(f"/inventories/{inv}/groups", {"name": "site", "children": ["web"]})
+    empty = api.post(f"/inventories/{inv}/groups", {"name": "nobody"})
+    for g in (child, parent):
+        jobs = [j for j in api.get(f"/inventories/{inv}/groups/{g['id']}/jobs") if j["job"]["id"] == run["id"]]
+        assert len(jobs) == 1
+        assert {k: jobs[0][k] for k in ("hosts", "failed", "unreachable", "changed", "ok")} == \
+            {"hosts": 1, "failed": 0, "unreachable": 0, "changed": 1, "ok": 0}
+    assert api.get(f"/inventories/{inv}/groups/{empty['id']}/jobs") == []
+    q = urlencode({"start": (created + timedelta(seconds=1)).isoformat()})
+    assert all(j["job"]["id"] != run["id"] for j in api.get(f"/inventories/{inv}/groups/{child['id']}/jobs?{q}"))
+    assert api.get(f"/inventories/{inv}/groups/{child['id']}/history")["items"]
     assert all(h["job"]["id"] != run["id"] for h in api.get(f"/inventories/{inv}/hosts/{hosts['target9']['id']}/jobs"))
     other = api.post("/inventories", {"name": f"other-{run['id'][:6]}"})
     api.get(f"/inventories/{other['id']}/hosts/{web1['id']}/jobs", expect=404)

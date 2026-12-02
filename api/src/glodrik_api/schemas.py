@@ -1660,6 +1660,18 @@ class HostJobOut(JobHostOut):
     job: JobOut
 
 
+class GroupJobOut(BaseModel):
+    """One job in a group's history: its hosts (those in it now, also through child groups) that took part, by
+    their worst result there (failed, unreachable, changed, ok), and the longest a host took."""
+    job: JobOut
+    hosts: int
+    failed: int
+    unreachable: int
+    changed: int
+    ok: int
+    duration: float | None
+
+
 class CertificateIn(In):
     public_key: str = Field(min_length=1, max_length=4096)
     destinations: list[str] = Field(max_length=10000)

@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a group of an inventory: a page of its own, like the host form. A group a source reports
-// changes only its credential, gateway and direct members (docs: design/inventory-sources.md).
+// changes only its credential and gateway (docs: design/inventory-sources.md). Its hosts, parents and children are
+// on the group page's Hosts and Groups tabs (InventoryGroup.tsx).
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
-import { api, type Group, type Host, type Inventory } from "../api";
+import { api, type Group, type Inventory } from "../api";
 import { FieldHelp, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { PickList } from "../components/PickList";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
@@ -21,48 +21,25 @@ export function GroupFormPage() {
   const owners = useOwners();
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
-  const hosts = useLoad((s) => api.get<Host[]>(`/inventories/${inv}/hosts`, s), [inv]);
   const group = groups.data?.find((g) => g.id === id);
-  if (!inventory.data || !groups.data || !hosts.data || (id && !group)) {
-    const error = inventory.error ?? groups.error ?? hosts.error ?? (id && groups.data && !group ? "group not found" : null);
+  if (!inventory.data || !groups.data || (id && !group)) {
+    const error = inventory.error ?? groups.error ?? (id && groups.data && !group ? "group not found" : null);
     return (
       <PageSection>
         {error ? <Alert variant="danger" isInline title={error} /> : <span className="glodrik-muted">Loading…</span>}
       </PageSection>
     );
   }
-  return <GroupForm key={group?.id ?? "new"} inventory={inventory.data} group={group} groups={groups.data}
-    hosts={hosts.data} owners={owners} />;
+  return <GroupForm key={group?.id ?? "new"} inventory={inventory.data} group={group} owners={owners} />;
 }
 
-/** The groups that would make a cycle as children of group: itself and those it's (indirectly) a child of. */
-function ancestors(group: Group | undefined, groups: Group[]): Set<string> {
-  const out = new Set<string>();
-  if (!group) return out;
-  const parentsOf = (name: string) => groups.filter((g) => g.children.includes(name)).map((g) => g.name);
-  const todo = [group.name];
-  while (todo.length) {
-    const n = todo.pop()!;
-    if (out.has(n)) continue;
-    out.add(n);
-    todo.push(...parentsOf(n));
-  }
-  return out;
-}
-
-function GroupForm({ inventory, group, groups, hosts, owners }: {
-  inventory: Inventory; group?: Group; groups: Group[]; hosts: Host[]; owners: Owners;
-}) {
+function GroupForm({ inventory, group, owners }: { inventory: Inventory; group?: Group; owners: Owners }) {
   const navigate = useNavigate();
   const sourced = !!group?.sources.length;
   const [form, setForm] = useState({
     name: group?.name ?? "", priority: group?.priority === null || group?.priority === undefined ? "" : String(group.priority),
     vars: varsText(group?.vars), credential_id: group?.credential_id ?? "", gateway_id: group?.gateway_id ?? "",
   });
-  const lockedHosts = group?.sourced_hosts ?? [];
-  const lockedChildren = group?.sourced_children ?? [];
-  const [memberHosts, setMemberHosts] = useState<string[]>((group?.hosts ?? []).filter((h) => !lockedHosts.includes(h)));
-  const [children, setChildren] = useState<string[]>((group?.children ?? []).filter((c) => !lockedChildren.includes(c)));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = useConnectionChoices(inventory.organization_id);
@@ -71,28 +48,24 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
   const priorityOk = form.priority.trim() === "" || /^-?\d+$/.test(form.priority.trim());
   const valid = !!form.name.trim() && vars !== null && priorityOk;
   const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
-  const back = `/inventories/${inventory.id}?tab=groups`;
-  useBreadcrumb([{ label: inventory.name, to: back }, { label: group ? `Edit ${group.name}` : "New group" }]);
-  const shownHosts = [...lockedHosts, ...memberHosts];
-  const shownChildren = [...lockedChildren, ...children];
-  const noCycle = ancestors(group, groups);
+  const back = group ? `/inventories/${inventory.id}/groups/${group.id}` : `/inventories/${inventory.id}?tab=groups`;
+  useBreadcrumb([{ label: inventory.name, to: `/inventories/${inventory.id}?tab=groups` },
+    ...(group ? [{ label: group.name, to: back }, { label: "Edit" }] : [{ label: "New group" }])]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || busy) return;
-    const members = { hosts: memberHosts, children };
     const connection = { credential_id: form.credential_id || null, gateway_id: form.gateway_id || null };
-    const body = sourced ? { ...members, ...connection } : {
+    const body = sourced ? connection : {
       name: form.name.trim(), priority: form.priority.trim() === "" ? null : Number(form.priority), vars: vars!,
-      ...members, ...connection,
+      ...connection,
     };
     setBusy(true);
     setError(null);
     try {
       const base = `/inventories/${inventory.id}/groups`;
-      if (group) await api.patch(`${base}/${group.id}`, body);
-      else await api.post(base, body);
-      navigate(back);
+      const saved = group ? await api.patch<Group>(`${base}/${group.id}`, body) : await api.post<Group>(base, body);
+      navigate(`${base}/${saved.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
@@ -111,8 +84,8 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
       <PageSection isFilled className="glodrik-form-page-body">
         <Form id="group-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
           {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
-          {group && sourced && <SourcedNote fromGit="name, priority, variables and source members"
-            here="credential, gateway and direct members" sources={group.sources} />}
+          {group && sourced && <SourcedNote fromGit="name, priority and variables"
+            here="credential and gateway" sources={group.sources} />}
           <Section title="General">
             <div className="glodrik-form-grid">
               <FormGroup label="Name" isRequired fieldId="g-name" labelHelp={<FieldHelp label="Name">
@@ -128,23 +101,6 @@ function GroupForm({ inventory, group, groups, hosts, owners }: {
                   isDisabled={sourced} validated={priorityOk ? "default" : "error"} />
               </FormGroup>
             </div>
-          </Section>
-
-          <Section title="Members">
-            <PickList id="g-add-host" label="Hosts" columns={["Host"]}
-              items={shownHosts.map((h) => ({ id: h, label: h,
-                locked: lockedHosts.includes(h) ? "A source put it there: change it in git" : undefined }))}
-              options={hosts.filter((h) => !shownHosts.includes(h.name)).map((h) => ({ id: h.name, label: h.name }))}
-              onAdd={(v) => setMemberHosts((xs) => [...xs, v])}
-              onRemove={(v) => setMemberHosts((xs) => xs.filter((x) => x !== v))} />
-            <PickList id="g-add-child" label="Child groups" columns={["Group"]}
-              items={shownChildren.map((c) => ({ id: c, label: c,
-                locked: lockedChildren.includes(c) ? "A source put it there: change it in git" : undefined }))}
-              options={groups.filter((g) => !shownChildren.includes(g.name) && !noCycle.has(g.name) && g.name !== form.name.trim())
-                .map((g) => ({ id: g.name, label: g.name }))}
-              onAdd={(v) => setChildren((xs) => [...xs, v])}
-              onRemove={(v) => setChildren((xs) => xs.filter((x) => x !== v))}
-              help="A child's hosts are in this group too. Groups it's already in can't be its children." />
           </Section>
 
           <Section title="Connection">

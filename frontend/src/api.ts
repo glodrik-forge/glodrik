@@ -647,6 +647,12 @@ export interface HostJob extends JobHost {
   job: Job;
 }
 
+/** A job in a group's history: its hosts (in the group now, also through child groups) by their worst result there,
+ * and how long the slowest took. */
+export interface GroupJob {
+  job: Job; hosts: number; failed: number; unreachable: number; changed: number; ok: number; duration: number | null;
+}
+
 /** Output filters; the API keeps task headers, play headers and the recap around matches. */
 export interface OutputFilter {
   host?: string;

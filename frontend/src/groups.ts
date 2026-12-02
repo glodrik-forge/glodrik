@@ -15,6 +15,35 @@ export interface HostGroup {
 }
 
 export function hostGroups(host: string, groups: Group[]): HostGroup[] {
+  return ordered(groups.filter((g) => g.hosts.includes(host)).map((g) => g.name), groups);
+}
+
+/** A group's parents, also those it's in through them, in the same order (via: the parent it's in them through). */
+export function groupAncestors(name: string, groups: Group[]): HostGroup[] {
+  return ordered(groups.filter((g) => g.children.includes(name)).map((g) => g.name), groups);
+}
+
+/** A group's hosts: its own, then those of its child groups at any depth (via: the child group of its own). */
+export function groupHosts(group: Group, groups: Group[]): { name: string; via?: string }[] {
+  const byName = new Map(groups.map((g) => [g.name, g]));
+  const out = new Map<string, string | undefined>(group.hosts.map((h) => [h, undefined]));
+  const seen = new Set([group.name]);
+  const todo: [string, string][] = group.children.map((c) => [c, c]);
+  while (todo.length) {
+    const [name, via] = todo.shift()!;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const g = byName.get(name);
+    if (!g) continue;
+    for (const h of g.hosts) if (!out.has(h)) out.set(h, via);
+    todo.push(...g.children.map((c): [string, string] => [c, via]));
+  }
+  return [...out.entries()].map(([name, via]) => ({ name, via }))
+    .sort((a, b) => Number(!!a.via) - Number(!!b.via) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** The groups the names are in (themselves and their parents, at any depth), in Ansible's order. */
+function ordered(seed: string[], groups: Group[]): HostGroup[] {
   const byName = new Map(groups.map((g) => [g.name, g]));
   const parents = new Map<string, string[]>(groups.map((g) => [g.name, []]));
   for (const g of groups) for (const c of g.children) parents.get(c)?.push(g.name);
@@ -31,7 +60,7 @@ export function hostGroups(host: string, groups: Group[]): HostGroup[] {
   };
 
   const via = new Map<string, string | undefined>();
-  const todo: [string, string | undefined][] = groups.filter((g) => g.hosts.includes(host)).map((g) => [g.name, undefined]);
+  const todo: [string, string | undefined][] = seed.map((name) => [name, undefined]);
   while (todo.length) {
     const [name, through] = todo.shift()!;
     if (via.has(name)) continue;

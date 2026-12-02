@@ -211,6 +211,10 @@ only layout and padding.
   show them with the defaults a job also gets. Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
   `after`. Use `SettingStatus` for on/off options (Enabled/Disabled) and `.glodrik-card-grid-even` for
   equal-width cards that stack on narrower screens.
+- **A host's and an inventory group's pages** follow the template's (`Host.tsx`, `InventoryGroup.tsx`): Details, their
+  memberships (a host's Groups; a group's Hosts and Groups), Variables (as the inventory's), and Jobs and Statistics from
+  `EntryTabs.tsx` (`entryRuns.ts`). A membership is added in a small dialog (`AddMemberDialog`: Join group, Add host,
+  Add child group) and removed from the row's "⋮", asking first; their forms don't edit memberships.
 - **A job's page** follows the template's: the run's icon and status in the heading, where it came from below it
   ("Template:", "Project:", "Inventory:" as a plain link, like the template's "Folder:"), Launch again or Sync again
   as the main action, "Compare with #N" (the template's run before) beside it. Then cards: Job (what it ran, in the template's Job card's order: project, playbook, commit,
@@ -229,7 +233,7 @@ only layout and padding.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
   wizard with one. The same wizard is the survey's preview.
 - **Every details page has Recent changes** (`History`, at the end of Details; `useAuditLink` for its link): projects,
-  templates, inventories (with their hosts, groups and sources), hosts, credentials and execution environments. Their Permissions,
+  templates, inventories (with their hosts, groups and sources), hosts, inventory groups, credentials and execution environments. Their Permissions,
   Schedules and Notifications tabs end with Recent changes, too, limited to the tab (`?topic=access`, `schedules`,
   `notifications`; `history` of `SchedulesList` and `NotificationsTab`); the organization's Notifications tab reads
   `/organizations/{id}/history?topic=notifications`. A new details page comes with its `/history` endpoint (`_history`).
