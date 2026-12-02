@@ -67,7 +67,7 @@ STATUS = {"successful": "successful", "failed": "failed", "canceled": "canceled"
 
 class ApiError(RuntimeError):
     def __init__(self, status: int, detail: str) -> None:
-        super().__init__(f"API answered {status}: {_detail(detail)}")
+        super().__init__(f"the backend answered {status}: {_detail(detail)}")
         self.status = status
 
 

@@ -287,7 +287,7 @@ function PreviewModal({ notifier, onClose }: { notifier: Notifier; onClose: () =
           <>
             {!mail.data.links && (
               <Alert variant="warning" isInline isPlain className="pf-v6-u-mb-sm"
-                title="No links to the job: the API's GLODRIK_URL isn't set. Set it to the address users open Glodrik at." />
+                title="No links to the job: the backend's GLODRIK_URL isn't set. Set it to the address users open Glodrik at." />
             )}
             {email && <p className="pf-v6-u-mb-sm"><span className="glodrik-muted">Subject:</span> {mail.data.subject}</p>}
             {mail.data.card ? <AdaptiveCardView card={mail.data.card} />

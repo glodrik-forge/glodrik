@@ -66,7 +66,7 @@ export function PerformanceCharts({ choices, live }: { choices: PerfChoice[]; li
     <section className="glodrik-perf" aria-label="Performance">
       <Toolbar className="glodrik-perf-toolbar">
         <ToolbarContent>
-          <ToolbarItem>
+          <ToolbarItem className="glodrik-toolbar-select">
             <MenuSelect id="perf-component" ariaLabel="Component" value={chosen.key}
               options={choices.map((c) => ({ value: c.key, label: c.label }))} onChange={(v) => set("component", v)} />
           </ToolbarItem>

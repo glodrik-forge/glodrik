@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** What this browser saw (docs: design/observability.md, "What's measured"): the page's load, the API calls' times
  * and the calls that failed (a server error or no answer). Sent to POST /api/browser every minute while signed in
- * and something happened; the API keeps them as its own figures, shown on the topology's Browsers graphs. */
+ * and something happened; the API keeps them as its own figures, shown on the topology's Clients graphs. */
 
 const EVERY_MS = 60_000;
 const MAX_CALLS = 500; // the API takes no more per report

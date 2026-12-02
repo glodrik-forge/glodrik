@@ -65,7 +65,7 @@ export function MenuSelect({ id, value, options, onChange, placeholder, isDisabl
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
   const close = (v: boolean) => { setOpen(v); if (!v) setQuery(null); };
   return (
-    <Select isOpen={open} onOpenChange={close} selected={value} popperProps={{ width: "trigger" }}
+    <Select isOpen={open} onOpenChange={close} selected={value} popperProps={{ minWidth: "trigger" }}
       isScrollable={filter} maxMenuHeight={filter ? "20rem" : undefined}
       onSelect={(_e, v) => { if (v !== undefined) onChange(String(v)); close(false); }}
       toggle={(ref) => (filter ? (

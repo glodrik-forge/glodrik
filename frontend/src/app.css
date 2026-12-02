@@ -739,3 +739,6 @@ pre.glodrik-mail-preview {
 /* Links' underline (theme.css): its distance from the text, a size, so here. */
 :root { --glodrik-link-offset: 3px; }
 :where(a:not([class*="pf-v6-c-"])) { text-underline-offset: var(--glodrik-link-offset); }
+
+/* A MenuSelect in a toolbar: a steady width, whatever is chosen (its menu grows to the longest option). */
+.pf-v6-c-toolbar__item.glodrik-toolbar-select { min-width: 16rem; }

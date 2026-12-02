@@ -55,7 +55,7 @@ function Components({ topology, apiVersion }: { topology: Topology; apiVersion: 
                   <Td dataLabel="Where" className="glodrik-break">{p.sub}</Td>
                   <Td dataLabel="Version">
                     <span className="glodrik-mono">{p.version}</span>
-                    {differs && <> <span className="glodrik-badge glodrik-badge-compact glodrik-badge-progress">differs from the API</span></>}
+                    {differs && <> <span className="glodrik-badge glodrik-badge-compact glodrik-badge-progress">differs from the backend</span></>}
                   </Td>
                 </Tr>
               );

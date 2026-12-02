@@ -296,7 +296,7 @@ def collection() -> Response:
     authentication: it holds no secrets."""
     root = collection_dir()
     if not (root / "galaxy.yml").exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "the collection isn't installed with this API "
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "the collection isn't installed with this backend "
                                                        "(GLODRIK_COLLECTION_DIR)")
     name, data = build_collection(root)
     return Response(data, media_type="application/gzip",

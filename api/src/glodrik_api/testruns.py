@@ -244,7 +244,7 @@ def cli() -> Response:
     """The glodrik CLI as a single file (Python 3.11 or later, nothing else). No authentication."""
     root = cli_dir()
     if not (root / "glodrik_cli").is_dir():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "the CLI isn't installed with this API (GLODRIK_CLI_DIR)")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "the CLI isn't installed with this backend (GLODRIK_CLI_DIR)")
     return Response(build_cli(root), media_type="application/octet-stream",
                     headers={"Content-Disposition": 'attachment; filename="glodrik.pyz"'})
 

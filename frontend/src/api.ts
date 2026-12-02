@@ -99,9 +99,9 @@ export function exchangeSsoCode(code: string): Promise<{ ok: true } | { error: s
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
         });
         if (r.ok) return { ok: true as const };
-        return { error: r.status === 401 ? "The sign-in has expired. Please sign in again." : `The API answered ${r.status}.` };
+        return { error: r.status === 401 ? "The sign-in has expired. Please sign in again." : `The backend answered ${r.status}.` };
       } catch {
-        return { error: "The API can't be reached." };
+        return { error: "The backend can't be reached." };
       }
     })();
     exchanges.set(code, p);
@@ -119,7 +119,7 @@ export async function signIn(username: string, password: string): Promise<string
       body: JSON.stringify({ username, password }),
     });
   } catch {
-    return "The API can't be reached.";
+    return "The backend can't be reached.";
   }
   if (r.status === 201) {
     markSignedIn();
@@ -130,7 +130,7 @@ export async function signIn(username: string, password: string): Promise<string
     const minutes = Math.ceil(Number(r.headers.get("Retry-After") ?? 60) / 60);
     return `Too many failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
   }
-  return `The API answered ${r.status}.`;
+  return `The backend answered ${r.status}.`;
 }
 
 /** Ends the session (the API clears the cookie), here and in the other tabs. */

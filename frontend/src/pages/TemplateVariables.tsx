@@ -156,7 +156,7 @@ export function TemplateVariables({ t }: { t: Template }) {
       <div className="glodrik-panel">
         <Toolbar>
           <ToolbarContent alignItems="center">
-            <ToolbarItem className="glodrik-var-host">
+            <ToolbarItem className="glodrik-toolbar-select">
               <MenuSelect id="variables-host" ariaLabel="Host" value={host} onChange={setHost} filter={(hosts.data?.length ?? 0) > 10}
                 placeholder="Choose a host" options={(hosts.data ?? []).map((h) => ({ value: h.name, label: h.name }))} />
             </ToolbarItem>

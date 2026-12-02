@@ -19,6 +19,13 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 .venv/bin/pytest                         # uses its own throwaway database
 ```
 
+## Where it listens
+
+The backend listens on `127.0.0.1:8000` (`--host`, `--port`); in a container, on an internal container network
+without a published port. Everyone else comes through the frontend's nginx, which forwards `/api/` and answers
+`/api/internal/` with 404: only the workers call those, on the backend's internal address (docs:
+design/architecture.md, "Boundaries").
+
 ## Settings
 
 The variables below marked with ⚙ are also on the settings page (system admins, docs: design/settings.md); a set

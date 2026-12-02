@@ -393,9 +393,9 @@ def test_secret_survey_answers(tmp_path):
 def test_api_errors_show_the_apis_reason():
     from glodrik_worker.serve import ApiError
     assert str(ApiError(409, '{"detail": "credential lab-deploy: its secrets don\'t decrypt"}')) == \
-        "API answered 409: credential lab-deploy: its secrets don't decrypt"
-    assert str(ApiError(500, "Internal Server Error")) == "API answered 500: Internal Server Error"
-    assert str(ApiError(422, '{"detail": [{"loc": ["x"]}]}')) == 'API answered 422: {"detail": [{"loc": ["x"]}]}'
+        "the backend answered 409: credential lab-deploy: its secrets don't decrypt"
+    assert str(ApiError(500, "Internal Server Error")) == "the backend answered 500: Internal Server Error"
+    assert str(ApiError(422, '{"detail": [{"loc": ["x"]}]}')) == 'the backend answered 422: {"detail": [{"loc": ["x"]}]}'
 
 
 @pytest.mark.parametrize("cfg, enabled", [

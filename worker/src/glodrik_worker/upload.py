@@ -18,7 +18,7 @@ class UploadError(Exception):
 
 def extract(data: bytes, dest: Path, sha256: str) -> None:
     if hashlib.sha256(data).hexdigest() != sha256:
-        raise UploadError("the working copy from the API doesn't match its SHA-256")
+        raise UploadError("the working copy from the backend doesn't match its SHA-256")
     dest.mkdir(mode=0o700)
     try:
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:

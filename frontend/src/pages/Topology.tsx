@@ -126,13 +126,13 @@ export function services(t: Topology): Service[] {
     return { key: `frontend:${f.name}`, kind: "frontend" as Kind, name: "Frontend", sub: f.name, health: f.status,
       word: "serving", version: d.version || "–", details: figures.filter(Boolean).join(" · ") };
   }) : [{ key: "frontend", kind: "frontend", name: "Frontend", sub: window.location.host, health: "ok",
-    word: "serving", version, details: "This page, and /api forwarded to the API" }];
-  if (!t.api.length) out.push({ key: "api", kind: "api", name: "API", sub: "no heartbeat", health: "down", word: "down", version: "–", details: "–" });
+    word: "serving", version, details: "This page, and /api forwarded to the backend" }];
+  if (!t.api.length) out.push({ key: "api", kind: "api", name: "Backend", sub: "no heartbeat", health: "down", word: "down", version: "–", details: "–" });
   for (const a of t.api) {
     const d = a.details;
     const threads = Object.keys((d.threads ?? {}) as Record<string, boolean>).length;
     const stopped = (d.stopped_threads as string[] | undefined) ?? [];
-    out.push({ key: `api:${a.name}`, kind: "api", name: "API", sub: String(d.host ?? a.name), health: a.status,
+    out.push({ key: `api:${a.name}`, kind: "api", name: "Backend", sub: String(d.host ?? a.name), health: a.status,
       word: a.status === "ok" ? "running" : "threads stopped", version: String(d.version ?? "–"),
       details: `Since ${formatTime(String(d.started_at))} · ${threads} background threads`,
       why: stopped.length ? `Stopped: ${stopped.join(", ")}` : null });
@@ -310,8 +310,8 @@ export function TopologyPage() {
 function serviceChoices(t: Topology, stores: { postgresql?: string; valkey?: string } | undefined): PerfChoice[] {
   const out: PerfChoice[] = (t.frontends ?? []).map((f) => ({ key: `frontend:${f.name}`, label: `Frontend ${f.name}`,
     kind: "frontend" as const, instance: f.name }));
-  out.push({ key: "browsers", label: "Browsers", kind: "browsers" });
-  out.push(...t.api.map((c) => ({ key: `api:${c.name}`, label: `API ${c.name}`, kind: "api" as const, instance: c.name })));
+  out.push({ key: "browsers", label: "Clients", kind: "browsers" });
+  out.push(...t.api.map((c) => ({ key: `api:${c.name}`, label: `Backend ${c.name}`, kind: "api" as const, instance: c.name })));
   if (stores?.postgresql) out.push({ key: "postgresql", label: "PostgreSQL", kind: "postgresql", instance: stores.postgresql });
   if (stores?.valkey) out.push({ key: "valkey", label: "Valkey", kind: "valkey", instance: stores.valkey });
   return out;

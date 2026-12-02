@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--events", type=Path, help="write job events here as JSON lines")
     r.add_argument("--keep-jobdir", action="store_true",
                    help="keep the job directory for debugging (it contains secrets)")
-    sub.add_parser("serve", help="take jobs from the queue (needs the API and Valkey)")
+    sub.add_parser("serve", help="take jobs from the queue (needs the backend and Valkey)")
     d = sub.add_parser("render", help="only render the EE directory (no secrets, no scope)")
     d.add_argument("spec", type=Path)
     d.add_argument("dir", type=Path)
