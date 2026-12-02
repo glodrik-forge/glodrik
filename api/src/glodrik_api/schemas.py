@@ -2148,3 +2148,49 @@ class SearchGroup(BaseModel):
 class SearchOut(BaseModel):
     q: str
     groups: list[SearchGroup]
+
+
+class VariablePreviewIn(In):
+    host: HostName
+
+
+class PreviewRef(BaseModel):
+    name: str
+    kind: str
+
+
+class PreviewVault(BaseModel):
+    """A vault credential the preview (as a launch) gets: its vault ID, and where it comes from."""
+    vault_id: str
+    credential_id: uuid.UUID
+    name: str
+    kind: str = "vault"
+    source: Literal["template", "team", "organization"]
+
+
+class VariablePreviewOut(BaseModel):
+    """result: scripts/vars_preview.py's answer (the worker's), with "connection" (the credential and gateway
+    ids jobs give the host, and from where); refs: the credentials and gateways it refers to, by id, with their
+    names and kinds (a credential's type, or "gateway"), for links with their icons."""
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    template_id: uuid.UUID
+    host: str
+    status: str
+    worker: str | None
+    project_revision: str | None
+    project_branch: str | None
+    result: dict | None
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    refs: dict[str, PreviewRef] = {}
+    vaults: list[PreviewVault] = []
+    survey: bool = False
+
+
+class PreviewFinishIn(In):
+    status: Literal["done", "failed"]
+    result: dict | None = None
+    error: str | None = Field(default=None, max_length=10000)

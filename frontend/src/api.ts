@@ -647,6 +647,34 @@ export interface HostJob extends JobHost {
   job: Job;
 }
 
+/** Where a variable's value comes from in a variable preview: Ansible's layer, and the file and line in the project. */
+export interface VarOrigin { layer: string; path: string | null; line: number | null }
+export interface PreviewVar {
+  value: unknown; from: VarOrigin;
+  /** The values it replaced, the one just below first. */
+  replaced: { value: unknown; from: VarOrigin }[];
+  /** A string in it holds a template, rendered only when the job runs. */
+  templated: boolean;
+}
+export interface PreviewPlay { name: string; hosts: string | null; applies: boolean; vars: Record<string, PreviewVar>; error: string | null }
+/** What a template's playbook gives a host's plays, worked out by Ansible on a worker (docs:
+ * design/variables-and-inventory.md, "Variable view"). */
+export interface VariablePreview {
+  id: string; template_id: string; host: string; status: "pending" | "running" | "done" | "failed";
+  worker: string | null; project_revision: string | null; project_branch: string | null;
+  result: {
+    ansible: string; plays: PreviewPlay[]; error: string | null; warnings?: string[];
+    connection?: { credential: { id: string; from: string } | null; gateway: { id: string; from: string } | null };
+  } | null;
+  error: string | null; created_at: string; started_at: string | null; finished_at: string | null;
+  /** The credentials and gateways the result refers to, by id: their names and kinds (a credential's type, or
+   * "gateway"). */
+  refs: Record<string, { name: string; kind: string }>;
+  vaults: { vault_id: string; credential_id: string; name: string; kind: string; source: "template" | "team" | "organization" }[];
+  /** The template has a survey: worked out without its answers. */
+  survey: boolean;
+}
+
 /** A job in a group's history: its hosts (in the group now, also through child groups) by their worst result there,
  * and how long the slowest took. */
 export interface GroupJob {

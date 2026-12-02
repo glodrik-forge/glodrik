@@ -186,3 +186,28 @@ class Dispatcher(threading.Thread):
     def stop(self) -> None:
         self.stopping.set()
         self.woken.set()
+
+
+def assign_preview(session, v, keys: queue.Keys, preview: m.VariablePreview, project_id, offline_seconds: float,
+                   now: datetime | None = None) -> bool:
+    """Puts a variable preview on the queue of the least loaded online worker that takes playbooks and has its
+    commit (as a playbook job's); without one it fails at once, saying why. The caller commits first."""
+    now = now or datetime.now(UTC)
+    candidates = [w for w in live_workers(session, offline_seconds, now) if w.role in PLAYBOOKS]
+    reason = "no online worker takes playbooks"
+    if candidates and preview.project_revision is not None:
+        cache: dict = {}
+        candidates = [w for w in candidates if has_commit(session, w, project_id, preview.project_revision, cache)]
+        reason = f"no online worker has commit {preview.project_revision[:12]} of the project yet"
+    if not candidates:
+        preview.status, preview.error, preview.finished_at = "failed", reason, now
+        return False
+    load = dict(session.execute(
+        select(m.Job.assigned_worker, func.count()).where(m.Job.status.in_(("pending", "running")),
+                                                          m.Job.assigned_worker.in_([w.name for w in candidates]))
+        .group_by(m.Job.assigned_worker)).all())
+    worker = min(candidates, key=lambda w: (load.get(w.name, 0), w.name))
+    preview.worker = worker.name
+    session.commit()
+    v.xadd(keys.previews(worker.name), {"preview_id": str(preview.id)}, maxlen=10_000, approximate=True)
+    return True

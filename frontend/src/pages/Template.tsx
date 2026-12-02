@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
-// and the tabs Details (charts, then cards), Survey, Jobs, Schedules, Notifications, Permissions and Statistics (?tab=).
+// and the tabs Details (charts, then cards), Survey, Variables (TemplateVariables.tsx), Jobs, Schedules, Notifications,
+// Permissions and Statistics (?tab=).
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
@@ -34,11 +35,12 @@ import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { StatsTab } from "./ProjectStats";
 import { SurveyOverview } from "./SurveyOverview";
+import { TemplateVariables } from "./TemplateVariables";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { KindTitle } from "../components/KindTitle";
 
-const TABS = ["details", "survey", "jobs", "schedules", "notifications", "permissions", "stats"] as const; // the project's order, and the survey
+const TABS = ["details", "survey", "variables", "jobs", "schedules", "notifications", "permissions", "stats"] as const; // the project's order, the survey and variables
 type TabKey = (typeof TABS)[number];
 const REFRESH_MS = 2000;
 
@@ -195,6 +197,7 @@ export function TemplatePage() {
           <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Template" className="glodrik-project-tabs">
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="survey" title={<TabTitleText>Survey</TabTitleText>} />
+            <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
             {!!organizationId && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
@@ -221,6 +224,7 @@ export function TemplatePage() {
           )}
           {tab === "survey" && <SurveyOverview key={t.id} survey={t.survey} name={t.name}
             onEdit={edit && (() => navigate(`/templates/${t.id}/survey/edit`))} />}
+          {tab === "variables" && <TemplateVariables key={t.id} t={t} />}
           {tab === "permissions" && organizationId && (
             <>
               <PermissionsView organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}

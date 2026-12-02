@@ -27,6 +27,9 @@ worker taking only playbooks copies the sync worker's clones (Copier): all of
 them at start, on resync and when self-healing, and each project right after
 its sync (<prefix>:synced).
 
+A worker that runs playbooks also works out variable previews (Previewer, preview.py), from its own queue
+<prefix>:previews:<name>, beside its jobs.
+
 A worker that runs playbooks reports the images it has with its heartbeat, and the API may give it execution
 environments to inspect in its answer (Inspector, images.py; docs: design/execution-environments.md).
 """
@@ -52,7 +55,7 @@ from pathlib import Path
 
 import valkey
 
-from . import images, metricpoints, projects, runner, telemetry
+from . import images, metricpoints, preview, projects, runner, telemetry
 from .mask import Masker
 from .spec import InventorySyncSpec, SyncSpec, parse_any
 
@@ -138,6 +141,20 @@ class Api:
     def inspection(self, ee_id: str, status: str, inspection: dict | None = None, error: str | None = None) -> None:
         self._call("PUT", f"/execution-environments/{ee_id}/inspection",
                    {"status": status, "inspection": inspection, "error": error[-10000:] if error else None})
+
+    def preview_spec(self, preview_id: str, worker: str) -> dict | None:
+        """{"spec": a playbook job's spec, "host"}: a variable preview to work out, now running on worker; None if
+        it isn't pending any more."""
+        try:
+            return self._call("POST", f"/variable-previews/{preview_id}/start", {"worker": worker})
+        except ApiError as e:
+            if e.status in (404, 409):
+                return None
+            raise
+
+    def preview_finish(self, preview_id: str, status: str, result: dict | None = None, error: str | None = None) -> None:
+        self._call("POST", f"/variable-previews/{preview_id}/finish",
+                   {"status": status, "result": result, "error": error[-10000:] if error else None}, timeout=120)
 
     def projects(self, name: str) -> list[dict]:
         """The projects to copy and where from: [{"project_id", "source"}]."""
@@ -422,6 +439,56 @@ class Inspector(threading.Thread):
         self.wake.set()
 
 
+class Previewer(threading.Thread):
+    """Works out the variable previews the API puts on <prefix>:previews:<name>, one at a time, beside the jobs
+    (preview.py): they take seconds and run no task, so a long job doesn't hold them up."""
+
+    def __init__(self, worker: Worker, v: valkey.Valkey) -> None:
+        super().__init__(name="glodrik-previewer", daemon=True)
+        self.worker, self.v = worker, v
+        self.queue = f"{worker.prefix}:previews:{worker.name}"
+
+    def work(self, preview_id: str) -> None:
+        api = self.worker.api
+        found = api.preview_spec(preview_id, self.worker.name)
+        if found is None:
+            return
+        masker = Masker([])
+        try:
+            spec = parse_any(found["spec"])
+            masker = Masker(spec.secrets(), spec.mask_patterns)
+            result = preview.run_preview(spec, found["host"], on_copy=self.worker.report_copy)
+            api.preview_finish(preview_id, "done", result=result)
+            log.info("variable preview %s: done", preview_id)
+        except Exception as e:  # noqa: BLE001 - reported to the API
+            error = masker.text(str(e) if isinstance(e, preview.PreviewError) else f"{type(e).__name__}: {e}")
+            log.warning("variable preview %s: %s", preview_id, error)
+            try:
+                api.preview_finish(preview_id, "failed", error=error)
+            except (ApiError, OSError):
+                log.exception("variable preview %s: couldn't report", preview_id)
+
+    def run(self) -> None:
+        try:
+            self.v.xgroup_create(self.queue, JOB_GROUP, id="0", mkstream=True)
+        except valkey.ResponseError as e:
+            if "BUSYGROUP" not in str(e):
+                raise
+        while not self.worker.stopping:
+            try:
+                resp = self.v.xreadgroup(JOB_GROUP, self.worker.name, {self.queue: ">"}, count=1, block=2000)
+            except (valkey.exceptions.ConnectionError, valkey.exceptions.TimeoutError) as e:
+                log.warning("queue %s: %s; trying again in 5 s", self.queue, e)
+                time.sleep(5)
+                continue
+            for entry_id, fields in (resp[0][1] if resp else []):
+                try:
+                    self.work(fields[b"preview_id"].decode())
+                except (ApiError, OSError) as e:
+                    log.warning("variable preview: %s", e)
+                self.v.xack(self.queue, JOB_GROUP, entry_id)
+
+
 class Copier(threading.Thread):
     """Copies the sync worker's clones (docs: design/projects.md and workers.md): each synced project right
     after its sync (<prefix>:synced), and every project on request (at start, resync, self-healing). Each
@@ -574,6 +641,8 @@ def main() -> None:
         copier = Copier(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"]), prefix)
         copier.request_all()  # everything, at start
     inspector = Inspector(worker) if worker.role in images_roles() else None
+    # Variable previews run in a template's EE, so on the workers that run playbooks.
+    previewer = Previewer(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"])) if worker.role in images_roles() else None
     heartbeat = Heartbeat(worker, copier, inspector)
     try:
         heartbeat.beat()  # registered before copying and taking jobs
@@ -582,6 +651,8 @@ def main() -> None:
     heartbeat.start()
     if inspector is not None:
         inspector.start()
+    if previewer is not None:
+        previewer.start()
     if copier is not None:
         copier.start()
     cleanup_interval = float(env.get("GLODRIK_PROJECT_CLEANUP_INTERVAL", "3600"))

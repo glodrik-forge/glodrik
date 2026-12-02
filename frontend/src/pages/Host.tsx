@@ -9,6 +9,7 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import { api, can, type Credential, type Gateway, type Group, type Host, type HostJob, type Inventory } from "../api";
 import { Card, Row } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
+import { GatewayLink } from "../components/GatewayLink";
 import "./project-detail.css";
 import { hostGroups } from "../groups";
 import { LastResultBadge, Origin } from "./InventoryTabs";
@@ -117,7 +118,7 @@ export function HostPage() {
                         : noneBadge("Jobs use the template's, else its team's or organization's default")}
                   </Row>
                   <Row term="Gateway">
-                    {gw.data ? <span>{gw.data.name}: <span className="glodrik-mono">{gw.data.address}</span>{from("gateway_id")}</span>
+                    {gw.data ? <span><GatewayLink g={gw.data} /> <span className="glodrik-mono glodrik-muted">{gw.data.address}</span>{from("gateway_id")}</span>
                       : gw.data === null ? <>{none("not visible to you")}{from("gateway_id")}</> : gwId ? "…" : noneBadge()}
                   </Row>
                 </Card>

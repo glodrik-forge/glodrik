@@ -1,0 +1,10 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* A template's Variables tab (TemplateVariables.tsx): layout only, colours from tokens. */
+.glodrik-var-host { min-width: 16rem; }
+.glodrik-var-value { display: inline; margin: 0; white-space: pre-wrap; font-size: var(--pf-t--global--font--size--body--default); }
+.glodrik-var-overridden { margin-top: 0.2rem; font-size: var(--pf-t--global--font--size--body--sm); }
+.glodrik-var-overridden .glodrik-var-value { font-size: var(--pf-t--global--font--size--body--sm); color: var(--glodrik-muted); }
+.glodrik-var-templated { margin-inline-start: 0.5rem; }
+.glodrik-var-from { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem; }
+.glodrik-var-vaults { display: flex; flex-direction: column; gap: 0.25rem; }

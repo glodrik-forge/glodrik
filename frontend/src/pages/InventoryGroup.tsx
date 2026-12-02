@@ -16,6 +16,7 @@ import { ChartTone } from "../charts";
 import { useBreadcrumb } from "../breadcrumb";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CredentialLink } from "../components/CredentialIcon";
+import { GatewayLink } from "../components/GatewayLink";
 import { Card, KindLink, Row } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
@@ -133,7 +134,7 @@ export function InventoryGroupPage() {
                     {cred.data ? <CredentialLink c={cred.data} /> : cred.data === null ? none("not visible to you") : credId ? "…" : noneBadge}
                   </Row>
                   <Row term="Gateway">
-                    {gw.data ? <span>{gw.data.name}: <span className="glodrik-mono">{gw.data.address}</span></span>
+                    {gw.data ? <span><GatewayLink g={gw.data} /> <span className="glodrik-mono glodrik-muted">{gw.data.address}</span></span>
                       : gw.data === null ? none("not visible to you") : gwId ? "…" : noneBadge}
                   </Row>
                 </Card>

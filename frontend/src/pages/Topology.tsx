@@ -4,6 +4,7 @@
 // as a diagram (the frontend, API instances, PostgreSQL and Valkey, workers, their connection brokers and the
 // gateways) and as lists in tabs, in the URL. Services report a heartbeat or answer the API; brokers are the
 // running playbook jobs; gateways only forward SSH, so their state comes from their hosts in the last day's jobs.
+import { KIND_ICONS } from "../kindIcons";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -21,7 +22,6 @@ import ExclamationTriangleIcon from "@patternfly/react-icons/dist/esm/icons/excl
 import GlobeIcon from "@patternfly/react-icons/dist/esm/icons/globe-icon";
 import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
 import PlugIcon from "@patternfly/react-icons/dist/esm/icons/plug-icon";
-import RouteIcon from "@patternfly/react-icons/dist/esm/icons/route-icon";
 import StreamIcon from "@patternfly/react-icons/dist/esm/icons/stream-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
@@ -70,7 +70,7 @@ type TabKey = (typeof TABS)[number];
 const ROLE = { all: "Syncs and playbooks", syncs: "Syncs", playbooks: "Playbooks" };
 export const ICONS = {
   frontend: GlobeIcon, api: ExchangeAltIcon, database: DatabaseIcon, valkey: StreamIcon, worker: CogsIcon,
-  broker: PlugIcon, gateway: RouteIcon,
+  broker: PlugIcon, gateway: KIND_ICONS.gateway,
 };
 type Kind = keyof typeof ICONS;
 const LOOK: Record<Health, { tone: string; icon: React.ReactNode }> = {

@@ -211,6 +211,10 @@ only layout and padding.
   show them with the defaults a job also gets. Object pages show details in `Card` and `Row` (DetailCard); a table across the card goes in its
   `after`. Use `SettingStatus` for on/off options (Enabled/Disabled) and `.glodrik-card-grid-even` for
   equal-width cards that stack on narrower screens.
+- **A template's Variables tab** (`TemplateVariables.tsx`, logic in `variablePreview.ts`): a host, Show variables, then
+  per play the variables as a sorted table (value as YAML, the layer and file it comes from, the values it replaced
+  struck through below it), the connection as references, never values: `CredentialLink` and `GatewayLink` (a gateway
+  wherever it's referred to: the kind's route icon, a link to the topology's Gateways tab for system admins).
 - **A host's and an inventory group's pages** follow the template's (`Host.tsx`, `InventoryGroup.tsx`): Details, their
   memberships (a host's Groups; a group's Hosts and Groups), Variables (as the inventory's), and Jobs and Statistics from
   `EntryTabs.tsx` (`entryRuns.ts`). A membership is added in a small dialog (`AddMemberDialog`: Join group, Add host,

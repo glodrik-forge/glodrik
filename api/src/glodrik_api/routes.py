@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import and_, case, false, func, or_, select, true, update
+from sqlalchemy import delete as sa_delete
 from sqlalchemy.dialects.postgresql import distinct_on, insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
@@ -3132,6 +3133,96 @@ def get_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _templates_out(session, acc, [_template(session, acc, id, VIEW)])[0]
 
 
+# --- variable previews (docs: design/variables-and-inventory.md, "Variable view") -----------------------
+
+PREVIEW_KEEP = timedelta(days=1)
+# A preview no worker started or finished in this time failed (a worker went away with it).
+PREVIEW_STALE = timedelta(minutes=10)
+
+
+def _preview_commit(session, t: m.Template) -> tuple[str | None, str | None, list, str | None]:
+    """The commit a launch of the template would run now without syncing: the project's synced commit, or for a
+    template's own branch that branch's latest successful sync. (commit, branch, submodules, content commit)."""
+    project = t.project
+    if project.kind != "git":
+        return None, None, [], None
+    if t.branch is None:
+        if project.revision is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
+        return project.revision, project.branch, list(project.submodules), project.content_revision
+    last = session.scalars(select(m.Job).where(
+        m.Job.kind == "project_sync", m.Job.project_id == project.id, m.Job.project_branch == t.branch,
+        m.Job.status == "successful", m.Job.project_revision.is_not(None)).order_by(m.Job.finished_at.desc())).first()
+    if last is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"the template's branch {t.branch} has never been synced: launch it once")
+    return last.project_revision, t.branch, list(last.project_submodules), last.project_content_revision
+
+
+def _preview_out(session, t: m.Template, p: m.VariablePreview) -> s.VariablePreviewOut:
+    """With the names of the credentials and gateways its result refers to, and the vault credentials a launch
+    gets (jobspec.effective_vaults)."""
+    if p.status in ("pending", "running") and datetime.now(UTC) - p.created_at > PREVIEW_STALE:
+        p.status, p.error, p.finished_at = "failed", "no worker finished it in time", datetime.now(UTC)
+        commit(session)
+    out = s.VariablePreviewOut.model_validate(p)
+    conn = (p.result or {}).get("connection") or {}
+    for kind, model in (("credential", m.Credential), ("gateway", m.Gateway)):
+        ref = conn.get(kind)
+        if ref and ref.get("id"):
+            try:
+                found = session.get(model, uuid.UUID(ref["id"]))
+            except ValueError:
+                found = None
+            if found is not None:
+                out.refs[ref["id"]] = s.PreviewRef(name=found.name, kind=found.kind if kind == "credential" else "gateway")
+    source = {}
+    for c in t.vault_credentials:
+        source.setdefault(c.id, "template")
+    for c in t.team.default_vault_credentials:
+        source.setdefault(c.id, "team")
+    for c in t.team.organization.default_vault_credentials:
+        source.setdefault(c.id, "organization")
+    out.vaults = [s.PreviewVault(vault_id=c.username or "default", credential_id=c.id, name=c.name, kind=c.kind,
+                                 source=source[c.id])
+                  for c in jobspec.effective_vaults(list(t.vault_credentials), t.team, t.team.organization)]
+    out.survey = t.survey is not None
+    return out
+
+
+@admin.post("/templates/{id}/variable-previews", response_model=s.VariablePreviewOut, status_code=201)
+def create_variable_preview(id: uuid.UUID, body: s.VariablePreviewIn, session: SessionDep, request: Request,
+                            found: CurrentSession, acc: AccessDep):
+    """Has a worker work out what the template's playbook gives the host's plays, with Ansible in the template's
+    EE and nothing run (scripts/vars_preview.py in the worker). Needs run on the template, as a launch. Poll it
+    with GET; it fails at once when no worker can take it."""
+    t = _template(session, acc, id, RUN)
+    if session.scalars(select(m.Host.id).where(m.Host.inventory_id == t.inventory_id, m.Host.name == body.host)).first() is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{body.host} isn't a host of the template's inventory")
+    revision, branch, submodules, content = _preview_commit(session, t)
+    now = datetime.now(UTC)
+    session.execute(sa_delete(m.VariablePreview).where(m.VariablePreview.created_at < now - PREVIEW_KEEP))
+    p = m.VariablePreview(id=uuid.uuid4(), template_id=t.id, host=body.host, requested_by_id=found.user.id,
+                          status="pending", project_revision=revision, project_branch=branch,
+                          project_submodules=submodules, project_content_revision=content)
+    session.add(p)
+    commit(session)
+    state = request.app.state
+    dispatch.assign_preview(session, state.valkey, state.keys, p, t.project_id, state.settings.worker_offline_seconds)
+    commit(session)
+    session.refresh(p)
+    return _preview_out(session, t, p)
+
+
+@admin.get("/templates/{id}/variable-previews/{preview_id}", response_model=s.VariablePreviewOut)
+def get_variable_preview(id: uuid.UUID, preview_id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """A preview of the template, for those who may run it."""
+    t = _template(session, acc, id, RUN)
+    p = session.get(m.VariablePreview, preview_id)
+    if p is None or p.template_id != t.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "variable preview not found")
+    return _preview_out(session, t, p)
+
+
 @admin.get("/templates/{id}/history", response_model=s.AuditOut)
 def template_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
                      limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
@@ -4396,6 +4487,38 @@ def worker_copy(name: s.WorkerName, project_id: uuid.UUID, body: s.CopyIn, sessi
     commit(session)
     request.app.state.dispatcher.wake()
     return Response(status_code=204)
+
+
+@internal.post("/variable-previews/{id}/start")
+def start_variable_preview(id: uuid.UUID, body: s.StartIn, session: SessionDep, request: Request) -> dict:
+    """A worker took the preview: {"spec": a playbook job's spec (jobspec.build_preview), "host"}. Refused unless
+    it's pending on that worker."""
+    p = session.scalars(select(m.VariablePreview).where(m.VariablePreview.id == id).with_for_update()).first()
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "variable preview not found")
+    if p.status != "pending" or p.worker != body.worker:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"variable preview is {p.status}")
+    try:
+        spec = jobspec.build_preview(session, p, request.app.state.settings.secret_key)
+    except jobspec.SpecError as e:
+        p.status, p.error, p.finished_at = "failed", str(e), datetime.now(UTC)
+        commit(session)
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
+    spec["mask_patterns"] = list(request.app.state.settings.mask_patterns)
+    p.status, p.started_at = "running", datetime.now(UTC)
+    commit(session)
+    return {"spec": spec, "host": p.host}
+
+
+@internal.post("/variable-previews/{id}/finish", status_code=204)
+def finish_variable_preview(id: uuid.UUID, body: s.PreviewFinishIn, session: SessionDep):
+    p = session.scalars(select(m.VariablePreview).where(m.VariablePreview.id == id).with_for_update()).first()
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "variable preview not found")
+    if p.status != "running":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"variable preview is {p.status}")
+    p.status, p.result, p.error, p.finished_at = body.status, body.result, body.error, datetime.now(UTC)
+    commit(session)
 
 
 @internal.get("/jobs/{id}/spec")

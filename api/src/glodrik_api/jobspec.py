@@ -17,6 +17,7 @@ import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import select
+from sqlalchemy.orm.attributes import set_committed_value
 
 from . import crypto, environments, inventories
 from . import models as m
@@ -368,3 +369,24 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         },
         "inventory": {"hosts": spec_hosts, "groups": spec_groups, "vars": inventories.inventory_vars(session, inv.id)},
     }
+
+
+def build_preview(session, preview: m.VariablePreview, secret_key: bytes) -> dict:
+    """A variable preview's spec: what a launch of its template would run now, at the commit recorded when it was
+    asked for (docs: design/variables-and-inventory.md, "Variable view"), with the template's extra variables and
+    no survey answers. Built as a playbook job's (build), from a job that isn't stored."""
+    t = session.get(m.Template, preview.template_id)
+    if t is None:
+        raise SpecError("the template no longer exists")
+    job = m.Job(id=preview.id, kind="playbook", trigger="manual", template_id=t.id, template_name=t.name,
+                inventory_id=t.inventory_id, project_id=t.project_id, project_revision=preview.project_revision,
+                project_branch=preview.project_branch, project_submodules=list(preview.project_submodules or []),
+                project_content_revision=preview.project_content_revision, timeout_seconds=t.timeout_seconds,
+                limit=t.limit, extra_vars=dict(t.extra_vars), playbook=t.playbook, ee_image=t.ee_image,
+                execution_environment_id=t.execution_environment_id, strict_scope=t.strict_scope)
+    set_committed_value(job, "template", t)
+    try:
+        return build(session, job, secret_key)
+    finally:
+        if job in session:
+            session.expunge(job)

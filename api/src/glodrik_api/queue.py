@@ -41,6 +41,10 @@ class Keys:
     def worker(self, name: str) -> str:
         return f"{self.prefix}:worker:{name}"
 
+    def previews(self, name: str) -> str:
+        """A worker's variable previews (dispatch.assign_preview)."""
+        return f"{self.prefix}:previews:{name}"
+
     @property
     def synced(self) -> str:
         return f"{self.prefix}:synced"

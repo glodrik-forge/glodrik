@@ -1069,3 +1069,25 @@ class AuditEntry(Base):
     changes: Mapped[dict] = mapped_column(Json, default=dict)
     prev_hash: Mapped[str] = mapped_column(String(64))
     hash: Mapped[str] = mapped_column(String(64))
+
+
+class VariablePreview(Base):
+    """What a template's playbook gives one host's plays, worked out by Ansible in the template's EE on a worker
+    (docs: design/variables-and-inventory.md, "Variable view"): pending (on a worker's queue), running, done
+    (result) or failed (error). Kept a day; the commit it read is recorded."""
+    __tablename__ = "variable_previews"
+    id: Mapped[uuid.UUID] = _id()
+    template_id: Mapped[uuid.UUID] = _fk("templates.id", nullable=False, ondelete="CASCADE")
+    host: Mapped[str] = mapped_column(String(253))
+    requested_by_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    worker: Mapped[str | None] = mapped_column(String(253))
+    project_revision: Mapped[str | None] = mapped_column(String(64))
+    project_branch: Mapped[str | None] = mapped_column(String(255))
+    project_submodules: Mapped[list] = mapped_column(Json, default=list)
+    project_content_revision: Mapped[str | None] = mapped_column(String(64))
+    result: Mapped[dict | None] = mapped_column(Json)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
