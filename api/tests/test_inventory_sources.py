@@ -570,12 +570,20 @@ def test_inventory_vars_come_first(api, inv, db, client, worker):
     sync(db, src["id"], export({"web1": {}}, all_vars={"dns": "10.0.0.53"}))
     out = api.get(f"/inventories/{inv['id']}")
     assert out["vars"]["dns"] == "10.0.0.1" and out["vars_in_effect"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}
+    # Each source's group_vars/all as its layer, in order; a source without any isn't listed.
+    add_source(api, inv, "empty")
+    assert api.get(f"/inventories/{inv['id']}")["source_vars"] == [
+        {"id": src["id"], "name": "netbox", "position": 1, "vars": {"dns": "10.0.0.53"}}]
+    assert "source_vars" not in api.get("/inventories")[0] or api.get("/inventories")[0]["source_vars"] is None
     template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
                                        "playbook": "site.yml", "inventory_id": inv["id"],
                                        "execution_environment_id": ee_for(api, inv["id"])})
     job = api.post(f"/templates/{template['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["inventory"]["vars"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}
+    # Encrypted values are kept as Ansible's JSON writes them (the UI shows them as !vault).
+    vaulted = {"__ansible_vault": "$ANSIBLE_VAULT;1.1;AES256\n6162\n"}
+    assert api.patch(f"/inventories/{inv['id']}", {"vars": {"secret": vaulted}})["vars"] == {"secret": vaulted}
 
 
 def test_reserved_variables_are_listed(api):

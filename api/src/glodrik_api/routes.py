@@ -1654,6 +1654,8 @@ def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
 def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     inv = _counted(session, [_owned(session, acc, "inventory", id, VIEW)])[0]
     inv.vars_in_effect = inventories.inventory_vars(session, inv.id)
+    inv.source_vars = [s.SourceVars(id=x.id, name=x.name, position=n, vars=x.all_vars)
+                       for n, x in enumerate(inventories.ordered_sources(session, inv.id), start=1) if x.all_vars]
     return inv
 
 
@@ -1758,16 +1760,19 @@ def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: Se
 
 @admin.get("/inventories/{inv_id}/hosts/{id}/jobs", response_model=list[s.HostJobOut])
 def host_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
-              limit: Annotated[int, Query(ge=1, le=1000)] = 100):
-    """Jobs this host took part in that the user can see, newest first, with its results in each.
+              limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+              start: datetime | None = None, end: datetime | None = None):
+    """Jobs this host took part in that the user can see, newest first, with its results in each; start and
+    end: only jobs created in that period (the host page's charts).
 
     Jobs appear once they're summarized, a few seconds after they finish.
     Delegated results count for the host a task runs for, as in the recap.
     """
     host = _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
+    period = [*([m.Job.created_at >= start] if start else []), *([m.Job.created_at < end] if end else [])]
     rows = session.execute(
         select(m.JobHostSummary, m.Job).join(m.Job, m.Job.id == m.JobHostSummary.job_id)
-        .where(m.Job.inventory_id == inv_id, m.JobHostSummary.host == host.name, acc.job_condition())
+        .where(m.Job.inventory_id == inv_id, m.JobHostSummary.host == host.name, acc.job_condition(), *period)
         .order_by(m.Job.created_at.desc()).limit(limit)).all()
     return [s.HostJobOut(**s.JobHostOut.model_validate(summary).model_dump(), job=s.JobOut.model_validate(job))
             for summary, job in rows]

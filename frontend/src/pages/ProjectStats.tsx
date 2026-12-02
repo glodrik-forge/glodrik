@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Alert, Flex, Switch, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
+  Alert, Switch, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import { api, type Compared, type ProjectStats } from "../api";
@@ -13,26 +13,16 @@ import { MetricCard } from "../components/MetricCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { OpenListLink } from "../components/OpenListLink";
 import { formatHour, formatSeconds, formatTime } from "../components/format";
-import { DateField } from "../components/DateField";
+import { PeriodPicker, usePeriod } from "../components/Period";
 import { useLoad } from "../components/useLoad";
 import "./project-stats.css";
 import type { ObjectScope } from "./JobRuns";
 
-type Range = "24h" | "7d" | "30d" | "custom";
-const RANGES: { key: Range; label: string; ms: number }[] = [
-  { key: "24h", label: "24 hours", ms: 864e5 },
-  { key: "7d", label: "7 days", ms: 7 * 864e5 },
-  { key: "30d", label: "30 days", ms: 30 * 864e5 },
-];
-const DAY = 864e5;
-
 /** The browser's time zone for the heatmap, if it's a plain IANA name. */
-function timeZone(): string {
+export function timeZone(): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : "UTC";
 }
-
-const isoDate = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const hours = () => Array.from({ length: 24 }, (_, h) => formatHour(h)); // in the date format (format.ts)
@@ -157,7 +147,7 @@ function ProjectCharts({ scope, st, days, period, template, inventory, syncs }: 
 }
 
 /** A figure with how it compares to the period before; better: which direction is good (none: neutral). */
-function Kpi({ title, value, compared, delta, better, trend }: {
+export function Kpi({ title, value, compared, delta, better, trend }: {
   title: string; value: string; compared: Compared; delta: (cur: number, prev: number) => string;
   better?: "up" | "down"; trend?: number[];
 }) {
@@ -172,7 +162,7 @@ function Kpi({ title, value, compared, delta, better, trend }: {
     visualization={trend && <Sparkline values={trend} />} />;
 }
 
-const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
+export const signed = (n: number, unit = "") => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}${unit}`;
 
 /** The Statistics tab of a project, of a template (its jobs, with its project's commits and syncs), or of an
  * inventory (the jobs on it, with its sources' syncs). */
@@ -181,8 +171,8 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
   const statsPath = scope.kind === "project" ? `/projects/${scope.project.id}/stats`
     : scope.kind === "inventory" ? `/inventories/${scope.inventory.id}/stats` : `/templates/${scope.template.id}/stats`;
   const sourced = scope.kind === "inventory" && scope.inventory.sources.length > 0;
-  const [range, setRange] = useState<Range>("30d");
-  const [custom, setCustom] = useState(() => ({ from: isoDate(new Date(Date.now() - 30 * DAY)), to: isoDate(new Date()) }));
+  const picked = usePeriod();
+  const { period, valid } = picked;
   const [template, setTemplate] = useState<string[]>([]);
   const [inventory, setInventory] = useState<string[]>([]);
   const [branch, setBranch] = useState<string[]>([]);
@@ -191,19 +181,6 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
   const [withSyncs, setWithSyncs] = useState(true);
   const syncs = mayHaveSyncs && withSyncs;
   const clearFilters = () => { setTemplate([]); setInventory([]); setBranch([]); setEe([]); };
-  // The period: presets end now, rounded up to the minute (so it doesn't change on every render, and the
-  // jobs of this minute count).
-  const [now] = useState(() => Math.ceil(Date.now() / 60e3) * 60e3);
-  const period = useMemo(() => {
-    if (range === "custom") {
-      const start = new Date(`${custom.from}T00:00:00`).getTime();
-      const end = new Date(`${custom.to}T00:00:00`).getTime() + DAY;
-      return { start, end };
-    }
-    const ms = RANGES.find((r) => r.key === range)!.ms;
-    return { start: now - ms, end: now };
-  }, [range, custom, now]);
-  const valid = Number.isFinite(period.start) && Number.isFinite(period.end) && period.start < period.end;
 
   const params = new URLSearchParams({ start: new Date(period.start).toISOString(), end: new Date(period.end).toISOString() });
   for (const [k, vs] of [["template", template], ["inventory", inventory], ["branch", branch], ["ee", ee]] as const) {
@@ -248,27 +225,7 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
               <Switch id="stats-syncs" label="Incl. sync jobs" isChecked={withSyncs} onChange={(_e, on) => setWithSyncs(on)} />
             </ToolbarItem>
           )}
-          <ToolbarGroup align={{ default: "alignEnd" }}>
-            {range === "custom" && (
-              <ToolbarItem>
-                <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "nowrap" }}>
-                  <DateField id="stats-from" label="From" value={custom.from}
-                    onChange={(v) => setCustom((c) => ({ ...c, from: v }))} />
-                  <span className="glodrik-muted">to</span>
-                  <DateField id="stats-to" label="To" value={custom.to}
-                    onChange={(v) => setCustom((c) => ({ ...c, to: v }))} />
-                </Flex>
-              </ToolbarItem>
-            )}
-            <ToolbarItem>
-              <ToggleGroup aria-label="Period">
-                {RANGES.map((r) => (
-                  <ToggleGroupItem key={r.key} text={r.label} isSelected={range === r.key} onChange={() => setRange(r.key)} />
-                ))}
-                <ToggleGroupItem text="Custom" isSelected={range === "custom"} onChange={() => setRange("custom")} />
-              </ToggleGroup>
-            </ToolbarItem>
-          </ToolbarGroup>
+          <PeriodPicker p={picked} id="stats" />
         </ToolbarContent>
       </Toolbar>
       {!valid && <Alert variant="warning" isInline isPlain title="Choose a start before the end" />}

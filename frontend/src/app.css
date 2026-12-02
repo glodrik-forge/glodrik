@@ -235,9 +235,6 @@
 .glodrik-tag-count { display: inline-flex; align-items: center; gap: 0.3rem; margin-inline-end: 0.5rem; }
 
 /* A variable's value in a table (host page): YAML as written, blocks kept; the values it replaced beneath. */
-.glodrik-var-value { display: inline; margin: 0; white-space: pre-wrap; font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-var-overridden { margin-top: 0.2rem; font-size: var(--pf-t--global--font--size--body--sm); }
-.glodrik-var-overridden .glodrik-var-value { font-size: var(--pf-t--global--font--size--body--sm); color: var(--glodrik-muted); }
 
 /* Badges: a state as a filled tag (job and project status), colours in theme.css. */
 .glodrik-badge {

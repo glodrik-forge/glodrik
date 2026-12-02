@@ -133,7 +133,7 @@ export function InventoryPage() {
         {inv && tab === "details" && <InventoryDetails inventory={inv} auditLink={auditLink} now={now} />}
         {inv && tab === "hosts" && <HostsTab inventory={inv} hosts={hosts.data} onChange={onChange} />}
         {inv && tab === "groups" && <GroupsTab inventory={inv} groups={groups.data} onChange={onChange} />}
-        {inv && tab === "variables" && <VariablesTab inventory={inv} onChange={reloadInventory} />}
+        {inv && tab === "variables" && <VariablesTab inventory={inv} />}
         {inv && tab === "sources" && <SourcesTab inventory={inv} onSynced={onChange} live={live} />}
         {inv && tab === "jobs" && <JobRunsTab scope={{ kind: "inventory", inventory: inv }} live={live} />}
         {inv && tab === "stats" && <StatsTab scope={{ kind: "inventory", inventory: inv }} />}

@@ -5,7 +5,7 @@ import type { ProjectStats } from "../api";
 import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
 import { formatDate, formatSeconds } from "./format";
 
-const isoDate = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+export const isoDate = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
 
 /** One entry per local day from start to end (the API counts in the same time zone), gaps as zero. */
 export function dayList(days: ProjectStats["days"] | undefined, start: number, end: number): Day[] {

@@ -52,3 +52,13 @@ describe("variables in forms", () => {
     expect(checkVars(varsText(vars)).warnings).toEqual([]); // what Glodrik writes needs no warning
   });
 });
+
+describe("encrypted values", () => {
+  const vaulted = { pw: { __ansible_vault: "$ANSIBLE_VAULT;1.2;AES256;prod\n6162\n6364\n" }, nested: { x: 1 } };
+
+  it("show as Ansible's !vault blocks and read back the same", () => {
+    const text = varsText(vaulted);
+    expect(text).toBe("pw: !vault |\n  $ANSIBLE_VAULT;1.2;AES256;prod\n  6162\n  6364\nnested:\n  x: 1\n");
+    expect(checkVars(text, new Set())).toEqual({ vars: vaulted, error: null, warnings: [] });
+  });
+});

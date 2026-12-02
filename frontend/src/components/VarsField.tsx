@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Variables in forms and on pages (templates' extra variables, hosts, groups, an inventory's own) as YAML, the way
  * Ansible writes them. One editor and one view for all of them. The API stores and sends JSON; YAML 1.2's core
- * schema maps onto it (no dates, no custom tags), so what's typed is what's stored.
+ * schema maps onto it (no dates, no custom tags but Ansible's !vault), so what's typed is what's stored. An encrypted
+ * value is JSON's {"__ansible_vault": "$ANSIBLE_VAULT;…"} (as ansible-inventory writes it) and YAML's `!vault |`.
  *
  * The field checks as it's typed, for people new to YAML: where it's wrong in plain words, values that don't mean
  * what Ansible's YAML 1.1 would make of them (yes, 1.10, 0755), and variables Glodrik sets itself. */
 import { useEffect, useState } from "react";
 import { CodeBlock, CodeBlockCode, FormHelperText, HelperText, HelperTextItem, TextArea } from "@patternfly/react-core";
-import { isMap, isScalar, LineCounter, parseDocument, stringify, visit } from "yaml";
+import { isMap, isScalar, LineCounter, parseDocument, Scalar, stringify, visit } from "yaml";
 import { api } from "../api";
 
 export interface VarsProblem { line: number; col?: number; message: string; text?: string }
@@ -47,6 +48,26 @@ function useReserved(): Set<string> {
 
 const PRIORITY = "ansible_group_priority";
 
+/** Ansible's !vault: an encrypted value, read into what JSON holds for it. */
+const VAULT_TAGS = [{ tag: "!vault", resolve: (text: string) => ({ __ansible_vault: text }) }];
+
+/** Encrypted values as `!vault |` blocks for stringify, everything else as it is. */
+function withVaultTags(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withVaultTags);
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value);
+    const cipher = (value as Record<string, unknown>).__ansible_vault;
+    if (keys.length === 1 && typeof cipher === "string") {
+      const node = new Scalar(cipher);
+      node.tag = "!vault";
+      node.type = "BLOCK_LITERAL";
+      return node;
+    }
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withVaultTags(v)]));
+  }
+  return value;
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Checks text as the field does. */
@@ -56,7 +77,7 @@ export function checkVars(text: string, names: Set<string> = reserved): VarsChec
   const at = (line: number, col: number | undefined, message: string): VarsProblem =>
     ({ line, col, message, text: lines[line - 1] });
   const counter = new LineCounter();
-  const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: true, lineCounter: counter });
+  const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: true, lineCounter: counter, customTags: VAULT_TAGS });
   const err = doc.errors[0];
   if (err) {
     const pos = err.linePos?.[0];
@@ -80,7 +101,7 @@ export function checkVars(text: string, names: Set<string> = reserved): VarsChec
   const warnings: VarsProblem[] = [];
   visit(doc, {
     Scalar(key, node) {
-      if (key === "key" || node.type !== "PLAIN") return;
+      if (key === "key" || node.type !== "PLAIN" || node.tag) return;
       const src = node.source ?? String(node.value);
       const line = lineOf(node.range?.[0]);
       if (typeof node.value === "string" && /^(yes|no|on|off|y|n)$/i.test(src)) {
@@ -101,10 +122,10 @@ export const parseVars = (text: string) => checkVars(text).vars;
 /** Variables as the field and views show them: YAML, empty for none. Strings YAML 1.1 (Ansible's own files) would
  * read differently, such as yes, on or 2026-11-24, are quoted, so what Glodrik writes means the same to everyone. */
 export const varsText = (vars: Record<string, unknown> | undefined | null) =>
-  vars && Object.keys(vars).length ? stringify(vars, { lineWidth: 0, compat: "yaml-1.1" }) : "";
+  vars && Object.keys(vars).length ? stringify(withVaultTags(vars), { lineWidth: 0, compat: "yaml-1.1" }) : "";
 
 /** One value as YAML, the way varsText writes it: a scalar on one line, lists and mappings as blocks. */
-export const yamlValue = (value: unknown) => stringify(value, { lineWidth: 0, compat: "yaml-1.1" }).trimEnd();
+export const yamlValue = (value: unknown) => stringify(withVaultTags(value), { lineWidth: 0, compat: "yaml-1.1" }).trimEnd();
 
 /** "Line 3, column 1" and the line itself, tabs shown. */
 function Where({ p }: { p: VarsProblem }) {

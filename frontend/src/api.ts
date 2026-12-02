@@ -677,6 +677,8 @@ export interface Inventory extends Owned {
   /** Its own variables for "all", the direct layer; vars_in_effect: with its sources' (one inventory only). */
   vars: Record<string, unknown>;
   vars_in_effect?: Record<string, unknown> | null;
+  /** The sources' group_vars/all that set any, in source order (one inventory only). */
+  source_vars?: { id: string; name: string; position: number; vars: Record<string, unknown> }[] | null;
 }
 
 /** An inventory source in the inventories list; sync_started_at: when its latest sync started. */

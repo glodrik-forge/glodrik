@@ -4,22 +4,20 @@
 // groups are added and edited on form pages (HostForm.tsx, GroupForm.tsx); sourced ones change only what the
 // design allows (docs: design/inventory-sources.md, "Editing sourced entries").
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
-  Alert, Button, EmptyState, EmptyStateBody, Form, Modal, ModalBody, ModalFooter,
-  ModalHeader, SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
+  Alert, Button, EmptyState, EmptyStateBody, SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
-import SaveIcon from "@patternfly/react-icons/dist/esm/icons/save-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { api, can, type Group, type Host, type HostResult, type Inventory, type SourceRef } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
-import { Card, KindLink, Row } from "../components/DetailCard";
+import { KindLink } from "../components/DetailCard";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { parseVars, VarsField, varsText, VarsView } from "../components/VarsField";
+import { VarsBlock } from "../components/VarsBlock";
 import { useSort } from "../components/useSort";
 import { useLoad } from "../components/useLoad";
 import { FilterSelect } from "../components/FilterSelect";
@@ -157,7 +155,9 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
   const navigate = useNavigate();
   const base = `/inventories/${inventory.id}/groups`;
   const mayEdit = can(inventory, "edit");
-  const [search, setSearch] = useState("");
+  // ?find=: a group's name from a link (a host page's connection), the list's search.
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(() => params.get("find") ?? "");
   const [origins, setOrigins] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Group | null>(null);
   const all = groups ?? [];
@@ -268,70 +268,28 @@ export function GroupsTab({ inventory, groups, onChange }: { inventory: Inventor
 }
 
 /** The inventory's own variables for "all" and those in effect with its sources'. Editing is a dialog: one field. */
-export function VariablesTab({ inventory, onChange }: { inventory: Inventory; onChange: () => void }) {
-  const [editing, setEditing] = useState(false);
+/** The Variables tab, as NetBox shows a device's config contexts: group_vars/all as jobs get it, beside the layers it's
+ * made of in the order they apply: the inventory's direct variables first, then each source's group_vars/all, a later
+ * one replacing a variable whole (docs: design/inventory-sources.md, "Variables"). The direct ones are edited in the
+ * inventory's form. */
+export function VariablesTab({ inventory }: { inventory: Inventory }) {
   const own = inventory.vars;
-  const effect = inventory.vars_in_effect ?? own;
-  const differs = JSON.stringify(effect) !== JSON.stringify(own);
+  const sources = inventory.source_vars ?? [];
   return (
-    <div className="glodrik-card-grid glodrik-card-grid-even">
-      <Card title="Its own variables" onEdit={can(inventory, "edit") ? () => setEditing(true) : undefined}>
-        <Row term="For">every host, before its groups' and its own</Row>
-        <Row term="Variables">
-          {Object.keys(own).length ? <VarsView vars={own} />
-            : <span className="glodrik-muted">None</span>}
-        </Row>
-      </Card>
-      <Card title="In effect">
-        <Row term="Layers">its own first, then each source's group_vars/all in source order, later ones winning</Row>
-        <Row term="Variables">
-          {!differs ? <span className="glodrik-muted">The same: no source sets any.</span>
-            : <VarsView vars={effect} />}
-        </Row>
-      </Card>
-      {editing && <VarsModal inventory={inventory} onClose={() => setEditing(false)} onDone={() => { setEditing(false); onChange(); }} />}
+    <div className="glodrik-card-grid">
+      <VarsBlock title="group_vars/all" subtitle={sources.length ? "Direct, then each source in order" : undefined}
+        vars={inventory.vars_in_effect ?? own} />
+      <div className="glodrik-card-column">
+        <VarsBlock title="Direct" subtitle={sources.length ? "Sources override these" : undefined} vars={own} />
+        {sources.map((x) => <VarsBlock key={x.id} title={x.name} subtitle={`Source ${x.position}`} vars={x.vars} />)}
+      </div>
     </div>
   );
 }
 
-function VarsModal({ inventory, onClose, onDone }: { inventory: Inventory; onClose: () => void; onDone: () => void }) {
-  const [text, setText] = useState(varsText(inventory.vars));
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const vars = parseVars(text);
-  async function save(e?: React.FormEvent) {
-    e?.preventDefault();
-    if (vars === null || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.patch(`/inventories/${inventory.id}`, { vars });
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal isOpen onClose={busy ? undefined : onClose} variant="medium" aria-labelledby="vars-title">
-      <ModalHeader title="Edit inventory variables" labelId="vars-title" />
-      <ModalBody className="glodrik-dialog-body">
-        {error && <Alert variant="danger" isInline isPlain title={error} />}
-        <Form id="vars-form" className="glodrik-form-full" onSubmit={save}>
-          <VarsField id="inv-vars" value={text} onChange={setText} rows={12}
-            help="YAML. For every host; groups', hosts' and the sources' variables win. Not secret." />
-        </Form>
-      </ModalBody>
-      <ModalFooter className="glodrik-dialog-footer">
-        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="vars-form" icon={<SaveIcon />} isLoading={busy} isDisabled={busy || vars === null}>Save changes</Button>
-      </ModalFooter>
-    </Modal>
-  );
-}
 
 /** A host's latest result on the inventory as a badge, opening that job with only this host's output. */
-function LastResultBadge({ host, result }: { host: string; result?: HostResult }) {
+export function LastResultBadge({ host, result }: { host: string; result?: HostResult }) {
   if (!result) return <span className="glodrik-muted">{LAST_RESULT_LABELS.none}</span>;
   return (
     <Link to={`/jobs/${result.job_id}?host=${encodeURIComponent(host)}`} title={`Job #${result.job_number}`}

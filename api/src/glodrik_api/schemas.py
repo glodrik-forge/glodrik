@@ -714,6 +714,14 @@ class SourceSummary(BaseModel):
     sync_started_at: datetime | None = None
 
 
+class SourceVars(BaseModel):
+    """A source's group_vars/all: its layer of the inventory's variables, in source order (position)."""
+    id: uuid.UUID
+    name: str
+    position: int
+    vars: dict[str, Any]
+
+
 class InventoryOut(OwnerOut):
     """manual_host_count: the hosts made by hand (also those sources report too); sources: in their order;
     vars: its own variables for "all", vars_in_effect: merged with its sources' (GET of one inventory)."""
@@ -726,6 +734,7 @@ class InventoryOut(OwnerOut):
     sources: list[SourceSummary] = []
     vars: dict[str, Any] = {}  # its own, hand-made
     vars_in_effect: dict[str, Any] | None = None  # with the sources' layers; only for one inventory
+    source_vars: list[SourceVars] | None = None  # the sources' layers that set any, in order; only for one inventory
 
 
 class HostIn(In):

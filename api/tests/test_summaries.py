@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
 import pytest
 from sqlalchemy import select, text, update
@@ -165,6 +166,13 @@ def test_host_history(run, api, client, worker, setup):
     mine = [h for h in history if h["job"]["id"] == run["id"]]
     assert len(mine) == 1 and (mine[0]["ok"], mine[0]["changed"]) == (2, 1)
     assert mine[0]["job"]["inventory_id"] == inv
+    # A period: only the jobs created in it (the host page's charts).
+    created = datetime.fromisoformat(mine[0]["job"]["created_at"])
+    def period(start, end):
+        q = urlencode({"start": start.isoformat(), "end": end.isoformat()})
+        return [h["job"]["id"] for h in api.get(f"/inventories/{inv}/hosts/{web1['id']}/jobs?{q}")]
+    assert run["id"] in period(created - timedelta(minutes=1), created + timedelta(minutes=1))
+    assert run["id"] not in period(created + timedelta(seconds=1), created + timedelta(minutes=1))
     assert all(h["job"]["id"] != run["id"] for h in api.get(f"/inventories/{inv}/hosts/{hosts['target9']['id']}/jobs"))
     other = api.post("/inventories", {"name": f"other-{run['id'][:6]}"})
     api.get(f"/inventories/{other['id']}/hosts/{web1['id']}/jobs", expect=404)

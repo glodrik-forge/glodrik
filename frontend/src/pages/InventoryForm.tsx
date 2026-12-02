@@ -11,6 +11,7 @@ import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
 import { useBreadcrumb } from "../breadcrumb";
+import { parseVars, VarsField, varsText } from "../components/VarsField";
 import "./project-form.css";
 
 export function InventoryFormPage() {
@@ -32,16 +33,18 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
   const [owner, setOwner] = useOwner(owners, inventory);
   const [name, setName] = useState(inventory?.name ?? "");
   const [description, setDescription] = useState(inventory?.description ?? "");
+  const [varsInput, setVarsInput] = useState(varsText(inventory?.vars));
+  const vars = parseVars(varsInput);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const valid = !!name.trim() && !!owner;
+  const valid = !!name.trim() && !!owner && vars !== null;
   const back = inventory ? `/inventories/${inventory.id}` : "/inventories";
   useBreadcrumb(inventory ? [{ label: inventory.name, to: back }, { label: "Edit" }] : [{ label: "New inventory" }]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || busy) return;
-    const body: Record<string, unknown> = { name: name.trim(), description: description.trim(), ...ownerFields(owner) };
+    const body: Record<string, unknown> = { name: name.trim(), description: description.trim(), vars, ...ownerFields(owner) };
     setBusy(true);
     setError(null);
     try {
@@ -85,6 +88,10 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
                   resizeOrientation="vertical" rows={2} />
               </FormGroup>
             </div>
+          </Section>
+          <Section title="Variables">
+            <VarsField id="i-vars" label="Variables" value={varsInput} onChange={setVarsInput} rows={8}
+              help="YAML, for group_vars/all: the sources', groups' and hosts' variables win. Shown to everyone who sees the inventory: encrypt secrets with ansible-vault (!vault)." />
           </Section>
           <div className="glodrik-form-actions">
             <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
