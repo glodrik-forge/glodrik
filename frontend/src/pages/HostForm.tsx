@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a host: a page of its own, like the other object forms (AGENTS.md, "Page frame"). A host a
-// source reports changes only its credential, gateway and direct groups (docs: design/inventory-sources.md).
+// source reports changes only its credential and gateway (docs: design/inventory-sources.md). Its groups are on
+// the host page's Groups tab (HostTabs.tsx).
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
-import { api, can, usableBy, type Credential, type Gateway, type Group, type Host, type Inventory } from "../api";
+import { api, can, usableBy, type Credential, type Gateway, type Host, type Inventory } from "../api";
 import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
-import { PickList } from "../components/PickList";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
 import { useOwners, type Owners } from "../owners";
@@ -21,16 +21,15 @@ export function HostFormPage() {
   const owners = useOwners();
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
   const host = useLoad((s) => (id ? api.get<Host>(`/inventories/${inv}/hosts/${id}`, s) : Promise.resolve(undefined)), [inv, id]);
-  const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
-  if (!inventory.data || !groups.data || (id && !host.data)) {
-    const error = inventory.error ?? groups.error ?? host.error;
+  if (!inventory.data || (id && !host.data)) {
+    const error = inventory.error ?? host.error;
     return (
       <PageSection>
         {error ? <Alert variant="danger" isInline title={error} /> : <span className="glodrik-muted">Loading…</span>}
       </PageSection>
     );
   }
-  return <HostForm key={host.data?.id ?? "new"} inventory={inventory.data} host={host.data} groups={groups.data} owners={owners} />;
+  return <HostForm key={host.data?.id ?? "new"} inventory={inventory.data} host={host.data} owners={owners} />;
 }
 
 /** The connection a host or group gets: a machine credential and a gateway of the inventory's organization. */
@@ -54,12 +53,12 @@ export function ConnectionFields({ prefix, credentialId, gatewayId, onCredential
         The first set wins: host, groups, template, team, organization.</FieldHelp>}>
         <MachineCredentialSelect id={`${prefix}-credential`} creds={choices.creds.data} value={credentialId}
           current={current?.credential_id} onChange={onCredential} owners={owners} owner={owner}
-          none="None: from its groups, the template, team or organization" />
+          none="None" />
       </FormGroup>
       <FormGroup label="Gateway" fieldId={`${prefix}-gateway`} labelHelp={<FieldHelp label="Gateway">
         The jump host jobs reach it through; without any, they connect directly.</FieldHelp>}>
         <MenuSelect id={`${prefix}-gateway`} value={gatewayId} onChange={onGateway} filter={gws.length > 10}
-          options={[{ value: "", label: "None: from its groups, else a direct connection" },
+          options={[{ value: "", label: "None" },
             ...gws.map((g) => ({ value: g.id, label: `${g.name}: ${g.address} (${owners.ownerLabel(g)})` }))]} />
       </FormGroup>
     </div>
@@ -75,17 +74,13 @@ export function SourcedNote({ fromGit, here, sources }: { fromGit: string; here:
   );
 }
 
-function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; host?: Host; groups: Group[]; owners: Owners }) {
+function HostForm({ inventory, host, owners }: { inventory: Inventory; host?: Host; owners: Owners }) {
   const navigate = useNavigate();
   const sourced = !!host?.sources.length;
   const [form, setForm] = useState({
     name: host?.name ?? "", address: host && host.address !== host.name ? host.address : "", port: String(host?.port ?? 22),
     vars: varsText(host?.vars), credential_id: host?.credential_id ?? "", gateway_id: host?.gateway_id ?? "",
   });
-  // The groups it's in directly; those a source put it in are locked.
-  const lockedIn = new Set(groups.filter((g) => host && g.sourced_hosts.includes(host.name)).map((g) => g.id));
-  const initial = groups.filter((g) => host && g.hosts.includes(host.name) && !lockedIn.has(g.id)).map((g) => g.id);
-  const [groupIds, setGroupIds] = useState<string[]>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = useConnectionChoices(inventory.organization_id);
@@ -98,8 +93,6 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
   const back = host ? `/inventories/${inventory.id}/hosts/${host.id}` : `/inventories/${inventory.id}?tab=hosts`;
   useBreadcrumb([{ label: inventory.name, to: `/inventories/${inventory.id}` },
     ...(host ? [{ label: host.name, to: back }, { label: "Edit" }] : [{ label: "New host" }])]);
-  const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
-  const shownGroups = [...lockedIn, ...groupIds];
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -114,15 +107,6 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
     try {
       const base = `/inventories/${inventory.id}/hosts`;
       const saved = host ? await api.patch<Host>(`${base}/${host.id}`, body) : await api.post<Host>(base, body);
-      // Memberships are the groups' (by host name): the direct members of each group that changed.
-      const direct = (g: Group) => g.hosts.filter((h) => !g.sourced_hosts.includes(h) && h !== host?.name);
-      for (const g of groups) {
-        const was = initial.includes(g.id);
-        const now = groupIds.includes(g.id);
-        if (was === now) continue;
-        await api.patch(`/inventories/${inventory.id}/groups/${g.id}`,
-          { hosts: now ? [...direct(g), saved.name] : direct(g) });
-      }
       navigate(`/inventories/${inventory.id}/hosts/${saved.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -141,7 +125,7 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
       <PageSection isFilled className="glodrik-form-page-body">
         <Form id="host-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
           {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
-          {host && sourced && <SourcedNote fromGit="name, address, port and variables" here="credential, gateway and direct groups"
+          {host && sourced && <SourcedNote fromGit="name, address, port and variables" here="credential and gateway"
             sources={host.sources} />}
           <Section title="General">
             <div className="glodrik-form-grid">
@@ -159,14 +143,6 @@ function HostForm({ inventory, host, groups, owners }: { inventory: Inventory; h
                 <TextInput id="h-port" type="number" min={1} max={65535} value={form.port} onChange={set("port")}
                   isDisabled={sourced} validated={portOk ? "default" : "error"} />
               </FormGroup>
-              <div className="glodrik-form-wide">
-                <PickList id="h-add-group" label="Groups" columns={["Group"]}
-                  items={shownGroups.map((gid) => ({ id: gid, label: byId[gid]?.name ?? gid,
-                    locked: lockedIn.has(gid) ? "A source put it there: change it in git" : undefined }))}
-                  options={groups.filter((g) => !shownGroups.includes(g.id)).map((g) => ({ id: g.id, label: g.name }))}
-                  onAdd={(v) => setGroupIds((ids) => [...ids, v])}
-                  onRemove={(v) => setGroupIds((ids) => ids.filter((x) => x !== v))} />
-              </div>
             </div>
           </Section>
 

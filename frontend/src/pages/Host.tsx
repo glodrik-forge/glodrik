@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A host's page (/inventories/:inv/hosts/:id), laid out as the template's: a header with its last result and Edit,
-// and the tabs Details (charts, then cards), Variables, Jobs and Statistics (?tab=; HostTabs.tsx).
+// and the tabs Details (charts, then cards), Groups, Variables, Jobs and Statistics (?tab=; HostTabs.tsx).
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Alert, Button, Flex, PageSection, Tab, Tabs, TabTitleText, Tooltip } from "@patternfly/react-core";
@@ -12,7 +12,7 @@ import { CredentialLink } from "../components/CredentialIcon";
 import "./project-detail.css";
 import { hostGroups } from "../groups";
 import { LastResultBadge, Origin } from "./InventoryTabs";
-import { HostActivity, HostJobsTab, HostStatsTab, HostVariablesTab, outcomeOf } from "./HostTabs";
+import { groupLink, HostActivity, HostGroupsTab, HostJobsTab, HostStatsTab, HostVariablesTab, outcomeOf } from "./HostTabs";
 import { formatAgo, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { ChartTone } from "../charts";
@@ -20,7 +20,7 @@ import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 
-const TABS = ["details", "variables", "jobs", "stats"] as const; // the template's order
+const TABS = ["details", "groups", "variables", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
 
 export function HostPage() {
@@ -47,8 +47,7 @@ export function HostPage() {
   // have no page of their own). The host's own needs no note.
   const via = (k: "credential_id" | "gateway_id") => {
     const g = group(k);
-    return <>from group <Link to={edit ? `/inventories/${inv}/groups/${g?.id}/edit`
-      : `/inventories/${inv}?${new URLSearchParams({ tab: "groups", find: g?.name ?? "" })}`}>{g?.name}</Link></>;
+    return g && inventory.data && <>from group <Link to={groupLink(inventory.data, g)}>{g.name}</Link></>;
   };
   const pick = (k: "credential_id" | "gateway_id") => h?.[k] ?? group(k)?.[k] ?? null;
   const credId = pick("credential_id"), gwId = pick("gateway_id");
@@ -91,6 +90,7 @@ export function HostPage() {
         {h && (
           <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Host" className="glodrik-project-tabs">
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
+            <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>} />
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
@@ -107,20 +107,6 @@ export function HostPage() {
                 <Card title="General" onEdit={edit}>
                   <Row term="Address"><span className="glodrik-mono">{h.address}:{h.port}</span></Row>
                   <Row term="From"><Origin manual={h.manual} sources={h.sources} /></Row>
-                  <Row term="Groups">
-                    {inGroups.length ? (
-                      <span className="glodrik-tags">
-                        {inGroups.map((x) => (
-                          <span key={x.group.id} className="glodrik-tag"
-                            title={x.via ? `Through its child group ${x.via}` : undefined}>
-                            {x.group.name}
-                            {x.group.priority !== null && <span className="glodrik-muted"> · priority {x.group.priority}</span>}
-                            {x.via && <span className="glodrik-muted"> · via {x.via}</span>}
-                          </span>
-                        ))}
-                      </span>
-                    ) : none("none")}
-                  </Row>
                 </Card>
                 <Card title="Connection" onEdit={edit}>
                   <Row term="Machine credential">
@@ -137,6 +123,8 @@ export function HostPage() {
               <History title="Recent changes" owner="host" path={`/inventories/${inv}/hosts/${h.id}/history`} auditLink={auditLink} />
             </div>
           )}
+          {tab === "groups" && groups.data && inventory.data && <HostGroupsTab inventory={inventory.data} host={h}
+            groups={groups.data} inGroups={inGroups} onChange={groups.reload} />}
           {tab === "variables" && inventory.data && groups.data && <HostVariablesTab inventory={inventory.data} host={h} groups={inGroups} />}
           {tab === "jobs" && <HostJobsTab inventory={inv} host={h} />}
           {tab === "stats" && <HostStatsTab inventory={inv} host={h} />}

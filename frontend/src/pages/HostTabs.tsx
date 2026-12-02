@@ -1,14 +1,22 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A host page's tabs (Host.tsx), as the template's: the Details charts, Variables, Jobs and Statistics. All from
- * the jobs it took part in (GET /inventories/{id}/hosts/{id}/jobs), its result in a job being its worst there. */
-import { useMemo } from "react";
+/** A host page's tabs (Host.tsx), as the template's: the Details charts, Groups, Variables, Jobs and Statistics.
+ * The charts are from the jobs it took part in (GET /inventories/{id}/hosts/{id}/jobs), its result in a job being
+ * its worst there. */
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { Alert, EmptyState, EmptyStateBody, Label, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem } from "@patternfly/react-core";
+import {
+  Alert, Button, EmptyState, EmptyStateBody, Form, FormGroup, Label, Modal, ModalBody, ModalFooter, ModalHeader, Toolbar, ToolbarContent,
+  ToolbarGroup, ToolbarItem,
+} from "@patternfly/react-core";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, type Counts, type Host, type HostJob, type Inventory } from "../api";
+import { api, can, type Counts, type Group, type Host, type HostJob, type Inventory } from "../api";
 import { ChartCard, HBars, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
 import { dayList, DurationCard, isoDate, type Day } from "../components/ActivityCharts";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { MenuSelect } from "../components/FormCard";
+import { RowMenu } from "../components/RowMenu";
 import { FilterSelect } from "../components/FilterSelect";
 import { formatDate, formatSeconds, formatTime, recentDays } from "../components/format";
 import { PeriodPicker, usePeriod } from "../components/Period";
@@ -20,6 +28,7 @@ import { useSort } from "../components/useSort";
 import { VarsBlock } from "../components/VarsBlock";
 import type { HostGroup } from "../groups";
 import { LAST_RESULT_LABELS } from "../sources";
+import { KindLink } from "../components/DetailCard";
 import { Kpi, signed } from "./ProjectStats";
 
 export type HostOutcome = "failed" | "unreachable" | "changed" | "ok";
@@ -315,5 +324,127 @@ export function HostStatsTab({ inventory, host }: { inventory: string; host: Hos
         </>
       )}
     </div>
+  );
+}
+
+/** Where an inventory group opens: its form for those who may edit the inventory, else the inventory's Groups tab
+ * searched for it (groups have no page of their own). */
+export const groupLink = (inventory: Inventory, g: Group) => (can(inventory, "edit")
+  ? `/inventories/${inventory.id}/groups/${g.id}/edit`
+  : `/inventories/${inventory.id}?${new URLSearchParams({ tab: "groups", find: g.name })}`);
+
+/** A group's direct members with the host in or out (memberships are the groups', by host name). */
+const setMember = (inventory: Inventory, g: Group, host: string, member: boolean) => {
+  const direct = g.hosts.filter((h) => !g.sourced_hosts.includes(h) && h !== host);
+  return api.patch(`/inventories/${inventory.id}/groups/${g.id}`, { hosts: member ? [...direct, host] : direct });
+};
+
+/** The groups it's in, in the order their variables apply (groups.ts): directly, or through a child group; and
+ * how it got in (a source, or direct). Join group adds it to one in a small dialog; a row's "⋮" leaves one. */
+export function HostGroupsTab({ inventory, host, groups, inGroups, onChange }: {
+  inventory: Inventory; host: Host; groups: Group[]; inGroups: HostGroup[]; onChange: () => void;
+}) {
+  const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState<Group | null>(null);
+  const mayEdit = can(inventory, "edit");
+  const sourced = (g: Group) => g.sourced_hosts.includes(host.name);
+  return (
+    <>
+      <div className="glodrik-panel">
+        {mayEdit && (
+          <Toolbar>
+            <ToolbarContent>
+              <ToolbarItem align={{ default: "alignEnd" }}>
+                <Button icon={<PlusIcon />} onClick={() => setJoining(true)}>Join group</Button>
+              </ToolbarItem>
+            </ToolbarContent>
+          </Toolbar>
+        )}
+        {!inGroups.length ? (
+          <EmptyState titleText="In no group" headingLevel="h3" />
+        ) : (
+          <Table aria-label="Groups of this host" variant="compact">
+            <Thead><Tr><Th>Group</Th><Th className="glodrik-number">Priority</Th><Th>Member</Th><Th>From</Th>
+              {mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
+            <Tbody>
+              {inGroups.map((x) => (
+                <Tr key={x.group.id}>
+                  <Td dataLabel="Group"><KindLink kind="inventory" to={groupLink(inventory, x.group)} className="glodrik-name-link">{x.group.name}</KindLink></Td>
+                  <Td dataLabel="Priority" className="glodrik-number">{x.group.priority ?? <span className="glodrik-muted">–</span>}</Td>
+                  <Td dataLabel="Member">{x.via ? <>through <span className="glodrik-mono">{x.via}</span></> : "directly"}</Td>
+                  <Td dataLabel="From">
+                    {x.via ? <span className="glodrik-muted">–</span>
+                      : sourced(x.group) ? <span className="glodrik-tags">{x.group.sources.map((s) =>
+                        <span key={s.id} className="glodrik-tag glodrik-mono">{s.name}</span>)}</span>
+                        : <span className="glodrik-muted">Direct</span>}
+                  </Td>
+                  {mayEdit && (
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                      <RowMenu name={x.group.name} items={[{ label: "Leave group", danger: true, onClick: () => setLeaving(x.group),
+                        disabled: x.via ? `Through its child group ${x.via}: leave that one`
+                          : sourced(x.group) ? "A source put it there: change it in git" : false }]} />
+                    </Td>
+                  )}
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}
+      </div>
+      {joining && <JoinGroupModal inventory={inventory} host={host}
+        groups={groups.filter((g) => !g.hosts.includes(host.name))} onClose={() => setJoining(false)}
+        onDone={() => { setJoining(false); onChange(); }} />}
+      {leaving && (
+        <ConfirmModal title="Leave group?" confirm="Leave group" onClose={() => setLeaving(null)}
+          action={() => setMember(inventory, leaving, host.name, false)} onDone={() => { setLeaving(null); onChange(); }}>
+          <DialogObject kind="inventory" label="Group" name={leaving.name} detail={`${host.name} leaves it`} />
+        </ConfirmModal>
+      )}
+    </>
+  );
+}
+
+/** Adds the host to one group it isn't in directly. */
+function JoinGroupModal({ inventory, host, groups, onClose, onDone }: {
+  inventory: Inventory; host: Host; groups: Group[]; onClose: () => void; onDone: () => void;
+}) {
+  const [chosen, setChosen] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const group = groups.find((g) => g.id === chosen);
+
+  async function join(e: React.FormEvent) {
+    e.preventDefault();
+    if (!group || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await setMember(inventory, group, host.name, true);
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal variant="small" isOpen onClose={busy ? undefined : onClose} aria-labelledby="join-group-title">
+      <ModalHeader title="Join group" labelId="join-group-title" />
+      <ModalBody className="glodrik-dialog-body">
+        <Form id="join-group-form" onSubmit={join}>
+          {error && <Alert variant="danger" isInline title={error} />}
+          <DialogObject kind="host" label="Host" name={host.name} />
+          <FormGroup label="Group" isRequired fieldId="join-group">
+            <MenuSelect id="join-group" value={chosen} onChange={setChosen} filter={groups.length > 10} isDisabled={!groups.length}
+              placeholder={groups.length ? "Choose a group" : "In every group already"}
+              options={groups.map((g) => ({ value: g.id, label: g.name }))} />
+          </FormGroup>
+        </Form>
+      </ModalBody>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
+        <Button type="submit" form="join-group-form" icon={<PlusIcon />} isLoading={busy} isDisabled={busy || !group}>Join group</Button>
+      </ModalFooter>
+    </Modal>
   );
 }
