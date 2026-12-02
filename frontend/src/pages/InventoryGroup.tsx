@@ -6,11 +6,10 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, EmptyState, Flex, PageSection, Tab, Tabs, TabTitleText, Title, Toolbar, ToolbarContent, ToolbarItem, Tooltip,
+  Alert, Button, Flex, PageSection, Tab, Tabs, TabTitleText, Title, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
-import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { api, can, type Credential, type Gateway, type Group, type GroupJob, type Host, type Inventory } from "../api";
 import { ChartTone } from "../charts";
 import { useBreadcrumb } from "../breadcrumb";
@@ -26,7 +25,9 @@ import { useLoad } from "../components/useLoad";
 import { VarsBlock } from "../components/VarsBlock";
 import { outcomeOf, type Entry } from "../entryRuns";
 import { groupAncestors, groupHosts, type HostGroup } from "../groups";
-import { AddMemberDialog, EntryActivity, EntryJobsTab, EntryStatsTab, groupPage, setMembers, withMember } from "./EntryTabs";
+import { AddMemberDialog, EntryActivity, EntryJobsTab, EntryStatsTab, groupPage, MemberPanel, setMembers, withMember } from "./EntryTabs";
+import { usePaging } from "../components/TableFooter";
+import { useSort } from "../components/useSort";
 import { MembershipOrigin } from "./HostTabs";
 import { LastResultBadge, Origin } from "./InventoryTabs";
 import "./project-detail.css";
@@ -154,24 +155,6 @@ export function InventoryGroupPage() {
   );
 }
 
-/** A membership list: Add above it (the main action of its dialog), the rows, an empty state. */
-function MemberPanel({ add, empty, children }: { add?: { label: string; onClick: () => void }; empty: string | null; children: React.ReactNode }) {
-  return (
-    <div className="glodrik-panel">
-      {add && (
-        <Toolbar>
-          <ToolbarContent>
-            <ToolbarItem align={{ default: "alignEnd" }}>
-              <Button icon={<PlusIcon />} onClick={add.onClick}>{add.label}</Button>
-            </ToolbarItem>
-          </ToolbarContent>
-        </Toolbar>
-      )}
-      {empty ? <EmptyState titleText={empty} headingLevel="h3" /> : children}
-    </div>
-  );
-}
-
 /** Its hosts: its own and its child groups' (through which). Add host in a small dialog; a row's "⋮" removes one. */
 function GroupHostsTab({ inventory, group, groups, hosts, members, onChange }: {
   inventory: Inventory; group: Group; groups: Group[]; hosts: Host[]; members: { name: string; via?: string }[]; onChange: () => void;
@@ -182,15 +165,20 @@ function GroupHostsTab({ inventory, group, groups, hosts, members, onChange }: {
   const byName = new Map(hosts.map((h) => [h.name, h]));
   const childId = (name: string) => groups.find((x) => x.name === name) ?? { id: "" };
   const set = (name: string, member: boolean) => setMembers(inventory, group, { hosts: withMember(group, "hosts", name, member) });
+  const sourcedHost = (m: { name: string; via?: string }) => !m.via && group.sourced_hosts.includes(m.name);
+  // Its own first, then through child groups, until a header is clicked.
+  const { sorted, th } = useSort(members, { host: (m) => m.name, member: (m) => m.via ?? "", from: (m) => (m.via ? "" : sourcedHost(m) ? "source" : "direct") });
+  const paging = usePaging(sorted);
   return (
     <>
-      <MemberPanel add={mayEdit ? { label: "Add host", onClick: () => setAdding(true) } : undefined} empty={members.length ? null : "No hosts"}>
+      <MemberPanel add={mayEdit ? { label: "Add host", onClick: () => setAdding(true) } : undefined} empty={members.length ? null : "No hosts"}
+        footer={paging.footer}>
         <Table aria-label="Hosts of this group" variant="compact">
-          <Thead><Tr><Th>Host</Th><Th>Member</Th><Th>From</Th>{mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
+          <Thead><Tr><Th sort={th("host")}>Host</Th><Th sort={th("member")}>Member</Th><Th sort={th("from")}>From</Th>{mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
           <Tbody>
-            {members.map((m) => {
+            {paging.shown.map((m) => {
               const h = byName.get(m.name);
-              const sourced = !m.via && group.sourced_hosts.includes(m.name);
+              const sourced = sourcedHost(m);
               return (
                 <Tr key={m.name}>
                   <Td dataLabel="Host">{h ? <KindLink kind="host" to={`/inventories/${inventory.id}/hosts/${h.id}`} className="glodrik-name-link">{m.name}</KindLink>
@@ -236,17 +224,27 @@ function GroupGroupsTab({ inventory, group, groups, parents, onChange }: {
   const above = new Set(parents.map((p) => p.group.name));
   const join = (parent: Group, member: boolean) => setMembers(inventory, parent, { children: withMember(parent, "children", group.name, member) });
   const child = (name: string, member: boolean) => setMembers(inventory, group, { children: withMember(group, "children", name, member) });
+  const sourcedParent = (p: HostGroup) => !p.via && p.group.sourced_children.includes(group.name);
+  // Parents in Ansible's order, children by name, until a header is clicked.
+  const parentSort = useSort(parents, { group: (p) => p.group.name, priority: (p) => p.group.priority, member: (p) => p.via ?? "",
+    from: (p) => (p.via ? "" : sourcedParent(p) ? "source" : "direct") });
+  const parentPaging = usePaging(parentSort.sorted);
+  const children = group.children.map((name) => ({ name, hosts: byName.get(name)?.hosts.length ?? 0, sourced: group.sourced_children.includes(name) }));
+  const childSort = useSort(children, { group: (c) => c.name, hosts: (c) => c.hosts, from: (c) => (c.sourced ? "source" : "direct") });
+  const childPaging = usePaging(childSort.sorted);
   const link = (name: string) => <KindLink kind="inventory" to={groupPage(inventory.id, byName.get(name) ?? { id: "" })} className="glodrik-name-link">{name}</KindLink>;
   return (
     <div className="glodrik-project-details">
       <section aria-label="Parent groups">
         <Title headingLevel="h2" size="md" className="pf-v6-u-mb-sm">Parent groups</Title>
-        <MemberPanel add={mayEdit ? { label: "Join group", onClick: () => setDialog("join") } : undefined} empty={parents.length ? null : "In no group"}>
+        <MemberPanel add={mayEdit ? { label: "Join group", onClick: () => setDialog("join") } : undefined} empty={parents.length ? null : "In no group"}
+          footer={parentPaging.footer}>
           <Table aria-label="Parent groups" variant="compact">
-            <Thead><Tr><Th>Group</Th><Th className="glodrik-number">Priority</Th><Th>Member</Th><Th>From</Th>{mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
+            <Thead><Tr><Th sort={parentSort.th("group")}>Group</Th><Th sort={parentSort.th("priority")} className="glodrik-number">Priority</Th>
+              <Th sort={parentSort.th("member")}>Member</Th><Th sort={parentSort.th("from")}>From</Th>{mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
             <Tbody>
-              {parents.map((p) => {
-                const sourced = !p.via && p.group.sourced_children.includes(group.name);
+              {parentPaging.shown.map((p) => {
+                const sourced = sourcedParent(p);
                 return (
                   <Tr key={p.group.id}>
                     <Td dataLabel="Group">{link(p.group.name)}</Td>
@@ -269,16 +267,16 @@ function GroupGroupsTab({ inventory, group, groups, parents, onChange }: {
       <section aria-label="Child groups">
         <Title headingLevel="h2" size="md" className="pf-v6-u-mb-sm">Child groups</Title>
         <MemberPanel add={mayEdit ? { label: "Add child group", onClick: () => setDialog("child") } : undefined}
-          empty={group.children.length ? null : "No child groups"}>
+          empty={group.children.length ? null : "No child groups"} footer={childPaging.footer}>
           <Table aria-label="Child groups" variant="compact">
-            <Thead><Tr><Th>Group</Th><Th className="glodrik-number">Hosts</Th><Th>From</Th>{mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
+            <Thead><Tr><Th sort={childSort.th("group")}>Group</Th><Th sort={childSort.th("hosts")} className="glodrik-number">Hosts</Th>
+              <Th sort={childSort.th("from")}>From</Th>{mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
             <Tbody>
-              {group.children.map((name) => {
-                const sourced = group.sourced_children.includes(name);
+              {childPaging.shown.map(({ name, hosts: count, sourced }) => {
                 return (
                   <Tr key={name}>
                     <Td dataLabel="Group">{link(name)}</Td>
-                    <Td dataLabel="Hosts" className="glodrik-number">{byName.get(name)?.hosts.length ?? 0}</Td>
+                    <Td dataLabel="Hosts" className="glodrik-number">{count}</Td>
                     <Td dataLabel="From"><MembershipOrigin sources={sourced ? group.sources : null} /></Td>
                     {mayEdit && (
                       <Td dataLabel="Actions" isActionCell className="glodrik-row-action">

@@ -149,6 +149,8 @@
   --glodrik-badge-danger-fg: #a82730;
   --glodrik-badge-neutral-bg: #e7eaea;
   --glodrik-badge-neutral-fg: #4f5759;
+  /* A notifier's mail preview: the frame behind the mail, light in both themes, as mail clients show it. */
+  --glodrik-mail-preview-bg: #eef1f3;
   /* Ansible's results as badges (Results.tsx): text pairs in the results' colours, as --glodrik-result-*. */
   --glodrik-result-changed-bg: #fbeccb;
   --glodrik-result-changed-fg: #7a4800;
@@ -239,6 +241,8 @@
   --glodrik-badge-danger-fg: #ffb8b5;
   --glodrik-badge-neutral-bg: #3a3e3e;
   --glodrik-badge-neutral-fg: #d3d7d7;
+  /* The mail preview stays light: mails are written for light backgrounds. */
+  --glodrik-mail-preview-bg: #eef1f3;
   --glodrik-result-changed-bg: #4a3710;
   --glodrik-result-changed-fg: #f5d38a;
   --glodrik-result-unreachable-bg: #8f2a32;
@@ -382,11 +386,10 @@ body {
    (a tile, a badge, "Open list") wins; PatternFly's components (nav, tabs, breadcrumbs) keep theirs. */
 :root {
   --glodrik-link-underline: color-mix(in srgb, currentColor 45%, transparent);
-  --glodrik-link-offset: 3px;
 }
 :where(a) { text-decoration: none; }
 :where(a:not([class*="pf-v6-c-"])) {
-  text-decoration: underline solid var(--glodrik-link-underline); text-underline-offset: var(--glodrik-link-offset);
+  text-decoration: underline solid var(--glodrik-link-underline);
 }
 :where(a:not([class*="pf-v6-c-"])):hover { text-decoration-color: currentColor; }
 .glodrik-open-list, .glodrik-name-link { color: var(--glodrik-link); }

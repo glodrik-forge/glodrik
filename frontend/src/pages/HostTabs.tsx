@@ -3,16 +3,16 @@
 /** A host page's own tabs (Host.tsx): Groups and Variables; Details' charts, Jobs and Statistics are EntryTabs.tsx. */
 import { useState } from "react";
 import { Link } from "react-router";
-import { Button, EmptyState, Toolbar, ToolbarContent, ToolbarItem } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { can, type Group, type Host, type Inventory } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { KindLink } from "../components/DetailCard";
 import { RowMenu } from "../components/RowMenu";
+import { usePaging } from "../components/TableFooter";
+import { useSort } from "../components/useSort";
 import { VarsBlock } from "../components/VarsBlock";
 import type { HostGroup } from "../groups";
-import { AddMemberDialog, groupPage, setMembers, withMember } from "./EntryTabs";
+import { AddMemberDialog, groupPage, MemberPanel, setMembers, withMember } from "./EntryTabs";
 
 /** The host's variables as the inventory's Variables tab shows its own: what its jobs get (hostvars), then the
  * layers in Ansible's order, a later one replacing a variable whole: the inventory's group_vars/all, its groups'
@@ -48,26 +48,19 @@ export function HostGroupsTab({ inventory, host, groups, inGroups, onChange }: {
   const mayEdit = can(inventory, "edit");
   const sourced = (g: Group) => g.sourced_hosts.includes(host.name);
   const join = (g: Group, member: boolean) => setMembers(inventory, g, { hosts: withMember(g, "hosts", host.name, member) });
+  // In Ansible's order until a header is clicked.
+  const { sorted, th } = useSort(inGroups, { group: (x) => x.group.name, priority: (x) => x.group.priority, member: (x) => x.via ?? "",
+    from: (x) => (x.via ? "" : sourced(x.group) ? x.group.sources.map((s) => s.name).join(",") : "direct") });
+  const paging = usePaging(sorted);
   return (
     <>
-      <div className="glodrik-panel">
-        {mayEdit && (
-          <Toolbar>
-            <ToolbarContent>
-              <ToolbarItem align={{ default: "alignEnd" }}>
-                <Button icon={<PlusIcon />} onClick={() => setJoining(true)}>Join group</Button>
-              </ToolbarItem>
-            </ToolbarContent>
-          </Toolbar>
-        )}
-        {!inGroups.length ? (
-          <EmptyState titleText="In no group" headingLevel="h3" />
-        ) : (
+      <MemberPanel add={mayEdit ? { label: "Join group", onClick: () => setJoining(true) } : undefined}
+        empty={inGroups.length ? null : "In no group"} footer={paging.footer}>
           <Table aria-label="Groups of this host" variant="compact">
-            <Thead><Tr><Th>Group</Th><Th className="glodrik-number">Priority</Th><Th>Member</Th><Th>From</Th>
+            <Thead><Tr><Th sort={th("group")}>Group</Th><Th sort={th("priority")} className="glodrik-number">Priority</Th><Th sort={th("member")}>Member</Th><Th sort={th("from")}>From</Th>
               {mayEdit && <Th screenReaderText="Actions" />}</Tr></Thead>
             <Tbody>
-              {inGroups.map((x) => (
+              {paging.shown.map((x) => (
                 <Tr key={x.group.id}>
                   <Td dataLabel="Group"><KindLink kind="inventory" to={groupPage(inventory.id, x.group)} className="glodrik-name-link">{x.group.name}</KindLink></Td>
                   <Td dataLabel="Priority" className="glodrik-number">{x.group.priority ?? <span className="glodrik-muted">–</span>}</Td>
@@ -85,8 +78,7 @@ export function HostGroupsTab({ inventory, host, groups, inGroups, onChange }: {
               ))}
             </Tbody>
           </Table>
-        )}
-      </div>
+      </MemberPanel>
       {joining && <AddMemberDialog title="Join group" about={{ kind: "host", label: "Host", name: host.name }} field="Group"
         options={groups.filter((g) => !g.hosts.includes(host.name)).map((g) => ({ value: g.id, label: g.name }))}
         onAdd={(id) => join(groups.find((g) => g.id === id)!, true)} onClose={() => setJoining(false)}

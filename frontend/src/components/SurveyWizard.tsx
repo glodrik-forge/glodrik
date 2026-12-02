@@ -7,7 +7,7 @@
 import { useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  Alert, Button, Checkbox, Content, Form, FormGroup, FormHelperText, FormSelect, FormSelectOption, HelperText,
+  Alert, Button, Checkbox, Content, Form, FormGroup, FormHelperText, HelperText,
   HelperTextItem, Modal, ModalBody, ModalHeader, Switch, TextArea, TextInput, useWizardContext, Wizard, WizardFooterWrapper,
   WizardStep,
 } from "@patternfly/react-core";
@@ -16,6 +16,7 @@ import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { api, type Job, type Template } from "../api";
 import { summary, walk, type ShownQuestion, type Survey } from "../survey";
+import { MenuSelect } from "./FormCard";
 import { VarsView } from "./VarsField";
 
 type Answers = Record<string, unknown>;
@@ -160,11 +161,9 @@ function Question({ q, id, showProblem, onChange }: {
     case "choice": {
       const index = (choices ?? []).findIndex((c) => c.value === value);
       field = (
-        <FormSelect id={id} value={index < 0 ? "" : String(index)} validated={validated}
-          onChange={(_e, v) => onChange(v === "" ? null : choices![Number(v)]!.value)}>
-          <FormSelectOption value="" label="Choose one" isPlaceholder />
-          {(choices ?? []).map((c, i) => <FormSelectOption key={i} value={String(i)} label={c.label} />)}
-        </FormSelect>
+        <MenuSelect id={id} value={index < 0 ? "" : String(index)} placeholder="Choose one" filter={(choices ?? []).length > 10}
+          onChange={(v) => onChange(v === "" ? null : choices![Number(v)]!.value)}
+          options={(choices ?? []).map((c, i) => ({ value: String(i), label: c.label }))} />
       );
       break;
     }

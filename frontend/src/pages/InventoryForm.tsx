@@ -81,7 +81,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
               </FormGroup>
               <FormGroup label="Owner" isRequired fieldId="i-owner"
                 labelHelp={<FieldHelp label="Owner">The team (or the whole organization) it belongs to.</FieldHelp>}>
-                <OwnerSelect id="i-owner" menu owners={owners} value={owner} onChange={setOwner} />
+                <OwnerSelect id="i-owner" owners={owners} value={owner} onChange={setOwner} />
               </FormGroup>
               <FormGroup label="Description" fieldId="i-description" className="glodrik-form-wide">
                 <TextArea id="i-description" value={description} onChange={(_e, v) => setDescription(v)} maxLength={500}

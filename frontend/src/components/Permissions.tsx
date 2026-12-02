@@ -7,7 +7,6 @@ import {
   Popover, Radio, SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem, Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
@@ -147,8 +146,8 @@ function RolesHelp({ label, roles, organizationName }: {
           </ol>
         )}
         <p>Roles add up and are inherited downwards: a role on the organization or team applies here, too, and is changed there.</p>
-        <p>Organization admins have access through {organizationName ?? "the organization"}, and system admins everywhere.</p>
-        <Link to="/organization" className="glodrik-open-list">View organization<ArrowRightIcon aria-hidden /></Link>
+        <p>Organization admins have access through <Link to="/organization">{organizationName ?? "the organization"}</Link>, and
+          system admins everywhere.</p>
       </div>
     )}>
       <Button variant="link" icon={<OutlinedQuestionCircleIcon />}>About {label.toLowerCase()} roles</Button>

@@ -4,12 +4,16 @@
  * user's permissions, until they expire or are revoked. A new token is shown once, with how to sign in the CLI. */
 import { useState } from "react";
 import {
-  Alert, Button, CodeBlock, CodeBlockAction, CodeBlockCode, Content, Form, FormGroup, FormSelect, FormSelectOption,
-  Modal, ModalBody, ModalFooter, ModalHeader, TextInput,
+  Alert, Button, CodeBlock, CodeBlockAction, CodeBlockCode, Content, Form, FormGroup, Modal, ModalBody, ModalFooter,
+  ModalHeader, TextInput,
 } from "@patternfly/react-core";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api } from "../api";
+import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CopyButton } from "./CopyButton";
+import { MenuSelect } from "./FormCard";
+import { RowMenu } from "./RowMenu";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
 import { useSort } from "../components/useSort";
@@ -41,6 +45,7 @@ export function ApiTokensModal({ onClose }: { onClose: () => void }) {
   const [made, setMade] = useState<ApiToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [revoking, setRevoking] = useState<ApiToken | null>(null);
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -55,21 +60,12 @@ export function ApiTokensModal({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   }
-  async function revoke(t: ApiToken) {
-    setError(null);
-    try {
-      await api.delete(`/me/tokens/${t.id}`);
-      tokens.reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
   const snippet = cliSnippet(window.location.origin);
   return (
     <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="tokens-title">
       <ModalHeader title="API tokens" labelId="tokens-title"
         description="For the glodrik CLI and your scripts: a token can do what you can, until it expires or you revoke it." />
-      <ModalBody>
+      <ModalBody className="glodrik-dialog-body">
         {(error || tokens.error) && <Alert variant="danger" isInline isPlain title={error ?? tokens.error} className="pf-v6-u-mb-md" />}
         {made?.token && (
           <Alert variant="success" isInline title={`Token ${made.name}: copy it now, it isn't shown again`} className="pf-v6-u-mb-md">
@@ -93,8 +89,8 @@ export function ApiTokensModal({ onClose }: { onClose: () => void }) {
                   <Td dataLabel="Created">{formatTime(t.created_at)}</Td>
                   <Td dataLabel="Expires">{t.expires_at ? formatTime(t.expires_at) : "never"}{expired && <span className="glodrik-danger-text"> (expired)</span>}</Td>
                   <Td dataLabel="Last used">{t.last_used_at ? formatTime(t.last_used_at) : "never"}</Td>
-                  <Td isActionCell>
-                    <Button variant="link" isDanger isInline aria-label={`Revoke ${t.name}`} onClick={() => void revoke(t)}>Revoke</Button>
+                  <Td isActionCell className="glodrik-row-action">
+                    <RowMenu name={t.name} items={[{ label: "Revoke token", danger: true, onClick: () => setRevoking(t) }]} />
                   </Td>
                 </Tr>
               );
@@ -102,22 +98,29 @@ export function ApiTokensModal({ onClose }: { onClose: () => void }) {
             {tokens.data && !tokens.data.length && <Tr><Td colSpan={5} className="glodrik-muted">No tokens yet.</Td></Tr>}
           </Tbody>
         </Table>
-        <Form id="token-form" onSubmit={(e) => void create(e)} isHorizontal className="pf-v6-u-mt-lg">
-          <FormGroup label="Name" fieldId="pat-name" isRequired>
-            <TextInput id="pat-name" value={name} onChange={(_e, v) => setName(v)} maxLength={127}
-              placeholder="e.g. laptop or ci-pipeline" />
-          </FormGroup>
-          <FormGroup label="Expires after" fieldId="pat-expiry">
-            <FormSelect id="pat-expiry" value={String(days)} onChange={(_e, v) => setDays(Number(v))}>
-              {EXPIRY.map((x) => <FormSelectOption key={x.days} value={String(x.days)} label={x.label} />)}
-            </FormSelect>
-          </FormGroup>
+        <Form id="token-form" onSubmit={(e) => void create(e)} className="pf-v6-u-mt-lg">
+          <div className="glodrik-form-grid">
+            <FormGroup label="Name" fieldId="pat-name" isRequired>
+              <TextInput id="pat-name" value={name} onChange={(_e, v) => setName(v)} maxLength={127} />
+            </FormGroup>
+            <FormGroup label="Expires after" fieldId="pat-expiry">
+              <MenuSelect id="pat-expiry" value={String(days)} onChange={(v) => setDays(Number(v))}
+                options={EXPIRY.map((x) => ({ value: String(x.days), label: x.label }))} />
+            </FormGroup>
+          </div>
         </Form>
       </ModalBody>
-      <ModalFooter>
-        <Button type="submit" form="token-form" isLoading={busy} isDisabled={busy || !name.trim()}>Create token</Button>
-        <Button variant="link" onClick={onClose}>Close</Button>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button type="submit" form="token-form" icon={<PlusIcon />} isLoading={busy} isDisabled={busy || !name.trim()}>Create token</Button>
       </ModalFooter>
+      {revoking && (
+        <ConfirmModal title="Revoke token?" confirm="Revoke token" onClose={() => setRevoking(null)}
+          action={() => api.delete(`/me/tokens/${revoking.id}`)} onDone={() => { setRevoking(null); tokens.reload(); }}>
+          <DialogObject label="API token" name={revoking.name}
+            detail={revoking.last_used_at ? `last used ${formatTime(revoking.last_used_at)}` : "never used"} />
+          <p>The CLI and scripts using it are signed out.</p>
+        </ConfirmModal>
+      )}
     </Modal>
   );
 }

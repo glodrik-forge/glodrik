@@ -21,6 +21,7 @@ import { defaultRows, type DefaultRow } from "../organization";
 import { vaultDefaults } from "../credentials";
 import { CredentialLink } from "./CredentialIcon";
 import { FilterSelect } from "./FilterSelect";
+import { DialogObject } from "./ConfirmModal";
 import { MachineCredentialSelect } from "./MachineCredentialSelect";
 import { VaultCredentialList, VaultCredentialsPick } from "./VaultCredentialsPick";
 import { RowActions } from "./RowActions";
@@ -169,10 +170,11 @@ function EditDefaultModal({ row, vaults, creds, owners, onClose, onDone }: {
 
   return (
     <Modal variant="medium" isOpen onClose={busy ? undefined : onClose} aria-labelledby="default-title">
-      <ModalHeader title={`Default credentials of ${row.name}`} labelId="default-title" />
+      <ModalHeader title="Default credentials" labelId="default-title" />
       <ModalBody className="glodrik-dialog-body">
         <Form id="default-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline title={error} />}
+          <DialogObject kind={team ? "team" : "organization"} label={team ? "Team" : "Organization"} name={row.name} />
           <FormGroup label="Machine credential" fieldId="default-credential">
             <MachineCredentialSelect id="default-credential" creds={creds} value={value} current={row.credential} owners={owners}
               owner={team ? row.id : null} none={team ? "None: the organization's" : "None"} onChange={setValue} />
@@ -186,7 +188,7 @@ function EditDefaultModal({ row, vaults, creds, owners, onClose, onDone }: {
       <ModalFooter className="glodrik-dialog-footer">
         <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
         <Button type="submit" form="default-form" icon={<CheckIcon />} isLoading={busy}
-          isDisabled={busy || !changed}>Save</Button>
+          isDisabled={busy || !changed}>Save defaults</Button>
       </ModalFooter>
     </Modal>
   );

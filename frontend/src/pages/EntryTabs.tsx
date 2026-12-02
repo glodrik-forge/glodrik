@@ -289,6 +289,31 @@ export function EntryStatsTab({ e }: { e: Entry }) {
   );
 }
 
+/** A membership list (a host's groups, a group's hosts, parents and children): Add above it (what its dialog does),
+ * the rows, an empty state, the shared footer below. */
+export function MemberPanel({ add, empty, footer, children }: {
+  add?: { label: string; onClick: () => void }; empty: string | null; footer: React.ComponentProps<typeof TableFooter>;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <div className="glodrik-panel">
+        {add && (
+          <Toolbar>
+            <ToolbarContent>
+              <ToolbarItem align={{ default: "alignEnd" }}>
+                <Button icon={<PlusIcon />} onClick={add.onClick}>{add.label}</Button>
+              </ToolbarItem>
+            </ToolbarContent>
+          </Toolbar>
+        )}
+        {empty ? <EmptyState titleText={empty} headingLevel="h3" /> : children}
+      </div>
+      {!empty && <TableFooter {...footer} />}
+    </>
+  );
+}
+
 /** Adds one to a membership list (Join group, Add host, Add child group): the object it's about, a menu of what
  * can be added, the action. */
 export function AddMemberDialog({ title, about, field, options, onAdd, onClose, onDone }: {

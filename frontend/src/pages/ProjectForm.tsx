@@ -139,7 +139,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
               </FormGroup>
               <FormGroup label="Owner" isRequired fieldId="p-owner" labelHelp={<FieldHelp label="Owner">
                 The team (or the whole organization) it belongs to; credentials come from its organization.</FieldHelp>}>
-                <OwnerSelect id="p-owner" menu owners={owners} value={owner} onChange={(v) => {
+                <OwnerSelect id="p-owner" owners={owners} value={owner} onChange={(v) => {
                   setOwner(v);
                   setForm((f) => ({ ...f, credential_id: "", proxy_credential_id: "", ca_credential_id: "" }));
                 }} />

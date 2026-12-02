@@ -159,7 +159,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
               </FormGroup>
               <FormGroup label="Owner" isRequired fieldId="c-owner"
                 labelHelp={<FieldHelp label="Owner">The team (or the whole organization) it belongs to; its objects may use it.</FieldHelp>}>
-                <OwnerSelect id="c-owner" menu owners={owners} value={owner} onChange={setOwner} />
+                <OwnerSelect id="c-owner" owners={owners} value={owner} onChange={setOwner} />
               </FormGroup>
               <FormGroup label="Type" isRequired fieldId="c-kind" className="glodrik-form-wide"
                 labelHelp={<FieldHelp label="Type">{KIND_HELP[kind]}{credential && " The type can't be changed later."}</FieldHelp>}>

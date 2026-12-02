@@ -122,7 +122,7 @@ function NotifierForm({ notifier, owners }: { notifier?: Notifier; owners: Owner
               </FormGroup>
               <FormGroup label="Owner" isRequired fieldId="n-owner" labelHelp={<FieldHelp label="Owner">
                 Who may change it; those with use on it attach it to what they may edit.</FieldHelp>}>
-                <OwnerSelect id="n-owner" menu owners={owners} value={owner} onChange={(v) => { setOwner(v); setCredentialId(""); }} />
+                <OwnerSelect id="n-owner" owners={owners} value={owner} onChange={(v) => { setOwner(v); setCredentialId(""); }} />
               </FormGroup>
               <FormGroup label="Type" isRequired fieldId="n-kind" className="glodrik-form-wide"
                 labelHelp={<FieldHelp label="Type">{KIND_HELP[kind]}{notifier && " The type can't be changed later."}</FieldHelp>}>

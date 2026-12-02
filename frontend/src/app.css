@@ -604,7 +604,7 @@ tr.glodrik-row-chosen .glodrik-row-chevron { color: var(--glodrik-accent); }
   height: 65vh;
   border: 1px solid var(--pf-t--global--border--color--default);
   border-radius: var(--pf-t--global--border--radius--small);
-  background: #eef1f3;
+  background: var(--glodrik-mail-preview-bg);
 }
 pre.glodrik-mail-preview {
   overflow: auto;
@@ -735,3 +735,7 @@ pre.glodrik-mail-preview {
 
 /* A row menu's cautionary item (Disable): orange, as danger items are red. */
 .glodrik-menu-warning .pf-v6-c-menu__item-main { color: var(--glodrik-warning); }
+
+/* Links' underline (theme.css): its distance from the text, a size, so here. */
+:root { --glodrik-link-offset: 3px; }
+:where(a:not([class*="pf-v6-c-"])) { text-underline-offset: var(--glodrik-link-offset); }

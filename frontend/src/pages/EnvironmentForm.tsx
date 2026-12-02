@@ -95,7 +95,7 @@ function EnvironmentForm({ ee, owners }: { ee?: ExecutionEnvironment; owners: Ow
               </FormGroup>
               <FormGroup label="Owner" isRequired fieldId="ee-owner" labelHelp={<FieldHelp label="Owner">
                 The team (or the whole organization) it belongs to; its templates and inventory sources may run in it.</FieldHelp>}>
-                <OwnerSelect id="ee-owner" menu owners={owners} value={owner} onChange={(v) => { setOwner(v); set("registry")(""); }} />
+                <OwnerSelect id="ee-owner" owners={owners} value={owner} onChange={(v) => { setOwner(v); set("registry")(""); }} />
               </FormGroup>
               <FormGroup label="Description" fieldId="ee-description" className="glodrik-form-wide">
                 <TextArea id="ee-description" value={form.description} onChange={(_e, v) => set("description")(v)} maxLength={500}
