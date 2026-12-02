@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from . import models as m
+from . import telemetry
 from .queue import EVENT_GROUP, Keys, ensure_groups
 from .summaries import derive
 
@@ -80,6 +81,7 @@ def store(sessions, entries) -> int:
             session.execute(insert(m.JobEvent).values(rows).on_conflict_do_nothing(
                 index_elements=["job_id", "counter"]))
             session.commit()
+            telemetry.EVENTS_STORED.add(len(rows))
     return len(rows)
 
 

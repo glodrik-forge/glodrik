@@ -107,6 +107,9 @@ class Field:
             raise ValueError("must hold PEM certificates")
         if k in ("text", "secret", "choice") and len(value) > 1024:
             raise ValueError("is too long")
+        if self.key == "otlp_headers" and not all("=" in part and part.split("=", 1)[0].strip()
+                                                   for part in value.split(",") if part.strip()):
+            raise ValueError("must be key=value pairs, comma-separated (Authorization=Bearer%20…)")
         if k == "pem" and len(value) > 200_000:
             raise ValueError("is too long")
         return value
@@ -149,6 +152,9 @@ FIELDS: tuple[Field, ...] = (
     Field("event_retention_days", "GLODRIK_EVENT_RETENTION_DAYS", "integer", 90, 0, 3650),
     Field("commit_retention_days", "GLODRIK_COMMIT_RETENTION_DAYS", "integer", 90, 0, 3650),
     Field("mask_patterns", "GLODRIK_MASK_PATTERNS", "patterns", []),
+    # OpenTelemetry's own variables: the environment's win, as for every setting (telemetry.py).
+    Field("otlp_endpoint", "OTEL_EXPORTER_OTLP_ENDPOINT", "url"),
+    Field("otlp_headers", "OTEL_EXPORTER_OTLP_HEADERS", "secret"),
 )
 BY_KEY = {f.key: f for f in FIELDS}
 
@@ -212,6 +218,10 @@ class Settings:
     test_run_max_mb: float = 50.0  # the largest working copy a test run may upload (compressed)
     # The admins' own masking patterns, besides the worker's built-in detectors (worker: mask.py); in every job spec.
     mask_patterns: tuple[str, ...] = ()
+    # Where the API and the workers send OpenTelemetry's signals (telemetry.py): an OTLP/HTTP base address and its
+    # headers (key=value, comma-separated); none: nothing is sent.
+    otlp_endpoint: str | None = None
+    otlp_headers: str | None = None
     oidc: OidcSettings | None = None
 
     @classmethod

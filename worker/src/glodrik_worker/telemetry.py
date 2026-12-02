@@ -1,0 +1,217 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""OpenTelemetry: metrics, traces and logs over OTLP (docs: design/observability.md), as the API's telemetry.py.
+
+The worker sends where the API's settings page says (the heartbeat answer's telemetry, see follow), unless its own
+OTEL_EXPORTER_OTLP_ENDPOINT says otherwise; without an endpoint nothing is sent. A signal's own endpoint variable,
+OTEL_SDK_DISABLED and OTEL_<SIGNAL>_EXPORTER=none work as in the API.
+
+A job is a span ("job", with its kind and status); the worker's calls to the API carry its trace context, so the
+API's spans of them belong to it. Labels stay bounded: never a host, a job or a user.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import socket
+import threading
+import time
+from contextlib import contextmanager
+
+from opentelemetry import metrics, propagate, trace
+
+METER = metrics.get_meter("glodrik.worker")
+TRACER = trace.get_tracer("glodrik.worker")
+log = logging.getLogger("glodrik.telemetry")
+
+JOBS_RUNNING = METER.create_up_down_counter("glodrik.worker.jobs.running", unit="{job}",
+                                            description="Jobs this worker runs now")
+JOB_DURATION = METER.create_histogram("glodrik.worker.job.duration", unit="s",
+                                      description="How long the worker ran a job, by kind and status")
+IMAGE_PULLS = METER.create_counter("glodrik.worker.image.pulls", unit="{pull}",
+                                   description="Execution environment images pulled, by result")
+SIGNALS = ("traces", "metrics", "logs")
+
+# The worker's process and its host, which it mostly has to itself: CPU, memory and disk (the project cache).
+SYSTEM_METRICS = {
+    "system.cpu.utilization": ["idle", "user", "system", "iowait"],
+    "system.memory.utilization": ["used", "free", "cached"],
+    "system.filesystem.utilization": None,
+    "process.cpu.utilization": None,
+    "process.memory.usage": None,
+    "process.thread.count": None,
+}
+
+
+def disabled(env=os.environ) -> bool:
+    return env.get("OTEL_SDK_DISABLED", "").strip().lower() == "true"
+
+
+def signal_off(signal: str, env=os.environ) -> bool:
+    return env.get(f"OTEL_{signal.upper()}_EXPORTER", "otlp").strip().lower() == "none"
+
+
+def parse_headers(text: str | None) -> dict[str, str] | None:
+    """OTLP headers as OTEL_EXPORTER_OTLP_HEADERS writes them: key=value pairs, comma-separated, values URL-encoded."""
+    if not text:
+        return None
+    from opentelemetry.util.re import parse_env_headers
+    return parse_env_headers(text, liberal=True)
+
+
+class _State:
+    installed = False
+    target: tuple[str | None, str | None] | None = None
+    switches: dict = {}
+    sending: list[str] = []
+    lock = threading.Lock()
+
+
+def _switches():
+    """Exporters that pass on to an OTLP exporter, or drop what they get while there is none."""
+    from opentelemetry.sdk._logs.export import LogRecordExporter, LogRecordExportResult
+    from opentelemetry.sdk.metrics.export import MetricExporter, MetricExportResult
+    from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+
+    class Switch:
+        inner = None
+
+        def set(self, exporter) -> None:
+            old, self.inner = self.inner, exporter
+            if old is not None:
+                old.shutdown()
+
+        def force_flush(self, timeout_millis: int = 30_000) -> bool:
+            inner = self.inner
+            return inner.force_flush(timeout_millis) if inner is not None else True
+
+        def shutdown(self, timeout_millis: float = 30_000, **kwargs) -> None:
+            self.set(None)
+
+    class Spans(Switch, SpanExporter):
+        def export(self, spans):
+            inner = self.inner
+            return inner.export(spans) if inner is not None else SpanExportResult.SUCCESS
+
+    class Metrics(Switch, MetricExporter):
+        def __init__(self) -> None:
+            MetricExporter.__init__(self)
+
+        def export(self, metrics_data, timeout_millis: float = 10_000, **kwargs):
+            inner = self.inner
+            return inner.export(metrics_data, timeout_millis=timeout_millis) if inner is not None \
+                else MetricExportResult.SUCCESS
+
+    class Logs(Switch, LogRecordExporter):
+        def export(self, batch):
+            inner = self.inner
+            return inner.export(batch) if inner is not None else LogRecordExportResult.SUCCESS
+
+    return {"traces": Spans(), "metrics": Metrics(), "logs": Logs()}
+
+
+def _exporter(signal: str, endpoint: str | None, headers: str | None):
+    """An OTLP/HTTP exporter for the signal: to its own endpoint variable if set, else to endpoint/v1/<signal>."""
+    own = os.environ.get(f"OTEL_EXPORTER_OTLP_{signal.upper()}_ENDPOINT")
+    if signal_off(signal) or not (own or endpoint):
+        return None
+    if signal == "traces":
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter as Exporter
+    elif signal == "metrics":
+        from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter as Exporter
+    else:
+        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter as Exporter
+    if own:
+        return Exporter()
+    return Exporter(endpoint=f"{endpoint.rstrip('/')}/v1/{signal}", headers=parse_headers(headers))
+
+
+def configure(endpoint: str | None, headers: str | None = None) -> list[str]:
+    """Sends to endpoint (an OTLP/HTTP base address, the settings page's or OTEL_EXPORTER_OTLP_ENDPOINT) from now
+    on, or nothing without one; the signals now sent. Nothing before setup()."""
+    with _State.lock:
+        if not _State.installed:
+            return []
+        if _State.target == (endpoint, headers):
+            return list(_State.sending)
+        sending = []
+        for signal in SIGNALS:
+            exporter = _exporter(signal, endpoint, headers)
+            _State.switches[signal].set(exporter)
+            if exporter is not None:
+                sending.append(signal)
+        _State.target, _State.sending = (endpoint, headers), sending
+    if sending:
+        log.info("OpenTelemetry: sending %s over OTLP", ", ".join(sending))
+    elif endpoint is None:
+        log.info("OpenTelemetry: no OTLP endpoint, nothing is sent")
+    return sending
+
+
+def setup(service: str, version: str, instance: str) -> bool:
+    """The providers with switchable exporters, the logging handler and the system metrics, sending to the
+    environment's endpoint if it has one (else to the API's, see follow); False with OTEL_SDK_DISABLED."""
+    if disabled() or _State.installed:
+        return _State.installed
+    from opentelemetry._logs import set_logger_provider
+    from opentelemetry.instrumentation.system_metrics import SystemMetricsInstrumentor
+    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+    attributes = {"service.version": version, "service.instance.id": instance, "host.name": socket.gethostname()}
+    if not os.environ.get("OTEL_SERVICE_NAME"):
+        attributes["service.name"] = service
+    res = Resource.create(attributes)
+    _State.switches = _switches()
+    tracer_provider = TracerProvider(resource=res)
+    tracer_provider.add_span_processor(BatchSpanProcessor(_State.switches["traces"]))
+    trace.set_tracer_provider(tracer_provider)
+    metrics.set_meter_provider(MeterProvider(
+        resource=res, metric_readers=[PeriodicExportingMetricReader(_State.switches["metrics"])]))
+    SystemMetricsInstrumentor(config=SYSTEM_METRICS).instrument()
+    logger_provider = LoggerProvider(resource=res)
+    logger_provider.add_log_record_processor(BatchLogRecordProcessor(_State.switches["logs"]))
+    set_logger_provider(logger_provider)
+    logging.getLogger().addHandler(LoggingHandler(level=logging.INFO, logger_provider=logger_provider))
+    _State.installed = True
+    configure(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"), os.environ.get("OTEL_EXPORTER_OTLP_HEADERS"))
+    return True
+
+
+def follow(given: dict | None) -> list[str]:
+    """The endpoint and headers the API's heartbeat answer gives (its settings page's), unless this worker's
+    environment names its own endpoint; the signals now sent."""
+    if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
+        return list(_State.sending)
+    given = given or {}
+    return configure(given.get("endpoint"), given.get("headers"))
+
+
+@contextmanager
+def job(job_id: str):
+    """A job's span and figures; the caller sets outcome["kind"] and outcome["status"] as it learns them."""
+    outcome = {"kind": "unknown", "status": "error"}
+    start = time.monotonic()
+    with TRACER.start_as_current_span("job", attributes={"glodrik.job.id": job_id}) as span:
+        JOBS_RUNNING.add(1)
+        try:
+            yield outcome
+        finally:
+            JOBS_RUNNING.add(-1)
+            labels = {"kind": outcome["kind"], "status": outcome["status"]}
+            JOB_DURATION.record(time.monotonic() - start, labels)
+            span.set_attributes({"glodrik.job.kind": outcome["kind"], "glodrik.job.status": outcome["status"]})
+            if outcome["status"] in ("failed", "error"):
+                span.set_status(trace.Status(trace.StatusCode.ERROR, outcome["status"]))
+
+
+def inject(headers: dict) -> dict:
+    """headers with the current trace context (traceparent), for a call to the API."""
+    propagate.inject(headers)
+    return headers

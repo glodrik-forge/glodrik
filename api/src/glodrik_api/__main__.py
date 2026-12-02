@@ -66,6 +66,8 @@ def main() -> None:
     if args.command == "ensure-admin":
         ensure_admin(args.username)
         return
+    from . import telemetry, topology
+    telemetry.setup("glodrik-api", topology.version(), topology.INSTANCE)
     import uvicorn
     uvicorn.run("glodrik_api.app:create_app", factory=True, host=args.host, port=args.port)
 

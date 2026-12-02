@@ -64,6 +64,14 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
         detectors: private keys, AWS keys, GitHub and GitLab tokens, JWTs, authorization headers, passwords in addresses,
         and values named like a password, secret or token. With a group, only the group's text is masked.</> },
   ] },
+  { title: "Monitoring", fields: [
+    { key: "otlp_endpoint", label: "OpenTelemetry endpoint", kind: "url", wide: true,
+      help: <>An OTLP/HTTP collector's base address (http://collector:4318): the API and the workers send their metrics,
+        traces and logs there, from now on. A worker's own OTEL_EXPORTER_OTLP_ENDPOINT wins. Empty: nothing is sent.</> },
+    { key: "otlp_headers", label: "OpenTelemetry headers", kind: "secret", wide: true,
+      help: <>Sent with every export, as key=value pairs, comma-separated, values URL-encoded
+        (Authorization=Bearer%20…).</> },
+  ] },
   { title: "Retention", fields: [
     { key: "event_retention_days", label: "Job output kept for", kind: "number", unit: "days", min: 0, max: 3650,
       help: "Days after a job finished until its output (the raw events) goes; its summary stays. 0 keeps it." },

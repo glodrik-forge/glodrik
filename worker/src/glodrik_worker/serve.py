@@ -52,7 +52,7 @@ from pathlib import Path
 
 import valkey
 
-from . import images, projects, runner
+from . import images, projects, runner, telemetry
 from .mask import Masker
 from .spec import InventorySyncSpec, SyncSpec, parse_any
 
@@ -86,7 +86,7 @@ class Api:
         req = urllib.request.Request(
             f"{self.url.rstrip('/')}/api/internal{path}", method=method,
             data=json.dumps(body).encode() if body is not None else None,
-            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+            headers=telemetry.inject({"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}))
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")
@@ -204,7 +204,12 @@ class Worker:
             log.warning("project %s: couldn't report the copy (%s): %s", project_id, status, e)
 
     def run_job(self, job_id: str) -> None:
+        with telemetry.job(job_id) as outcome:
+            self._run_job(job_id, outcome)
+
+    def _run_job(self, job_id: str, outcome: dict) -> None:
         if not self.api.start(job_id, self.name):
+            outcome["status"] = "skipped"
             log.info("job %s: not pending any more, skipped", job_id)
             return
         log.info("job %s: started", job_id)
@@ -225,9 +230,11 @@ class Worker:
         try:
             spec = parse_any(self.api.spec(job_id))
             masker = Masker(spec.secrets(), spec.mask_patterns)
+            outcome["kind"] = ("project_sync" if isinstance(spec, SyncSpec)
+                               else "inventory_sync" if isinstance(spec, InventorySyncSpec) else "playbook")
             if isinstance(spec, SyncSpec):
                 synced = runner.run_sync(spec, on_event=on_event, canceled=canceled)
-                status = STATUS.get(synced.status, "error")
+                status = outcome["status"] = STATUS.get(synced.status, "error")
                 self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest,
                                 event_count=sent, project_revision=synced.revision,
                                 playbooks=synced.playbooks, error=synced.error,
@@ -241,7 +248,7 @@ class Worker:
             if isinstance(spec, InventorySyncSpec):
                 synced = runner.run_inventory_sync(spec, on_event=on_event, on_copy=self.report_copy,
                                                    canceled=canceled)
-                status = STATUS.get(synced.status, "error")
+                status = outcome["status"] = STATUS.get(synced.status, "error")
                 self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest, event_count=sent,
                                 error=synced.error, warnings=synced.warnings, inventory=synced.inventory)
                 log.info("job %s: inventory sync %s", job_id, status)
@@ -254,7 +261,7 @@ class Worker:
 
             result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api), on_copy=self.report_copy,
                                 canceled=canceled, on_scope=on_scope, fetch_upload=lambda: self.api.upload(job_id))
-            status = STATUS.get(result.status, "error")
+            status = outcome["status"] = STATUS.get(result.status, "error")
             self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
                             scope=result.scope, event_count=sent, error=result.error, warnings=result.warnings)
             log.info("job %s: %s (rc %s, %d events)", job_id, status, result.rc, sent)
@@ -273,7 +280,13 @@ class Worker:
         # running or finished by now, so start() refuses them and they're acknowledged.
         cursor = "0"
         while not self.stopping:
-            resp = self.v.xreadgroup(JOB_GROUP, self.name, {self.queue: cursor}, count=1, block=2000)
+            try:
+                resp = self.v.xreadgroup(JOB_GROUP, self.name, {self.queue: cursor}, count=1, block=2000)
+            except (valkey.exceptions.ConnectionError, valkey.exceptions.TimeoutError) as e:
+                # Valkey gone for a while (restarted, the host asleep): wait and read again, as the heartbeat does.
+                log.warning("queue %s: %s; trying again in 5 s", self.queue, e)
+                time.sleep(5)
+                continue
             entries = resp[0][1] if resp else []
             if cursor == "0" and not entries:
                 cursor = ">"
@@ -308,6 +321,7 @@ class Heartbeat(threading.Thread):
                 log.warning("couldn't list the images: %s", e)
         answer = w.api.heartbeat(w.name, role=w.role, source=projects.own_source(), version=version(),
                                  running=1 if w.busy else 0, **fields)
+        telemetry.follow(answer.get("telemetry"))  # the settings page's OTLP endpoint
         if self.inspector is not None:
             for ee_id in answer.get("inspect") or []:
                 self.inspector.request(ee_id)
@@ -540,6 +554,7 @@ class Cleanup(threading.Thread):
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
     env = os.environ
+    telemetry.setup("glodrik-worker", version(), env.get("GLODRIK_WORKER_NAME") or socket.gethostname())
     prefix = env.get("GLODRIK_VALKEY_PREFIX", "glodrik")
     worker = Worker(
         Api(env["GLODRIK_API_URL"], env["GLODRIK_WORKER_TOKEN"]),

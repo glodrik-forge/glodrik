@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
+from . import telemetry
 from .projects import podman
 
 INSPECT = resources.files(__package__).joinpath("scripts", "ee_inspect.sh")
@@ -79,13 +80,16 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path) -> b
         r = subprocess.run([podman(), "pull", "-q", *(["--authfile", str(auth)] if auth else []), image],
                            capture_output=True, text=True, timeout=pull_timeout())
     except subprocess.TimeoutExpired:
+        telemetry.IMAGE_PULLS.add(1, {"result": "timeout"})
         raise PullError(f"pulling {image} took longer than {pull_timeout()} seconds (GLODRIK_PULL_TIMEOUT)") from None
     finally:
         if auth is not None:
             auth.unlink(missing_ok=True)
     if r.returncode != 0:
+        telemetry.IMAGE_PULLS.add(1, {"result": "failed"})
         why = " ".join((r.stderr or r.stdout).strip().splitlines()[-2:])
         raise PullError(f"pulling {image} failed: {why}")
+    telemetry.IMAGE_PULLS.add(1, {"result": "pulled"})
     return True
 
 

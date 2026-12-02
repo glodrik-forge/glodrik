@@ -67,10 +67,10 @@ def variants(secret: str) -> set[str]:
     return {f for f in forms if f}
 
 
-# Values under a secret's name that aren't secrets: Ansible's own placeholders, the user module's
-# update_password choices, and what's already masked.
-NOT_SECRET = frozenset({MASK.lower(), "value_specified_in_no_log_parameter", "null", "none", "true", "false",
-                        "always", "on_create", "omit", "", "********"})
+# Values under a secret's name that aren't secrets: Ansible's own placeholders (no_log, debug's undefined), the user
+# module's update_password choices, and what's already masked.
+NOT_SECRET = frozenset({MASK.lower(), "value_specified_in_no_log_parameter", "variable is not defined!", "null",
+                        "none", "true", "false", "always", "on_create", "omit", "", "********"})
 _WORD = r"(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)"
 _NAME = rf"[\w.-]{{0,64}}?{_WORD}"
 SECRET_NAME = re.compile(rf"(?i)^{_NAME}$")

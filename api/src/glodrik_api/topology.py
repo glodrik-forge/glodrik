@@ -30,6 +30,8 @@ from . import schemas as s
 log = logging.getLogger("glodrik.topology")
 
 HEARTBEAT_SECONDS = 15
+# This process's name among the API instances: its heartbeat's and its telemetry's (service.instance.id).
+INSTANCE = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
 
 
 def version() -> str:
@@ -45,7 +47,7 @@ class Heartbeat(threading.Thread):
     def __init__(self, v, keys: queue.Keys, threads: list[threading.Thread]) -> None:
         super().__init__(name="glodrik-api-heartbeat", daemon=True)
         self.v, self.keys, self.threads = v, keys, threads
-        self.instance = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
+        self.instance = INSTANCE
         self.started = datetime.now(UTC).isoformat()
         self.stopping = threading.Event()
 

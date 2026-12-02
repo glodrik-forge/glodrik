@@ -565,3 +565,28 @@ def test_sync_failure_reason_by_task():
         "Installing collections failed"
     assert projects.sync_failure_reason(ev("Find the default branch", "odd")) == "Failed at: Find the default branch"
     assert projects.sync_failure_reason([]) is None
+
+
+def test_queue_survives_valkey_timeouts(monkeypatch):
+    """A Valkey that times out (restarted, the host asleep) doesn't end the worker: it reads again."""
+    import valkey
+
+    from glodrik_worker import serve
+
+    class V:
+        calls = 0
+
+        def xgroup_create(self, *a, **k):
+            pass
+
+        def xreadgroup(self, *a, **k):
+            V.calls += 1
+            if V.calls == 1:
+                raise valkey.exceptions.TimeoutError("Timeout reading from socket")
+            worker.stopping = True
+            return []
+
+    monkeypatch.setattr(serve.time, "sleep", lambda s: None)
+    worker = serve.Worker(None, V(), "p", "w", "all")
+    worker.serve()
+    assert V.calls == 2

@@ -121,6 +121,22 @@ def test_mask_patterns(api, setup, client, worker, clean):
     assert BY_KEY["mask_patterns"].parse_env("a,b\nc") == ["a,b", "c"]
 
 
+def test_otlp_endpoint(api, client, settings, clean):
+    """The OpenTelemetry endpoint and headers: headers checked and never returned; workers get both with their
+    heartbeat answer."""
+    assert "key=value" in api.patch("/settings", {"otlp_headers": "no-equals-sign"}, expect=422)["detail"]
+    got = by_key(api.patch("/settings", {"otlp_endpoint": "http://collector:4318",
+                                         "otlp_headers": "Authorization=Bearer%20t0ken"}))
+    assert got["otlp_endpoint"]["value"] == "http://collector:4318"
+    assert got["otlp_headers"]["value"] is None and got["otlp_headers"]["set"] is True
+    worker = {"Authorization": f"Bearer {settings.worker_token}"}
+    answer = client.post("/api/internal/workers/w/heartbeat", json={"role": "all"}, headers=worker).json()
+    assert answer["telemetry"] == {"endpoint": "http://collector:4318", "headers": "Authorization=Bearer%20t0ken"}
+    api.patch("/settings", {"otlp_endpoint": "", "otlp_headers": ""})
+    answer = client.post("/api/internal/workers/w/heartbeat", json={"role": "all"}, headers=worker).json()
+    assert answer["telemetry"] == {"endpoint": None, "headers": None}
+
+
 def test_about(client, make_user):
     """Glodrik's version for every signed-in user; nobody else."""
     user = make_user()

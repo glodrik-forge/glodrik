@@ -14,6 +14,11 @@ dependencies = [
   "valkey>=6.2",
   "cryptography>=50",
   "argon2-cffi>=25",
+  # OpenTelemetry over OTLP (telemetry.py); the instrumentations are only published as betas.
+  "opentelemetry-sdk>=1.45",
+  "opentelemetry-exporter-otlp-proto-http>=1.45",
+  "opentelemetry-instrumentation-fastapi>=0.66b3",
+  "opentelemetry-instrumentation-system-metrics>=0.66b3",
 ]
 
 [project.optional-dependencies]

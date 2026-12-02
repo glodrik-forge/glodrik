@@ -124,3 +124,9 @@ def test_picking_an_environment():
     assert cli._environment(ees, "quay.io/x/ee:1", {}, None)["id"] == "1"
     with pytest.raises(cli.Fail, match="no execution environment 'secret'"):
         cli._environment(ees, "secret", {}, None)
+    # Several with the image: the run's team's, else the organization's.
+    same = [{"id": "3", "name": "org", "image": "quay.io/x/ee:2", "team_id": None, "access": ["use"]},
+            {"id": "4", "name": "ops", "image": "quay.io/x/ee:2", "team_id": "ops", "access": ["use"]}]
+    assert cli._environment(same, "quay.io/x/ee:2", {}, "ops")["id"] == "4"
+    assert cli._environment(same, "quay.io/x/ee:2", {}, "dev")["id"] == "3"
+    assert cli._environment(same, "quay.io/x/ee:2", {}, None)["id"] == "3"

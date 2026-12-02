@@ -32,7 +32,7 @@ from sqlalchemy.orm import object_session, selectinload
 from . import dates, environments, mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
 from . import (audit, auth, certs, compare, crypto, dispatch, inventories, jobspec, lifecycle, retention, summaries,
-               topology, webhooks)
+               telemetry, topology, webhooks)
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
 from . import models as m
@@ -4010,6 +4010,7 @@ def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
         if src is not None and src.sync_job_id == job.id:
             src.sync_status = "running"
     commit(session)
+    telemetry.JOB_WAIT.record((job.started_at - job.created_at).total_seconds(), {"kind": job.kind})
     return job
 
 
@@ -4145,8 +4146,10 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     commit(session)
     if new or came_back:
         request.app.state.dispatcher.wake()
+    settings = request.app.state.settings
     return s.HeartbeatOut(state=worker.state, resync=resync, self_heal=worker.self_heal,
-                          self_heal_minutes=worker.self_heal_minutes, inspect=inspect)
+                          self_heal_minutes=worker.self_heal_minutes, inspect=inspect,
+                          telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers})
 
 
 @internal.get("/workers/{name}/projects", response_model=list[s.CopyTarget])

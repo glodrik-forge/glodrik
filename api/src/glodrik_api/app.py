@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import audit, auth, dates, notifications, oidc, references, settings_store
+from . import audit, auth, dates, notifications, oidc, references, settings_store, telemetry
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -90,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.oidc = (oidc.Provider(settings.oidc, f"{settings.public_url}/api/oidc/callback")
                       if settings.oidc else None)
     app.state.maintenance = None
+    telemetry.instrument_app(app, engine)
     settings_store.reload(app.state)  # the settings page's values on top of the environment's
 
     @app.middleware("http")

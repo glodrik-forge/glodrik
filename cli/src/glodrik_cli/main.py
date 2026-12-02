@@ -159,8 +159,11 @@ def _environment(items: list[dict], wanted: str, teams: dict, team_id: str | Non
     usable = [x for x in items if "use" in (x.get("access") or [])]
     if not UUID_RE.match(wanted) and not any(x["name"] == wanted for x in usable):
         by_image = [x for x in usable if x["image"] == wanted]
-        if len(by_image) == 1:
-            return by_image[0]
+        # Several with the image: the run's team's, else the organization's own.
+        for narrowed in (by_image, [x for x in by_image if team_id and x.get("team_id") == team_id],
+                         [x for x in by_image if not x.get("team_id")]):
+            if len(narrowed) == 1:
+                return narrowed[0]
     return _pick("execution environment", usable, wanted, teams, team_id)
 
 

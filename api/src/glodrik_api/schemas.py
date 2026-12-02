@@ -1661,6 +1661,9 @@ class HeartbeatOut(Out):
     self_heal: bool
     self_heal_minutes: int
     inspect: list[uuid.UUID] = []
+    # Where to send OpenTelemetry's signals (the settings page's): {endpoint, headers}; the worker's own OTEL_*
+    # variables win.
+    telemetry: dict[str, str | None] = {}
 
 
 class CopyTarget(Out):

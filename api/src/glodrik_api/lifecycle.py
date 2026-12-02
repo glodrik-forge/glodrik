@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
-from . import environments, inventories, queue
+from . import environments, inventories, queue, telemetry
 from . import models as m
 
 log = logging.getLogger("glodrik.lifecycle")
@@ -55,6 +55,7 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
         job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
     job.scope, job.event_count, job.warnings = scope or [], event_count, warnings or []
     job.finished_at = datetime.now(UTC)
+    telemetry.JOBS_FINISHED.add(1, {"kind": job.kind, "status": status})
     if job.trigger == "cli":  # a test run's working copy isn't kept (its hash and size are, testruns.py)
         session.execute(delete(m.JobUpload).where(m.JobUpload.job_id == job.id))
     environments.ran_digest(session, job, ee_digest)  # another digest than the inspected one: inspected again

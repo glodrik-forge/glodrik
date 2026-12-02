@@ -91,7 +91,7 @@ def test_private_key_block_masked():
 
 def test_what_isnt_a_secret_stays():
     m = Masker([])
-    for text in ('"update_password": "always"', '"password": "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"',
+    for text in ('"update_password": "always"', '"ansible_become_password": "VARIABLE IS NOT DEFINED!"', '"password": "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"',
                  '"password": "$masked$"', "TASK [Set password: rotate]", "password_hash: sha512",
                  '"token_validity": 3600', "ok: [web1] => basic configuration done", "ssh://git@host/x.git",
                  "a" * 50_000 + "password"):
@@ -100,9 +100,11 @@ def test_what_isnt_a_secret_stays():
 
 def test_event_data_under_a_secrets_name():
     ev = {"event": "runner_on_ok", "event_data": {"res": {"db_password": "hunter2", "user": "admin",
-                                                          "update_password": "always", "token": 5}}}
+                                                          "update_password": "always", "token": 5,
+                                                          "ansible_become_password": "VARIABLE IS NOT DEFINED!"}}}
     assert Masker([]).event(ev)["event_data"]["res"] == {"db_password": MASK, "user": "admin",
-                                                          "update_password": "always", "token": 5}
+                                                          "update_password": "always", "token": 5,
+                                                          "ansible_become_password": "VARIABLE IS NOT DEFINED!"}
 
 
 def test_custom_patterns_mask_their_group_or_match():

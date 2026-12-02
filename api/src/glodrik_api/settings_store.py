@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import audit, crypto, dates, oidc
+from . import audit, crypto, dates, oidc, telemetry
 from . import models as m
 from .settings import BY_KEY, FIELDS, Settings, SettingsError, apply, env_values
 
@@ -56,6 +56,7 @@ def install(state, new: Settings) -> None:
         d.offline_seconds, d.no_worker_seconds = new.worker_offline_seconds, new.no_worker_timeout_seconds
     if (mt := getattr(state, "maintenance", None)) is not None:
         mt.retention_days = new.event_retention_days
+    telemetry.configure(new.otlp_endpoint, new.otlp_headers)
 
 
 def reload(state) -> None:
