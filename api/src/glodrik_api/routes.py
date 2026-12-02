@@ -2330,16 +2330,30 @@ def template_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: da
                   syncs_branch=syncs_branch)
 
 
+@admin.get("/inventories/{id}/stats", response_model=s.ProjectStatsOut)
+def inventory_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
+                    template: StatsFilter[uuid.UUID] = None, ee: StatsFilter[str] = None, tz: str = "UTC",
+                    syncs: bool = False):
+    """The inventory's statistics, as a project's: the playbook jobs that ran on it (syncs: its sources' syncs
+    too, not in template usage), with the templates that used it most and its hosts that failed most, and the
+    health of its sources' syncs."""
+    inv = _owned(session, acc, "inventory", id, VIEW)
+    return _stats(session, [m.Job.inventory_id == inv.id], None, start, end, template, None, None, ee, tz,
+                  kinds=("playbook", "inventory_sync") if syncs else ("playbook",), inventory_of=inv)
+
+
 def _branches(column, branches: list[str]):
     """Any of the branches; "default": none given (the project's own)."""
     return or_(*[column.is_(None) if b == "default" else column == b for b in branches])
 
 
-def _stats(session, own: list, project: m.Project, start: datetime, end: datetime, template: list[uuid.UUID] | None,
-           inventory: list[uuid.UUID] | None, branch: list[str] | None, ee: list[str] | None, tz: str,
-           syncs_branch: list[str] | None = None, kinds: tuple[str, ...] = ("playbook",)) -> s.ProjectStatsOut:
-    """Statistics of the jobs of kinds (playbook jobs, and a project's syncs) matching own (and the filters), with
-    project's commits and syncs."""
+def _stats(session, own: list, project: m.Project | None, start: datetime, end: datetime,
+           template: list[uuid.UUID] | None, inventory: list[uuid.UUID] | None, branch: list[str] | None,
+           ee: list[str] | None, tz: str, syncs_branch: list[str] | None = None, kinds: tuple[str, ...] = ("playbook",),
+           inventory_of: m.Inventory | None = None) -> s.ProjectStatsOut:
+    """Statistics of the jobs of kinds (playbook jobs, and syncs) matching own (and the filters), with project's
+    commits and syncs; or, for an inventory (inventory_of), its templates and failing hosts and its sources'
+    syncs."""
     syncs_branch = branch if syncs_branch is None else syncs_branch
     try:
         ZoneInfo(tz)
@@ -2403,13 +2417,14 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
     # New commits: syncs whose commit differs from the sync before them on their branch, over all time.
     previous = func.lag(J.project_revision).over(partition_by=J.project_branch, order_by=J.created_at).label("previous")
     synced = select(J.id, J.created_at, J.project_revision, J.project_branch, previous).where(
-        J.kind == "project_sync", J.project_id == project.id, J.status == "successful", J.project_revision.is_not(None),
+        J.kind == "project_sync", J.project_id == (project.id if project is not None else None), J.status == "successful", J.project_revision.is_not(None),
         *([_branches(J.project_branch, syncs_branch)] if syncs_branch else [])
     ).subquery()
     commits = [s.NewCommit(time=c, revision=r, branch=b, job_id=i) for i, c, r, b in session.execute(
         select(synced.c.id, synced.c.created_at, synced.c.project_revision, synced.c.project_branch)
         .where(synced.c.previous.is_distinct_from(synced.c.project_revision),
-               synced.c.created_at >= start, synced.c.created_at < end).order_by(synced.c.created_at))]
+               synced.c.created_at >= start, synced.c.created_at < end).order_by(synced.c.created_at))
+    ] if project is not None else []
 
     heatmap = [[0] * 24 for _ in range(7)]
     dow_, hour_ = func.extract("isodow", local), func.extract("hour", local)
@@ -2417,7 +2432,8 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
             select(dow_, hour_, func.count()).where(*jobs(start, end)).group_by(dow_, hour_)):
         heatmap[int(dow) - 1][int(hour)] = n
 
-    sync_conds = [J.kind == "project_sync", J.project_id == project.id, J.created_at >= start, J.created_at < end]
+    sync_conds = ([J.kind == "inventory_sync", J.inventory_id == inventory_of.id] if inventory_of is not None
+                  else [J.kind == "project_sync", J.project_id == project.id]) + [J.created_at >= start, J.created_at < end]
     count, ok, done, median = session.execute(select(
         func.count(), func.count().filter(J.status == "successful"), func.count().filter(finished),
         func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)))
@@ -2426,6 +2442,20 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
                                            .order_by(J.created_at.desc()).limit(60)).all()))
     failed = session.execute(select(J.id, J.error).where(*sync_conds, J.status.in_(("failed", "error")))
                              .order_by(J.created_at.desc()).limit(1)).first()
+
+    templates_used, failing_hosts = [], []
+    if inventory_of is not None:
+        templates_used = [s.TemplateUse(template_id=t, template_name=tn, runs=n, failed=f) for t, tn, n, f in session.execute(
+            select(J.template_id, J.template_name, func.count(), func.count().filter(bad))
+            .where(*jobs(start, end), J.kind == "playbook").group_by(J.template_id, J.template_name)
+            .order_by(func.count().desc(), J.template_name).limit(8))]
+        H, Ho = m.JobHostSummary, m.Host
+        failing_hosts = [s.HostFailures(host=h, host_id=hid, failed=f, unreachable=u) for h, hid, f, u in session.execute(
+            select(H.host, Ho.id, func.count().filter(H.failed > 0, H.unreachable == 0),
+                   func.count().filter(H.unreachable > 0))
+            .join(J, J.id == H.job_id).outerjoin(Ho, and_(Ho.inventory_id == inventory_of.id, Ho.name == H.host))
+            .where(*jobs(start, end), or_(H.failed > 0, H.unreachable > 0)).group_by(H.host, Ho.id)
+            .order_by(func.count().desc(), H.host).limit(8))]
 
     period = [J.kind == "playbook", *own, J.created_at >= start, J.created_at < end]
     names = lambda model, col: [s.Named(id=i, name=n) for i, n in session.execute(  # noqa: E731
@@ -2437,6 +2467,7 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
         median_duration=s.Compared(current=now[2], previous=prev[2]),
         hosts=s.Compared(current=now[3], previous=prev[3]),
         days=days, heatmap=heatmap, playbooks=playbooks, hotspots=hotspots, commits=commits,
+        templates=templates_used, failing_hosts=failing_hosts,
         syncs=s.SyncHealth(count=count, successful_percent=(100.0 * ok / done) if done else None,
                            median_duration=median,
                            recent=[s.SyncTick(id=i, status=st, created_at=c) for i, st, c in recent],
@@ -2445,7 +2476,7 @@ def _stats(session, own: list, project: m.Project, start: datetime, end: datetim
         filters=s.StatsFilters(
             templates=names(m.Template, J.template_id), inventories=names(m.Inventory, J.inventory_id),
             branches=sorted(set(session.scalars(select(J.project_branch).where(*period).distinct())),
-                            key=lambda b: (b is not None, b or "")),
+                            key=lambda b: (b is not None, b or "")) if project is not None else [],
             ee_images=sorted(x for x in session.scalars(select(J.ee_image).where(*period).distinct()) if x)))
 
 
@@ -3318,6 +3349,7 @@ class RunFilter:
                  credential: Annotated[uuid.UUID | None, Query(description="jobs given this credential")] = None,
                  environment: Annotated[uuid.UUID | None, Query(description="jobs run in this execution environment")] = None,
                  notifier: Annotated[uuid.UUID | None, Query(description="jobs that ran with this notifier attached")] = None,
+                 in_inventory: Annotated[uuid.UUID | None, Query(description="jobs on this inventory and its source syncs")] = None,
                  team: uuid.UUID | None = None,
                  folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
                  recursive: bool = True,
@@ -3347,6 +3379,7 @@ class RunFilter:
         self.external = "external" in (template or [])
         self.playbooks = "playbook" in (template or [])
         self.inventory, self.credential, self.environment, self.notifier = inventory, credential, environment, notifier
+        self.in_inventory = in_inventory
         self.team, self.folder, self.recursive = team, folder, recursive
         self.folder_ids: set[uuid.UUID] | None = None
 
@@ -3371,7 +3404,7 @@ class RunFilter:
     def place(self) -> RunFilter:
         """The same filter without the status, template, inventory, trigger and search: what the place holds."""
         out = RunFilter(project=self.project, organization=self.organization, credential=self.credential,
-                        environment=self.environment, notifier=self.notifier,
+                        environment=self.environment, notifier=self.notifier, in_inventory=self.in_inventory,
                         team=self.team, folder=self.folder,
                         recursive=self.recursive, start=self.start, end=self.end)
         out.folder_ids = self.folder_ids
@@ -3387,6 +3420,8 @@ class RunFilter:
             conds.append(J.id.in_(select(given.job_id).where(given.credential_id == self.credential)))
         if self.environment is not None:
             conds.append(J.execution_environment_id == self.environment)
+        if self.in_inventory is not None:
+            conds.append(J.inventory_id == self.in_inventory)
         if self.notifier is not None:
             # Attached while it ran; jobs from before job_notifiers: those it sent something about.
             attached, N = m.job_notifiers.c, m.Notification

@@ -967,6 +967,10 @@ export interface ProjectStats {
   hotspots: { template_id: string | null; template_name: string; inventory_id: string | null; inventory_name: string | null; failed: number }[];
   /** Syncs in the period that fetched a new commit, oldest first. */
   commits: { time: string; revision: string; branch: string | null; job_id: string }[];
+  /** An inventory's: the 8 most run templates (by their name then), with their failures. */
+  templates?: { template_id: string | null; template_name: string; runs: number; failed: number }[];
+  /** An inventory's: the 8 hosts with the most failed jobs (host_id null: no longer in it); unreachable apart. */
+  failing_hosts?: { host: string; host_id: string | null; failed: number; unreachable: number }[];
   syncs: {
     count: number;
     successful_percent: number | null;

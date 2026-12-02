@@ -1713,6 +1713,22 @@ class Hotspot(BaseModel):
     failed: int
 
 
+class TemplateUse(BaseModel):
+    """An inventory's jobs of one template (its name then: the template may be gone)."""
+    template_id: uuid.UUID | None
+    template_name: str
+    runs: int
+    failed: int  # failed or error
+
+
+class HostFailures(BaseModel):
+    """An inventory's host by its jobs where it failed (without being unreachable) or was unreachable."""
+    host: str
+    host_id: uuid.UUID | None  # None: no longer in the inventory
+    failed: int
+    unreachable: int
+
+
 class NewCommit(BaseModel):
     """A successful sync that fetched another commit than the one before it on its branch (the first too)."""
     time: datetime
@@ -1761,6 +1777,8 @@ class ProjectStatsOut(BaseModel):
     playbooks: list[PlaybookUse] = []  # the 8 most run, most first
     hotspots: list[Hotspot] = []  # the 8 with the most failures
     commits: list[NewCommit] = []  # in the period, oldest first
+    templates: list[TemplateUse] = []  # an inventory's: the 8 most run, most first
+    failing_hosts: list[HostFailures] = []  # an inventory's: the 8 with the most failed jobs, most first
     syncs: SyncHealth
     filters: StatsFilters
 

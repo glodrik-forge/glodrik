@@ -17,7 +17,7 @@ import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatDate, formatSeconds, formatTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
-import { ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
+import { ChartTone, ChartCard, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
 import { RESULT_LOOK, split } from "../components/Results";
 import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
@@ -150,7 +150,7 @@ export function HostPage() {
           <HostCharts host={h.name} rows={rows} />
         </PageSection>
       )}
-      <PageSection isFilled>
+      <ChartTone tone="infra"><PageSection isFilled>
         <Title headingLevel="h2" size="lg">Jobs</Title>
         {jobs.data && !rows.length ? (
           <EmptyState titleText="No jobs yet" headingLevel="h3">
@@ -187,7 +187,7 @@ export function HostPage() {
             notes={rows.length >= 100 ? "The newest 100 jobs of this host" : undefined} />
         )}
         {h && <History title="Recent changes" owner="host" path={`/inventories/${inv}/hosts/${h.id}/history`} auditLink={auditLink} />}
-      </PageSection>
+      </PageSection></ChartTone>
     </>
   );
 }

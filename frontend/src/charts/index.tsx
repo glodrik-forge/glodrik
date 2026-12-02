@@ -9,7 +9,7 @@ import "./charts.css";
 
 export { Legend } from "./Legend";
 export { ChartCard } from "./ChartCard";
-export { useChartTokens, type ChartTokens } from "./Chart";
+export { ChartTone, useChartTokens, type ChartTokens, type Tone } from "./Chart";
 
 export interface Series<Value = number> { key: string; label: string; color: string; data: Value[] }
 
@@ -283,7 +283,7 @@ export function Heatmap({ rows, columns, values, height, label, cellTitle }: {
   return (
     <div className="glodrik-heatmap-kit">
       <div ref={measure}><EChart option={option} height={height ?? auto} label={label} /></div>
-      <div className="glodrik-heatmap-scale" aria-hidden><span>High</span><span className="glodrik-heatmap-ramp" /><span>Low</span></div>
+      <div className="glodrik-heatmap-scale" aria-hidden><span>High</span><span className="glodrik-heatmap-ramp" style={{ background: `linear-gradient(${t.heatmap}, ${t.chip})` }} /><span>Low</span></div>
     </div>
   );
 }

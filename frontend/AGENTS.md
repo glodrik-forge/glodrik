@@ -234,7 +234,8 @@ only layout and padding.
   `/organizations/{id}/history?topic=notifications`. A new details page comes with its `/history` endpoint (`_history`).
 - Shared object tabs: `PermissionsView` (Permissions), `History` (recent configuration and access changes from the object's
   `/history` endpoint, below Details and Permissions: a table of Change, User, IP address and Date; each change's dot has its audit category's colour (`auditCategory`, as in the audit log's chart), never red: removing something isn't a failure; with an entry open beside it, displays narrower than 1600px show only Change, `.glodrik-split-hide`), `JobRunsTab` (Jobs) and `StatsTab` (Statistics), both with a
-  scope: a project's runs or a template's; `JobRunsTab` also a credential's (the jobs and syncs given it, recorded
+  scope: a project's runs, a template's or an inventory's (with its sources' syncs; no Inventory filter or column);
+  `JobRunsTab` also a credential's (the jobs and syncs given it, recorded
   with their spec), an execution environment's (those that ran in it) and a notifier's (those that ran with it
   attached), without Statistics. An object's `JobRunsTab` starts with its charts, like Details and Statistics: Live updates is in the page's header (`live`), the period is 30 days or a chart's span (a removable Period filter), Export sits beside the sort. `JobRunsTab` also lists a place's runs on the Jobs page (scope "place": the page's
   header has Live updates and the period, `RunsPeriodSelect`; the list goes into the page's explorer panel through
@@ -267,7 +268,9 @@ only layout and padding.
   `StatsTab` starts with its toolbar (Template, Inventory, Branch and Environment as `FilterSelect`, a git project's
   "Incl. sync jobs" switch, on by default as its Jobs tab lists them, the period's segmented control at its end; no
   heading, no date-range line), then the figures and charts. With syncs, they count everywhere but Playbook usage, and
-  their failures are the "Project syncs" hotspot; without, the charts' links open the playbook jobs only.
+  their failures are the "Project syncs" hotspot; without, the charts' links open the playbook jobs only. An
+  inventory's has Template and Environment, the switch when it has sources, and Template usage and Hosts failing most
+  (a bar opens the host) instead of Playbook usage and Failure hotspots, with Source sync health.
 
 ## Tables
 
@@ -399,6 +402,10 @@ breadcrumb, the place's name with its count and menu, and Include subfolders. Jo
   in a `ChartCard` (title with an optional subtitle, legend in a row, a link or an aside such as the period).
   Runs of the last 7 days by result are `ActivityCard` (`src/components/ActivityCard.tsx`), for syncs or jobs,
   narrowed by `params`; the state of a list's objects as one bar is a `ShareBar` with a filtering `Legend`.
+- Charts take their area's colour, as the sidebar does: automation (blue) by default; the infrastructure pages
+  (inventories, hosts, credentials, environments, notifiers) wrap their content in `<ChartTone tone="infra">`, which
+  gives medians, trends, sparklines and the heatmap the infrastructure teal (`--glodrik-chart-infra*`). Results keep
+  their own colours everywhere.
 - Use `MetricCard` for dashboard figures (Overview and the Statistics tabs): title, value, a visualization beside it
   (`Sparkline` of the trend, or a `ShareBar`), a `note` and the comparison with the period before (`compare`, toned
   good or bad where better is clear). Pages whose figures change on their own (Overview, Projects) refresh with

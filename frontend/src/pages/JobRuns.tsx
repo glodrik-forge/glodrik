@@ -21,7 +21,7 @@ import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import {
   api, download, FINISHED, type Credential, type ExecutionEnvironment, type Notifier, type HostOutcomes, type Job, type JobRun, type JobRuns, type ProjectStats, type JobTrigger,
-  type Project, type RunStatus, type Template,
+  type Inventory, type Project, type RunStatus, type Template,
 } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
@@ -228,8 +228,9 @@ export function RunsPeriodSelect() {
 export type RunsScope = ObjectScope | { kind: "credential"; credential: Credential }
   | { kind: "environment"; environment: ExecutionEnvironment } | { kind: "notifier"; notifier: Notifier }
   | { kind: "place"; key: string; params: Record<string, string> };
-/** A project or a template: the scopes with object pages, statistics included. */
-export type ObjectScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project };
+/** A project, a template or an inventory: the scopes with object pages, statistics included. */
+export type ObjectScope = { kind: "project"; project: Project } | { kind: "template"; template: Template; project?: Project }
+  | { kind: "inventory"; inventory: Inventory };
 
 /** The job runs of a scope, with charts, filters and paging. Filters live in the URL, so a filtered list can be
  * linked to. It starts with the charts; Live updates is in the page's header (live). An object's tab's period is
@@ -244,13 +245,14 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const place = scope.kind === "place";
   const p = scope.kind === "project" || scope.kind === "template" ? scope.project : undefined;
   const key = scope.kind === "project" ? scope.project.id : scope.kind === "template" ? scope.template.id
-    : scope.kind === "credential" ? scope.credential.id : scope.kind === "environment" ? scope.environment.id
+    : scope.kind === "inventory" ? scope.inventory.id : scope.kind === "credential" ? scope.credential.id : scope.kind === "environment" ? scope.environment.id
     : scope.kind === "notifier" ? scope.notifier.id : scope.key;
   const fileName = scope.kind === "project" ? scope.project.name : scope.kind === "template" ? scope.template.name
-    : scope.kind === "credential" ? scope.credential.name : scope.kind === "environment" ? scope.environment.name
+    : scope.kind === "inventory" ? scope.inventory.name : scope.kind === "credential" ? scope.credential.name : scope.kind === "environment" ? scope.environment.name
     : scope.kind === "notifier" ? scope.notifier.name : "jobs";
   const base: Record<string, string> = scope.kind === "project" ? { project: scope.project.id }
     : scope.kind === "template" ? { template: scope.template.id }
+    : scope.kind === "inventory" ? { in_inventory: scope.inventory.id }
     : scope.kind === "credential" ? { credential: scope.credential.id }
     : scope.kind === "environment" ? { environment: scope.environment.id }
     : scope.kind === "notifier" ? { notifier: scope.notifier.id } : scope.params;
@@ -262,7 +264,8 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const template = scope.kind !== "template" ? listParam(params, "template") : [];
   // Beside a tree, inventory and trigger go under the run's name (AGENTS.md, "Narrow places").
   const narrow = scope.kind === "place";
-  const inventory = listParam(params, "inventory");
+  // An inventory's own tab has no inventory filter.
+  const inventory = scope.kind !== "inventory" ? listParam(params, "inventory") : [];
   const trigger = listParam(params, "trigger");
   const sort = { key: SORTS.find((k) => k === params.get("sort")) ?? "started", dir: params.get("dir") === "asc" ? "asc" : "desc" } as const;
   const newest = (by: { key: string; dir: string }) => by.key === "started" && by.dir === "desc";
@@ -372,6 +375,8 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const templateOptions = [
     ...(data?.templates ?? []).map((t) => ({ value: t.id, label: t.name })),
     ...(p ? [{ value: "playbook", label: "Playbook jobs" }] : []),
+    ...(scope.kind === "inventory" && scope.inventory.sources.length ? [{ value: "playbook", label: "Playbook jobs" },
+      { value: "sync", label: "Source syncs" }] : []),
     ...(p?.kind === "git" ? [{ value: "sync", label: "Project syncs" }]
       : ["place", "credential", "environment", "notifier"].includes(scope.kind) ? [{ value: "sync", label: "Syncs" }] : []),
     ...(scope.kind === "place" ? [{ value: "external", label: "External runs" }] : []),
@@ -398,7 +403,7 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   const commits = useLoad((sig) => (commitsQuery ? api.get<ProjectStats>(commitsQuery, sig).then((st) => st.commits)
     : Promise.resolve([] as ProjectStats["commits"])), [commitsQuery]);
   // What the charts count, as the list's Template filter has it.
-  const syncs = scope.kind !== "template" && (!template.length || template.includes("sync"));
+  const syncs = scope.kind !== "template" && (scope.kind !== "inventory" || scope.inventory.sources.length > 0) && (!template.length || template.includes("sync"));
   const jobs = !template.length || template.some((v) => v !== "sync");
   const chartScope = syncs && jobs ? "Jobs and syncs" : syncs ? "Syncs" : "Jobs";
   const chartDays = useMemo(() => (per.chart ? dayList(activity.data, per.chart.start, per.chart.end) : []),
@@ -420,7 +425,7 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
             {scope.kind !== "template" && (
               <FilterSelect category="Template" options={templateOptions} chosen={template} onChange={(v) => update({ template: v })} />
             )}
-            {inventoryOptions.length > 0 && (
+            {scope.kind !== "inventory" && inventoryOptions.length > 0 && (
               <FilterSelect category="Inventory" options={inventoryOptions} chosen={inventory} onChange={(v) => update({ inventory: v })} />
             )}
             <FilterSelect category="Trigger" options={TRIGGER_OPTIONS} chosen={trigger} onChange={(v) => update({ trigger: v })} />
@@ -473,7 +478,7 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
                 aria-label="Select all on this page" className="glodrik-col-select" />
               <Th sort={th("job")} modifier="wrap">{narrow ? "Job / inventory" : "Job"}</Th>
               <Th sort={th("status")} modifier="wrap" className={narrow ? "glodrik-col-run-status" : undefined}>{narrow ? "Status / started" : "Status"}</Th>
-              {!narrow && <Th sort={th("inventory")} modifier="wrap">Inventory</Th>}
+              {!narrow && scope.kind !== "inventory" && <Th sort={th("inventory")} modifier="wrap">Inventory</Th>}
               {!narrow && <Th sort={th("started")} modifier="wrap">Started / duration</Th>}
               <Th sort={th("hosts")} modifier="wrap" className={narrow ? "glodrik-col-hosts" : undefined}>Host outcomes</Th>
               {!narrow && <Th sort={th("trigger")} modifier="wrap">Trigger</Th>}
@@ -483,6 +488,7 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
           <Tbody>
             {items.map((j, i) => (
               <RunRow key={j.id} j={j} index={i} now={clock} defaultBranch={defaultBranch} named={scope.kind !== "project"} narrow={narrow}
+                inventoryColumn={scope.kind !== "inventory"}
                 selected={selected.has(j.id)} onSelect={(on) => toggle(j.id, on)} onRelaunch={relaunch} onCancel={(x) => setCanceling([x])} />
             ))}
           </Tbody>
@@ -522,11 +528,13 @@ export function JobRunsTab({ scope, frame, toolbarStart, toolbar, onRefresh, liv
   );
 }
 
-function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelect, onRelaunch, onCancel }: {
+function RunRow({ j, index, now, defaultBranch, named, narrow, inventoryColumn, selected, onSelect, onRelaunch, onCancel }: {
   /** Name the project of a sync (outside the project's own list). */
   named: boolean;
   /** Inventory and trigger under the name, values cut to a line. */
   narrow: boolean;
+  /** Not on an inventory's own list. */
+  inventoryColumn: boolean;
   j: JobRun; index: number; now: number; defaultBranch: string; selected: boolean; onSelect: (on: boolean) => void;
   onRelaunch: (j: Job, revision?: "same" | "latest") => void; onCancel: (j: Job) => void;
 }) {
@@ -573,7 +581,7 @@ function RunRow({ j, index, now, defaultBranch, named, narrow, selected, onSelec
       ) : (
         <>
           <Td dataLabel="Status"><RunStatusCell j={j} /></Td>
-          <Td dataLabel="Inventory">{j.inventory_name ?? <span className="glodrik-muted">—</span>}</Td>
+          {inventoryColumn && <Td dataLabel="Inventory">{j.inventory_name ?? <span className="glodrik-muted">—</span>}</Td>}
           <Td dataLabel="Started / duration" className="glodrik-run-started"><StartedCell j={j} now={now} /></Td>
         </>
       )}

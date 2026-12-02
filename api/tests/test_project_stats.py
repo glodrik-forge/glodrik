@@ -150,3 +150,53 @@ def test_sync_activity(api, git, client):
     assert {r["day"] for r in ours} >= {"2026-11-04", "2026-11-05", "2026-11-06"}
     assert all(d["object_id"] is None for d in days)
     api.get(f"/projects/sync-activity?{q}&tz=Nowhere/Else", expect=422)
+
+
+def test_inventory_stats(api, git, client):
+    """An inventory's statistics: the jobs that ran on it, its templates, its hosts that failed most and its
+    sources' syncs."""
+    add_jobs(client, git)
+    p, t = git["project"], git["template"]
+    inv = t["inventory_id"]
+    with client.app.state.sessions() as session:
+        web1 = m.Host(inventory_id=inv, name="web1", address="192.0.2.1")
+        session.add(web1)
+        at = END - timedelta(days=2)
+
+        def job(kind="playbook", status="failed", inventory=inv, hosts=()):
+            j = m.Job(id=uuid.uuid4(), kind=kind, project_id=p["id"], organization_id=p["organization_id"],
+                      team_id=p["team_id"], template_id=t["id"] if kind == "playbook" else None,
+                      template_name=t["name"], inventory_id=inventory, status=status, playbook="site.yml",
+                      error="no access" if kind == "inventory_sync" else None,
+                      created_at=at, started_at=at, finished_at=at + timedelta(seconds=5))
+            session.add(j)
+            session.flush()
+            for h, failed, unreachable in hosts:
+                session.add(m.JobHostSummary(job_id=j.id, host=h, failed=failed, unreachable=unreachable))
+        # web1 failed twice, gone (no longer in the inventory) was unreachable once; another inventory's job
+        # doesn't count.
+        job(hosts=(("web1", 1, 0), ("gone", 0, 1)))
+        job(hosts=(("web1", 2, 0),))
+        other = api.post("/inventories", {"name": f"other-{uid()}"})
+        job(inventory=other["id"], hosts=(("web1", 1, 0),))
+        job(kind="inventory_sync")
+        session.commit()
+        web1_id = str(web1.id)
+    q = f"start={START.isoformat().replace('+', '%2B')}&end={END.isoformat().replace('+', '%2B')}"
+    st = api.get(f"/inventories/{inv}/stats?{q}")
+    assert st["runs"]["current"] == 7  # add_jobs' five and two here
+    assert st["templates"] == [{"template_id": t["id"], "template_name": t["name"], "runs": 7, "failed": 3}]
+    assert st["failing_hosts"] == [
+        {"host": "web1", "host_id": web1_id, "failed": 2, "unreachable": 0},
+        {"host": "gone", "host_id": None, "failed": 0, "unreachable": 1}]
+    assert st["commits"] == [] and st["filters"]["branches"] == []
+    sy = st["syncs"]
+    assert (sy["count"], sy["last_failure"]) == (1, "no access")
+    with_syncs = api.get(f"/inventories/{inv}/stats?{q}&syncs=true")
+    assert with_syncs["runs"]["current"] == 8 and sum(x["runs"] for x in with_syncs["templates"]) == 7
+    assert api.get(f"/inventories/{inv}/stats?{q}&template={uuid.uuid4()}")["runs"]["current"] == 0
+    # Its Jobs tab: the jobs on it and its syncs, whatever the Inventory filter offers.
+    runs = api.get(f"/job-runs?in_inventory={inv}&start={START.isoformat().replace('+', '%2B')}"
+                   f"&end={END.isoformat().replace('+', '%2B')}&limit=100")
+    assert runs["total"] == 8
+    api.get(f"/inventories/{uuid.uuid4()}/stats?{q}", expect=404)

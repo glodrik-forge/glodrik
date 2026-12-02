@@ -16,6 +16,7 @@ import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
   api, can, PULL_POLICIES, type Credential, type EnvironmentUsage, type EnvironmentWorker, type ExecutionEnvironment,
 } from "../api";
+import { ChartTone } from "../charts";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
@@ -129,7 +130,7 @@ export function EnvironmentPage() {
           </Tabs>
         )}
       </PageSection>
-      <PageSection isFilled>
+      <ChartTone tone="infra"><PageSection isFilled>
         {e && tab === "details" && (
           <div className="glodrik-project-details">
             {e.inspection_status === "failed" && (
@@ -186,7 +187,7 @@ export function EnvironmentPage() {
               path={`/execution-environments/${e.id}/history?topic=access`} auditLink={auditLink} />
           </>
         )}
-      </PageSection>
+      </PageSection></ChartTone>
       {deleting && e && (
         <DeleteEnvironmentModal ee={e} usage={usage.data} onClose={() => setDeleting(false)} onDone={() => navigate("/environments")} />
       )}

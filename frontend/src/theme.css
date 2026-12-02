@@ -133,6 +133,10 @@
   /* A metric's trend (Sparkline) and the weekday and hour heatmap's cells. */
   --glodrik-chart-trend: var(--glodrik-kind-automation);
   --glodrik-chart-heatmap: var(--glodrik-kind-automation);
+  /* The same on infrastructure pages (charts' ChartTone "infra"): their colour for the median, trend and heatmap,
+     and a lighter green for the 95th percentile, which is teal elsewhere. */
+  --glodrik-chart-infra: var(--glodrik-kind-infra);
+  --glodrik-chart-infra-p95: #6bb5a8;
   /* Values inside chart bars: the one of these two with more contrast on the bar's colour (charts/index.tsx). */
   --glodrik-chart-label-light: #ffffff;
   --glodrik-chart-label-dark: #14171a;
@@ -218,6 +222,7 @@
   --glodrik-hover: #2b3035;
   --glodrik-row-hover: #30363c;
   --glodrik-chart-teal: #4fc1c1;
+  --glodrik-chart-infra-p95: #a3dccb;
   --glodrik-chart-dark-danger: #c4525a;
   /* Error's own in the dark theme: the shared dark red is too close to Failed's here. */
   --glodrik-chart-error: #c23a44;

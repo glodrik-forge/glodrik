@@ -15,6 +15,7 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import {
   api, can, type Credential, type Job, type MailPreview, type Notification, type Notifier, type Subscription,
 } from "../api";
+import { ChartTone } from "../charts";
 import { AdaptiveCardView } from "../components/AdaptiveCardView";
 import { SlackMessageView } from "../components/SlackMessageView";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
@@ -117,7 +118,7 @@ export function NotifierPage() {
           </Tabs>
         )}
       </PageSection>
-      <PageSection isFilled>
+      <ChartTone tone="infra"><PageSection isFilled>
         <div className="glodrik-project-details">
           {notifier.error && <Alert variant="danger" isInline title={notifier.error} />}
           {result && <Alert variant={result.ok ? "success" : "danger"} isInline title={result.text}
@@ -159,7 +160,7 @@ export function NotifierPage() {
           {n && tab === "jobs" && <JobRunsTab scope={{ kind: "notifier", notifier: n }} live={live} />}
           {n && tab === "deliveries" && <Deliveries sent={sent.data} error={sent.error} />}
         </div>
-      </PageSection>
+      </PageSection></ChartTone>
       {deleting && n && (
         <DeleteNotifierModal notifier={n} attached={subs.data?.length} onClose={() => setDeleting(false)}
           onDone={() => navigate("/notifications")} />

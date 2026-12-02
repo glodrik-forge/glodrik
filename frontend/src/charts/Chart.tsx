@@ -4,7 +4,7 @@
 // module and loaded on demand (echarts.ts), drawn on canvas with a theme from theme.css, so dark and light
 // follow the app. Legends are Glodrik's own HTML (Legend.tsx), the same beside every chart; tooltips look like
 // PatternFly's.
-import { useEffect, useRef, useState } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ECElementEvent, ECharts, EChartsCoreOption } from "echarts/core";
 import { useTheme } from "../theme";
 
@@ -17,6 +17,8 @@ export interface ChartTokens {
   teal: string; darkDanger: string; chip: string; tooltipBg: string; tooltipText: string; font: string;
   /** One per use (theme.css), most sharing a base colour above. */
   local: string; p95: string;
+  /** The infrastructure pages' median, trend and heatmap colour and their 95th percentile (ChartTone). */
+  infra: string; infraP95: string;
   result: Record<"ok" | "changed" | "failed" | "unreachable" | "skipped" | "ignored", string>;
   audit: Record<"configuration" | "access" | "authentication" | "runs", string>;
   /** Values inside bars: whichever has more contrast on the bar (labelOn). */
@@ -35,6 +37,7 @@ function read(): ChartTokens {
     tooltipText: v("--pf-t--global--text--color--inverse", "#ffffff"),
     font: v("--pf-t--global--font--family--body", "sans-serif"),
     local: v("--glodrik-chart-local"), p95: v("--glodrik-chart-p95"),
+    infra: v("--glodrik-chart-infra"), infraP95: v("--glodrik-chart-infra-p95"),
     result: {
       ok: v("--glodrik-result-ok"), changed: v("--glodrik-result-changed"), failed: v("--glodrik-result-failed"),
       unreachable: v("--glodrik-result-unreachable"), skipped: v("--glodrik-result-skipped"), ignored: v("--glodrik-result-ignored"),
@@ -47,16 +50,29 @@ function read(): ChartTokens {
   };
 }
 
-/** The tokens, read again when the theme changes. */
+/** Whose charts these are: an automation page's (projects, templates, jobs) or an infrastructure page's
+ * (inventories, hosts, credentials, environments, notifiers), in the sidebar's colours. */
+export type Tone = "automation" | "infra";
+const ToneContext = createContext<Tone>("automation");
+
+/** The charts inside take the tone's colours for the median, trend and heatmap (theme.css). */
+export function ChartTone({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return createElement(ToneContext.Provider, { value: tone }, children);
+}
+
+/** The tokens, read again when the theme changes, in the surrounding ChartTone's colours. */
 export function useChartTokens(): ChartTokens {
   const { theme } = useTheme();
+  const tone = useContext(ToneContext);
   const [tokens, setTokens] = useState(read);
   useEffect(() => {
     // Read after the theme provider has applied the new CSS variables to <html>.
     const frame = requestAnimationFrame(() => setTokens(read()));
     return () => cancelAnimationFrame(frame);
   }, [theme]);
-  return tokens;
+  return useMemo(() => (tone === "infra"
+    ? { ...tokens, median: tokens.infra, trend: tokens.infra, heatmap: tokens.infra, p95: tokens.infraP95 }
+    : tokens), [tokens, tone]);
 }
 
 /** What every chart shares: the font, axis colours and a tooltip like PatternFly's. */

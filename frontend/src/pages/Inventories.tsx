@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An inventory's page, laid out as the template's: its details (what it holds, its recent changes), hosts, groups,
-// own variables, sources and permissions, each a tab (in the URL, ?tab=).
+// own variables, sources, the jobs that ran on it (with its sources' syncs), permissions and statistics, each a tab
+// (in the URL, ?tab=).
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
@@ -11,6 +12,7 @@ import {
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, type Group, type Host, type Inventory } from "../api";
+import { ChartTone } from "../charts";
 import { useLoad } from "../components/useLoad";
 import { SchedulesList } from "../components/SchedulesList";
 import { PermissionsView } from "../components/Permissions";
@@ -24,8 +26,12 @@ import { Card, Row } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import "./project-detail.css";
 import { KindTitle } from "../components/KindTitle";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
+import { StatsTab } from "./ProjectStats";
 
-const TABS = ["details", "hosts", "groups", "variables", "sources", "schedules", "notifications", "permissions"] as const;
+const TABS = ["details", "hosts", "groups", "variables", "sources", "jobs", "schedules", "notifications", "permissions",
+  "stats"] as const;
 type TabKey = (typeof TABS)[number];
 
 export function InventoryPage() {
@@ -35,6 +41,7 @@ export function InventoryPage() {
   const owners = useOwners();
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [live, setLive] = useState(true);
   const hosts = useLoad((s) => api.get<Host[]>(`/inventories/${id}/hosts`, s), [id]);
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${id}/groups`, s), [id]);
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
@@ -62,8 +69,10 @@ export function InventoryPage() {
               {inv.description && <p className="glodrik-project-description">{inv.description}</p>}
               <div className="glodrik-muted glodrik-project-path">Owner: {owners.ownerLabel(inv)}</div>
             </div>
-            {can(inv, "edit") && (
+            {(can(inv, "edit") || tab === "jobs") && (
               <Flex gap={{ default: "gapSm" }}>
+                {tab === "jobs" && <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((v) => !v)} />}
+                {can(inv, "edit") && <>
                 <Button icon={<PencilAltIcon />} onClick={() => navigate(`/inventories/${inv.id}/edit`)}>Edit inventory</Button>
                 <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
                   toggle={(ref) => (
@@ -74,6 +83,7 @@ export function InventoryPage() {
                     <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete inventory</DropdownItem>
                   </DropdownList>
                 </Dropdown>
+                </>}
               </Flex>
             )}
           </Flex>
@@ -87,19 +97,23 @@ export function InventoryPage() {
             <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>} />
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
             <Tab eventKey="sources" title={<TabTitleText>Sources</TabTitleText>} />
+            <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             {inv.sources.length > 0 && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
             {inv.sources.length > 0 && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
+            <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
       </PageSection>
-      <PageSection isFilled>
+      <ChartTone tone="infra"><PageSection isFilled>
         {error && <Alert variant="danger" isInline title={error} className="pf-v6-u-mb-sm" />}
         {inv && tab === "details" && <InventoryDetails inventory={inv} auditLink={auditLink} />}
         {inv && tab === "hosts" && <HostsTab inventory={inv} hosts={hosts.data} onChange={onChange} />}
         {inv && tab === "groups" && <GroupsTab inventory={inv} groups={groups.data} onChange={onChange} />}
         {inv && tab === "variables" && <VariablesTab inventory={inv} onChange={reloadInventory} />}
         {inv && tab === "sources" && <SourcesTab inventory={inv} onSynced={onChange} />}
+        {inv && tab === "jobs" && <JobRunsTab scope={{ kind: "inventory", inventory: inv }} live={live} />}
+        {inv && tab === "stats" && <StatsTab scope={{ kind: "inventory", inventory: inv }} />}
         {inv && tab === "schedules" && <SchedulesList scope={{ kind: "inventory", id: inv.id }} mayCreate={can(inv, "use")}
           history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }} />}
         {inv && tab === "notifications"
@@ -113,7 +127,7 @@ export function InventoryPage() {
             <History title="Recent changes" owner="inventory" path={`/inventories/${inv.id}/history?topic=access`} auditLink={auditLink} />
           </>
         )}
-      </PageSection>
+      </PageSection></ChartTone>
     </>
   );
 }

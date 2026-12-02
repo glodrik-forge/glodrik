@@ -12,6 +12,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { api, can, countCertificates, CREDENTIAL_KINDS, type Credential, type CredentialUsage } from "../api";
+import { ChartTone } from "../charts";
 import { useLoad } from "../components/useLoad";
 import { PermissionsView } from "../components/Permissions";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
@@ -84,7 +85,7 @@ export function CredentialPage() {
           </Tabs>
         )}
       </PageSection>
-      <PageSection isFilled>
+      <ChartTone tone="infra"><PageSection isFilled>
         {credential.error && <Alert variant="danger" isInline title={credential.error} />}
         {c && tab === "details" && (
           <>
@@ -109,7 +110,7 @@ export function CredentialPage() {
             <History title="Recent changes" owner="credential" path={`/credentials/${c.id}/history?topic=access`} auditLink={auditLink} />
           </>
         )}
-      </PageSection>
+      </PageSection></ChartTone>
       {deleting && c && (
         <DeleteCredentialModal credential={c} usage={usage.data} onClose={() => setDeleting(false)}
           onDone={() => navigate("/credentials")} />
