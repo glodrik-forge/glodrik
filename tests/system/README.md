@@ -26,6 +26,7 @@ plays a controller elsewhere in `test_external_runs.py`.
 |---|---|
 | `GLODRIK_EE` | The image jobs run in. Default: the management EE built from `management-ee/` |
 | `GLODRIK_PULL_EE` | An EE image in a registry, for the pull policy "always" (`test_environments.py`); without it that test is skipped |
+| `GLODRIK_TEST_IMAGES` | Set: the backend and the worker run in their images, built from `api/` and `worker/Containerfile`, as in CI; else as processes from their `.venv` |
 
 `test_ui.py` signs in once at its start: a selection with `-k` must include `sign_in`.
 

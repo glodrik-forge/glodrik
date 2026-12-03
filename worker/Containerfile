@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Glodrik's worker. Built from the repository's root:
+#   podman build -f worker/Containerfile .
+#
+# It starts the jobs' containers with the host's rootless podman, through its socket (README.md, "In a container").
+# Built like Hummingbird's own images: the builder installs into a copy of the runtime image's root, so the
+# result has no package manager or compiler. The Python packages' licenses are in their .dist-info directories.
+ARG BASE=quay.io/hummingbird/python:3.15
+
+FROM ${BASE} AS runtime
+
+FROM ${BASE}-builder AS build
+USER 0
+COPY --from=runtime / /rootfs
+# ssh-keygen for the jobs' gateway keys; ssh and rsync for copying other workers' clones.
+RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 install \
+      podman-remote openssh openssh-clients rsync \
+ && dnf --installroot=/rootfs clean all \
+ && rm -rf /rootfs/var/cache/* /rootfs/var/log/dnf* \
+ && (grep -q ':65532:' /rootfs/etc/passwd \
+     || echo 'glodrik:x:65532:65532:Glodrik worker:/tmp:/usr/sbin/nologin' >> /rootfs/etc/passwd) \
+ && (grep -q ':65532:' /rootfs/etc/group || echo 'glodrik:x:65532:' >> /rootfs/etc/group)
+COPY worker/requirements.txt /tmp/requirements.txt
+RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
+      --require-hashes -r /tmp/requirements.txt
+COPY worker/pyproject.toml /tmp/worker/
+COPY worker/src /tmp/worker/src
+RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
+      --no-deps /tmp/worker
+
+FROM scratch
+COPY --from=build /rootfs /
+COPY LICENSE /usr/share/licenses/glodrik-worker/LICENSE
+LABEL org.opencontainers.image.title="glodrik-worker" \
+      org.opencontainers.image.description="Glodrik's worker" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 PYTHONUNBUFFERED=1 \
+    GLODRIK_PODMAN=podman-remote CONTAINER_HOST=unix:///run/podman/podman.sock
+USER 65532:65532
+CMD ["python3.15", "-m", "glodrik_worker", "serve"]

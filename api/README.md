@@ -26,6 +26,24 @@ without a published port. Everyone else comes through the frontend's nginx, whic
 `/api/internal/` with 404: only the workers call those, on the backend's internal address (docs:
 design/architecture.md, "Boundaries").
 
+## In a container
+
+```sh
+podman build -t localhost/glodrik-api:latest -f api/Containerfile .    # from the repository's root
+```
+
+It runs as user 65532 with no package manager, and contains the CLI and the collection it serves. A new version first
+migrates the database; the first start also needs an admin:
+
+```sh
+podman run --rm --env-file api.env --network glodrik localhost/glodrik-api:latest alembic upgrade head
+podman run --rm -it --env-file api.env --network glodrik localhost/glodrik-api:latest \
+    python3.15 -m glodrik_api ensure-admin admin
+podman run -d --name glodrik-api --env-file api.env --network glodrik localhost/glodrik-api:latest
+```
+
+It listens on every address of its container network, port 8000; don't publish the port.
+
 ## Settings
 
 The variables below marked with ⚙ are also on the settings page (system admins, docs: design/settings.md); a set

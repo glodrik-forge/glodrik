@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Glodrik's backend. Built from the repository's root, as it also serves the CLI and the collection:
+#   podman build -f api/Containerfile .
+#
+# Built like Hummingbird's own images: the builder installs into a copy of the runtime image's root, so the
+# result has no package manager or compiler. The Python packages' licenses are in their .dist-info directories.
+ARG BASE=quay.io/hummingbird/python:3.15
+
+FROM ${BASE} AS runtime
+
+FROM ${BASE}-builder AS build
+USER 0
+COPY --from=runtime / /rootfs
+COPY api/requirements.txt /tmp/requirements.txt
+RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
+      --require-hashes -r /tmp/requirements.txt
+COPY api/pyproject.toml /tmp/api/
+COPY api/src /tmp/api/src
+RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
+      --no-deps /tmp/api
+
+FROM scratch
+COPY --from=build /rootfs /
+COPY LICENSE /usr/share/licenses/glodrik-api/LICENSE
+COPY api/alembic.ini /opt/glodrik/api/
+COPY api/migrations /opt/glodrik/api/migrations
+COPY cli/src /opt/glodrik/cli
+COPY collection /opt/glodrik/collection
+LABEL org.opencontainers.image.title="glodrik-api" \
+      org.opencontainers.image.description="Glodrik's backend" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 PYTHONUNBUFFERED=1 \
+    GLODRIK_CLI_DIR=/opt/glodrik/cli GLODRIK_COLLECTION_DIR=/opt/glodrik/collection
+# For "alembic upgrade head", which a new version runs before it starts.
+WORKDIR /opt/glodrik/api
+USER 65532:65532
+EXPOSE 8000
+# The container's own network is the boundary: it publishes no port (README.md, "Where it listens").
+CMD ["python3.15", "-m", "glodrik_api", "--host", "0.0.0.0"]

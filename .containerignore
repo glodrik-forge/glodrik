@@ -1,0 +1,15 @@
+# For the images built from the repository's root (api/, worker/): only what they copy.
+*
+!LICENSE
+!api/pyproject.toml
+!api/requirements.txt
+!api/alembic.ini
+!api/migrations
+!api/src
+!worker/pyproject.toml
+!worker/requirements.txt
+!worker/src
+!cli/src
+!collection
+**/__pycache__
+**/*.egg-info

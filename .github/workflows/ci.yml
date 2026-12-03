@@ -427,16 +427,13 @@ jobs:
           python-version: "3.15"
           cache: pip
           cache-dependency-path: |
-            api/requirements-dev.txt
             worker/requirements-dev.txt
             tests/system/requirements.txt
       - name: Install
         run: |
-          for part in api worker; do
-          python -m venv "$part/.venv"
-          "$part/.venv/bin/pip" install --quiet --require-hashes -r "$part/requirements-dev.txt"
-          "$part/.venv/bin/pip" install --quiet --no-deps -e "$part"
-          done
+          python -m venv worker/.venv
+          worker/.venv/bin/pip install --quiet --require-hashes -r worker/requirements-dev.txt
+          worker/.venv/bin/pip install --quiet --no-deps -e worker
           python -m venv tests/.venv
           tests/.venv/bin/pip install --quiet --require-hashes -r tests/system/requirements.txt
           tests/.venv/bin/playwright install --with-deps chromium
@@ -447,8 +444,8 @@ jobs:
           podman build -q -t localhost/glodrik-management-ee:test management-ee
           podman build -q -t localhost/glodrik-broker:latest broker
           podman build -q -t localhost/glodrik-frontend:latest frontend
-      - name: pytest
-        run: tests/.venv/bin/pytest tests/system
+      - name: pytest, with the backend and the worker in their images
+        run: GLODRIK_TEST_IMAGES=1 tests/.venv/bin/pytest tests/system
 
   ci-ok:
     name: ci-ok

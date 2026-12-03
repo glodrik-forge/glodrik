@@ -59,6 +59,35 @@ Gateway certificates come from the API (`POST /api/internal/jobs/{id}/certificat
 
 Plays with `hosts: localhost` run in the EE and need no connection, so `localhost` isn't part of the scope. A job that uses no gateway needs no certificate.
 
+## In a container
+
+```sh
+podman build -t localhost/glodrik-worker:latest -f worker/Containerfile .    # from the repository's root
+```
+
+The image has podman's remote client: the host's rootless podman starts the jobs' containers, through its socket
+(`systemctl --user enable --now podman.socket`). Whoever has that socket can do what the host's user can, so this user
+should only run the worker.
+
+The jobs' containers mount files of the worker, and podman looks for them on the host. So the job directory and the
+project cache need the **same path** in the worker's container as on the host:
+
+```sh
+J=$XDG_RUNTIME_DIR/glodrik/jobs C=$HOME/.local/share/glodrik/projects
+mkdir -p "$J" "$C"
+podman run -d --name glodrik-worker --env-file worker.env --network host \
+    --userns keep-id:uid=65532,gid=65532 --security-opt label=disable \
+    -v "$XDG_RUNTIME_DIR/podman:/run/podman" \
+    -v "$J:$J" -e "GLODRIK_JOB_ROOT=$J" \
+    -v "$C:$C" -e "GLODRIK_PROJECT_CACHE=$C" \
+    localhost/glodrik-worker:latest
+```
+
+- `keep-id` makes the worker's user (65532) the host's user, who owns the socket and these directories.
+- `label=disable`: SELinux otherwise keeps containers away from the socket.
+- `--network host` reaches a backend on the host's loopback, as in development. On the backend's container network,
+  use that network instead.
+
 ## Git projects
 
 `src/glodrik_worker/projects.py`, see docs: design/projects.md. A spec of kind `project_sync` runs Glodrik's own sync playbook ([`src/glodrik_worker/playbooks/sync.yml`](src/glodrik_worker/playbooks/sync.yml), `ansible.builtin.git`, clean under ansible-lint's production profile) in `GLODRIK_MANAGEMENT_EE` with only that project's clone mounted; nothing from the repository runs. The source control credential goes to the sync's tmpfs job directory and reaches git through an askpass script ([`src/glodrik_worker/scripts/askpass.sh`](src/glodrik_worker/scripts/askpass.sh), clean under shellcheck), so it never lands in the clone's configuration; a key's passphrase is removed from the copy there, because the git module doesn't let ssh ask. A sync fetches the spec's branch, or the remote's default branch (`git ls-remote --symref`; the git module's `HEAD` would follow whatever an earlier sync of a template's branch checked out). Every synced commit gets `refs/glodrik/<commit>`, and so does every submodule commit in the submodule's clone. Submodules are always fetched at their pinned commits; with track submodules, `git submodule update --remote` moves them to their branch. The sync reports each submodule's path, commit and clone, and jobs extract each one at its recorded commit. The project's proxy (with the proxy credential's login) and CAs (added to the EE's bundle by the playbook) reach git and git-lfs as `GIT_CONFIG_*` environment variables, so nothing lands in the clone's configuration. `GIT_LFS_SKIP_SMUDGE=1` keeps checkouts and `git archive` from downloading LFS files; with Git LFS on, the sync runs `git lfs fetch` for the commit and in every submodule for its commit (files missing on the server are a warning, not an error, and the EE needs `git-lfs`), and the extraction replaces pointer files by their content from the clone (a submodule's from its own clone), checking SHA-256 and size; files it doesn't have stay pointer files, and the job reports them as a warning. A failed sync reports a short reason from git's messages (`projects.sync_failure_reason`: fixed phrases such as "Authentication failed (publickey)", never output text). With install requirements on, the sync installs `collections/requirements.yml` and `roles/requirements.yml` with `ansible-galaxy` (the organization's servers as `ANSIBLE_GALAXY_SERVER_LIST`, through the project's proxy and CAs) into a directory beside the clone, and commits them on top of the synced commit as `.glodrik/` with a temporary index (`git commit-tree`); the clone's branch, index and working tree stay as they are. It reports that content commit; jobs extract it instead of the synced commit, and get `.glodrik/collections` and `.glodrik/roles` first in `ANSIBLE_COLLECTIONS_PATH` and `ANSIBLE_ROLES_PATH`. Worker processes on one machine share the clones: a sync locks its project (`<project>.lock` next to the clones), extracting a commit only keeps syncs out. A sync or job past its timeout (from the spec) has its containers stopped and is reported `failed`, "timed out after N s". A canceled one (the API sets `<prefix>:cancel:<job>`, checked every second) has them stopped the same way and is reported `canceled`; a sync first removes git lock files a stopped sync may have left in the clone. The worker then reports the commit and what it offers ([`src/glodrik_worker/catalog.py`](src/glodrik_worker/catalog.py)): the playbooks (YAML files whose top level is a list of plays, outside `roles/`, `collections/`, `group_vars/`, `host_vars/` and hidden directories) with the first play's name, the roles in `roles/` directories, vendored collections, and the roles and collections installed from the requirements files with their versions, read from the install directory before the worker removes it. Texts are shortened, lists capped, links not followed. A playbook job of a git project gets exactly its recorded commit: `git archive` runs in the management EE without network, and the worker unpacks it with tarfile's `data` filter, so links out of the project, absolute paths and device files are refused. Once an hour (`GLODRIK_PROJECT_CLEANUP_INTERVAL`), the worker removes clones of projects the API no longer lists; a worker that syncs also asks the API per project, under the project's lock, which commits to keep, drops the other `refs/glodrik` refs (in submodules' clones too), expires reflogs and runs `git gc`, and removes LFS objects no remaining commit references (`git lfs ls-files --all`). That runs in the management EE without network ([`src/glodrik_worker/scripts/prune.sh`](src/glodrik_worker/scripts/prune.sh), clean under shellcheck). A project whose sync the API still sees as pending or running is skipped.

@@ -42,6 +42,9 @@ EE = os.environ.get("GLODRIK_EE", MANAGEMENT_EE)
 # is skipped.
 PULL_EE = os.environ.get("GLODRIK_PULL_EE")
 
+# Set: the backend and the worker run in their images (api/ and worker/Containerfile) instead of as processes.
+IN_IMAGES = bool(os.environ.get("GLODRIK_TEST_IMAGES"))
+
 
 def dev_env() -> dict[str, str]:
     path = STATE / "glodrik-dev" / "env"
@@ -82,6 +85,40 @@ def sign_in(url: str, username: str, password: str) -> str:
         return json.loads(r.read())["token"]
 
 
+class Images:
+    """The backend's and the worker's images, as a deployment on one host runs them. The host's rootless podman
+    starts the jobs' containers, through a socket of the tests' own."""
+
+    def __init__(self, env: dict[str, str], tmp: Path) -> None:
+        for part in ("api", "worker"):
+            subprocess.run(
+                ["podman", "build", "-q", "-t", f"localhost/glodrik-{part}:test", "-f", f"{part}/Containerfile", "."],
+                cwd=REPOS,
+                check=True,
+                capture_output=True,
+            )
+        jobs = Path(os.environ.get("XDG_RUNTIME_DIR") or tmp) / "glodrik" / "jobs"
+        jobs.mkdir(parents=True, exist_ok=True)
+        socket_dir = tmp / "podman"
+        socket_dir.mkdir()
+        self.sock = socket_dir / "podman.sock"
+        self.service = subprocess.Popen(["podman", "system", "service", "--time=0", f"unix://{self.sock}"])
+        self.env_file = tmp / "images.env"
+        own = {**env, "GLODRIK_JOB_ROOT": str(jobs)}
+        self.env_file.write_text("".join(f"{k}={v}\n" for k, v in own.items()))
+        # What the jobs' containers mount is on the host: the same paths in the worker's container.
+        self.paths = [str(tmp.parent), str(jobs), str(REPOS)]
+
+    def command(self, part: str, *args: str) -> list[str]:
+        cmd = ["podman", "run", "--rm", "--network", "host", "--userns", "keep-id:uid=65532,gid=65532"]
+        cmd += ["--security-opt", "label=disable", "--env-file", str(self.env_file)]
+        for path in self.paths:
+            cmd += ["-v", f"{path}:{path}"]
+        if part == "worker":
+            cmd += ["-v", f"{self.sock.parent}:/run/podman"]
+        return [*cmd, f"localhost/glodrik-{part}:test", *args]
+
+
 @pytest.fixture(scope="session")
 def stack(tmp_path_factory):
     env = dev_env()
@@ -119,12 +156,17 @@ def stack(tmp_path_factory):
     subprocess.run(
         ["podman", "build", "-q", "-t", "localhost/glodrik-broker:latest", str(BROKER)], check=True, capture_output=True
     )
-    subprocess.run(
-        [str(API / ".venv/bin/alembic"), "upgrade", "head"], cwd=API, env=full_env, check=True, capture_output=True
-    )
+    images = Images(env, tmp_path_factory.mktemp("images")) if IN_IMAGES else None
+
+    def command(part: str, *args: str) -> list[str]:
+        if images is not None:
+            return images.command(part, *args)
+        return [str(REPOS / part / ".venv/bin" / args[0]), *args[1:]]
+
+    subprocess.run(command("api", "alembic", "upgrade", "head"), cwd=API, env=full_env, check=True, capture_output=True)
     # The first admin, as in a deployment; GLODRIK_ADMIN_PASSWORD comes from the dev env file.
     subprocess.run(
-        [str(API / ".venv/bin/python"), "-m", "glodrik_api", "ensure-admin", ADMIN],
+        command("api", "python3.15", "-m", "glodrik_api", "ensure-admin", ADMIN),
         env=full_env,
         check=True,
         capture_output=True,
@@ -133,13 +175,13 @@ def stack(tmp_path_factory):
     logs = tmp_path_factory.mktemp("logs")
     api_log, worker_log = (logs / "api.log").open("w"), (logs / "worker.log").open("w")
     api = subprocess.Popen(
-        [str(API / ".venv/bin/python"), "-m", "glodrik_api", "--port", str(port)],
+        command("api", "python3.15", "-m", "glodrik_api", "--port", str(port)),
         env=full_env,
         stdout=api_log,
         stderr=subprocess.STDOUT,
     )
     worker = subprocess.Popen(
-        [str(WORKER / ".venv/bin/python"), "-m", "glodrik_worker", "serve"],
+        command("worker", "python3.15", "-m", "glodrik_worker", "serve"),
         env=full_env,
         stdout=worker_log,
         stderr=subprocess.STDOUT,
@@ -176,6 +218,9 @@ def stack(tmp_path_factory):
                 proc.wait(30)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        if images is not None:
+            images.service.terminate()
+            images.service.wait(30)
         subprocess.run([*psql, f'DROP DATABASE "{db}" WITH (FORCE)'], capture_output=True)
         prefix = env["GLODRIK_VALKEY_PREFIX"]
         subprocess.run(
