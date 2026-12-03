@@ -1,0 +1,6 @@
+# The linters, pinned. requirements-lint.txt is compiled from this.
+ruff==0.17.6
+yamllint==1.38.0
+ansible-lint==26.11.1
+mypy==2.4.1
+antsibull-changelog

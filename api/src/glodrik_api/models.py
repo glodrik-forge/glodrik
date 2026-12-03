@@ -802,6 +802,14 @@ class Job(Base):
     source's sync (kind "inventory_sync": inventory_source_id, inventory_id and the project's commit it read)."""
 
     __tablename__ = "jobs"
+    __table_args__ = (
+        Index("ix_jobs_project_created", "project_id", "created_at"),
+        Index(
+            "ix_jobs_external_running",
+            "reported_at",
+            postgresql_where=text("kind = 'external' AND status = 'running'"),
+        ),
+    )
     id: Mapped[uuid.UUID] = _id()
     # Shown as #1847: a sequence over all jobs, in launch order (migration 0023).
     number: Mapped[int] = mapped_column(BigInteger, server_default=text("nextval('jobs_number_seq')"), unique=True)
@@ -982,6 +990,18 @@ class NotificationSubscription(Base):
     (its sources' syncs)."""
 
     __tablename__ = "notification_subscriptions"
+    __table_args__ = (
+        UniqueConstraint(
+            "notifier_id",
+            "organization_id",
+            "team_id",
+            "folder_id",
+            "template_id",
+            "project_id",
+            "inventory_id",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
     id: Mapped[uuid.UUID] = _id()
     notifier_id: Mapped[uuid.UUID] = _fk("notifiers.id", nullable=False, ondelete="CASCADE")
     organization_id: Mapped[uuid.UUID | None] = _fk("organizations.id", ondelete="CASCADE")
