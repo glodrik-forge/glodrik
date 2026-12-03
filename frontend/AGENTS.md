@@ -79,7 +79,8 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
   (MIT, BSD, ISC, Apache-2.0, OFL, LGPL, GPL-3.0, AGPL-3.0; not GPL-2.0-only, SSPL, BUSL or "non-commercial").
 - **Search** (`SearchDialog`, `src/search.ts`, docs `design/search.md`): one dialog over `GET /api/search` and the
   navigation's pages. A new searchable kind goes into the API's search, `KIND_LABELS`, `hitLink` and, if its list
-  can search, `allLink`. Lists take their search text from `?q=` with `useUrlSearch`, so "Open list" lands there.
+  can search, `allLink`. Lists keep their search text in `?q=` with `useUrlSearch`: "Open list" lands there, and
+  going back finds it again.
   The dialog shows three hits per kind and filter chips by kind (PatternFly's `ToggleGroup` with
   `.glodrik-toggle-group-spaced`, which wraps). A kind's heading always has "Open list" (not underlined) to its
   list searched for the query, where the list can search. The footer's "Show 10 more" (fewer at the end) shows the

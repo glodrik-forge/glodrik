@@ -457,10 +457,46 @@ def test_compare_runs(page, ui, api, resources):
     expect(page).to_have_url(re.compile(rf"/jobs/compare\?a={first['id']}&b={second['id']}"))
 
 
+def test_search_kept_going_back(page, ui, api, resources):
+    """The lists' search text is in the URL: fast typing loses nothing, and going back finds it again."""
+    notifier = api.call(  # without any, there's no search
+        "POST",
+        "/notifiers",
+        {
+            "name": f"search-{resources['n']}",
+            "team_id": resources["team_id"],
+            "kind": "slack",
+            "webhook_url": "https://hooks.slack.com/services/T0/B0/none",
+        },
+    )
+    for path, box in (
+        ("projects", "Find a project"),
+        ("inventories", "Find an inventory"),
+        ("credentials", "Find a credential"),
+        ("environments", "Find an environment"),
+        ("notifications", "Find a notifier"),
+        ("users", "Find a user"),
+    ):
+        page.goto(f"{ui}/{path}")
+        field = page.get_by_role("textbox", name=box)
+        field.press_sequentially("no such thing")
+        expect(field).to_have_value("no such thing")
+        expect(page).to_have_url(re.compile(r"[?&]q=no(\+|%20)such(\+|%20)thing"))
+        page.get_by_role("link", name="Overview", exact=True).first.click()
+        expect(page).to_have_url(re.compile("/overview"))
+        expect(field).to_have_count(0)
+        page.go_back()
+        expect(field).to_have_value("no such thing")
+        field.fill("")
+        expect(page).not_to_have_url(re.compile(r"[?&]q="))
+    api.call("DELETE", f"/notifiers/{notifier['id']}")
+    page.goto(f"{ui}/overview")
+
+
 def test_projects_list(page, resources):
     """Counts by status, search, a status filter and its removable label."""
     name = resources["project"]
-    page.get_by_role("link", name="Projects").click()
+    page.get_by_role("link", name="Projects", exact=True).click()
     expect(page.get_by_role("heading", name="Projects", level=1)).to_be_visible()
     # Source status: the projects by state, its legend filters the list; sync activity of the last 7 days.
     health = page.get_by_role("region", name="Project source status")
@@ -491,7 +527,10 @@ def test_projects_list(page, resources):
     page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
     row_action(page, name, "Edit")
     expect(page).to_have_url(re.compile(r"/projects/[0-9a-f-]+/edit$"))
+    expect(page.get_by_role("heading", name="Edit project", level=1)).to_be_visible()
     page.go_back()
+    # Going back finds the search again.
+    expect(page.get_by_role("textbox", name="Find a project")).to_have_value(name)
     # The health counts what the search leaves: only this project, a local one.
     expect(health.get_by_role("button", name="Local (1)", exact=True)).to_be_visible()
     expect(health.get_by_role("button", name="Synced (0)", exact=True)).to_be_visible()
