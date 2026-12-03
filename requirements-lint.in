@@ -1,6 +1,12 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # The linters, pinned. requirements-lint.txt is compiled from this.
 ruff==0.17.6
 yamllint==1.38.0
 ansible-lint==26.11.1
 mypy==2.4.1
 antsibull-changelog
+shellcheck-py==0.11.0.1
+actionlint-py==1.7.12.25
+zizmor==1.33.1
+reuse==6.3.0

@@ -12,9 +12,11 @@ signed CLA; the first one asks for it.
 
 ## Changes
 
+<!-- REUSE-IgnoreStart -->
 - New source files start with the license lines the others have:
   `SPDX-FileCopyrightText: 2026 René Koch` (or your name, for a file you wrote) and
   `SPDX-License-Identifier: AGPL-3.0-or-later` (`GPL-3.0-or-later` in `collection/`).
+<!-- REUSE-IgnoreEnd -->
 - A change in behaviour comes with its tests and docs. The UI's rules are in [`frontend/AGENTS.md`](frontend/AGENTS.md);
   each component's README says how to run its tests.
 - Each pull request adds a short note for the release notes: a file in `changelogs/fragments/`, such as

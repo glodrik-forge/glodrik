@@ -1,0 +1,33 @@
+# Files that can't carry license lines of their own, or don't need them. Source files always do.
+version = 1
+
+[[annotations]]
+path = [
+  "**/*.md",
+  "**/*.png",
+  "**/*.webp",
+  "**/.gitignore",
+  "**/.containerignore",
+  "**/requirements.txt",
+  "**/requirements-dev.txt",
+  "requirements-lint.txt",
+  "renovate.json",
+  "api/migrations/script.py.mako",
+  "api/tests/survey_cases.json",
+  "frontend/biome.jsonc",
+  "frontend/index.html",
+  "frontend/package.json",
+  "frontend/package-lock.json",
+  "frontend/tsconfig.json",
+  "tests/system/big.bin",
+  "tests/system/project/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 René Koch"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["collection/**/*.md", "collection/*.md"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 René Koch"
+SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Build the UI with Node, serve it with nginx. Both images run as 65532.
 #
 # The served image is built like Hummingbird's own: the builder installs nginx into a copy of the Python runtime

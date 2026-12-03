@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Test-only stand-in for a sync worker's SSH access: sshd on 2222 for the user glodrik (65532), whose key
 # (from /etc/rsyncsource/authorized_keys) may only read /srv/projects through rrsync, as the docs
 # describe for a real sync worker. Run with --userns keep-id:uid=65532 and the project cache mounted

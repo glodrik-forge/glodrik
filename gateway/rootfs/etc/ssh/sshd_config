@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Glodrik gateway. Only certificate logins as "glodrik", and only TCP forwards
 # to the destinations listed in the certificate (see glodrik-gateway-principals).
 Port 2222

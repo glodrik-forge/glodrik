@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Expects /etc/glodrik-gateway/user_ca.pub (Glodrik's user CA). Creates a host
 # key there on first start unless one is provided.
 set -eu

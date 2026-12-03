@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # SSH_ASKPASS helper: answers ssh's password prompt from the file the broker
 # names for this one connection. Runs only inside the broker container.
 exec cat "$GLODRIK_PASSWORD_FILE"

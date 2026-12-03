@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Python packages of the management EE, pinned; their dependencies resolve from PyPI at build time.
 # ansible: ansible-core with the community collections, among them netbox.netbox for netbox sources.
 ansible==15.0.0

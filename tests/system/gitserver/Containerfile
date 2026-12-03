@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Test-only git server for the project sync tests: git over SSH (port 2222, user git, key from
 # /etc/gitserver/authorized_keys) and over HTTP with basic auth (port 8080, user and password from
 # GIT_HTTP_USER and GIT_HTTP_PASSWORD), HTTPS on 8443 with a certificate in /etc/gitserver/tls, a

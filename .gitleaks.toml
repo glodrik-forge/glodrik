@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+title = "Glodrik"
+
+[extend]
+useDefault = true
+
+# Addresses of someone's own network don't belong in a public repository; nor in its history.
+[[rules]]
+id = "internal-hostname"
+description = "Hostname of an internal network"
+regex = '''(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:(?:int|intern|internal|intranet)\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.?[a-z]{2,}|intranet|lan)\b'''
+keywords = [".int", ".lan"]
+
+# The tests' made-up secrets.
+[[allowlists]]
+description = "Tests"
+targetRules = ["generic-api-key", "jwt", "private-key"]
+paths = ['''(^|/)tests/''']

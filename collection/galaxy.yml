@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: GPL-3.0-or-later
 # The glodrik.report collection: reports playbook runs on other machines to Glodrik (docs: design/external-runs.md).
 # Glodrik's API serves it as a tarball: ansible-galaxy collection install <GLODRIK_URL>/api/external/collection
 # (the API reads only top-level keys and simple lists from this file).

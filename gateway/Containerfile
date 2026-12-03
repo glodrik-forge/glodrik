@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Glodrik gateway: an sshd that only forwards TCP for Glodrik's connection brokers.
 # Runs as the Hummingbird container user 65532, renamed "glodrik": a non-root
 # sshd can only log in its own user, which is the only login there is.
