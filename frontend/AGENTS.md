@@ -190,7 +190,7 @@ only layout and padding.
   A new object's owner comes from `useOwner(owners)` (OwnerSelect.tsx): the team chosen in the sidebar below the
   organization, else the only place the user may create in; never set an owner's default by hand.
   A list of owned objects loads through `useInTeam(useLoad(...), owners)` (owners.ts): with a team chosen in the
-  sidebar it shows only that team's; trees take `owners.listTeams`, and queries that would cover the organization
+  sidebar it shows what that team owns or may use (the whole organization's and what's shared with it too); trees take `owners.listTeams`, and queries that would cover the organization
   add `team`.
   Choices are `MenuSelect` (PatternFly's Select, `OwnerSelect menu`), not the browser's `<select>`, whose list takes
   the system's colours whatever the theme; long lists (time zones) take `filter`, narrowing to what's typed. The

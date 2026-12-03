@@ -1602,6 +1602,48 @@ def test_organization_switcher(page, ui, api):
     api.call("DELETE", f"/organizations/{org['id']}")
 
 
+def test_new_organization_and_team(page, ui, api):
+    """A new organization becomes the one shown; a new team is in the sidebar's menu at once, and choosing it keeps
+    the whole organization's credentials in the list, not another team's."""
+    n = uuid.uuid4().hex[:6]
+    page.goto(f"{ui}/organization")
+    page.get_by_role("button", name="New organization").click()
+    page.get_by_label("Name").fill(f"New {n}")
+    page.get_by_role("button", name="Create organization").click()
+    expect(page.get_by_role("heading", name=f"New {n}", level=1)).to_be_visible()
+    org = next(o for o in api.call("GET", "/organizations") if o["name"] == f"New {n}")
+    teams, creds = [], []
+    try:
+        page.goto(f"{ui}/teams/new")
+        page.get_by_label("Name").fill(f"Team {n}")
+        page.get_by_role("button", name="Create team").click()
+        expect(page.get_by_role("heading", name=f"Team {n}", level=1)).to_be_visible()
+        teams = api.call("GET", f"/teams?organization={org['id']}")
+        teams.append(api.call("POST", "/teams", {"organization_id": org["id"], "name": f"Other {n}"}))
+        for name, owner in (
+            ("shared", {"organization_id": org["id"]}),
+            ("own", {"team_id": teams[0]["id"]}),
+            ("foreign", {"team_id": teams[1]["id"]}),
+        ):
+            body = {"name": f"{name} {n}", "username": "u", "password": "pw", **owner}
+            creds.append(api.call("POST", "/credentials", body))
+        # No reload since the team was created.
+        page.get_by_role("button", name="Team", exact=True).click()
+        page.get_by_role("menuitem", name=f"Team {n}").click()
+        page.get_by_role("link", name="Credentials", exact=True).click()
+        expect(page.get_by_role("link", name=f"own {n}", exact=True)).to_be_visible()
+        expect(page.get_by_role("link", name=f"shared {n}", exact=True)).to_be_visible()
+        expect(page.get_by_role("link", name=f"foreign {n}", exact=True)).to_have_count(0)
+    finally:
+        for c in creds:
+            api.call("DELETE", f"/credentials/{c['id']}")
+        for t in teams:
+            api.call("DELETE", f"/teams/{t['id']}")
+        api.call("DELETE", f"/organizations/{org['id']}")
+        page.evaluate("localStorage.removeItem('glodrik.organization'); localStorage.removeItem('glodrik.team')")
+        page.goto(ui)
+
+
 def test_team_switcher(page, ui, api, resources):
     """A team chosen in the sidebar narrows the lists to its objects and owns what's created."""
     team = resources["team"]

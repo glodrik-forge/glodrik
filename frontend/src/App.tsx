@@ -89,7 +89,12 @@ import { NotificationsPage } from "./pages/Notifications";
 import { NotifierPage } from "./pages/Notifier";
 import { NotifierFormPage } from "./pages/NotifierForm";
 import { OrganizationPage } from "./pages/Organization";
-import { OrganizationFormPage, TeamFormPage, UserGroupFormPage } from "./pages/OrganizationForms";
+import {
+  NewOrganizationPage,
+  OrganizationFormPage,
+  TeamFormPage,
+  UserGroupFormPage,
+} from "./pages/OrganizationForms";
 import { OverviewPage } from "./pages/Overview";
 import { ProjectPage } from "./pages/ProjectDetail";
 import { ProjectFormPage } from "./pages/ProjectForm";
@@ -803,6 +808,7 @@ function Shell({ me }: { me: User }) {
             <Route path="/notifications/:id/edit" element={<NotifierFormPage />} />
             <Route path="/organization" element={<OrganizationPage />} />
             <Route path="/organization/edit" element={<OrganizationFormPage />} />
+            <Route path="/organization/new" element={<NewOrganizationPage />} />
             <Route path="/teams/new" element={<TeamFormPage />} />
             <Route path="/teams/:id" element={<TeamPage />} />
             <Route path="/teams/:id/edit" element={<TeamFormPage />} />

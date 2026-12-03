@@ -50,10 +50,29 @@ export function OrganizationFormPage() {
   );
 }
 
+/** A new organization (/organization/new), for system admins; it becomes the one shown. */
+export function NewOrganizationPage() {
+  const { reload, select } = useOrg();
+  return (
+    <NamedForm
+      kind="organization"
+      title="New organization"
+      back="/organization"
+      crumbs={[{ label: "New organization" }]}
+      save={async (v) => {
+        const saved = await api.post<Organization>("/organizations", v);
+        select(saved.id);
+        reload();
+        return "/organization";
+      }}
+    />
+  );
+}
+
 /** A team of the current organization (/teams/new, /teams/{id}/edit). */
 export function TeamFormPage() {
   const { id } = useParams();
-  const { current: org } = useOrg();
+  const { current: org, reload } = useOrg();
   const team = useLoad(
     (s) => (id ? api.get<Team>(`/teams/${id}`, s) : Promise.resolve(undefined)),
     [id],
@@ -74,6 +93,7 @@ export function TeamFormPage() {
         const saved = t
           ? await api.patch<Team>(`/teams/${t.id}`, v)
           : await api.post<Team>("/teams", { ...v, organization_id: org.id });
+        reload();
         return `/teams/${saved.id}`;
       }}
     />

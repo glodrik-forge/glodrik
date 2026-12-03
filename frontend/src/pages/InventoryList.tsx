@@ -239,7 +239,6 @@ export function InventoriesPage() {
                 refresh={syncing ? "syncing" : tick}
                 only={shown.map((i) => i.id)}
                 groupBy="inventory"
-                params={owners.chosenTeam ? { team: owners.chosenTeam } : {}}
               />
             </div>
           </ChartTone>

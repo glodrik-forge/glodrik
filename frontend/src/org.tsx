@@ -15,7 +15,10 @@ export interface OrgState {
   /** The chosen team's id, if one is chosen in the current organization. */
   team: string | null;
   selectTeam: (id: string | null) => void;
+  /** Loads the organizations again, and their teams (useOwners): after a change to either. */
   reload: () => void;
+  /** Counts the reloads. */
+  version: number;
   loaded: boolean;
 }
 
@@ -44,6 +47,7 @@ export const OrgContext = createContext<OrgState>({
   team: null,
   selectTeam: () => undefined,
   reload: () => undefined,
+  version: 0,
   loaded: false,
 });
 
@@ -96,8 +100,8 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   const [teamOrg, teamId] = (teamChoice ?? "").split(":");
   const team = current && teamOrg === current.id && teamId ? teamId : null;
   const value = useMemo(
-    () => ({ orgs, loaded, select, reload, current, team, selectTeam }),
-    [orgs, loaded, select, reload, current, team, selectTeam],
+    () => ({ orgs, loaded, select, reload, version: tick, current, team, selectTeam }),
+    [orgs, loaded, select, reload, tick, current, team, selectTeam],
   );
   return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>;
 }

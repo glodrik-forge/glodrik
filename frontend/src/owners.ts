@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo } from "react";
-import { api, can, type Organization, type Owned, type Team } from "./api";
+import { api, can, type Organization, type Owned, type Team, usableBy } from "./api";
 import { useLoad } from "./components/useLoad";
 import { useOrg } from "./org";
 
@@ -19,10 +19,16 @@ export interface Owners {
   chosenTeam: string | null;
   /** False while the teams are loading. */
   loaded: boolean;
-  /** Whether an object belongs to the chosen team (everything does while none is chosen): lists show only these. */
-  inTeam: (o: { team_id?: string | null }) => boolean;
+  /** Whether the chosen team owns an object or may use it: its own, the whole organization's and those shared with
+   * it (everything while none is chosen). Lists show only these. */
+  inTeam: (o: Ownable) => boolean;
   /** The teams lists and trees show: the chosen one, or all. */
   listTeams: Team[];
+}
+
+interface Ownable {
+  team_id?: string | null;
+  shared_team_ids?: string[];
 }
 
 const byName = (a: { name: string }, b: { name: string }) =>
@@ -60,14 +66,14 @@ export function makeOwners(
       o.team_id ? teamLabel(o.team_id) : `${orgName(o.organization_id)} (organization)`,
     chosenTeam: picked,
     loaded,
-    inTeam: (o) => !picked || o.team_id === picked,
+    inTeam: (o) => !picked || usableBy({ ...o, team_id: o.team_id ?? null }, picked),
     listTeams: picked ? sorted.filter((t) => t.id === picked) : sorted,
   };
 }
 
 /** The current organization (see org.tsx), its teams the user can see and the team chosen in the sidebar. */
 export function useOwners(): Owners {
-  const { current, team } = useOrg();
+  const { current, team, version } = useOrg();
   // With the organization they're of: while another one's load, the last ones don't count as loaded.
   const teams = useLoad<{ org: string | null; list: Team[] }>(
     (s) =>
@@ -76,7 +82,7 @@ export function useOwners(): Owners {
             .get<Team[]>(`/teams?organization=${current.id}`, s)
             .then((list) => ({ org: current.id, list }))
         : Promise.resolve({ org: null, list: [] as Team[] }),
-    [current?.id],
+    [current?.id, version],
   );
   const list = teams.data && teams.data.org === (current?.id ?? null) ? teams.data.list : undefined;
   const loaded = list !== undefined || !!teams.error;
@@ -86,8 +92,8 @@ export function useOwners(): Owners {
   );
 }
 
-/** A list's load with only the chosen team's objects (owners.inTeam); owners null: unfiltered (an object's tab). */
-export function useInTeam<T extends { team_id?: string | null }>(
+/** A list's load with only what the chosen team owns or may use (owners.inTeam); owners null: unfiltered (an object's tab). */
+export function useInTeam<T extends Ownable>(
   load: { data: T[] | undefined; error: string | null; reload: () => void },
   owners: Owners | null,
 ) {

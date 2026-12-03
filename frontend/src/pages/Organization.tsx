@@ -12,6 +12,7 @@ import {
   DropdownList,
   EmptyState,
   EmptyStateBody,
+  EmptyStateFooter,
   Flex,
   MenuToggle,
   PageSection,
@@ -108,7 +109,13 @@ export function OrganizationPage() {
     return (
       <PageSection isFilled>
         <EmptyState titleText="No organization" headingLevel="h1" icon={KIND_ICONS.organization}>
-          <EmptyStateBody>You aren't a member of any organization yet.</EmptyStateBody>
+          {me?.is_admin ? (
+            <EmptyStateFooter>
+              <Button onClick={() => navigate("/organization/new")}>New organization</Button>
+            </EmptyStateFooter>
+          ) : (
+            <EmptyStateBody>You aren't a member of any organization yet.</EmptyStateBody>
+          )}
         </EmptyState>
       </PageSection>
     );
@@ -143,6 +150,15 @@ export function OrganizationPage() {
           </div>
           {(orgAdmin || me?.is_admin) && (
             <Flex gap={{ default: "gapSm" }}>
+              {me?.is_admin && (
+                <Button
+                  variant="secondary"
+                  icon={<PlusIcon />}
+                  onClick={() => navigate("/organization/new")}
+                >
+                  New organization
+                </Button>
+              )}
               {orgAdmin && (
                 <Button icon={<PencilAltIcon />} onClick={() => navigate("/organization/edit")}>
                   Edit organization
@@ -628,6 +644,7 @@ export function DeleteTeamModal({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { reload } = useOrg();
   const summary = useLoad((s) => api.get<PlaceSummary>(`/teams/${team.id}/summary`, s), [team.id]);
   const left = summary.data ? holds(summary.data) : "";
   return (
@@ -639,6 +656,7 @@ export function DeleteTeamModal({
       action={() => api.delete(`/teams/${team.id}`)}
       onClose={onClose}
       onDone={() => {
+        reload();
         onClose();
         onDone();
       }}
