@@ -106,6 +106,7 @@ function SourceForm({
   const [flags, setFlags] = useState({
     sync_after_project: source?.sync_after_project ?? false,
     update_on_launch: source?.update_on_launch ?? false,
+    keep_if_unread: source?.keep_if_unread ?? false,
   });
   const [cache, setCache] = useState(String(source?.update_cache_seconds ?? 0));
   const [timeout, setTimeout_] = useState(String(source?.timeout_seconds ?? 300));
@@ -422,6 +423,13 @@ function SourceForm({
                       sync within the cache timeout succeeded. A failed sync fails the launch.
                     </>
                   }
+                />
+                <HelpCheckbox
+                  id="s-keep"
+                  label="Keep hosts if files can't be read"
+                  isChecked={flags.keep_if_unread}
+                  onChange={flag("keep_if_unread")}
+                  help="A sync that skips files it can't read adds and changes hosts and groups, but removes none."
                 />
               </div>
               <div className="glodrik-form-sync-side">

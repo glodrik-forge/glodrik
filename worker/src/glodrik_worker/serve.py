@@ -315,6 +315,7 @@ class Worker:
                     error=synced.error,
                     warnings=synced.warnings,
                     inventory=synced.inventory,
+                    inventory_partial=synced.partial,
                 )
                 log.info("job %s: inventory sync %s", job_id, status)
                 return

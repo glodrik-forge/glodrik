@@ -255,13 +255,14 @@ def parse(data: Any, changes: Changes) -> _Reported:
     return _Reported(hosts, groups, members, children, _clean_vars(all_raw, "all", changes))
 
 
-def apply(session: Session, source: m.InventorySource, data: Any) -> Changes:
-    """Replace the source's claims by what it reported. Raises SyncError, changing nothing, if the result
-    can't be used (the caller rolls back)."""
+def apply(session: Session, source: m.InventorySource, data: Any, keep: bool = False) -> Changes:
+    """Replace the source's claims by what it reported; with keep (some of its files weren't read, and the source's
+    keep_if_unread), only add and change. Raises SyncError, changing nothing, if the result can't be used (the
+    caller rolls back)."""
     changes = Changes()
     reported = parse(data, changes)
-    _apply(session, source, reported, changes)
-    source.all_vars = reported.all_vars
+    _apply(session, source, reported, changes, keep)
+    source.all_vars = {**(source.all_vars or {}), **reported.all_vars} if keep else reported.all_vars
     return changes
 
 
@@ -272,7 +273,7 @@ def remove(session: Session, source: m.InventorySource) -> Changes:
     return changes
 
 
-def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes: Changes) -> None:
+def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes: Changes, keep: bool = False) -> None:
     inv_id, src_id = source.inventory_id, source.id
     session.flush()
 
@@ -320,7 +321,7 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
             )
         )
     gone = set(claimed) - set(host_ids.values())
-    if gone:
+    if gone and not keep:
         changes.hosts_removed = len(gone)
         session.execute(delete(m.HostSource).where(m.HostSource.source_id == src_id, m.HostSource.host_id.in_(gone)))
 
@@ -366,7 +367,7 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
             )
         )
     ggone = set(gclaimed) - set(group_ids.values())
-    if ggone:
+    if ggone and not keep:
         changes.groups_removed = len(ggone)
         session.execute(
             delete(m.GroupSource).where(m.GroupSource.source_id == src_id, m.GroupSource.group_id.in_(ggone))
@@ -380,6 +381,7 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
         "group_id",
         "host_id",
         {(group_ids[g], host_ids[h]) for g, h in rep.members},
+        keep,
     )
     _replace_links(
         session,
@@ -388,6 +390,7 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
         "parent_id",
         "child_id",
         {(group_ids[p], group_ids[c]) for p, c in rep.children},
+        keep,
     )
     _sync_links(session, inv_id, m.group_hosts, m.group_host_sources, "group_id", "host_id")
     _sync_links(session, inv_id, m.group_children, m.group_child_sources, "parent_id", "child_id")
@@ -410,10 +413,10 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
 
 
 def _replace_links(
-    session: Session, src_id: uuid.UUID, table, a: str, b: str, wanted: set[tuple[uuid.UUID, uuid.UUID]]
+    session: Session, src_id: uuid.UUID, table, a: str, b: str, wanted: set[tuple[uuid.UUID, uuid.UUID]], keep: bool
 ) -> None:
     have = {(x, y) for x, y in session.execute(select(table.c[a], table.c[b]).where(table.c.source_id == src_id))}
-    for x, y in have - wanted:
+    for x, y in set() if keep else have - wanted:
         session.execute(delete(table).where(table.c.source_id == src_id, table.c[a] == x, table.c[b] == y))
     add = wanted - have
     if add:

@@ -123,6 +123,34 @@ def test_sync_removes_what_it_no_longer_reports(api, inv, db):
     assert groups_by_name(api, inv) == {}
 
 
+def test_sync_with_files_left_out(api, client, worker, inv):
+    """It removes what it no longer reports, unless the source says to keep it."""
+    src = add_source(api, inv, "netbox", keep_if_unread=True)
+
+    def synced(data, **body):
+        job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+        _start(client, worker, job)
+        _finish(client, worker, job, inventory=data, **body)
+        done = api.get(f"/jobs/{job['id']}")
+        assert done["status"] == "successful"
+        return done
+
+    synced(NETBOX)
+    hosts, groups = set(hosts_by_name(api, inv)), groups_by_name(api, inv)
+    part = export({"db1.example.com": {"ansible_host": "10.0.0.22"}, "new1": {}})
+    done = synced(part, inventory_partial=True, warnings=["Not read as an inventory: x.yml"])
+    assert done["warnings"] == ["Not read as an inventory: x.yml"]
+    now = hosts_by_name(api, inv)
+    assert set(now) == hosts | {"new1"} and now["db1.example.com"]["address"] == "10.0.0.22"
+    assert groups_by_name(api, inv) == groups
+    synced(part)  # complete again: what's missing goes
+    assert len(hosts_by_name(api, inv)) == 2
+    synced(NETBOX)
+    api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"keep_if_unread": False})
+    synced(part, inventory_partial=True)
+    assert set(hosts_by_name(api, inv)) == {"db1.example.com", "new1"} and groups_by_name(api, inv) == {}
+
+
 def test_hand_made_hosts_stay(api, inv, db):
     api.post(
         f"/inventories/{inv['id']}/hosts",

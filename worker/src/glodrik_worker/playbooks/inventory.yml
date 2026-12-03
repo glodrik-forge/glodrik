@@ -4,8 +4,8 @@
 # Glodrik's inventory sync, run in the source's EE (inventory.py). Variables come from the job's extra
 # vars; /runner/project is the project's commit, /runner/secrets, /runner/files and /runner/out are in the
 # job's tmpfs directory. The source credentials' variables, the proxy and the CA bundle reach
-# ansible-inventory only, through secrets/environment.json; so do the settings that make an unparsed
-# source fail the sync instead of returning an empty inventory.
+# ansible-inventory only, through secrets/environment.json; so does the setting that fails the sync if
+# nothing parses, instead of returning an empty inventory.
 - name: Sync inventory source
   hosts: localhost
   connection: local

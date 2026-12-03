@@ -61,6 +61,7 @@ def finish(
     catalog: dict | None = None,
     synced_branch: str | None = None,
     inventory: dict | None = None,
+    inventory_partial: bool = False,
 ) -> Finished:
     """job is locked by the caller and still pending or running."""
     done = Finished()
@@ -74,7 +75,7 @@ def finish(
         session.execute(delete(m.JobUpload).where(m.JobUpload.job_id == job.id))
     environments.ran_digest(session, job, ee_digest)  # another digest than the inspected one: inspected again
     if job.kind == "inventory_sync":
-        _finish_inventory_sync(session, job, inventory, done)
+        _finish_inventory_sync(session, job, inventory, inventory_partial, done)
         return done
     if job.kind != "project_sync":
         return done
@@ -214,7 +215,7 @@ def _sync_sources_after(session, project: m.Project, sync: m.Job, done: Finished
             done.released.append(job.id)
 
 
-def _finish_inventory_sync(session, job: m.Job, inventory: dict | None, done: Finished) -> None:
+def _finish_inventory_sync(session, job: m.Job, inventory: dict | None, partial: bool, done: Finished) -> None:
     """A successful sync's inventory is applied to its source's claims in a savepoint: a result that can't be
     applied fails the sync and changes nothing. The source shows its last sync, as projects do, and the
     launches waiting for the sync go on (or fail)."""
@@ -233,7 +234,7 @@ def _finish_inventory_sync(session, job: m.Job, inventory: dict | None, done: Fi
             session.get(m.Inventory, source.inventory_id, with_for_update=True)
             try:
                 with session.begin_nested():
-                    changes = inventories.apply(session, source, inventory)
+                    changes = inventories.apply(session, source, inventory, keep=partial and source.keep_if_unread)
             except inventories.SyncError as e:
                 job.status, job.error = "failed", f"the inventory can't be used: {e}"[:10000]
             except IntegrityError:

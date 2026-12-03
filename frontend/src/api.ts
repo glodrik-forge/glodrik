@@ -950,6 +950,7 @@ export interface InventorySource {
   proxy_credential_id: string | null;
   ca_credential_id: string | null;
   sync_after_project: boolean;
+  keep_if_unread: boolean;
   update_on_launch: boolean;
   update_cache_seconds: number;
   timeout_seconds: number;

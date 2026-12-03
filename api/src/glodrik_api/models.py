@@ -599,6 +599,8 @@ class InventorySource(Base):
     ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     ca_credential: Mapped[Credential | None] = relationship(foreign_keys=[ca_credential_id])
     sync_after_project: Mapped[bool] = mapped_column(default=False)
+    # A sync that left out files it couldn't read removes nothing.
+    keep_if_unread: Mapped[bool] = mapped_column(default=False)
     # The project brought a new commit while the source synced: it syncs again when that sync ends.
     sync_again: Mapped[bool] = mapped_column(default=False)
     update_on_launch: Mapped[bool] = mapped_column(default=False)

@@ -29,8 +29,12 @@ COPY requirements.txt /tmp/requirements.txt
 # Hummingbird ships ca-certificates-bundle, not ca-certificates, so the CA file OpenSSL and Python name
 # (/etc/pki/tls/cert.pem) is missing; the links are those ca-certificates has. The syncs add a project's
 # CAs to that file.
+# netbox.netbox before 4.0 imports Ansible's deprecated copy of six, which warns at every sync; the standard
+# library has the same. To remove with netbox.netbox 4.0.
 RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
       -r /tmp/requirements.txt \
+ && sed -i 's/^from ansible\.module_utils\.six\.moves\.urllib/from urllib/' \
+      /rootfs/usr/local/lib/python3.15/site-packages/ansible_collections/netbox/netbox/plugins/inventory/nb_inventory.py \
  && ln -s python3.15 /rootfs/usr/bin/python3 \
  && ln -s /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /rootfs/etc/pki/tls/cert.pem \
  && ln -s /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /rootfs/etc/pki/tls/certs/ca-bundle.crt \
@@ -46,9 +50,11 @@ COPY --from=build /rootfs /
 LABEL ansible-execution-environment="true" \
       org.opencontainers.image.title="glodrik-management-ee" \
       org.opencontainers.image.description="Glodrik's management EE: git, git-lfs, ssh, Ansible and the plugins of Glodrik's typed credentials"
+# PYTHONWARNINGS: ansible-core itself imports DSA from cryptography, which warns at every start.
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     HOME=/home/runner \
     LANG=C.UTF-8 \
+    PYTHONWARNINGS="ignore:DSA is deprecated" \
     ANSIBLE_COLLECTIONS_PATH=/usr/share/ansible/collections
 WORKDIR /runner
 VOLUME /runner

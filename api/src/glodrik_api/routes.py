@@ -5947,6 +5947,7 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         catalog=body.catalog.model_dump() if body.catalog is not None else None,
         synced_branch=body.synced_branch,
         inventory=body.inventory,
+        inventory_partial=body.inventory_partial,
     )
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)", trigger="webhook")

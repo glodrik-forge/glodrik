@@ -86,7 +86,7 @@ def test_render_keeps_secrets_to_the_task(tmp_path, monkeypatch):
     env = json.loads((eedir / "secrets" / "environment.json").read_text())
     assert env["NETBOX_TOKEN"] == "tok3n" and env["KUBECONFIG"] == "/runner/secrets/file-KUBECONFIG"
     assert (eedir / "secrets" / "file-KUBECONFIG").read_text() == "apiVersion: v1\n"
-    assert env["ANSIBLE_INVENTORY_UNPARSED_FAILED"] == env["ANSIBLE_INVENTORY_ANY_UNPARSED_IS_FAILED"] == "True"
+    assert env["ANSIBLE_INVENTORY_UNPARSED_FAILED"] == "True" and "ANSIBLE_INVENTORY_ANY_UNPARSED_IS_FAILED" not in env
     assert env["https_proxy"] == "http://proxy:3128" and env["SSL_CERT_FILE"] == "/runner/files/ca-bundle.pem"
     assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/.glodrik/collections:")
     assert (eedir / "files" / "source-ca.pem").read_text() == PEM
@@ -158,3 +158,17 @@ def test_read_result(tmp_path, monkeypatch):
 def test_failure_reasons(text, reason):
     ev = {"event": "runner_on_failed", "event_data": {"task": "Read the inventory", "res": {"stderr": text}}}
     assert inventory.failure_reason([ev]) == reason
+
+
+def test_skipped_files():
+    def ok(stderr, task="Read the inventory", event="runner_on_ok"):
+        return [{"event": event, "event_data": {"task": task, "res": {"stderr": stderr}}}]
+
+    one = "[WARNING]: Unable to parse /runner/project/LICENSE as an inventory source\n"
+    wrapped = "[WARNING]: Unable to parse /runner/project/a/very_lo\nng_name.yml as an inventory\nsource\n"
+    assert inventory.skipped_files(ok(one + wrapped + one)) == ["LICENSE", "a/very_long_name.yml"]
+    assert inventory.skipped_files(ok(one, task="Warnings")) == []
+    assert inventory.skipped_files(ok("[WARNING]: something else")) == []
+    text = inventory.skipped_warning([f"f{i}" for i in range(12)])
+    assert text.startswith("Not read as an inventory: f0, ") and "f9 and 2 more" in text
+    assert len(inventory.skipped_warning(["x" * 5000] * 50)) < 2000

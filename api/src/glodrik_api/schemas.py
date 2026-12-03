@@ -883,6 +883,7 @@ class InventorySourceIn(In):
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
     sync_after_project: bool = False
+    keep_if_unread: bool = False
     update_on_launch: bool = False
     update_cache_seconds: int = Field(default=0, ge=0, le=86400 * 7)
     timeout_seconds: int = Field(default=300, ge=0, le=86400)
@@ -899,6 +900,7 @@ class InventorySourcePatch(Patch):
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
     sync_after_project: bool | None = None
+    keep_if_unread: bool | None = None
     update_on_launch: bool | None = None
     update_cache_seconds: int | None = Field(default=None, ge=0, le=86400 * 7)
     timeout_seconds: int | None = Field(default=None, ge=0, le=86400)
@@ -920,6 +922,7 @@ class InventorySourceOut(Out):
     proxy_credential_id: uuid.UUID | None
     ca_credential_id: uuid.UUID | None
     sync_after_project: bool
+    keep_if_unread: bool
     update_on_launch: bool
     update_cache_seconds: int
     timeout_seconds: int
@@ -2180,6 +2183,7 @@ class FinishIn(In):
     project_source: str | None = Field(default=None, max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")
     # inventory syncs: ansible-inventory --list --export, applied by the API (inventories.apply)
     inventory: dict[str, Any] | None = None
+    inventory_partial: bool = False  # files of it didn't parse
 
 
 # --- audit log ---------------------------------------------------------------------

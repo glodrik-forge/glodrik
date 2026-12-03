@@ -113,5 +113,16 @@ def test_netbox_plugin_and_library(image):
     run(image, "ansible-doc -t inventory netbox.netbox.nb_inventory >/dev/null && python3 -c 'import pynetbox'")
 
 
+def test_netbox_inventory_gets_as_far_as_connecting_without_warnings(image):
+    """Nothing is missing or deprecated: all that's wrong is that nothing answers."""
+    out = run(
+        image,
+        "cd /tmp && printf 'plugin: netbox.netbox.nb_inventory\\napi_endpoint: https://127.0.0.1:9\\n'"
+        " > netbox_inventory.yml && ansible-inventory -i netbox_inventory.yml --list 2>&1",
+    )
+    assert "Connection refused" in out
+    assert "deprecat" not in out.lower() and "must be installed" not in out
+
+
 def test_no_package_manager_or_compiler(image):
     assert run(image, "for c in dnf microdnf rpm gcc cc; do command -v $c; done || true") == ""

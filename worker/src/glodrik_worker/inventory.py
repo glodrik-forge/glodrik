@@ -107,6 +107,28 @@ def failure_reason(events: list[dict]) -> str | None:
     return None
 
 
+SKIPPED = re.compile(r"Unable to parse\s+(\S.*?)\s+as an inventory\s+source", re.S)
+MAX_SKIPPED_SHOWN = 10
+
+
+def skipped_files(events: list[dict]) -> list[str]:
+    """The project's files ansible-inventory couldn't read and left out, from the warnings of its task."""
+    found: dict[str, None] = {}
+    for ev in events:
+        data = ev.get("event_data") or {}
+        if ev.get("event") == "runner_on_ok" and data.get("task") == "Read the inventory":
+            for path in SKIPPED.findall(str((data.get("res") or {}).get("stderr") or "")):
+                # Older Ansible wraps the line, also inside a path.
+                found[re.sub(r"\s*\n\s*", "", path).removeprefix(f"{EE_ROOT}/project/")] = None
+    return list(found)
+
+
+def skipped_warning(files: list[str]) -> str:
+    names = ", ".join(f[:100] for f in files[:MAX_SKIPPED_SHOWN])
+    more = f" and {len(files) - MAX_SKIPPED_SHOWN} more" if len(files) > MAX_SKIPPED_SHOWN else ""
+    return f"Not read as an inventory: {names}{more} (the output says why)"
+
+
 @dataclass
 class InventorySyncResult:
     rc: int
@@ -115,6 +137,7 @@ class InventorySyncResult:
     inventory: dict | None = None
     error: str | None = None
     warnings: list[str] = field(default_factory=list)
+    partial: bool = False  # files were left out
 
 
 def ee_image(spec: InventorySyncSpec) -> str:
@@ -123,7 +146,7 @@ def ee_image(spec: InventorySyncSpec) -> str:
 
 def environment(spec: InventorySyncSpec, project: Path) -> dict[str, str]:
     """ansible-inventory's environment: the credentials' variables and files, the proxy, the CAs, where
-    the project's installed collections are, and failing on sources that don't parse."""
+    the project's installed collections are, and failing if nothing parses."""
     env = {**content_paths(project), **spec.environment}
     for name in spec.files:
         env[name] = f"{EE_ROOT}/secrets/file-{name}"
@@ -132,7 +155,7 @@ def environment(spec: InventorySyncSpec, project: Path) -> dict[str, str]:
     if spec.ca_certificates is not None:
         env["SSL_CERT_FILE"] = env["REQUESTS_CA_BUNDLE"] = f"{EE_ROOT}/files/ca-bundle.pem"
     env["ANSIBLE_INVENTORY_UNPARSED_FAILED"] = "True"
-    env["ANSIBLE_INVENTORY_ANY_UNPARSED_IS_FAILED"] = "True"
+    # One of several files not parsing is a warning (skipped_files).
     env["ANSIBLE_FORCE_COLOR"] = "0"
     return env
 
@@ -301,4 +324,13 @@ def run(
         return InventorySyncResult(rc=rc or 1, status="failed", ee_digest=digest, error=error, warnings=warnings)
     # Variables from the source may hold secrets of the credentials (a plugin echoing its token), or values derived
     # from vaulted ones; sealed values are ciphertext.
-    return InventorySyncResult(rc=rc, status=status, ee_digest=digest, inventory=masker.value(data), warnings=warnings)
+    if skipped := skipped_files(follower.events):
+        warnings.append(skipped_warning(skipped))
+    return InventorySyncResult(
+        rc=rc,
+        status=status,
+        ee_digest=digest,
+        inventory=masker.value(data),
+        warnings=warnings,
+        partial=bool(skipped),
+    )

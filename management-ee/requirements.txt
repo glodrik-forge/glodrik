@@ -6,5 +6,6 @@ ansible==15.0.0
 ansible-runner==2.4.3
 # PID 1 under the entrypoint, as in ansible-builder's EEs.
 dumb-init==1.2.5.post1
-# netbox.netbox's modules and lookups.
+# netbox.netbox's modules and lookups, and its inventory plugin.
 pynetbox==7.9.0
+pytz==2026.6
