@@ -126,14 +126,14 @@ def _settle(session, w: m.Job, sync: m.Job, ok: bool, what: str, done: Finished,
     others are read after w's lock, so two syncs finishing together don't both leave it waiting), canceled
     or failed with the first that didn't. reason: with the sync's error, for those who can't see the sync."""
     if not ok:
-        reason = f": {sync.error}" if reason and sync.error else ""
+        why = f": {sync.error}" if reason and sync.error else ""
         if sync.status == "canceled":
             w.status, w.finished_at = "canceled", sync.finished_at
             w.canceled_by, w.cancel_requested_at = sync.canceled_by, sync.cancel_requested_at
             w.error = f"{what} before this job was canceled (job {sync.id})"
         else:
             w.status, w.finished_at = "error", sync.finished_at
-            w.error = f"{what} before this job ended {sync.status} (job {sync.id}){reason}"[:10000]
+            w.error = f"{what} before this job ended {sync.status} (job {sync.id}){why}"[:10000]
         return
     others = [
         i

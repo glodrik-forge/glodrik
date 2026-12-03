@@ -14,12 +14,12 @@ import base64
 import json
 import os
 import subprocess
-from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
 from . import telemetry
 from .projects import podman
+from .spec import Registry
 
 INSPECT = resources.files(__package__).joinpath("scripts", "ee_inspect.sh")
 PULL_POLICIES = ("missing", "always", "never")
@@ -36,15 +36,6 @@ class PullError(Exception):
 
 class InspectError(Exception):
     pass
-
-
-@dataclass(frozen=True)
-class Registry:
-    """A registry login: podman logs in to host with it when pulling."""
-
-    host: str
-    username: str
-    password: str
 
 
 def present(image: str) -> bool:

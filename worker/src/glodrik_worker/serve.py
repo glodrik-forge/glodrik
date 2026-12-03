@@ -51,12 +51,13 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
+from typing import Any
 
 import valkey
 
 from . import images, metricpoints, preview, projects, runner, telemetry
 from .mask import Masker
-from .spec import InventorySyncSpec, SyncSpec, parse_any
+from .spec import InventorySyncSpec, JobSpec, Registry, SyncSpec, parse_any
 
 log = logging.getLogger("glodrik.worker")
 
@@ -84,7 +85,7 @@ class Api:
     url: str
     token: str
 
-    def _call(self, method: str, path: str, body: dict | None = None, timeout: float = 30) -> dict:
+    def _call(self, method: str, path: str, body: dict | None = None, timeout: float = 30) -> Any:
         req = urllib.request.Request(  # noqa: S310
             f"{self.url.rstrip('/')}/api/internal{path}",
             method=method,
@@ -467,7 +468,7 @@ class Inspector(threading.Thread):
             log.warning("execution environment %s: no spec: %s", ee_id, e)
             return
         reg = spec.get("ee_registry")
-        registry = images.Registry(reg["host"], reg["username"], reg["password"]) if reg else None
+        registry = Registry(reg["host"], reg["username"], reg["password"]) if reg else None
         masker = Masker([registry.password] if registry else [])
         workdir = runner.job_root() / f"inspect-{ee_id}"
         workdir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -542,6 +543,8 @@ class Previewer(threading.Thread):
         try:
             spec = parse_any(found["spec"])
             masker = Masker(spec.secrets(), spec.mask_patterns)
+            if not isinstance(spec, JobSpec):
+                raise preview.PreviewError("not a playbook job's spec")
             result = preview.run_preview(spec, found["host"], on_copy=self.worker.report_copy)
             api.preview_finish(preview_id, "done", result=result)
             log.info("variable preview %s: done", preview_id)

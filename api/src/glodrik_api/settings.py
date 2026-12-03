@@ -174,7 +174,10 @@ def env_values() -> dict[str, Any]:
 
 def oidc_settings(values: dict[str, Any], public_url: str | None) -> OidcSettings | None:
     """Single sign-on from the settings' values; None without an issuer. Refuses an incomplete configuration."""
-    get = lambda k: values.get(k) if values.get(k) is not None else BY_KEY[k].default  # noqa: E731
+
+    def get(key: str) -> Any:
+        return values[key] if values.get(key) is not None else BY_KEY[key].default
+
     issuer = get("oidc_issuer")
     if not issuer:
         return None

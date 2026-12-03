@@ -60,6 +60,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 
 CONFIG = Path(os.environ.get("GLODRIK_BROKER_CONFIG", "/broker/broker.json"))
 SHARED = Path(os.environ.get("GLODRIK_BROKER_SHARED", "/cp"))
@@ -180,12 +181,16 @@ class Runtime:
         return m
 
     def ask_certificate(self, m: Master) -> None:
+        if m.cert is None:
+            return
         n, destination, _ = m.cert
         tmp = self.cert_requests / f".{n}.json"
         tmp.write_text(json.dumps({"host": m.host, "destination": destination}))
         os.replace(tmp, self.cert_requests / f"{n}.json")
 
     def certificate_error(self, m: Master) -> str | None:
+        if m.cert is None:
+            return None
         try:
             return (self.cert_requests / f"{m.cert[0]}.error").read_text().strip() or "no gateway certificate"
         except OSError:
@@ -251,7 +256,7 @@ class Broker:
 
     def serve(self, timeout: float) -> None:
         for key, _ in self.selector.select(timeout):
-            sock = key.fileobj
+            sock = cast(socket.socket, key.fileobj)
             if sock is self.listener:
                 try:
                     conn, _ = self.listener.accept()
@@ -470,7 +475,7 @@ class Broker:
 
     def certified(self, m: Master, now: float) -> bool:
         """Whether a runtime host behind a gateway has its certificate; asks for it, or fails the host."""
-        if m.cert is None or os.path.exists(m.cert[2]):
+        if m.cert is None or self.runtime is None or os.path.exists(m.cert[2]):
             return True
         if not m.cert_asked:
             self.runtime.ask_certificate(m)

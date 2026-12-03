@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 from fastapi import HTTPException, status
 from sqlalchemy import event, func, inspect, or_, select
@@ -37,7 +37,7 @@ TOUCHED = "references_touched"
 # Per object changed by itself: the reference attributes it changed, or None for all of them (new, or moved).
 FIELDS = "references_fields"
 
-TARGETS = {
+TARGETS: dict[str, Any] = {
     "credential": m.Credential,
     "gateway": m.Gateway,
     "inventory": m.Inventory,
@@ -84,12 +84,12 @@ LABELS = {
 class Ref:
     """A column (or a list) of a model that refers to an owned object, and how to find its owner's team."""
 
-    model: type
+    model: Any
     kind: str  # the referring object's kind, for messages
     field: str  # the API's field name
     target: str  # the referenced kind
-    owner: Callable[[Session, object], tuple[uuid.UUID | None, uuid.UUID]]  # (team or None, an id of the owner)
-    ids: Callable[[object], list] = None  # the referenced ids (default: the column of field)
+    owner: Callable[[Session, Any], tuple[uuid.UUID | None, uuid.UUID]]  # (team or None, an id of the owner)
+    ids: Callable[[Any], list] | None = None  # the referenced ids (default: the column of field)
 
 
 def _self(_session, row):

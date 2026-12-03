@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, or_, select
@@ -63,7 +64,7 @@ ALL = ROLES["admin"]
 NONE: frozenset[str] = frozenset()
 MEMBER = frozenset({VIEW, USE})  # on objects owned by the organization
 
-OWNED_KINDS = {
+OWNED_KINDS: dict[str, Any] = {
     "credential": m.Credential,
     "gateway": m.Gateway,
     "inventory": m.Inventory,
@@ -267,7 +268,8 @@ def team_shares(session: Session) -> dict[tuple[str, uuid.UUID], set[uuid.UUID]]
     """The teams each object is shared with: (kind, id) → team ids."""
     out: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
     for g in session.scalars(select(m.Grant).where(m.Grant.grantee_team_id.is_not(None))):
-        out[g.scope].add(g.grantee_team_id)
+        if g.grantee_team_id is not None:
+            out[g.scope].add(g.grantee_team_id)
     return out
 
 

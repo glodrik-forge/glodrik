@@ -109,7 +109,8 @@ def list_environments(
     counts: dict[uuid.UUID, int] = {}
     for col in (m.Template.execution_environment_id, m.InventorySource.execution_environment_id):
         for eid, n in session.execute(select(col, func.count()).where(col.in_([e.id for e in ees])).group_by(col)):
-            counts[eid] = counts.get(eid, 0) + n
+            if eid is not None:
+                counts[eid] = counts.get(eid, 0) + n
     for ee in ees:
         ee.use_count = counts.get(ee.id, 0)
     return [out(ee, ee.access) for ee in ees]

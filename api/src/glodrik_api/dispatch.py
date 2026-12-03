@@ -23,7 +23,7 @@ import threading
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, or_, select, tuple_
+from sqlalchemy import func, or_, select, true, tuple_
 
 from . import lifecycle, queue
 from . import models as m
@@ -88,7 +88,7 @@ def dispatch(
     with sessions() as session:
         live = live_workers(session, offline_seconds, now)
         names = [w.name for w in live]
-        stale = or_(m.Job.assigned_worker.is_(None), m.Job.assigned_worker.not_in(names) if names else True)
+        stale = or_(m.Job.assigned_worker.is_(None), m.Job.assigned_worker.not_in(names) if names else true())
         load: dict[str, int] = defaultdict(int)
         for name, count in session.execute(
             select(m.Job.assigned_worker, func.count())

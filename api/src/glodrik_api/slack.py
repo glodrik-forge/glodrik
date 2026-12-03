@@ -17,6 +17,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Set
 
 from .mail import Report, _list, _plural
 
@@ -86,7 +87,7 @@ def _pre(lines: list[str]) -> dict:
     return {"type": "rich_text", "elements": [{"type": "rich_text_preformatted", "elements": [_t(text or " ")]}]}
 
 
-def _facts(pairs: list[tuple[str, str]], code: set[str] = frozenset()) -> dict:
+def _facts(pairs: list[tuple[str, str]], code: Set[str] = frozenset()) -> dict:
     parts: list[dict] = []
     for i, (label, value) in enumerate(pairs):
         parts += [

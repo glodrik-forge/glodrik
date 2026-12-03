@@ -37,3 +37,12 @@ glodrik_api = ["assets/*.png"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.mypy]
+python_version = "3.15"
+files = ["src"]
+
+[[tool.mypy.overrides]]
+# Its types mix the sync and the async client.
+module = "valkey.*"
+follow_imports = "skip"

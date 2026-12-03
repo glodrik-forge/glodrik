@@ -14,8 +14,9 @@ import re
 import secrets
 import time
 import uuid
+from collections.abc import Sequence, Set
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, Any, Literal, NoReturn, TypeVar, overload
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -24,7 +25,7 @@ from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, StreamingResponse
-from sqlalchemy import and_, case, false, func, or_, select, true, update
+from sqlalchemy import ColumnElement, and_, case, false, func, or_, select, true, update
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -82,6 +83,10 @@ def get_or_404(session, model: type[T], id: uuid.UUID) -> T:
     return obj
 
 
+@overload
+def ref(session, model: type[T], id: uuid.UUID, field: str) -> T: ...
+@overload
+def ref(session, model: type[T], id: uuid.UUID | None, field: str) -> T | None: ...
 def ref(session, model: type[T], id: uuid.UUID | None, field: str) -> T | None:
     if id is None:
         return None
@@ -385,7 +390,7 @@ def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Re
             headers={"Retry-After": str(wait)},
         )
     right = auth.check_password(user, body.password)
-    if not right or user.disabled:
+    if user is None or not right or user.disabled:
         throttle.failed(body.username)
         failed("user disabled" if right else "wrong username or password")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "wrong username or password")
@@ -751,7 +756,7 @@ def organization_members(id: uuid.UUID, session: SessionDep, acc: AccessDep):
                 seen[g.scope] = True
             except HTTPException:
                 seen[g.scope] = False
-        if seen[g.scope]:
+        if seen[g.scope] and g.user_id is not None:
             roles.setdefault(g.user_id, []).append(_grant_out(g))
 
     def order(x):
@@ -997,7 +1002,7 @@ def list_user_groups(session: SessionDep, acc: AccessDep, organization: uuid.UUI
         stmt = stmt.where(m.UserGroup.organization_id == organization)
     groups = [g for g in session.scalars(stmt) if acc.sees_org(g.organization_id)]
     G = m.user_group_members.c
-    counts = (
+    counts: dict[uuid.UUID, int] = (
         dict(
             session.execute(
                 select(G.user_group_id, func.count())
@@ -1126,7 +1131,7 @@ def add_member(id: uuid.UUID, body: s.MemberIn, session: SessionDep, acc: Access
 @admin.delete("/groups/{id}/members/{user_id}", status_code=204)
 def remove_member(id: uuid.UUID, user_id: uuid.UUID, session: SessionDep, acc: AccessDep) -> Response:
     g = _user_group(session, acc, id, ADMIN)
-    removed = session.execute(
+    removed: Any = session.execute(
         m.user_group_members.delete().where(
             m.user_group_members.c.user_group_id == id, m.user_group_members.c.user_id == user_id
         )
@@ -1370,9 +1375,9 @@ def create_grants(body: s.GrantsIn, session: SessionDep, acc: AccessDep):
         seen.add(key)
     grants = [_new_grant(session, org_id, body.scope_type, body.scope_id, g) for g in body.grants]
     commit(session, unique=DUPLICATE_GRANT)
-    for g in grants:
-        session.refresh(g)
-    return [_grant_out(g) for g in grants]
+    for grant in grants:
+        session.refresh(grant)
+    return [_grant_out(grant) for grant in grants]
 
 
 MAX_CANDIDATES = 10
@@ -1480,7 +1485,7 @@ def _move_owner(session, acc, obj, body: s.OwnerPatch) -> None:
 
 def ref_in(session, model: type[T], id: uuid.UUID | None, field: str, organization_id: uuid.UUID) -> T | None:
     """Like ref(), and the object must belong to the organization: references never cross organizations."""
-    obj = ref(session, model, id, field)
+    obj: Any = ref(session, model, id, field)
     if obj is not None and obj.organization_id != organization_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: in another organization")
     return obj
@@ -1566,7 +1571,7 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     """Checks the credential's fields for its kind, then stores the secrets encrypted."""
     secrets = {k: v for k, v in secrets.items() if v}
 
-    def refuse(detail: str):
+    def refuse(detail: str) -> NoReturn:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
     if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox", "smtp", "entra", "registry"):
@@ -1745,7 +1750,7 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     if changed or body.model_fields_set & {"username", "url", "auth_url", "certificates", "environment"}:
         key = request.app.state.settings.secret_key
         try:
-            secrets = crypto.decrypt(key, cred.id, cred.secret)
+            secrets: dict[str, Any] = dict(crypto.decrypt(key, cred.id, cred.secret))
         except crypto.DecryptError:
             if not changed and body.environment is None:
                 raise HTTPException(
@@ -1811,10 +1816,10 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
         add("project", p, role, VIEW in acc.owned("project", p))
     templates = {t.id: (t, "machine credential") for t in where(m.Template, m.Template.credential_id)}
     for table, role in ((m.template_vault_credentials, "vault"), (m.template_application_credentials, "application")):
-        for t in session.scalars(
+        for template in session.scalars(
             select(m.Template).join(table, table.c.template_id == m.Template.id).where(table.c.credential_id == cred.id)
         ):
-            templates.setdefault(t.id, (t, role))
+            templates.setdefault(template.id, (template, role))
     for t, role in sorted(templates.values(), key=lambda x: x[0].name):
         add("template", t, role, VIEW in acc.template(t))
     inventories: dict[uuid.UUID, bool] = {}
@@ -1922,7 +1927,11 @@ def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
     """Sets host_count, group_count, manual_host_count and sources (with when their latest sync started) on
     each inventory."""
     ids = [i.id for i in invs]
-    hosts, manual, groups, sources, started = {}, {}, {}, {}, {}
+    hosts: dict[uuid.UUID, int] = {}
+    manual: dict[uuid.UUID, int] = {}
+    groups: dict[uuid.UUID, int] = {}
+    sources: dict[uuid.UUID, list[m.InventorySource]] = {}
+    started: dict[uuid.UUID, datetime] = {}
     if ids:
         hosts = dict(
             session.execute(
@@ -1970,7 +1979,7 @@ def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
                 sync_error=x.sync_error,
                 sync_job_id=x.sync_job_id,
                 synced_at=x.synced_at,
-                sync_started_at=started.get(x.sync_job_id),
+                sync_started_at=started.get(x.sync_job_id) if x.sync_job_id else None,
             )
             for x in sources.get(i.id, [])
         ]
@@ -2269,8 +2278,8 @@ def _set_members(session, group: m.Group, body) -> None:
         missing = set(body.children) - {c.name for c in children}
         if missing:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"children: unknown {sorted(missing)}")
-        keep = [c for c in group.children if c.id in sourced_children and c not in children]
-        group.children = list(children) + keep
+        kept = [c for c in group.children if c.id in sourced_children and c not in children]
+        group.children = list(children) + kept
         _check_group_cycles(group)
         session.flush()
         manual = [c.id for c in children]
@@ -2334,7 +2343,9 @@ def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: 
 
 def _group_host_names(group: m.Group) -> set[str]:
     """The hosts in a group: its own and its child groups', at any depth."""
-    names, seen, todo = set(), set(), [group]
+    names: set[str] = set()
+    seen: set[uuid.UUID] = set()
+    todo = [group]
     while todo:
         g = todo.pop()
         if g.id in seen:
@@ -2477,7 +2488,7 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
     """The project and credentials: in the inventory's organization, with use on them (keeping what's there
     needs none); credentials of the kinds a source takes."""
 
-    def refuse(detail: str):
+    def refuse(detail: str) -> NoReturn:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
     with session.no_autoflush:
@@ -2745,7 +2756,7 @@ def _sync_started(session, projects: list[m.Project]) -> list[m.Project]:
         else {}
     )
     for p in projects:
-        p.sync_started_at = times.get(p.sync_job_id)
+        p.sync_started_at = times.get(p.sync_job_id) if p.sync_job_id else None
     return projects
 
 
@@ -2850,7 +2861,7 @@ def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
     use on them (old: the values before a change); CAs are PEM certificates, stored normalized."""
     old = old or {}
 
-    def refuse(detail: str):
+    def refuse(detail: str) -> NoReturn:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
     if p.kind == "git":
@@ -3022,8 +3033,13 @@ def branch_playbooks(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch:
     ).first()
     if sync is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"branch {branch or '(default)'} wasn't synced yet")
-    return s.BranchPlaybooks(
-        branch=branch, revision=sync.project_revision, synced_at=sync.finished_at, playbooks=sync.project_playbooks
+    return s.BranchPlaybooks.model_validate(
+        {
+            "branch": branch,
+            "revision": sync.project_revision,
+            "synced_at": sync.finished_at,
+            "playbooks": sync.project_playbooks,
+        }
     )
 
 
@@ -3335,7 +3351,7 @@ def _stats(
     sync_conds = (
         [J.kind == "inventory_sync", J.inventory_id == inventory_of.id]
         if inventory_of is not None
-        else [J.kind == "project_sync", J.project_id == project.id]
+        else [J.kind == "project_sync", J.project_id == (project.id if project else None)]
     ) + [J.created_at >= start, J.created_at < end]
     count, ok, done, median = session.execute(
         select(
@@ -3460,16 +3476,18 @@ def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: 
     ).first()
     if sync is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no content of branch {branch or '(default)'} yet: sync it")
-    c = sync.project_catalog
-    return s.ContentOut(
-        branch=branch,
-        revision=sync.project_revision,
-        content_revision=sync.project_content_revision,
-        synced_at=sync.finished_at,
-        job_id=sync.id,
-        playbooks=c.get("playbooks", []),
-        roles=c.get("roles", []),
-        collections=c.get("collections", []),
+    c = sync.project_catalog or {}
+    return s.ContentOut.model_validate(
+        {
+            "branch": branch,
+            "revision": sync.project_revision,
+            "content_revision": sync.project_content_revision,
+            "synced_at": sync.finished_at,
+            "job_id": sync.id,
+            "playbooks": c.get("playbooks", []),
+            "roles": c.get("roles", []),
+            "collections": c.get("collections", []),
+        }
     )
 
 
@@ -3478,7 +3496,9 @@ MAX_WEBHOOK_SECRETS = 10
 
 def _webhooks_out(project: m.Project) -> s.WebhooksOut:
     return s.WebhooksOut(
-        path=f"/api/webhooks/projects/{project.id}", sync_on_push=project.sync_on_push, secrets=project.webhook_secrets
+        path=f"/api/webhooks/projects/{project.id}",
+        sync_on_push=project.sync_on_push,
+        secrets=[s.WebhookSecretOut.model_validate(x) for x in project.webhook_secrets],
     )
 
 
@@ -3652,7 +3672,7 @@ def _sync_job(
 
 def _launch_sync(
     session, project: m.Project, user: m.User, branch: str | None
-) -> tuple[tuple[str, list] | None, m.Job | None, bool]:
+) -> tuple[tuple[str, list, str | None] | None, m.Job | None, bool]:
     """For a launch that syncs first (branch None: the project's own branch): ((commit, submodules), None,
     False) when a
     successful sync within the cache time has one, else (None, the sync to wait for, whether it's new).
@@ -3830,14 +3850,14 @@ def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep, acc: 
         if (team_id, parent.id if parent else None) != (f.team_id, f.parent_id):
             _need_place(acc, team_id, parent.id if parent else None, EDIT)  # edit where it goes
         if team_id != f.team_id:
-            old, new = session.get(m.Team, f.team_id), session.get(m.Team, team_id)
+            old, new = get_or_404(session, m.Team, f.team_id), get_or_404(session, m.Team, team_id)
             if old.organization_id != new.organization_id:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "team_id: in another organization")
             subtree = _subtree(_folders(session), f.id)
             session.execute(update(m.Folder).where(m.Folder.id.in_(subtree)).values(team_id=team_id))
             session.execute(update(m.Template).where(m.Template.folder_id.in_(subtree)).values(team_id=team_id))
         f.team_id, f.parent_id = team_id, parent.id if parent else None
-    if "name" in fields:
+    if body.name is not None:
         f.name = body.name
     commit(session)
     session.refresh(f)
@@ -3887,7 +3907,7 @@ def _check_template(session, acc, t: m.Template, old: dict | None = None) -> Non
     Without autoflush, a conflicting change reaches the database only in commit(), which turns it into a 409."""
     old = old or {}
     with session.no_autoflush:
-        org = session.get(m.Team, t.team_id).organization_id
+        org = get_or_404(session, m.Team, t.team_id).organization_id
         use_ref(session, acc, "project", t.project_id, "project_id", org, current=old.get("project_id"))
         use_ref(session, acc, "inventory", t.inventory_id, "inventory_id", org, current=old.get("inventory_id"))
         use_ref(
@@ -3917,14 +3937,15 @@ def vault_credentials(
     acc,
     ids: list[uuid.UUID],
     organization_id: uuid.UUID,
-    current: set[uuid.UUID] = frozenset(),
+    current: Set[uuid.UUID] = frozenset(),
     field: str = "vault_credential_ids",
 ) -> list[m.Credential]:
     """Vault credentials of the organization, with use on those not already set (current), each vault ID
     once: Ansible gets one --vault-id per credential."""
     if len(set(ids)) != len(ids):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: each credential once")
-    creds, seen = [], {}
+    creds: list[m.Credential] = []
+    seen: dict[str, str] = {}
     with session.no_autoflush:
         for cid in ids:
             cred = use_ref(
@@ -3946,14 +3967,15 @@ def vault_credentials(
 
 
 def environment_credentials(
-    session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID, field: str, current: set[uuid.UUID] = frozenset()
+    session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID, field: str, current: Set[uuid.UUID] = frozenset()
 ) -> list[m.Credential]:
     """Credentials whose variables and files go into a job's environment (an inventory source's, a template's
     application credentials): environment or NetBox credentials of the organization, with use on those not
     already set (current), each once, no variable set by two of them."""
     if len(set(ids)) != len(ids):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: each credential once")
-    creds, seen = [], {}
+    creds: list[m.Credential] = []
+    seen: dict[str, str] = {}
     with session.no_autoflush:
         for cid in ids:
             c = use_ref(
@@ -4090,7 +4112,7 @@ def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
     _need_place(acc, t.team_id, t.folder_id, EDIT)
     _check_template(session, acc, t)
     with session.no_autoflush:
-        org = session.get(m.Team, t.team_id).organization_id
+        org = get_or_404(session, m.Team, t.team_id).organization_id
         t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, org)
         t.application_credentials = environment_credentials(
             session, acc, body.application_credential_ids, org, "application_credential_ids"
@@ -4165,7 +4187,7 @@ def _preview_out(session, t: m.Template, p: m.VariablePreview) -> s.VariablePrev
                 out.refs[ref["id"]] = s.PreviewRef(
                     name=found.name, kind=found.kind if kind == "credential" else "gateway"
                 )
-    source = {}
+    source: dict[uuid.UUID, Literal["template", "team", "organization"]] = {}
     for c in t.vault_credentials:
         source.setdefault(c.id, "template")
     for c in t.team.default_vault_credentials:
@@ -4350,16 +4372,16 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     _set_survey(t, body, fields)
     _check_template(session, acc, t, old)
     with session.no_autoflush:  # a conflicting change reaches the database in commit(), as a 409
-        org = session.get(m.Team, t.team_id).organization_id
+        org = get_or_404(session, m.Team, t.team_id).organization_id
         if "vault_credential_ids" in fields:
-            t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, org, old_vaults)
+            t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids or [], org, old_vaults)
         elif any(c.organization_id != org for c in t.vault_credentials):  # moved to another organization's team
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "vault_credential_ids: not in the template's new organization"
             )
         if "application_credential_ids" in fields:
             t.application_credentials = environment_credentials(
-                session, acc, body.application_credential_ids, org, "application_credential_ids", old_apps
+                session, acc, body.application_credential_ids or [], org, "application_credential_ids", old_apps
             )
         elif any(c.organization_id != org for c in t.application_credentials):
             raise HTTPException(
@@ -4428,7 +4450,8 @@ def launch(
 def launch_vars(t: m.Template, caps: frozenset[str], extra_vars: dict, answers: dict) -> tuple[dict, dict]:
     """A launch's extra variables and secret survey answers: the template's, the launch's extra variables, the
     survey's answers (checked), in that order. With a survey, extra variables at launch need edit."""
-    values, secrets = {}, {}
+    values: dict[str, Any] = {}
+    secrets: dict[str, str] = {}
     if t.survey is not None:
         # The survey's checks would mean little if extra variables could override its answers.
         if extra_vars and EDIT not in caps:
@@ -4813,7 +4836,7 @@ class RunFilter:
             conds.append(J.id.in_(self.ids))
         if self.q:
             like = contains(self.q)
-            match = [
+            match: list[ColumnElement[bool]] = [
                 J.template_name.ilike(like, escape="\\"),
                 J.playbook.ilike(like, escape="\\"),
                 J.launched_by.ilike(like, escape="\\"),
@@ -4859,7 +4882,7 @@ def _job_template(column):
     return select(column).where(m.Template.id == m.Job.template_id).correlate(m.Job).scalar_subquery()
 
 
-def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes]:
+def _host_outcomes(session, jobs: Sequence[m.Job]) -> dict[uuid.UUID, s.HostOutcomes]:
     """Each playbook job's hosts by worst result: stored summaries, or computed from the events of jobs not
     summarized yet (running ones included)."""
 
@@ -4885,16 +4908,16 @@ def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes
             for h in summaries.compute(session, j.id).hosts.values():
                 per[outcome(h.failed, h.unreachable, h.changed)] += 1
     for j in jobs:
-        per = counted.get(j.id)
-        if per is None and not j.scope:
+        known = counted.get(j.id)
+        if known is None and not j.scope:
             continue
-        per = per or dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0)
+        per = known or dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0)
         processed = sum(per.values())
         out[j.id] = s.HostOutcomes(total=max(len(j.scope or []), processed), processed=processed, **per)
     return out
 
 
-def _runs(session, jobs: list[m.Job]) -> list[s.JobRunOut]:
+def _runs(session, jobs: Sequence[m.Job]) -> list[s.JobRunOut]:
     inventories = (
         dict(
             session.execute(
@@ -4931,7 +4954,7 @@ def job_runs(
     match per status, and the templates and inventories to filter by."""
     J = m.Job
     conds = f.resolve(session, acc).where(acc)
-    total = session.scalar(select(func.count()).select_from(J).where(*conds))
+    total = session.scalar(select(func.count()).select_from(J).where(*conds)) or 0
     jobs = session.scalars(select(J).where(*conds).order_by(*f.order()).limit(limit).offset(offset)).all()
     by_status = dict(
         session.execute(select(J.status, func.count()).where(*f.where(acc, with_status=False)).group_by(J.status)).all()
@@ -5941,7 +5964,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     now = datetime.now(UTC)
     worker = session.scalars(select(m.Worker).where(m.Worker.name == name).with_for_update()).first()
     new = worker is None
-    if new:
+    if worker is None:
         worker = m.Worker(id=uuid.uuid4(), name=name, role=body.role, last_seen_at=now)
         session.add(worker)
     came_back = (
@@ -5982,7 +6005,7 @@ def worker_projects(name: s.WorkerName, session: SessionDep):
         .order_by(m.Job.project_id, m.Job.finished_at.desc())
         .distinct(m.Job.project_id)
     ).all()
-    return [s.CopyTarget(project_id=pid, source=source) for pid, source in rows]
+    return [s.CopyTarget(project_id=pid, source=source) for pid, source in rows if pid and source]
 
 
 @internal.get("/workers/{name}/retention", response_model=s.RetentionOut)
@@ -6111,7 +6134,7 @@ def _check_notifier(
     """An e-mail notifier's SMTP credential and sender; a Teams notifier's webhook URL (encrypted here) and its
     optional Entra app credential."""
 
-    def refuse(detail: str):
+    def refuse(detail: str) -> NoReturn:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
     if n.kind == "email":
@@ -6452,7 +6475,7 @@ def _target_caps(acc, session, kind: str, obj) -> frozenset[str]:
 MANAGE = {"template": RUN, "project": USE, "inventory_source": USE}
 
 
-def _schedule(session, acc, id: uuid.UUID, cap: str | None = None) -> tuple[m.Schedule, str, object, frozenset]:
+def _schedule(session, acc, id: uuid.UUID, cap: str | None = None) -> tuple[m.Schedule, str, Any, frozenset]:
     """The schedule, its target and the caps on it; cap: view, or managing it (run on a template, use else)."""
     sch = get_or_404(session, m.Schedule, id)
     kind, obj = _schedule_target(session, sch)
@@ -6603,13 +6626,14 @@ def planned_runs(
     out = []
     for sch, *_ in _visible_schedules(session, acc, organization, template, project, inventory, enabled_only=True):
         runs: list[datetime] = []
-        at = after
+        at = recurrence.next_after(sch.rule, sch.timezone, after)
         more = False
-        while (at := recurrence.next_after(sch.rule, sch.timezone, at)) is not None and at < end:
+        while at is not None and at < end:
             if len(runs) == MAX_PLANNED_RUNS:
                 more = True
                 break
             runs.append(at)
+            at = recurrence.next_after(sch.rule, sch.timezone, at)
         if runs:
             out.append(s.PlannedRunsOut(schedule_id=sch.id, runs=runs, more=more))
     return out
@@ -6649,8 +6673,8 @@ def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, f
             status.HTTP_422_UNPROCESSABLE_CONTENT, "one of template_id, project_id and inventory_source_id"
         )
     kind, target_id = targets[0]
-    model = {"template": m.Template, "project": m.Project, "inventory_source": m.InventorySource}[kind]
-    obj = get_or_404(session, model, target_id)
+    models: dict[str, Any] = {"template": m.Template, "project": m.Project, "inventory_source": m.InventorySource}
+    obj: Any = get_or_404(session, models[kind], target_id)
     caps = _target_caps(acc, session, kind, obj)
     need(caps, MANAGE[kind], kind.replace("_", " "))
     if kind == "project" and obj.kind != "git":
@@ -6660,7 +6684,7 @@ def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, f
         if kind == "template"
         else obj.organization_id
         if kind == "project"
-        else session.get(m.Inventory, obj.inventory_id).organization_id
+        else get_or_404(session, m.Inventory, obj.inventory_id).organization_id
     )
     sch = m.Schedule(
         id=uuid.uuid4(),
@@ -6709,7 +6733,7 @@ def update_schedule(
     except crypto.DecryptError:
         stored = {}  # unreadable: answering the survey again replaces them; else _schedule_launch says why
     _schedule_launch(session, sch, kind, obj, caps, key, survey=survey)
-    if survey is not None:
+    if kind == "template" and survey is not None:
         _store_answers(sch, obj, {**stored, **survey}, key)
     sch.owner_id = found.user.id
     if body.model_fields_set & {"enabled", "rule", "timezone"}:
@@ -6730,7 +6754,7 @@ def delete_schedule(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None:
     """A due schedule (locked by the caller): starts its job, or records why not, and moves on to its next
     run. The next run is set before the job starts, as starting it commits."""
-    due = sch.next_run_at
+    due = sch.next_run_at or now
     sch.next_run_at = recurrence.next_after(sch.rule, sch.timezone, max(due, now))
     session.info["reason"] = f"schedule {sch.name}"
     kind, obj = _schedule_target(session, sch)
@@ -6788,7 +6812,7 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
         sch.last_job_id, sch.last_run_at, sch.last_error = job.id, now, None
     else:
         sch.last_error = error
-        notifications.queue_not_started(session, sch, error)
+        notifications.queue_not_started(session, sch, error or "")
     commit(session)
     if job is not None and job.status == "pending":
         dispatch_now(state)

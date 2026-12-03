@@ -324,8 +324,8 @@ def report(session, n: m.Notification, notifier: m.Notifier, base_url: str | Non
                 ("Due", _when(n.created_at, tz), False),
                 ("Next run", _when(sch.next_run_at, tz) if sch.enabled and sch.next_run_at else "none", False),
             ]
-            if base:
-                r.buttons = [("View schedule", url(f"/schedules/{sch.id}/edit"))]
+            if link := url(f"/schedules/{sch.id}/edit"):
+                r.buttons = [("View schedule", link)]
         return r
 
     job = session.get(m.Job, n.job_id) if n.job_id else None
@@ -379,12 +379,12 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
             total, bad = len(summaries), c["failed"] + c["unreachable"]
             ok = c["unchanged"] + c["changed"]
             if bad:
-                parts = [
+                states = [
                     _plural(c["failed"], "host") + " failed" if c["failed"] else None,
                     f"{c['unreachable']} unreachable" if c["unreachable"] else None,
                     f"{ok} ok",
                 ]
-                r.banner = " · ".join(p for p in parts if p)
+                r.banner = " · ".join(p for p in states if p)
                 if c["changed"]:
                     r.summary = (
                         f"{_plural(c['changed'], 'other host')} reported changes, so changes may already"

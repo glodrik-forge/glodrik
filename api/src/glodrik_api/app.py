@@ -60,7 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ensure_groups(app.state.valkey, app.state.keys)
         store = EventStore(app.state.valkey, app.state.keys, app.state.sessions)
         store.start()
-        threads = [store]
+        threads: list = [store]
         if settings.maintenance_interval > 0:
             app.state.maintenance = Maintenance(
                 app.state.sessions, app.state.settings.event_retention_days, settings.maintenance_interval
@@ -83,13 +83,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 notifications.log.warning("GLODRIK_URL isn't set: notification mails have no links to the job")
         # Glodrik's metrics store: every component's points through Valkey, written and kept up by the API.
         metrics_store.ensure_schema(app.state.metrics_engine)
-        store = metrics_store.Store(app.state.metrics_engine)
+        metrics = metrics_store.Store(app.state.metrics_engine)
         metricpoints.set_sink(metrics_store.push(app.state.valkey, settings.valkey_prefix))
-        threads.append(metrics_store.Writer(store, app.state.valkey, settings.valkey_prefix))
+        threads.append(metrics_store.Writer(metrics, app.state.valkey, settings.valkey_prefix))
         threads[-1].start()
         threads.append(
             metrics_store.Keeper(
-                store,
+                metrics,
                 app.state.valkey,
                 settings.valkey_prefix,
                 topology.INSTANCE,
@@ -195,7 +195,7 @@ def current_session(
     request: Request,
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
-) -> UserSession:
+) -> UserSession | auth.TokenSession:
     """The signed-in user's session, from the bearer token or the UI's session cookie: 401 without a valid one,
     403 for the worker token. A cookie-signed change needs the UI's request header (auth.CSRF_HEADER)."""
     cookie = request.cookies.get(auth.SESSION_COOKIE)
@@ -216,30 +216,32 @@ def current_session(
     return found
 
 
-def require_admin(found: Annotated[UserSession, Depends(current_session)]) -> User:
+def require_admin(found: Annotated[UserSession | auth.TokenSession, Depends(current_session)]) -> User:
     if not found.user.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
     return found.user
 
 
 def require_worker(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
-    if not _is_worker(request, _bearer(authorization)):
+    token = _bearer(authorization)
+    if not _is_worker(request, token):
         # A user's token isn't the worker's: 403 for a valid session, 401 otherwise.
         with request.app.state.sessions() as session:
-            known = find_session(session, authorization.removeprefix("Bearer ")) is not None
+            known = find_session(session, token) is not None
         if known:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token", headers={"WWW-Authenticate": "Bearer"})
 
 
 def get_access(
-    found: Annotated[UserSession, Depends(current_session)], session: Annotated[Session, Depends(get_session)]
+    found: Annotated[UserSession | auth.TokenSession, Depends(current_session)],
+    session: Annotated[Session, Depends(get_session)],
 ) -> Access:
     return Access(session, found.user)
 
 
 SessionDep = Annotated[Session, Depends(get_session)]
-CurrentSession = Annotated[UserSession, Depends(current_session)]
+CurrentSession = Annotated[UserSession | auth.TokenSession, Depends(current_session)]
 AdminUser = Annotated[User, Depends(require_admin)]  # system admins
 AccessDep = Annotated[Access, Depends(get_access)]
 SignedIn = Depends(current_session)

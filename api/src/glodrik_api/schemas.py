@@ -1386,7 +1386,7 @@ def _email(v: str) -> str:
     return v
 
 
-Email = Annotated[str, AfterValidator(_email)]
+MailAddress = Annotated[str, AfterValidator(_email)]
 
 
 def _zone(v: str) -> str:
@@ -1397,7 +1397,7 @@ def _zone(v: str) -> str:
 
 
 TimeZone = Annotated[str, Field(max_length=64), AfterValidator(_zone)]
-Recipients = Annotated[list[Email], Field(max_length=50)]
+Recipients = Annotated[list[MailAddress], Field(max_length=50)]
 NotifyEvent = Literal["started", "succeeded", "failed", "not_started"]
 ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory"]
 
@@ -1415,7 +1415,7 @@ class NotifierIn(OwnerIn, In):
     description: Description = ""
     kind: Literal["email", "teams", "slack"] = "email"
     credential_id: uuid.UUID | None = None
-    sender: Email | None = None
+    sender: MailAddress | None = None
     webhook_url: WebhookUrl | None = None
     recipients: Recipients = []
     notify_launcher: bool = False
@@ -1427,7 +1427,7 @@ class NotifierPatch(OwnerPatch, Patch):
     name: Name | None = None
     description: Description | None = None
     credential_id: uuid.UUID | None = None  # teams: null removes the Entra app
-    sender: Email | None = None
+    sender: MailAddress | None = None
     webhook_url: WebhookUrl | None = None
     recipients: Recipients | None = None
     notify_launcher: bool | None = None

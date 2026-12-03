@@ -71,7 +71,7 @@ def parse_headers(text: str | None) -> dict[str, str] | None:
         return None
     from opentelemetry.util.re import parse_env_headers
 
-    return parse_env_headers(text, liberal=True)
+    return dict(parse_env_headers(text, liberal=True))
 
 
 class _State:
@@ -96,7 +96,7 @@ def _switches():
             if old is not None:
                 old.shutdown()
 
-        def force_flush(self, timeout_millis: int = 30_000) -> bool:
+        def force_flush(self, timeout_millis: float = 30_000) -> bool:
             inner = self.inner
             return inner.force_flush(timeout_millis) if inner is not None else True
 
@@ -134,14 +134,21 @@ def _exporter(signal: str, endpoint: str | None, headers: str | None):
     if signal_off(signal) or not (own or endpoint):
         return None
     if signal == "traces":
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter as Exporter
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+        exporter: type = OTLPSpanExporter
     elif signal == "metrics":
-        from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter as Exporter
+        from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+
+        exporter = OTLPMetricExporter
     else:
-        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter as Exporter
+        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+
+        exporter = OTLPLogExporter
+
     if own:
-        return Exporter()
-    return Exporter(endpoint=f"{endpoint.rstrip('/')}/v1/{signal}", headers=parse_headers(headers))
+        return exporter()
+    return exporter(endpoint=f"{(endpoint or '').rstrip('/')}/v1/{signal}", headers=parse_headers(headers))
 
 
 def configure(endpoint: str | None, headers: str | None = None) -> list[str]:

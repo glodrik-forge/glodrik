@@ -25,6 +25,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
+from typing import Any
 from urllib.parse import urlparse
 
 from sqlalchemy import event, or_, select
@@ -102,8 +103,10 @@ def place_scopes(session, kind: str, obj) -> dict[str, list]:
         return {"organization_id": [obj.id]}
     if kind == "team":
         return {"organization_id": [obj.organization_id], "team_id": [obj.id]}
-    team = session.get(m.Team, obj.team_id) if obj.team_id else None
-    org = obj.organization_id if kind in ("project", "inventory") else team.organization_id
+    if kind in ("project", "inventory"):
+        org = obj.organization_id
+    else:  # always a team's
+        org = session.get(m.Team, obj.team_id).organization_id
     scopes: dict[str, list] = {"organization_id": [org], "team_id": [obj.team_id] if obj.team_id else []}
     if kind == "folder":
         scopes["folder_id"] = _folder_chain(session, obj.id)
@@ -189,7 +192,8 @@ def message(mail_: mail.Mail, sender: str, to: list[str]) -> EmailMessage:
     msg["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
     msg.set_content(mail_.text)
     msg.add_alternative(mail_.html, subtype="html")
-    msg.get_payload()[1].add_related(
+    html: Any = list(msg.iter_parts())[1]
+    html.add_related(
         mail.logo(), "image", "png", cid=f"<{mail.LOGO_CID}>", disposition="inline", filename="glodrik.png"
     )
     return msg
@@ -207,7 +211,7 @@ def send_mail(cred: m.Credential, secrets: dict, sender: str, to: list[str], mai
     msg = message(mail_, sender, to)
     try:
         if u.scheme == "smtps":
-            client = smtplib.SMTP_SSL(host, u.port or 465, timeout=SMTP_TIMEOUT, context=ctx)
+            client: smtplib.SMTP = smtplib.SMTP_SSL(host, u.port or 465, timeout=SMTP_TIMEOUT, context=ctx)
         else:
             client = smtplib.SMTP(host, u.port or (587 if u.scheme == "smtp" else 25), timeout=SMTP_TIMEOUT)
         with client:
@@ -258,7 +262,7 @@ def send(
     if notifier.kind in ("teams", "slack"):
         n.recipients = [f"{notifier.kind.capitalize()} ({notifier.webhook_host})"]
         try:
-            url = crypto.decrypt_value(key, "notifier", notifier.id, notifier.secret)
+            url = crypto.decrypt_value(key, "notifier", notifier.id, notifier.secret or b"")
         except crypto.DecryptError as e:
             raise SendError(f"the webhook URL {e}: enter it again") from None
         if notifier.kind == "slack":

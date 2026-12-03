@@ -309,11 +309,14 @@ def fetch_commit(
     """Extracts the job's commit into dest (the content commit if there is one: the synced commit plus
     installed collections and roles). If this worker lacks it, it copies the clone from the sync's worker
     first (the job waits), reported to on_copy(project_id, source, status, started, error)."""
+    project_id, revision = spec.project_id, spec.project_content_revision or spec.project_revision
+    if project_id is None or revision is None:
+        raise projects.ProjectError("the job names no commit of a git project")
 
     def extract() -> list[str]:
         return projects.extract(
-            spec.project_id,
-            spec.project_content_revision or spec.project_revision,
+            project_id,
+            revision,
             dest,
             EE_UID,
             spec.project_submodules,
@@ -328,7 +331,7 @@ def fetch_commit(
         log.info("job %s: copying project %s from %s", spec.job_id, spec.project_id, spec.project_source)
         started_copy = datetime.now(UTC)
         try:
-            projects.pull(spec.project_id, spec.project_source)
+            projects.pull(project_id, spec.project_source)
         except projects.ProjectError as e:
             if on_copy:
                 status = "missing" if isinstance(e, projects.SourceMissing) else "failed"
@@ -432,12 +435,12 @@ def run(
         # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the
         # scope from the EE itself.
         fill = None
-        if spec.upload_sha256 is not None:  # a test run's working copy (fetch_upload: from the API)
+        if (sha256 := spec.upload_sha256) is not None:  # a test run's working copy (fetch_upload: from the API)
 
             def fill(dest: Path) -> None:
                 if fetch_upload is None:
                     raise upload_mod.UploadError("no way to fetch the working copy")
-                upload_mod.extract(fetch_upload(), dest, spec.upload_sha256)
+                upload_mod.extract(fetch_upload(), dest, sha256)
                 requirements_mod.install(spec, dest, canceled, started)
         elif spec.project_dir is None:
 

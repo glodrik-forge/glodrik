@@ -30,3 +30,17 @@ glodrik_worker = ["playbooks/*.yml", "scripts/*.sh", "scripts/*.py"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.mypy]
+python_version = "3.15"
+files = ["src"]
+
+[[tool.mypy.overrides]]
+# Its types mix the sync and the async client.
+module = "valkey.*"
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+# No types; scripts/ run with the execution environment's own Ansible.
+module = ["ansible.*", "yaml"]
+ignore_missing_imports = true

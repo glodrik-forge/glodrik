@@ -259,7 +259,7 @@ def _snapshot(obj, spec: Spec) -> dict:
 
 
 def _updates(obj, spec: Spec) -> dict:
-    out = {}
+    out: dict[str, Any] = {}
     for key in _columns(obj, spec):
         h = get_history(obj, key)
         if not h.has_changes():
@@ -463,20 +463,20 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
                 parent_id=str(job.project_id) if job.project_id else None,
             )
     elif get_history(job, "canceled_by").added and job.canceled_by:
+        before = list(get_history(job, "status").deleted)
+        if job.kind == "inventory_sync":
+            parent_type: str | None = "inventory"
+            parent = job.inventory_id
+        else:
+            parent_type, parent = "project" if job.project_id else None, job.project_id
         r = Record(
             "job.canceled",
             "job",
             str(job.id),
             job.template_name,
-            {"status": get_history(job, "status").deleted[0] if get_history(job, "status").deleted else job.status},
-            **(
-                {"parent_type": "inventory", "parent_id": str(job.inventory_id) if job.inventory_id else None}
-                if job.kind == "inventory_sync"
-                else {
-                    "parent_type": "project" if job.project_id else None,
-                    "parent_id": str(job.project_id) if job.project_id else None,
-                }
-            ),
+            {"status": before[0] if before else job.status},
+            parent_type=parent_type,
+            parent_id=str(parent) if parent else None,
         )
     else:
         return []
@@ -566,7 +566,7 @@ def _before_commit(session: Session) -> None:
             "prev_hash": prev,
         }
         row["hash"] = prev = entry_hash(row)
-        conn.execute(insert(m.AuditEntry.__table__).values(**row))
+        conn.execute(insert(m.AuditEntry).values(**row))
 
 
 def _forget(session: Session, *_args) -> None:
@@ -600,8 +600,8 @@ def verify(session: Session, batch: int = 1000) -> dict:
         )
         if not rows:
             return {"ok": True, "entries": count, "broken_at": None, "last_hash": prev}
-        for row in rows:
-            row = dict(row)
+        for found in rows:
+            row = dict(found)
             if row["prev_hash"] != prev:
                 return {"ok": False, "entries": count, "broken_at": row["id"], "reason": "missing or reordered entries"}
             if entry_hash(row) != row["hash"]:

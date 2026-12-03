@@ -23,7 +23,7 @@ HEADER = "X-Glodrik-Frontend"
 INSTANCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 HEARTBEAT_SECONDS = 60
 # name: (unit, the labels it may have and their values)
-FIGURES = {
+FIGURES: dict[str, tuple[str, dict[str, set[str]]]] = {
     "container.cpu.utilization": ("1", {}),
     "container.memory.usage": ("By", {}),
     "nginx.connections": ("{connection}", {"state": {"reading", "writing", "waiting"}}),
@@ -35,8 +35,8 @@ def points(report: s.FrontendReportIn) -> list[dict]:
     """The report's known figures, with their units and labels as the store expects them."""
     out = []
     for p in report.points:
-        unit, allowed = FIGURES.get(p.n, (None, None))
-        if unit is None or not math.isfinite(p.v) or p.v < 0:
+        unit, allowed = FIGURES.get(p.n, ("", {}))
+        if not unit or not math.isfinite(p.v) or p.v < 0:
             continue
         if set(p.l) - set(allowed) or any(p.l[k] not in allowed[k] for k in p.l):
             continue

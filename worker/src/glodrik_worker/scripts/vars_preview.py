@@ -158,7 +158,7 @@ def ciphertext(value):
     return None
 
 
-_encrypted_files = {}
+_encrypted_files: dict = {}
 
 
 def encrypted_file(path):

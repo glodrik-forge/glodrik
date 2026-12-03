@@ -43,8 +43,18 @@ CACHE_SECONDS = 3600  # discovery and keys; keys are fetched again at once for a
 LEEWAY = 60  # clock skew allowed for exp and iat
 STATE_SECONDS = 600
 CODE_SECONDS = 60
-HASHES = {"256": hashes.SHA256, "384": hashes.SHA384, "512": hashes.SHA512}
-CURVES = {"P-256": ec.SECP256R1, "P-384": ec.SECP384R1, "P-521": ec.SECP521R1}
+Hash = hashes.SHA256 | hashes.SHA384 | hashes.SHA512
+Curve = ec.SECP256R1 | ec.SECP384R1 | ec.SECP521R1
+HASHES: dict[str, type[Hash]] = {
+    "256": hashes.SHA256,
+    "384": hashes.SHA384,
+    "512": hashes.SHA512,
+}
+CURVES: dict[str, type[Curve]] = {
+    "P-256": ec.SECP256R1,
+    "P-384": ec.SECP384R1,
+    "P-521": ec.SECP521R1,
+}
 
 
 class OidcError(Exception):
@@ -84,18 +94,18 @@ def verify_signature(token: str, keys: list[dict]) -> dict:
     for k in candidates:
         try:
             if alg.startswith(("RS", "PS")) and k.get("kty") == "RSA":
-                key = rsa.RSAPublicNumbers(_int(k["e"]), _int(k["n"])).public_key()
-                pad = (
+                rsa_key = rsa.RSAPublicNumbers(_int(k["e"]), _int(k["n"])).public_key()
+                pad: padding.AsymmetricPadding = (
                     padding.PKCS1v15()
                     if alg.startswith("RS")
-                    else padding.PSS(mgf=padding.MGF1(HASHES[alg[2:]]()), salt_length=HASHES[alg[2:]].digest_size)
+                    else padding.PSS(mgf=padding.MGF1(digest), salt_length=digest.digest_size)
                 )
-                key.verify(signature, signed, pad, digest)
+                rsa_key.verify(signature, signed, pad, digest)
                 return claims
             if alg.startswith("ES") and k.get("kty") == "EC" and k.get("crv") in CURVES:
-                key = ec.EllipticCurvePublicNumbers(_int(k["x"]), _int(k["y"]), CURVES[k["crv"]]()).public_key()
+                ec_key = ec.EllipticCurvePublicNumbers(_int(k["x"]), _int(k["y"]), CURVES[k["crv"]]()).public_key()
                 half = len(signature) // 2
-                key.verify(
+                ec_key.verify(
                     encode_dss_signature(
                         int.from_bytes(signature[:half], "big"), int.from_bytes(signature[half:], "big")
                     ),

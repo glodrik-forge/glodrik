@@ -81,7 +81,8 @@ class Client:
         with self._request(
             "GET", f"/jobs/{job_id}/events/stream?after={after}", accept="text/event-stream", timeout=120
         ) as r:
-            kind, data = "message", []
+            kind = "message"
+            data: list[str] = []
             for raw in r:
                 line = raw.decode("utf-8", "replace").rstrip("\r\n")
                 if not line:

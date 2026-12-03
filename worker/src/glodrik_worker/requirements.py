@@ -86,7 +86,7 @@ def install(
         deadline = min(deadline, started + spec.timeout)
     env = galaxy_env(spec.galaxy)
     masker = Masker(spec.secrets(), spec.mask_patterns)
-    done = []
+    done: list[str] = []
     for kind, path in files.items():
         name = f"glodrik-job-{spec.job_id}-requirements"
         with tempfile.TemporaryFile("w+") as log:

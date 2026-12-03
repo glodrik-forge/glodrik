@@ -29,6 +29,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import valkey
 from argon2 import PasswordHasher
@@ -159,7 +160,7 @@ def end_user_sessions(db: Session, user_id: uuid.UUID, keep: uuid.UUID | None = 
 
 
 def delete_expired_sessions(db: Session) -> int:
-    result = db.execute(delete(m.UserSession).where(m.UserSession.expires_at <= datetime.now(UTC)))
+    result: Any = db.execute(delete(m.UserSession).where(m.UserSession.expires_at <= datetime.now(UTC)))
     db.commit()
     return result.rowcount
 

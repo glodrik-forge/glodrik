@@ -35,10 +35,11 @@ import subprocess
 import tarfile
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
+from typing import IO, cast
 from urllib.parse import quote
 
 import yaml
@@ -510,7 +511,7 @@ def find_playbooks(repo: Path) -> list[str]:
 
 
 def extract(
-    project_id: str, revision: str, dest: Path, ee_uid: int, submodules: list[Submodule] = (), lfs: bool = False
+    project_id: str, revision: str, dest: Path, ee_uid: int, submodules: Sequence[Submodule] = (), lfs: bool = False
 ) -> list[str]:
     """Unpack the commit into dest (which must not exist yet), each submodule at its commit, and with lfs
     the LFS files the worker has, each submodule's from its own clone. Returns the files (relative to dest)
@@ -587,13 +588,14 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
         f"{commit}^{{commit}}",
     ]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    stderr = cast(IO[bytes], proc.stderr)
     try:
         with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
             tar.extractall(dest, filter="data")
     except tarfile.TarError as e:
         proc.kill()
         proc.wait()
-        err = proc.stderr.read().decode(errors="replace")
+        err = stderr.read().decode(errors="replace")
         if "not a valid" in err or "Not a valid" in err or "unknown revision" in err or "not a git repository" in err:
             raise MissingCommit(
                 f"{what}: commit {commit[:12]} is not in this worker's copy of the project. "
@@ -601,7 +603,7 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
                 "removed after the retention period: launch with the latest commit"
             ) from None
         raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:] or e}") from None
-    err = proc.stderr.read().decode(errors="replace")
+    err = stderr.read().decode(errors="replace")
     if proc.wait() != 0:
         raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:]}")
 
@@ -611,7 +613,7 @@ LFS_OID = re.compile(rb"^oid sha256:([0-9a-f]{64})$", re.M)
 LFS_SIZE = re.compile(rb"^size ([0-9]+)$", re.M)
 
 
-def fill_lfs(dest: Path, objects: Path, skip: list[Path] = ()) -> list[str]:
+def fill_lfs(dest: Path, objects: Path, skip: Sequence[Path] = ()) -> list[str]:
     """Replace LFS pointer files in dest (not in the directories in skip) by their content from the clone's
     LFS objects, checking each one's SHA-256 and size. Files the clone doesn't have stay pointer files;
     returns their paths, relative to dest."""

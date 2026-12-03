@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 from . import jobdir, runner
-from .spec import SpecError, SyncSpec, parse_any
+from .spec import InventorySyncSpec, SpecError, SyncSpec, parse_any
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -64,6 +64,10 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return synced.rc
+
+    if isinstance(spec, InventorySyncSpec):
+        print("glodrik_worker: inventory syncs are run by the worker service only", file=sys.stderr)
+        return 2
 
     if args.cmd == "render":
         if spec.project_dir is None:

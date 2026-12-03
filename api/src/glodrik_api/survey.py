@@ -70,7 +70,8 @@ class ConditionError(ValueError):
 
 
 def _tokens(src: str) -> list[tuple[str, Any]]:
-    out, pos, src = [], 0, src.rstrip()
+    out: list[tuple[str, Any]] = []
+    pos, src = 0, src.rstrip()
     while pos < len(src):
         m = _TOKEN.match(src, pos)
         if not m or m.end() == pos:
@@ -330,7 +331,8 @@ def _choices(c: _Check, path: str, raw: Any, known: set[str]) -> list[dict]:
         return []
     if len(raw) > MAX_CHOICES:
         c.add(path, f"at most {MAX_CHOICES} choices")
-    out, seen = [], []
+    out: list[dict] = []
+    seen: list = []
     for i, ch in enumerate(raw):
         p = f"{path}[{i}]"
         if _scalar_value(ch):
@@ -443,13 +445,15 @@ def check(raw: Any) -> dict:
     if "questions" in raw and "pages" not in raw:
         for k in sorted(set(raw) - {"questions"}):
             c.add(k, "unknown key")
-        raw_pages, prefix = [{"questions": raw["questions"]}], None
+        raw_pages: Any = [{"questions": raw["questions"]}]
+        prefix = ""
     else:
         for k in sorted(set(raw) - {"pages"}):
             c.add(k, "unknown key")
-        raw_pages, prefix = raw.get("pages"), "pages"
+        raw_pages = raw.get("pages")
+        prefix = "pages"
     if not isinstance(raw_pages, list) or not raw_pages:
-        raise SurveyError([(prefix or "", "a list of pages")])
+        raise SurveyError([(prefix, "a list of pages")])
     if len(raw_pages) > MAX_PAGES:
         c.add("pages", f"at most {MAX_PAGES} pages")
     known: set[str] = set()
@@ -461,7 +465,7 @@ def check(raw: Any) -> dict:
             continue
         for k in sorted(set(rp) - PAGE_KEYS):
             c.add(f"{pp}.{k}" if pp else k, "unknown key")
-        page = {
+        page: dict[str, Any] = {
             "title": _text(c, f"{pp}.title", rp.get("title"), limit=200) or f"Page {pi + 1}",
             "description": _text(c, f"{pp}.description", rp.get("description")),
             "when": _when(c, f"{pp}.when", rp.get("when"), known),

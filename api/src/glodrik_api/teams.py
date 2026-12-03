@@ -21,6 +21,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Set
 from importlib import resources
 
 from .mail import Report, _list, _plural
@@ -82,7 +83,7 @@ def _rich(*runs: dict, **props) -> dict:
     return {"type": "RichTextBlock", "inlines": list(runs), **props}
 
 
-def _facts(pairs: list[tuple[str, str]], mono: set[str] = frozenset()) -> dict:
+def _facts(pairs: list[tuple[str, str]], mono: Set[str] = frozenset()) -> dict:
     """Label and value rows, in up to two columns, as in the mockup."""
     half = (len(pairs) + 1) // 2
     columns = []
@@ -210,7 +211,7 @@ def card(r: Report, logo: str | None = None) -> dict:
 
     if r.hosts:
         c = r.hosts
-        runs = []
+        runs: list[dict] = []
         for key, label, color in (
             ("unchanged", "unchanged", None),
             ("changed", "changed", "Accent"),

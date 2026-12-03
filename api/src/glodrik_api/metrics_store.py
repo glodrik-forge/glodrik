@@ -23,6 +23,7 @@ import socket
 import threading
 import time
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import valkey
 from sqlalchemy import create_engine, text
@@ -174,7 +175,7 @@ class Store:
 
     def write(self, batches: list[dict]) -> int:
         """Stores each point in its 15 s slot (by when the batch was collected); the points written."""
-        rows = []
+        rows: list[dict[str, Any]] = []
         days = set()
         with self.engine.begin() as c:
             for batch in batches:

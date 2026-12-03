@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import set_committed_value
@@ -77,7 +78,7 @@ def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> 
 
     proxy = None
     if (pc := project.proxy_credential) is not None:
-        login = decrypted(pc)
+        login = decrypted(pc) or {}
         proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
     ca = project.ca_credential.certificates if project.ca_credential is not None else None
     _note(used, project.ca_credential)
@@ -242,6 +243,8 @@ def plan(session, job: m.Job) -> Plan:
         team = session.get(m.Team, job.team_id) if job.team_id else None
         if inv is None or team is None:
             raise SpecError("the test run's inventory or team no longer exists")
+        if job.ee_image is None or job.playbook is None:
+            raise SpecError("the test run names no execution environment or playbook")
         cred = session.get(m.Credential, uuid.UUID(rs["credential_id"])) if rs.get("credential_id") else None
         vaults = [session.get(m.Credential, uuid.UUID(cid)) for cid in rs.get("vault_credential_ids") or []]
         if None in vaults:
@@ -371,7 +374,7 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
     # The commit recorded at launch, from the project the job was launched with; a test run's uploaded copy.
     if job.trigger == "cli" and job.template_id is None:
         up = (job.external or {}).get("upload") or {}
-        project = {"upload": {"sha256": up.get("sha256"), "size": up.get("size")}}
+        project: dict[str, Any] = {"upload": {"sha256": up.get("sha256"), "size": up.get("size")}}
         # Its requirements files, installed before it runs (a template's job has them in the content commit).
         if (job.external or {}).get("install_requirements"):
             project |= {
@@ -380,7 +383,7 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
             }
     elif job.project_revision is not None:
         project = _commit(session, job)
-    elif job.template.project.kind == "local":
+    elif job.template is not None and job.template.project.kind == "local":
         project = {"project_dir": job.template.project.path}
     else:
         raise SpecError("the job has no commit of its git project")

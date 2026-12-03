@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     JSON,
@@ -218,6 +218,9 @@ class ReportToken(Base):
 class UserGroup(Base):
     """A set of users in an organization; groups get roles through grants. Not an inventory group."""
 
+    if TYPE_CHECKING:  # set for responses
+        member_count: int
+
     __tablename__ = "user_groups"
     __table_args__ = (UniqueConstraint("organization_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -288,6 +291,11 @@ class Grant(Base):
 class Owned:
     """Owned by a team, or by the organization if team_id is null. Names are unique per owner."""
 
+    if TYPE_CHECKING:
+        __tablename__: str
+        id: Mapped[uuid.UUID]
+        access: list[str]  # what the user may do with it, set for a response (routes.with_access)
+
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)
     team_id: Mapped[uuid.UUID | None] = _fk("teams.id")
 
@@ -304,13 +312,8 @@ class Owned:
         session = object_session(self)
         if column is None or session is None:
             return []
-        return list(
-            session.scalars(
-                select(Grant.grantee_team_id).where(
-                    getattr(Grant, column) == self.id, Grant.grantee_team_id.is_not(None)
-                )
-            )
-        )
+        teams = session.scalars(select(Grant.grantee_team_id).where(getattr(Grant, column) == self.id))
+        return [t for t in teams if t is not None]
 
     @classmethod
     def _owner_unique(cls) -> UniqueConstraint:
@@ -356,6 +359,10 @@ class ExecutionEnvironment(Owned, Base):
     """An image jobs run in (docs: design/execution-environments.md): what workers pull, how, and what a worker's
     inspection found in it."""
 
+    if TYPE_CHECKING:  # set for responses
+        missing: list[str]
+        use_count: int
+
     __tablename__ = "execution_environments"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
@@ -393,6 +400,14 @@ class Gateway(Owned, Base):
 
 
 class Inventory(Owned, Base):
+    if TYPE_CHECKING:  # set for responses
+        host_count: int
+        group_count: int
+        manual_host_count: int
+        sources: list[Any]
+        vars_in_effect: Any
+        source_vars: list[Any]
+
     __tablename__ = "inventories"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
@@ -635,6 +650,10 @@ class GroupSource(Base):
 
 
 class Project(Owned, Base):
+    if TYPE_CHECKING:  # set for responses
+        sync_step: Any
+        sync_started_at: datetime | None
+
     __tablename__ = "projects"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()

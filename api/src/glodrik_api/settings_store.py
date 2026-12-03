@@ -115,7 +115,7 @@ def save(state, session: Session, changes: dict[str, Any]) -> Settings:
         new = apply(state.settings, {**after, **env})
     except SettingsError as e:
         raise ValueError(str(e)) from None
-    audited = {}
+    audited: dict[str, Any] = {}
     for key, value in checked.items():
         old = before.get(key)
         if old == value:

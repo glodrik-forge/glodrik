@@ -214,6 +214,8 @@ def test_syncs(api, inv, state):
     api.patch(f"/schedules/{sch['id']}", {"overlap": "run"})  # a second sync of one source never starts
     run_due(state, at("2030-01-01T02:00:05"))
     assert "already running" in api.get(f"/schedules/{sch['id']}")["last_error"]
+    api.patch(f"/schedules/{sch['id']}", {"survey": {}})  # only templates have surveys: an empty one changes nothing
+    api.patch(f"/schedules/{sch['id']}", {"survey": {"env": "prod"}}, expect=422)
     api.post(
         "/schedules", {"name": "x", "project_id": inv["project"]["id"], "timezone": "UTC", "rule": DAILY}, expect=422
     )

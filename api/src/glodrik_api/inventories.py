@@ -291,7 +291,7 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
             )
         )
     }
-    new_hosts = [
+    new_hosts: list[dict[str, Any]] = [
         {"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "address": n, "port": 22, "vars": {}}
         for n in rep.hosts
         if n not in existing
@@ -337,7 +337,7 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
             )
         )
     }
-    new_groups = [
+    new_groups: list[dict[str, Any]] = [
         {"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "vars": {}}
         for n in rep.groups
         if n not in gexisting
@@ -349,10 +349,10 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
     gupserts = []
     for name, (vars_, prio) in rep.groups.items():
         gid = group_ids[name]
-        old = gclaimed.get(gid)
-        if old is None:
+        before = gclaimed.get(gid)
+        if before is None:
             changes.groups_added += 1
-        elif old != (vars_, prio):
+        elif before != (vars_, prio):
             changes.groups_changed += 1
         else:
             continue
@@ -464,7 +464,7 @@ def _check_cycles(session: Session, inv_id: uuid.UUID) -> None:
 def exclusive_hosts(session: Session, source_id: uuid.UUID) -> int:
     """Hosts that only this source holds: what removing it deletes."""
     other = m.HostSource.__table__.alias()
-    return session.scalar(
+    stmt = (
         select(func.count())
         .select_from(m.HostSource)
         .join(m.Host, m.Host.id == m.HostSource.host_id)
@@ -474,6 +474,7 @@ def exclusive_hosts(session: Session, source_id: uuid.UUID) -> int:
             ~exists().where(and_(other.c.host_id == m.HostSource.host_id, other.c.source_id != source_id)),
         )
     )
+    return session.scalar(stmt) or 0
 
 
 __all__ = [

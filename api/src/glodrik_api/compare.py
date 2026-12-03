@@ -147,7 +147,7 @@ def compare(session, a: m.Job, b: m.Job) -> dict:
     tasks, cells = [], []
     for i, key in enumerate(order):
         ia, ib = info_a.get(key), info_b.get(key)
-        first = ia or ib
+        first = ia or info_b[key]
         tasks.append(
             {
                 "play": first["play"],

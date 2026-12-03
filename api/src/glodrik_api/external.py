@@ -30,6 +30,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from . import audit, auth
 from . import models as m
@@ -56,7 +57,7 @@ def new_token() -> str:
 
 
 def reporter(
-    session: Annotated[object, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
+    session: Annotated[Session, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
 ) -> m.ReportToken:
     """The reporting token of the request: 401 for anything else (a user's session isn't one)."""
     token = authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else ""

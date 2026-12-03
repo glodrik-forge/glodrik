@@ -310,12 +310,14 @@ def _name(value, what: str, pattern: re.Pattern = NAME_RE) -> str:
     return value
 
 
-def _str(d: dict, key: str, where: str, required: bool = True) -> str | None:
+def _optional_str(d: dict, key: str, where: str) -> str | None:
+    return None if d.get(key) is None else _str(d, key, where)
+
+
+def _str(d: dict, key: str, where: str) -> str:
     value = d.get(key)
     if value is None:
-        if required:
-            raise SpecError(f"{where}: {key} is required")
-        return None
+        raise SpecError(f"{where}: {key} is required")
     if not isinstance(value, str) or not value:
         raise SpecError(f"{where}: {key} must be a non-empty string")
     return value
@@ -398,8 +400,8 @@ def _proxy(px, where: str) -> Proxy | None:
         raise SpecError(f"{where}: must be an object")
     proxy = Proxy(
         url=_str(px, "url", where),
-        username=_str(px, "username", where, required=False),
-        password=_str(px, "password", where, required=False),
+        username=_optional_str(px, "username", where),
+        password=_optional_str(px, "password", where),
     )
     if not PROXY_URL_RE.match(proxy.url):
         raise SpecError(f"{where}: invalid URL {proxy.url!r}")
@@ -409,7 +411,7 @@ def _proxy(px, where: str) -> Proxy | None:
 
 
 def _cas(data: dict, where: str) -> str | None:
-    cas = _str(data, "ca_certificates", where, required=False)
+    cas = _optional_str(data, "ca_certificates", where)
     if cas is not None and (len(cas) > 262144 or "-----BEGIN CERTIFICATE-----" not in cas):
         raise SpecError(f"{where}: ca_certificates must be PEM certificates")
     return cas
@@ -435,11 +437,11 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
         raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
     job_id = _name(data.get("job_id"), "job_id")
     environment, files = parse_environment(data)
-    project_dir = _str(data, "project_dir", "spec", required=False)
+    project_dir = _optional_str(data, "project_dir", "spec")
     project: dict = {}
     if project_dir is None:
-        project_id = _str(data, "project_id", "spec", required=False)
-        revision = _str(data, "project_revision", "spec", required=False)
+        project_id = _optional_str(data, "project_id", "spec")
+        revision = _optional_str(data, "project_revision", "spec")
         if project_id is None or not UUID_RE.match(project_id):
             raise SpecError("spec: project_dir or a valid project_id is required")
         if revision is None or not REVISION_RE.match(revision):
@@ -454,7 +456,7 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
         )
     return InventorySyncSpec(
         job_id=job_id,
-        ee_image=_str(data, "ee_image", "spec", required=False),
+        ee_image=_optional_str(data, "ee_image", "spec"),
         path=relative_path(data.get("path"), "spec: path"),
         project_dir=project_dir,
         environment=environment,
@@ -482,7 +484,7 @@ def parse_sync(data: dict) -> SyncSpec:
     url = _str(p, "url", "project")
     if not URL_RE.match(url):
         raise SpecError(f"project: unsupported git URL {url!r}")
-    branch = _str(p, "branch", "project", required=False)
+    branch = _optional_str(p, "branch", "project")
     if branch is not None and not REF_RE.match(branch):
         raise SpecError(f"project: invalid branch {branch!r}")
     cred = None
@@ -491,10 +493,10 @@ def parse_sync(data: dict) -> SyncSpec:
         if not isinstance(c, dict) or c.get("kind") != "scm":
             raise SpecError(f"{where}: must be a source control credential")
         cred = ScmCredential(
-            username=_str(c, "username", where, required=False),
-            password=_str(c, "password", where, required=False),
-            ssh_private_key=_str(c, "ssh_private_key", where, required=False),
-            ssh_key_passphrase=_str(c, "ssh_key_passphrase", where, required=False),
+            username=_optional_str(c, "username", where),
+            password=_optional_str(c, "password", where),
+            ssh_private_key=_optional_str(c, "ssh_private_key", where),
+            ssh_key_passphrase=_optional_str(c, "ssh_key_passphrase", where),
         )
         if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
             raise SpecError(f"{where}: ssh_private_key is not a private key")
@@ -532,8 +534,8 @@ def _galaxy(servers, where: str) -> list[GalaxyServer]:
             raise SpecError(f"{at}: must be an object")
         server = GalaxyServer(
             url=_str(g, "url", at),
-            auth_url=_str(g, "auth_url", at, required=False),
-            token=_str(g, "token", at, required=False),
+            auth_url=_optional_str(g, "auth_url", at),
+            token=_optional_str(g, "token", at),
         )
         for u in (server.url, server.auth_url):
             if u is not None and not HTTP_URL_RE.match(u):
@@ -637,9 +639,9 @@ def parse(data: dict) -> JobSpec:
         cred = Credential(
             name=name,
             username=_name(_str(c, "username", where), f"{where} username"),
-            ssh_private_key=_str(c, "ssh_private_key", where, required=False),
-            password=_str(c, "password", where, required=False),
-            become_password=_str(c, "become_password", where, required=False),
+            ssh_private_key=_optional_str(c, "ssh_private_key", where),
+            password=_optional_str(c, "password", where),
+            become_password=_optional_str(c, "become_password", where),
         )
         if not (cred.ssh_private_key or cred.password):
             raise SpecError(f"{where}: needs ssh_private_key or password")
@@ -713,9 +715,9 @@ def parse(data: dict) -> JobSpec:
     _group_depths(groups)  # rejects cycles
     inventory_vars = _vars(inv, "inventory")
 
-    project_dir = _str(data, "project_dir", "spec", required=False)
-    project_id = _str(data, "project_id", "spec", required=False)
-    project_revision = _str(data, "project_revision", "spec", required=False)
+    project_dir = _optional_str(data, "project_dir", "spec")
+    project_id = _optional_str(data, "project_id", "spec")
+    project_revision = _optional_str(data, "project_revision", "spec")
     # A test run's working copy, uploaded with the CLI: fetched from the API (upload.py).
     upload = data.get("upload")
     if upload is not None:
@@ -763,13 +765,14 @@ def parse(data: dict) -> JobSpec:
     if RESERVED_VARS & secret_vars.keys():
         raise SpecError("secret_vars can't set variables managed by Glodrik")
     vaults = parse_vaults(data.get("vaults") or [])
+    environment, files = parse_environment(data)
 
     return JobSpec(
         job_id=job_id,
         ee_image=_str(data, "ee_image", "spec"),
         project_dir=project_dir,
         playbook=playbook,
-        limit=_str(data, "limit", "spec", required=False),
+        limit=_optional_str(data, "limit", "spec"),
         credentials=credentials,
         gateways=gateways,
         hosts=hosts,
@@ -779,7 +782,8 @@ def parse(data: dict) -> JobSpec:
         extra_vars=extra_vars,
         secret_vars=secret_vars,
         vaults=vaults,
-        **dict(zip(("environment", "files"), parse_environment(data), strict=True)),
+        environment=environment,
+        files=files,
         **_pull(data),
         project_id=project_id if repo else None,
         project_revision=project_revision if repo else None,
@@ -853,7 +857,8 @@ DEFAULT_FROM = ("template", "team", "organization")
 
 def _check_gateway_cycles(gateways: dict[str, Gateway]) -> None:
     for start in gateways:
-        seen, cur = set(), start
+        seen: set[str] = set()
+        cur: str | None = start
         while cur is not None:
             if cur in seen:
                 raise SpecError(f"gateway chain loops at {cur!r}")
@@ -894,12 +899,12 @@ def host_groups(spec: JobSpec, host: str) -> list[Group]:
             parents[child].append(g.name)
     member, todo = set(), list(direct)
     while todo:
-        g = todo.pop()
-        if g not in member:
-            member.add(g)
-            todo.extend(parents[g])
+        name = todo.pop()
+        if name not in member:
+            member.add(name)
+            todo.extend(parents[name])
     depths = _group_depths(spec.groups)
-    groups = [spec.groups[g] for g in member]
+    groups = [spec.groups[name] for name in member]
     # Ansible's own order (Group.priority defaults to 1); 0 and negative priorities sort before the default.
     return sorted(groups, key=lambda g: (depths[g.name], 1 if g.priority is None else g.priority, g.name))
 

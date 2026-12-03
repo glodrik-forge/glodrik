@@ -16,7 +16,7 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 
 from . import models as m
 from . import schemas as s
@@ -186,15 +186,16 @@ def search(
     if not want("job"):
         return s.SearchOut(q=q, groups=groups)
     J = m.Job
-    cond = J.template_name.ilike(contains(q), escape="\\") if len(q) >= MIN_LENGTH else None
+    conds: list[ColumnElement[bool]] = []
     if number:
-        by_number = J.number == int(number.group(1))
-        cond = by_number if cond is None else or_(by_number, cond)
-    stmt = _owned_filter(select(J), J, organization, None).where(cond, acc.job_condition())
+        conds.append(J.number == int(number.group(1)))
+    if len(q) >= MIN_LENGTH:
+        conds.append(J.template_name.ilike(contains(q), escape="\\"))
+    stmt = _owned_filter(select(J), J, organization, None).where(or_(*conds), acc.job_condition())
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     if total:
         first = (J.number != int(number.group(1)),) if number else ()
-        rows = session.scalars(stmt.order_by(*first, J.created_at.desc(), J.id).offset(offset).limit(limit))
+        jobs = session.scalars(stmt.order_by(*first, J.created_at.desc(), J.id).offset(offset).limit(limit))
         groups.append(
             s.SearchGroup(
                 kind="job",
@@ -208,7 +209,7 @@ def search(
                         time=j.created_at,
                         detail=SYNCS.get(j.kind, j.playbook),
                     )
-                    for j in rows
+                    for j in jobs
                 ],
             )
         )
