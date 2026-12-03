@@ -6,3 +6,5 @@ releases:
     fragments:
     - first-release.yml
     release_date: '2026-12-03'
+  0.1.0a2:
+    release_date: '2026-12-03'
