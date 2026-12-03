@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[Unit]
+Description=Glodrik's database
+
+[Container]
+Image=quay.io/hummingbird/postgresql:18
+ContainerName=glodrik-postgres
+HostName=glodrik-postgres
+Network=glodrik.network
+EnvironmentFile=%h/.config/glodrik/postgres.env
+Volume=glodrik-postgres.volume:/var/lib/postgresql/data
+# Started only once it answers. Over TCP, as the first start's setup phase only listens on the socket.
+HealthCmd=pg_isready -q -h 127.0.0.1 -U glodrik -d glodrik
+HealthInterval=5s
+HealthStartPeriod=60s
+Notify=healthy
+
+[Service]
+Restart=always
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

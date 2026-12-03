@@ -15,6 +15,8 @@ One directory per container, each with its own README, Containerfile and tests:
 | `cli/` | The `glodrik` command line client: personal API tokens, test runs of a working copy (not a container; the API serves it as `glodrik.pyz`) |
 | `collection/` | The `glodrik.report` Ansible collection: a callback plugin that reports `ansible-playbook` runs on other machines as external runs (not a container; the API serves it as a tarball) |
 
+To install Glodrik with rootless podman, see [`install/podman`](install/podman/README.md).
+
 The development setup (local PostgreSQL and Valkey, a test lab, system tests) and the design docs aren't published yet; some READMEs already refer to them.
 
 ## License

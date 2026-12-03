@@ -14,22 +14,7 @@ The gateway keeps no per-job state. Each job gets a new key and a short-lived ce
 
 ## Running
 
-Rootless, as an unprivileged user, like everything in Glodrik. sshd runs as UID 65532 (`glodrik`), Hummingbird's container user, and can only log in itself, which is the only login there is. For example as a quadlet in `~/.config/containers/systemd/glodrik-gateway.container`, with lingering enabled for the user:
-
-```
-[Container]
-Image=localhost/glodrik-gateway:latest
-ContainerName=glodrik-gateway
-Network=host
-UserNS=keep-id:uid=65532,gid=65532
-Volume=%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z
-
-[Service]
-Restart=always
-
-[Install]
-WantedBy=default.target
-```
+Rootless, as an unprivileged user, like everything in Glodrik. sshd runs as UID 65532 (`glodrik`), Hummingbird's container user, and can only log in itself, which is the only login there is. [`install/podman`](../install/podman/README.md#gateways) has a quadlet for it and the steps.
 
 `~/.config/glodrik-gateway` must contain `user_ca.pub`, the public key of Glodrik's user CA. The entrypoint creates `ssh_host_ed25519_key` there on first start unless one is provided. The gateway listens on port 2222.
 

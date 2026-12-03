@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# systemd opens the port and hands it to nginx. A port published by rootless podman would hide the users' addresses,
+# which the audit log needs.
+[Unit]
+Description=Glodrik's HTTPS port
+
+[Socket]
+ListenStream=0.0.0.0:8443
+ListenStream=[::]:8443
+BindIPv6Only=ipv6-only
+
+[Install]
+WantedBy=sockets.target

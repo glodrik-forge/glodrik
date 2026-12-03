@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[Unit]
+Description=Glodrik gateway
+
+[Container]
+Image=ghcr.io/glodrik-forge/glodrik-gateway:latest
+ContainerName=glodrik-gateway
+Network=host
+UserNS=keep-id:uid=65532,gid=65532
+Volume=%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z
+
+[Service]
+# The first start with a new image can take minutes: podman copies it for the user mapping.
+TimeoutStartSec=900
+Restart=always
+
+[Install]
+WantedBy=default.target
