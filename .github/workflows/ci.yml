@@ -48,6 +48,7 @@ jobs:
       yaml: ${{ steps.changes.outputs.yaml }}
       ansible: ${{ steps.changes.outputs.ansible }}
       shell: ${{ steps.changes.outputs.shell }}
+      workflows: ${{ steps.changes.outputs.workflows }}
       containerfiles: ${{ steps.changes.outputs.containerfiles }}
       system: ${{ steps.changes.outputs.system }}
     steps:
@@ -61,7 +62,8 @@ jobs:
         run: python3 .github/scripts/changes.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
 
   secrets:
-    name: Secrets and internal addresses
+    name: Secrets and Containerfiles
+    needs: changes
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -78,214 +80,68 @@ jobs:
         run: >-
           podman run --rm -v "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
           git /repo --config /repo/.gitleaks.toml --no-banner --redact
-
-  repository:
-    name: Licenses and changelog
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    container:
-      image: quay.io/hummingbird/python:3.15-builder
-      options: --user 0
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Prepare the container
-        working-directory: /
-        run: |
-          dnf -y -q install git-core tar gzip libstdc++ libatomic
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the linters
-        run: |
-          python3 -m venv /opt/lint
-          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
-          echo /opt/lint/bin >> "$GITHUB_PATH"
-      - name: reuse
-        run: reuse lint
-      - name: antsibull-changelog
-        run: antsibull-changelog lint
-
-  workflows:
-    name: Workflows
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    container:
-      image: quay.io/hummingbird/python:3.15-builder
-      options: --user 0
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Prepare the container
-        working-directory: /
-        run: |
-          dnf -y -q install git-core tar gzip libstdc++ libatomic
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the linters
-        run: |
-          python3 -m venv /opt/lint
-          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
-          echo /opt/lint/bin >> "$GITHUB_PATH"
-      - name: actionlint
-        run: actionlint
-      - name: zizmor
-        run: zizmor --offline .github
-
-  ruff:
-    name: Python style
-    needs: changes
-    if: needs.changes.outputs.python == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    container:
-      image: quay.io/hummingbird/python:3.15-builder
-      options: --user 0
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Prepare the container
-        working-directory: /
-        run: |
-          dnf -y -q install git-core tar gzip libstdc++ libatomic
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the linters
-        run: |
-          python3 -m venv /opt/lint
-          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
-          echo /opt/lint/bin >> "$GITHUB_PATH"
-      - name: ruff check
-        run: ruff check .
-      - name: ruff format
-        run: ruff format --check .
-
-  yamllint:
-    name: YAML
-    needs: changes
-    if: needs.changes.outputs.yaml == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    container:
-      image: quay.io/hummingbird/python:3.15-builder
-      options: --user 0
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Prepare the container
-        working-directory: /
-        run: |
-          dnf -y -q install git-core tar gzip libstdc++ libatomic
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the linters
-        run: |
-          python3 -m venv /opt/lint
-          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
-          echo /opt/lint/bin >> "$GITHUB_PATH"
-      - name: yamllint
-        run: yamllint .
-
-  ansible-lint:
-    name: Ansible
-    needs: changes
-    if: needs.changes.outputs.ansible == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    container:
-      image: quay.io/hummingbird/python:3.15-builder
-      options: --user 0
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Prepare the container
-        working-directory: /
-        run: |
-          dnf -y -q install git-core tar gzip libstdc++ libatomic
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the linters
-        run: |
-          python3 -m venv /opt/lint
-          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
-          echo /opt/lint/bin >> "$GITHUB_PATH"
-      - name: ansible-lint
-        run: ansible-lint
-
-  shellcheck:
-    name: Shell scripts
-    needs: changes
-    if: needs.changes.outputs.shell == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    container:
-      image: quay.io/hummingbird/python:3.15-builder
-      options: --user 0
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Prepare the container
-        working-directory: /
-        run: |
-          dnf -y -q install git-core tar gzip libstdc++ libatomic
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the linters
-        run: |
-          python3 -m venv /opt/lint
-          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
-          echo /opt/lint/bin >> "$GITHUB_PATH"
-      - name: shellcheck
-        run: git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' | xargs shellcheck
-
-  hadolint:
-    name: Containerfiles
-    needs: changes
-    if: needs.changes.outputs.containerfiles == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
       - name: hadolint
+        if: ${{ !cancelled() && needs.changes.outputs.containerfiles == 'true' }}
         run: >-
           git ls-files '*Containerfile' | xargs podman run --rm -v "$PWD:/repo:ro" -w /repo "$HADOLINT_IMAGE"
           hadolint -c .hadolint.yaml
+
+  lint:
+    name: Linters
+    needs: changes
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        id: linters
+        run: |
+          python3 -m venv /opt/lint
+          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
+          echo /opt/lint/bin >> "$GITHUB_PATH"
+      # Each runs although another failed: one look shows everything.
+      - name: reuse
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' }}
+        run: reuse lint
+      - name: antsibull-changelog
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' }}
+        run: antsibull-changelog lint
+      - name: actionlint
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.workflows == 'true' }}
+        run: actionlint
+      - name: zizmor
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.workflows == 'true' }}
+        run: zizmor --offline .github
+      - name: ruff check
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.python == 'true' }}
+        run: ruff check .
+      - name: ruff format
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.python == 'true' }}
+        run: ruff format --check .
+      - name: yamllint
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.yaml == 'true' }}
+        run: yamllint .
+      - name: ansible-lint
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.ansible == 'true' }}
+        run: ansible-lint
+      - name: shellcheck
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.shell == 'true' }}
+        run: git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' | xargs shellcheck
 
   api:
     name: Backend
@@ -435,32 +291,8 @@ jobs:
         run: python3 --version | grep -F "Python $WANTED."
       - name: pytest
         run: PYTHONPATH=src .venv/bin/pytest tests
-
-  cli-types:
-    name: CLI types
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    container:
-      image: quay.io/hummingbird/python:3.15-builder
-      options: --user 0
-    defaults:
-      run:
-        shell: bash
-        working-directory: cli
-    steps:
-      - name: Prepare the container
-        working-directory: /
-        run: |
-          dnf -y -q install git-core tar gzip libstdc++ libatomic
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
       - name: mypy
+        if: matrix.python == '3.15'
         run: |
           python3 -m venv ../.lint
           ../.lint/bin/pip install --quiet --require-hashes -r ../requirements-lint.txt
@@ -623,18 +455,11 @@ jobs:
     needs:
       - changes
       - secrets
-      - repository
-      - workflows
-      - ruff
-      - yamllint
-      - ansible-lint
-      - shellcheck
-      - hadolint
+      - lint
       - api
       - worker
       - broker
       - cli
-      - cli-types
       - frontend
       - reporter
       - management-ee

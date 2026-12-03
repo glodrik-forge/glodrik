@@ -36,6 +36,7 @@ AREAS = {
         LINT,
     ),
     "shell": (r"\.sh$", r"rootfs/usr/", r"^tests/system/gitserver/entrypoint$", LINT),
+    "workflows": (LINT,),  # and every change to .github, as everything
     "containerfiles": (r"Containerfile$", r"^\.hadolint\.yaml$"),
     "system": (r"^(api|worker|broker|cli|collection|frontend|management-ee|dev)/", r"^tests/"),
 }

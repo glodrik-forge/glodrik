@@ -1,9 +1,24 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "schedule:monthly"
+  ],
   "rangeStrategy": "auto",
   "minimumReleaseAge": "3 days",
-  "constraints": { "python": "==3.15.*" },
+  "packageRules": [
+    {
+      "description": "One pull request a month, major versions in one of their own; security fixes come at once",
+      "matchPackageNames": [
+        "*"
+      ],
+      "groupName": "dependencies"
+    }
+  ],
+  "constraints": {
+    "python": "==3.15.*"
+  },
   "pip-compile": {
     "managerFilePatterns": [
       "/^(api|worker|broker|cli)/requirements(-dev)?\\.txt$/",
@@ -12,17 +27,26 @@
     ]
   },
   "pip_requirements": {
-    "managerFilePatterns": ["/^management-ee/requirements\\.txt$/"]
+    "managerFilePatterns": [
+      "/^management-ee/requirements\\.txt$/"
+    ]
   },
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/"],
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.yml$/"
+      ],
       "matchStrings": [
         "_IMAGE: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
       ],
       "datasourceTemplate": "docker"
     }
   ],
-  "lockFileMaintenance": { "enabled": true }
+  "lockFileMaintenance": {
+    "enabled": true,
+    "extends": [
+      "schedule:monthly"
+    ]
+  }
 }

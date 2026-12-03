@@ -569,7 +569,10 @@ def test_https_proxy_ca_submodules_and_lfs(api, git, inventory):
     )
     job1 = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
     assert job1["status"] == "successful", job1
-    assert "version-7 sub-s1 lfs-lfs-content-1 sublfs-sub-lfs-1 removed-pointer-True" in output(api, job1["id"])
+    shown = output(api, job1["id"])
+    assert "version-7 sub-s1 lfs-lfs-content-1 sublfs-sub-lfs-1 removed-pointer-True" in shown, (
+        f"{shown}\nwarnings: {job1['warnings']}\nthe sync:\n{out}"
+    )
     # The LFS file in the submodule came from the submodule's clone; the removed one is a warning.
     assert job1["warnings"] == ["1 LFS file isn't on the worker and stays a pointer file: assets/removed.bin"], job1
     sub_objects = api.project_cache / project["id"] / "repo" / ".git" / "modules" / "sub" / "lfs" / "objects"
