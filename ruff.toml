@@ -7,7 +7,7 @@ extend-exclude = ["deploy"]
 
 # What runs outside Glodrik's own images, on whatever Python is there.
 [per-file-target-version]
-"cli/**" = "py311"
+"cli/**" = "py312"
 "collection/**" = "py310"
 "worker/src/glodrik_worker/scripts/**" = "py310"
 

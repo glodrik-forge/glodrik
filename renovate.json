@@ -14,5 +14,15 @@
   "pip_requirements": {
     "managerFilePatterns": ["/^management-ee/requirements\\.txt$/"]
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/"],
+      "matchStrings": [
+        "_IMAGE: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "lockFileMaintenance": { "enabled": true }
 }

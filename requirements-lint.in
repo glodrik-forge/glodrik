@@ -9,4 +9,4 @@ antsibull-changelog
 shellcheck-py==0.11.0.1
 actionlint-py==1.7.12.25
 zizmor==1.33.1
-reuse==6.3.0
+reuse[charset-normalizer]==6.3.0

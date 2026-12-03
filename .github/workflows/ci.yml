@@ -1,0 +1,652 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Every pull request and every push to main. A part's jobs only run if the change touches it
+# (.github/scripts/changes.py); `ci-ok` is the one check to require.
+#
+# Jobs run in Glodrik's own base images. The ones that start containers themselves run on GitHub's machine,
+# which is always Ubuntu.
+name: CI
+
+"on":
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # yamllint disable rule:line-length
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+  HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  # yamllint enable rule:line-length
+  PYTHON_IMAGE: quay.io/hummingbird/python:3.15-builder
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      api: ${{ steps.changes.outputs.api }}
+      worker: ${{ steps.changes.outputs.worker }}
+      broker: ${{ steps.changes.outputs.broker }}
+      cli: ${{ steps.changes.outputs.cli }}
+      frontend: ${{ steps.changes.outputs.frontend }}
+      reporter: ${{ steps.changes.outputs.reporter }}
+      management_ee: ${{ steps.changes.outputs.management_ee }}
+      gateway: ${{ steps.changes.outputs.gateway }}
+      python: ${{ steps.changes.outputs.python }}
+      yaml: ${{ steps.changes.outputs.yaml }}
+      ansible: ${{ steps.changes.outputs.ansible }}
+      shell: ${{ steps.changes.outputs.shell }}
+      containerfiles: ${{ steps.changes.outputs.containerfiles }}
+      system: ${{ steps.changes.outputs.system }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 .github/scripts/changes.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
+
+  secrets:
+    name: Secrets and internal addresses
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: gitleaks
+        run: >-
+          podman run --rm -v "$PWD:/repo:ro" "$GITLEAKS_IMAGE"
+          git /repo --config /repo/.gitleaks.toml --no-banner --redact
+
+  repository:
+    name: Licenses and changelog
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        run: |
+          python3 -m venv /opt/lint
+          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
+          echo /opt/lint/bin >> "$GITHUB_PATH"
+      - name: reuse
+        run: reuse lint
+      - name: antsibull-changelog
+        run: antsibull-changelog lint
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        run: |
+          python3 -m venv /opt/lint
+          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
+          echo /opt/lint/bin >> "$GITHUB_PATH"
+      - name: actionlint
+        run: actionlint
+      - name: zizmor
+        run: zizmor --offline .github
+
+  ruff:
+    name: Python style
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        run: |
+          python3 -m venv /opt/lint
+          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
+          echo /opt/lint/bin >> "$GITHUB_PATH"
+      - name: ruff check
+        run: ruff check .
+      - name: ruff format
+        run: ruff format --check .
+
+  yamllint:
+    name: YAML
+    needs: changes
+    if: needs.changes.outputs.yaml == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        run: |
+          python3 -m venv /opt/lint
+          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
+          echo /opt/lint/bin >> "$GITHUB_PATH"
+      - name: yamllint
+        run: yamllint .
+
+  ansible-lint:
+    name: Ansible
+    needs: changes
+    if: needs.changes.outputs.ansible == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        run: |
+          python3 -m venv /opt/lint
+          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
+          echo /opt/lint/bin >> "$GITHUB_PATH"
+      - name: ansible-lint
+        run: ansible-lint
+
+  shellcheck:
+    name: Shell scripts
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the linters
+        run: |
+          python3 -m venv /opt/lint
+          /opt/lint/bin/pip install --quiet --require-hashes -r requirements-lint.txt
+          echo /opt/lint/bin >> "$GITHUB_PATH"
+      - name: shellcheck
+        run: git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' | xargs shellcheck
+
+  hadolint:
+    name: Containerfiles
+    needs: changes
+    if: needs.changes.outputs.containerfiles == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: hadolint
+        run: >-
+          git ls-files '*Containerfile' | xargs podman run --rm -v "$PWD:/repo:ro" -w /repo "$HADOLINT_IMAGE"
+          hadolint -c .hadolint.yaml
+
+  api:
+    name: Backend
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Start the development services
+        working-directory: .
+        run: python dev/dev.py up
+      - name: mypy and pytest in the image's Python
+        run: |
+          podman run --rm --network host --user 0 -e HOME=/root \
+          -v "$PWD:/src" -v "$HOME/.local/state:/root/.local/state" \
+          "$PYTHON_IMAGE" /src/.github/scripts/api.sh
+
+  worker:
+    name: Worker
+    needs: changes
+    if: needs.changes.outputs.worker == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+        working-directory: worker
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --require-hashes -r requirements-dev.txt
+      - name: Install the component
+        run: .venv/bin/pip install --quiet --no-deps -e .
+      - name: mypy
+        run: |
+          python3 -m venv ../.lint
+          ../.lint/bin/pip install --quiet --require-hashes -r ../requirements-lint.txt
+          ../.lint/bin/mypy --python-executable .venv/bin/python
+      - name: Install Ansible and rsync for the tests
+        run: |
+          dnf -y -q install rsync
+          python3 -m venv /opt/ansible
+          /opt/ansible/bin/pip install --quiet --require-hashes -r ../tests/system/requirements.txt
+      - name: pytest
+        run: PATH="/opt/ansible/bin:$PATH" .venv/bin/pytest
+
+  broker:
+    name: Connection broker
+    needs: changes
+    if: needs.changes.outputs.broker == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+        working-directory: broker
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --require-hashes -r requirements-dev.txt
+      - name: mypy
+        run: |
+          python3 -m venv ../.lint
+          ../.lint/bin/pip install --quiet --require-hashes -r ../requirements-lint.txt
+          ../.lint/bin/mypy
+      - name: pytest
+        run: .venv/bin/pytest
+
+  cli:
+    name: CLI (Python ${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.12"
+            image: docker.io/library/almalinux:10
+          - python: "3.15"
+            image: quay.io/hummingbird/python:3.15-builder
+    container:
+      image: ${{ matrix.image }}
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+        working-directory: cli
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --require-hashes -r requirements-dev.txt
+      - name: Python version
+        env:
+          WANTED: ${{ matrix.python }}
+        run: python3 --version | grep -F "Python $WANTED."
+      - name: pytest
+        run: PYTHONPATH=src .venv/bin/pytest tests
+
+  cli-types:
+    name: CLI types
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+        working-directory: cli
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mypy
+        run: |
+          python3 -m venv ../.lint
+          ../.lint/bin/pip install --quiet --require-hashes -r ../requirements-lint.txt
+          ../.lint/bin/mypy
+
+  frontend:
+    name: Frontend
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    container:
+      image: quay.io/hummingbird/nodejs:26-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: biome
+        run: npx --no-install biome ci .
+      - name: Build
+        run: npm run build
+      - name: vitest
+        run: npm test
+
+  reporter:
+    name: Frontend reporter
+    needs: changes
+    if: needs.changes.outputs.reporter == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    container:
+      image: quay.io/hummingbird/python:3.15-builder
+      options: --user 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the container
+        working-directory: /
+        run: |
+          dnf -y -q install git-core tar gzip libstdc++ libatomic
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: |
+          python3 -m venv /opt/test
+          /opt/test/bin/pip install --quiet --require-hashes -r broker/requirements-dev.txt
+      - name: pytest
+        run: /opt/test/bin/pytest frontend/reporter
+
+  management-ee:
+    name: Management EE
+    needs: changes
+    if: needs.changes.outputs.management_ee == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: |
+            broker/requirements-dev.txt
+      - name: Install
+        run: pip install --quiet --require-hashes -r broker/requirements-dev.txt
+      - name: Build
+        run: podman build -t localhost/glodrik-management-ee:test management-ee
+      - name: pytest
+        run: GLODRIK_MANAGEMENT_EE=localhost/glodrik-management-ee:test pytest management-ee/tests
+
+  gateway:
+    name: Gateway
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: podman build gateway
+
+  system:
+    name: System and UI tests
+    needs: changes
+    if: needs.changes.outputs.system == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: |
+            api/requirements-dev.txt
+            worker/requirements-dev.txt
+            tests/system/requirements.txt
+      - name: Install
+        run: |
+          for part in api worker; do
+          python -m venv "$part/.venv"
+          "$part/.venv/bin/pip" install --quiet --require-hashes -r "$part/requirements-dev.txt"
+          "$part/.venv/bin/pip" install --quiet --no-deps -e "$part"
+          done
+          python -m venv tests/.venv
+          tests/.venv/bin/pip install --quiet --require-hashes -r tests/system/requirements.txt
+          tests/.venv/bin/playwright install --with-deps chromium
+      - name: Start the development services
+        run: python dev/dev.py up
+      - name: Build the images the tests run
+        run: |
+          podman build -q -t localhost/glodrik-management-ee:test management-ee
+          podman build -q -t localhost/glodrik-broker:latest broker
+          podman build -q -t localhost/glodrik-frontend:latest frontend
+      - name: pytest
+        run: tests/.venv/bin/pytest tests/system
+
+  ci-ok:
+    name: ci-ok
+    needs:
+      - changes
+      - secrets
+      - repository
+      - workflows
+      - ruff
+      - yamllint
+      - ansible-lint
+      - shellcheck
+      - hadolint
+      - api
+      - worker
+      - broker
+      - cli
+      - cli-types
+      - frontend
+      - reporter
+      - management-ee
+      - gateway
+      - system
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or wasn't needed
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: test "$FAILED" = false
+
+...

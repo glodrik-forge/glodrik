@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Newer than the list this actionlint knows.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+
+...

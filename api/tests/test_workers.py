@@ -5,6 +5,7 @@ self-healing and the topology view (docs: design/workers.md)."""
 
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -357,7 +358,7 @@ def test_jobs_no_worker_can_take_dont_hold_up_newer_ones(api, client, worker, se
             s.commit()
 
 
-def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup):
+def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup, monkeypatch):
     """A job no worker could take for GLODRIK_NO_WORKER_TIMEOUT_SECONDS ends with an error naming why; the clock
     starts when dispatch first finds no worker for it, and stops once one takes it."""
     from glodrik_api import dispatch
@@ -365,6 +366,13 @@ def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup)
 
     sessions = client.app.state.sessions
     st = client.app.state
+    # The app's own dispatcher thread leaves the jobs to this test (it would lock or end them meanwhile).
+    real = dispatch.dispatch
+    monkeypatch.setattr(
+        dispatch,
+        "dispatch",
+        lambda *a, **kw: 0 if threading.current_thread() is st.dispatcher else real(*a, **kw),
+    )
     org_id = uuid.UUID(setup["inv"]["organization_id"])
     with sessions() as s:
         old, new = (

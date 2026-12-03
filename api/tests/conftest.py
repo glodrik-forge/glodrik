@@ -8,6 +8,7 @@ Each test session creates its own database and drops it afterwards.
 from __future__ import annotations
 
 import os
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def database_url() -> str:
 
 
 @pytest.fixture(scope="session")
-def settings(database_url, monkeypatch_session) -> Settings:
+def settings(database_url, monkeypatch_session, tmp_path_factory) -> Settings:
     for k, v in dev_env().items():
         monkeypatch_session.setenv(k, v)
     monkeypatch_session.setenv("GLODRIK_DATABASE_URL", database_url)
@@ -59,6 +60,10 @@ def settings(database_url, monkeypatch_session) -> Settings:
     monkeypatch_session.setenv("GLODRIK_MAINTENANCE_INTERVAL", "0")
     # The test worker "w" (below) heartbeats once and stays online for the whole session.
     monkeypatch_session.setenv("GLODRIK_WORKER_OFFLINE_SECONDS", "86400")
+    # A throwaway CA for gateway certificates.
+    key = tmp_path_factory.mktemp("ca") / "user_ca"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    monkeypatch_session.setenv("GLODRIK_CA_KEY", str(key))
     return Settings.from_env()
 
 

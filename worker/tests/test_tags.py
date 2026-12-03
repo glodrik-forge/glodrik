@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Playbook tags from ansible-playbook --list-tags (tags.py)."""
 
+import os
 import shutil
 import subprocess
 
@@ -87,7 +88,7 @@ def test_one_by_one_with_ansible(tmp_path):
         cwd=tmp_path,
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "ANSIBLE_NOCOLOR": "1", "HOME": str(tmp_path)},
+        env={"PATH": os.environ["PATH"], "ANSIBLE_NOCOLOR": "1", "HOME": str(tmp_path)},
     ).stdout
     found = tags.parse_one_by_one(out)
     assert found["a.yml"] == {"tags": [{"play": "Provision instances", "tags": ["provision", "web"]}]}

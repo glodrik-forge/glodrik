@@ -300,7 +300,7 @@ def build_cli(root: Path) -> bytes:
 
 @router.get("/cli/glodrik.pyz")
 def cli() -> Response:
-    """The glodrik CLI as a single file (Python 3.11 or later, nothing else). No authentication."""
+    """The glodrik CLI as a single file (Python 3.12 or later, nothing else). No authentication."""
     root = cli_dir()
     if not (root / "glodrik_cli").is_dir():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "the CLI isn't installed with this backend (GLODRIK_CLI_DIR)")

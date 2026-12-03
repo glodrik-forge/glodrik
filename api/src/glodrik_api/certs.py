@@ -18,7 +18,7 @@ from pathlib import Path
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import dsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 from cryptography.hazmat.primitives.serialization import SSHCertificateBuilder, SSHCertificateType
 
 PRINCIPAL = "glodrik"
@@ -42,8 +42,8 @@ def sign(ca, public_key: str, job_id: str, destinations: list[str], validity: ti
         key = serialization.load_ssh_public_key(public_key.strip().encode())
     except (ValueError, TypeError, UnsupportedAlgorithm) as e:
         raise CertError(f"invalid public key: {e}") from None
-    if isinstance(key, dsa.DSAPublicKey):
-        raise CertError("invalid public key: DSA keys aren't supported")
+    if not isinstance(key, (ec.EllipticCurvePublicKey, ed25519.Ed25519PublicKey, rsa.RSAPublicKey)):
+        raise CertError("invalid public key: only Ed25519, ECDSA and RSA keys are supported")
     now = datetime.now(UTC)
     cert = (
         SSHCertificateBuilder()

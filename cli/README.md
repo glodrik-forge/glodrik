@@ -2,7 +2,7 @@
 
 Glodrik's command line client. For now it does **test runs**: a playbook from your working copy runs on a Glodrik worker with an inventory's hosts, credentials and gateways (no template, nothing to commit), and its output comes back to your terminal. Design: docs `design/cli-and-test-runs.md`.
 
-Python 3.11 or later, nothing else.
+Python 3.12 or later, nothing else.
 
 ## Install
 
