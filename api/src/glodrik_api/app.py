@@ -20,8 +20,19 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import (audit, auth, dates, metricpoints, metrics_store, notifications, oidc, references, settings_store,
-               telemetry, topology)
+from . import (
+    audit,
+    auth,
+    dates,
+    metricpoints,
+    metrics_store,
+    notifications,
+    oidc,
+    references,
+    settings_store,
+    telemetry,
+    topology,
+)
 from .access import Access
 from .auth import find_session
 from .models import User, UserSession
@@ -51,8 +62,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store.start()
         threads = [store]
         if settings.maintenance_interval > 0:
-            app.state.maintenance = Maintenance(app.state.sessions, app.state.settings.event_retention_days,
-                                                settings.maintenance_interval)
+            app.state.maintenance = Maintenance(
+                app.state.sessions, app.state.settings.event_retention_days, settings.maintenance_interval
+            )
             threads.append(app.state.maintenance)
             threads[-1].start()
         threads.append(settings_store.Watcher(app.state))
@@ -75,12 +87,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         metricpoints.set_sink(metrics_store.push(app.state.valkey, settings.valkey_prefix))
         threads.append(metrics_store.Writer(store, app.state.valkey, settings.valkey_prefix))
         threads[-1].start()
-        threads.append(metrics_store.Keeper(
-            store, app.state.valkey, settings.valkey_prefix, topology.INSTANCE, sample_engine=engine,
-            retention=lambda: {"s15": app.state.settings.metrics_retention_15s_days,
-                               "m1": app.state.settings.metrics_retention_1m_days,
-                               "h1": app.state.settings.metrics_retention_1h_days},
-            interval=metricpoints.interval()))
+        threads.append(
+            metrics_store.Keeper(
+                store,
+                app.state.valkey,
+                settings.valkey_prefix,
+                topology.INSTANCE,
+                sample_engine=engine,
+                retention=lambda: {
+                    "s15": app.state.settings.metrics_retention_15s_days,
+                    "m1": app.state.settings.metrics_retention_1m_days,
+                    "h1": app.state.settings.metrics_retention_1h_days,
+                },
+                interval=metricpoints.interval(),
+            )
+        )
         threads[-1].start()
         heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
         heartbeat.start()
@@ -98,12 +119,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessions = sessionmaker(engine, expire_on_commit=False)
     app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
     app.state.keys = Keys(settings.valkey_prefix)
-    app.state.dispatcher = Dispatcher(app.state.sessions, app.state.valkey, app.state.keys,
-                                      settings.worker_offline_seconds, settings.no_worker_timeout_seconds)
+    app.state.dispatcher = Dispatcher(
+        app.state.sessions,
+        app.state.valkey,
+        app.state.keys,
+        settings.worker_offline_seconds,
+        settings.no_worker_timeout_seconds,
+    )
     app.state.scheduler = Scheduler(app.state, settings.scheduler_interval or 15.0)
     app.state.sender = notifications.Sender(app.state, settings.notification_interval or 5.0)
-    app.state.oidc = (oidc.Provider(settings.oidc, f"{settings.public_url}/api/oidc/callback")
-                      if settings.oidc else None)
+    app.state.oidc = oidc.Provider(settings.oidc, f"{settings.public_url}/api/oidc/callback") if settings.oidc else None
     app.state.maintenance = None
     telemetry.instrument_app(app, engine)
     settings_store.reload(app.state)  # the settings page's values on top of the environment's
@@ -117,6 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return response
 
     from . import environments, external, routes, search, settings_routes, testruns
+
     app.include_router(routes.router)
     app.include_router(external.router)
     app.include_router(testruns.router)
@@ -132,12 +158,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 def request_info(request: Request) -> dict:
     """Where a request came from, for the audit log. X-Forwarded-For is kept as received (nginx adds the
     client's address), next to the peer address, which is nginx's in a deployment."""
+
     def cut(v: str | None, n: int) -> str | None:
         return v[:n] if v else None
-    return {"request_id": getattr(request.state, "request_id", None),
-            "source": cut(request.client.host if request.client else None, 64),
-            "forwarded_for": cut(request.headers.get("x-forwarded-for"), 255),
-            "user_agent": cut(request.headers.get("user-agent"), 255)}
+
+    return {
+        "request_id": getattr(request.state, "request_id", None),
+        "source": cut(request.client.host if request.client else None, 64),
+        "forwarded_for": cut(request.headers.get("x-forwarded-for"), 255),
+        "user_agent": cut(request.headers.get("user-agent"), 255),
+    }
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -148,8 +178,9 @@ def get_session(request: Request) -> Iterator[Session]:
 
 def _bearer(authorization: str | None) -> str:
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token",
-                            headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "missing bearer token", headers={"WWW-Authenticate": "Bearer"}
+        )
     return authorization.removeprefix("Bearer ")
 
 
@@ -160,8 +191,11 @@ def _is_worker(request: Request, token: str) -> bool:
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
-def current_session(request: Request, session: Annotated[Session, Depends(get_session)],
-                    authorization: Annotated[str | None, Header()] = None) -> UserSession:
+def current_session(
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> UserSession:
     """The signed-in user's session, from the bearer token or the UI's session cookie: 401 without a valid one,
     403 for the worker token. A cookie-signed change needs the UI's request header (auth.CSRF_HEADER)."""
     cookie = request.cookies.get(auth.SESSION_COOKIE)
@@ -175,8 +209,9 @@ def current_session(request: Request, session: Annotated[Session, Depends(get_se
     if found is None:
         if _is_worker(request, token):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or expired session",
-                            headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "invalid or expired session", headers={"WWW-Authenticate": "Bearer"}
+        )
     session.info["actor"] = audit.user(found.user)
     return found
 
@@ -197,8 +232,9 @@ def require_worker(request: Request, authorization: Annotated[str | None, Header
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token", headers={"WWW-Authenticate": "Bearer"})
 
 
-def get_access(found: Annotated[UserSession, Depends(current_session)],
-               session: Annotated[Session, Depends(get_session)]) -> Access:
+def get_access(
+    found: Annotated[UserSession, Depends(current_session)], session: Annotated[Session, Depends(get_session)]
+) -> Access:
     return Access(session, found.user)
 
 

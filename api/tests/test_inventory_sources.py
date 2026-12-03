@@ -32,8 +32,11 @@ def inv(api, tmp_path):
 
 
 def add_source(api, inv, name, path="hosts.yml", expect=201, **kw):
-    return api.post(f"/inventories/{inv['id']}/sources",
-                    {"name": name, "project_id": inv["project"]["id"], "path": path, **kw}, expect=expect)
+    return api.post(
+        f"/inventories/{inv['id']}/sources",
+        {"name": name, "project_id": inv["project"]["id"], "path": path, **kw},
+        expect=expect,
+    )
 
 
 def sync(db, source_id, data):
@@ -64,13 +67,26 @@ def groups_by_name(api, inv):
 
 
 NETBOX = export(
-    {"web1.example.com": {"ansible_host": "10.0.0.11", "ansible_port": 2222, "role": "web",
-                          "ansible_user": "root", "ansible_connection": "local"},
-     "db1.example.com": {"ansible_host": "10.0.0.21", "role": "db"}},
-    {"site_vienna-dc1": {"hosts": ["web1.example.com", "db1.example.com"], "children": ["web"],
-                         "vars": {"ntp": "10.0.0.1", "ansible_group_priority": 3}},
-     "web": {"hosts": ["web1.example.com"]}},
-    all_vars={"dns": "10.0.0.53"})
+    {
+        "web1.example.com": {
+            "ansible_host": "10.0.0.11",
+            "ansible_port": 2222,
+            "role": "web",
+            "ansible_user": "root",
+            "ansible_connection": "local",
+        },
+        "db1.example.com": {"ansible_host": "10.0.0.21", "role": "db"},
+    },
+    {
+        "site_vienna-dc1": {
+            "hosts": ["web1.example.com", "db1.example.com"],
+            "children": ["web"],
+            "vars": {"ntp": "10.0.0.1", "ansible_group_priority": 3},
+        },
+        "web": {"hosts": ["web1.example.com"]},
+    },
+    all_vars={"dns": "10.0.0.53"},
+)
 
 
 def test_sync_adds_hosts_and_groups(api, inv, db):
@@ -107,8 +123,10 @@ def test_sync_removes_what_it_no_longer_reports(api, inv, db):
 
 
 def test_hand_made_hosts_stay(api, inv, db):
-    api.post(f"/inventories/{inv['id']}/hosts", {"name": "db1.example.com", "address": "192.0.2.1",
-                                                 "vars": {"role": "old", "owner": "ops"}})
+    api.post(
+        f"/inventories/{inv['id']}/hosts",
+        {"name": "db1.example.com", "address": "192.0.2.1", "vars": {"role": "old", "owner": "ops"}},
+    )
     src = add_source(api, inv, "netbox")
     sync(db, src["id"], NETBOX)
     db1 = hosts_by_name(api, inv)["db1.example.com"]
@@ -175,8 +193,11 @@ def test_hand_made_memberships_beside_sourced_ones(api, inv, db):
     assert out["hosts"] == ["db1.example.com", "extra", "web1.example.com"]
 
     # The source dropping a host it shares with a hand-made membership keeps the membership.
-    sync(db, src["id"], export({"web1.example.com": {}, "db1.example.com": {}},
-                               {"site_vienna-dc1": {"hosts": ["db1.example.com"]}}))
+    sync(
+        db,
+        src["id"],
+        export({"web1.example.com": {}, "db1.example.com": {}}, {"site_vienna-dc1": {"hosts": ["db1.example.com"]}}),
+    )
     dc = groups_by_name(api, inv)["site_vienna-dc1"]
     assert dc["hosts"] == ["db1.example.com", "extra"] and dc["sourced_hosts"] == ["db1.example.com"]
     out = api.patch(f"/inventories/{i}/groups/{dc['id']}", {"hosts": []})
@@ -187,9 +208,14 @@ def test_hand_made_memberships_beside_sourced_ones(api, inv, db):
 def test_names_glodrik_cant_use_are_left_out(api, inv, db):
     src = add_source(api, inv, "files")
     long = "a" * 60 + ".very-long-subdomain.example.com"
-    changes = sync(db, src["id"], export(
-        {long: {}, "bad name": {}, "glodrik-gw-x": {}, "h2": {"ansible_port": "nope"}},
-        {"has space": {"hosts": [long]}}))
+    changes = sync(
+        db,
+        src["id"],
+        export(
+            {long: {}, "bad name": {}, "glodrik-gw-x": {}, "h2": {"ansible_port": "nope"}},
+            {"has space": {"hosts": [long]}},
+        ),
+    )
     assert set(hosts_by_name(api, inv)) == {long, "h2"}
     assert hosts_by_name(api, inv)["h2"]["port"] == 22
     assert sum("left out" in w for w in changes.warnings) == 3
@@ -229,20 +255,27 @@ def test_source_validation(api, inv):
     add_source(api, inv, "creds", credential_ids=[ssh["id"]], expect=422)
     add_source(api, inv, "proxy", proxy_credential_id=ssh["id"], expect=422)
     src = api.get(f"/inventories/{inv['id']}/sources")[0]
-    out = api.patch(f"/inventories/{inv['id']}/sources/{src['id']}",
-                    {"update_on_launch": True, "update_cache_seconds": 600, "sync_after_project": True})
+    out = api.patch(
+        f"/inventories/{inv['id']}/sources/{src['id']}",
+        {"update_on_launch": True, "update_cache_seconds": 600, "sync_after_project": True},
+    )
     assert out["update_on_launch"] and out["update_cache_seconds"] == 600 and out["sync_after_project"]
     api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"path": None}, expect=422)
 
 
 def test_netbox_credentials(api, inv, settings):
-    nb = api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com",
-                                   "password": "tok3n"})
+    nb = api.post(
+        "/credentials",
+        {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com", "password": "tok3n"},
+    )
     assert nb["url"] == "https://netbox.example.com" and nb["has_password"] and nb["environment"] is None
     api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "password": "t"}, expect=422)  # no url
     api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://nb"}, expect=422)  # no token
-    api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://nb", "password": "t",
-                              "username": "u"}, expect=422)
+    api.post(
+        "/credentials",
+        {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://nb", "password": "t", "username": "u"},
+        expect=422,
+    )
     api.patch(f"/credentials/{nb['id']}", {"password": None}, expect=422)
     src = add_source(api, inv, "netbox", path="netbox_inventory.yml", credential_ids=[nb["id"]])
     assert src["credential_ids"] == [nb["id"]]
@@ -253,16 +286,23 @@ def test_netbox_credentials(api, inv, settings):
 
 def test_environment_credentials(api, inv, settings):
     from glodrik_api import crypto
-    entries = [{"name": "AWS_ACCESS_KEY_ID", "value": "AKIA"}, {"name": "AWS_SECRET_ACCESS_KEY", "value": "s3cret"},
-               {"name": "GCP_SERVICE_ACCOUNT_FILE", "file": True, "value": '{"type": "service_account"}'}]
+
+    entries = [
+        {"name": "AWS_ACCESS_KEY_ID", "value": "AKIA"},
+        {"name": "AWS_SECRET_ACCESS_KEY", "value": "s3cret"},
+        {"name": "GCP_SERVICE_ACCOUNT_FILE", "file": True, "value": '{"type": "service_account"}'},
+    ]
     env = api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment", "environment": entries})
-    assert env["environment"] == [{"name": "AWS_ACCESS_KEY_ID", "file": False},
-                                  {"name": "AWS_SECRET_ACCESS_KEY", "file": False},
-                                  {"name": "GCP_SERVICE_ACCOUNT_FILE", "file": True}]
+    assert env["environment"] == [
+        {"name": "AWS_ACCESS_KEY_ID", "file": False},
+        {"name": "AWS_SECRET_ACCESS_KEY", "file": False},
+        {"name": "GCP_SERVICE_ACCOUNT_FILE", "file": True},
+    ]
     assert "s3cret" not in str(env)
 
     def stored(cid):
         from sqlalchemy import create_engine
+
         engine = create_engine(settings.database_url)
         with Session(engine) as session:
             c = session.get(m.Credential, uuid.UUID(cid))
@@ -272,38 +312,73 @@ def test_environment_credentials(api, inv, settings):
 
     assert stored(env["id"])["AWS_SECRET_ACCESS_KEY"] == "s3cret"
     # A change without a value keeps the stored one; a new entry needs one; left out entries go.
-    out = api.patch(f"/credentials/{env['id']}", {"environment": [
-        {"name": "AWS_ACCESS_KEY_ID", "value": "AKIB"}, {"name": "AWS_SECRET_ACCESS_KEY"}]})
+    out = api.patch(
+        f"/credentials/{env['id']}",
+        {"environment": [{"name": "AWS_ACCESS_KEY_ID", "value": "AKIB"}, {"name": "AWS_SECRET_ACCESS_KEY"}]},
+    )
     assert [e["name"] for e in out["environment"]] == ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
     assert stored(env["id"]) == {"AWS_ACCESS_KEY_ID": "AKIB", "AWS_SECRET_ACCESS_KEY": "s3cret"}
     api.patch(f"/credentials/{env['id']}", {"environment": [{"name": "NEW_ONE"}]}, expect=422)
     api.patch(f"/credentials/{env['id']}", {"environment": []}, expect=422)
     api.patch(f"/credentials/{env['id']}", {"environment": None}, expect=422)
     # Names: shell-like, once each, not Glodrik's own or Ansible's.
-    for bad in ("1X", "A-B", "ANSIBLE_INVENTORY_UNPARSED_FAILED", "PATH", "LD_PRELOAD", "NETBOX_TOKEN",
-                "PYTHONPATH", "https_proxy"):
-        api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment",
-                                  "environment": [{"name": bad, "value": "x"}]}, expect=422)
-    api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment",
-                              "environment": [{"name": "A", "value": "x"}, {"name": "A", "value": "y"}]}, expect=422)
-    api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment", "password": "x",
-                              "environment": [{"name": "A", "value": "x"}]}, expect=422)
+    for bad in (
+        "1X",
+        "A-B",
+        "ANSIBLE_INVENTORY_UNPARSED_FAILED",
+        "PATH",
+        "LD_PRELOAD",
+        "NETBOX_TOKEN",
+        "PYTHONPATH",
+        "https_proxy",
+    ):
+        api.post(
+            "/credentials",
+            {"name": f"env-{uid()}", "kind": "environment", "environment": [{"name": bad, "value": "x"}]},
+            expect=422,
+        )
+    api.post(
+        "/credentials",
+        {
+            "name": f"env-{uid()}",
+            "kind": "environment",
+            "environment": [{"name": "A", "value": "x"}, {"name": "A", "value": "y"}],
+        },
+        expect=422,
+    )
+    api.post(
+        "/credentials",
+        {"name": f"env-{uid()}", "kind": "environment", "password": "x", "environment": [{"name": "A", "value": "x"}]},
+        expect=422,
+    )
     # Only environment credentials have entries.
-    api.post("/credentials", {"name": f"ssh-{uid()}", "username": "u", "password": "pw",
-                              "environment": [{"name": "A", "value": "x"}]}, expect=422)
+    api.post(
+        "/credentials",
+        {"name": f"ssh-{uid()}", "username": "u", "password": "pw", "environment": [{"name": "A", "value": "x"}]},
+        expect=422,
+    )
     add_source(api, inv, "aws", path="aws_ec2.yml", credential_ids=[env["id"]])
     # Two credentials setting the same variable can't be used together.
-    other = api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment",
-                                      "environment": [{"name": "AWS_ACCESS_KEY_ID", "value": "x"}]})
+    other = api.post(
+        "/credentials",
+        {"name": f"env-{uid()}", "kind": "environment", "environment": [{"name": "AWS_ACCESS_KEY_ID", "value": "x"}]},
+    )
     add_source(api, inv, "both", credential_ids=[env["id"], other["id"]], expect=422)
 
 
 def test_launch_gets_the_layers(api, inv, db, client, worker):
     src = add_source(api, inv, "netbox")
     sync(db, src["id"], NETBOX)
-    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"],
-                                       "execution_environment_id": ee_for(api, inv["id"])})
+    template = api.post(
+        "/templates",
+        {
+            "name": f"tmpl-{uid()}",
+            "project_id": inv["project"]["id"],
+            "playbook": "site.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee_for(api, inv["id"]),
+        },
+    )
     job = api.post(f"/templates/{template['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     web = spec["inventory"]["hosts"]["web1.example.com"]
@@ -313,6 +388,7 @@ def test_launch_gets_the_layers(api, inv, db, client, worker):
 
     from test_resources import WORKER_SRC
     import sys
+
     sys.path.insert(0, str(WORKER_SRC))
     try:
         from glodrik_worker.spec import parse
@@ -331,8 +407,9 @@ def _start(client, worker, job):
 
 
 def _finish(client, worker, job, **body):
-    r = client.post(f"/api/internal/jobs/{job['id']}/finish", json={"status": "successful", "rc": 0, **body},
-                    headers=worker)
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish", json={"status": "successful", "rc": 0, **body}, headers=worker
+    )
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -340,6 +417,7 @@ def _finish(client, worker, job, **body):
 def _worker_spec():
     from test_resources import WORKER_SRC
     import sys
+
     sys.path.insert(0, str(WORKER_SRC))
     try:
         from glodrik_worker import spec as worker_spec
@@ -349,12 +427,24 @@ def _worker_spec():
 
 
 def test_sync_job(api, inv, db, client, worker):
-    nb = api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com",
-                                   "password": "tok3n"})
-    env = api.post("/credentials", {"name": f"env-{uid()}", "kind": "environment", "environment": [
-        {"name": "VMWARE_PASSWORD", "value": "vpw"}, {"name": "KUBECONFIG", "file": True, "value": "apiVersion: v1\n"}]})
-    src = add_source(api, inv, "netbox", path="netbox_inventory.yml", credential_ids=[nb["id"], env["id"]],
-                     timeout_seconds=120)
+    nb = api.post(
+        "/credentials",
+        {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com", "password": "tok3n"},
+    )
+    env = api.post(
+        "/credentials",
+        {
+            "name": f"env-{uid()}",
+            "kind": "environment",
+            "environment": [
+                {"name": "VMWARE_PASSWORD", "value": "vpw"},
+                {"name": "KUBECONFIG", "file": True, "value": "apiVersion: v1\n"},
+            ],
+        },
+    )
+    src = add_source(
+        api, inv, "netbox", path="netbox_inventory.yml", credential_ids=[nb["id"], env["id"]], timeout_seconds=120
+    )
     job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
     assert (job["kind"], job["inventory_source_id"], job["inventory_id"]) == ("inventory_sync", src["id"], inv["id"])
     assert job["status"] == "pending" and job["timeout_seconds"] == 120 and job["project_revision"] is None
@@ -366,14 +456,18 @@ def test_sync_job(api, inv, db, client, worker):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["kind"] == "inventory_sync" and spec["path"] == "netbox_inventory.yml"
     assert spec["project_dir"] == inv["project"]["path"]
-    assert spec["environment"] == {"NETBOX_API": "https://netbox.example.com", "NETBOX_TOKEN": "tok3n",
-                                   "VMWARE_PASSWORD": "vpw"}
+    assert spec["environment"] == {
+        "NETBOX_API": "https://netbox.example.com",
+        "NETBOX_TOKEN": "tok3n",
+        "VMWARE_PASSWORD": "vpw",
+    }
     assert spec["files"] == {"KUBECONFIG": "apiVersion: v1\n"}
     parsed = _worker_spec().parse_any(spec)
     assert parsed.path == "netbox_inventory.yml" and "tok3n" in parsed.secrets()
 
-    data = export({"web1": {"ansible_host": "10.0.0.1", "ansible_user": "root"}, "db1": {}},
-                  {"web": {"hosts": ["web1"]}})
+    data = export(
+        {"web1": {"ansible_host": "10.0.0.1", "ansible_user": "root"}, "db1": {}}, {"web": {"hosts": ["web1"]}}
+    )
     done = _finish(client, worker, job, inventory=data)
     assert done["status"] == "successful"
     assert done["inventory_changes"]["hosts_added"] == 2 and done["inventory_changes"]["groups_added"] == 1
@@ -410,8 +504,9 @@ def test_sync_job(api, inv, db, client, worker):
 
 def test_sync_needs_a_synced_project(api, inv):
     project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/inv.git"})
-    src = api.post(f"/inventories/{inv['id']}/sources",
-                   {"name": "git", "project_id": project["id"], "path": "hosts.yml"})
+    src = api.post(
+        f"/inventories/{inv['id']}/sources", {"name": "git", "project_id": project["id"], "path": "hosts.yml"}
+    )
     api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {}, expect=409)
 
 
@@ -439,10 +534,13 @@ def _source_syncs(api, inv, src):
 
 def test_sync_after_the_project(api, inv, client, worker):
     project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/inv.git"})
-    after = api.post(f"/inventories/{inv['id']}/sources", {"name": "after", "project_id": project["id"],
-                                                           "path": "hosts.yml", "sync_after_project": True})
-    alone = api.post(f"/inventories/{inv['id']}/sources", {"name": "alone", "project_id": project["id"],
-                                                           "path": "hosts.yml"})
+    after = api.post(
+        f"/inventories/{inv['id']}/sources",
+        {"name": "after", "project_id": project["id"], "path": "hosts.yml", "sync_after_project": True},
+    )
+    alone = api.post(
+        f"/inventories/{inv['id']}/sources", {"name": "alone", "project_id": project["id"], "path": "hosts.yml"}
+    )
     # A new commit syncs the source, with the project sync's commit; the same commit doesn't.
     _sync_project(api, client, worker, project, C1)
     out = api.get(f"/inventories/{inv['id']}/sources/{after['id']}")
@@ -471,9 +569,16 @@ def test_sync_after_the_project(api, inv, client, worker):
 def test_update_on_launch(api, inv, client, worker):
     src = add_source(api, inv, "onlaunch", update_on_launch=True)
     add_source(api, inv, "manual-only")
-    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"],
-                                       "execution_environment_id": ee_for(api, inv["id"])})
+    template = api.post(
+        "/templates",
+        {
+            "name": f"tmpl-{uid()}",
+            "project_id": inv["project"]["id"],
+            "playbook": "site.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee_for(api, inv["id"]),
+        },
+    )
     # A launch waits for a new sync; a second launch waits for the same one.
     job = api.post(f"/templates/{template['id']}/launch", {})
     assert job["status"] == "waiting" and job["sync_job_id"] is None and len(job["inventory_sync_ids"]) == 1
@@ -508,14 +613,24 @@ def test_update_on_launch(api, inv, client, worker):
 
 
 def test_update_on_launch_with_a_project_sync(api, inv, client, worker):
-    project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git",
-                                     "update_on_launch": True})
+    project = api.post(
+        "/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git", "update_on_launch": True}
+    )
     _sync_project(api, client, worker, project, C1)
-    src = api.post(f"/inventories/{inv['id']}/sources", {"name": "git", "project_id": project["id"],
-                                                         "path": "hosts.yml", "update_on_launch": True})
-    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": project["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"],
-                                       "execution_environment_id": ee_for(api, inv["id"])})
+    src = api.post(
+        f"/inventories/{inv['id']}/sources",
+        {"name": "git", "project_id": project["id"], "path": "hosts.yml", "update_on_launch": True},
+    )
+    template = api.post(
+        "/templates",
+        {
+            "name": f"tmpl-{uid()}",
+            "project_id": project["id"],
+            "playbook": "site.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee_for(api, inv["id"]),
+        },
+    )
     # Both syncs run; the job goes on when the last one succeeds, whichever that is.
     job = api.post(f"/templates/{template['id']}/launch", {})
     assert job["status"] == "waiting" and job["sync_job_id"] and len(job["inventory_sync_ids"]) == 1
@@ -543,7 +658,9 @@ def test_inventories_list_shows_sources(api, inv, client, worker):
     job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
     out = api.get(f"/inventories/{inv['id']}")
     assert out["manual_host_count"] == 1
-    assert [(x["name"], x["sync_status"], x["sync_job_id"]) for x in out["sources"]] == [("static", "pending", job["id"])]
+    assert [(x["name"], x["sync_status"], x["sync_job_id"]) for x in out["sources"]] == [
+        ("static", "pending", job["id"])
+    ]
     assert out["sources"][0]["sync_started_at"]
     _start(client, worker, job)
     _finish(client, worker, job, status="failed", rc=1, error="Host not found")
@@ -551,9 +668,11 @@ def test_inventories_list_shows_sources(api, inv, client, worker):
     assert (listed["sources"][0]["sync_status"], listed["sources"][0]["sync_error"]) == ("failed", "Host not found")
 
     from datetime import UTC, datetime, timedelta
+
     now = datetime.now(UTC)
     q = {"start": (now - timedelta(days=1)).isoformat(), "end": (now + timedelta(minutes=1)).isoformat()}
     from urllib.parse import urlencode
+
     days = api.get(f"/inventories/sync-activity?{urlencode(q)}")
     assert sum(d["failed"] for d in days) >= 1 and sum(d["runs"] for d in days) >= 1
     by_inventory = api.get(f"/inventories/sync-activity?{urlencode(q)}&by_inventory=true")
@@ -573,11 +692,19 @@ def test_inventory_vars_come_first(api, inv, db, client, worker):
     # Each source's group_vars/all as its layer, in order; a source without any isn't listed.
     add_source(api, inv, "empty")
     assert api.get(f"/inventories/{inv['id']}")["source_vars"] == [
-        {"id": src["id"], "name": "netbox", "position": 1, "vars": {"dns": "10.0.0.53"}}]
+        {"id": src["id"], "name": "netbox", "position": 1, "vars": {"dns": "10.0.0.53"}}
+    ]
     assert "source_vars" not in api.get("/inventories")[0] or api.get("/inventories")[0]["source_vars"] is None
-    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": inv["project"]["id"],
-                                       "playbook": "site.yml", "inventory_id": inv["id"],
-                                       "execution_environment_id": ee_for(api, inv["id"])})
+    template = api.post(
+        "/templates",
+        {
+            "name": f"tmpl-{uid()}",
+            "project_id": inv["project"]["id"],
+            "playbook": "site.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee_for(api, inv["id"]),
+        },
+    )
     job = api.post(f"/templates/{template['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["inventory"]["vars"] == {"dns": "10.0.0.53", "ntp": "pool.ntp.org"}

@@ -4,8 +4,26 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState }
 import { MeContext } from "../me";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, CodeBlock, CodeBlockCode, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, SearchInput,
-  Switch, Tab, Tabs, TabTitleText, ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarItem,
+  Alert,
+  Button,
+  CodeBlock,
+  CodeBlockCode,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  Flex,
+  MenuToggle,
+  PageSection,
+  SearchInput,
+  Switch,
+  Tab,
+  Tabs,
+  TabTitleText,
+  ToggleGroup,
+  ToggleGroupItem,
+  Toolbar,
+  ToolbarContent,
+  ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { LogViewer } from "@patternfly/react-log-viewer";
@@ -14,8 +32,21 @@ import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import {
   can,
-  api, FINISHED, filterQuery, RESULTS, type Job, type JobEvent, type JobHost, type JobTask,
-  type OutputFilter, type Project, type ResultStatus, type Template, shortCommit, type Inventory, type InventoryChanges,
+  api,
+  FINISHED,
+  filterQuery,
+  RESULTS,
+  type Job,
+  type JobEvent,
+  type JobHost,
+  type JobTask,
+  type OutputFilter,
+  type Project,
+  type ResultStatus,
+  type Template,
+  shortCommit,
+  type Inventory,
+  type InventoryChanges,
 } from "../api";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { ResultLabels, RESULT_LOOK, split, sum } from "../components/Results";
@@ -52,31 +83,56 @@ function addEvents(prev: JobEvent[], more: JobEvent[]): JobEvent[] {
 /** Filters and tab live in the URL, so links can open a job filtered, e.g. ?host=web1. */
 function useJobParams() {
   const [params, setParams] = useSearchParams();
-  const filter: OutputFilter = useMemo(() => ({
-    host: params.get("host") || undefined,
-    status: params.getAll("status").filter((s): s is ResultStatus => (RESULTS as readonly string[]).includes(s)),
-    task: params.get("task") || undefined,
-  }), [params]);
-  const tab = (["hosts", "tasks"].includes(params.get("tab") ?? "") ? params.get("tab") : "output") as TabKey;
-  const update = useCallback((change: Partial<OutputFilter> & { tab?: TabKey }) => {
-    setParams((old) => {
-      const next = new URLSearchParams(old);
-      if ("host" in change) change.host ? next.set("host", change.host) : next.delete("host");
-      if ("task" in change) change.task ? next.set("task", change.task) : next.delete("task");
-      if ("status" in change) {
-        next.delete("status");
-        for (const s of change.status ?? []) next.append("status", s);
-      }
-      if ("tab" in change) change.tab && change.tab !== "output" ? next.set("tab", change.tab) : next.delete("tab");
-      return next;
-    }, { replace: true });
-  }, [setParams]);
+  const filter: OutputFilter = useMemo(
+    () => ({
+      host: params.get("host") || undefined,
+      status: params
+        .getAll("status")
+        .filter((s): s is ResultStatus => (RESULTS as readonly string[]).includes(s)),
+      task: params.get("task") || undefined,
+    }),
+    [params],
+  );
+  const tab = (
+    ["hosts", "tasks"].includes(params.get("tab") ?? "") ? params.get("tab") : "output"
+  ) as TabKey;
+  const update = useCallback(
+    (change: Partial<OutputFilter> & { tab?: TabKey }) => {
+      setParams(
+        (old) => {
+          const next = new URLSearchParams(old);
+          if ("host" in change) change.host ? next.set("host", change.host) : next.delete("host");
+          if ("task" in change) change.task ? next.set("task", change.task) : next.delete("task");
+          if ("status" in change) {
+            next.delete("status");
+            for (const s of change.status ?? []) next.append("status", s);
+          }
+          if ("tab" in change)
+            change.tab && change.tab !== "output"
+              ? next.set("tab", change.tab)
+              : next.delete("tab");
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
   return { filter, tab, update };
 }
 
-function OutputFilters({ hosts, filter, update, follow, onFollow }: {
-  hosts: JobHost[]; filter: OutputFilter; update: (c: Partial<OutputFilter>) => void;
-  follow: boolean; onFollow: (on: boolean) => void;
+function OutputFilters({
+  hosts,
+  filter,
+  update,
+  follow,
+  onFollow,
+}: {
+  hosts: JobHost[];
+  filter: OutputFilter;
+  update: (c: Partial<OutputFilter>) => void;
+  follow: boolean;
+  onFollow: (on: boolean) => void;
 }) {
   const [task, setTask] = useState(filter.task ?? "");
   useEffect(() => setTask(filter.task ?? ""), [filter.task]);
@@ -100,26 +156,48 @@ function OutputFilters({ hosts, filter, update, follow, onFollow }: {
     <Toolbar className="glodrik-output-toolbar">
       <ToolbarContent alignItems="center">
         <ToolbarItem className="glodrik-output-host">
-          <MenuSelect id="output-host" ariaLabel="Host" value={filter.host ?? ""} filter={names.length > 10}
-            options={[{ value: "", label: "All hosts" }, ...names.map((h) => ({ value: h, label: h }))]}
-            onChange={(v) => update({ host: v || undefined })} />
+          <MenuSelect
+            id="output-host"
+            ariaLabel="Host"
+            value={filter.host ?? ""}
+            filter={names.length > 10}
+            options={[
+              { value: "", label: "All hosts" },
+              ...names.map((h) => ({ value: h, label: h })),
+            ]}
+            onChange={(v) => update({ host: v || undefined })}
+          />
         </ToolbarItem>
         <ToolbarItem>
           <ToggleGroup aria-label="Results">
             {RESULTS.map((s) => (
-              <ToggleGroupItem key={s} text={`${RESULT_LOOK[s].label} ${counts[s]}`} buttonId={`result-${s}`}
+              <ToggleGroupItem
+                key={s}
+                text={`${RESULT_LOOK[s].label} ${counts[s]}`}
+                buttonId={`result-${s}`}
                 isSelected={selected.has(s)}
-                onChange={(_e, on) => update({ status: RESULTS.filter((r) => (r === s ? on : selected.has(r))) })} />
+                onChange={(_e, on) =>
+                  update({ status: RESULTS.filter((r) => (r === s ? on : selected.has(r))) })
+                }
+              />
             ))}
           </ToggleGroup>
         </ToolbarItem>
         <ToolbarItem className="glodrik-output-task">
-          <SearchInput aria-label="Task" placeholder="Find a task…" value={task} onChange={(_e, v) => setTask(v)}
-            onClear={() => setTask("")} />
+          <SearchInput
+            aria-label="Task"
+            placeholder="Find a task…"
+            value={task}
+            onChange={(_e, v) => setTask(v)}
+            onClear={() => setTask("")}
+          />
         </ToolbarItem>
         {active ? (
           <ToolbarItem>
-            <Button variant="link" onClick={() => update({ host: undefined, status: [], task: undefined })}>
+            <Button
+              variant="link"
+              onClick={() => update({ host: undefined, status: [], task: undefined })}
+            >
               Clear filters
             </Button>
           </ToolbarItem>
@@ -133,8 +211,20 @@ function OutputFilters({ hosts, filter, update, follow, onFollow }: {
 }
 
 /** Live output, restarted whenever the filter changes. */
-function Output({ jobId, filter, finished, deleted, follow, onEnd }: {
-  jobId: string; filter: OutputFilter; finished: boolean; deleted: boolean; follow: boolean; onEnd: () => void;
+function Output({
+  jobId,
+  filter,
+  finished,
+  deleted,
+  follow,
+  onEnd,
+}: {
+  jobId: string;
+  filter: OutputFilter;
+  finished: boolean;
+  deleted: boolean;
+  follow: boolean;
+  onEnd: () => void;
 }) {
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -144,36 +234,74 @@ function Output({ jobId, filter, finished, deleted, follow, onEnd }: {
     setEvents([]);
     setError(null);
     const ctl = new AbortController();
-    streamEvents(`/api/jobs/${jobId}/events/stream${query ? `?${query}` : ""}`, (m) => {
-      if (m.event === "job_event") setEvents((prev) => addEvents(prev, [JSON.parse(m.data)]));
-      if (m.event === "end") onEnd();
-    }, ctl.signal).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    streamEvents(
+      `/api/jobs/${jobId}/events/stream${query ? `?${query}` : ""}`,
+      (m) => {
+        if (m.event === "job_event") setEvents((prev) => addEvents(prev, [JSON.parse(m.data)]));
+        if (m.event === "end") onEnd();
+      },
+      ctl.signal,
+    ).catch((e) => setError(e instanceof Error ? e.message : String(e)));
     return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, query]);
 
-  const lines = useMemo(() => events.flatMap((e) => (e.stdout ? e.stdout.split(/\r?\n/) : [])), [events]);
-  const placeholder = deleted ? "(the output was deleted after the retention period; the summaries remain)"
-    : finished ? (query ? "(nothing matches these filters)" : "(no output)") : "Waiting for output…";
+  const lines = useMemo(
+    () => events.flatMap((e) => (e.stdout ? e.stdout.split(/\r?\n/) : [])),
+    [events],
+  );
+  const placeholder = deleted
+    ? "(the output was deleted after the retention period; the summaries remain)"
+    : finished
+      ? query
+        ? "(nothing matches these filters)"
+        : "(no output)"
+      : "Waiting for output…";
   return (
     <>
       {error && <Alert variant="warning" isInline title={`Live output stopped: ${error}`} />}
-      <LogViewer data={lines.length ? lines : [placeholder]} hasLineNumbers height={600} theme="dark" isTextWrapped
-        scrollToRow={follow ? lines.length : undefined} />
+      <LogViewer
+        data={lines.length ? lines : [placeholder]}
+        hasLineNumbers
+        height={600}
+        theme="dark"
+        isTextWrapped
+        scrollToRow={follow ? lines.length : undefined}
+      />
     </>
   );
 }
 
 /** A link to the job's output filtered (a host's or a task's): the row's name opens it (AGENTS.md, "Links"). */
-function OutputLink({ params, children }: { params: Record<string, string>; children: React.ReactNode }) {
-  return <Link to={{ search: new URLSearchParams(params).toString() }} replace className="glodrik-name-link">{children}</Link>;
+function OutputLink({
+  params,
+  children,
+}: {
+  params: Record<string, string>;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      to={{ search: new URLSearchParams(params).toString() }}
+      replace
+      className="glodrik-name-link"
+    >
+      {children}
+    </Link>
+  );
 }
 
 function HostsTable({ hosts }: { hosts: JobHost[] }) {
-  const rows = [...hosts].sort((a, b) => (b.failed + b.unreachable) - (a.failed + a.unreachable)
-    || a.host.localeCompare(b.host, undefined, { numeric: true }));
+  const rows = [...hosts].sort(
+    (a, b) =>
+      b.failed + b.unreachable - (a.failed + a.unreachable) ||
+      a.host.localeCompare(b.host, undefined, { numeric: true }),
+  );
   const { sorted, th } = useSort(rows, {
-    host: (h) => h.host, results: (h) => h.failed + h.unreachable, rescued: (h) => h.rescued, duration: (h) => h.duration,
+    host: (h) => h.host,
+    results: (h) => h.failed + h.unreachable,
+    rescued: (h) => h.rescued,
+    duration: (h) => h.duration,
   });
   const paging = usePaging(sorted);
   if (!rows.length) return <p className="glodrik-muted">No host results yet.</p>;
@@ -182,15 +310,32 @@ function HostsTable({ hosts }: { hosts: JobHost[] }) {
       <div className="glodrik-panel">
         <Table aria-label="Hosts" variant="compact">
           <Thead>
-            <Tr><Th sort={th("host")}>Host</Th><Th sort={th("results")}>Results</Th><Th sort={th("rescued")} modifier="fitContent">Rescued</Th><Th sort={th("duration")} modifier="fitContent">Duration</Th></Tr>
+            <Tr>
+              <Th sort={th("host")}>Host</Th>
+              <Th sort={th("results")}>Results</Th>
+              <Th sort={th("rescued")} modifier="fitContent">
+                Rescued
+              </Th>
+              <Th sort={th("duration")} modifier="fitContent">
+                Duration
+              </Th>
+            </Tr>
           </Thead>
           <Tbody>
             {paging.shown.map((h) => (
               <Tr key={h.host}>
-                <Td dataLabel="Host"><OutputLink params={{ host: h.host }}>{h.host}</OutputLink></Td>
-                <Td dataLabel="Results"><ResultLabels counts={h} /></Td>
-                <Td dataLabel="Rescued" className="glodrik-number">{h.rescued || ""}</Td>
-                <Td dataLabel="Duration" className="glodrik-number">{formatSeconds(h.duration)}</Td>
+                <Td dataLabel="Host">
+                  <OutputLink params={{ host: h.host }}>{h.host}</OutputLink>
+                </Td>
+                <Td dataLabel="Results">
+                  <ResultLabels counts={h} />
+                </Td>
+                <Td dataLabel="Rescued" className="glodrik-number">
+                  {h.rescued || ""}
+                </Td>
+                <Td dataLabel="Duration" className="glodrik-number">
+                  {formatSeconds(h.duration)}
+                </Td>
               </Tr>
             ))}
           </Tbody>
@@ -203,8 +348,13 @@ function HostsTable({ hosts }: { hosts: JobHost[] }) {
 
 function TasksTable({ tasks }: { tasks: JobTask[] }) {
   const { sorted, th } = useSort(tasks, {
-    task: (t) => t.task, module: (t) => t.action, where: (t) => t.task_path, hosts: (t) => t.hosts,
-    results: (t) => t.failed + t.unreachable, slowest: (t) => t.duration_max, all: (t) => t.duration_total,
+    task: (t) => t.task,
+    module: (t) => t.action,
+    where: (t) => t.task_path,
+    hosts: (t) => t.hosts,
+    results: (t) => t.failed + t.unreachable,
+    slowest: (t) => t.duration_max,
+    all: (t) => t.duration_total,
   });
   const paging = usePaging(sorted);
   if (!tasks.length) return <p className="glodrik-muted">No task results yet.</p>;
@@ -214,25 +364,56 @@ function TasksTable({ tasks }: { tasks: JobTask[] }) {
       <div className="glodrik-panel">
         <Table aria-label="Tasks" variant="compact">
           <Thead>
-            <Tr><Th sort={th("task")}>Task</Th><Th sort={th("module")}>Module</Th><Th sort={th("where")}>Where</Th><Th sort={th("hosts")} modifier="fitContent">Hosts</Th><Th sort={th("results")} modifier="wrap">Results</Th>
-              <Th sort={th("slowest")} modifier="wrap">Slowest host</Th><Th sort={th("all")} modifier="wrap">All hosts</Th></Tr>
+            <Tr>
+              <Th sort={th("task")}>Task</Th>
+              <Th sort={th("module")}>Module</Th>
+              <Th sort={th("where")}>Where</Th>
+              <Th sort={th("hosts")} modifier="fitContent">
+                Hosts
+              </Th>
+              <Th sort={th("results")} modifier="wrap">
+                Results
+              </Th>
+              <Th sort={th("slowest")} modifier="wrap">
+                Slowest host
+              </Th>
+              <Th sort={th("all")} modifier="wrap">
+                All hosts
+              </Th>
+            </Tr>
           </Thead>
           <Tbody>
             {paging.shown.map((t, i) => (
               <Tr key={`${t.task_path}-${t.task}-${i}`}>
                 <Td dataLabel="Task">
-                  {t.task ? <OutputLink params={{ task: t.task }}>{t.task}</OutputLink> : <span className="glodrik-muted">unnamed</span>}
+                  {t.task ? (
+                    <OutputLink params={{ task: t.task }}>{t.task}</OutputLink>
+                  ) : (
+                    <span className="glodrik-muted">unnamed</span>
+                  )}
                   <div className="glodrik-muted">{t.play}</div>
                 </Td>
-                <Td dataLabel="Module" className="glodrik-mono">{t.action}</Td>
-                <Td dataLabel="Where" className="glodrik-mono">{t.task_path}</Td>
-                <Td dataLabel="Hosts" className="glodrik-number">{t.hosts}</Td>
-                <Td dataLabel="Results"><ResultLabels counts={t} /></Td>
+                <Td dataLabel="Module" className="glodrik-mono">
+                  {t.action}
+                </Td>
+                <Td dataLabel="Where" className="glodrik-mono">
+                  {t.task_path}
+                </Td>
+                <Td dataLabel="Hosts" className="glodrik-number">
+                  {t.hosts}
+                </Td>
+                <Td dataLabel="Results">
+                  <ResultLabels counts={t} />
+                </Td>
                 <Td dataLabel="Slowest host" className="glodrik-number">
                   {formatSeconds(t.duration_max)}
-                  {t.duration_max === slowest && tasks.length > 1 ? <span className="glodrik-muted"> (slowest)</span> : null}
+                  {t.duration_max === slowest && tasks.length > 1 ? (
+                    <span className="glodrik-muted"> (slowest)</span>
+                  ) : null}
                 </Td>
-                <Td dataLabel="All hosts" className="glodrik-number">{formatSeconds(t.duration_total)}</Td>
+                <Td dataLabel="All hosts" className="glodrik-number">
+                  {formatSeconds(t.duration_total)}
+                </Td>
               </Tr>
             ))}
           </Tbody>
@@ -245,27 +426,54 @@ function TasksTable({ tasks }: { tasks: JobTask[] }) {
 
 /** Launch again with the job's own commit, or what a launch runs now: the project's latest synced commit, or
  * (update on launch, a template branch) a fresh sync. */
-function RelaunchMenu({ job, latest, syncsFirst, onRelaunch }: {
-  job: Job; latest: string | null | undefined; syncsFirst: string | null;
+function RelaunchMenu({
+  job,
+  latest,
+  syncsFirst,
+  onRelaunch,
+}: {
+  job: Job;
+  latest: string | null | undefined;
+  syncsFirst: string | null;
   onRelaunch: (revision: "same" | "latest") => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "right" }}
+    <Dropdown
+      isOpen={open}
+      onOpenChange={setOpen}
+      popperProps={{ position: "right" }}
       toggle={(ref) => (
-        <MenuToggle ref={ref} variant="primary" icon={<RedoIcon />} isExpanded={open} onClick={() => setOpen((o) => !o)}>
+        <MenuToggle
+          ref={ref}
+          variant="primary"
+          icon={<RedoIcon />}
+          isExpanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
           Launch again
         </MenuToggle>
-      )}>
+      )}
+    >
       <DropdownList>
-        <DropdownItem key="same" onClick={() => onRelaunch("same")}
-          description={`Commit ${shortCommit(job.project_revision)}, as this job`}>
+        <DropdownItem
+          key="same"
+          onClick={() => onRelaunch("same")}
+          description={`Commit ${shortCommit(job.project_revision)}, as this job`}
+        >
           Same commit
         </DropdownItem>
-        <DropdownItem key="latest" onClick={() => onRelaunch("latest")}
-          description={syncsFirst ? `Syncs ${syncsFirst} first`
-            : latest ? `Commit ${shortCommit(latest)}${latest === job.project_revision ? ", the same" : ""}`
-            : "The project's last sync"}>
+        <DropdownItem
+          key="latest"
+          onClick={() => onRelaunch("latest")}
+          description={
+            syncsFirst
+              ? `Syncs ${syncsFirst} first`
+              : latest
+                ? `Commit ${shortCommit(latest)}${latest === job.project_revision ? ", the same" : ""}`
+                : "The project's last sync"
+          }
+        >
           {syncsFirst ? "Latest commit" : "Latest synced commit"}
         </DropdownItem>
       </DropdownList>
@@ -282,35 +490,71 @@ function ExternalRows({ j, inventory }: { j: Job; inventory?: Inventory | null }
   const tags = [...(x.tags ?? []), ...(x.skip_tags ?? []).map((t) => `not ${t}`)];
   return (
     <>
-      <Row term="Playbook"><span className="glodrik-mono">{j.playbook ?? j.template_name}</span></Row>
-      <Row term="Directory">{x.cwd ? <span className="glodrik-mono glodrik-break">{x.cwd}</span> : none("–")}</Row>
+      <Row term="Playbook">
+        <span className="glodrik-mono">{j.playbook ?? j.template_name}</span>
+      </Row>
+      <Row term="Directory">
+        {x.cwd ? <span className="glodrik-mono glodrik-break">{x.cwd}</span> : none("–")}
+      </Row>
       <Row term="Commit">
         {x.git?.commit ? (
           <>
-            <span className="glodrik-mono" title={x.git.commit}>{x.git.branch ? `${x.git.branch} · ` : ""}{shortCommit(x.git.commit)}</span>
-            {x.git.dirty && <> <span className="glodrik-tag">uncommitted changes</span></>}
-            {x.git.remote && <div className="glodrik-muted glodrik-mono glodrik-break">{x.git.remote}</div>}
+            <span className="glodrik-mono" title={x.git.commit}>
+              {x.git.branch ? `${x.git.branch} · ` : ""}
+              {shortCommit(x.git.commit)}
+            </span>
+            {x.git.dirty && (
+              <>
+                {" "}
+                <span className="glodrik-tag">uncommitted changes</span>
+              </>
+            )}
+            {x.git.remote && (
+              <div className="glodrik-muted glodrik-mono glodrik-break">{x.git.remote}</div>
+            )}
           </>
-        ) : none("not a git repository")}
+        ) : (
+          none("not a git repository")
+        )}
       </Row>
       <Row term="Inventory">
-        {testRun
-          ? inventory ? <KindLink kind="inventory" to={`/inventories/${inventory.id}`}>{inventory.name}</KindLink>
-            : j.inventory_id ? none("not visible to you") : none("–")
-          : x.inventories?.length ? <span className="glodrik-mono">{x.inventories.join(", ")}</span> : none("–")}
+        {testRun ? (
+          inventory ? (
+            <KindLink kind="inventory" to={`/inventories/${inventory.id}`}>
+              {inventory.name}
+            </KindLink>
+          ) : j.inventory_id ? (
+            none("not visible to you")
+          ) : (
+            none("–")
+          )
+        ) : x.inventories?.length ? (
+          <span className="glodrik-mono">{x.inventories.join(", ")}</span>
+        ) : (
+          none("–")
+        )}
       </Row>
       {(mode || tags.length > 0) && (
-        <Row term="Options">{[mode, tags.length ? `tags: ${tags.join(", ")}` : ""].filter(Boolean).join(" · ")}</Row>
+        <Row term="Options">
+          {[mode, tags.length ? `tags: ${tags.join(", ")}` : ""].filter(Boolean).join(" · ")}
+        </Row>
       )}
       {testRun ? (
         <>
           <Row term="Uploaded">
-            {x.upload ? `${x.upload.files ?? "?"} files, ${formatBytes(x.upload.size)}` : "–"} from {x.controller ?? "?"}
+            {x.upload ? `${x.upload.files ?? "?"} files, ${formatBytes(x.upload.size)}` : "–"} from{" "}
+            {x.controller ?? "?"}
             <span className="glodrik-muted"> · glodrik CLI {x.cli_version ?? ""}</span>
-            {x.upload && <div className="glodrik-muted glodrik-mono" title="SHA-256 of the upload">{x.upload.sha256.slice(0, 16)}…</div>}
+            {x.upload && (
+              <div className="glodrik-muted glodrik-mono" title="SHA-256 of the upload">
+                {x.upload.sha256.slice(0, 16)}…
+              </div>
+            )}
           </Row>
           {x.install_requirements != null && (
-            <Row term="Install requirements"><SettingStatus enabled={x.install_requirements} /></Row>
+            <Row term="Install requirements">
+              <SettingStatus enabled={x.install_requirements} />
+            </Row>
           )}
         </>
       ) : (
@@ -328,12 +572,21 @@ const none = (text: string) => <span className="glodrik-muted">{text}</span>;
 /** "2 hosts added, 1 changed · 1 group removed": an inventory sync's changes. */
 function changesText(c: InventoryChanges): string {
   const part = (noun: string, added: number, changed: number, removed: number) => {
-    const bits = [added && `${added} added`, changed && `${changed} changed`, removed && `${removed} removed`]
-      .filter(Boolean) as string[];
+    const bits = [
+      added && `${added} added`,
+      changed && `${changed} changed`,
+      removed && `${removed} removed`,
+    ].filter(Boolean) as string[];
     return bits.length ? `${noun}: ${bits.join(", ")}` : null;
   };
-  return [part("Hosts", c.hosts_added, c.hosts_changed, c.hosts_removed),
-    part("Groups", c.groups_added, c.groups_changed, c.groups_removed)].filter(Boolean).join(" · ") || "No changes";
+  return (
+    [
+      part("Hosts", c.hosts_added, c.hosts_changed, c.hosts_removed),
+      part("Groups", c.groups_added, c.groups_changed, c.groups_removed),
+    ]
+      .filter(Boolean)
+      .join(" · ") || "No changes"
+  );
 }
 
 export function JobPage() {
@@ -344,8 +597,13 @@ export function JobPage() {
   const hosts = useLoad((s) => api.get<JobHost[]>(`/jobs/${id}/hosts`, s), [id]);
   const tasks = useLoad((s) => api.get<JobTask[]>(`/jobs/${id}/tasks`, s), [id]);
   const templateId = job.data?.template_id;
-  const template = useLoad((s) => (templateId ? api.get<Template>(`/templates/${templateId}`, s).catch(() => null)
-    : Promise.resolve(undefined)), [templateId]);
+  const template = useLoad(
+    (s) =>
+      templateId
+        ? api.get<Template>(`/templates/${templateId}`, s).catch(() => null)
+        : Promise.resolve(undefined),
+    [templateId],
+  );
   const [now, setNow] = useState(Date.now());
   const [follow, setFollow] = useState(true);
   const finished = job.data ? FINISHED.includes(job.data.status) : false;
@@ -355,26 +613,58 @@ export function JobPage() {
   const { reload: reloadJob } = job;
   const { reload: reloadHosts } = hosts;
   const { reload: reloadTasks } = tasks;
-  const refresh = useCallback(() => { reloadJob(); reloadHosts(); reloadTasks(); }, [reloadJob, reloadHosts, reloadTasks]);
+  const refresh = useCallback(() => {
+    reloadJob();
+    reloadHosts();
+    reloadTasks();
+  }, [reloadJob, reloadHosts, reloadTasks]);
   useEffect(() => {
     if (!job.data || summarized) return;
-    const t = setInterval(() => { refresh(); setNow(Date.now()); }, finished ? 2000 : 3000);
+    const t = setInterval(
+      () => {
+        refresh();
+        setNow(Date.now());
+      },
+      finished ? 2000 : 3000,
+    );
     return () => clearInterval(t);
   }, [job.data, finished, summarized, refresh]);
 
   const projectId = job.data?.project_id;
-  const project = useLoad((s) => (projectId ? api.get<Project>(`/projects/${projectId}`, s).catch(() => null)
-    : Promise.resolve(undefined)), [projectId]);
+  const project = useLoad(
+    (s) =>
+      projectId
+        ? api.get<Project>(`/projects/${projectId}`, s).catch(() => null)
+        : Promise.resolve(undefined),
+    [projectId],
+  );
   const inventoryId = job.data?.inventory_id;
-  const inventory = useLoad((s) => (inventoryId ? api.get<Inventory>(`/inventories/${inventoryId}`, s).catch(() => null)
-    : Promise.resolve(undefined)), [inventoryId]);
+  const inventory = useLoad(
+    (s) =>
+      inventoryId
+        ? api.get<Inventory>(`/inventories/${inventoryId}`, s).catch(() => null)
+        : Promise.resolve(undefined),
+    [inventoryId],
+  );
   // The inventory syncs a launch waits for; one the user can't see is named without a link.
   const syncIds = job.data?.inventory_sync_ids.join(",") ?? "";
-  const inventorySyncs = useLoad((s) => Promise.all((syncIds ? syncIds.split(",") : []).map((sid) =>
-    api.get<Job>(`/jobs/${sid}`, s).catch(() => sid))), [syncIds]);
+  const inventorySyncs = useLoad(
+    (s) =>
+      Promise.all(
+        (syncIds ? syncIds.split(",") : []).map((sid) =>
+          api.get<Job>(`/jobs/${sid}`, s).catch(() => sid),
+        ),
+      ),
+    [syncIds],
+  );
   // The template's run before this one, finished, to compare with (Compare.tsx).
-  const previous = useLoad((s) => (finished && job.data?.kind === "playbook" && templateId
-    ? api.get<{ id: string; number: number } | null>(`/jobs/${id}/previous`, s) : Promise.resolve(null)), [id, finished, templateId]);
+  const previous = useLoad(
+    (s) =>
+      finished && job.data?.kind === "playbook" && templateId
+        ? api.get<{ id: string; number: number } | null>(`/jobs/${id}/previous`, s)
+        : Promise.resolve(null),
+    [id, finished, templateId],
+  );
   const [relaunchError, setRelaunchError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
   const me = useContext(MeContext);
@@ -400,35 +690,96 @@ export function JobPage() {
   const p = project.data ?? undefined;
   const inv = inventory.data ?? undefined;
   // Where it came from, in the header as the template page's "Folder:": a plain link, or why there's none.
-  const headLink = (to: string | null, label: string) => to
-    ? <Link to={to} className="glodrik-folder-link glodrik-inline">{label}</Link> : <span>{label}</span>;
-  const origin = !j ? null : j.kind === "project_sync"
-    ? <>Project: {p ? headLink(`/projects/${p.id}`, p.name) : headLink(null, `${j.template_name}${j.project_id ? "" : " (deleted)"}`)}</>
-    : j.kind === "inventory_sync"
-      ? <>Inventory: {inv ? headLink(`/inventories/${inv.id}`, inv.name) : headLink(null, j.template_name)}
-        {!j.inventory_source_id && " (source deleted)"}</>
-      : <>Template: {t ? headLink(`/templates/${t.id}`, pathLabel([...t.folder_path, t.name]))
-        : headLink(null, `${j.template_name} (${j.template_id ? "not visible to you" : "deleted"})`)}</>;
+  const headLink = (to: string | null, label: string) =>
+    to ? (
+      <Link to={to} className="glodrik-folder-link glodrik-inline">
+        {label}
+      </Link>
+    ) : (
+      <span>{label}</span>
+    );
+  const origin = !j ? null : j.kind === "project_sync" ? (
+    <>
+      Project:{" "}
+      {p
+        ? headLink(`/projects/${p.id}`, p.name)
+        : headLink(null, `${j.template_name}${j.project_id ? "" : " (deleted)"}`)}
+    </>
+  ) : j.kind === "inventory_sync" ? (
+    <>
+      Inventory:{" "}
+      {inv ? headLink(`/inventories/${inv.id}`, inv.name) : headLink(null, j.template_name)}
+      {!j.inventory_source_id && " (source deleted)"}
+    </>
+  ) : (
+    <>
+      Template:{" "}
+      {t
+        ? headLink(`/templates/${t.id}`, pathLabel([...t.folder_path, t.name]))
+        : headLink(
+            null,
+            `${j.template_name} (${j.template_id ? "not visible to you" : "deleted"})`,
+          )}
+    </>
+  );
   // What it ran with, in the cards: the kind's icon and the name (KindLink), as on the template's Job card.
-  const projectLink = p ? <KindLink kind="project" to={`/projects/${p.id}`}>{p.name}</KindLink>
-    : project.data === null ? none("not visible to you") : j?.project_id ? "…" : none("–");
-  const inventoryLink = inv ? <KindLink kind="inventory" to={`/inventories/${inv.id}`}>{inv.name}</KindLink>
-    : inventory.data === null ? none("not visible to you") : j?.inventory_id ? "…" : none("–");
-  const mayCancel = j && !finished && (j.trigger === "cli" ? me?.username === j.launched_by || me?.is_admin
-    : j.kind === "project_sync" ? can(p, "use") : j.kind === "inventory_sync" ? can(inv, "use") : can(t, "run"));
-  const timeoutRow = j && <Row term="Timeout">{j.timeout_seconds ? formatSeconds(j.timeout_seconds) : none("no limit")}</Row>;
+  const projectLink = p ? (
+    <KindLink kind="project" to={`/projects/${p.id}`}>
+      {p.name}
+    </KindLink>
+  ) : project.data === null ? (
+    none("not visible to you")
+  ) : j?.project_id ? (
+    "…"
+  ) : (
+    none("–")
+  );
+  const inventoryLink = inv ? (
+    <KindLink kind="inventory" to={`/inventories/${inv.id}`}>
+      {inv.name}
+    </KindLink>
+  ) : inventory.data === null ? (
+    none("not visible to you")
+  ) : j?.inventory_id ? (
+    "…"
+  ) : (
+    none("–")
+  );
+  const mayCancel =
+    j &&
+    !finished &&
+    (j.trigger === "cli"
+      ? me?.username === j.launched_by || me?.is_admin
+      : j.kind === "project_sync"
+        ? can(p, "use")
+        : j.kind === "inventory_sync"
+          ? can(inv, "use")
+          : can(t, "run"));
+  const timeoutRow = j && (
+    <Row term="Timeout">
+      {j.timeout_seconds ? formatSeconds(j.timeout_seconds) : none("no limit")}
+    </Row>
+  );
 
   // What it ran from the project: branch, commit (and the content commit), submodules.
   const commitRows = j && (
     <>
-      {j.project_branch && <Row term="Branch"><span className="glodrik-mono">{j.project_branch}</span></Row>}
+      {j.project_branch && (
+        <Row term="Branch">
+          <span className="glodrik-mono">{j.project_branch}</span>
+        </Row>
+      )}
       {j.project_revision && (
         <Row term="Commit">
           <span>
-            <span className="glodrik-mono" title={j.project_revision}>{shortCommit(j.project_revision)}</span>
+            <span className="glodrik-mono" title={j.project_revision}>
+              {shortCommit(j.project_revision)}
+            </span>
             {j.project_content_revision && (
               <span className="glodrik-muted" title={j.project_content_revision}>
-                {" "}+ collections and roles (<span className="glodrik-mono">{shortCommit(j.project_content_revision)}</span>)
+                {" "}
+                + collections and roles (
+                <span className="glodrik-mono">{shortCommit(j.project_content_revision)}</span>)
               </span>
             )}
           </span>
@@ -437,7 +788,9 @@ export function JobPage() {
       {j.project_submodules.length > 0 && (
         <Row term="Submodules">
           {j.project_submodules.map((sm) => (
-            <div key={sm.path} className="glodrik-mono">{sm.path} <span title={sm.commit}>{shortCommit(sm.commit)}</span></div>
+            <div key={sm.path} className="glodrik-mono">
+              {sm.path} <span title={sm.commit}>{shortCommit(sm.commit)}</span>
+            </div>
           ))}
         </Row>
       )}
@@ -445,10 +798,23 @@ export function JobPage() {
   );
   const eeRow = j && (j.ee_image || j.ee_digest) && (
     <Row term="Execution environment">
-      {j.ee_image && (j.execution_environment_id
-        ? <KindLink kind="execution_environment" to={`/environments/${j.execution_environment_id}`} className="glodrik-mono glodrik-break">{j.ee_image}</KindLink>
-        : <span className="glodrik-mono glodrik-break">{j.ee_image}</span>)}
-      {j.ee_digest && <div className="glodrik-muted glodrik-mono glodrik-ellipsis" title={j.ee_digest}>{j.ee_digest}</div>}
+      {j.ee_image &&
+        (j.execution_environment_id ? (
+          <KindLink
+            kind="execution_environment"
+            to={`/environments/${j.execution_environment_id}`}
+            className="glodrik-mono glodrik-break"
+          >
+            {j.ee_image}
+          </KindLink>
+        ) : (
+          <span className="glodrik-mono glodrik-break">{j.ee_image}</span>
+        ))}
+      {j.ee_digest && (
+        <div className="glodrik-muted glodrik-mono glodrik-ellipsis" title={j.ee_digest}>
+          {j.ee_digest}
+        </div>
+      )}
     </Row>
   );
 
@@ -456,12 +822,22 @@ export function JobPage() {
     <>
       <PageSection className="glodrik-project-detail-head">
         {j && (
-          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-                <KindTitle kind="job" icon={runIcon(j)}>{j.template_name}<span className="glodrik-muted"> #{j.number}</span></KindTitle>
-                <StatusLabel status={j.status} label={j.status === "running" && j.cancel_requested_at ? "canceling" : undefined} />
+                <KindTitle kind="job" icon={runIcon(j)}>
+                  {j.template_name}
+                  <span className="glodrik-muted"> #{j.number}</span>
+                </KindTitle>
+                <StatusLabel
+                  status={j.status}
+                  label={j.status === "running" && j.cancel_requested_at ? "canceling" : undefined}
+                />
                 {j.external && <span className="glodrik-tag">External</span>}
                 {j.trigger === "cli" && <span className="glodrik-tag">Test run</span>}
               </Flex>
@@ -469,62 +845,123 @@ export function JobPage() {
             </div>
             <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
               {mayCancel && (
-                <Button variant="secondary" isDanger icon={<BanIcon />} isDisabled={Boolean(j.cancel_requested_at)}
-                  onClick={() => setCanceling(true)}>
+                <Button
+                  variant="secondary"
+                  isDanger
+                  icon={<BanIcon />}
+                  isDisabled={Boolean(j.cancel_requested_at)}
+                  onClick={() => setCanceling(true)}
+                >
                   {j.cancel_requested_at ? "Canceling…" : "Cancel"}
                 </Button>
               )}
               {previous.data && (
-                <Button variant="secondary" icon={<ColumnsIcon />}
-                  onClick={() => navigate(`/jobs/compare?${new URLSearchParams({ a: previous.data!.id, b: j.id })}`)}>
+                <Button
+                  variant="secondary"
+                  icon={<ColumnsIcon />}
+                  onClick={() =>
+                    navigate(
+                      `/jobs/compare?${new URLSearchParams({ a: previous.data!.id, b: j.id })}`,
+                    )
+                  }
+                >
                   Compare with #{previous.data.number}
                 </Button>
               )}
-              {((j.kind === "project_sync" && can(p, "use")) || (j.kind === "inventory_sync" && j.inventory_source_id && can(inv, "use"))) && (
-                <Button icon={<RedoIcon />} onClick={() => void relaunch()}>Sync again</Button>
+              {((j.kind === "project_sync" && can(p, "use")) ||
+                (j.kind === "inventory_sync" && j.inventory_source_id && can(inv, "use"))) && (
+                <Button icon={<RedoIcon />} onClick={() => void relaunch()}>
+                  Sync again
+                </Button>
               )}
-              {j.kind === "playbook" && j.template_id && can(t, "run") && (
-                j.project_revision ? (
-                  <RelaunchMenu job={j} latest={t?.project_id === j.project_id ? p?.revision : undefined}
-                    syncsFirst={t?.branch ? `branch ${t.branch}` : p?.update_on_launch && t?.project_id === j.project_id ? "the project" : null}
-                    onRelaunch={(r) => void relaunch(r)} />
+              {j.kind === "playbook" &&
+                j.template_id &&
+                can(t, "run") &&
+                (j.project_revision ? (
+                  <RelaunchMenu
+                    job={j}
+                    latest={t?.project_id === j.project_id ? p?.revision : undefined}
+                    syncsFirst={
+                      t?.branch
+                        ? `branch ${t.branch}`
+                        : p?.update_on_launch && t?.project_id === j.project_id
+                          ? "the project"
+                          : null
+                    }
+                    onRelaunch={(r) => void relaunch(r)}
+                  />
                 ) : (
-                  <Button icon={<RedoIcon />} onClick={() => void relaunch()}>Launch again</Button>
-                )
-              )}
+                  <Button icon={<RedoIcon />} onClick={() => void relaunch()}>
+                    Launch again
+                  </Button>
+                ))}
             </Flex>
           </Flex>
         )}
       </PageSection>
       <PageSection>
         <div className="glodrik-project-details">
-          {(job.error || relaunchError) && <Alert variant="danger" isInline title={job.error ?? relaunchError} />}
+          {(job.error || relaunchError) && (
+            <Alert variant="danger" isInline title={job.error ?? relaunchError} />
+          )}
           {j && j.warnings.length > 0 && (
-            <Alert variant="warning" isInline title={j.warnings.length === 1 ? "Warning" : `${j.warnings.length} warnings`}>
-              {j.warnings.map((w) => <div key={w}>{w}</div>)}
+            <Alert
+              variant="warning"
+              isInline
+              title={j.warnings.length === 1 ? "Warning" : `${j.warnings.length} warnings`}
+            >
+              {j.warnings.map((w) => (
+                <div key={w}>{w}</div>
+              ))}
             </Alert>
           )}
           {j?.status === "pending" && j.pending_reason && (
             <Alert variant="info" isInline title="Waiting for a worker">
               {j.pending_reason}
-              {j.no_worker_since && <> · since {formatTime(j.no_worker_since)}. It ends with an error if no worker can take it in time.</>}
+              {j.no_worker_since && (
+                <>
+                  {" "}
+                  · since {formatTime(j.no_worker_since)}. It ends with an error if no worker can
+                  take it in time.
+                </>
+              )}
             </Alert>
           )}
           {j?.status === "running" && j.cancel_requested_at && (
-            <Alert variant="info" isInline title={`Cancel requested by ${j.canceled_by ?? "someone"}`}>
+            <Alert
+              variant="info"
+              isInline
+              title={`Cancel requested by ${j.canceled_by ?? "someone"}`}
+            >
               The worker is stopping the job.
             </Alert>
           )}
           {j?.status === "canceled" && (
-            <Alert variant="info" isInline title={j.canceled_by ? `Canceled by ${j.canceled_by}` : "Canceled"}>
+            <Alert
+              variant="info"
+              isInline
+              title={j.canceled_by ? `Canceled by ${j.canceled_by}` : "Canceled"}
+            >
               {j.error}
             </Alert>
           )}
-                    {j?.error && j.status !== "canceled" && (
-            <Alert variant="danger" isInline title={j.status === "failed"
-              ? (sync ? "Why the sync failed" : "Why it failed")
-              : j.kind === "external" ? "The run ended without its result" : "The job couldn't run"}>
-              <CodeBlock><CodeBlockCode>{j.error}</CodeBlockCode></CodeBlock>
+          {j?.error && j.status !== "canceled" && (
+            <Alert
+              variant="danger"
+              isInline
+              title={
+                j.status === "failed"
+                  ? sync
+                    ? "Why the sync failed"
+                    : "Why it failed"
+                  : j.kind === "external"
+                    ? "The run ended without its result"
+                    : "The job couldn't run"
+              }
+            >
+              <CodeBlock>
+                <CodeBlockCode>{j.error}</CodeBlockCode>
+              </CodeBlock>
             </Alert>
           )}
           {j && (
@@ -532,7 +969,9 @@ export function JobPage() {
               {external ? (
                 <Card title={j.trigger === "cli" ? "Test run" : "External run"}>
                   <ExternalRows j={j} inventory={inventory.data} />
-                  <Row term="Limit">{j.limit ? <span className="glodrik-mono">{j.limit}</span> : none("all hosts")}</Row>
+                  <Row term="Limit">
+                    {j.limit ? <span className="glodrik-mono">{j.limit}</span> : none("all hosts")}
+                  </Row>
                 </Card>
               ) : j.kind === "project_sync" ? (
                 <Card title="Sync">
@@ -542,7 +981,9 @@ export function JobPage() {
                 </Card>
               ) : j.kind === "inventory_sync" ? (
                 <Card title="Sync">
-                  <Row term="Changes">{j.inventory_changes ? changesText(j.inventory_changes) : none("–")}</Row>
+                  <Row term="Changes">
+                    {j.inventory_changes ? changesText(j.inventory_changes) : none("–")}
+                  </Row>
                   {eeRow}
                   {timeoutRow}
                 </Card>
@@ -550,15 +991,35 @@ export function JobPage() {
                 // The template's Job card, in its order, with what this job ran.
                 <Card title="Job">
                   <Row term="Project">{projectLink}</Row>
-                  <Row term="Playbook">{j.playbook ? <span className="glodrik-mono">{j.playbook}</span> : none("–")}</Row>
+                  <Row term="Playbook">
+                    {j.playbook ? <span className="glodrik-mono">{j.playbook}</span> : none("–")}
+                  </Row>
                   {commitRows}
                   <Row term="Inventory">{inventoryLink}</Row>
-                  <Row term="Limit">{j.limit ? <span className="glodrik-mono">{j.limit}</span> : none("all hosts of the inventory")}</Row>
-                  {j.strict_scope != null && <Row term="Strict scope"><SettingStatus enabled={j.strict_scope} /></Row>}
+                  <Row term="Limit">
+                    {j.limit ? (
+                      <span className="glodrik-mono">{j.limit}</span>
+                    ) : (
+                      none("all hosts of the inventory")
+                    )}
+                  </Row>
+                  {j.strict_scope != null && (
+                    <Row term="Strict scope">
+                      <SettingStatus enabled={j.strict_scope} />
+                    </Row>
+                  )}
                   <Row term={j.strict_scope === false ? "Planned hosts" : "Hosts in scope"}>
-                    {j.scope.length
-                      ? <span className="glodrik-tags">{j.scope.map((h) => <span key={h} className="glodrik-tag glodrik-mono">{h}</span>)}</span>
-                      : none("–")}
+                    {j.scope.length ? (
+                      <span className="glodrik-tags">
+                        {j.scope.map((h) => (
+                          <span key={h} className="glodrik-tag glodrik-mono">
+                            {h}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      none("–")
+                    )}
                   </Row>
                   {eeRow}
                   {timeoutRow}
@@ -567,13 +1028,25 @@ export function JobPage() {
               <div className="glodrik-card-column">
                 <Card title="Run">
                   <Row term="Created">{formatTime(j.created_at)}</Row>
-                  <Row term="Duration">{formatDuration(j.started_at, j.finished_at, now) || none("not started")}</Row>
+                  <Row term="Duration">
+                    {formatDuration(j.started_at, j.finished_at, now) || none("not started")}
+                  </Row>
                   <Row term={j.kind === "external" ? "Run by" : "Launched by"}>
                     {j.trigger === "schedule" ? (
-                      <span>Schedule {j.schedule_id ? <Link to={`/schedules/${j.schedule_id}/edit`}>{j.schedule_name}</Link>
-                        : <>{j.schedule_name} {none("(deleted)")}</>}
-                        {none(`, with ${j.launched_by ?? "its owner"}'s rights`)}</span>
-                    ) : j.launched_by ?? none("unknown")}
+                      <span>
+                        Schedule{" "}
+                        {j.schedule_id ? (
+                          <Link to={`/schedules/${j.schedule_id}/edit`}>{j.schedule_name}</Link>
+                        ) : (
+                          <>
+                            {j.schedule_name} {none("(deleted)")}
+                          </>
+                        )}
+                        {none(`, with ${j.launched_by ?? "its owner"}'s rights`)}
+                      </span>
+                    ) : (
+                      (j.launched_by ?? none("unknown"))
+                    )}
                   </Row>
                   {(j.sync_job_id || j.inventory_sync_ids.length > 0) && (
                     <Row term={j.status === "waiting" ? "Waiting for" : "Synced first"}>
@@ -581,54 +1054,113 @@ export function JobPage() {
                       {(inventorySyncs.data ?? []).map((sj, i) => (
                         <span key={typeof sj === "string" ? sj : sj.id}>
                           {(i > 0 || j.sync_job_id) && " · "}
-                          {typeof sj === "string" ? "An inventory source" : <Link to={`/jobs/${sj.id}`}>{sj.template_name}</Link>}
+                          {typeof sj === "string" ? (
+                            "An inventory source"
+                          ) : (
+                            <Link to={`/jobs/${sj.id}`}>{sj.template_name}</Link>
+                          )}
                         </span>
                       ))}
                     </Row>
                   )}
                   {j.kind !== "external" && (
-                    <Row term="Worker">{j.worker ?? (j.assigned_worker ? `assigned to ${j.assigned_worker}` : none("–"))}</Row>
+                    <Row term="Worker">
+                      {j.worker ??
+                        (j.assigned_worker ? `assigned to ${j.assigned_worker}` : none("–"))}
+                    </Row>
                   )}
                   <Row term="Return code">{j.rc ?? none("–")}</Row>
                 </Card>
                 {hostRows.length > 0 && (
-                  <Card title="Results" after={(
-                    <Suspense fallback={null}>
-                      <ResultsChart hosts={hostRows} onSelect={(st) => update({ status: [st], tab: "output" })} />
-                    </Suspense>
-                  )} />
+                  <Card
+                    title="Results"
+                    after={
+                      <Suspense fallback={null}>
+                        <ResultsChart
+                          hosts={hostRows}
+                          onSelect={(st) => update({ status: [st], tab: "output" })}
+                        />
+                      </Suspense>
+                    }
+                  />
                 )}
                 {j.kind === "playbook" && (
-                  <Card title="Extra variables" after={(
-                    <>
-                      {Object.keys(j.extra_vars).length || j.secret_var_names.length
-                        ? <VarsView vars={{ ...j.extra_vars, ...Object.fromEntries(j.secret_var_names.map((n) => [n, SECRET])) }} />
-                        : none("None")}
-                      {j.secret_var_names.length > 0 && (
-                        <div className="glodrik-muted">
-                          {j.secret_var_names.join(", ")}: secret survey answer{j.secret_var_names.length === 1 ? "" : "s"}, masked in the output
-                        </div>
-                      )}
-                    </>
-                  )} />
+                  <Card
+                    title="Extra variables"
+                    after={
+                      <>
+                        {Object.keys(j.extra_vars).length || j.secret_var_names.length ? (
+                          <VarsView
+                            vars={{
+                              ...j.extra_vars,
+                              ...Object.fromEntries(j.secret_var_names.map((n) => [n, SECRET])),
+                            }}
+                          />
+                        ) : (
+                          none("None")
+                        )}
+                        {j.secret_var_names.length > 0 && (
+                          <div className="glodrik-muted">
+                            {j.secret_var_names.join(", ")}: secret survey answer
+                            {j.secret_var_names.length === 1 ? "" : "s"}, masked in the output
+                          </div>
+                        )}
+                      </>
+                    }
+                  />
                 )}
               </div>
             </div>
           )}
         </div>
-        {canceling && j && <CancelJobsModal jobs={[j]} onClose={() => setCanceling(false)} onDone={refresh} />}
+        {canceling && j && (
+          <CancelJobsModal jobs={[j]} onClose={() => setCanceling(false)} onDone={refresh} />
+        )}
       </PageSection>
       <PageSection isFilled>
-        <Tabs activeKey={tab} onSelect={(_e, k) => update({ tab: k as TabKey })} aria-label="Job details" mountOnEnter>
+        <Tabs
+          activeKey={tab}
+          onSelect={(_e, k) => update({ tab: k as TabKey })}
+          aria-label="Job details"
+          mountOnEnter
+        >
           <Tab eventKey="output" title={<TabTitleText>Output</TabTitleText>}>
-            <OutputFilters hosts={hostRows} filter={filter} update={update} follow={follow} onFollow={setFollow} />
-            {j && <Output jobId={id} filter={filter} finished={finished} deleted={Boolean(j.output_deleted_at)}
-              follow={follow} onEnd={refresh} />}
+            <OutputFilters
+              hosts={hostRows}
+              filter={filter}
+              update={update}
+              follow={follow}
+              onFollow={setFollow}
+            />
+            {j && (
+              <Output
+                jobId={id}
+                filter={filter}
+                finished={finished}
+                deleted={Boolean(j.output_deleted_at)}
+                follow={follow}
+                onEnd={refresh}
+              />
+            )}
           </Tab>
-          <Tab eventKey="hosts" title={<TabTitleText>Hosts <span className="glodrik-count-chip">{hostRows.length}</span></TabTitleText>}>
+          <Tab
+            eventKey="hosts"
+            title={
+              <TabTitleText>
+                Hosts <span className="glodrik-count-chip">{hostRows.length}</span>
+              </TabTitleText>
+            }
+          >
             <HostsTable hosts={hostRows} />
           </Tab>
-          <Tab eventKey="tasks" title={<TabTitleText>Tasks <span className="glodrik-count-chip">{taskRows.length}</span></TabTitleText>}>
+          <Tab
+            eventKey="tasks"
+            title={
+              <TabTitleText>
+                Tasks <span className="glodrik-count-chip">{taskRows.length}</span>
+              </TabTitleText>
+            }
+          >
             <TasksTable tasks={taskRows} />
           </Tab>
         </Tabs>

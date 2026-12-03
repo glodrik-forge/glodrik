@@ -3,19 +3,46 @@
 /* The audit log (AuditLog.tsx). The panel and table header are on every page (app.css), the details beside
    the list in event-details.css. */
 
-.glodrik-audit { display: flex; flex-direction: column; gap: 1rem; }
+.glodrik-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
 
 /* Export: CSV in front, JSON lines in its menu, outlined in accent as the mockup has it. */
-.glodrik-audit-export.pf-m-split-button { --pf-v6-c-menu-toggle--BorderColor: var(--glodrik-accent); }
+.glodrik-audit-export.pf-m-split-button {
+  --pf-v6-c-menu-toggle--BorderColor: var(--glodrik-accent);
+}
 
 /* The list, with the event's details beside it once one is chosen. */
-.glodrik-audit-table { --pf-v6-c-table--cell--PaddingBlockStart: 0.55rem; --pf-v6-c-table--cell--PaddingBlockEnd: 0.55rem; }
-.glodrik-audit-table .pf-v6-c-table__td { vertical-align: middle; }
-.glodrik-audit-time { white-space: nowrap; }
-.glodrik-audit-actor { display: inline-flex; align-items: center; gap: 0.75rem; }
-.glodrik-audit-actor > span:last-child { display: grid; }
-.glodrik-audit-actor-icon { color: var(--glodrik-muted); font-size: 1.1rem; }
+.glodrik-audit-table {
+  --pf-v6-c-table--cell--PaddingBlockStart: 0.55rem;
+  --pf-v6-c-table--cell--PaddingBlockEnd: 0.55rem;
+}
+.glodrik-audit-table .pf-v6-c-table__td {
+  vertical-align: middle;
+}
+.glodrik-audit-time {
+  white-space: nowrap;
+}
+.glodrik-audit-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.glodrik-audit-actor > span:last-child {
+  display: grid;
+}
+.glodrik-audit-actor-icon {
+  color: var(--glodrik-muted);
+  font-size: 1.1rem;
+}
 
 /* Result at the right edge, then the chevron that says the row opens. */
-.glodrik-audit-table .glodrik-audit-result { text-align: end; }
-.glodrik-audit-table .glodrik-audit-open { width: 2.5rem; text-align: end; }
+.glodrik-audit-table .glodrik-audit-result {
+  text-align: end;
+}
+.glodrik-audit-table .glodrik-audit-open {
+  width: 2.5rem;
+  text-align: end;
+}

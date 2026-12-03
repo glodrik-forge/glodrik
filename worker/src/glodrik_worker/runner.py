@@ -43,8 +43,16 @@ from . import upload as upload_mod
 from . import vault as vault_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .mask import Masker
-from .jobdir import (BROKER_ROOT, EE_ROOT, SHARED_ROOT, gateway_destinations, gateways_in_use,
-                     render_broker, render_ee, vault_args)
+from .jobdir import (
+    BROKER_ROOT,
+    EE_ROOT,
+    SHARED_ROOT,
+    gateway_destinations,
+    gateways_in_use,
+    render_broker,
+    render_ee,
+    vault_args,
+)
 from .spec import InventorySyncSpec, JobSpec, SyncSpec
 
 log = logging.getLogger("glodrik.worker")
@@ -87,8 +95,10 @@ def lfs_warning(missing: list[str], shown: int = 10) -> str:
     """For the job: which LFS files it got as pointer files (removed on the server, or never fetched)."""
     names = ", ".join(missing[:shown]) + (f" and {len(missing) - shown} more" if len(missing) > shown else "")
     many = len(missing) != 1
-    return (f"{len(missing)} LFS file{'s' if many else ''} {'aren' if many else 'isn'}'t on the worker and "
-            f"stay{'' if many else 's a'} pointer file{'s' if many else ''}: {names}")
+    return (
+        f"{len(missing)} LFS file{'s' if many else ''} {'aren' if many else 'isn'}'t on the worker and "
+        f"stay{'' if many else 's a'} pointer file{'s' if many else ''}: {names}"
+    )
 
 
 class Stopper:
@@ -97,8 +107,14 @@ class Stopper:
 
     CHECK_SECONDS, RETRY_SECONDS = 1.0, 15.0
 
-    def __init__(self, container: str, timeout: int | None, canceled: Callable[[], bool] | None = None,
-                 grace: int = 10, started: float | None = None) -> None:
+    def __init__(
+        self,
+        container: str,
+        timeout: int | None,
+        canceled: Callable[[], bool] | None = None,
+        grace: int = 10,
+        started: float | None = None,
+    ) -> None:
         self.container, self.timeout, self.canceled, self.grace = container, timeout, canceled, grace
         self.started = time.monotonic() if started is None else started
         self.reason: str | None = None
@@ -146,15 +162,32 @@ def _label() -> str:
 
 def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False) -> list[str]:
     return [
-        podman(), "run", "--rm", *(["-i"] if stdin else []), "--network", "none", "--pull=never",
-        "--userns", EE_USERNS, "-v", f"{eedir}:{EE_ROOT}:Z", "-w", f"{EE_ROOT}/project", spec.ee_image,
+        podman(),
+        "run",
+        "--rm",
+        *(["-i"] if stdin else []),
+        "--network",
+        "none",
+        "--pull=never",
+        "--userns",
+        EE_USERNS,
+        "-v",
+        f"{eedir}:{EE_ROOT}:Z",
+        "-w",
+        f"{EE_ROOT}/project",
+        spec.ee_image,
     ]
 
 
 def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
     cmd = _in_ee(spec, eedir) + [
-        "ansible-playbook", "--list-hosts",
-        "-i", f"{EE_ROOT}/inventory/hosts.json", "-e", f"@{EE_ROOT}/env/extravars", *vault_args(spec.vaults),
+        "ansible-playbook",
+        "--list-hosts",
+        "-i",
+        f"{EE_ROOT}/inventory/hosts.json",
+        "-e",
+        f"@{EE_ROOT}/env/extravars",
+        *vault_args(spec.vaults),
     ]
     if spec.limit:
         cmd += ["--limit", spec.limit]
@@ -170,8 +203,7 @@ def delegates_cmd(spec: JobSpec, eedir: Path) -> list[str] | None:
 
 
 def image_digest(image: str) -> str | None:
-    r = subprocess.run([podman(), "image", "inspect", "--format", "{{.Digest}}", image],
-                       capture_output=True, text=True)
+    r = subprocess.run([podman(), "image", "inspect", "--format", "{{.Digest}}", image], capture_output=True, text=True)
     return (r.stdout.strip() or None) if r.returncode == 0 else None
 
 
@@ -182,8 +214,7 @@ class EventFollower:
     written. A file that doesn't parse yet is retried on the next poll.
     """
 
-    def __init__(self, events_dir: Path, on_event: Callable[[dict], None] | None,
-                 masker: Masker | None = None) -> None:
+    def __init__(self, events_dir: Path, on_event: Callable[[dict], None] | None, masker: Masker | None = None) -> None:
         self.dir, self.on_event = events_dir, on_event
         self.masker = masker or Masker([])
         self.seen: set[str] = set()
@@ -192,15 +223,17 @@ class EventFollower:
     def poll(self) -> None:
         if not self.dir.is_dir():
             return
+
         def counter(p: Path) -> int:
             head = p.name.split("-", 1)[0]
             return int(head) if head.isdigit() else 0
+
         for path in sorted(self.dir.glob("*.json"), key=counter):
             if path.name in self.seen or path.name.endswith("-partial.json"):
                 continue
             try:
                 ev = json.loads(path.read_text())
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 continue
             self.seen.add(path.name)
             ev = self.masker.event(ev)
@@ -256,12 +289,13 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
     while time.monotonic() < deadline:
         try:
             status = json.loads((shared / "status.json").read_text())
-        except (OSError, ValueError):
+        except OSError, ValueError:
             status = {}
         if status.get("ready"):
             return status
-        state = subprocess.run([podman(), "inspect", "--format", "{{.State.Running}}", broker],
-                               capture_output=True, text=True).stdout.strip()
+        state = subprocess.run(
+            [podman(), "inspect", "--format", "{{.State.Running}}", broker], capture_output=True, text=True
+        ).stdout.strip()
         if state != "true":
             logs = subprocess.run([podman(), "logs", broker], capture_output=True, text=True)
             raise RuntimeError(f"broker exited:\n{logs.stdout[-2000:]}{logs.stderr[-2000:]}")
@@ -269,14 +303,23 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
     raise RuntimeError(f"broker not ready after {BROKER_READY_TIMEOUT}s: {status}")
 
 
-def fetch_commit(spec: JobSpec | InventorySyncSpec, dest: Path, on_copy: Callable[..., None] | None,
-                 warnings: list[str]) -> None:
+def fetch_commit(
+    spec: JobSpec | InventorySyncSpec, dest: Path, on_copy: Callable[..., None] | None, warnings: list[str]
+) -> None:
     """Extracts the job's commit into dest (the content commit if there is one: the synced commit plus
     installed collections and roles). If this worker lacks it, it copies the clone from the sync's worker
     first (the job waits), reported to on_copy(project_id, source, status, started, error)."""
+
     def extract() -> list[str]:
-        return projects.extract(spec.project_id, spec.project_content_revision or spec.project_revision,
-                                dest, EE_UID, spec.project_submodules, spec.project_lfs)
+        return projects.extract(
+            spec.project_id,
+            spec.project_content_revision or spec.project_revision,
+            dest,
+            EE_UID,
+            spec.project_submodules,
+            spec.project_lfs,
+        )
+
     try:
         missing = extract()
     except projects.MissingCommit:
@@ -295,14 +338,17 @@ def fetch_commit(spec: JobSpec | InventorySyncSpec, dest: Path, on_copy: Callabl
             on_copy(spec.project_id, spec.project_source, "ok", started_copy)
         missing = extract()
     if missing:
-        log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files",
-                    spec.job_id, len(missing))
+        log.warning("job %s: %d LFS files aren't on this worker; they stay pointer files", spec.job_id, len(missing))
         warnings.append(lfs_warning(missing))
 
 
-def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
-             on_event: Callable[[dict], None] | None = None,
-             canceled: Callable[[], bool] | None = None) -> projects.SyncResult:
+def run_sync(
+    spec: SyncSpec,
+    keep_jobdir: bool = False,
+    stream=None,
+    on_event: Callable[[dict], None] | None = None,
+    canceled: Callable[[], bool] | None = None,
+) -> projects.SyncResult:
     """A project sync: no broker, the management EE with network and the project's clone."""
     root = job_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -316,10 +362,14 @@ def run_sync(spec: SyncSpec, keep_jobdir: bool = False, stream=None,
             shutil.rmtree(jobdir, ignore_errors=True)
 
 
-def run_inventory_sync(spec: InventorySyncSpec, keep_jobdir: bool = False, stream=None,
-                       on_event: Callable[[dict], None] | None = None,
-                       on_copy: Callable[..., None] | None = None,
-                       canceled: Callable[[], bool] | None = None):
+def run_inventory_sync(
+    spec: InventorySyncSpec,
+    keep_jobdir: bool = False,
+    stream=None,
+    on_event: Callable[[dict], None] | None = None,
+    on_copy: Callable[..., None] | None = None,
+    canceled: Callable[[], bool] | None = None,
+):
     """An inventory source's sync (inventory.py): no broker, the source's EE with network and the
     project's commit. Returns an inventory.InventorySyncResult, with LFS warnings of the extraction."""
     from . import inventory
@@ -332,24 +382,34 @@ def run_inventory_sync(spec: InventorySyncSpec, keep_jobdir: bool = False, strea
     try:
         if spec.ee_image:  # Glodrik's management EE is the worker's own, never pulled
             images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir)
-        result = inventory.run(spec, jobdir, EE_UID, lambda dest: fetch_commit(spec, dest, on_copy, warnings),
-                               stream=stream, on_event=on_event, canceled=canceled)
+        result = inventory.run(
+            spec,
+            jobdir,
+            EE_UID,
+            lambda dest: fetch_commit(spec, dest, on_copy, warnings),
+            stream=stream,
+            on_event=on_event,
+            canceled=canceled,
+        )
         result.warnings = warnings + result.warnings
         return result
     finally:
-        subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-inventory"],
-                       capture_output=True)
+        subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-inventory"], capture_output=True)
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)
 
 
-def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
-        issuer: CertificateIssuer | None = None,
-        on_event: Callable[[dict], None] | None = None,
-        on_copy: Callable[..., None] | None = None,
-        canceled: Callable[[], bool] | None = None,
-        on_scope: Callable[[list[str]], None] | None = None,
-        fetch_upload: Callable[[], bytes] | None = None) -> JobResult:
+def run(
+    spec: JobSpec,
+    keep_jobdir: bool = False,
+    stream=None,
+    issuer: CertificateIssuer | None = None,
+    on_event: Callable[[dict], None] | None = None,
+    on_copy: Callable[..., None] | None = None,
+    canceled: Callable[[], bool] | None = None,
+    on_scope: Callable[[list[str]], None] | None = None,
+    fetch_upload: Callable[[], bytes] | None = None,
+) -> JobResult:
     """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
     status, started, error) hears about a copy of the project made because the commit was missing;
     on_scope gets the hosts in scope once they're known, before the playbook starts;
@@ -372,20 +432,25 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the scope from the EE itself.
         fill = None
         if spec.upload_sha256 is not None:  # a test run's working copy (fetch_upload: from the API)
+
             def fill(dest: Path) -> None:
                 if fetch_upload is None:
                     raise upload_mod.UploadError("no way to fetch the working copy")
                 upload_mod.extract(fetch_upload(), dest, spec.upload_sha256)
                 requirements_mod.install(spec, dest, canceled, started)
         elif spec.project_dir is None:
+
             def fill(dest: Path) -> None:
                 fetch_commit(spec, dest, on_copy, warnings)
+
         render_ee(spec, eedir, fill)
         # What the project's vaulted content decrypts to, masked like the credentials' secrets (vault.py).
         vaulted = vault_mod.scan(spec, eedir, _in_ee(spec, eedir, stdin=True))
         if vaulted.failed and spec.vaults:
-            warnings.append(f"{vaulted.failed} vaulted value(s) in the project or its inventory don't open with the "
-                            "job's vault credentials: Ansible can't decrypt them either")
+            warnings.append(
+                f"{vaulted.failed} vaulted value(s) in the project or its inventory don't open with the "
+                "job's vault credentials: Ansible can't decrypt them either"
+            )
         # The planned hosts (matched and declared) are recorded and opened at once; the others in scope
         # connect on demand (every inventory host, unless the template has strict scope).
         planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir), delegates_cmd(spec, eedir), warnings)
@@ -408,34 +473,81 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         shared.mkdir(mode=0o700)
 
         # 3. Broker, then the EE in the broker's network namespace.
-        subprocess.run([podman(), "run", "-d", "--name", broker, "--pull=never",
-                        "--userns", BROKER_USERNS, "--user", f"{BROKER_UID}:{BROKER_UID}",
-                        "--security-opt", label,
-                        "-v", f"{brokerdir}:{BROKER_ROOT}:Z", "-v", f"{shared}:{SHARED_ROOT}:Z",
-                        broker_image()], check=True, capture_output=True)
+        subprocess.run(
+            [
+                podman(),
+                "run",
+                "-d",
+                "--name",
+                broker,
+                "--pull=never",
+                "--userns",
+                BROKER_USERNS,
+                "--user",
+                f"{BROKER_UID}:{BROKER_UID}",
+                "--security-opt",
+                label,
+                "-v",
+                f"{brokerdir}:{BROKER_ROOT}:Z",
+                "-v",
+                f"{shared}:{SHARED_ROOT}:Z",
+                broker_image(),
+            ],
+            check=True,
+            capture_output=True,
+        )
         broker_status = wait_for_broker(broker, shared)
 
         masker = Masker(spec.secrets() + vaulted.values, spec.mask_patterns)
         follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
         stopper = Stopper(ee, spec.timeout, canceled, started=started)
         if stopper.asked():  # canceled while the project was extracted or the broker started
-            return JobResult(rc=1, status="canceled", events=[], ee_digest=None, scope=sorted(planned),
-                             broker_status=broker_status, warnings=warnings)
+            return JobResult(
+                rc=1,
+                status="canceled",
+                events=[],
+                ee_digest=None,
+                scope=sorted(planned),
+                broker_status=broker_status,
+                warnings=warnings,
+            )
         proc = subprocess.Popen(
-            [podman(), "run", "--rm", "--name", ee, "--pull=never",
-             "--network", f"container:{broker}", "--userns", EE_USERNS,
-             "--security-opt", label,
-             "-v", f"{eedir}:{EE_ROOT}:Z", "-v", f"{shared}:{SHARED_ROOT}:ro,Z",
-             "--env", "ANSIBLE_FORCE_COLOR=0",
-             spec.ee_image, "ansible-runner", "run", EE_ROOT,
-             "--ident", spec.job_id, "--playbook", spec.playbook,
-             *(["--limit", spec.limit] if spec.limit else [])],
+            [
+                podman(),
+                "run",
+                "--rm",
+                "--name",
+                ee,
+                "--pull=never",
+                "--network",
+                f"container:{broker}",
+                "--userns",
+                EE_USERNS,
+                "--security-opt",
+                label,
+                "-v",
+                f"{eedir}:{EE_ROOT}:Z",
+                "-v",
+                f"{shared}:{SHARED_ROOT}:ro,Z",
+                "--env",
+                "ANSIBLE_FORCE_COLOR=0",
+                spec.ee_image,
+                "ansible-runner",
+                "run",
+                EE_ROOT,
+                "--ident",
+                spec.job_id,
+                "--playbook",
+                spec.playbook,
+                *(["--limit", spec.limit] if spec.limit else []),
+            ],
             stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
-            stderr=subprocess.STDOUT, text=stream is not None)
+            stderr=subprocess.STDOUT,
+            text=stream is not None,
+        )
         copier = None
         if stream is not None:
-            copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker),
-                                      daemon=True)
+            copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
             copier.start()
         while proc.poll() is None:
             follower.poll()
@@ -455,11 +567,18 @@ def run(spec: JobSpec, keep_jobdir: bool = False, stream=None,
         status, rc = stopper.status(status, rc)
         try:  # the connections as they ended up, opened at once or on demand
             broker_status = json.loads((shared / "status.json").read_text())
-        except (OSError, ValueError):
+        except OSError, ValueError:
             pass
-        return JobResult(rc=rc, status=status, events=follower.events,
-                         ee_digest=image_digest(spec.ee_image), scope=sorted(planned),
-                         broker_status=broker_status, error=stopper.error(spec.timeout), warnings=warnings)
+        return JobResult(
+            rc=rc,
+            status=status,
+            events=follower.events,
+            ee_digest=image_digest(spec.ee_image),
+            scope=sorted(planned),
+            broker_status=broker_status,
+            error=stopper.error(spec.timeout),
+            warnings=warnings,
+        )
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", ee, broker], capture_output=True)
         if not keep_jobdir:

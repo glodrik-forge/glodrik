@@ -26,10 +26,19 @@ const LOOK: Record<EnvironmentState, { tone: string; icon: React.ReactNode }> = 
 export function EnvironmentStateBadge({ ee }: { ee: ExecutionEnvironment }) {
   const state = stateOf(ee);
   const look = LOOK[state];
-  const why = state === "failed" ? ee.inspection_error : state === "lacking" ? `Jobs need ${ee.missing.join(", ")}` : null;
+  const why =
+    state === "failed"
+      ? ee.inspection_error
+      : state === "lacking"
+        ? `Jobs need ${ee.missing.join(", ")}`
+        : null;
   const badge = (
-    <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone}`} tabIndex={why ? 0 : undefined}>
-      {look.icon}{stateWord(ee)}
+    <span
+      className={`glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone}`}
+      tabIndex={why ? 0 : undefined}
+    >
+      {look.icon}
+      {stateWord(ee)}
     </span>
   );
   return why ? <Tooltip content={why}>{badge}</Tooltip> : badge;

@@ -6,7 +6,15 @@ export function LogoMark({ size = 36, className }: { size?: number; className?: 
 }
 
 export function Wordmark({ className }: { className?: string }) {
-  return <img src="/glodrik-wordmark.webp" alt="Glodrik" width={900} height={273} className={className} />;
+  return (
+    <img
+      src="/glodrik-wordmark.webp"
+      alt="Glodrik"
+      width={900}
+      height={273}
+      className={className}
+    />
+  );
 }
 
 export function Logo() {

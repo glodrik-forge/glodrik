@@ -6,15 +6,35 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, SearchInput, Tab, Tabs,
-  TabTitleText, Toolbar, ToolbarContent, ToolbarItem, Tooltip,
+  Alert,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  Flex,
+  MenuToggle,
+  PageSection,
+  SearchInput,
+  Tab,
+  Tabs,
+  TabTitleText,
+  Toolbar,
+  ToolbarContent,
+  ToolbarItem,
+  Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import {
-  api, can, PULL_POLICIES, type Credential, type EnvironmentUsage, type EnvironmentWorker, type ExecutionEnvironment,
+  api,
+  can,
+  PULL_POLICIES,
+  type Credential,
+  type EnvironmentUsage,
+  type EnvironmentWorker,
+  type ExecutionEnvironment,
 } from "../api";
 import { ChartTone } from "../charts";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
@@ -46,14 +66,28 @@ export function EnvironmentPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "details";
-  const env = useLoad((s) => api.get<ExecutionEnvironment>(`/execution-environments/${id}`, s), [id]);
-  const workers = useLoad((s) => api.get<EnvironmentWorker[]>(`/execution-environments/${id}/workers`, s), [id]);
-  const usage = useLoad((s) => api.get<EnvironmentUsage>(`/execution-environments/${id}/usage`, s), [id]);
+  const env = useLoad(
+    (s) => api.get<ExecutionEnvironment>(`/execution-environments/${id}`, s),
+    [id],
+  );
+  const workers = useLoad(
+    (s) => api.get<EnvironmentWorker[]>(`/execution-environments/${id}/workers`, s),
+    [id],
+  );
+  const usage = useLoad(
+    (s) => api.get<EnvironmentUsage>(`/execution-environments/${id}/usage`, s),
+    [id],
+  );
   const e = env.data;
   useBreadcrumb([{ label: e?.name ?? "…" }]);
   const auditLink = useAuditLink(e);
-  const registry = useLoad((s) => (e?.registry_credential_id ? api.get<Credential>(`/credentials/${e.registry_credential_id}`, s)
-    .catch(() => null) : Promise.resolve(null)), [e?.registry_credential_id]);
+  const registry = useLoad(
+    (s) =>
+      e?.registry_credential_id
+        ? api.get<Credential>(`/credentials/${e.registry_credential_id}`, s).catch(() => null)
+        : Promise.resolve(null),
+    [e?.registry_credential_id],
+  );
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [live, setLive] = useState(true);
@@ -61,10 +95,17 @@ export function EnvironmentPage() {
   const busy = e ? inspecting(e) : false;
   const interval = busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
   // Live on Details, where the toggle is (Jobs has its own); on Permissions only while an inspection runs, for the header.
-  useLiveRefresh(Boolean(e) && (tab === "details" ? live : tab === "permissions" && busy), interval, () => {
-    env.reload();
-    if (tab === "details") { workers.reload(); usage.reload(); }
-  });
+  useLiveRefresh(
+    Boolean(e) && (tab === "details" ? live : tab === "permissions" && busy),
+    interval,
+    () => {
+      env.reload();
+      if (tab === "details") {
+        workers.reload();
+        usage.reload();
+      }
+    },
+  );
 
   async function inspect() {
     setError(null);
@@ -81,115 +122,227 @@ export function EnvironmentPage() {
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
-        {(env.error || error) && <Alert variant="danger" isInline title={env.error ?? error} className="pf-v6-u-my-sm" />}
+        {(env.error || error) && (
+          <Alert variant="danger" isInline title={env.error ?? error} className="pf-v6-u-my-sm" />
+        )}
         {e && (
-          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <KindTitle kind="execution_environment">{e.name}</KindTitle>
                 <EnvironmentStateBadge ee={e} />
               </Flex>
               {e.description && <p className="glodrik-project-description">{e.description}</p>}
-              <div className="glodrik-muted glodrik-project-path">Owner: {owners.ownerLabel(e)}</div>
+              <div className="glodrik-muted glodrik-project-path">
+                Owner: {owners.ownerLabel(e)}
+              </div>
             </div>
             <div className="glodrik-project-actions">
-              <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+              <Flex
+                gap={{ default: "gapSm" }}
+                justifyContent={{ default: "justifyContentFlexEnd" }}
+              >
                 {tab !== "permissions" && (
-                  <LiveUpdates active={live} interval={tab === "jobs" ? JOBS_LIVE_MS : interval} onToggle={() => setLive((v) => !v)} />
+                  <LiveUpdates
+                    active={live}
+                    interval={tab === "jobs" ? JOBS_LIVE_MS : interval}
+                    onToggle={() => setLive((v) => !v)}
+                  />
                 )}
-                {can(e, "use") && <Button icon={<SyncIcon />} onClick={() => void inspect()} isDisabled={busy}>Inspect</Button>}
-                {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit environment</Button>}
+                {can(e, "use") && (
+                  <Button icon={<SyncIcon />} onClick={() => void inspect()} isDisabled={busy}>
+                    Inspect
+                  </Button>
+                )}
                 {edit && (
-                  <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                  <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
+                    Edit environment
+                  </Button>
+                )}
+                {edit && (
+                  <Dropdown
+                    isOpen={menu}
+                    onOpenChange={setMenu}
+                    popperProps={{ position: "end" }}
                     toggle={(ref) => (
-                      <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                        onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
-                    )}>
+                      <MenuToggle
+                        ref={ref}
+                        variant="plain"
+                        className="glodrik-kebab"
+                        aria-label="More actions"
+                        isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}
+                      >
+                        <EllipsisVIcon />
+                      </MenuToggle>
+                    )}
+                  >
                     <DropdownList>
-                      <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete environment</DropdownItem>
+                      <DropdownItem
+                        isDanger
+                        onClick={() => {
+                          setMenu(false);
+                          setDeleting(true);
+                        }}
+                      >
+                        Delete environment
+                      </DropdownItem>
                     </DropdownList>
                   </Dropdown>
                 )}
               </Flex>
               <div className="glodrik-muted glodrik-project-last">
                 {e.inspected_at ? (
-                  <>Inspected <Tooltip content={formatTime(e.inspected_at)}><span tabIndex={0}>{formatAgo(e.inspected_at)}</span></Tooltip>
-                    {e.inspection_worker && <> on {e.inspection_worker}</>}</>
-                ) : busy ? "A worker inspects it at its next heartbeat" : "Not inspected yet"}
+                  <>
+                    Inspected{" "}
+                    <Tooltip content={formatTime(e.inspected_at)}>
+                      <span tabIndex={0}>{formatAgo(e.inspected_at)}</span>
+                    </Tooltip>
+                    {e.inspection_worker && <> on {e.inspection_worker}</>}
+                  </>
+                ) : busy ? (
+                  "A worker inspects it at its next heartbeat"
+                ) : (
+                  "Not inspected yet"
+                )}
               </div>
             </div>
           </Flex>
         )}
         {e && (
-          <Tabs activeKey={tab} onSelect={(_e, k) => setParams(k === "details" ? {} : { tab: String(k) }, { replace: true })}
-            aria-label="Execution environment">
+          <Tabs
+            activeKey={tab}
+            onSelect={(_e, k) =>
+              setParams(k === "details" ? {} : { tab: String(k) }, { replace: true })
+            }
+            aria-label="Execution environment"
+          >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
           </Tabs>
         )}
       </PageSection>
-      <ChartTone tone="infra"><PageSection isFilled>
-        {e && tab === "details" && (
-          <div className="glodrik-project-details">
-            {e.inspection_status === "failed" && (
-              <Alert variant="danger" isInline title="The last inspection failed">{e.inspection_error}</Alert>
-            )}
-            {e.inspection_status !== "failed" && e.missing.length > 0 && (
-              <Alert variant="danger" isInline title={`Jobs can't run in it: it lacks ${e.missing.join(", ")}`}>
-                Playbook jobs need ansible-core, ansible-runner and ssh.
-              </Alert>
-            )}
-            <div className="glodrik-card-grid glodrik-card-grid-even">
-              <div className="glodrik-card-column">
-                <Card title="Image" onEdit={edit}>
-                  <Row term="Image"><span className="glodrik-mono glodrik-break">{e.image}</span></Row>
-                  <Row term="Pull">{PULL_POLICIES[e.pull]}: {PULL_HELP[e.pull]}</Row>
-                  <Row term="Registry credential">
-                    {e.registry_credential_id
-                      ? (registry.data ? <CredentialLink c={registry.data} /> : none("One you can't see"))
-                      : none(`None: a public image from ${registryOf(e.image)}`)}
-                  </Row>
-                </Card>
-                <UsedBy usage={usage.data} error={usage.error} />
+      <ChartTone tone="infra">
+        <PageSection isFilled>
+          {e && tab === "details" && (
+            <div className="glodrik-project-details">
+              {e.inspection_status === "failed" && (
+                <Alert variant="danger" isInline title="The last inspection failed">
+                  {e.inspection_error}
+                </Alert>
+              )}
+              {e.inspection_status !== "failed" && e.missing.length > 0 && (
+                <Alert
+                  variant="danger"
+                  isInline
+                  title={`Jobs can't run in it: it lacks ${e.missing.join(", ")}`}
+                >
+                  Playbook jobs need ansible-core, ansible-runner and ssh.
+                </Alert>
+              )}
+              <div className="glodrik-card-grid glodrik-card-grid-even">
+                <div className="glodrik-card-column">
+                  <Card title="Image" onEdit={edit}>
+                    <Row term="Image">
+                      <span className="glodrik-mono glodrik-break">{e.image}</span>
+                    </Row>
+                    <Row term="Pull">
+                      {PULL_POLICIES[e.pull]}: {PULL_HELP[e.pull]}
+                    </Row>
+                    <Row term="Registry credential">
+                      {e.registry_credential_id ? (
+                        registry.data ? (
+                          <CredentialLink c={registry.data} />
+                        ) : (
+                          none("One you can't see")
+                        )
+                      ) : (
+                        none(`None: a public image from ${registryOf(e.image)}`)
+                      )}
+                    </Row>
+                  </Card>
+                  <UsedBy usage={usage.data} error={usage.error} />
+                </div>
+                <div className="glodrik-card-column">
+                  <Card title="Inspection">
+                    <Row term="ansible-core">{ins?.ansible_core ?? none()}</Row>
+                    <Row term="Python">{ins?.python ?? none()}</Row>
+                    <Row term="ansible-runner">{ins?.ansible_runner ?? none()}</Row>
+                    <Row term="System">{ins?.os ?? none()}</Row>
+                    <Row term="Tools">
+                      {ins ? (
+                        <span className="glodrik-tags">
+                          {Object.entries(ins.tools).map(([tool, there]) => (
+                            <SettingStatus key={tool} enabled={there}>
+                              {tool}
+                            </SettingStatus>
+                          ))}
+                        </span>
+                      ) : (
+                        none()
+                      )}
+                    </Row>
+                    <Row term="Digest">
+                      {ins?.digest ? (
+                        <span className="glodrik-mono glodrik-break">{ins.digest}</span>
+                      ) : (
+                        none()
+                      )}
+                    </Row>
+                  </Card>
+                  <Workers ee={e} workers={workers.data} />
+                </div>
               </div>
-              <div className="glodrik-card-column">
-                <Card title="Inspection">
-                  <Row term="ansible-core">{ins?.ansible_core ?? none()}</Row>
-                  <Row term="Python">{ins?.python ?? none()}</Row>
-                  <Row term="ansible-runner">{ins?.ansible_runner ?? none()}</Row>
-                  <Row term="System">{ins?.os ?? none()}</Row>
-                  <Row term="Tools">
-                    {ins ? (
-                      <span className="glodrik-tags">
-                        {Object.entries(ins.tools).map(([tool, there]) => <SettingStatus key={tool} enabled={there}>{tool}</SettingStatus>)}
-                      </span>
-                    ) : none()}
-                  </Row>
-                  <Row term="Digest">{ins?.digest ? <span className="glodrik-mono glodrik-break">{ins.digest}</span> : none()}</Row>
-                </Card>
-                <Workers ee={e} workers={workers.data} />
-              </div>
+              {ins && ins.collections.length > 0 && <Collections collections={ins.collections} />}
+              <History
+                title="Recent changes"
+                owner="execution_environment"
+                path={`/execution-environments/${e.id}/history`}
+                auditLink={auditLink}
+              />
             </div>
-            {ins && ins.collections.length > 0 && <Collections collections={ins.collections} />}
-            <History title="Recent changes" owner="execution_environment" path={`/execution-environments/${e.id}/history`}
-              auditLink={auditLink} />
-          </div>
-        )}
-        {e && tab === "jobs" && <JobRunsTab scope={{ kind: "environment", environment: e }} live={live} />}
-        {e && tab === "permissions" && (
-          <>
-            <PermissionsView organizationName={owners.organizations.find((o) => o.id === e.organization_id)?.name}
-              scope={{ type: "execution_environment", id: e.id, name: e.name, organizationId: e.organization_id, ownerTeam: e.team_id,
-                canAdmin: can(e, "admin") }} />
-            <History title="Recent changes" owner="execution_environment"
-              path={`/execution-environments/${e.id}/history?topic=access`} auditLink={auditLink} />
-          </>
-        )}
-      </PageSection></ChartTone>
+          )}
+          {e && tab === "jobs" && (
+            <JobRunsTab scope={{ kind: "environment", environment: e }} live={live} />
+          )}
+          {e && tab === "permissions" && (
+            <>
+              <PermissionsView
+                organizationName={
+                  owners.organizations.find((o) => o.id === e.organization_id)?.name
+                }
+                scope={{
+                  type: "execution_environment",
+                  id: e.id,
+                  name: e.name,
+                  organizationId: e.organization_id,
+                  ownerTeam: e.team_id,
+                  canAdmin: can(e, "admin"),
+                }}
+              />
+              <History
+                title="Recent changes"
+                owner="execution_environment"
+                path={`/execution-environments/${e.id}/history?topic=access`}
+                auditLink={auditLink}
+              />
+            </>
+          )}
+        </PageSection>
+      </ChartTone>
       {deleting && e && (
-        <DeleteEnvironmentModal ee={e} usage={usage.data} onClose={() => setDeleting(false)} onDone={() => navigate("/environments")} />
+        <DeleteEnvironmentModal
+          ee={e}
+          usage={usage.data}
+          onClose={() => setDeleting(false)}
+          onDone={() => navigate("/environments")}
+        />
       )}
     </>
   );
@@ -199,30 +352,61 @@ export function EnvironmentPage() {
 function Workers({ ee, workers }: { ee: ExecutionEnvironment; workers?: EnvironmentWorker[] }) {
   const have = workers?.filter((w) => w.has_image).length ?? 0;
   const inspected = ee.inspection?.digest;
-  const { sorted, th } = useSort(workers ?? [], {
-    name: (w) => w.name, image: (w) => (w.has_image ? 0 : 1), digest: (w) => w.digest,
-  }, { key: "name", dir: "asc" });
+  const { sorted, th } = useSort(
+    workers ?? [],
+    {
+      name: (w) => w.name,
+      image: (w) => (w.has_image ? 0 : 1),
+      digest: (w) => w.digest,
+    },
+    { key: "name", dir: "asc" },
+  );
   return (
-    <Card title="Workers" subtitle={workers ? `${have} of ${workers.length} running playbooks have it` : undefined}
-      after={workers && workers.length > 0 && (
-        <Table aria-label="Workers" variant="compact">
-          <Thead><Tr><Th sort={th("name")}>Worker</Th><Th sort={th("image")}>Image</Th><Th sort={th("digest")}>Digest</Th></Tr></Thead>
-          <Tbody>
-            {sorted.map((w) => (
-              <Tr key={w.name}>
-                <Td dataLabel="Worker">{w.name}{w.state !== "online" && <span className="glodrik-muted"> ({w.state})</span>}</Td>
-                <Td dataLabel="Image">
-                  <SettingStatus enabled={w.has_image}>{w.has_image ? "Has it" : ee.pull === "never" ? "Missing" : "Pulled when needed"}</SettingStatus>
-                </Td>
-                <Td dataLabel="Digest" className="glodrik-mono">
-                  {w.digest ? `${w.digest.slice(0, 19)}…${inspected && w.digest !== inspected ? " (not the inspected one)" : ""}` : none()}
-                </Td>
+    <Card
+      title="Workers"
+      subtitle={workers ? `${have} of ${workers.length} running playbooks have it` : undefined}
+      after={
+        workers &&
+        workers.length > 0 && (
+          <Table aria-label="Workers" variant="compact">
+            <Thead>
+              <Tr>
+                <Th sort={th("name")}>Worker</Th>
+                <Th sort={th("image")}>Image</Th>
+                <Th sort={th("digest")}>Digest</Th>
               </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      )}>
-      {workers && !workers.length ? <Row term="Workers">{none("None runs playbooks")}</Row> : undefined}
+            </Thead>
+            <Tbody>
+              {sorted.map((w) => (
+                <Tr key={w.name}>
+                  <Td dataLabel="Worker">
+                    {w.name}
+                    {w.state !== "online" && <span className="glodrik-muted"> ({w.state})</span>}
+                  </Td>
+                  <Td dataLabel="Image">
+                    <SettingStatus enabled={w.has_image}>
+                      {w.has_image
+                        ? "Has it"
+                        : ee.pull === "never"
+                          ? "Missing"
+                          : "Pulled when needed"}
+                    </SettingStatus>
+                  </Td>
+                  <Td dataLabel="Digest" className="glodrik-mono">
+                    {w.digest
+                      ? `${w.digest.slice(0, 19)}…${inspected && w.digest !== inspected ? " (not the inspected one)" : ""}`
+                      : none()}
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )
+      }
+    >
+      {workers && !workers.length ? (
+        <Row term="Workers">{none("None runs playbooks")}</Row>
+      ) : undefined}
     </Card>
   );
 }
@@ -231,28 +415,53 @@ function Workers({ ee, workers }: { ee: ExecutionEnvironment; workers?: Environm
 function UsedBy({ usage, error }: { usage?: EnvironmentUsage; error: string | null }) {
   const uses = usage?.uses ?? [];
   const { sorted, th } = useSort(uses, {
-    where: (u) => u.name, kind: (u) => u.kind,
+    where: (u) => u.name,
+    kind: (u) => u.kind,
   });
   return (
     <>
-      <Card title="Used by" subtitle={usage?.hidden ? `and ${usage.hidden} you can't see` : undefined}
-        after={uses.length > 0 && (
-          <Table aria-label="Used by" variant="compact">
-            <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("kind")}>Kind</Th></Tr></Thead>
-            <Tbody>
-              {sorted.map((u) => (
-                <Tr key={`${u.kind}:${u.id}`}>
-                  <Td dataLabel="Where">
-                    {u.kind === "template" ? <KindLink kind="template" to={`/templates/${u.id}`}>{u.name}</KindLink>
-                      : <KindLink kind="inventory" to={`/inventories/${u.inventory_id}?tab=sources`}>{u.name}</KindLink>}
-                  </Td>
-                  <Td dataLabel="Kind">{u.kind === "template" ? "Template" : "Inventory source"}</Td>
+      <Card
+        title="Used by"
+        subtitle={usage?.hidden ? `and ${usage.hidden} you can't see` : undefined}
+        after={
+          uses.length > 0 && (
+            <Table aria-label="Used by" variant="compact">
+              <Thead>
+                <Tr>
+                  <Th sort={th("where")}>Where</Th>
+                  <Th sort={th("kind")}>Kind</Th>
                 </Tr>
-              ))}
-            </Tbody>
-          </Table>
-        )}>
-        {usage && !uses.length ? <Row term="Places">{none(usage.hidden ? "None you can see" : "Nothing uses it yet")}</Row> : undefined}
+              </Thead>
+              <Tbody>
+                {sorted.map((u) => (
+                  <Tr key={`${u.kind}:${u.id}`}>
+                    <Td dataLabel="Where">
+                      {u.kind === "template" ? (
+                        <KindLink kind="template" to={`/templates/${u.id}`}>
+                          {u.name}
+                        </KindLink>
+                      ) : (
+                        <KindLink
+                          kind="inventory"
+                          to={`/inventories/${u.inventory_id}?tab=sources`}
+                        >
+                          {u.name}
+                        </KindLink>
+                      )}
+                    </Td>
+                    <Td dataLabel="Kind">
+                      {u.kind === "template" ? "Template" : "Inventory source"}
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          )
+        }
+      >
+        {usage && !uses.length ? (
+          <Row term="Places">{none(usage.hidden ? "None you can see" : "Nothing uses it yet")}</Row>
+        ) : undefined}
       </Card>
       {error && <Alert variant="danger" isInline isPlain title={error} />}
     </>
@@ -263,10 +472,18 @@ function UsedBy({ usage, error }: { usage?: EnvironmentUsage; error: string | nu
 function Collections({ collections }: { collections: { name: string; version: string | null }[] }) {
   const [search, setSearch] = useState("");
   const q = search.trim().toLowerCase();
-  const shown = useMemo(() => collections.filter((c) => !q || c.name.toLowerCase().includes(q)), [collections, q]);
-  const { sorted, th } = useSort(shown, {
-    name: (c) => c.name, version: (c) => c.version,
-  }, { key: "name", dir: "asc" });
+  const shown = useMemo(
+    () => collections.filter((c) => !q || c.name.toLowerCase().includes(q)),
+    [collections, q],
+  );
+  const { sorted, th } = useSort(
+    shown,
+    {
+      name: (c) => c.name,
+      version: (c) => c.version,
+    },
+    { key: "name", dir: "asc" },
+  );
   const paging = usePaging(sorted, q);
   return (
     <div>
@@ -274,17 +491,30 @@ function Collections({ collections }: { collections: { name: string; version: st
         <Toolbar>
           <ToolbarContent>
             <ToolbarItem>
-              <SearchInput aria-label="Find a collection" placeholder="Find a collection…" value={search}
-                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+              <SearchInput
+                aria-label="Find a collection"
+                placeholder="Find a collection…"
+                value={search}
+                onChange={(_e, v) => setSearch(v)}
+                onClear={() => setSearch("")}
+                style={{ minWidth: "18rem" }}
+              />
             </ToolbarItem>
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Collections" variant="compact">
-          <Thead><Tr><Th sort={th("name")}>Collection</Th><Th sort={th("version")}>Version</Th></Tr></Thead>
+          <Thead>
+            <Tr>
+              <Th sort={th("name")}>Collection</Th>
+              <Th sort={th("version")}>Version</Th>
+            </Tr>
+          </Thead>
           <Tbody>
             {paging.shown.map((c) => (
               <Tr key={c.name}>
-                <Td dataLabel="Collection" className="glodrik-mono">{c.name}</Td>
+                <Td dataLabel="Collection" className="glodrik-mono">
+                  {c.name}
+                </Td>
                 <Td dataLabel="Version">{c.version ?? none()}</Td>
               </Tr>
             ))}

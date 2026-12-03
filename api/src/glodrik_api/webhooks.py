@@ -63,8 +63,12 @@ class Event:
 
 
 def provider(headers) -> str:
-    for header, name in (("x-github-event", "github"), ("x-gitlab-event", "gitlab"),
-                         ("x-forgejo-event", "forgejo"), ("x-gitea-event", "gitea")):
+    for header, name in (
+        ("x-github-event", "github"),
+        ("x-gitlab-event", "gitlab"),
+        ("x-forgejo-event", "forgejo"),
+        ("x-gitea-event", "gitea"),
+    ):
         if headers.get(header):
             return name
     raise WebhookError(400, "not a webhook of GitHub, GitLab, Gitea or Forgejo")
@@ -78,8 +82,11 @@ def _carries(name: str, headers, body: bytes, secret: str) -> bool:
     if name == "github":
         sent = headers.get("x-hub-signature-256", "").removeprefix("sha256=")
     else:
-        sent = headers.get(f"x-{name}-signature") or headers.get("x-gitea-signature") or \
-            headers.get("x-hub-signature-256", "").removeprefix("sha256=")
+        sent = (
+            headers.get(f"x-{name}-signature")
+            or headers.get("x-gitea-signature")
+            or headers.get("x-hub-signature-256", "").removeprefix("sha256=")
+        )
     return hmac.compare_digest(sent.encode(), expected.encode())
 
 
@@ -110,9 +117,13 @@ def parse(name: str, headers, body: bytes) -> Event:
         raise WebhookError(400, "the payload isn't a JSON object")
     repo = data.get("project" if name == "gitlab" else "repository") or {}
     after = str(data.get("after") or "")
-    return Event(name, "push", ref=str(data.get("ref") or ""),
-                 default_branch=repo.get("default_branch") if isinstance(repo, dict) else None,
-                 deleted=bool(data.get("deleted")) or after == ZERO)
+    return Event(
+        name,
+        "push",
+        ref=str(data.get("ref") or ""),
+        default_branch=repo.get("default_branch") if isinstance(repo, dict) else None,
+        deleted=bool(data.get("deleted")) or after == ZERO,
+    )
 
 
 def matches(event: Event, branch: str | None) -> bool:

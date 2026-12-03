@@ -8,7 +8,12 @@ describe("schedule form fields", () => {
     expect(parseTimes("3:00, 15:30")).toEqual(["03:00", "15:30"]);
     expect(parseTimes("24:00")).toBeNull();
     expect(parseTimes("noon")).toBeNull();
-    expect(parseTimes("3:00 AM, 3:30 pm, 12:00 AM, 12:15 PM")).toEqual(["03:00", "15:30", "00:00", "12:15"]);
+    expect(parseTimes("3:00 AM, 3:30 pm, 12:00 AM, 12:15 PM")).toEqual([
+      "03:00",
+      "15:30",
+      "00:00",
+      "12:15",
+    ]);
     expect(parseTimes("13:00 PM")).toBeNull();
   });
   it("reads days of the month", () => {

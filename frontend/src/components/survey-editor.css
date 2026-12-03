@@ -7,8 +7,12 @@
   gap: var(--pf-t--global--spacer--md);
 }
 
-.glodrik-survey-editor-grid > * { min-width: 0; }
-.glodrik-survey-editor-grid .glodrik-form-card-head { flex-wrap: wrap; }
+.glodrik-survey-editor-grid > * {
+  min-width: 0;
+}
+.glodrik-survey-editor-grid .glodrik-form-card-head {
+  flex-wrap: wrap;
+}
 
 .glodrik-survey-editor-fields {
   display: grid;
@@ -29,7 +33,9 @@
   align-items: center;
 }
 
-.glodrik-survey-editor-toolbar { justify-content: space-between; }
+.glodrik-survey-editor-toolbar {
+  justify-content: space-between;
+}
 
 @media (min-height: 32rem) {
   .glodrik-survey-editor-page {
@@ -45,8 +51,12 @@
   }
 
   .glodrik-survey-editor-workspace,
-  .glodrik-survey-editor-feedback { overflow-y: auto; }
-  .glodrik-survey-editor-feedback { max-block-size: 18dvh; }
+  .glodrik-survey-editor-feedback {
+    overflow-y: auto;
+  }
+  .glodrik-survey-editor-feedback {
+    max-block-size: 18dvh;
+  }
 }
 
 @media (width > 70rem) and (min-height: 32rem) {
@@ -61,13 +71,20 @@
     max-block-size: 100%;
   }
 
-  .glodrik-survey-editor-grid .glodrik-form-card-head { flex-shrink: 0; }
+  .glodrik-survey-editor-grid .glodrik-form-card-head {
+    flex-shrink: 0;
+  }
   .glodrik-survey-editor-outline,
-  .glodrik-survey-editor-settings { min-block-size: 0; overflow-y: auto; }
+  .glodrik-survey-editor-settings {
+    min-block-size: 0;
+    overflow-y: auto;
+  }
 }
 
 @media (max-width: 70rem) {
-  .glodrik-survey-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-survey-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .glodrik-survey-editor-outline {
     max-block-size: min(36rem, 55dvh);
     overflow-y: auto;
@@ -75,8 +92,20 @@
 }
 
 /* One size in the editor's panels: conditions and variables as large as the text around them. */
-.glodrik-survey-editor-grid .glodrik-mono { font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-survey-tree-name { display: grid; min-width: 0; }
-.glodrik-survey-choice-actions .glodrik-survey-editor-order { flex-wrap: nowrap; }
-.glodrik-survey-choice-table .pf-v6-c-form-control { display: grid; inline-size: 100%; }
-.glodrik-survey-choice-table td { vertical-align: middle; }
+.glodrik-survey-editor-grid .glodrik-mono {
+  font-size: var(--pf-t--global--font--size--body--default);
+}
+.glodrik-survey-tree-name {
+  display: grid;
+  min-width: 0;
+}
+.glodrik-survey-choice-actions .glodrik-survey-editor-order {
+  flex-wrap: nowrap;
+}
+.glodrik-survey-choice-table .pf-v6-c-form-control {
+  display: grid;
+  inline-size: 100%;
+}
+.glodrik-survey-choice-table td {
+  vertical-align: middle;
+}

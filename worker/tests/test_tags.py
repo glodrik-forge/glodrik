@@ -28,15 +28,19 @@ playbook: other.yml
 def test_parse_list_tags():
     """Each playbook's plays with every tag of the play and its tasks; a play without a name by its hosts."""
     assert tags.parse_list_tags(OUTPUT) == {
-        "site.yml": [{"play": "Provision instances", "tags": ["dynamic", "imported", "provision", "setup", "web"]},
-                     {"play": "db", "tags": ["always"]}],
+        "site.yml": [
+            {"play": "Provision instances", "tags": ["dynamic", "imported", "provision", "setup", "web"]},
+            {"play": "db", "tags": ["always"]},
+        ],
         "other.yml": [{"play": "Deploy", "tags": []}],
     }
 
 
 def test_error_of():
-    assert tags.error_of("[WARNING]: x\n[ERROR]: The role 'missing' was not found in: a:b\nOrigin: x") == \
-        "The role 'missing' was not found in: a:b"
+    assert (
+        tags.error_of("[WARNING]: x\n[ERROR]: The role 'missing' was not found in: a:b\nOrigin: x")
+        == "The role 'missing' was not found in: a:b"
+    )
     assert tags.error_of("ERROR! the role 'x' was not found") == "the role 'x' was not found"
 
 
@@ -48,16 +52,20 @@ def test_add_sets_tags_or_errors(monkeypatch, tmp_path):
         calls.append(cmd)
         if "--list-tags" in cmd:
             return 1, "", "[ERROR]: broken"
-        marked = (f"\n{tags._MARK}site.yml\n{OUTPUT.split('playbook: other.yml')[0]}{tags._RC}0\n"
-                  f"\n{tags._MARK}broken.yml\n[ERROR]: The role 'missing' was not found\n{tags._RC}1\n"
-                  f"\n{tags._MARK}late.yml\n")  # cut off by the budget
+        marked = (
+            f"\n{tags._MARK}site.yml\n{OUTPUT.split('playbook: other.yml')[0]}{tags._RC}0\n"
+            f"\n{tags._MARK}broken.yml\n[ERROR]: The role 'missing' was not found\n{tags._RC}1\n"
+            f"\n{tags._MARK}late.yml\n"
+        )  # cut off by the budget
         return 0, marked, ""
 
     monkeypatch.setattr(tags, "_run", run)
     playbooks = [{"path": "site.yml"}, {"path": "broken.yml"}, {"path": "late.yml"}]
     tags.add(playbooks, tmp_path, 1000, "ee", "podman", False, "j1")
-    assert playbooks[0]["tags"][0] == {"play": "Provision instances",
-                                       "tags": ["dynamic", "imported", "provision", "setup", "web"]}
+    assert playbooks[0]["tags"][0] == {
+        "play": "Provision instances",
+        "tags": ["dynamic", "imported", "provision", "setup", "web"],
+    }
     assert playbooks[1] == {"path": "broken.yml", "tags_error": "The role 'missing' was not found"}
     assert playbooks[2] == {"path": "late.yml"}
     assert len(calls) == 2 and calls[1][-4:] == ["sh", "site.yml", "broken.yml", "late.yml"]
@@ -69,12 +77,18 @@ def test_add_sets_tags_or_errors(monkeypatch, tmp_path):
 @pytest.mark.skipif(not shutil.which("ansible-playbook"), reason="needs ansible-playbook")
 def test_one_by_one_with_ansible(tmp_path):
     """The one-by-one script against a real ansible-playbook."""
-    (tmp_path / "a.yml").write_text("- name: Provision instances\n  hosts: all\n  tags: [provision]\n  tasks:\n"
-                                    "    - debug: msg=hi\n      tags: [web]\n")
+    (tmp_path / "a.yml").write_text(
+        "- name: Provision instances\n  hosts: all\n  tags: [provision]\n  tasks:\n"
+        "    - debug: msg=hi\n      tags: [web]\n"
+    )
     (tmp_path / "broken.yml").write_text("- hosts: all\n  roles: [missingrole]\n")
-    out = subprocess.run(["sh", "-c", tags.ONE_BY_ONE, "sh", "a.yml", "broken.yml"], cwd=tmp_path,
-                         capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "ANSIBLE_NOCOLOR": "1",
-                                                              "HOME": str(tmp_path)}).stdout
+    out = subprocess.run(
+        ["sh", "-c", tags.ONE_BY_ONE, "sh", "a.yml", "broken.yml"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "ANSIBLE_NOCOLOR": "1", "HOME": str(tmp_path)},
+    ).stdout
     found = tags.parse_one_by_one(out)
     assert found["a.yml"] == {"tags": [{"play": "Provision instances", "tags": ["provision", "web"]}]}
     assert "missingrole" in found["broken.yml"]["error"]

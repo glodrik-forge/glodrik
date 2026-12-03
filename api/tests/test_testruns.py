@@ -44,22 +44,37 @@ def upload_info(data: bytes) -> dict:
 
 @pytest.fixture
 def inventory(client, admin, default_team):
-    r = client.post("/api/inventories", json={"name": f"tr-{uuid.uuid4().hex[:6]}", "team_id": default_team["id"]},
-                    headers=admin)
+    r = client.post(
+        "/api/inventories", json={"name": f"tr-{uuid.uuid4().hex[:6]}", "team_id": default_team["id"]}, headers=admin
+    )
     assert r.status_code == 201, r.text
     inv = r.json()
     client.post(f"/api/inventories/{inv['id']}/hosts", json={"name": "web1", "address": "192.0.2.10"}, headers=admin)
-    r = client.post("/api/execution-environments", json={"name": f"ee-{uuid.uuid4().hex[:6]}", "image": "quay.io/x/ee:1",
-                                                         "team_id": default_team["id"]}, headers=admin)
+    r = client.post(
+        "/api/execution-environments",
+        json={"name": f"ee-{uuid.uuid4().hex[:6]}", "image": "quay.io/x/ee:1", "team_id": default_team["id"]},
+        headers=admin,
+    )
     assert r.status_code == 201, r.text
     inv["ee_id"] = r.json()["id"]
     return inv
 
 
 def body(inventory, data=COPY, **kw) -> dict:
-    return {"inventory_id": inventory["id"], "playbook": "site.yml", "execution_environment_id": inventory["ee_id"],
-            "upload": upload_info(data), "external": {"controller": "laptop", "user": "dev", "cwd": "/home/dev/ops",
-                                                      "git": {"commit": "c" * 40, "dirty": True}, "junk": 1}, **kw}
+    return {
+        "inventory_id": inventory["id"],
+        "playbook": "site.yml",
+        "execution_environment_id": inventory["ee_id"],
+        "upload": upload_info(data),
+        "external": {
+            "controller": "laptop",
+            "user": "dev",
+            "cwd": "/home/dev/ops",
+            "git": {"commit": "c" * 40, "dirty": True},
+            "junk": 1,
+        },
+        **kw,
+    }
 
 
 def test_api_tokens(client, admin, make_user, database_url):  # noqa: F811
@@ -81,8 +96,11 @@ def test_api_tokens(client, admin, make_user, database_url):  # noqa: F811
     # Expired, or its user disabled: refused.
     engine = create_engine(database_url)
     with engine.begin() as c:
-        c.execute(update(m.ApiToken).where(m.ApiToken.id == uuid.UUID(tok["id"]))
-                  .values(expires_at=datetime.now(UTC) - timedelta(seconds=1)))
+        c.execute(
+            update(m.ApiToken)
+            .where(m.ApiToken.id == uuid.UUID(tok["id"]))
+            .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
     assert client.get("/api/me", headers=th).status_code == 401
     with engine.begin() as c:
         c.execute(update(m.ApiToken).where(m.ApiToken.id == uuid.UUID(tok["id"])).values(expires_at=None))
@@ -102,8 +120,11 @@ def test_api_tokens(client, admin, make_user, database_url):  # noqa: F811
 
 
 def test_a_test_run(client, admin, inventory, worker, valkey_client, settings):
-    r = client.post("/api/test-runs", json=body(inventory, limit="web*", extra_vars={"x": 1},
-                                                delegate_hosts=["web1"]), headers=admin)
+    r = client.post(
+        "/api/test-runs",
+        json=body(inventory, limit="web*", extra_vars={"x": 1}, delegate_hosts=["web1"]),
+        headers=admin,
+    )
     assert r.status_code == 201, r.text
     job = r.json()
     assert (job["kind"], job["trigger"], job["status"], job["template_id"]) == ("playbook", "cli", "waiting", None)
@@ -139,21 +160,34 @@ def test_a_test_run(client, admin, inventory, worker, valkey_client, settings):
     entries = client.get("/api/audit", params={"action": "job.test_run"}, headers=admin).json()["items"]
     e = next(e for e in entries if e["object_id"] == job["id"])
     assert e["changes"]["sha256"] == upload_info(COPY)["sha256"] and e["changes"]["controller"] == "laptop"
-    assert not client.get("/api/audit", params={"action": "template.launched", "object": job["id"]},
-                          headers=admin).json()["items"]
+    assert not client.get(
+        "/api/audit", params={"action": "template.launched", "object": job["id"]}, headers=admin
+    ).json()["items"]
 
 
 def test_requirements(client, admin, inventory, worker, default_team):
     """The copy's requirements files are installed by default, from the organization's Galaxy servers; the CLI can
     turn it off."""
     org = default_team["organization_id"]
-    r = client.post("/api/credentials", json={"name": f"hub-{uuid.uuid4().hex[:6]}", "kind": "galaxy",
-                                              "url": "https://hub.corp/api/galaxy/", "password": "hub-t0ken",
-                                              "organization_id": org}, headers=admin)
+    r = client.post(
+        "/api/credentials",
+        json={
+            "name": f"hub-{uuid.uuid4().hex[:6]}",
+            "kind": "galaxy",
+            "url": "https://hub.corp/api/galaxy/",
+            "password": "hub-t0ken",
+            "organization_id": org,
+        },
+        headers=admin,
+    )
     assert r.status_code == 201, r.text
     hub = r.json()
-    assert client.patch(f"/api/organizations/{org}", json={"galaxy_credential_ids": [hub["id"]]},
-                        headers=admin).status_code == 200
+    assert (
+        client.patch(
+            f"/api/organizations/{org}", json={"galaxy_credential_ids": [hub["id"]]}, headers=admin
+        ).status_code
+        == 200
+    )
     try:
         specs = []
         for kw in ({}, {"install_requirements": False}):
@@ -176,8 +210,11 @@ def test_who_may_test(client, admin, inventory, make_user, default_team):  # noq
     headers = sign_in(client, user["username"], PASSWORD)
 
     def grant(role):
-        return client.post("/api/grants", json={"user_id": user["id"], "role": role, "scope_type": "team",
-                                                "scope_id": default_team["id"]}, headers=admin).json()
+        return client.post(
+            "/api/grants",
+            json={"user_id": user["id"], "role": role, "scope_type": "team", "scope_id": default_team["id"]},
+            headers=admin,
+        ).json()
 
     assert client.post("/api/test-runs", json=body(inventory), headers=headers).status_code == 404  # can't see it
     g = grant("editor")  # may edit, launch and use: still no test runs
@@ -193,24 +230,35 @@ def test_who_may_test(client, admin, inventory, make_user, default_team):  # noq
     assert client.put(f"/api/test-runs/{job['id']}/upload", content=COPY, headers=headers).status_code == 200
     # Its creator cancels it, as would another tester or an admin; a mere viewer can't.
     viewer = make_user()
-    client.post("/api/grants", json={"user_id": viewer["id"], "role": "viewer", "scope_type": "team",
-                                     "scope_id": default_team["id"]}, headers=admin)
+    client.post(
+        "/api/grants",
+        json={"user_id": viewer["id"], "role": "viewer", "scope_type": "team", "scope_id": default_team["id"]},
+        headers=admin,
+    )
     vh = sign_in(client, viewer["username"], PASSWORD)
     assert client.post(f"/api/jobs/{job['id']}/cancel", headers=vh).status_code == 403
     assert client.post(f"/api/jobs/{job['id']}/cancel", headers=headers).json()["status"] == "canceled"
 
 
 def test_bad_test_runs(client, admin, inventory, default_team):
-    org_inv = client.post("/api/inventories", json={"name": f"org-{uuid.uuid4().hex[:6]}",
-                                                    "organization_id": default_team["organization_id"]},
-                          headers=admin).json()
+    org_inv = client.post(
+        "/api/inventories",
+        json={"name": f"org-{uuid.uuid4().hex[:6]}", "organization_id": default_team["organization_id"]},
+        headers=admin,
+    ).json()
     org_inv["ee_id"] = inventory["ee_id"]
     r = client.post("/api/test-runs", json=body(org_inv), headers=admin)
     assert r.status_code == 422 and "team_id" in r.json()["detail"]
-    assert client.post("/api/test-runs", json=body(org_inv, team_id=default_team["id"]), headers=admin).status_code == 201
+    assert (
+        client.post("/api/test-runs", json=body(org_inv, team_id=default_team["id"]), headers=admin).status_code == 201
+    )
     assert client.post("/api/test-runs", json=body(inventory, playbook="../x.yml"), headers=admin).status_code == 422
-    assert client.post("/api/test-runs", json=body(inventory, extra_vars={"ansible_user": "root"}),
-                       headers=admin).status_code == 422
+    assert (
+        client.post(
+            "/api/test-runs", json=body(inventory, extra_vars={"ansible_user": "root"}), headers=admin
+        ).status_code
+        == 422
+    )
     huge = body(inventory)
     huge["upload"]["size"] = 10**10
     assert client.post("/api/test-runs", json=huge, headers=admin).status_code == 413
@@ -230,8 +278,11 @@ def test_uploads_that_never_come_end(client, admin, inventory, database_url):
     job = client.post("/api/test-runs", json=body(inventory), headers=admin).json()
     engine = create_engine(database_url)
     with engine.begin() as c:
-        c.execute(update(m.Job).where(m.Job.id == uuid.UUID(job["id"]))
-                  .values(created_at=datetime.now(UTC) - timedelta(minutes=11)))
+        c.execute(
+            update(m.Job)
+            .where(m.Job.id == uuid.UUID(job["id"]))
+            .values(created_at=datetime.now(UTC) - timedelta(minutes=11))
+        )
     engine.dispose()
     state = client.app.state
     lifecycle.reap(state.sessions, state.valkey, state.keys)
@@ -240,20 +291,38 @@ def test_uploads_that_never_come_end(client, admin, inventory, database_url):
 
 
 def test_no_notifications(client, admin, inventory, default_team, database_url):
-    n = client.post("/api/notifiers", headers=admin, json={
-        "name": f"slack-{uuid.uuid4().hex[:6]}", "kind": "slack", "team_id": default_team["id"],
-        "webhook_url": "https://hooks.slack.com/services/T0001/B0001/secretsecret"}).json()
-    sub = client.post("/api/notification-subscriptions", headers=admin, json={
-        "notifier_id": n["id"], "scope_type": "team", "scope_id": default_team["id"],
-        "events": ["started", "succeeded", "failed"]})
+    n = client.post(
+        "/api/notifiers",
+        headers=admin,
+        json={
+            "name": f"slack-{uuid.uuid4().hex[:6]}",
+            "kind": "slack",
+            "team_id": default_team["id"],
+            "webhook_url": "https://hooks.slack.com/services/T0001/B0001/secretsecret",
+        },
+    ).json()
+    sub = client.post(
+        "/api/notification-subscriptions",
+        headers=admin,
+        json={
+            "notifier_id": n["id"],
+            "scope_type": "team",
+            "scope_id": default_team["id"],
+            "events": ["started", "succeeded", "failed"],
+        },
+    )
     assert sub.status_code == 201, sub.text
     job = client.post("/api/test-runs", json=body(inventory), headers=admin).json()
     client.put(f"/api/test-runs/{job['id']}/upload", content=COPY, headers=admin)
     client.post(f"/api/jobs/{job['id']}/cancel", headers=admin)
     engine = create_engine(database_url)
     with sessionmaker(engine)() as s:
-        assert s.scalar(select(func.count()).select_from(m.Notification)
-                        .where(m.Notification.job_id == uuid.UUID(job["id"]))) == 0
+        assert (
+            s.scalar(
+                select(func.count()).select_from(m.Notification).where(m.Notification.job_id == uuid.UUID(job["id"]))
+            )
+            == 0
+        )
     engine.dispose()
     client.delete(f"/api/notifiers/{n['id']}", headers=admin)
 

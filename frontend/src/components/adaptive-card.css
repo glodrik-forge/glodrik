@@ -19,20 +19,40 @@
   font-size: 0.875rem;
   line-height: 1.4;
 }
-.glodrik-ac-text { overflow-wrap: anywhere; }
-.glodrik-ac-columns { display: flex; gap: 8px; }
-.glodrik-ac-subtle { color: var(--pf-t--global--text--color--subtle); }
-.glodrik-ac-good { color: var(--pf-t--global--color--status--success--default); }
-.glodrik-ac-attention { color: var(--pf-t--global--color--status--danger--default); }
-.glodrik-ac-warning { color: var(--pf-t--global--color--status--warning--default); }
-.glodrik-ac-accent { color: var(--pf-t--global--color--brand--default); }
+.glodrik-ac-text {
+  overflow-wrap: anywhere;
+}
+.glodrik-ac-columns {
+  display: flex;
+  gap: 8px;
+}
+.glodrik-ac-subtle {
+  color: var(--pf-t--global--text--color--subtle);
+}
+.glodrik-ac-good {
+  color: var(--pf-t--global--color--status--success--default);
+}
+.glodrik-ac-attention {
+  color: var(--pf-t--global--color--status--danger--default);
+}
+.glodrik-ac-warning {
+  color: var(--pf-t--global--color--status--warning--default);
+}
+.glodrik-ac-accent {
+  color: var(--pf-t--global--color--brand--default);
+}
 .glodrik-ac-emphasis {
   padding: 8px 12px;
   border: 1px solid var(--pf-t--global--border--color--default);
   border-radius: var(--pf-t--global--border--radius--small);
   background: var(--pf-t--global--background--color--secondary--default);
 }
-.glodrik-ac-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.glodrik-ac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
 .glodrik-ac-action {
   padding: 4px 16px;
   border: 1px solid var(--pf-t--global--border--color--default);
@@ -41,12 +61,31 @@
   font-weight: 600;
   text-decoration: none;
 }
-.glodrik-ac-action:hover { border-color: var(--pf-t--global--border--color--hover); }
+.glodrik-ac-action:hover {
+  border-color: var(--pf-t--global--border--color--hover);
+}
 
 /* A Slack notifier's message (SlackMessageView): roughly as Slack shows it. */
-.glodrik-slack { display: flex; gap: 10px; max-width: 46rem; font-size: 0.875rem; line-height: 1.45; }
-.glodrik-slack-avatar { width: 36px; height: 36px; border-radius: 6px; flex: 0 0 auto; }
-.glodrik-slack-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; }
+.glodrik-slack {
+  display: flex;
+  gap: 10px;
+  max-width: 46rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.glodrik-slack-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  flex: 0 0 auto;
+}
+.glodrik-slack-body {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .glodrik-slack-app {
   padding: 0 4px;
   border-radius: 3px;
@@ -55,9 +94,18 @@
   font-size: 0.65rem;
   font-weight: 700;
 }
-.glodrik-slack-header { font-size: 1.1rem; font-weight: 700; }
-.glodrik-slack-context { color: var(--pf-t--global--text--color--subtle); font-size: 0.8rem; }
-.glodrik-slack-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.glodrik-slack-header {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.glodrik-slack-context {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: 0.8rem;
+}
+.glodrik-slack-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .glodrik-slack-text code {
   padding: 0 3px;
   border: 1px solid var(--pf-t--global--border--color--default);
@@ -75,4 +123,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.glodrik-slack-divider { border: 0; border-top: 1px solid var(--pf-t--global--border--color--default); margin: 4px 0; }
+.glodrik-slack-divider {
+  border: 0;
+  border-top: 1px solid var(--pf-t--global--border--color--default);
+  margin: 4px 0;
+}

@@ -55,9 +55,25 @@ ASKPASS = resources.files(__package__).joinpath("scripts", "askpass.sh")  # GIT_
 PRUNE = resources.files(__package__).joinpath("scripts", "prune.sh")  # cleanup of a clone, in the management EE
 
 # Directories that hold no playbooks of their own.
-SKIP_DIRS = {"roles", "collections", "group_vars", "host_vars", "tasks", "handlers", "vars", "defaults",
-             "templates", "files", "meta", "library", "module_utils", "filter_plugins", "plugins",
-             "node_modules", "venv"}
+SKIP_DIRS = {
+    "roles",
+    "collections",
+    "group_vars",
+    "host_vars",
+    "tasks",
+    "handlers",
+    "vars",
+    "defaults",
+    "templates",
+    "files",
+    "meta",
+    "library",
+    "module_utils",
+    "filter_plugins",
+    "plugins",
+    "node_modules",
+    "venv",
+}
 MAX_PLAYBOOK_SIZE = 512 * 1024
 MAX_PLAYBOOKS = 1000
 PLAY_KEYS = {"hosts", "import_playbook", "ansible.builtin.import_playbook"}
@@ -133,15 +149,23 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
         (eedir / sub).mkdir(mode=0o700)
     _write(eedir / "project" / SYNC_PLAYBOOK, SYNC_YML.read_text())
     _write(eedir / "bin" / "askpass", ASKPASS.read_text(), 0o700)
-    extra = {"glodrik_url": spec.url, "glodrik_branch": spec.branch or "", "glodrik_job_id": spec.job_id,
-             "glodrik_track_submodules": spec.track_submodules, "glodrik_lfs": spec.lfs,
-             "glodrik_ca": spec.ca_certificates is not None,
-             "glodrik_install_requirements": spec.install_requirements}
-    env = {"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False",
-           # Checkouts never download LFS files: one missing on the server would fail the checkout.
-           "GIT_LFS_SKIP_SMUDGE": "1",
-           # Glodrik's report callback stays quiet inside jobs (jobdir.callbacks_env).
-           "GLODRIK_JOB": "1"}
+    extra = {
+        "glodrik_url": spec.url,
+        "glodrik_branch": spec.branch or "",
+        "glodrik_job_id": spec.job_id,
+        "glodrik_track_submodules": spec.track_submodules,
+        "glodrik_lfs": spec.lfs,
+        "glodrik_ca": spec.ca_certificates is not None,
+        "glodrik_install_requirements": spec.install_requirements,
+    }
+    env = {
+        "ANSIBLE_FORCE_COLOR": "0",
+        "ANSIBLE_LOCALHOST_WARNING": "False",
+        # Checkouts never download LFS files: one missing on the server would fail the checkout.
+        "GIT_LFS_SKIP_SMUDGE": "1",
+        # Glodrik's report callback stays quiet inside jobs (jobdir.callbacks_env).
+        "GLODRIK_JOB": "1",
+    }
     git_config = {}
     if spec.proxy is not None:
         git_config["http.proxy"] = proxy_url(spec.proxy)
@@ -213,11 +237,29 @@ PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PRO
 def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> list[str]:
     # podman passes the worker's proxy variables into containers unless told not to; a direct sync doesn't take them.
     direct = ["--http-proxy=false"] if spec.proxy_direct else []
-    return [podman(), "run", "--rm", "--name", f"glodrik-job-{spec.job_id}-sync", "--pull=never", *direct,
-            "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}",
-            "-v", f"{eedir}:/runner:Z", "-v", f"{cache}:{CACHE_MOUNT}:z",
-            management_ee(), "ansible-runner", "run", "/runner", "--ident", spec.job_id,
-            "--playbook", SYNC_PLAYBOOK]
+    return [
+        podman(),
+        "run",
+        "--rm",
+        "--name",
+        f"glodrik-job-{spec.job_id}-sync",
+        "--pull=never",
+        *direct,
+        "--userns",
+        f"keep-id:uid={ee_uid},gid={ee_uid}",
+        "-v",
+        f"{eedir}:/runner:Z",
+        "-v",
+        f"{cache}:{CACHE_MOUNT}:z",
+        management_ee(),
+        "ansible-runner",
+        "run",
+        "/runner",
+        "--ident",
+        spec.job_id,
+        "--playbook",
+        SYNC_PLAYBOOK,
+    ]
 
 
 @dataclass
@@ -235,16 +277,26 @@ class SyncResult:
     catalog: dict | None = None  # playbooks, roles and collections of the synced commit (catalog.py)
 
 
-def run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
-             on_event: Callable[[dict], None] | None = None,
-             canceled: Callable[[], bool] | None = None) -> SyncResult:
+def run_sync(
+    spec: SyncSpec,
+    jobdir: Path,
+    ee_uid: int,
+    stream=None,
+    on_event: Callable[[dict], None] | None = None,
+    canceled: Callable[[], bool] | None = None,
+) -> SyncResult:
     with locked(spec.project_id):
         return _run_sync(spec, jobdir, ee_uid, stream, on_event, canceled)
 
 
-def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
-              on_event: Callable[[dict], None] | None = None,
-              canceled: Callable[[], bool] | None = None) -> SyncResult:
+def _run_sync(
+    spec: SyncSpec,
+    jobdir: Path,
+    ee_uid: int,
+    stream=None,
+    on_event: Callable[[dict], None] | None = None,
+    canceled: Callable[[], bool] | None = None,
+) -> SyncResult:
     from .runner import EventFollower, Stopper, _copy_masked, image_digest
 
     cache = project_cache(spec.project_id)
@@ -255,9 +307,12 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
         secrets.append(quote(spec.proxy.password, safe=""))  # as it appears in the proxy URL
     masker = Masker(secrets, spec.mask_patterns)
     follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
-    proc = subprocess.Popen(sync_command(spec, eedir, cache, ee_uid),
-                            stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
-                            stderr=subprocess.STDOUT, text=stream is not None)
+    proc = subprocess.Popen(
+        sync_command(spec, eedir, cache, ee_uid),
+        stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+        text=stream is not None,
+    )
     copier = None
     if stream is not None:
         copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
@@ -308,10 +363,19 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
         error = sync_failure_reason(follower.events)
     shutil.rmtree(cache / ".install", ignore_errors=True)  # listed above; the content commit has it
     ok = status == "successful"
-    return SyncResult(rc=rc, status=status, events=follower.events, revision=revision if ok else None,
-                      playbooks=playbooks, ee_digest=image_digest(management_ee()), submodules=submodules or [],
-                      content=content if ok else None, error=error, catalog=found if ok else None,
-                      branch=branch if ok else None)
+    return SyncResult(
+        rc=rc,
+        status=status,
+        events=follower.events,
+        revision=revision if ok else None,
+        playbooks=playbooks,
+        ee_digest=image_digest(management_ee()),
+        submodules=submodules or [],
+        content=content if ok else None,
+        error=error,
+        catalog=found if ok else None,
+        branch=branch if ok else None,
+    )
 
 
 # git's (and ssh's, curl's, git-lfs's, ansible-galaxy's) messages, first match wins: the reason a failed sync
@@ -319,23 +383,56 @@ def _run_sync(spec: SyncSpec, jobdir: Path, ee_uid: int, stream=None,
 FAILURE_REASONS = [
     (re.compile(r"Permission denied \(publickey"), "Authentication failed (publickey)"),
     (re.compile(r"Proxy Authentication Required|\b407\b"), "Proxy authentication failed"),
-    (re.compile(r"Authentication failed|could not read Username|could not read Password|\b401\b|"
-                r"Invalid username or password|terminal prompts disabled"), "Authentication failed"),
+    (
+        re.compile(
+            r"Authentication failed|could not read Username|could not read Password|\b401\b|"
+            r"Invalid username or password|terminal prompts disabled"
+        ),
+        "Authentication failed",
+    ),
     (re.compile(r"bad decrypt|incorrect passphrase|error in libcrypto", re.I), "The SSH key's passphrase is wrong"),
-    (re.compile(r"SSL certificate problem|server certificate verification failed|certificate verify failed|"
-                r"unable to get local issuer certificate", re.I), "Certificate not trusted"),
-    (re.compile(r"Could not resolve (host|proxy)|Name or service not known|Temporary failure in name resolution"),
-     "Host not found"),
-    (re.compile(r"Connection refused|Connection timed out|Failed to connect|No route to host|"
-                r"Network is unreachable|Connection reset", re.I), "Connection failed"),
-    (re.compile(r"Repository not found|does not appear to be a git repository|repository '.*' not found|"
-                r"\b404\b", re.I), "Repository not found"),
-    (re.compile(r"Remote branch .* not found|couldn't find remote ref|did not match any|"
-                r"Unable to find .* in remote|unknown revision", re.I), "Branch not found"),
+    (
+        re.compile(
+            r"SSL certificate problem|server certificate verification failed|certificate verify failed|"
+            r"unable to get local issuer certificate",
+            re.I,
+        ),
+        "Certificate not trusted",
+    ),
+    (
+        re.compile(r"Could not resolve (host|proxy)|Name or service not known|Temporary failure in name resolution"),
+        "Host not found",
+    ),
+    (
+        re.compile(
+            r"Connection refused|Connection timed out|Failed to connect|No route to host|"
+            r"Network is unreachable|Connection reset",
+            re.I,
+        ),
+        "Connection failed",
+    ),
+    (
+        re.compile(
+            r"Repository not found|does not appear to be a git repository|repository '.*' not found|"
+            r"\b404\b",
+            re.I,
+        ),
+        "Repository not found",
+    ),
+    (
+        re.compile(
+            r"Remote branch .* not found|couldn't find remote ref|did not match any|"
+            r"Unable to find .* in remote|unknown revision",
+            re.I,
+        ),
+        "Branch not found",
+    ),
     (re.compile(r"has no git-lfs"), "The management EE has no git-lfs"),
 ]
-REASON_BY_TASK = [("Install collections", "Installing collections failed"),
-                  ("Install roles", "Installing roles failed")]
+REASON_BY_TASK = [
+    ("Install collections", "Installing collections failed"),
+    ("Install roles", "Installing roles failed"),
+]
 
 
 def sync_failure_reason(events: list[dict]) -> str | None:
@@ -372,7 +469,7 @@ def parse_submodule_report(lines) -> list[Submodule] | None:
                 return None
             module = submodule_path(gitdir.removeprefix(prefix), "submodule")
             out.append(Submodule(path=submodule_path(path, "submodule"), commit=commit, module=module))
-    except (ValueError, SpecError):
+    except ValueError, SpecError:
         return None
     return out
 
@@ -390,10 +487,9 @@ def is_playbook(path: Path) -> bool:
         if path.stat().st_size > MAX_PLAYBOOK_SIZE:
             return False
         data = yaml.safe_load(path.read_text(errors="replace"))
-    except (OSError, yaml.YAMLError, RecursionError):
+    except OSError, yaml.YAMLError, RecursionError:
         return False
-    return (isinstance(data, list) and bool(data)
-            and all(isinstance(p, dict) and PLAY_KEYS & p.keys() for p in data))
+    return isinstance(data, list) and bool(data) and all(isinstance(p, dict) and PLAY_KEYS & p.keys() for p in data)
 
 
 def find_playbooks(repo: Path) -> list[str]:
@@ -413,8 +509,9 @@ def find_playbooks(repo: Path) -> list[str]:
 # --- a commit for a job --------------------------------------------------------
 
 
-def extract(project_id: str, revision: str, dest: Path, ee_uid: int,
-            submodules: list[Submodule] = (), lfs: bool = False) -> list[str]:
+def extract(
+    project_id: str, revision: str, dest: Path, ee_uid: int, submodules: list[Submodule] = (), lfs: bool = False
+) -> list[str]:
     """Unpack the commit into dest (which must not exist yet), each submodule at its commit, and with lfs
     the LFS files the worker has, each submodule's from its own clone. Returns the files (relative to dest)
     that stayed LFS pointer files."""
@@ -440,8 +537,10 @@ def extract(project_id: str, revision: str, dest: Path, ee_uid: int,
 
             missing = fill_lfs(dest, gitdir / "lfs" / "objects", skip=inner(""))
             for sm in submodules:
-                missing += [f"{sm.path}/{f}" for f in fill_lfs(targets[sm.path], gitdir / sm.module / "lfs" / "objects",
-                                                               skip=inner(sm.path))]
+                missing += [
+                    f"{sm.path}/{f}"
+                    for f in fill_lfs(targets[sm.path], gitdir / sm.module / "lfs" / "objects", skip=inner(sm.path))
+                ]
             return sorted(missing)
         except BaseException:
             shutil.rmtree(dest, ignore_errors=True)
@@ -464,11 +563,29 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
     gitdir = f"{CACHE_MOUNT}/repo/.git" + (f"/{module}" if module else "")
     # git archive runs filters: an EE with git-lfs installed would try to download LFS files (without
     # network, retrying for minutes). Pointer files pass through; fill_lfs puts the content in.
-    cmd = [podman(), "run", "--rm", "-i", "--network", "none", "--pull=never",
-           "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}", "--env", "GIT_LFS_SKIP_SMUDGE=1",
-           "-v", f"{cache}:{CACHE_MOUNT}:ro,z", management_ee(),
-           "git", "-c", "safe.directory=*", f"--git-dir={gitdir}",
-           "archive", "--format=tar", f"{commit}^{{commit}}"]
+    cmd = [
+        podman(),
+        "run",
+        "--rm",
+        "-i",
+        "--network",
+        "none",
+        "--pull=never",
+        "--userns",
+        f"keep-id:uid={ee_uid},gid={ee_uid}",
+        "--env",
+        "GIT_LFS_SKIP_SMUDGE=1",
+        "-v",
+        f"{cache}:{CACHE_MOUNT}:ro,z",
+        management_ee(),
+        "git",
+        "-c",
+        "safe.directory=*",
+        f"--git-dir={gitdir}",
+        "archive",
+        "--format=tar",
+        f"{commit}^{{commit}}",
+    ]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
@@ -477,11 +594,12 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
         proc.kill()
         proc.wait()
         err = proc.stderr.read().decode(errors="replace")
-        if ("not a valid" in err or "Not a valid" in err or "unknown revision" in err
-                or "not a git repository" in err):
-            raise MissingCommit(f"{what}: commit {commit[:12]} is not in this worker's copy of the project. "
-                                "Sync the project; if the job relaunches an old job, its commit may have been "
-                                "removed after the retention period: launch with the latest commit") from None
+        if "not a valid" in err or "Not a valid" in err or "unknown revision" in err or "not a git repository" in err:
+            raise MissingCommit(
+                f"{what}: commit {commit[:12]} is not in this worker's copy of the project. "
+                "Sync the project; if the job relaunches an old job, its commit may have been "
+                "removed after the retention period: launch with the latest commit"
+            ) from None
         raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:] or e}") from None
     err = proc.stderr.read().decode(errors="replace")
     if proc.wait() != 0:
@@ -592,10 +710,27 @@ def glodrik_refs(gitdir: Path) -> set[str]:
 
 def ee_command(cache: Path, ee_uid: int, argv: list[str]) -> list[str]:
     """argv in the management EE without network, with the project's directory at /cache."""
-    return [podman(), "run", "--rm", "-i", "--network", "none", "--pull=never",
-            "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}",
-            "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory", "--env", "GIT_CONFIG_VALUE_0=*",
-            "-v", f"{cache}:{CACHE_MOUNT}:z", management_ee(), *argv]
+    return [
+        podman(),
+        "run",
+        "--rm",
+        "-i",
+        "--network",
+        "none",
+        "--pull=never",
+        "--userns",
+        f"keep-id:uid={ee_uid},gid={ee_uid}",
+        "--env",
+        "GIT_CONFIG_COUNT=1",
+        "--env",
+        "GIT_CONFIG_KEY_0=safe.directory",
+        "--env",
+        "GIT_CONFIG_VALUE_0=*",
+        "-v",
+        f"{cache}:{CACHE_MOUNT}:z",
+        management_ee(),
+        *argv,
+    ]
 
 
 def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, timeout: int = 3600) -> Pruned:
@@ -614,8 +749,13 @@ def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, time
         if not drops:
             return result
         lines = "".join(f"{gd.relative_to(cache)} {c}\n" for gd, c in drops)
-        r = subprocess.run(ee_command(cache, ee_uid, ["sh", "-c", PRUNE.read_text(), "glodrik-prune", CACHE_MOUNT]),
-                           input=lines, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(
+            ee_command(cache, ee_uid, ["sh", "-c", PRUNE.read_text(), "glodrik-prune", CACHE_MOUNT]),
+            input=lines,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
         if r.returncode != 0:
             raise ProjectError(f"cleanup failed: {(r.stderr or r.stdout).strip()[-500:]}")
         result.refs = len(drops)
@@ -627,8 +767,12 @@ def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, time
             # Every LFS pointer in every commit any ref still reaches; objects of none of them go. The clone
             # is asked in its working tree, a submodule's clone by its git directory.
             where = ["-C", f"{CACHE_MOUNT}/repo"] if gd == top else [f"--git-dir={CACHE_MOUNT}/{gd.relative_to(cache)}"]
-            r = subprocess.run(ee_command(cache, ee_uid, ["git", *where, "lfs", "ls-files", "--all", "--long"]),
-                               capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run(
+                ee_command(cache, ee_uid, ["git", *where, "lfs", "ls-files", "--all", "--long"]),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
             if r.returncode != 0:
                 result.lfs_error = f"{gd.relative_to(cache)}: {(r.stderr or r.stdout).strip()[-500:]}"
             else:
@@ -670,8 +814,17 @@ def rsync_command(project_id: str, source: str, dest: Path) -> list[str]:
         rest = source.removeprefix("ssh://")
         hostpart, _, path = rest.partition("/")
         host, _, port = hostpart.rpartition(":") if ":" in hostpart else (hostpart, "", "")
-        ssh = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
-               "-o", "LogLevel=ERROR"]
+        ssh = [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "LogLevel=ERROR",
+        ]
         if port:
             ssh += ["-p", port]
         if key := os.environ.get("GLODRIK_PROJECT_SSH_KEY"):
@@ -692,8 +845,9 @@ def pull(project_id: str, source: str, attempts: int = PULL_ATTEMPTS, timeout: i
         with locked(project_id):
             dest.mkdir(mode=0o700, parents=True, exist_ok=True)
             try:
-                r = subprocess.run(rsync_command(project_id, source, dest), capture_output=True, text=True,
-                                   timeout=timeout)
+                r = subprocess.run(
+                    rsync_command(project_id, source, dest), capture_output=True, text=True, timeout=timeout
+                )
                 if r.returncode == 0:
                     return
                 error = (r.stderr or r.stdout).strip()[-500:]

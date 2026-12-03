@@ -27,11 +27,21 @@ def summarize_all(sessions) -> None:
 
 def ev(counter, name, host=None, task=None, uuid=None, action=None, at=0.0, took=0.0, **data):
     start = datetime(2026, 11, 7, 10, 0, tzinfo=UTC) + timedelta(seconds=at)
-    event_data = {"host": host, "task": task, "task_uuid": uuid, "resolved_action": action,
-                  "task_path": f"/runner/project/site.yml:{LINES.get(uuid, 1)}", "play": "Web", **data}
+    event_data = {
+        "host": host,
+        "task": task,
+        "task_uuid": uuid,
+        "resolved_action": action,
+        "task_path": f"/runner/project/site.yml:{LINES.get(uuid, 1)}",
+        "play": "Web",
+        **data,
+    }
     if name.startswith("runner_on_"):
-        event_data |= {"start": start.isoformat(), "end": (start + timedelta(seconds=took)).isoformat(),
-                       "duration": took}
+        event_data |= {
+            "start": start.isoformat(),
+            "end": (start + timedelta(seconds=took)).isoformat(),
+            "duration": took,
+        }
     return {"counter": counter, "event": name, "stdout": f"{name} {host or ''}", "event_data": event_data}
 
 
@@ -47,10 +57,21 @@ EVENTS = [
     ev(8, "runner_on_skipped", "web1", "Restart", "u2", SVC, at=3, took=0.0),
     ev(9, "playbook_on_task_start", task="Only web1", uuid="u3"),
     ev(10, "runner_on_ok", "web1", "Only web1", "u3", CMD, at=4, took=0.5, res={"changed": False}),
-    {"counter": 11, "event": "playbook_on_stats", "stdout": "PLAY RECAP",
-     "event_data": {"ok": {"web1": 2, "web2": 1}, "changed": {"web1": 1}, "failures": {"web2": 1},
-                    "skipped": {"web1": 1}, "dark": {}, "ignored": {}, "rescued": {"web2": 1},
-                    "processed": {"web1": 1, "web2": 1}}},
+    {
+        "counter": 11,
+        "event": "playbook_on_stats",
+        "stdout": "PLAY RECAP",
+        "event_data": {
+            "ok": {"web1": 2, "web2": 1},
+            "changed": {"web1": 1},
+            "failures": {"web2": 1},
+            "skipped": {"web1": 1},
+            "dark": {},
+            "ignored": {},
+            "rescued": {"web2": 1},
+            "processed": {"web1": 1, "web2": 1},
+        },
+    },
 ]
 
 
@@ -67,8 +88,9 @@ def test_result_status():
 
 
 def test_derive_tolerates_bad_values():
-    d = summaries.derive({"event": "runner_on_ok", "event_data": {"start": "nope", "duration": "1",
-                                                                 "task_action": "command"}})
+    d = summaries.derive(
+        {"event": "runner_on_ok", "event_data": {"start": "nope", "duration": "1", "task_action": "command"}}
+    )
     assert d["started"] is None and d["duration"] is None and d["action"] == "command"
 
 
@@ -83,8 +105,11 @@ def run(api, setup, client, worker, valkey_client, settings):
 
 
 def finish(client, worker, job, count=len(EVENTS)):
-    r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                    json={"status": "failed", "rc": 2, "event_count": count})
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        headers=worker,
+        json={"status": "failed", "rc": 2, "event_count": count},
+    )
     assert r.status_code == 200, r.text
 
 
@@ -116,15 +141,25 @@ def test_filtered_stream(run, client, admin, worker):
 def test_live_summaries_while_running(run, api):
     hosts = {h["host"]: h for h in api.get(f"/jobs/{run['id']}/hosts")}
     # The recap wins: it's what the output shows, and the only source for "rescued".
-    assert {k: hosts["web1"][k] for k in ("ok", "changed", "failed", "skipped")} == \
-        {"ok": 2, "changed": 1, "failed": 0, "skipped": 1}
+    assert {k: hosts["web1"][k] for k in ("ok", "changed", "failed", "skipped")} == {
+        "ok": 2,
+        "changed": 1,
+        "failed": 0,
+        "skipped": 1,
+    }
     assert (hosts["web2"]["failed"], hosts["web2"]["rescued"]) == (1, 1)
     assert hosts["web1"]["duration"] == 4.5 and hosts["web2"]["duration"] == 4.0
     tasks = api.get(f"/jobs/{run['id']}/tasks")
     assert [t["task"] for t in tasks] == ["Install", "Restart", "Only web1"]
     install = tasks[0]
-    assert (install["hosts"], install["ok"], install["changed"], install["duration_total"],
-            install["duration_max"], install["task_path"]) == (2, 2, 1, 5.0, 3.0, "site.yml:4")
+    assert (
+        install["hosts"],
+        install["ok"],
+        install["changed"],
+        install["duration_total"],
+        install["duration_max"],
+        install["task_path"],
+    ) == (2, 2, 1, 5.0, 3.0, "site.yml:4")
 
 
 def test_summarized_after_finish(run, api, client, worker, settings):
@@ -148,8 +183,11 @@ def test_waits_for_missing_events(run, api, client, worker):
     summarize_all(client.app.state.sessions)
     assert api.get(f"/jobs/{run['id']}")["summarized_at"] is None
     with client.app.state.sessions() as s:  # ... until they're overdue
-        s.execute(update(m.Job).where(m.Job.id == run["id"])
-                  .values(finished_at=datetime.now(UTC) - summaries.LATE_EVENTS - timedelta(seconds=1)))
+        s.execute(
+            update(m.Job)
+            .where(m.Job.id == run["id"])
+            .values(finished_at=datetime.now(UTC) - summaries.LATE_EVENTS - timedelta(seconds=1))
+        )
         s.commit()
     summarize_all(client.app.state.sessions)
     assert api.get(f"/jobs/{run['id']}")["summarized_at"]
@@ -168,9 +206,11 @@ def test_host_and_group_history(run, api, client, worker, setup):
     assert mine[0]["job"]["inventory_id"] == inv
     # A period: only the jobs created in it (the host page's charts).
     created = datetime.fromisoformat(mine[0]["job"]["created_at"])
+
     def period(start, end):
         q = urlencode({"start": start.isoformat(), "end": end.isoformat()})
         return [h["job"]["id"] for h in api.get(f"/inventories/{inv}/hosts/{web1['id']}/jobs?{q}")]
+
     assert run["id"] in period(created - timedelta(minutes=1), created + timedelta(minutes=1))
     assert run["id"] not in period(created + timedelta(seconds=1), created + timedelta(minutes=1))
     # A group's jobs: its hosts, also through a child group, by their worst result; its history.
@@ -180,8 +220,13 @@ def test_host_and_group_history(run, api, client, worker, setup):
     for g in (child, parent):
         jobs = [j for j in api.get(f"/inventories/{inv}/groups/{g['id']}/jobs") if j["job"]["id"] == run["id"]]
         assert len(jobs) == 1
-        assert {k: jobs[0][k] for k in ("hosts", "failed", "unreachable", "changed", "ok")} == \
-            {"hosts": 1, "failed": 0, "unreachable": 0, "changed": 1, "ok": 0}
+        assert {k: jobs[0][k] for k in ("hosts", "failed", "unreachable", "changed", "ok")} == {
+            "hosts": 1,
+            "failed": 0,
+            "unreachable": 0,
+            "changed": 1,
+            "ok": 0,
+        }
     assert api.get(f"/inventories/{inv}/groups/{empty['id']}/jobs") == []
     q = urlencode({"start": (created + timedelta(seconds=1)).isoformat()})
     assert all(j["job"]["id"] != run["id"] for j in api.get(f"/inventories/{inv}/groups/{child['id']}/jobs?{q}"))
@@ -195,8 +240,7 @@ def test_retention(run, api, client, worker):
     sessions = client.app.state.sessions
     finish(client, worker, run)
     with sessions() as s:
-        s.execute(update(m.Job).where(m.Job.id == run["id"])
-                  .values(finished_at=datetime.now(UTC) - timedelta(days=91)))
+        s.execute(update(m.Job).where(m.Job.id == run["id"]).values(finished_at=datetime.now(UTC) - timedelta(days=91)))
         s.commit()
     assert summaries.delete_expired_output(sessions, 0) == 0  # 0 keeps everything
     summarize_all(sessions)
@@ -212,8 +256,7 @@ def test_retention_waits_for_summaries(run, api, client, worker):
     sessions = client.app.state.sessions
     finish(client, worker, run, count=len(EVENTS) + 5)  # not summarized: events missing
     with sessions() as s:
-        s.execute(update(m.Job).where(m.Job.id == run["id"]).values(
-            finished_at=datetime.now(UTC) - timedelta(days=91)))
+        s.execute(update(m.Job).where(m.Job.id == run["id"]).values(finished_at=datetime.now(UTC) - timedelta(days=91)))
         s.commit()
     # Without summaries, the output stays: deleting it would lose the job's statistics.
     while summaries.delete_expired_output(sessions, 90):
@@ -227,13 +270,17 @@ def test_stats_role_reads_only_views(run, client, worker):
     summarize_all(client.app.state.sessions)
     with client.app.state.engine.connect() as c:
         c.execute(text("SET ROLE glodrik_stats"))
-        rows = c.execute(text("SELECT host, ok FROM stats.job_hosts WHERE job_id = :j ORDER BY host"),
-                         {"j": run["id"]}).all()
+        rows = c.execute(
+            text("SELECT host, ok FROM stats.job_hosts WHERE job_id = :j ORDER BY host"), {"j": run["id"]}
+        ).all()
         assert [tuple(r) for r in rows] == [("web1", 2), ("web2", 1)]
-        assert c.execute(text("SELECT count(*) FROM stats.task_results WHERE job_id = :j"),
-                         {"j": run["id"]}).scalar() == 5
-        cols = {r[0] for r in c.execute(text(
-            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'stats'"))}
+        assert (
+            c.execute(text("SELECT count(*) FROM stats.task_results WHERE job_id = :j"), {"j": run["id"]}).scalar() == 5
+        )
+        cols = {
+            r[0]
+            for r in c.execute(text("SELECT column_name FROM information_schema.columns WHERE table_schema = 'stats'"))
+        }
         assert not cols & {"stdout", "data", "secret", "extra_vars", "error"}
         for table in ("credentials", "job_events", "jobs", "job_host_summaries"):
             with pytest.raises(Exception, match="permission denied"):

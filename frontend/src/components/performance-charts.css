@@ -1,6 +1,16 @@
 /* SPDX-FileCopyrightText: 2026 René Koch */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* A topology tab's performance graphs (PerformanceCharts.tsx): the choice and period, then the graphs, above the list. */
-.glodrik-perf { display: grid; gap: 1rem; margin-block-end: 1rem; }
-.glodrik-perf-toolbar { padding-block: 0; }
-.glodrik-perf-empty { display: grid; place-items: center; min-height: 180px; }
+.glodrik-perf {
+  display: grid;
+  gap: 1rem;
+  margin-block-end: 1rem;
+}
+.glodrik-perf-toolbar {
+  padding-block: 0;
+}
+.glodrik-perf-empty {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+}

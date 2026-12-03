@@ -109,12 +109,14 @@ def _now():
 
 def _json_safe(value):
     """value as JSON would bring it back: odd types (bytes, sets, Ansible's own) as strings or lists."""
+
     def default(o):
         if isinstance(o, (set, frozenset, tuple)):
             return list(o)
         if isinstance(o, bytes):
             return o.decode("utf-8", "replace")
         return str(o)
+
     return json.loads(json.dumps(value, default=default))
 
 
@@ -126,6 +128,7 @@ def _banner(text):
 def _git(directory):
     """The git commit, branch, remote (without a login) and uncommitted changes of directory, if it's in a
     repository."""
+
     def run(*args):
         try:
             out = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True, timeout=5)
@@ -184,9 +187,16 @@ class Sender(threading.Thread):
         data = json.dumps(body).encode()
         wait = 1.0
         while True:
-            req = urllib.request.Request(self.url + path, data=data, method="POST", headers={
-                "Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
-                "User-Agent": f"glodrik.report/{PLUGIN_VERSION} ansible-core/{ANSIBLE_VERSION}"})
+            req = urllib.request.Request(
+                self.url + path,
+                data=data,
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Content-Type": "application/json",
+                    "User-Agent": f"glodrik.report/{PLUGIN_VERSION} ansible-core/{ANSIBLE_VERSION}",
+                },
+            )
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout, context=self.ssl) as r:
                     raw = r.read()
@@ -278,8 +288,10 @@ class CallbackModule(CallbackBase):
         self.url = (self.get_option("url") or "").rstrip("/")
         self.token = self.get_option("token") or ""
         if not self.url or not self.token:
-            self._display.warning("glodrik.report: GLODRIK_REPORT_URL and GLODRIK_REPORT_TOKEN are needed; "
-                                  "this run isn't reported to Glodrik")
+            self._display.warning(
+                "glodrik.report: GLODRIK_REPORT_URL and GLODRIK_REPORT_TOKEN are needed; "
+                "this run isn't reported to Glodrik"
+            )
             self.disabled = True
             return
         if not self.get_option("validate_certs"):
@@ -291,6 +303,7 @@ class CallbackModule(CallbackBase):
 
     def _safe(name):  # noqa: N805 - a decorator in the class body
         """Wraps a callback method: any error turns reporting off with a warning, the playbook goes on."""
+
         def wrap(method):
             def inner(self, *args, **kwargs):
                 if self.disabled:
@@ -301,8 +314,10 @@ class CallbackModule(CallbackBase):
                     self.disabled = True
                     self._display.warning(f"glodrik.report: stopped reporting ({name}: {type(e).__name__}: {e})")
                     return None
+
             inner.__name__ = method.__name__
             return inner
+
         return wrap
 
     # --- events ------------------------------------------------------------------------------------------------
@@ -310,9 +325,17 @@ class CallbackModule(CallbackBase):
     def _emit(self, name, data, stdout="", parent=None):
         self.counter += 1
         lines = stdout.count("\n") + 1 if stdout else 0
-        ev = {"uuid": data.get("uuid") or str(uuid.uuid4()), "counter": self.counter, "event": name,
-              "stdout": stdout, "start_line": self.line, "end_line": self.line + lines, "pid": os.getpid(),
-              "created": _now().isoformat(), "event_data": data}
+        ev = {
+            "uuid": data.get("uuid") or str(uuid.uuid4()),
+            "counter": self.counter,
+            "event": name,
+            "stdout": stdout,
+            "start_line": self.line,
+            "end_line": self.line + lines,
+            "pid": os.getpid(),
+            "created": _now().isoformat(),
+            "event_data": data,
+        }
         if parent:
             ev["parent_uuid"] = parent
         self.line += lines
@@ -323,9 +346,16 @@ class CallbackModule(CallbackBase):
         return {"playbook": self.playbook, "playbook_uuid": self.playbook_uuid}
 
     def _task_data(self, task):
-        data = {**self._base(), **self.play, "task": task.get_name().strip(), "name": task.get_name().strip(),
-                "task_uuid": task._uuid, "task_path": task.get_path() or "", "task_action": task.action,
-                "task_args": ""}
+        data = {
+            **self._base(),
+            **self.play,
+            "task": task.get_name().strip(),
+            "name": task.get_name().strip(),
+            "task_uuid": task._uuid,
+            "task_path": task.get_path() or "",
+            "task_action": task.action,
+            "task_args": "",
+        }
         resolved = getattr(task, "resolved_action", None)
         if resolved:
             data["resolved_action"] = resolved
@@ -374,13 +404,20 @@ class CallbackModule(CallbackBase):
             shown_item = "(censored)" if no_log else label if isinstance(label, str) else json.dumps(_json_safe(label))
             text = f"{word}: {shown} (item={shown_item})" if failed else f"{word}: {shown} => (item={shown_item})"
         else:
-            text = f"{word}: {shown}" + ((": UNREACHABLE!" if name.endswith("unreachable") else ": FAILED!")
-                                          if failed else "")
-        verbose = self._display.verbosity > 0 or raw.get("_ansible_verbose_always") or \
-            str(task.action).rsplit(".", 1)[-1] == "debug"
+            text = f"{word}: {shown}" + (
+                (": UNREACHABLE!" if name.endswith("unreachable") else ": FAILED!") if failed else ""
+            )
+        verbose = (
+            self._display.verbosity > 0
+            or raw.get("_ansible_verbose_always")
+            or str(task.action).rsplit(".", 1)[-1] == "debug"
+        )
         # Shown as Ansible shows it: warnings and deprecations are Ansible's own lines, a debug's "changed" noise.
-        shown_res = {k: v for k, v in res.items() if k not in ("warnings", "deprecations")
-                     and not (k == "exception" and self._display.verbosity < 3)}
+        shown_res = {
+            k: v
+            for k, v in res.items()
+            if k not in ("warnings", "deprecations") and not (k == "exception" and self._display.verbosity < 3)
+        }
         if str(task.action).rsplit(".", 1)[-1] == "debug" and not shown_res.get("changed"):
             shown_res.pop("changed", None)
         if failed:
@@ -400,11 +437,19 @@ class CallbackModule(CallbackBase):
         self.playbook = os.path.relpath(path, cwd) if path.startswith(cwd + os.sep) else path
         args = context.CLIARGS
         tags = [t for t in (args.get("tags") or []) if t != "all"]
-        start = {"playbook": self.playbook, "controller": socket.gethostname(), "cwd": cwd,
-                 "ansible_version": ANSIBLE_VERSION, "plugin_version": PLUGIN_VERSION,
-                 "check_mode": bool(args.get("check")), "diff": bool(args.get("diff")),
-                 "limit": args.get("subset") or None, "tags": tags, "skip_tags": list(args.get("skip_tags") or []),
-                 "inventories": [str(i) for i in (args.get("inventory") or [])][:20]}
+        start = {
+            "playbook": self.playbook,
+            "controller": socket.gethostname(),
+            "cwd": cwd,
+            "ansible_version": ANSIBLE_VERSION,
+            "plugin_version": PLUGIN_VERSION,
+            "check_mode": bool(args.get("check")),
+            "diff": bool(args.get("diff")),
+            "limit": args.get("subset") or None,
+            "tags": tags,
+            "skip_tags": list(args.get("skip_tags") or []),
+            "inventories": [str(i) for i in (args.get("inventory") or [])][:20],
+        }
         try:
             start["user"] = getpass.getuser()
         except Exception:  # noqa: BLE001 - no user name in some containers
@@ -422,20 +467,30 @@ class CallbackModule(CallbackBase):
         name = play.get_name().strip()
         hosts = play.hosts if isinstance(play.hosts, str) else ",".join(play.hosts or [])
         self.play = {"play": name, "play_uuid": play._uuid, "play_pattern": hosts}
-        self._emit("playbook_on_play_start", {**self._base(), **self.play, "name": name, "pattern": hosts,
-                                              "uuid": play._uuid},
-                   "\r\n" + _banner(f"PLAY [{name}]"), parent=self.playbook_uuid)
+        self._emit(
+            "playbook_on_play_start",
+            {**self._base(), **self.play, "name": name, "pattern": hosts, "uuid": play._uuid},
+            "\r\n" + _banner(f"PLAY [{name}]"),
+            parent=self.playbook_uuid,
+        )
 
     @_safe("task")
     def v2_playbook_on_task_start(self, task, is_conditional):
-        self._emit("playbook_on_task_start", {**self._task_data(task), "uuid": task._uuid,
-                                              "is_conditional": bool(is_conditional)},
-                   "\r\n" + _banner(f"TASK [{task.get_name().strip()}]"), parent=self.play.get("play_uuid"))
+        self._emit(
+            "playbook_on_task_start",
+            {**self._task_data(task), "uuid": task._uuid, "is_conditional": bool(is_conditional)},
+            "\r\n" + _banner(f"TASK [{task.get_name().strip()}]"),
+            parent=self.play.get("play_uuid"),
+        )
 
     @_safe("handler")
     def v2_playbook_on_handler_task_start(self, task):
-        self._emit("playbook_on_handler_task_start", {**self._task_data(task), "uuid": task._uuid},
-                   "\r\n" + _banner(f"RUNNING HANDLER [{task.get_name().strip()}]"), parent=self.play.get("play_uuid"))
+        self._emit(
+            "playbook_on_handler_task_start",
+            {**self._task_data(task), "uuid": task._uuid},
+            "\r\n" + _banner(f"RUNNING HANDLER [{task.get_name().strip()}]"),
+            parent=self.play.get("play_uuid"),
+        )
 
     @_safe("runner start")
     def v2_runner_on_start(self, host, task):
@@ -476,9 +531,12 @@ class CallbackModule(CallbackBase):
     def v2_runner_retry(self, result):
         host, task, raw = self._parts(result)
         left = (raw.get("retries") or 0) - (raw.get("attempts") or 0)
-        self._emit("runner_retry", {**self._task_data(task), "host": host.get_name(), "res": self._clean(raw, task.no_log)},
-                   f"FAILED - RETRYING: [{host.get_name()}]: {task.get_name().strip()} ({left} retries left).",
-                   parent=task._uuid)
+        self._emit(
+            "runner_retry",
+            {**self._task_data(task), "host": host.get_name(), "res": self._clean(raw, task.no_log)},
+            f"FAILED - RETRYING: [{host.get_name()}]: {task.get_name().strip()} ({left} retries left).",
+            parent=task._uuid,
+        )
 
     @_safe("stats")
     def v2_playbook_on_stats(self, stats):
@@ -486,9 +544,11 @@ class CallbackModule(CallbackBase):
         lines = ["", _banner("PLAY RECAP")]
         for h in hosts:
             t = stats.summarize(h)
-            lines.append(f"{h:<26} : ok={t['ok']:<4} changed={t['changed']:<4} unreachable={t['unreachable']:<4} "
-                         f"failed={t['failures']:<4} skipped={t['skipped']:<4} rescued={t['rescued']:<4} "
-                         f"ignored={t['ignored']:<4}")
+            lines.append(
+                f"{h:<26} : ok={t['ok']:<4} changed={t['changed']:<4} unreachable={t['unreachable']:<4} "
+                f"failed={t['failures']:<4} skipped={t['skipped']:<4} rescued={t['rescued']:<4} "
+                f"ignored={t['ignored']:<4}"
+            )
         data = {**self._base(), "uuid": str(uuid.uuid4()), "artifact_data": {}}
         for k in ("changed", "dark", "failures", "ignored", "ok", "processed", "rescued", "skipped"):
             data[k] = dict(getattr(stats, k, {}) or {})
@@ -511,8 +571,10 @@ class CallbackModule(CallbackBase):
             where = s.run_info.get("url") or f"#{s.run_info.get('number')}"
             self._display.display(f"Glodrik: reported as external run #{s.run_info.get('number')}: {where}")
         else:
-            self._display.warning("glodrik.report: the run wasn't fully reported to Glodrik: "
-                                  f"{s.problem or 'Glodrik took longer than flush_timeout'}")
+            self._display.warning(
+                "glodrik.report: the run wasn't fully reported to Glodrik: "
+                f"{s.problem or 'Glodrik took longer than flush_timeout'}"
+            )
         if s.dropped:
             self._display.warning(f"glodrik.report: {s.dropped} events were left out (more than {MAX_QUEUED} waited)")
 
@@ -521,8 +583,12 @@ class CallbackModule(CallbackBase):
         try:
             if not self.finished and not self.disabled:
                 self.flush_timeout = min(self.flush_timeout, 15)
-                self._finish({"status": "error", "event_count": self.counter,
-                              "error": "ansible-playbook ended without its play recap (interrupted, or an error "
-                                       "stopped it)"})
+                self._finish(
+                    {
+                        "status": "error",
+                        "event_count": self.counter,
+                        "error": "ansible-playbook ended without its play recap (interrupted, or an error stopped it)",
+                    }
+                )
         except Exception:  # noqa: BLE001 - at exit, nothing may fail
             pass

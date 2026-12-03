@@ -16,7 +16,11 @@ export function checkHostPattern(v: string): string | null {
   if (v.startsWith("-")) return "A pattern can't start with -";
   if (v.length > 255) return "At most 255 characters";
   if (v.startsWith("~")) {
-    try { new RegExp(v.slice(1)); } catch { return "Not a valid regular expression"; }
+    try {
+      new RegExp(v.slice(1));
+    } catch {
+      return "Not a valid regular expression";
+    }
   }
   return null;
 }

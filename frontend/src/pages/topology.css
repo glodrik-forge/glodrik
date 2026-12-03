@@ -1,24 +1,84 @@
 /* SPDX-FileCopyrightText: 2026 René Koch */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The topology diagram (pages/Topology.tsx): boxes outlined in their state's colour, each opening its tab. */
-.glodrik-topology-panel { margin-block-start: 1rem; padding: 1rem; overflow-x: auto; }
-.glodrik-topology { display: block; margin-inline: auto; }
-.glodrik-topology-box { cursor: pointer; }
-.glodrik-topology-box rect { fill: var(--glodrik-surface); stroke: var(--glodrik-chart-neutral); stroke-width: 1.5; }
-.glodrik-topology-box:hover rect, .glodrik-topology-box:focus-visible rect { fill: var(--glodrik-hover); }
-.glodrik-topology-box:focus-visible { outline: none; }
-.glodrik-topology-box:focus-visible rect { stroke: var(--glodrik-accent); stroke-width: 2.5; }
-.glodrik-topology-dot { fill: var(--glodrik-chart-neutral); }
-.glodrik-health-ok rect { stroke: var(--glodrik-chart-success); }
-.glodrik-health-ok .glodrik-topology-dot { fill: var(--glodrik-chart-success); }
-.glodrik-health-warning rect { stroke: var(--glodrik-warning); }
-.glodrik-health-warning .glodrik-topology-dot { fill: var(--glodrik-warning); }
-.glodrik-health-down rect { stroke: var(--glodrik-chart-failure); stroke-width: 2.5; }
-.glodrik-health-down .glodrik-topology-dot { fill: var(--glodrik-chart-failure); }
-.glodrik-health-off rect, .glodrik-health-idle rect { stroke-dasharray: 4 3; }
-.glodrik-topology-icon { color: var(--glodrik-kind-admin); fill: var(--glodrik-kind-admin); }
-.glodrik-topology-title { fill: var(--pf-t--global--text--color--regular); font-size: 14px; font-weight: 600; }
-.glodrik-topology-sub { fill: var(--pf-t--global--text--color--subtle); font-size: 12px; }
-.glodrik-topology-line { fill: none; stroke: var(--glodrik-border); stroke-width: 1.5; }
-.glodrik-topology-copy { fill: none; stroke: var(--pf-t--global--text--color--subtle); stroke-dasharray: 4 3; }
-.glodrik-topology-icon { font-size: 16px; overflow: visible; }
+.glodrik-topology-panel {
+  margin-block-start: 1rem;
+  padding: 1rem;
+  overflow-x: auto;
+}
+.glodrik-topology {
+  display: block;
+  margin-inline: auto;
+}
+.glodrik-topology-box {
+  cursor: pointer;
+}
+.glodrik-topology-box rect {
+  fill: var(--glodrik-surface);
+  stroke: var(--glodrik-chart-neutral);
+  stroke-width: 1.5;
+}
+.glodrik-topology-box:hover rect,
+.glodrik-topology-box:focus-visible rect {
+  fill: var(--glodrik-hover);
+}
+.glodrik-topology-box:focus-visible {
+  outline: none;
+}
+.glodrik-topology-box:focus-visible rect {
+  stroke: var(--glodrik-accent);
+  stroke-width: 2.5;
+}
+.glodrik-topology-dot {
+  fill: var(--glodrik-chart-neutral);
+}
+.glodrik-health-ok rect {
+  stroke: var(--glodrik-chart-success);
+}
+.glodrik-health-ok .glodrik-topology-dot {
+  fill: var(--glodrik-chart-success);
+}
+.glodrik-health-warning rect {
+  stroke: var(--glodrik-warning);
+}
+.glodrik-health-warning .glodrik-topology-dot {
+  fill: var(--glodrik-warning);
+}
+.glodrik-health-down rect {
+  stroke: var(--glodrik-chart-failure);
+  stroke-width: 2.5;
+}
+.glodrik-health-down .glodrik-topology-dot {
+  fill: var(--glodrik-chart-failure);
+}
+.glodrik-health-off rect,
+.glodrik-health-idle rect {
+  stroke-dasharray: 4 3;
+}
+.glodrik-topology-icon {
+  color: var(--glodrik-kind-admin);
+  fill: var(--glodrik-kind-admin);
+}
+.glodrik-topology-title {
+  fill: var(--pf-t--global--text--color--regular);
+  font-size: 14px;
+  font-weight: 600;
+}
+.glodrik-topology-sub {
+  fill: var(--pf-t--global--text--color--subtle);
+  font-size: 12px;
+}
+.glodrik-topology-line {
+  fill: none;
+  stroke: var(--glodrik-border);
+  stroke-width: 1.5;
+}
+.glodrik-topology-copy {
+  fill: none;
+  stroke: var(--pf-t--global--text--color--subtle);
+  stroke-dasharray: 4 3;
+}
+.glodrik-topology-icon {
+  font-size: 16px;
+  overflow: visible;
+}

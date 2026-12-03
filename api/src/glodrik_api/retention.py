@@ -36,8 +36,9 @@ def _add(keep: set[str], revision: str | None, content: str | None, submodules) 
     keep.update(sm["commit"] for sm in submodules or () if isinstance(sm, dict) and sm.get("commit"))
 
 
-def keep_commits(session, retention_days: int, now: datetime | None = None,
-                 project_id: uuid.UUID | None = None) -> dict[uuid.UUID, set[str]]:
+def keep_commits(
+    session, retention_days: int, now: datetime | None = None, project_id: uuid.UUID | None = None
+) -> dict[uuid.UUID, set[str]]:
     """Per git project (or just project_id), the commits to keep. With retention_days 0 every job's
     commits are kept; callers don't prune then."""
     now = now or datetime.now(UTC)
@@ -51,15 +52,22 @@ def keep_commits(session, retention_days: int, now: datetime | None = None,
     if not keep:
         return keep
     cols = (m.Job.project_id, m.Job.project_revision, m.Job.project_content_revision, m.Job.project_submodules)
-    latest = (select(*cols)
-              .where(m.Job.kind == "project_sync", m.Job.status == "successful", m.Job.project_id.is_not(None),
-                     m.Job.project_revision.is_not(None))
-              .order_by(m.Job.project_id, m.Job.project_branch, m.Job.finished_at.desc())
-              .ext(distinct_on(m.Job.project_id, m.Job.project_branch)))
-    recent = or_(m.Job.status.in_(("pending", "running")),
-                 m.Job.finished_at >= now - timedelta(days=retention_days) if retention_days > 0 else true())
-    used = (select(*cols).where(m.Job.project_id.is_not(None), m.Job.project_revision.is_not(None), recent)
-            .distinct())
+    latest = (
+        select(*cols)
+        .where(
+            m.Job.kind == "project_sync",
+            m.Job.status == "successful",
+            m.Job.project_id.is_not(None),
+            m.Job.project_revision.is_not(None),
+        )
+        .order_by(m.Job.project_id, m.Job.project_branch, m.Job.finished_at.desc())
+        .ext(distinct_on(m.Job.project_id, m.Job.project_branch))
+    )
+    recent = or_(
+        m.Job.status.in_(("pending", "running")),
+        m.Job.finished_at >= now - timedelta(days=retention_days) if retention_days > 0 else true(),
+    )
+    used = select(*cols).where(m.Job.project_id.is_not(None), m.Job.project_revision.is_not(None), recent).distinct()
     if project_id is not None:
         latest, used = latest.where(m.Job.project_id == project_id), used.where(m.Job.project_id == project_id)
     for stmt in (latest, used):
@@ -71,6 +79,14 @@ def keep_commits(session, retention_days: int, now: datetime | None = None,
 
 def syncing(session, project_ids) -> set[uuid.UUID]:
     """Projects with a sync pending or running. A worker's sync is running until it reported its commits."""
-    return set(session.scalars(select(m.Job.project_id).where(
-        m.Job.kind == "project_sync", m.Job.status.in_(("pending", "running")),
-        m.Job.project_id.in_(list(project_ids))).distinct()))
+    return set(
+        session.scalars(
+            select(m.Job.project_id)
+            .where(
+                m.Job.kind == "project_sync",
+                m.Job.status.in_(("pending", "running")),
+                m.Job.project_id.in_(list(project_ids)),
+            )
+            .distinct()
+        )
+    )

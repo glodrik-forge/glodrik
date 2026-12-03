@@ -42,13 +42,24 @@ def fake(tmp_path, monkeypatch):
 
     def calls() -> list[dict]:
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
     return calls
 
 
 def spec(**kw) -> JobSpec:
-    base = dict(job_id="00000000-0000-0000-0000-000000000001", ee_image="ee", project_dir=None, playbook="site.yml",
-                limit=None, credentials={}, gateways={}, hosts={}, groups={}, upload_sha256="a" * 64,
-                install_requirements=True)
+    base = dict(
+        job_id="00000000-0000-0000-0000-000000000001",
+        ee_image="ee",
+        project_dir=None,
+        playbook="site.yml",
+        limit=None,
+        credentials={},
+        gateways={},
+        hosts={},
+        groups={},
+        upload_sha256="a" * 64,
+        install_requirements=True,
+    )
     return JobSpec(**{**base, **kw})
 
 
@@ -63,21 +74,41 @@ def copy(tmp_path, *files: str):
 
 def test_finds_the_files(tmp_path):
     project = copy(tmp_path, "collections/requirements.yaml", "roles/requirements.yml", "requirements.yml")
-    assert requirements.find(project) == {"collections": "collections/requirements.yaml",
-                                          "roles": "roles/requirements.yml"}
+    assert requirements.find(project) == {
+        "collections": "collections/requirements.yaml",
+        "roles": "roles/requirements.yml",
+    }
     assert requirements.find(copy(tmp_path / "other")) == {}
 
 
 def test_installs_into_the_content_dir(tmp_path, fake):
     project = copy(tmp_path, "collections/requirements.yml", "roles/requirements.yml")
-    servers = [GalaxyServer("https://hub.example/api/", "https://sso.example/token", "s3cret"),
-               GalaxyServer("https://galaxy.ansible.com/")]
+    servers = [
+        GalaxyServer("https://hub.example/api/", "https://sso.example/token", "s3cret"),
+        GalaxyServer("https://galaxy.ansible.com/"),
+    ]
     assert requirements.install(spec(galaxy=servers), project) == ["collections", "roles"]
     first, second = fake()
-    assert first["args"][-9:] == ["ee", "ansible-galaxy", "collection", "install", "--force", "-r",
-                                  "collections/requirements.yml", "-p", "/runner/project/.glodrik/collections"]
-    assert second["args"][-7:] == ["role", "install", "--force", "-r", "roles/requirements.yml", "-p",
-                                   "/runner/project/.glodrik/roles"]
+    assert first["args"][-9:] == [
+        "ee",
+        "ansible-galaxy",
+        "collection",
+        "install",
+        "--force",
+        "-r",
+        "collections/requirements.yml",
+        "-p",
+        "/runner/project/.glodrik/collections",
+    ]
+    assert second["args"][-7:] == [
+        "role",
+        "install",
+        "--force",
+        "-r",
+        "roles/requirements.yml",
+        "-p",
+        "/runner/project/.glodrik/roles",
+    ]
     assert "--network" not in first["args"]  # it needs Galaxy
     assert f"{project}:/runner/project:Z" in first["args"]
     # The servers in order, the token only through the environment.
@@ -86,8 +117,11 @@ def test_installs_into_the_content_dir(tmp_path, fake):
     assert first["env"]["ANSIBLE_GALAXY_SERVER_GLODRIK0_AUTH_URL"] == "https://sso.example/token"
     assert "s3cret" not in " ".join(first["args"])
     assert ["--env", "ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN"] == first["args"][
-        first["args"].index("ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN") - 1:
-        first["args"].index("ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN") + 1]
+        first["args"].index("ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN") - 1 : first["args"].index(
+            "ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN"
+        )
+        + 1
+    ]
 
 
 def test_nothing_to_do(tmp_path, fake):
@@ -100,8 +134,10 @@ def test_a_failure_is_masked(tmp_path, fake, monkeypatch):
     monkeypatch.setenv("RC", "1")
     monkeypatch.setenv("OUT", "ERROR! token s3cret was refused by https://hub.example")
     with pytest.raises(requirements.RequirementsError) as e:
-        requirements.install(spec(galaxy=[GalaxyServer("https://hub.example/", token="s3cret")]),
-                             copy(tmp_path, "collections/requirements.yml"))
+        requirements.install(
+            spec(galaxy=[GalaxyServer("https://hub.example/", token="s3cret")]),
+            copy(tmp_path, "collections/requirements.yml"),
+        )
     assert "installing collections/requirements.yml failed: ERROR! token" in str(e.value)
     assert "s3cret" not in str(e.value)
 
@@ -117,9 +153,11 @@ def test_cancel(tmp_path, fake, monkeypatch):
     monkeypatch.setenv("SLEEP", "30")
     project = copy(tmp_path, "collections/requirements.yml", "roles/requirements.yml")
     asked = []
+
     def canceled() -> bool:  # on the second question, once a second: the install has started by then
         asked.append(1)
         return len(asked) > 1
+
     assert requirements.install(spec(), project, canceled=canceled) == []
     calls = fake()
     assert [c["args"][0] for c in calls] == ["run", "rm"]  # roles not started
@@ -127,10 +165,18 @@ def test_cancel(tmp_path, fake, monkeypatch):
 
 
 def test_spec():
-    data = {"version": 1, "job_id": "00000000-0000-0000-0000-000000000001", "ee_image": "ee", "playbook": "site.yml",
-            "credentials": {}, "gateways": {}, "inventory": {"hosts": {}, "groups": {}},
-            "upload": {"sha256": "a" * 64, "size": 10}, "install_requirements": True,
-            "galaxy": [{"url": "https://hub.example/", "token": "s3cret"}]}
+    data = {
+        "version": 1,
+        "job_id": "00000000-0000-0000-0000-000000000001",
+        "ee_image": "ee",
+        "playbook": "site.yml",
+        "credentials": {},
+        "gateways": {},
+        "inventory": {"hosts": {}, "groups": {}},
+        "upload": {"sha256": "a" * 64, "size": 10},
+        "install_requirements": True,
+        "galaxy": [{"url": "https://hub.example/", "token": "s3cret"}],
+    }
     s = parse(data)
     assert s.install_requirements and s.galaxy == [GalaxyServer("https://hub.example/", token="s3cret")]
     assert "s3cret" in s.secrets()

@@ -20,6 +20,7 @@ class SettingsError(RuntimeError):
 @dataclass(frozen=True)
 class OidcSettings:
     """Signing in through an OpenID Connect provider (oidc.py, docs: design/oidc.md); on when an issuer is set."""
+
     issuer: str  # https://keycloak.example.com/realms/glodrik
     client_id: str
     client_secret: str
@@ -100,15 +101,18 @@ class Field:
             local = value.startswith(("http://127.0.0.1", "http://localhost"))
             https_only = self.key == "oidc_issuer"
             if not (value.startswith("https://") or (value.startswith("http://") and (local or not https_only))):
-                raise ValueError("must be an https:// address" if https_only else "must be an http:// or https:// address")
+                raise ValueError(
+                    "must be an https:// address" if https_only else "must be an http:// or https:// address"
+                )
             if len(value) > 1024 or any(c.isspace() for c in value):
                 raise ValueError("isn't an address")
         if k == "pem" and "-----BEGIN CERTIFICATE-----" not in value:
             raise ValueError("must hold PEM certificates")
         if k in ("text", "secret", "choice") and len(value) > 1024:
             raise ValueError("is too long")
-        if self.key == "otlp_headers" and not all("=" in part and part.split("=", 1)[0].strip()
-                                                   for part in value.split(",") if part.strip()):
+        if self.key == "otlp_headers" and not all(
+            "=" in part and part.split("=", 1)[0].strip() for part in value.split(",") if part.strip()
+        ):
             raise ValueError("must be key=value pairs, comma-separated (Authorization=Bearer%20…)")
         if k == "pem" and len(value) > 200_000:
             raise ValueError("is too long")
@@ -178,16 +182,27 @@ def oidc_settings(values: dict[str, Any], public_url: str | None) -> OidcSetting
         raise SettingsError("single sign-on needs Glodrik's public address, where the provider sends users back to")
     if not get("oidc_client_id") or not get("oidc_client_secret"):
         raise SettingsError("single sign-on needs the client ID and the client secret")
-    return OidcSettings(issuer=issuer, client_id=get("oidc_client_id"), client_secret=get("oidc_client_secret"),
-                        name=get("oidc_name"), scopes=get("oidc_scopes"), username_claim=get("oidc_username_claim"),
-                        groups_claim=get("oidc_groups_claim"), admin_groups=frozenset(get("oidc_admin_groups")),
-                        link_by_name=bool(get("oidc_link_by_name")), ca=get("oidc_ca"))
+    return OidcSettings(
+        issuer=issuer,
+        client_id=get("oidc_client_id"),
+        client_secret=get("oidc_client_secret"),
+        name=get("oidc_name"),
+        scopes=get("oidc_scopes"),
+        username_claim=get("oidc_username_claim"),
+        groups_claim=get("oidc_groups_claim"),
+        admin_groups=frozenset(get("oidc_admin_groups")),
+        link_by_name=bool(get("oidc_link_by_name")),
+        ca=get("oidc_ca"),
+    )
 
 
 def apply(base: "Settings", values: dict[str, Any]) -> "Settings":
     """base with every installation-wide setting from values, or its default (raises SettingsError)."""
-    simple = {f.key: values[f.key] if values.get(f.key) is not None else f.default
-              for f in FIELDS if not f.key.startswith("oidc_")}
+    simple = {
+        f.key: values[f.key] if values.get(f.key) is not None else f.default
+        for f in FIELDS
+        if not f.key.startswith("oidc_")
+    }
     return replace(base, **simple, oidc=oidc_settings(values, simple["public_url"]))
 
 

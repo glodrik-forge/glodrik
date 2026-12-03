@@ -18,11 +18,23 @@ const COMMON: KeyHelp[] = [
  * Further keys act on the focused row: `actions[key](index)`, with `index` into the rows as shown.
  * The keys show in the app's keyboard help (keys.tsx: `?` or the footer's "Keyboard shortcuts") while the list is.
  */
-export function useListKeys({ table, search, onNew, actions = {}, help = [] }: {
-  table: string; search?: string; onNew?: () => void;
-  actions?: Record<string, (index: number) => void>; help?: KeyHelp[];
+export function useListKeys({
+  table,
+  search,
+  onNew,
+  actions = {},
+  help = [],
+}: {
+  table: string;
+  search?: string;
+  onNew?: () => void;
+  actions?: Record<string, (index: number) => void>;
+  help?: KeyHelp[];
 }) {
-  const rows = useCallback(() => [...document.querySelectorAll<HTMLTableRowElement>(`${table} tbody > tr`)], [table]);
+  const rows = useCallback(
+    () => [...document.querySelectorAll<HTMLTableRowElement>(`${table} tbody > tr`)],
+    [table],
+  );
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -31,7 +43,9 @@ export function useListKeys({ table, search, onNew, actions = {}, help = [] }: {
       const current = list.findIndex((r) => r.contains(document.activeElement));
       const focus = (i: number) => {
         const row = list[Math.max(0, Math.min(i, list.length - 1))];
-        const target = row?.querySelector<HTMLElement>("[data-row-focus]") ?? row?.querySelector<HTMLElement>("a[href], button");
+        const target =
+          row?.querySelector<HTMLElement>("[data-row-focus]") ??
+          row?.querySelector<HTMLElement>("a[href], button");
         target?.focus();
         row?.scrollIntoView({ block: "nearest" });
       };

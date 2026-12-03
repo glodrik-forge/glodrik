@@ -9,35 +9,65 @@ import { runIcon, toneClass } from "../kindIcons";
 import { ConfirmModal } from "./ConfirmModal";
 import { StatusLabel } from "./StatusLabel";
 
-export function CancelJobsModal({ jobs, onClose, onDone }: { jobs: Job[]; onClose: () => void; onDone: () => void }) {
+export function CancelJobsModal({
+  jobs,
+  onClose,
+  onDone,
+}: {
+  jobs: Job[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const several = jobs.length > 1;
   const syncs = jobs.every((j) => j.kind !== "playbook" && j.kind !== "external");
   const noun = syncs ? (several ? "syncs" : "sync") : several ? "jobs" : "job";
-  const title = several
-    ? <span className="glodrik-dialog-head">Cancel {noun}? <span className="glodrik-count-chip">{jobs.length}</span></span>
-    : `Cancel ${noun}?`;
+  const title = several ? (
+    <span className="glodrik-dialog-head">
+      Cancel {noun}? <span className="glodrik-count-chip">{jobs.length}</span>
+    </span>
+  ) : (
+    `Cancel ${noun}?`
+  );
   const running = jobs.some((j) => j.status === "running");
   const anySync = jobs.some((j) => j.kind === "project_sync" || j.kind === "inventory_sync");
   return (
-    <ConfirmModal title={title} confirm={`Cancel ${noun}`} icon={<BanIcon />} dismiss="Keep running"
+    <ConfirmModal
+      title={title}
+      confirm={`Cancel ${noun}`}
+      icon={<BanIcon />}
+      dismiss="Keep running"
       action={() => Promise.all(jobs.map((j) => api.post(`/jobs/${j.id}/cancel`, {})))}
-      onClose={onClose} onDone={() => { onDone(); onClose(); }}>
+      onClose={onClose}
+      onDone={() => {
+        onDone();
+        onClose();
+      }}
+    >
       <ul className="glodrik-panel glodrik-dialog-list" aria-label={several ? "Runs" : "Run"}>
         {jobs.map((j) => {
           const { Icon, tone } = runIcon(j);
           return (
             <li key={j.id}>
               <Icon className={toneClass(tone)} aria-hidden />
-              <span className="glodrik-break"><span className="glodrik-strong">{j.template_name}</span>
-                <span className="glodrik-muted"> · #{j.number}</span></span>
-              <span className="glodrik-dialog-chip"><StatusLabel status={j.status} /></span>
+              <span className="glodrik-break">
+                <span className="glodrik-strong">{j.template_name}</span>
+                <span className="glodrik-muted"> · #{j.number}</span>
+              </span>
+              <span className="glodrik-dialog-chip">
+                <StatusLabel status={j.status} />
+              </span>
             </li>
           );
         })}
       </ul>
-      <p>{running
-        ? "The worker stops what runs; tasks running on hosts right now may be cut off halfway."
-        : several ? "They won't run." : "It won't run."}{anySync && " Jobs waiting for a sync are canceled too."}</p>
+      <p>
+        {running
+          ? "The worker stops what runs; tasks running on hosts right now may be cut off halfway."
+          : several
+            ? "They won't run."
+            : "It won't run."}
+        {anySync && " Jobs waiting for a sync are canceled too."}
+      </p>
     </ConfirmModal>
   );
 }

@@ -75,8 +75,9 @@ def test_headers_and_signals():
 
 def run(env: dict) -> subprocess.CompletedProcess:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
-    return subprocess.run([sys.executable, "-c", SCRIPT], env={**clean, **env}, capture_output=True, text=True,
-                          timeout=60)
+    return subprocess.run(
+        [sys.executable, "-c", SCRIPT], env={**clean, **env}, capture_output=True, text=True, timeout=60
+    )
 
 
 def test_nothing_sent_without_an_endpoint():
@@ -89,8 +90,13 @@ def test_nothing_sent_without_an_endpoint():
 def test_the_environments_endpoint():
     rx = Receiver()
     try:
-        r = run({"OTEL_EXPORTER_OTLP_ENDPOINT": rx.url, "OTEL_RESOURCE_ATTRIBUTES": "deployment.environment=test",
-                 "OTEL_LOGS_EXPORTER": "none"})
+        r = run(
+            {
+                "OTEL_EXPORTER_OTLP_ENDPOINT": rx.url,
+                "OTEL_RESOURCE_ATTRIBUTES": "deployment.environment=test",
+                "OTEL_LOGS_EXPORTER": "none",
+            }
+        )
         assert r.returncode == 0, r.stderr
         assert r.stdout.splitlines()[0] == "True ['traces', 'metrics']"
         names = {s["name"] for s in rx.spans}
@@ -99,7 +105,11 @@ def test_the_environments_endpoint():
         query = next(s for s in rx.spans if s["name"] == "SELECT")  # the database, within the request
         assert query["trace"] == request["trace"] and query["parent"] == request["span"]
         res = request["resource"]
-        assert (res["service.name"], res["service.version"], res["service.instance.id"]) == ("glodrik-api", "9.9", "api-1")
+        assert (res["service.name"], res["service.version"], res["service.instance.id"]) == (
+            "glodrik-api",
+            "9.9",
+            "api-1",
+        )
         assert res["deployment.environment"] == "test"
         metric_names = {m["name"] for m in rx.metrics}
         assert {"glodrik.events.stored", "process.memory.usage", "glodrik.db.connections"} <= metric_names

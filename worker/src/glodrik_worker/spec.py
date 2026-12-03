@@ -30,18 +30,33 @@ ADDRESS_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
 
 # Connection settings Glodrik controls. Allowing them in user variables would
 # bypass the generated SSH config or leak around the credential store.
-RESERVED_VARS = frozenset({
-    "ansible_host", "ansible_ssh_host",
-    "ansible_port", "ansible_ssh_port",
-    "ansible_user", "ansible_ssh_user", "ansible_remote_user",
-    "ansible_password", "ansible_ssh_pass", "ansible_ssh_password",
-    "ansible_private_key_file", "ansible_ssh_private_key_file",
-    "ansible_ssh_common_args", "ansible_ssh_args", "ansible_ssh_extra_args",
-    "ansible_sftp_extra_args", "ansible_scp_extra_args",
-    "ansible_ssh_executable", "ansible_connection",
-    "ansible_become_password", "ansible_become_pass", "ansible_sudo_pass",
-    "ansible_group_priority",  # set through the group's "priority" field
-})
+RESERVED_VARS = frozenset(
+    {
+        "ansible_host",
+        "ansible_ssh_host",
+        "ansible_port",
+        "ansible_ssh_port",
+        "ansible_user",
+        "ansible_ssh_user",
+        "ansible_remote_user",
+        "ansible_password",
+        "ansible_ssh_pass",
+        "ansible_ssh_password",
+        "ansible_private_key_file",
+        "ansible_ssh_private_key_file",
+        "ansible_ssh_common_args",
+        "ansible_ssh_args",
+        "ansible_ssh_extra_args",
+        "ansible_sftp_extra_args",
+        "ansible_scp_extra_args",
+        "ansible_ssh_executable",
+        "ansible_connection",
+        "ansible_become_password",
+        "ansible_become_pass",
+        "ansible_sudo_pass",
+        "ansible_group_priority",  # set through the group's "priority" field
+    }
+)
 
 RESERVED_GATEWAY_PREFIX = "glodrik-gw-"
 
@@ -70,6 +85,7 @@ class Credential:
 @dataclass(frozen=True)
 class Gateway:
     """A Glodrik gateway. The broker logs in with a per-job certificate."""
+
     name: str
     address: str
     port: int
@@ -100,6 +116,7 @@ class Group:
 @dataclass(frozen=True)
 class Registry:
     """The registry login an execution environment's image is pulled with (images.py)."""
+
     host: str
     username: str
     password: str
@@ -108,6 +125,7 @@ class Registry:
 @dataclass(frozen=True)
 class Vault:
     """An Ansible Vault password with its vault ID ("default" without one): one --vault-id for Ansible."""
+
     id: str
     password: str
 
@@ -116,6 +134,7 @@ class Vault:
 class JobSpec:
     """A playbook job. The project is a local directory (project_dir), a git project's commit
     (project_id and project_revision, see projects.py) or a test run's uploaded copy (upload_sha256)."""
+
     job_id: str
     ee_image: str
     project_dir: str | None
@@ -166,16 +185,22 @@ class JobSpec:
     scope: str = "inventory"
 
     def secrets(self) -> list[str]:
-        return ([s for c in self.credentials.values() for s in c.secrets()] + list(self.secret_vars.values())
-                + [v.password for v in self.vaults] + ([self.ee_registry.password] if self.ee_registry else [])
-                + list(self.environment.values()) + list(self.files.values())
-                + [g.token for g in self.galaxy if g.token])
+        return (
+            [s for c in self.credentials.values() for s in c.secrets()]
+            + list(self.secret_vars.values())
+            + [v.password for v in self.vaults]
+            + ([self.ee_registry.password] if self.ee_registry else [])
+            + list(self.environment.values())
+            + list(self.files.values())
+            + [g.token for g in self.galaxy if g.token]
+        )
 
 
 @dataclass(frozen=True)
 class Submodule:
     """A submodule as synced: its path in the repository, its commit, and its clone in the worker's clone
     of the repository (module, relative to its .git directory: modules/<name>[/modules/<name>...])."""
+
     path: str
     commit: str
     module: str
@@ -184,6 +209,7 @@ class Submodule:
 @dataclass(frozen=True)
 class GalaxyServer:
     """A Galaxy or Automation Hub server from the organization's list, in order."""
+
     url: str
     auth_url: str | None = None
     token: str | None = None
@@ -192,6 +218,7 @@ class GalaxyServer:
 @dataclass(frozen=True)
 class Proxy:
     """The sync's HTTP(S) proxy, with the login of the project's proxy credential."""
+
     url: str
     username: str | None = None
     password: str | None = None
@@ -200,6 +227,7 @@ class Proxy:
 @dataclass(frozen=True)
 class ScmCredential:
     """A source control credential: password or token for HTTPS, or an SSH key."""
+
     username: str | None = None
     password: str | None = None
     ssh_private_key: str | None = None
@@ -212,6 +240,7 @@ class ScmCredential:
 @dataclass
 class SyncSpec:
     """A project sync (kind "project_sync")."""
+
     job_id: str
     project_id: str
     url: str
@@ -241,6 +270,7 @@ class InventorySyncSpec:
     """An inventory source's sync (kind "inventory_sync", docs: design/inventory-sources.md): ansible-inventory
     on path in the project's commit (or a local project's directory), in ee_image (None: GLODRIK_MANAGEMENT_EE),
     with the source credentials' variables and files, the proxy and the extra CAs."""
+
     job_id: str
     ee_image: str | None
     path: str
@@ -337,7 +367,8 @@ def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec:
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 RESERVED_ENV_RE = re.compile(
     r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
-    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|GLODRIK_.*)$")
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|GLODRIK_.*)$"
+)
 
 
 def parse_environment(data: dict) -> tuple[dict[str, str], dict[str, str]]:
@@ -365,8 +396,11 @@ def _proxy(px, where: str) -> Proxy | None:
         return None
     if not isinstance(px, dict):
         raise SpecError(f"{where}: must be an object")
-    proxy = Proxy(url=_str(px, "url", where), username=_str(px, "username", where, required=False),
-                  password=_str(px, "password", where, required=False))
+    proxy = Proxy(
+        url=_str(px, "url", where),
+        username=_str(px, "username", where, required=False),
+        password=_str(px, "password", where, required=False),
+    )
     if not PROXY_URL_RE.match(proxy.url):
         raise SpecError(f"{where}: invalid URL {proxy.url!r}")
     if (proxy.username is None) != (proxy.password is None) or (proxy.username and ":" in proxy.username):
@@ -383,8 +417,15 @@ def _cas(data: dict, where: str) -> str | None:
 
 def relative_path(value, what: str) -> str:
     """A path inside the project: relative, without '..' or empty parts."""
-    if (not isinstance(value, str) or not value or len(value) > 1024 or value.startswith("/") or "\\" in value
-            or "\0" in value or any(x in ("", "..") for x in value.split("/"))):
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > 1024
+        or value.startswith("/")
+        or "\\" in value
+        or "\0" in value
+        or any(x in ("", "..") for x in value.split("/"))
+    ):
         raise SpecError(f"{what}: invalid path {value!r}")
     return value
 
@@ -403,16 +444,29 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
             raise SpecError("spec: project_dir or a valid project_id is required")
         if revision is None or not REVISION_RE.match(revision):
             raise SpecError(f"spec: invalid project_revision {revision!r}")
-        project = dict(project_id=project_id, project_revision=revision,
-                       project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules"),
-                       project_lfs=_bool(data, "project_lfs", "spec"),
-                       project_source=project_source(data.get("project_source")),
-                       project_content_revision=_revision(data.get("project_content_revision")))
-    return InventorySyncSpec(job_id=job_id, ee_image=_str(data, "ee_image", "spec", required=False),
-                             path=relative_path(data.get("path"), "spec: path"), project_dir=project_dir,
-                             environment=environment, files=files, proxy=_proxy(data.get("proxy"), "spec: proxy"),
-                             ca_certificates=_cas(data, "spec"), timeout=_timeout(data), mask_patterns=_mask_patterns(data),
-                             vaults=parse_vaults(data.get("vaults") or []), **_pull(data), **project)
+        project = dict(
+            project_id=project_id,
+            project_revision=revision,
+            project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules"),
+            project_lfs=_bool(data, "project_lfs", "spec"),
+            project_source=project_source(data.get("project_source")),
+            project_content_revision=_revision(data.get("project_content_revision")),
+        )
+    return InventorySyncSpec(
+        job_id=job_id,
+        ee_image=_str(data, "ee_image", "spec", required=False),
+        path=relative_path(data.get("path"), "spec: path"),
+        project_dir=project_dir,
+        environment=environment,
+        files=files,
+        proxy=_proxy(data.get("proxy"), "spec: proxy"),
+        ca_certificates=_cas(data, "spec"),
+        timeout=_timeout(data),
+        mask_patterns=_mask_patterns(data),
+        vaults=parse_vaults(data.get("vaults") or []),
+        **_pull(data),
+        **project,
+    )
 
 
 def parse_sync(data: dict) -> SyncSpec:
@@ -447,12 +501,23 @@ def parse_sync(data: dict) -> SyncSpec:
     proxy = _proxy(p.get("proxy"), "project proxy")
     cas = _cas(p, "project")
     galaxy = _galaxy(p.get("galaxy"), "project")
-    return SyncSpec(job_id=job_id, project_id=project_id, url=url, branch=branch, credential=cred,
-                    track_submodules=_bool(p, "track_submodules", "project"), lfs=_bool(p, "lfs", "project"),
-                    proxy=proxy, ca_certificates=cas, skip_tls_verify=_bool(p, "skip_tls_verify", "project"),
-                    proxy_direct=_bool(p, "proxy_direct", "project") and proxy is None,
-                    timeout=_timeout(data), mask_patterns=_mask_patterns(data),
-                    install_requirements=_bool(p, "install_requirements", "project"), galaxy=galaxy)
+    return SyncSpec(
+        job_id=job_id,
+        project_id=project_id,
+        url=url,
+        branch=branch,
+        credential=cred,
+        track_submodules=_bool(p, "track_submodules", "project"),
+        lfs=_bool(p, "lfs", "project"),
+        proxy=proxy,
+        ca_certificates=cas,
+        skip_tls_verify=_bool(p, "skip_tls_verify", "project"),
+        proxy_direct=_bool(p, "proxy_direct", "project") and proxy is None,
+        timeout=_timeout(data),
+        mask_patterns=_mask_patterns(data),
+        install_requirements=_bool(p, "install_requirements", "project"),
+        galaxy=galaxy,
+    )
 
 
 def _galaxy(servers, where: str) -> list[GalaxyServer]:
@@ -465,8 +530,11 @@ def _galaxy(servers, where: str) -> list[GalaxyServer]:
         at = f"{where} galaxy[{i}]"
         if not isinstance(g, dict):
             raise SpecError(f"{at}: must be an object")
-        server = GalaxyServer(url=_str(g, "url", at), auth_url=_str(g, "auth_url", at, required=False),
-                              token=_str(g, "token", at, required=False))
+        server = GalaxyServer(
+            url=_str(g, "url", at),
+            auth_url=_str(g, "auth_url", at, required=False),
+            token=_str(g, "token", at, required=False),
+        )
         for u in (server.url, server.auth_url):
             if u is not None and not HTTP_URL_RE.match(u):
                 raise SpecError(f"{at}: invalid URL {u!r}")
@@ -522,8 +590,15 @@ def _bool(d: dict, key: str, where: str) -> bool:
 
 def submodule_path(value, what: str) -> str:
     """A relative path without '.', '..' or empty parts."""
-    if (not isinstance(value, str) or not value or len(value) > 1024 or value.startswith("/")
-            or "\\" in value or "\0" in value or any(x in ("", ".", "..") for x in value.split("/"))):
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > 1024
+        or value.startswith("/")
+        or "\\" in value
+        or "\0" in value
+        or any(x in ("", ".", "..") for x in value.split("/"))
+    ):
         raise SpecError(f"{what}: invalid path {value!r}")
     return value
 
@@ -581,7 +656,9 @@ def parse(data: dict) -> JobSpec:
     for name, g in (data.get("gateways") or {}).items():
         where = f"gateway {_name(name, 'gateway')}"
         gateways[name] = Gateway(
-            name=name, address=_address(g, where), port=_port(g, where),
+            name=name,
+            address=_address(g, where),
+            port=_port(g, where),
             gateway=g.get("gateway"),
         )
 
@@ -601,7 +678,10 @@ def parse(data: dict) -> JobSpec:
         if name.startswith(RESERVED_GATEWAY_PREFIX):
             raise SpecError(f"{where}: names starting with {RESERVED_GATEWAY_PREFIX!r} are reserved")
         hosts[name] = Host(
-            name=name, address=_address(h, where), port=_port(h, where), vars=_vars(h, where),
+            name=name,
+            address=_address(h, where),
+            port=_port(h, where),
+            vars=_vars(h, where),
             credential=cred_ref(h.get("credential"), where),
             gateway=gw_ref(h.get("gateway"), where),
         )
@@ -618,8 +698,11 @@ def parse(data: dict) -> JobSpec:
             if h not in hosts:
                 raise SpecError(f"{where}: unknown host {h!r}")
         groups[name] = Group(
-            name=name, hosts=list(g.get("hosts", [])), children=list(g.get("children", [])),
-            vars=_vars(g, where), priority=priority,
+            name=name,
+            hosts=list(g.get("hosts", [])),
+            children=list(g.get("children", [])),
+            vars=_vars(g, where),
+            priority=priority,
             credential=cred_ref(g.get("credential"), where),
             gateway=gw_ref(g.get("gateway"), where),
         )
@@ -636,9 +719,13 @@ def parse(data: dict) -> JobSpec:
     # A test run's working copy, uploaded with the CLI: fetched from the API (upload.py).
     upload = data.get("upload")
     if upload is not None:
-        if (not isinstance(upload, dict) or not isinstance(upload.get("sha256"), str)
-                or not SHA256_RE.match(upload["sha256"]) or not isinstance(upload.get("size"), int)
-                or project_dir is not None):
+        if (
+            not isinstance(upload, dict)
+            or not isinstance(upload.get("sha256"), str)
+            or not SHA256_RE.match(upload["sha256"])
+            or not isinstance(upload.get("size"), int)
+            or project_dir is not None
+        ):
             raise SpecError("spec: upload is {sha256, size}, and without project_dir")
     repo = project_dir is None and upload is None
     if repo:
@@ -696,8 +783,7 @@ def parse(data: dict) -> JobSpec:
         **_pull(data),
         project_id=project_id if repo else None,
         project_revision=project_revision if repo else None,
-        project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules")
-        if repo else [],
+        project_submodules=parse_submodules(data.get("project_submodules") or [], "project_submodules") if repo else [],
         project_lfs=_bool(data, "project_lfs", "spec") if repo else False,
         project_source=project_source(data.get("project_source")) if repo else None,
         project_content_revision=_revision(data.get("project_content_revision")) if repo else None,
@@ -705,7 +791,8 @@ def parse(data: dict) -> JobSpec:
         upload_size=upload["size"] if upload else None,
         install_requirements=_bool(data, "install_requirements", "spec") if upload else False,
         galaxy=_galaxy(data.get("galaxy"), "spec") if upload else [],
-        timeout=_timeout(data), mask_patterns=_mask_patterns(data),
+        timeout=_timeout(data),
+        mask_patterns=_mask_patterns(data),
         default_credential=default_credential,
         default_credential_from=default_from,
         scope=scope,
@@ -725,11 +812,19 @@ def _pull(data: dict) -> dict:
     reg = data.get("ee_registry")
     if reg is None:
         return {"ee_pull": pull, "ee_registry": None}
-    if (not isinstance(reg, dict) or not isinstance(reg.get("host"), str) or not HOST_RE.match(reg["host"])
-            or not isinstance(reg.get("username"), str) or not reg["username"]
-            or not isinstance(reg.get("password"), str) or not reg["password"]):
+    if (
+        not isinstance(reg, dict)
+        or not isinstance(reg.get("host"), str)
+        or not HOST_RE.match(reg["host"])
+        or not isinstance(reg.get("username"), str)
+        or not reg["username"]
+        or not isinstance(reg.get("password"), str)
+        or not reg["password"]
+    ):
         raise SpecError("ee_registry: {host, username, password}")
     return {"ee_pull": pull, "ee_registry": Registry(reg["host"], reg["username"], reg["password"])}
+
+
 VAULT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 
 
@@ -738,13 +833,19 @@ def parse_vaults(value) -> list[Vault]:
         raise SpecError("vaults: a list of {id, password}")
     out: list[Vault] = []
     for v in value:
-        if (not isinstance(v, dict) or not isinstance(v.get("id"), str) or not VAULT_ID_RE.match(v["id"])
-                or not isinstance(v.get("password"), str) or not v["password"]):
+        if (
+            not isinstance(v, dict)
+            or not isinstance(v.get("id"), str)
+            or not VAULT_ID_RE.match(v["id"])
+            or not isinstance(v.get("password"), str)
+            or not v["password"]
+        ):
             raise SpecError("vaults: each is {id, password}, the id letters, digits, '.', '_' and '-'")
         if any(o.id == v["id"] for o in out):
             raise SpecError(f"vaults: vault ID {v['id']} twice")
         out.append(Vault(v["id"], v["password"]))
     return out
+
 
 # Where a job's default credential comes from.
 DEFAULT_FROM = ("template", "team", "organization")
@@ -837,8 +938,7 @@ def resolve(spec: JobSpec, host: str) -> tuple[Credential | None, Gateway | None
     h = spec.hosts[host]
     cred = h.credential or cred or spec.default_credential
     gw = h.gateway or gw
-    return (spec.credentials[cred] if cred else None,
-            spec.gateways[gw] if gw else None)
+    return (spec.credentials[cred] if cred else None, spec.gateways[gw] if gw else None)
 
 
 def gateway_chain(spec: JobSpec, gw: Gateway | None) -> list[Gateway]:

@@ -11,9 +11,20 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 
 /** A row's main action as an icon: what the tooltip and screen readers say, e.g. "Sync". */
-export interface RowAction { label: string; icon: React.ReactNode; onClick: () => void; disabled?: boolean }
+export interface RowAction {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+}
 
-export function RowActions({ name, main, edit, remove, more = [] }: {
+export function RowActions({
+  name,
+  main,
+  edit,
+  remove,
+  more = [],
+}: {
   name: string;
   /** One main action, or a few (an ordered list's Move up and Move down). */
   main?: RowAction | false | RowAction[];
@@ -25,23 +36,49 @@ export function RowActions({ name, main, edit, remove, more = [] }: {
 }) {
   const icon = (label: string, iconNode: React.ReactNode, props: object) => (
     <Tooltip content={label}>
-      <Button variant="plain" size="sm" icon={iconNode} aria-label={`${label} ${name}`} {...props} />
+      <Button
+        variant="plain"
+        size="sm"
+        icon={iconNode}
+        aria-label={`${label} ${name}`}
+        {...props}
+      />
     </Tooltip>
   );
   const editTo = edit;
   return (
-    <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }} justifyContent={{ default: "justifyContentFlexEnd" }}
-      alignItems={{ default: "alignItemsCenter" }} className="glodrik-row-actions">
+    <Flex
+      gap={{ default: "gapXs" }}
+      flexWrap={{ default: "nowrap" }}
+      justifyContent={{ default: "justifyContentFlexEnd" }}
+      alignItems={{ default: "alignItemsCenter" }}
+      className="glodrik-row-actions"
+    >
       {(Array.isArray(main) ? main : main ? [main] : []).map((m) => (
-        <Fragment key={m.label}>{icon(m.label, m.icon, { onClick: m.onClick, isAriaDisabled: m.disabled })}</Fragment>
+        <Fragment key={m.label}>
+          {icon(m.label, m.icon, { onClick: m.onClick, isAriaDisabled: m.disabled })}
+        </Fragment>
       ))}
-      {editTo && icon("Edit", <PencilAltIcon />, typeof editTo === "string"
-        ? { component: (props: object) => <Link {...props} to={editTo} /> } : { onClick: editTo })}
-      <RowMenu name={name} items={[
-        ...more,
-        remove && { label: "Delete", danger: true, onClick: typeof remove === "function" ? remove : () => {},
-          disabled: typeof remove === "function" ? false : remove.disabled },
-      ]} />
+      {editTo &&
+        icon(
+          "Edit",
+          <PencilAltIcon />,
+          typeof editTo === "string"
+            ? { component: (props: object) => <Link {...props} to={editTo} /> }
+            : { onClick: editTo },
+        )}
+      <RowMenu
+        name={name}
+        items={[
+          ...more,
+          remove && {
+            label: "Delete",
+            danger: true,
+            onClick: typeof remove === "function" ? remove : () => {},
+            disabled: typeof remove === "function" ? false : remove.disabled,
+          },
+        ]}
+      />
     </Flex>
   );
 }

@@ -21,12 +21,29 @@ export interface OrgState {
 
 const KEY = "glodrik.organization";
 const TEAM_KEY = "glodrik.team";
-const remembered = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const remembered = () => {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+};
 /** "<organization id>:<team id>": a team belongs to the organization it was chosen in. */
-const rememberedTeam = () => { try { return localStorage.getItem(TEAM_KEY); } catch { return null; } };
+const rememberedTeam = () => {
+  try {
+    return localStorage.getItem(TEAM_KEY);
+  } catch {
+    return null;
+  }
+};
 
 export const OrgContext = createContext<OrgState>({
-  orgs: [], current: null, select: () => undefined, team: null, selectTeam: () => undefined, reload: () => undefined,
+  orgs: [],
+  current: null,
+  select: () => undefined,
+  team: null,
+  selectTeam: () => undefined,
+  reload: () => undefined,
   loaded: false,
 });
 
@@ -42,25 +59,44 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const ctl = new AbortController();
-    api.get<Organization[]>("/organizations", ctl.signal).then((o) => { setOrgs(o); setLoaded(true); },
-      () => setLoaded(true));
+    api.get<Organization[]>("/organizations", ctl.signal).then(
+      (o) => {
+        setOrgs(o);
+        setLoaded(true);
+      },
+      () => setLoaded(true),
+    );
     return () => ctl.abort();
   }, [tick]);
   const select = useCallback((id: string) => {
     setSelected(id);
-    try { localStorage.setItem(KEY, id); } catch { /* only for this page then */ }
+    try {
+      localStorage.setItem(KEY, id);
+    } catch {
+      /* only for this page then */
+    }
   }, []);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const current = orgs.find((o) => o.id === selected) ?? orgs[0] ?? null;
-  const selectTeam = useCallback((id: string | null) => {
-    if (!current) return;
-    const v = id ? `${current.id}:${id}` : null;
-    setTeamChoice(v);
-    try { if (v) localStorage.setItem(TEAM_KEY, v); else localStorage.removeItem(TEAM_KEY); } catch { /* this page only */ }
-  }, [current]);
+  const selectTeam = useCallback(
+    (id: string | null) => {
+      if (!current) return;
+      const v = id ? `${current.id}:${id}` : null;
+      setTeamChoice(v);
+      try {
+        if (v) localStorage.setItem(TEAM_KEY, v);
+        else localStorage.removeItem(TEAM_KEY);
+      } catch {
+        /* this page only */
+      }
+    },
+    [current],
+  );
   const [teamOrg, teamId] = (teamChoice ?? "").split(":");
   const team = current && teamOrg === current.id && teamId ? teamId : null;
-  const value = useMemo(() => ({ orgs, loaded, select, reload, current, team, selectTeam }),
-    [orgs, loaded, select, reload, current, team, selectTeam]);
+  const value = useMemo(
+    () => ({ orgs, loaded, select, reload, current, team, selectTeam }),
+    [orgs, loaded, select, reload, current, team, selectTeam],
+  );
   return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>;
 }

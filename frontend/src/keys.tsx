@@ -7,7 +7,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Modal, ModalBody, ModalHeader } from "@patternfly/react-core";
 
 /** A key and what it does, for the help. */
-export interface KeyHelp { keys: string[]; label: string }
+export interface KeyHelp {
+  keys: string[];
+  label: string;
+}
 
 const EVERYWHERE: KeyHelp[] = [
   { keys: ["Ctrl K", "⌘ K"], label: "Search" },
@@ -18,12 +21,19 @@ const EVERYWHERE: KeyHelp[] = [
 export function typing(e: KeyboardEvent): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return true;
   const t = e.target as HTMLElement | null;
-  if (t?.closest("input, textarea, select, [contenteditable='true'], [role='menu'], [role='listbox']")) return true;
+  if (
+    t?.closest("input, textarea, select, [contenteditable='true'], [role='menu'], [role='listbox']")
+  )
+    return true;
   return !!document.querySelector(".pf-v6-c-modal-box, .pf-v6-c-menu[role='menu']");
 }
 
-const KeysContext = createContext<{ openHelp: () => void; setPageKeys: (keys: KeyHelp[] | null) => void }>({
-  openHelp: () => {}, setPageKeys: () => {},
+const KeysContext = createContext<{
+  openHelp: () => void;
+  setPageKeys: (keys: KeyHelp[] | null) => void;
+}>({
+  openHelp: () => {},
+  setPageKeys: () => {},
 });
 
 /** Opens the keyboard help (the footer's "Keyboard shortcuts"). */
@@ -63,10 +73,17 @@ export function KeysProvider({ children }: { children: React.ReactNode }) {
         <Modal isOpen onClose={() => setOpen(false)} variant="small" aria-labelledby="keys-title">
           <ModalHeader title="Keyboard shortcuts" labelId="keys-title" />
           <ModalBody>
-            {pageKeys && <><h3 className="glodrik-sidebar-label glodrik-keys-group">On this page</h3><Keys keys={pageKeys} /></>}
+            {pageKeys && (
+              <>
+                <h3 className="glodrik-sidebar-label glodrik-keys-group">On this page</h3>
+                <Keys keys={pageKeys} />
+              </>
+            )}
             <h3 className="glodrik-sidebar-label glodrik-keys-group">Everywhere</h3>
             <Keys keys={EVERYWHERE} />
-            <p className="glodrik-muted glodrik-small">Keys don't apply while you type in a field or a dialog is open.</p>
+            <p className="glodrik-muted glodrik-small">
+              Keys don't apply while you type in a field or a dialog is open.
+            </p>
           </ModalBody>
         </Modal>
       )}
@@ -79,7 +96,14 @@ function Keys({ keys }: { keys: KeyHelp[] }) {
     <dl className="glodrik-keys">
       {keys.map((k) => (
         <div key={k.label}>
-          <dt>{k.keys.map((key, i) => <span key={key}>{i > 0 && " or "}<kbd>{key}</kbd></span>)}</dt>
+          <dt>
+            {k.keys.map((key, i) => (
+              <span key={key}>
+                {i > 0 && " or "}
+                <kbd>{key}</kbd>
+              </span>
+            ))}
+          </dt>
           <dd>{k.label}</dd>
         </div>
       ))}

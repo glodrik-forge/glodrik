@@ -30,8 +30,10 @@ SCOPES = (*SCOPES_BEFORE, "execution_environment")
 def _grant_constraints(scopes) -> None:
     cols = ", ".join(f"{x}_id" for x in scopes)
     op.execute(f"ALTER TABLE grants ADD CONSTRAINT grants_one_scope CHECK (num_nonnulls({cols}) <= 1)")
-    op.execute("ALTER TABLE grants ADD CONSTRAINT grants_principal_scope_key UNIQUE NULLS NOT DISTINCT "
-               f"(user_id, group_id, organization_id, {cols})")
+    op.execute(
+        "ALTER TABLE grants ADD CONSTRAINT grants_principal_scope_key UNIQUE NULLS NOT DISTINCT "
+        f"(user_id, group_id, organization_id, {cols})"
+    )
 
 
 # stats.templates (migration 0026) keeps its ee_image column, now the execution environment's image.
@@ -40,8 +42,9 @@ SELECT t.id, t.name, t.folder_id, coalesce(f.path, '') AS folder, t.playbook, t.
        t.created_at, t.team_id
 FROM templates t JOIN teams tm ON tm.id = t.team_id LEFT JOIN stats.folders f ON f.id = t.folder_id{join}
 WHERE true"""
-NEW_VIEW = TEMPLATES_VIEW.format(ee="e.image::text",
-                                 join="\nJOIN execution_environments e ON e.id = t.execution_environment_id")
+NEW_VIEW = TEMPLATES_VIEW.format(
+    ee="e.image::text", join="\nJOIN execution_environments e ON e.id = t.execution_environment_id"
+)
 OLD_VIEW = TEMPLATES_VIEW.format(ee="t.ee_image", join="")
 
 
@@ -84,8 +87,14 @@ def upgrade() -> None:
     )
     # Grants on an execution environment.
     op.add_column("grants", sa.Column("execution_environment_id", sa.Uuid(), nullable=True))
-    op.create_foreign_key("grants_execution_environment_id_fkey", "grants", "execution_environments",
-                          ["execution_environment_id"], ["id"], ondelete="CASCADE")
+    op.create_foreign_key(
+        "grants_execution_environment_id_fkey",
+        "grants",
+        "execution_environments",
+        ["execution_environment_id"],
+        ["id"],
+        ondelete="CASCADE",
+    )
     op.create_index("ix_grants_execution_environment_id", "grants", ["execution_environment_id"])
     op.execute("ALTER TABLE grants DROP CONSTRAINT grants_one_scope")
     op.execute("ALTER TABLE grants DROP CONSTRAINT grants_principal_scope_key")
@@ -98,37 +107,70 @@ def upgrade() -> None:
 
     # Each image in use: an execution environment of its organization, inspected by the first worker to ask.
     conn = op.get_bind()
-    used = conn.execute(sa.text(
-        "SELECT DISTINCT tm.organization_id, t.ee_image FROM templates t JOIN teams tm ON tm.id = t.team_id "
-        "UNION SELECT DISTINCT organization_id, ee_image FROM inventory_sources s "
-        "JOIN inventories i ON i.id = s.inventory_id WHERE s.ee_image IS NOT NULL")).all()
+    used = conn.execute(
+        sa.text(
+            "SELECT DISTINCT tm.organization_id, t.ee_image FROM templates t JOIN teams tm ON tm.id = t.team_id "
+            "UNION SELECT DISTINCT organization_id, ee_image FROM inventory_sources s "
+            "JOIN inventories i ON i.id = s.inventory_id WHERE s.ee_image IS NOT NULL"
+        )
+    ).all()
     taken: dict = {}
     for org, image in sorted(used, key=lambda r: (str(r[0]), r[1])):
         ee_id = uuid.uuid4()
         name = name_for(image, taken.setdefault(org, set()))
-        conn.execute(sa.text(
-            "INSERT INTO execution_environments (id, organization_id, name, image, pull, inspection_status) "
-            "VALUES (:id, :org, :name, :image, 'missing', 'pending')"), {"id": ee_id, "org": org, "name": name,
-                                                                         "image": image})
-    conn.execute(sa.text(
-        "UPDATE templates t SET execution_environment_id = e.id FROM teams tm, execution_environments e "
-        "WHERE tm.id = t.team_id AND e.organization_id = tm.organization_id AND e.team_id IS NULL "
-        "AND e.image = t.ee_image"))
-    conn.execute(sa.text(
-        "UPDATE inventory_sources s SET execution_environment_id = e.id FROM inventories i, execution_environments e "
-        "WHERE i.id = s.inventory_id AND e.organization_id = i.organization_id AND e.team_id IS NULL "
-        "AND e.image = s.ee_image"))
-    conn.execute(sa.text(
-        "UPDATE jobs j SET execution_environment_id = e.id FROM execution_environments e "
-        "WHERE e.organization_id = j.organization_id AND e.team_id IS NULL AND e.image = j.ee_image"))
+        conn.execute(
+            sa.text(
+                "INSERT INTO execution_environments (id, organization_id, name, image, pull, inspection_status) "
+                "VALUES (:id, :org, :name, :image, 'missing', 'pending')"
+            ),
+            {"id": ee_id, "org": org, "name": name, "image": image},
+        )
+    conn.execute(
+        sa.text(
+            "UPDATE templates t SET execution_environment_id = e.id FROM teams tm, execution_environments e "
+            "WHERE tm.id = t.team_id AND e.organization_id = tm.organization_id AND e.team_id IS NULL "
+            "AND e.image = t.ee_image"
+        )
+    )
+    conn.execute(
+        sa.text(
+            "UPDATE inventory_sources s SET execution_environment_id = e.id FROM inventories i, execution_environments e "
+            "WHERE i.id = s.inventory_id AND e.organization_id = i.organization_id AND e.team_id IS NULL "
+            "AND e.image = s.ee_image"
+        )
+    )
+    conn.execute(
+        sa.text(
+            "UPDATE jobs j SET execution_environment_id = e.id FROM execution_environments e "
+            "WHERE e.organization_id = j.organization_id AND e.team_id IS NULL AND e.image = j.ee_image"
+        )
+    )
 
     op.alter_column("templates", "execution_environment_id", nullable=False)
-    op.create_foreign_key("templates_execution_environment_id_fkey", "templates", "execution_environments",
-                          ["execution_environment_id"], ["id"], ondelete="RESTRICT")
-    op.create_foreign_key("inventory_sources_execution_environment_id_fkey", "inventory_sources",
-                          "execution_environments", ["execution_environment_id"], ["id"], ondelete="RESTRICT")
-    op.create_foreign_key("jobs_execution_environment_id_fkey", "jobs", "execution_environments",
-                          ["execution_environment_id"], ["id"], ondelete="SET NULL")
+    op.create_foreign_key(
+        "templates_execution_environment_id_fkey",
+        "templates",
+        "execution_environments",
+        ["execution_environment_id"],
+        ["id"],
+        ondelete="RESTRICT",
+    )
+    op.create_foreign_key(
+        "inventory_sources_execution_environment_id_fkey",
+        "inventory_sources",
+        "execution_environments",
+        ["execution_environment_id"],
+        ["id"],
+        ondelete="RESTRICT",
+    )
+    op.create_foreign_key(
+        "jobs_execution_environment_id_fkey",
+        "jobs",
+        "execution_environments",
+        ["execution_environment_id"],
+        ["id"],
+        ondelete="SET NULL",
+    )
     op.execute(NEW_VIEW)
     op.drop_column("templates", "ee_image")
     op.drop_column("inventory_sources", "ee_image")
@@ -137,10 +179,14 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.add_column("templates", sa.Column("ee_image", sa.Text(), nullable=True))
     op.add_column("inventory_sources", sa.Column("ee_image", sa.Text(), nullable=True))
-    op.execute("UPDATE templates t SET ee_image = e.image FROM execution_environments e "
-               "WHERE e.id = t.execution_environment_id")
-    op.execute("UPDATE inventory_sources s SET ee_image = e.image FROM execution_environments e "
-               "WHERE e.id = s.execution_environment_id")
+    op.execute(
+        "UPDATE templates t SET ee_image = e.image FROM execution_environments e "
+        "WHERE e.id = t.execution_environment_id"
+    )
+    op.execute(
+        "UPDATE inventory_sources s SET ee_image = e.image FROM execution_environments e "
+        "WHERE e.id = s.execution_environment_id"
+    )
     op.alter_column("templates", "ee_image", nullable=False)
     op.execute(OLD_VIEW)
     for table in ("templates", "inventory_sources", "jobs"):

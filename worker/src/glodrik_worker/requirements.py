@@ -44,15 +44,37 @@ def install_cmd(spec: JobSpec, project: Path, kind: str, path: str, name: str, e
     """ansible-galaxy in the run's EE with the copy mounted as a job has it; the Galaxy settings by name only,
     their values from podman's environment (so tokens aren't on the command line)."""
     from .runner import EE_USERNS, podman
+
     target = f"{EE_ROOT}/project/{CONTENT_DIR}/{kind}"
-    return [podman(), "run", "--rm", "--name", name, "--pull=never", "--userns", EE_USERNS,
-            "-v", f"{project}:{EE_ROOT}/project:Z", "-w", f"{EE_ROOT}/project",
-            *[a for k in sorted(env) for a in ("--env", k)],
-            spec.ee_image, "ansible-galaxy", kind[:-1], "install", "--force", "-r", path, "-p", target]
+    return [
+        podman(),
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--pull=never",
+        "--userns",
+        EE_USERNS,
+        "-v",
+        f"{project}:{EE_ROOT}/project:Z",
+        "-w",
+        f"{EE_ROOT}/project",
+        *[a for k in sorted(env) for a in ("--env", k)],
+        spec.ee_image,
+        "ansible-galaxy",
+        kind[:-1],
+        "install",
+        "--force",
+        "-r",
+        path,
+        "-p",
+        target,
+    ]
 
 
-def install(spec: JobSpec, project: Path, canceled: Callable[[], bool] | None = None,
-            started: float | None = None) -> list[str]:
+def install(
+    spec: JobSpec, project: Path, canceled: Callable[[], bool] | None = None, started: float | None = None
+) -> list[str]:
     """Installs what the copy's requirements files ask for; the kinds installed. Returns early when canceled
     (the job then ends canceled); RequirementsError, masked, when ansible-galaxy fails or takes too long."""
     files = find(project) if spec.install_requirements else {}
@@ -68,8 +90,13 @@ def install(spec: JobSpec, project: Path, canceled: Callable[[], bool] | None = 
     for kind, path in files.items():
         name = f"glodrik-job-{spec.job_id}-requirements"
         with tempfile.TemporaryFile("w+") as log:
-            proc = subprocess.Popen(install_cmd(spec, project, kind, path, name, env), env={**os.environ, **env},
-                                    stdout=log, stderr=subprocess.STDOUT, text=True)
+            proc = subprocess.Popen(
+                install_cmd(spec, project, kind, path, name, env),
+                env={**os.environ, **env},
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
             stopped = _wait(proc, name, deadline, canceled)
             log.seek(0)
             output = log.read()
@@ -89,6 +116,7 @@ def _wait(proc: subprocess.Popen, name: str, deadline: float, canceled: Callable
     """Waits for ansible-galaxy; stops its container past the deadline or when the job is canceled (asked at most
     once a second). None, "timeout" or "canceled"."""
     from .runner import podman
+
     last_check = float("-inf")
     try:
         while proc.poll() is None:

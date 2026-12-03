@@ -1,7 +1,15 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, describe, expect, it } from "vitest";
-import { formatClock, formatHour, formatDate, formatDateRange, formatDateTime, parseDate, setDateFormat } from "./components/format";
+import {
+  formatClock,
+  formatHour,
+  formatDate,
+  formatDateRange,
+  formatDateTime,
+  parseDate,
+  setDateFormat,
+} from "./components/format";
 
 describe("date formats", () => {
   const at = new Date(2026, 10, 28, 15, 4, 7); // Sat
@@ -32,7 +40,9 @@ describe("date formats", () => {
     expect([formatHour(0), formatHour(12), formatHour(15)]).toEqual(["12 AM", "12 PM", "3 PM"]);
   });
   it("in another time zone", () => {
-    expect(formatDateTime("2026-11-28T23:30:00Z", { zone: "Europe/Vienna" })).toBe("2026-11-29 00:30");
+    expect(formatDateTime("2026-11-28T23:30:00Z", { zone: "Europe/Vienna" })).toBe(
+      "2026-11-29 00:30",
+    );
   });
   it("parses typed dates in the format", () => {
     expect(parseDate("2026-11-28")).toBe("2026-11-28");

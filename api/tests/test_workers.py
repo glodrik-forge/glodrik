@@ -25,8 +25,11 @@ def beat(client, worker, name, role="playbooks", **extra) -> dict:
 
 
 def report(client, worker, name, project_id, status, started_at, error=None):
-    r = client.put(f"/api/internal/workers/{name}/copies/{project_id}", headers=worker,
-                   json={"status": status, "source": SOURCE, "started_at": started_at.isoformat(), "error": error})
+    r = client.put(
+        f"/api/internal/workers/{name}/copies/{project_id}",
+        headers=worker,
+        json={"status": status, "source": SOURCE, "started_at": started_at.isoformat(), "error": error},
+    )
     assert r.status_code == 204, r.text
 
 
@@ -54,26 +57,50 @@ def copier(api, client, worker):
 @pytest.fixture
 def git_project(api, setup):
     project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git"})
-    template = api.post("/templates", {"name": f"git-{uid()}", "project_id": project["id"], "playbook": "site.yml",
-                                       "inventory_id": setup["inv"]["id"],
-                                       "execution_environment_id": setup["template"]["execution_environment_id"]})
+    template = api.post(
+        "/templates",
+        {
+            "name": f"git-{uid()}",
+            "project_id": project["id"],
+            "playbook": "site.yml",
+            "inventory_id": setup["inv"]["id"],
+            "execution_environment_id": setup["template"]["execution_environment_id"],
+        },
+    )
     return {"project": project, "template": template}
 
 
 def sync_from_source(api, client, worker, project_id, revision=C1, **extra) -> dict:
     sync = api.post(f"/projects/{project_id}/sync", {})
     assert sync["assigned_worker"] == "w"  # the only worker taking syncs
-    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
-    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
-                    json={"status": "successful", "project_revision": revision, "playbooks": ["site.yml"],
-                          "project_source": SOURCE, **extra})
+    assert (
+        client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    )
+    r = client.post(
+        f"/api/internal/jobs/{sync['id']}/finish",
+        headers=worker,
+        json={
+            "status": "successful",
+            "project_revision": revision,
+            "playbooks": ["site.yml"],
+            "project_source": SOURCE,
+            **extra,
+        },
+    )
     assert r.status_code == 200, r.text
     return api.get(f"/jobs/{sync['id']}")
 
 
 def test_registration_and_admin_only(api, client, worker, copier):
-    assert (copier["role"], copier["state"], copier["online"], copier["version"]) == ("playbooks", "online", True, "0.1.0")
-    assert client.post("/api/internal/workers/bad name/heartbeat", json={"role": "all"}, headers=worker).status_code == 422
+    assert (copier["role"], copier["state"], copier["online"], copier["version"]) == (
+        "playbooks",
+        "online",
+        True,
+        "0.1.0",
+    )
+    assert (
+        client.post("/api/internal/workers/bad name/heartbeat", json={"role": "all"}, headers=worker).status_code == 422
+    )
     assert client.post("/api/internal/workers/x/heartbeat", json={"role": "boss"}, headers=worker).status_code == 422
     n = uuid.uuid4().hex[:6]
     api.post("/users", {"username": f"plain-{n}", "password": "correct horse battery"})
@@ -103,7 +130,10 @@ def test_jobs_go_to_workers_with_the_commit(api, client, worker, copier, git_pro
     assigned = wait_for(api, waiting["id"], lambda j: j["assigned_worker"])
     assert (assigned["assigned_worker"], assigned["pending_reason"]) == (copier["name"], None)
     # Only the assigned worker may start it.
-    assert client.post(f"/api/internal/jobs/{waiting['id']}/start", json={"worker": "w"}, headers=worker).status_code == 409
+    assert (
+        client.post(f"/api/internal/jobs/{waiting['id']}/start", json={"worker": "w"}, headers=worker).status_code
+        == 409
+    )
     # Syncs never go to a worker taking only playbooks.
     sync2 = api.post(f"/projects/{p['id']}/sync", {})
     assert sync2["assigned_worker"] is None and sync2["pending_reason"] == "no online worker takes syncs"
@@ -126,8 +156,12 @@ def test_failed_copy_down_resync_self_heal(api, client, worker, copier, git_proj
     me = next(x for x in api.get("/workers") if x["name"] == copier["name"])
     assert me["state"] == "down" and "refused" in me["down_reason"]
     assert me["copies"][0]["status"] == "failed" and me["copies"][0]["project_name"] == p["name"]
-    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": copier["name"]},
-                       headers=worker).status_code == 409
+    assert (
+        client.post(
+            f"/api/internal/jobs/{job['id']}/start", json={"worker": copier["name"]}, headers=worker
+        ).status_code
+        == 409
+    )
     assert beat(client, worker, copier["name"])["state"] == "down"
     # Its pending job goes to another worker once one can take it.
     api.patch(f"/workers/{w['id']}", {"enabled": True})
@@ -158,6 +192,7 @@ def test_failed_copy_down_resync_self_heal(api, client, worker, copier, git_proj
 def test_offline_workers_lose_their_pending_jobs(api, client, worker, copier, setup):
     """A local project's job can go anywhere; when its worker goes offline before starting it, it's reassigned."""
     from glodrik_api import dispatch, models as m
+
     w = next(x for x in api.get("/workers") if x["name"] == "w")
     api.patch(f"/workers/{w['id']}", {"enabled": False})
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})
@@ -200,24 +235,52 @@ def test_retention(api, client, worker, admin, git_project, setup):
     """Workers keep the project's commits, each branch's latest sync and recent jobs' commits; deleted and
     local projects aren't listed (docs: design/projects.md, "Cleanup and retention")."""
     from glodrik_api import models as m
+
     p, t = git_project["project"], git_project["template"]
     old, branch_old, recent, content, sub = "a" * 40, "b" * 40, "c" * 40, "d" * 40, "e" * 40
     first = sync_from_source(api, client, worker, p["id"], revision=old)
-    sync_from_source(api, client, worker, p["id"], revision=C2, project_content_revision=content,
-                     project_submodules=[{"path": "lib", "module": "modules/lib", "commit": sub}])
+    sync_from_source(
+        api,
+        client,
+        worker,
+        p["id"],
+        revision=C2,
+        project_content_revision=content,
+        project_submodules=[{"path": "lib", "module": "modules/lib", "commit": sub}],
+    )
     used = api.post(f"/templates/{t['id']}/launch", {})  # pending, with the project's commit
     sessions, long_ago = client.app.state.sessions, datetime.now(UTC) - timedelta(days=200)
     with sessions() as s:
         s.get(m.Job, uuid.UUID(first["id"])).finished_at = long_ago
-        base = dict(kind="project_sync", project_id=uuid.UUID(p["id"]), template_name=p["name"],
-                    organization_id=s.get(m.Job, uuid.UUID(first["id"])).organization_id, status="successful")
+        base = dict(
+            kind="project_sync",
+            project_id=uuid.UUID(p["id"]),
+            template_name=p["name"],
+            organization_id=s.get(m.Job, uuid.UUID(first["id"])).organization_id,
+            status="successful",
+        )
         # A template's branch synced long ago: its latest sync stays; a job of 200 days ago doesn't.
-        s.add(m.Job(id=uuid.uuid4(), project_branch="feature", project_revision=branch_old,
-                    finished_at=long_ago, **base))
-        s.add(m.Job(id=uuid.uuid4(), project_branch="feature", project_revision=recent,
-                    finished_at=datetime.now(UTC) - timedelta(days=1), **base))
-        s.add(m.Job(id=uuid.uuid4(), project_branch="feature", project_revision="f" * 40,
-                    finished_at=long_ago - timedelta(days=1), **base))
+        s.add(
+            m.Job(id=uuid.uuid4(), project_branch="feature", project_revision=branch_old, finished_at=long_ago, **base)
+        )
+        s.add(
+            m.Job(
+                id=uuid.uuid4(),
+                project_branch="feature",
+                project_revision=recent,
+                finished_at=datetime.now(UTC) - timedelta(days=1),
+                **base,
+            )
+        )
+        s.add(
+            m.Job(
+                id=uuid.uuid4(),
+                project_branch="feature",
+                project_revision="f" * 40,
+                finished_at=long_ago - timedelta(days=1),
+                **base,
+            )
+        )
         s.get(m.Job, uuid.UUID(used["id"])).project_revision = "9" * 40  # a relaunch of an old commit
         s.commit()
     local = setup["template"]["project_id"]
@@ -232,12 +295,14 @@ def test_retention(api, client, worker, admin, git_project, setup):
     keep = {x["project_id"]: set(x["keep"]) for x in got["projects"]}
     assert local not in keep
     assert keep[p["id"]] == {C2, content, sub, recent, "9" * 40}
+
     # Asked per project, with whether a sync is under way (its commits aren't known yet).
     def one() -> dict:
         r = client.get(f"/api/internal/workers/w/retention?project={p['id']}", headers=worker)
         assert r.status_code == 200, r.text
         [only] = r.json()["projects"]
         return only
+
     assert (set(one()["keep"]), one()["syncing"]) == (keep[p["id"]], False)
     with sessions() as s:
         s.add(m.Job(id=uuid.uuid4(), status="running", **{k: v for k, v in base.items() if k != "status"}))
@@ -257,15 +322,21 @@ def test_jobs_no_worker_can_take_dont_hold_up_newer_ones(api, client, worker, se
     """Dispatch looks at every waiting job, in batches: a backlog of jobs for a commit no worker has, older than a
     job a worker can take, doesn't keep that job waiting."""
     from glodrik_api import dispatch, models as m
+
     monkeypatch.setattr(dispatch, "BATCH", 3)
     org_id = setup["inv"]["organization_id"]
     sessions = client.app.state.sessions
     stuck = []
     with sessions() as s:
         for _ in range(7):
-            job = m.Job(id=uuid.uuid4(), template_name="stuck", organization_id=uuid.UUID(org_id),
-                        project_revision="f" * 40, status="pending",
-                        created_at=datetime.now(UTC) - timedelta(hours=1))
+            job = m.Job(
+                id=uuid.uuid4(),
+                template_name="stuck",
+                organization_id=uuid.UUID(org_id),
+                project_revision="f" * 40,
+                status="pending",
+                created_at=datetime.now(UTC) - timedelta(hours=1),
+            )
             s.add(job)
             stuck.append(job.id)
         s.commit()
@@ -288,28 +359,45 @@ def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup)
     """A job no worker could take for GLODRIK_NO_WORKER_TIMEOUT_SECONDS ends with an error naming why; the clock
     starts when dispatch first finds no worker for it, and stops once one takes it."""
     from glodrik_api import dispatch, models as m
+
     sessions = client.app.state.sessions
     st = client.app.state
     org_id = uuid.UUID(setup["inv"]["organization_id"])
     with sessions() as s:
-        old, new = (m.Job(id=uuid.uuid4(), template_name="stuck", organization_id=org_id, project_revision="e" * 40,
-                          status="pending") for _ in range(2))
+        old, new = (
+            m.Job(
+                id=uuid.uuid4(),
+                template_name="stuck",
+                organization_id=org_id,
+                project_revision="e" * 40,
+                status="pending",
+            )
+            for _ in range(2)
+        )
         s.add_all([old, new])
         s.commit()
         old_id, new_id = old.id, new.id
-    run = lambda: dispatch.dispatch(sessions, st.valkey, st.keys, st.settings.worker_offline_seconds,  # noqa: E731
-                                    no_worker_seconds=3600)
+    run = lambda: dispatch.dispatch(
+        sessions,
+        st.valkey,
+        st.keys,
+        st.settings.worker_offline_seconds,  # noqa: E731
+        no_worker_seconds=3600,
+    )
     run()
     first = api.get(f"/jobs/{old_id}")
-    assert first["status"] == "pending" and first["no_worker_since"] and "commit eeeeeeeeeeee" in first["pending_reason"]
+    assert (
+        first["status"] == "pending" and first["no_worker_since"] and "commit eeeeeeeeeeee" in first["pending_reason"]
+    )
     with sessions() as s:
         s.get(m.Job, old_id).no_worker_since = datetime.now(UTC) - timedelta(hours=2)
         s.commit()
     run()
     ended = api.get(f"/jobs/{old_id}")
     assert ended["status"] == "error" and ended["finished_at"]
-    assert ended["error"] == ("no worker could take it within 1 h: "
-                              "no online worker has commit eeeeeeeeeeee of the project yet")
+    assert ended["error"] == (
+        "no worker could take it within 1 h: no online worker has commit eeeeeeeeeeee of the project yet"
+    )
     assert api.get(f"/jobs/{new_id}")["status"] == "pending"  # its hour isn't up
     # Without a limit (dispatches right after a request), nothing ends.
     with sessions() as s:
@@ -327,6 +415,7 @@ def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup)
 
 def test_no_worker_timeout_setting(monkeypatch):
     from glodrik_api.settings import Settings
+
     monkeypatch.setenv("GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "900")
     assert Settings.from_env().no_worker_timeout_seconds == 900
 
@@ -335,20 +424,41 @@ def test_topology_brokers_and_gateways(api, client, setup):
     """A running playbook job is a broker on its worker; a gateway's state comes from its hosts in the last day's
     jobs (set on a group: its members and its children's), and a gateway no host uses is off."""
     from glodrik_api import models as m
+
     t, now = setup["template"], datetime.now(UTC)
     with client.app.state.sessions() as s:
-        base = dict(kind="playbook", template_id=uuid.UUID(t["id"]), template_name=t["name"],
-                    organization_id=uuid.UUID(setup["inv"]["organization_id"]), inventory_id=uuid.UUID(t["inventory_id"]))
+        base = dict(
+            kind="playbook",
+            template_id=uuid.UUID(t["id"]),
+            template_name=t["name"],
+            organization_id=uuid.UUID(setup["inv"]["organization_id"]),
+            inventory_id=uuid.UUID(t["inventory_id"]),
+        )
         running = m.Job(id=uuid.uuid4(), status="running", worker="w", started_at=now, **base)
-        done = m.Job(id=uuid.uuid4(), status="failed", worker="w", started_at=now - timedelta(hours=1),
-                     finished_at=now - timedelta(minutes=50), **base)
-        old = m.Job(id=uuid.uuid4(), status="failed", started_at=now - timedelta(days=3),
-                    finished_at=now - timedelta(days=3), **base)
+        done = m.Job(
+            id=uuid.uuid4(),
+            status="failed",
+            worker="w",
+            started_at=now - timedelta(hours=1),
+            finished_at=now - timedelta(minutes=50),
+            **base,
+        )
+        old = m.Job(
+            id=uuid.uuid4(),
+            status="failed",
+            started_at=now - timedelta(days=3),
+            finished_at=now - timedelta(days=3),
+            **base,
+        )
         s.add_all([running, done, old])
         s.flush()
-        s.add_all([m.JobHostSummary(job_id=done.id, host="target9", ok=2),
-                   m.JobHostSummary(job_id=done.id, host="target8", unreachable=1),
-                   m.JobHostSummary(job_id=old.id, host="delegate", unreachable=1)])
+        s.add_all(
+            [
+                m.JobHostSummary(job_id=done.id, host="target9", ok=2),
+                m.JobHostSummary(job_id=done.id, host="target8", unreachable=1),
+                m.JobHostSummary(job_id=old.id, host="delegate", unreachable=1),
+            ]
+        )
         s.commit()
         running_id = str(running.id)
     topo = api.get("/topology")
@@ -363,14 +473,33 @@ def test_topology_brokers_and_gateways(api, client, setup):
     # Once brokers connected through it (the workers' figures in the metrics store), those judge it: three
     # connections opened, one refused login (the gateway worked), none failed.
     from glodrik_api import metrics_store
+
     store = metrics_store.Store(client.app.state.metrics_engine)
     metrics_store.ensure_schema(store.engine)
     at = (now - timedelta(minutes=5)).timestamp()
-    store.write([{"component": "worker", "instance": "w", "at": at, "points": [
-        {"n": "glodrik.broker.connections", "u": "{connection}/s", "l": {"gateway": setup["dmz"]["id"], "result": "ok"},
-         "v": 3 / 15},
-        {"n": "glodrik.broker.connections", "u": "{connection}/s",
-         "l": {"gateway": setup["dmz"]["id"], "result": "auth_failed"}, "v": 1 / 15}]}])
+    store.write(
+        [
+            {
+                "component": "worker",
+                "instance": "w",
+                "at": at,
+                "points": [
+                    {
+                        "n": "glodrik.broker.connections",
+                        "u": "{connection}/s",
+                        "l": {"gateway": setup["dmz"]["id"], "result": "ok"},
+                        "v": 3 / 15,
+                    },
+                    {
+                        "n": "glodrik.broker.connections",
+                        "u": "{connection}/s",
+                        "l": {"gateway": setup["dmz"]["id"], "result": "auth_failed"},
+                        "v": 1 / 15,
+                    },
+                ],
+            }
+        ]
+    )
     dmz = next(g for g in api.get("/topology")["gateways"] if g["id"] == setup["dmz"]["id"])
     assert (dmz["measured"], dmz["reached"], dmz["unreachable"], dmz["status"]) == ("connections", 4, 0, "ok")
     with client.app.state.sessions() as s:

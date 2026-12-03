@@ -15,31 +15,43 @@ export type SurveyEdit =
   | { kind: "move"; path: SurveyPath; offset: -1 | 1 };
 
 const REQUIRED_FIELDS = new Set(["variable", "value"]);
-const isRecord = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
-const isChoice = (value: unknown): value is EditorChoice => isRecord(value) || typeof value === "string" || typeof value === "number";
-const isQuestion = (value: unknown): value is EditorQuestion => isRecord(value)
-  && (value.choices == null || (Array.isArray(value.choices) && value.choices.every(isChoice)));
-const isPage = (value: unknown): value is EditorPage => isRecord(value) && Array.isArray(value.questions) && value.questions.every(isQuestion);
+const isRecord = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isChoice = (value: unknown): value is EditorChoice =>
+  isRecord(value) || typeof value === "string" || typeof value === "number";
+const isQuestion = (value: unknown): value is EditorQuestion =>
+  isRecord(value) &&
+  (value.choices == null || (Array.isArray(value.choices) && value.choices.every(isChoice)));
+const isPage = (value: unknown): value is EditorPage =>
+  isRecord(value) && Array.isArray(value.questions) && value.questions.every(isQuestion);
 
 export function readSurveyEditor(source: string) {
   const document = parseDocument(source);
   if (document.errors.length || document.warnings.length) return null;
   // Reordering aliased nodes can move a reference ahead of its anchor.
   let hasAliases = false;
-  visit(document, { Alias: () => { hasAliases = true; return visit.BREAK; } });
+  visit(document, {
+    Alias: () => {
+      hasAliases = true;
+      return visit.BREAK;
+    },
+  });
   if (hasAliases) return null;
 
   const raw: unknown = document.toJS();
   if (!source.trim()) return { document, pages: [] as EditorPage[], shorthand: false };
   if (!isRecord(raw)) return null;
-  if (Array.isArray(raw.pages) && raw.pages.every(isPage)) return { document, pages: raw.pages, shorthand: false };
-  if (!Object.hasOwn(raw, "pages") && isPage(raw)) return { document, pages: [{ questions: raw.questions }], shorthand: true };
+  if (Array.isArray(raw.pages) && raw.pages.every(isPage))
+    return { document, pages: raw.pages, shorthand: false };
+  if (!Object.hasOwn(raw, "pages") && isPage(raw))
+    return { document, pages: [{ questions: raw.questions }], shorthand: true };
   return null;
 }
 
 type EditableSurvey = NonNullable<ReturnType<typeof readSurveyEditor>>;
 
-export const surveyChoiceFields = (choice: EditorChoice): Fields => isRecord(choice) ? choice : { value: choice };
+export const surveyChoiceFields = (choice: EditorChoice): Fields =>
+  isRecord(choice) ? choice : { value: choice };
 
 export function editSurvey(model: EditableSurvey, edit: SurveyEdit): string {
   const document = model.document.clone();
@@ -50,7 +62,9 @@ export function editSurvey(model: EditableSurvey, edit: SurveyEdit): string {
     } else {
       // Keep the questions node and its comments when promoting the shorthand to an explicit section.
       const root = document.contents;
-      const pair = isMap(root) ? root.items.find(({ key }) => String(key) === "questions") : undefined;
+      const pair = isMap(root)
+        ? root.items.find(({ key }) => String(key) === "questions")
+        : undefined;
       document.delete("questions");
       document.set("pages", document.createNode([{ questions: [] }]));
       const section = document.getIn(["pages", 0], true);
@@ -71,8 +85,10 @@ export function editSurvey(model: EditableSurvey, edit: SurveyEdit): string {
     }
     for (const [field, value] of Object.entries(edit.fields)) {
       // An emptied field leaves the YAML; the keys a question or choice needs stay for validation to report.
-      if ((value == null || value === "") && !REQUIRED_FIELDS.has(field)) document.deleteIn([...path, field]);
-      else document.setIn([...path, field], Array.isArray(value) ? document.createNode(value) : value);
+      if ((value == null || value === "") && !REQUIRED_FIELDS.has(field))
+        document.deleteIn([...path, field]);
+      else
+        document.setIn([...path, field], Array.isArray(value) ? document.createNode(value) : value);
     }
   } else if (edit.kind === "add") {
     const list = document.getIn(path, true);
@@ -95,7 +111,9 @@ export function editSurvey(model: EditableSurvey, edit: SurveyEdit): string {
 }
 
 export function newSurveyQuestion(pages: EditorPage[]): EditorQuestion {
-  const names = new Set(pages.flatMap(({ questions }) => questions.map(({ variable }) => variable)));
+  const names = new Set(
+    pages.flatMap(({ questions }) => questions.map(({ variable }) => variable)),
+  );
   let index = 1;
   while (names.has(`question_${index}`)) index += 1;
   return { variable: `question_${index}`, type: "text" };
@@ -104,5 +122,8 @@ export function newSurveyQuestion(pages: EditorPage[]): EditorQuestion {
 /** Partial numeric input remains text so validation can report it and the user can finish typing. */
 export function surveyNumber(value: string): number | string | null {
   if (!value.trim()) return null;
-  return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) && Number.isFinite(Number(value)) ? Number(value) : value;
+  return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) &&
+    Number.isFinite(Number(value))
+    ? Number(value)
+    : value;
 }

@@ -29,8 +29,7 @@ def send(client, project_id, secret, payload, provider="github", event=None, sig
     elif provider == "gitlab":
         headers |= {"X-Gitlab-Event": event or "Push Hook", "X-Gitlab-Token": secret if sign else "wrong"}
     else:
-        headers |= {f"X-{provider.capitalize()}-Event": event or "push",
-                    f"X-{provider.capitalize()}-Signature": digest}
+        headers |= {f"X-{provider.capitalize()}-Event": event or "push", f"X-{provider.capitalize()}-Signature": digest}
     return client.post(f"/api/webhooks/projects/{project_id}", content=body, headers=headers)
 
 
@@ -62,7 +61,9 @@ def test_push_syncs(client, api, worker, hooked, provider):
     job = api.get(f"/jobs/{r.json()['job_id']}")
     assert (job["kind"], job["launched_by"]) == ("project_sync", f"push ({provider})")
     # Another push while it's pending: nothing new.
-    assert send(client, p["id"], secret, push(provider=provider), provider).json()["result"] == "a sync is pending already"
+    assert (
+        send(client, p["id"], secret, push(provider=provider), provider).json()["result"] == "a sync is pending already"
+    )
     finish_sync(client, worker, job["id"])
 
 
@@ -105,9 +106,13 @@ def test_default_branch_and_tags(client, api, git):
     p = api.post("/projects", {"name": f"g-{uid()}", "url": "https://git.example.com/x.git", "sync_on_push": True})
     secret = make_secret(api, p["id"])
     assert "ignored" in send(client, p["id"], secret, push(ref="refs/heads/dev", default="trunk")).json()["result"]
-    assert send(client, p["id"], secret, push(ref="refs/heads/trunk", default="trunk")).json()["result"] == "sync started"
-    tagged = api.post("/projects", {"name": f"t-{uid()}", "url": "https://git.example.com/x.git", "branch": "v1.0",
-                                    "sync_on_push": True})
+    assert (
+        send(client, p["id"], secret, push(ref="refs/heads/trunk", default="trunk")).json()["result"] == "sync started"
+    )
+    tagged = api.post(
+        "/projects",
+        {"name": f"t-{uid()}", "url": "https://git.example.com/x.git", "branch": "v1.0", "sync_on_push": True},
+    )
     secret = make_secret(api, tagged["id"])
     assert send(client, tagged["id"], secret, push(ref="refs/tags/v1.0")).json()["result"] == "sync started"
 
@@ -118,8 +123,11 @@ def test_push_during_a_sync_syncs_again(client, api, worker, hooked):
     assert client.post(f"/api/internal/jobs/{first}/start", json={"worker": "w"}, headers=worker).status_code == 200
     r = send(client, p["id"], secret, push(after="b" * 40))
     assert r.json() == {"result": "syncs again after the running sync", "job_id": first}
-    r = client.post(f"/api/internal/jobs/{first}/finish", headers=worker,
-                    json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"]})
+    r = client.post(
+        f"/api/internal/jobs/{first}/finish",
+        headers=worker,
+        json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"]},
+    )
     assert r.status_code == 200, r.text
     project = api.get(f"/projects/{p['id']}")
     assert project["sync_status"] == "pending" and project["sync_job_id"] != first
@@ -133,6 +141,7 @@ def test_secrets_need_admin(client, api, git):
     turning sync on push on needs edit, as other settings."""
     import uuid as _uuid
     from conftest import sign_in
+
     p = git["project"]
     n = _uuid.uuid4().hex[:6]
     user = api.post("/users", {"username": f"u-{n}", "password": "correct horse battery"})

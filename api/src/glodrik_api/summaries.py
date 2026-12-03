@@ -41,8 +41,14 @@ PROJECT_PREFIX = "/runner/project/"
 
 # Final results per host and task. runner_item_on_* are results of single loop
 # items; the task's own runner_on_* result covers them.
-RESULT_EVENTS = {"runner_on_ok", "runner_on_failed", "runner_on_unreachable", "runner_on_skipped",
-                 "runner_on_async_ok", "runner_on_async_failed"}
+RESULT_EVENTS = {
+    "runner_on_ok",
+    "runner_on_failed",
+    "runner_on_unreachable",
+    "runner_on_skipped",
+    "runner_on_async_ok",
+    "runner_on_async_failed",
+}
 ITEM_EVENTS = {"runner_item_on_ok", "runner_item_on_failed", "runner_item_on_skipped"}
 STATUSES = ("ok", "changed", "failed", "ignored", "unreachable", "skipped")
 
@@ -169,8 +175,15 @@ RECAP_SQL = text("""
     WHERE job_id = :job_id AND event = 'playbook_on_stats' ORDER BY counter DESC LIMIT 1
 """)
 # ansible's names in playbook_on_stats -> ours
-RECAP_FIELDS = {"ok": "ok", "changed": "changed", "failures": "failed", "ignored": "ignored",
-                "dark": "unreachable", "skipped": "skipped", "rescued": "rescued"}
+RECAP_FIELDS = {
+    "ok": "ok",
+    "changed": "changed",
+    "failures": "failed",
+    "ignored": "ignored",
+    "dark": "unreachable",
+    "skipped": "skipped",
+    "rescued": "rescued",
+}
 
 
 def compute(session, job_id) -> Summary:
@@ -225,17 +238,37 @@ def write(session, job: m.Job, summary: Summary) -> None:
     for model in (m.JobHostSummary, m.JobTaskStat, m.JobModuleStat):
         session.execute(delete(model).where(model.job_id == job.id))
     session.add_all(
-        m.JobHostSummary(job_id=job.id, host=host[:253], **_counts(h), rescued=h.rescued,
-                         started_at=h.started_at, finished_at=h.finished_at, duration=h.duration)
-        for host, h in summary.hosts.items())
+        m.JobHostSummary(
+            job_id=job.id,
+            host=host[:253],
+            **_counts(h),
+            rescued=h.rescued,
+            started_at=h.started_at,
+            finished_at=h.finished_at,
+            duration=h.duration,
+        )
+        for host, h in summary.hosts.items()
+    )
     session.add_all(
-        m.JobTaskStat(job_id=job.id, play=t.play, task=t.task, task_path=t.task_path, action=t.action,
-                      **_counts(t), hosts=len(t.hosts), duration_total=t.duration_total,
-                      duration_max=t.duration_max, started_at=t.started_at, finished_at=t.finished_at)
-        for t in summary.tasks)
+        m.JobTaskStat(
+            job_id=job.id,
+            play=t.play,
+            task=t.task,
+            task_path=t.task_path,
+            action=t.action,
+            **_counts(t),
+            hosts=len(t.hosts),
+            duration_total=t.duration_total,
+            duration_max=t.duration_max,
+            started_at=t.started_at,
+            finished_at=t.finished_at,
+        )
+        for t in summary.tasks
+    )
     session.add_all(
         m.JobModuleStat(job_id=job.id, action=action, **_counts(s), count=s.count, duration_total=s.duration_total)
-        for action, s in summary.modules.items())
+        for action, s in summary.modules.items()
+    )
     job.summarized_at = datetime.now(UTC)
 
 
@@ -248,15 +281,26 @@ def summarize(session, job: m.Job) -> None:
 
 def summarize_pending(sessions, limit: int = 20) -> int:
     """Summarizes finished jobs whose events are all stored (or overdue)."""
-    stored = (select(func.count()).select_from(m.JobEvent).where(m.JobEvent.job_id == m.Job.id)
-              .correlate(m.Job).scalar_subquery())
+    stored = (
+        select(func.count())
+        .select_from(m.JobEvent)
+        .where(m.JobEvent.job_id == m.Job.id)
+        .correlate(m.Job)
+        .scalar_subquery()
+    )
     done = 0
     with sessions() as session:
         jobs = session.scalars(
-            select(m.Job).where(m.Job.status.in_(FINISHED), m.Job.summarized_at.is_(None),
-                                (stored >= func.coalesce(m.Job.event_count, 0))
-                                | (m.Job.finished_at < datetime.now(UTC) - LATE_EVENTS))
-            .order_by(m.Job.finished_at).limit(limit).with_for_update(skip_locked=True)).all()
+            select(m.Job)
+            .where(
+                m.Job.status.in_(FINISHED),
+                m.Job.summarized_at.is_(None),
+                (stored >= func.coalesce(m.Job.event_count, 0)) | (m.Job.finished_at < datetime.now(UTC) - LATE_EVENTS),
+            )
+            .order_by(m.Job.finished_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        ).all()
         for job in jobs:
             summarize(session, job)
             done += 1
@@ -271,9 +315,12 @@ def delete_expired_output(sessions, retention_days: int, limit: int = 50) -> int
     cutoff = datetime.now(UTC) - timedelta(days=retention_days)
     with sessions() as session:
         jobs = session.scalars(
-            select(m.Job).where(m.Job.finished_at < cutoff, m.Job.summarized_at.is_not(None),
-                                m.Job.output_deleted_at.is_(None))
-            .order_by(m.Job.finished_at).limit(limit).with_for_update(skip_locked=True)).all()
+            select(m.Job)
+            .where(m.Job.finished_at < cutoff, m.Job.summarized_at.is_not(None), m.Job.output_deleted_at.is_(None))
+            .order_by(m.Job.finished_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        ).all()
         for job in jobs:
             session.execute(delete(m.JobEvent).where(m.JobEvent.job_id == job.id))
             job.output_deleted_at = datetime.now(UTC)

@@ -15,13 +15,20 @@ const API = process.env.GLODRIK_API_URL ?? "http://127.0.0.1:8000";
 /** The commit the UI was built from, for the About page; empty outside a git checkout. */
 function commit(): string {
   try {
-    return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
   } catch {
     return "";
   }
 }
 
-interface ThirdParty { name: string; version: string; license: string; text: string }
+interface ThirdParty {
+  name: string;
+  version: string;
+  license: string;
+  text: string;
+}
 
 /** The open source packages in the build, as the About page lists them (third-party-licenses.json) with their
  * license texts (third-party-licenses.txt), which their licenses ask to go with the code. Only what the bundle
@@ -37,18 +44,39 @@ function thirdPartyLicenses(): Plugin {
         if (!dir || found.has(dir)) continue;
         const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
         // The license and, for Apache-2.0 packages, the NOTICE their license asks to pass on.
-        const files = readdirSync(dir).filter((f) => /^(licen[sc]e|copying|notice)(\.|-|$)/i.test(f)).sort();
-        const license = typeof pkg.license === "string" ? pkg.license : pkg.license?.type ?? "see its text";
-        found.set(dir, { name: pkg.name, version: pkg.version, license,
-          text: files.map((f) => readFileSync(join(dir, f), "utf8").trim()).join("\n\n") });
+        const files = readdirSync(dir)
+          .filter((f) => /^(licen[sc]e|copying|notice)(\.|-|$)/i.test(f))
+          .sort();
+        const license =
+          typeof pkg.license === "string" ? pkg.license : (pkg.license?.type ?? "see its text");
+        found.set(dir, {
+          name: pkg.name,
+          version: pkg.version,
+          license,
+          text: files.map((f) => readFileSync(join(dir, f), "utf8").trim()).join("\n\n"),
+        });
       }
-      const list = [...new Map([...found.values()].map((p) => [`${p.name}@${p.version}`, p])).values()]
-        .sort((a, b) => a.name.localeCompare(b.name));
-      this.emitFile({ type: "asset", fileName: "third-party-licenses.json",
-        source: JSON.stringify(list.map(({ name, version, license }) => ({ name, version, license }))) });
-      this.emitFile({ type: "asset", fileName: "third-party-licenses.txt",
-        source: list.map((p) => `${p.name} ${p.version} (${p.license})\n\n${p.text || `The package has no license file; its package.json states ${p.license}.`}`)
-          .join(`\n\n${"-".repeat(78)}\n\n`) + "\n" });
+      const list = [
+        ...new Map([...found.values()].map((p) => [`${p.name}@${p.version}`, p])).values(),
+      ].sort((a, b) => a.name.localeCompare(b.name));
+      this.emitFile({
+        type: "asset",
+        fileName: "third-party-licenses.json",
+        source: JSON.stringify(
+          list.map(({ name, version, license }) => ({ name, version, license })),
+        ),
+      });
+      this.emitFile({
+        type: "asset",
+        fileName: "third-party-licenses.txt",
+        source:
+          list
+            .map(
+              (p) =>
+                `${p.name} ${p.version} (${p.license})\n\n${p.text || `The package has no license file; its package.json states ${p.license}.`}`,
+            )
+            .join(`\n\n${"-".repeat(78)}\n\n`) + "\n",
+      });
     },
   };
 }
@@ -57,7 +85,9 @@ export default defineConfig({
   plugins: [react(), thirdPartyLicenses()],
   // The UI's version (package.json), commit and build time, for the About page and the Topology page's Frontend row.
   define: {
-    "import.meta.env.VITE_GLODRIK_VERSION": JSON.stringify(process.env.npm_package_version ?? "unknown"),
+    "import.meta.env.VITE_GLODRIK_VERSION": JSON.stringify(
+      process.env.npm_package_version ?? "unknown",
+    ),
     "import.meta.env.VITE_GLODRIK_COMMIT": JSON.stringify(process.env.GLODRIK_COMMIT ?? commit()),
     "import.meta.env.VITE_GLODRIK_BUILT": JSON.stringify(new Date().toISOString()),
   },

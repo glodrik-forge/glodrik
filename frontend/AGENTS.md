@@ -56,12 +56,12 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
 
 Three text sizes, the same in both themes, plus the page heading. The rules are in `src/app.css`.
 
-| Size | PatternFly token | Use |
-| --- | --- | --- |
-| 12 px | `--pf-t--global--font--size--body--sm` | Sidebar section labels (also the organization switcher's), secondary details, mono text (`.glodrik-mono`) outside a detail card's values, table headers, chart axes. |
+| Size  | PatternFly token                            | Use                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 12 px | `--pf-t--global--font--size--body--sm`      | Sidebar section labels (also the organization switcher's), secondary details, mono text (`.glodrik-mono`) outside a detail card's values, table headers, chart axes.                                                                                                                                                                                                                                                                                                       |
 | 14 px | `--pf-t--global--font--size--body--default` | Body text, controls and links; everything in a detail card's values (DetailCard) and in a details panel's body (EventDetails, PlaybookDetails: its headings too, only the panel's title is 16 px), mono text and notes too, so a card has one size; status badges and tags (also compact ones in tables: the table's text size); breadcrumbs, search and its shortcut hint, the organization selector, sidebar utility actions, footer text and links, account menu items. |
-| 16 px | `--pf-t--global--font--size--body--lg` | Card headings, metric values on the Overview, sidebar navigation links, the account name in the header. |
-| 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`) | The page heading (`h1`), on every page including the Overview and object pages; the counts of the Content tab's tiles. |
+| 16 px | `--pf-t--global--font--size--body--lg`      | Card headings, metric values on the Overview, sidebar navigation links, the account name in the header.                                                                                                                                                                                                                                                                                                                                                                    |
+| 36 px | `2.25rem` (app.css, `h1.pf-v6-c-title`)     | The page heading (`h1`), on every page including the Overview and object pages; the counts of the Content tab's tiles.                                                                                                                                                                                                                                                                                                                                                     |
 
 PatternFly's size tokens above 16 px (`lg` to `4xl`, which its titles, modals and empty states use) are set to 16 px in
 `app.css`, so no component brings 18, 20 or 24 px. Write sizes as these tokens, never as `rem` or `px` values.
@@ -445,20 +445,20 @@ Every chart takes its colours from `useChartTokens()` and `statusColors()`; ther
 The status colours are deliberately softer than the badges' (the user found the old ones too bright). A series and
 its legend swatch have the same colour. Status badges use their own tokens.
 
-| Series or segment | Token (`t.…`) | Light | Dark |
-| --- | --- | --- | --- |
-| Successful runs, synced projects and sources | `--glodrik-chart-success` (`success`) | `#41a354` | `#65b76b` |
-| Failed runs and syncs | `--glodrik-chart-failure` (`danger`) | `#dc5b62` | `#db777c` |
-| Jobs that couldn't run (Error) | `--glodrik-chart-error` (`error`) | `#7d1d24` | `#c23a44` |
-| Canceled runs, never synced | `--glodrik-chart-neutral` (`neutral`) | `#848e95` | `#b4b9b9` |
-| Local projects, static inventories | `--glodrik-chart-local` (`local`) | `#4f5a61` | `#7d858c` |
-| Running, syncing (in progress) | `--glodrik-progress` (`progress`) | `#c2410c` | `#fb923c` |
-| Automation content (playbooks by directory) | `--glodrik-kind-automation` (`blue`) | `#1768ba` | `#5aa7ff` |
-| Typical run and Typical sync (the median duration) | `--glodrik-chart-median` (`median`) | `#1768ba` | `#5aa7ff` |
-| A metric's trend (sparklines), the activity heatmap | `--glodrik-chart-trend`, `--glodrik-chart-heatmap` (`trend`, `heatmap`) | `#1768ba` | `#5aa7ff` |
-| 95% finish within (the 95th percentile) | `--glodrik-chart-p95` (`p95`) | `#127a7a` | `#4fc1c1` |
-| Ansible's ok, changed, failed, unreachable, skipped, ignored | `--glodrik-result-*` (`result.…`, in `statusColors`) | see colors.md | |
-| Audit log categories | `--glodrik-audit-*` (`audit.…`) | see colors.md | |
+| Series or segment                                            | Token (`t.…`)                                                           | Light         | Dark      |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------- | --------- |
+| Successful runs, synced projects and sources                 | `--glodrik-chart-success` (`success`)                                   | `#41a354`     | `#65b76b` |
+| Failed runs and syncs                                        | `--glodrik-chart-failure` (`danger`)                                    | `#dc5b62`     | `#db777c` |
+| Jobs that couldn't run (Error)                               | `--glodrik-chart-error` (`error`)                                       | `#7d1d24`     | `#c23a44` |
+| Canceled runs, never synced                                  | `--glodrik-chart-neutral` (`neutral`)                                   | `#848e95`     | `#b4b9b9` |
+| Local projects, static inventories                           | `--glodrik-chart-local` (`local`)                                       | `#4f5a61`     | `#7d858c` |
+| Running, syncing (in progress)                               | `--glodrik-progress` (`progress`)                                       | `#c2410c`     | `#fb923c` |
+| Automation content (playbooks by directory)                  | `--glodrik-kind-automation` (`blue`)                                    | `#1768ba`     | `#5aa7ff` |
+| Typical run and Typical sync (the median duration)           | `--glodrik-chart-median` (`median`)                                     | `#1768ba`     | `#5aa7ff` |
+| A metric's trend (sparklines), the activity heatmap          | `--glodrik-chart-trend`, `--glodrik-chart-heatmap` (`trend`, `heatmap`) | `#1768ba`     | `#5aa7ff` |
+| 95% finish within (the 95th percentile)                      | `--glodrik-chart-p95` (`p95`)                                           | `#127a7a`     | `#4fc1c1` |
+| Ansible's ok, changed, failed, unreachable, skipped, ignored | `--glodrik-result-*` (`result.…`, in `statusColors`)                    | see colors.md |           |
+| Audit log categories                                         | `--glodrik-audit-*` (`audit.…`)                                         | see colors.md |           |
 
 Labels in legends and filters are capitalised (Successful, Failed, Canceled, Synced, Never synced, Local); a project
 or source that never synced is "Never synced" everywhere. Durations are "Typical run" (median) and "95% finish
@@ -523,5 +523,5 @@ A change in behaviour comes with its tests and its docs, in the same change:
 - Anything a user can click or type gets a step in `../tests/system/test_ui.py`.
 - The feature's design doc in the docs repo (`design/…`, named at the top of the component) says what the UI does
   now. An `AGENTS.md` bullet isn't a replacement for it. The system tests in
-`../tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
-clicks. Look at the result in a browser, in both themes, next to an existing page with the same pattern.
+  `../tests/system/test_ui.py` drive the built container with Playwright; run them for anything a user
+  clicks. Look at the result in a browser, in both themes, next to an existing page with the same pattern.

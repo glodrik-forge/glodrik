@@ -26,8 +26,18 @@ from collections.abc import Callable
 
 log = logging.getLogger("glodrik.metrics")
 
-LABELS = ("kind", "status", "state", "result", "outcome", "cpu.mode", "system.memory.state", "mountpoint",
-          "system.filesystem.mountpoint", "gateway")
+LABELS = (
+    "kind",
+    "status",
+    "state",
+    "result",
+    "outcome",
+    "cpu.mode",
+    "system.memory.state",
+    "mountpoint",
+    "system.filesystem.mountpoint",
+    "gateway",
+)
 _sink: Callable[[dict], None] | None = None
 
 
@@ -83,7 +93,9 @@ def convert(metrics_data, component: str, instance: str) -> dict:
                     seconds = max((p.time_unix_nano - start) / 1e9, 1e-9) if start else interval()
                     key = (m.name, m.unit or "", _labels(p.attributes))
                     if isinstance(data, Histogram):
-                        h = histograms.setdefault(key, [list(p.explicit_bounds), [0] * len(p.bucket_counts), 0, seconds])
+                        h = histograms.setdefault(
+                            key, [list(p.explicit_bounds), [0] * len(p.bucket_counts), 0, seconds]
+                        )
                         if len(h[1]) == len(p.bucket_counts):
                             h[1] = [a + b for a, b in zip(h[1], p.bucket_counts)]
                         h[2] += p.count
@@ -99,24 +111,42 @@ def convert(metrics_data, component: str, instance: str) -> dict:
         points.append({"n": f"{name}.rate", "u": "{request}/s", "l": dict(labels), "v": count / seconds})
         if count:
             for q in (50, 95):
-                points.append({"n": f"{name}.p{q}", "u": unit, "l": dict(labels),
-                               "v": quantile(bounds, counts, q / 100)})
+                points.append(
+                    {"n": f"{name}.p{q}", "u": unit, "l": dict(labels), "v": quantile(bounds, counts, q / 100)}
+                )
     return {"component": component, "instance": instance, "at": time.time(), "points": points}
 
 
 def reader(component: str, instance: str):
     """The store's reader: delta counters and histograms (rates, quantiles of the interval), every interval()."""
-    from opentelemetry.sdk.metrics import (Counter, Histogram, ObservableCounter, ObservableGauge,
-                                           ObservableUpDownCounter, UpDownCounter)
-    from opentelemetry.sdk.metrics.export import (AggregationTemporality, MetricExporter, MetricExportResult,
-                                                  PeriodicExportingMetricReader)
+    from opentelemetry.sdk.metrics import (
+        Counter,
+        Histogram,
+        ObservableCounter,
+        ObservableGauge,
+        ObservableUpDownCounter,
+        UpDownCounter,
+    )
+    from opentelemetry.sdk.metrics.export import (
+        AggregationTemporality,
+        MetricExporter,
+        MetricExportResult,
+        PeriodicExportingMetricReader,
+    )
 
     class StoreExporter(MetricExporter):
         def __init__(self) -> None:
             delta, cumulative = AggregationTemporality.DELTA, AggregationTemporality.CUMULATIVE
-            super().__init__(preferred_temporality={
-                Counter: delta, ObservableCounter: delta, Histogram: delta,
-                UpDownCounter: cumulative, ObservableUpDownCounter: cumulative, ObservableGauge: cumulative})
+            super().__init__(
+                preferred_temporality={
+                    Counter: delta,
+                    ObservableCounter: delta,
+                    Histogram: delta,
+                    UpDownCounter: cumulative,
+                    ObservableUpDownCounter: cumulative,
+                    ObservableGauge: cumulative,
+                }
+            )
 
         def export(self, metrics_data, timeout_millis: float = 10_000, **kwargs):
             sink = _sink

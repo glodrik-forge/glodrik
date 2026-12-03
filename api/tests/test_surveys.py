@@ -9,15 +9,28 @@ import pytest
 from test_access import world  # noqa: F401 - fixture
 from test_resources import api, setup  # noqa: F401 - fixtures
 
-SURVEY = {"pages": [
-    {"title": "Platform", "questions": [
-        {"variable": "platform", "type": "choice", "required": True, "choices": ["aws", "vmware"]}]},
-    {"title": "AWS", "when": 'platform == "aws"', "questions": [
-        {"variable": "region", "type": "choice", "default": "eu-central-1", "choices": ["eu-central-1", "us-east-1"]}]},
-    {"title": "VMware", "when": 'platform == "vmware"', "questions": [
-        {"variable": "datastore", "required": True}]},
-    {"title": "Access", "questions": [{"variable": "root_password", "type": "password", "min": 8}]},
-]}
+SURVEY = {
+    "pages": [
+        {
+            "title": "Platform",
+            "questions": [{"variable": "platform", "type": "choice", "required": True, "choices": ["aws", "vmware"]}],
+        },
+        {
+            "title": "AWS",
+            "when": 'platform == "aws"',
+            "questions": [
+                {
+                    "variable": "region",
+                    "type": "choice",
+                    "default": "eu-central-1",
+                    "choices": ["eu-central-1", "us-east-1"],
+                }
+            ],
+        },
+        {"title": "VMware", "when": 'platform == "vmware"', "questions": [{"variable": "datastore", "required": True}]},
+        {"title": "Access", "questions": [{"variable": "root_password", "type": "password", "min": 8}]},
+    ]
+}
 SOURCE = "pages:\n  - title: Platform  # the YAML the form made it from\n"
 
 
@@ -31,15 +44,20 @@ def template(api, setup):
 def test_check_gives_the_normal_form_or_the_problems(api):
     out = api.post("/surveys/check", {"survey": {"questions": [{"variable": "env"}]}}, expect=200)
     assert out["problems"] == [] and out["survey"]["pages"][0]["questions"][0]["type"] == "text"
-    out = api.post("/surveys/check", {"survey": {"pages": [{"when": "x ==", "questions": [{"variable": "1"}]}]}},
-                   expect=200)
+    out = api.post(
+        "/surveys/check", {"survey": {"pages": [{"when": "x ==", "questions": [{"variable": "1"}]}]}}, expect=200
+    )
     assert out["survey"] is None
     assert {p["path"] for p in out["problems"]} == {"pages[0].when", "pages[0].questions[0].variable"}
 
 
 def test_template_keeps_the_survey_and_its_source(api, template):
     assert template["survey"]["pages"][1]["when"] == 'platform == "aws"'
-    assert template["survey"]["pages"][0]["questions"][0]["choices"][0] == {"value": "aws", "label": "aws", "when": None}
+    assert template["survey"]["pages"][0]["questions"][0]["choices"][0] == {
+        "value": "aws",
+        "label": "aws",
+        "when": None,
+    }
     assert template["survey_source"] == SOURCE
     # Invalid surveys aren't saved; a survey set without its YAML drops the old YAML.
     api.patch(f"/templates/{template['id']}", {"survey": {"pages": []}}, expect=422)
@@ -52,8 +70,9 @@ def test_template_keeps_the_survey_and_its_source(api, template):
 
 def test_launch_with_answers(api, template):
     t = template["id"]
-    job = api.post(f"/templates/{t}/launch", {"survey": {"platform": "aws", "datastore": "ignored",
-                                                          "root_password": "s3cret-pw"}})
+    job = api.post(
+        f"/templates/{t}/launch", {"survey": {"platform": "aws", "datastore": "ignored", "root_password": "s3cret-pw"}}
+    )
     # Answers win over the template's variables; hidden questions' answers are dropped; secrets apart.
     assert job["extra_vars"] == {"keep": 1, "platform": "aws", "region": "eu-central-1"}
     assert job["secret_var_names"] == ["root_password"]

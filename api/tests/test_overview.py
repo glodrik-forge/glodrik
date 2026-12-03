@@ -21,13 +21,22 @@ WEEK = datetime(2021, 3, 1, tzinfo=UTC)  # a Monday
 def add(client, git, status, at, took=60.0, kind="playbook", failed_task=None, error=None):
     p, t = git["project"], git["template"]
     with client.app.state.sessions() as session:
-        j = m.Job(id=uuid.uuid4(), kind=kind, project_id=p["id"], organization_id=p["organization_id"],
-                  team_id=p["team_id"], template_id=t["id"] if kind == "playbook" else None,
-                  template_name=t["name"] if kind == "playbook" else p["name"],
-                  inventory_id=t["inventory_id"] if kind == "playbook" else None, status=status, error=error,
-                  created_at=at, started_at=at if status not in ("pending", "waiting") else None,
-                  finished_at=at + timedelta(seconds=took) if status not in ("pending", "waiting", "running") else None,
-                  summarized_at=at if status not in ("pending", "waiting", "running") else None)
+        j = m.Job(
+            id=uuid.uuid4(),
+            kind=kind,
+            project_id=p["id"],
+            organization_id=p["organization_id"],
+            team_id=p["team_id"],
+            template_id=t["id"] if kind == "playbook" else None,
+            template_name=t["name"] if kind == "playbook" else p["name"],
+            inventory_id=t["inventory_id"] if kind == "playbook" else None,
+            status=status,
+            error=error,
+            created_at=at,
+            started_at=at if status not in ("pending", "waiting") else None,
+            finished_at=at + timedelta(seconds=took) if status not in ("pending", "waiting", "running") else None,
+            summarized_at=at if status not in ("pending", "waiting", "running") else None,
+        )
         session.add(j)
         session.flush()
         if failed_task:
@@ -51,17 +60,28 @@ def test_overview(api, git, client):
     bad = add(client, git, "failed", WEEK + timedelta(days=2, hours=9), 300, failed_task="Validate SSH configuration")
     o = view(api, git, *week)
     assert o["current"] | {"median_duration": None, "p95_duration": None} == {
-        "completed": 4, "successful": 2, "failed": 1, "error": 0, "canceled": 1, "median_duration": None, "p95_duration": None}
+        "completed": 4,
+        "successful": 2,
+        "failed": 1,
+        "error": 0,
+        "canceled": 1,
+        "median_duration": None,
+        "p95_duration": None,
+    }
     assert o["current"]["median_duration"] == 60.0 and o["previous"]["completed"] == 1
     assert [(d["day"], d["successful"], d["failed"], d["canceled"]) for d in o["days"]] == [
-        ("2021-03-01", 1, 0, 0), ("2021-03-02", 1, 0, 1), ("2021-03-03", 0, 1, 0)]
+        ("2021-03-01", 1, 0, 0),
+        ("2021-03-02", 1, 0, 1),
+        ("2021-03-03", 0, 1, 0),
+    ]
     t = git["template"]
     item = next(x for x in o["attention"] if x["kind"] == "template" and x["id"] == t["id"])
     assert item["job_id"] == bad and item["detail"] == "Validate SSH configuration failed on 2 hosts"
     assert item["context"].startswith("Job #")
     # The latest finished runs, whatever the period (other tests' come first here).
-    assert o["recent"] and all(r["kind"] == "playbook" and r["status"] in ("successful", "failed", "error", "canceled")
-                               for r in o["recent"])
+    assert o["recent"] and all(
+        r["kind"] == "playbook" and r["status"] in ("successful", "failed", "error", "canceled") for r in o["recent"]
+    )
 
     # A later success clears it.
     add(client, git, "successful", WEEK + timedelta(days=3), 40)
@@ -72,8 +92,11 @@ def test_overview(api, git, client):
     running = add(client, git, "running", datetime.now(UTC))
     with client.app.state.sessions() as session:
         session.execute(update(m.Job).where(m.Job.id == uuid.UUID(running)).values(scope=["web1", "web2"]))
-        session.execute(update(m.Project).where(m.Project.id == uuid.UUID(git["project"]["id"]))
-                        .values(sync_status="failed", sync_error="Authentication failed for 'https://git.example/x'\nmore"))
+        session.execute(
+            update(m.Project)
+            .where(m.Project.id == uuid.UUID(git["project"]["id"]))
+            .values(sync_status="failed", sync_error="Authentication failed for 'https://git.example/x'\nmore")
+        )
         session.commit()
     o = view(api, git, *week)
     active = next(j for j in o["active"] if j["id"] == running)
@@ -84,6 +107,8 @@ def test_overview(api, git, client):
     assert set(o["sources"]) == {"synced", "syncing", "failed", "never", "static"}
     with client.app.state.sessions() as session:
         session.execute(update(m.Job).where(m.Job.id == uuid.UUID(running)).values(status="canceled"))
-        session.execute(update(m.Project).where(m.Project.id == uuid.UUID(git["project"]["id"])).values(sync_status="successful"))
+        session.execute(
+            update(m.Project).where(m.Project.id == uuid.UUID(git["project"]["id"])).values(sync_status="successful")
+        )
         session.commit()
     api.get(f"/overview?organization={git['project']['organization_id']}&start=x&end=y", expect=422)

@@ -28,14 +28,22 @@ export interface Owners {
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
 
-export function makeOwners(organizations: Organization[], teams: Team[], error: string | null = null,
-  chosen: string | null = null, loaded = true): Owners {
+export function makeOwners(
+  organizations: Organization[],
+  teams: Team[],
+  error: string | null = null,
+  chosen: string | null = null,
+  loaded = true,
+): Owners {
   const orgs = new Map(organizations.map((o) => [o.id, o]));
   const byId = new Map(teams.map((t) => [t.id, t]));
   const several = organizations.length > 1;
   const orgName = (id: string) => orgs.get(id)?.name ?? "?";
-  const sorted = [...teams].sort((a, b) => byName({ name: orgName(a.organization_id) }, { name: orgName(b.organization_id) })
-    || byName(a, b));
+  const sorted = [...teams].sort(
+    (a, b) =>
+      byName({ name: orgName(a.organization_id) }, { name: orgName(b.organization_id) }) ||
+      byName(a, b),
+  );
   const teamLabel = (id: string | null | undefined) => {
     const t = id ? byId.get(id) : undefined;
     if (!t) return "";
@@ -48,7 +56,8 @@ export function makeOwners(organizations: Organization[], teams: Team[], error: 
     error,
     team: (id) => (id ? byId.get(id) : undefined),
     teamLabel,
-    ownerLabel: (o) => (o.team_id ? teamLabel(o.team_id) : `${orgName(o.organization_id)} (organization)`),
+    ownerLabel: (o) =>
+      o.team_id ? teamLabel(o.team_id) : `${orgName(o.organization_id)} (organization)`,
     chosenTeam: picked,
     loaded,
     inTeam: (o) => !picked || o.team_id === picked,
@@ -60,18 +69,27 @@ export function makeOwners(organizations: Organization[], teams: Team[], error: 
 export function useOwners(): Owners {
   const { current, team } = useOrg();
   // With the organization they're of: while another one's load, the last ones don't count as loaded.
-  const teams = useLoad<{ org: string | null; list: Team[] }>((s) => (current
-    ? api.get<Team[]>(`/teams?organization=${current.id}`, s).then((list) => ({ org: current.id, list }))
-    : Promise.resolve({ org: null, list: [] as Team[] })), [current?.id]);
+  const teams = useLoad<{ org: string | null; list: Team[] }>(
+    (s) =>
+      current
+        ? api
+            .get<Team[]>(`/teams?organization=${current.id}`, s)
+            .then((list) => ({ org: current.id, list }))
+        : Promise.resolve({ org: null, list: [] as Team[] }),
+    [current?.id],
+  );
   const list = teams.data && teams.data.org === (current?.id ?? null) ? teams.data.list : undefined;
   const loaded = list !== undefined || !!teams.error;
-  return useMemo(() => makeOwners(current ? [current] : [], list ?? [], teams.error, team, loaded),
-    [current, list, teams.error, team, loaded]);
+  return useMemo(
+    () => makeOwners(current ? [current] : [], list ?? [], teams.error, team, loaded),
+    [current, list, teams.error, team, loaded],
+  );
 }
 
 /** A list's load with only the chosen team's objects (owners.inTeam); owners null: unfiltered (an object's tab). */
 export function useInTeam<T extends { team_id?: string | null }>(
-  load: { data: T[] | undefined; error: string | null; reload: () => void }, owners: Owners | null,
+  load: { data: T[] | undefined; error: string | null; reload: () => void },
+  owners: Owners | null,
 ) {
   const { data, error, reload } = load;
   const inTeam = owners?.inTeam;

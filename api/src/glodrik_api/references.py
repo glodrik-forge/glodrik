@@ -37,21 +37,53 @@ TOUCHED = "references_touched"
 # Per object changed by itself: the reference attributes it changed, or None for all of them (new, or moved).
 FIELDS = "references_fields"
 
-TARGETS = {"credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project,
-           "execution_environment": m.ExecutionEnvironment, "notifier": m.Notifier}
+TARGETS = {
+    "credential": m.Credential,
+    "gateway": m.Gateway,
+    "inventory": m.Inventory,
+    "project": m.Project,
+    "execution_environment": m.ExecutionEnvironment,
+    "notifier": m.Notifier,
+}
 # Changes to these can make a reference wrong: the referring rows, their owners and the targets.
-TRACKED = (m.Project, m.Template, m.Inventory, m.InventorySource, m.Host, m.Group, m.Credential, m.Gateway,
-           m.ExecutionEnvironment, m.Notifier, m.NotificationSubscription, m.Team, m.Organization, m.Folder)
+TRACKED = (
+    m.Project,
+    m.Template,
+    m.Inventory,
+    m.InventorySource,
+    m.Host,
+    m.Group,
+    m.Credential,
+    m.Gateway,
+    m.ExecutionEnvironment,
+    m.Notifier,
+    m.NotificationSubscription,
+    m.Team,
+    m.Organization,
+    m.Folder,
+)
 
-LABELS = {"credential": "credential", "gateway": "gateway", "inventory": "inventory", "project": "project",
-          "execution_environment": "execution environment", "notifier": "notifier", "template": "template",
-          "inventory_source": "inventory source", "host": "host", "inventory_group": "group",
-          "notification_subscription": "notification", "team": "team", "organization": "organization"}
+LABELS = {
+    "credential": "credential",
+    "gateway": "gateway",
+    "inventory": "inventory",
+    "project": "project",
+    "execution_environment": "execution environment",
+    "notifier": "notifier",
+    "template": "template",
+    "inventory_source": "inventory source",
+    "host": "host",
+    "inventory_group": "group",
+    "notification_subscription": "notification",
+    "team": "team",
+    "organization": "organization",
+}
 
 
 @dataclass(frozen=True)
 class Ref:
     """A column (or a list) of a model that refers to an owned object, and how to find its owner's team."""
+
     model: type
     kind: str  # the referring object's kind, for messages
     field: str  # the API's field name
@@ -82,8 +114,12 @@ def _subscription(session, row):
     or the organization."""
     if row.team_id is not None:
         return row.team_id, row.team_id
-    for kind, model in (("folder", m.Folder), ("template", m.Template), ("project", m.Project),
-                        ("inventory", m.Inventory)):
+    for kind, model in (
+        ("folder", m.Folder),
+        ("template", m.Template),
+        ("project", m.Project),
+        ("inventory", m.Inventory),
+    ):
         if (oid := getattr(row, f"{kind}_id")) is not None:
             obj = session.get(model, oid)
             return (obj.team_id if obj else None), oid
@@ -98,18 +134,42 @@ REFS = (
     Ref(m.Template, "template", "inventory_id", "inventory", _self),
     Ref(m.Template, "template", "credential_id", "credential", _self),
     Ref(m.Template, "template", "execution_environment_id", "execution_environment", _self),
-    Ref(m.Template, "template", "vault_credential_ids", "credential", _self,
-        ids=lambda t: [c.id for c in t.vault_credentials]),
-    Ref(m.Template, "template", "application_credential_ids", "credential", _self,
-        ids=lambda t: [c.id for c in t.application_credentials]),
+    Ref(
+        m.Template,
+        "template",
+        "vault_credential_ids",
+        "credential",
+        _self,
+        ids=lambda t: [c.id for c in t.vault_credentials],
+    ),
+    Ref(
+        m.Template,
+        "template",
+        "application_credential_ids",
+        "credential",
+        _self,
+        ids=lambda t: [c.id for c in t.application_credentials],
+    ),
     Ref(m.InventorySource, "inventory_source", "project_id", "project", _inventory),
     Ref(m.InventorySource, "inventory_source", "execution_environment_id", "execution_environment", _inventory),
     Ref(m.InventorySource, "inventory_source", "proxy_credential_id", "credential", _inventory),
     Ref(m.InventorySource, "inventory_source", "ca_credential_id", "credential", _inventory),
-    Ref(m.InventorySource, "inventory_source", "credential_ids", "credential", _inventory,
-        ids=lambda src: [c.id for c in src.credentials]),
-    Ref(m.InventorySource, "inventory_source", "vault_credential_ids", "credential", _inventory,
-        ids=lambda src: [c.id for c in src.vault_credentials]),
+    Ref(
+        m.InventorySource,
+        "inventory_source",
+        "credential_ids",
+        "credential",
+        _inventory,
+        ids=lambda src: [c.id for c in src.credentials],
+    ),
+    Ref(
+        m.InventorySource,
+        "inventory_source",
+        "vault_credential_ids",
+        "credential",
+        _inventory,
+        ids=lambda src: [c.id for c in src.vault_credentials],
+    ),
     Ref(m.Host, "host", "credential_id", "credential", _inventory),
     Ref(m.Host, "host", "gateway_id", "gateway", _inventory),
     Ref(m.Group, "inventory_group", "credential_id", "credential", _inventory),
@@ -119,13 +179,31 @@ REFS = (
     Ref(m.Notifier, "notifier", "credential_id", "credential", _self),
     Ref(m.NotificationSubscription, "notification_subscription", "notifier_id", "notifier", _subscription),
     Ref(m.Team, "team", "default_credential_id", "credential", _team),
-    Ref(m.Team, "team", "default_vault_credential_ids", "credential", _team,
-        ids=lambda t: [c.id for c in t.default_vault_credentials]),
+    Ref(
+        m.Team,
+        "team",
+        "default_vault_credential_ids",
+        "credential",
+        _team,
+        ids=lambda t: [c.id for c in t.default_vault_credentials],
+    ),
     Ref(m.Organization, "organization", "default_credential_id", "credential", _organization),
-    Ref(m.Organization, "organization", "default_vault_credential_ids", "credential", _organization,
-        ids=lambda o: [c.id for c in o.default_vault_credentials]),
-    Ref(m.Organization, "organization", "galaxy_credential_ids", "credential", _organization,
-        ids=lambda o: [uuid.UUID(str(x)) for x in (o.galaxy_credential_ids or [])]),
+    Ref(
+        m.Organization,
+        "organization",
+        "default_vault_credential_ids",
+        "credential",
+        _organization,
+        ids=lambda o: [c.id for c in o.default_vault_credentials],
+    ),
+    Ref(
+        m.Organization,
+        "organization",
+        "galaxy_credential_ids",
+        "credential",
+        _organization,
+        ids=lambda o: [uuid.UUID(str(x)) for x in (o.galaxy_credential_ids or [])],
+    ),
 )
 
 
@@ -151,9 +229,12 @@ def _candidates(session: Session, ref: Ref, touched: set) -> list:
 
 def _attr(ref: Ref) -> str:
     """The model's attribute behind ref's field (a list's relationship)."""
-    return {"vault_credential_ids": "vault_credentials", "application_credential_ids": "application_credentials",
-            "credential_ids": "credentials", "default_vault_credential_ids": "default_vault_credentials"
-            }.get(ref.field, ref.field)
+    return {
+        "vault_credential_ids": "vault_credentials",
+        "application_credential_ids": "application_credentials",
+        "credential_ids": "credentials",
+        "default_vault_credential_ids": "default_vault_credentials",
+    }.get(ref.field, ref.field)
 
 
 def conflicts(session: Session, touched: set, fields: dict | None = None, saved=None) -> list[str]:
@@ -168,14 +249,16 @@ def conflicts(session: Session, touched: set, fields: dict | None = None, saved=
         for row in _candidates(session, ref, touched):
             ids = ref.ids(row) if ref.ids else [getattr(row, ref.field)]
             owner_team, owner_id = ref.owner(session, row)
-            whole = ((row.id in fields and (fields[row.id] is None or _attr(ref) in fields[row.id]))
-                     or (owner_id != row.id and owner_id in touched))
+            whole = (row.id in fields and (fields[row.id] is None or _attr(ref) in fields[row.id])) or (
+                owner_id != row.id and owner_id in touched
+            )
             for tid in ids:
                 if tid is None or (not whole and tid not in touched):
                     continue
                 target = session.get(TARGETS[ref.target], tid)
-                if target is None or owner_may_use(owner_team, target.team_id,
-                                                   shares.get((ref.target, target.id), set())):
+                if target is None or owner_may_use(
+                    owner_team, target.team_id, shares.get((ref.target, target.id), set())
+                ):
                     continue
                 out.append(_line(session, ref, row, owner_team, target, row is saved))
     return out
@@ -183,14 +266,25 @@ def conflicts(session: Session, touched: set, fields: dict | None = None, saved=
 
 # What a reference is to its holder, in words ("organization Default's Galaxy servers").
 FIELD_LABELS = {
-    ("project", "credential_id"): "source control credential", ("template", "credential_id"): "machine credential",
-    ("host", "credential_id"): "machine credential", ("inventory_group", "credential_id"): "machine credential",
-    ("notifier", "credential_id"): "credential", ("inventory_source", "credential_ids"): "credentials",
-    "proxy_credential_id": "proxy", "ca_credential_id": "certificate authorities", "project_id": "project",
-    "inventory_id": "inventory", "execution_environment_id": "execution environment",
-    "vault_credential_ids": "vault credentials", "application_credential_ids": "credentials", "gateway_id": "gateway",
-    "via_id": "gateway", "registry_credential_id": "registry credential", "notifier_id": "notifier",
-    "default_credential_id": "default credential", "galaxy_credential_ids": "Galaxy servers",
+    ("project", "credential_id"): "source control credential",
+    ("template", "credential_id"): "machine credential",
+    ("host", "credential_id"): "machine credential",
+    ("inventory_group", "credential_id"): "machine credential",
+    ("notifier", "credential_id"): "credential",
+    ("inventory_source", "credential_ids"): "credentials",
+    "proxy_credential_id": "proxy",
+    "ca_credential_id": "certificate authorities",
+    "project_id": "project",
+    "inventory_id": "inventory",
+    "execution_environment_id": "execution environment",
+    "vault_credential_ids": "vault credentials",
+    "application_credential_ids": "credentials",
+    "gateway_id": "gateway",
+    "via_id": "gateway",
+    "registry_credential_id": "registry credential",
+    "notifier_id": "notifier",
+    "default_credential_id": "default credential",
+    "galaxy_credential_ids": "Galaxy servers",
     "default_vault_credential_ids": "default vault credentials",
 }
 
@@ -205,20 +299,31 @@ def _line(session: Session, ref: Ref, row, owner_team, target, own: bool) -> str
     def team_name(tid):
         t = session.get(m.Team, tid)
         return f"team {t.name}" if t else "another team"
+
     owner = team_name(owner_team) if owner_team else "the whole organization"
-    line = (f"- {LABELS[ref.target]} {target.name} belongs to {team_name(target.team_id)} "
-            f"and isn't shared with {owner}")
+    line = f"- {LABELS[ref.target]} {target.name} belongs to {team_name(target.team_id)} and isn't shared with {owner}"
     if not own:
         field = FIELD_LABELS.get((ref.kind, ref.field)) or FIELD_LABELS.get(ref.field, ref.field)
         line += f" ({describe(session, ref.kind, row)}'s {field})"
     return line
 
 
-KINDS = {m.Project: "project", m.Template: "template", m.Inventory: "inventory",
-         m.InventorySource: "inventory_source", m.Host: "host", m.Group: "inventory_group", m.Credential: "credential",
-         m.Gateway: "gateway", m.ExecutionEnvironment: "execution_environment", m.Notifier: "notifier",
-         m.NotificationSubscription: "notification_subscription", m.Team: "team", m.Organization: "organization",
-         m.Folder: "folder"}
+KINDS = {
+    m.Project: "project",
+    m.Template: "template",
+    m.Inventory: "inventory",
+    m.InventorySource: "inventory_source",
+    m.Host: "host",
+    m.Group: "inventory_group",
+    m.Credential: "credential",
+    m.Gateway: "gateway",
+    m.ExecutionEnvironment: "execution_environment",
+    m.Notifier: "notifier",
+    m.NotificationSubscription: "notification_subscription",
+    m.Team: "team",
+    m.Organization: "organization",
+    m.Folder: "folder",
+}
 LABELS.setdefault("folder", "folder")
 
 
@@ -277,7 +382,9 @@ def _before_commit(session: Session) -> None:
     saved = _saved(session, fields or {})
     found = conflicts(session, touched, fields, saved)
     if found:
-        head = f"Can't save {describe(session, KINDS[type(saved)], saved)}, because:" if saved else "Can't save, because:"
+        head = (
+            f"Can't save {describe(session, KINDS[type(saved)], saved)}, because:" if saved else "Can't save, because:"
+        )
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "\n".join([head, *dict.fromkeys(found)]))
 
 

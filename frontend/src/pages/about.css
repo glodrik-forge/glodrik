@@ -1,9 +1,26 @@
 /* SPDX-FileCopyrightText: 2026 René Koch */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The About page (About.tsx): the logo beside the name, a component's icon beside its name. */
-.glodrik-about-head { display: flex; align-items: center; gap: 1rem; }
-.glodrik-about-part { display: inline-flex; align-items: center; gap: 0.5rem; }
-.glodrik-about-external { font-size: 0.75em; vertical-align: baseline; }
+.glodrik-about-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.glodrik-about-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.glodrik-about-external {
+  font-size: 0.75em;
+  vertical-align: baseline;
+}
 /* The cards one below the other, apart as on every details page. */
-.glodrik-about-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.glodrik-about-body > .glodrik-card-grid { margin-block: 0; }
+.glodrik-about-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.glodrik-about-body > .glodrik-card-grid {
+  margin-block: 0;
+}

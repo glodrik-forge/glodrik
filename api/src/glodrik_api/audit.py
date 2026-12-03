@@ -61,33 +61,85 @@ SPECS: dict[type, Spec] = {
     m.User: Spec("user", ignore=frozenset({"last_login_at"}), secret=frozenset({"password_hash"})),
     m.Credential: Spec("credential", secret=frozenset({"secret"})),
     m.Gateway: Spec("gateway"),
-    m.ExecutionEnvironment: Spec("execution_environment", ignore=frozenset({
-        "inspection", "inspection_status", "inspection_error", "inspection_worker", "inspection_started_at",
-        "inspected_at"})),
+    m.ExecutionEnvironment: Spec(
+        "execution_environment",
+        ignore=frozenset(
+            {
+                "inspection",
+                "inspection_status",
+                "inspection_error",
+                "inspection_worker",
+                "inspection_started_at",
+                "inspected_at",
+            }
+        ),
+    ),
     m.Inventory: Spec("inventory"),
     m.Host: Spec("host", ignore=frozenset({"manual"}), parent=("inventory", "inventory_id")),
-    m.InventorySource: Spec("inventory_source", collections=("credentials", "vault_credentials"), parent=("inventory", "inventory_id"),
-                            ignore=frozenset({"all_vars", "revision", "synced_at", "sync_job_id", "sync_status",
-                                              "sync_error", "sync_again"})),
-    m.Group: Spec("inventory_group", ignore=frozenset({"manual"}), collections=("hosts", "children"),
-                  parent=("inventory", "inventory_id")),
-    m.Project: Spec("project", ignore=frozenset({
-        "revision", "playbooks", "submodules", "content_revision", "synced_branch", "synced_at", "sync_job_id",
-        "sync_status", "catalog", "sync_error", "webhook_pending"})),
-    m.WebhookSecret: Spec("webhook_secret", ignore=frozenset({"last_used_at", "created_by"}),
-                          secret=frozenset({"secret"}), parent=("project", "project_id")),
+    m.InventorySource: Spec(
+        "inventory_source",
+        collections=("credentials", "vault_credentials"),
+        parent=("inventory", "inventory_id"),
+        ignore=frozenset(
+            {"all_vars", "revision", "synced_at", "sync_job_id", "sync_status", "sync_error", "sync_again"}
+        ),
+    ),
+    m.Group: Spec(
+        "inventory_group",
+        ignore=frozenset({"manual"}),
+        collections=("hosts", "children"),
+        parent=("inventory", "inventory_id"),
+    ),
+    m.Project: Spec(
+        "project",
+        ignore=frozenset(
+            {
+                "revision",
+                "playbooks",
+                "submodules",
+                "content_revision",
+                "synced_branch",
+                "synced_at",
+                "sync_job_id",
+                "sync_status",
+                "catalog",
+                "sync_error",
+                "webhook_pending",
+            }
+        ),
+    ),
+    m.WebhookSecret: Spec(
+        "webhook_secret",
+        ignore=frozenset({"last_used_at", "created_by"}),
+        secret=frozenset({"secret"}),
+        parent=("project", "project_id"),
+    ),
     m.Folder: Spec("folder"),
-    m.ReportToken: Spec("report_token", users_only=True, secret=frozenset({"token_hash"}),
-                        ignore=frozenset({"last_used_at", "created_by"})),
+    m.ReportToken: Spec(
+        "report_token",
+        users_only=True,
+        secret=frozenset({"token_hash"}),
+        ignore=frozenset({"last_used_at", "created_by"}),
+    ),
     m.Notifier: Spec("notifier", secret=frozenset({"secret"})),
     m.NotificationSubscription: Spec("notification_subscription"),
-    m.Schedule: Spec("schedule", users_only=True, secret=frozenset({"secret_vars"}), ignore=frozenset({
-        "next_run_at", "last_run_at", "last_job_id", "last_error", "owner_id"})),
-    m.Template: Spec("template", parent=("project", "project_id"), collections=("vault_credentials", "application_credentials"),
-                     ignore=frozenset({"survey_source"})),
-    m.Worker: Spec("worker", ignore=frozenset({
-        "role", "source", "version", "running", "down_reason", "registered_at", "last_seen_at"}),
-        users_only=True),
+    m.Schedule: Spec(
+        "schedule",
+        users_only=True,
+        secret=frozenset({"secret_vars"}),
+        ignore=frozenset({"next_run_at", "last_run_at", "last_job_id", "last_error", "owner_id"}),
+    ),
+    m.Template: Spec(
+        "template",
+        parent=("project", "project_id"),
+        collections=("vault_credentials", "application_credentials"),
+        ignore=frozenset({"survey_source"}),
+    ),
+    m.Worker: Spec(
+        "worker",
+        ignore=frozenset({"role", "source", "version", "running", "down_reason", "registered_at", "last_seen_at"}),
+        users_only=True,
+    ),
 }
 # Shown as "password" rather than the column's name.
 RENAMED = {"password_hash": "password"}
@@ -104,6 +156,7 @@ def user(u: m.User) -> dict:
 @dataclass
 class Record:
     """An entry before it's written: the object may still need its name or organization looked up."""
+
     action: str
     object_type: str
     object_id: str | None
@@ -118,14 +171,33 @@ class Record:
     actor: dict | None = None
 
 
-def record(session: Session, action: str, object_type: str, object_id: Any, object_name: str,
-           changes: dict | None = None, organization_id: uuid.UUID | None = None, team_id: uuid.UUID | None = None,
-           parent: tuple[str, Any] | None = None, actor: dict | None = None) -> None:
+def record(
+    session: Session,
+    action: str,
+    object_type: str,
+    object_id: Any,
+    object_name: str,
+    changes: dict | None = None,
+    organization_id: uuid.UUID | None = None,
+    team_id: uuid.UUID | None = None,
+    parent: tuple[str, Any] | None = None,
+    actor: dict | None = None,
+) -> None:
     """Records something that isn't a change of a row of SPECS; written at the session's next commit."""
-    session.info.setdefault(PENDING, []).append(Record(
-        action, object_type, None if object_id is None else str(object_id), object_name,
-        {k: _value(v) for k, v in (changes or {}).items()}, organization_id, team_id,
-        parent[0] if parent else None, str(parent[1]) if parent else None, actor=actor))
+    session.info.setdefault(PENDING, []).append(
+        Record(
+            action,
+            object_type,
+            None if object_id is None else str(object_id),
+            object_name,
+            {k: _value(v) for k, v in (changes or {}).items()},
+            organization_id,
+            team_id,
+            parent[0] if parent else None,
+            str(parent[1]) if parent else None,
+            actor=actor,
+        )
+    )
 
 
 # --- values ------------------------------------------------------------------------------------
@@ -223,22 +295,30 @@ def _object_record(session: Session, obj, action: str, changes: dict) -> Record:
         r.resolve = _grant_name
     elif isinstance(obj, m.NotificationSubscription):
         place = r.resolve
+
         def name(session: Session, r: Record) -> None:
             if place is not None:
                 place(session, r)
             _subscription_name(session, r)
+
         r.resolve = name
     return r
 
 
 def _subscription_name(session: Session, r: Record) -> None:
-    """"ops on project web": the notifier and the place it's attached to, not the subscription's id."""
+    """ "ops on project web": the notifier and the place it's attached to, not the subscription's id."""
     sub = r.obj
     with session.no_autoflush:
         notifier = session.get(m.Notifier, sub.notifier_id)
         where = ""
-        for kind, model in (("organization", m.Organization), ("team", m.Team), ("folder", m.Folder),
-                            ("template", m.Template), ("project", m.Project), ("inventory", m.Inventory)):
+        for kind, model in (
+            ("organization", m.Organization),
+            ("team", m.Team),
+            ("folder", m.Folder),
+            ("template", m.Template),
+            ("project", m.Project),
+            ("inventory", m.Inventory),
+        ):
             if (oid := getattr(sub, f"{kind}_id", None)) is not None:
                 target = session.get(model, oid)
                 where = f" on {kind} {_name(target) if target else '(deleted)'}"
@@ -260,13 +340,21 @@ def _owner_of(session: Session, obj) -> tuple[str | None, str | None]:
     return None, None
 
 
-SCOPES = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
-          "credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project,
-          "execution_environment": m.ExecutionEnvironment}
+SCOPES = {
+    "organization": m.Organization,
+    "team": m.Team,
+    "folder": m.Folder,
+    "template": m.Template,
+    "credential": m.Credential,
+    "gateway": m.Gateway,
+    "inventory": m.Inventory,
+    "project": m.Project,
+    "execution_environment": m.ExecutionEnvironment,
+}
 
 
 def _grant_name(session: Session, r: Record) -> None:
-    """"editor for alice on project web": the grant's role, principal and scope, as they are now."""
+    """ "editor for alice on project web": the grant's role, principal and scope, as they are now."""
     g = r.obj
     with session.no_autoflush:
         if g.user_id is not None:
@@ -308,6 +396,7 @@ def _resolve_place(session: Session, r: Record) -> None:
 
 def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
     """Launches, relaunches and syncs (a new job), and cancels by a user (canceled_by set)."""
+
     def number(_session, r: Record) -> None:
         r.changes = {"job": job.number, **r.changes}
         if r.action == "job.canceled":
@@ -317,33 +406,78 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
         if job.trigger == "cli":
             return []  # a test run is recorded once its working copy came (testruns.py: job.test_run)
         if job.kind == "project_sync":
-            r = Record("project.synced", "project", str(job.project_id), job.template_name,
-                       {"trigger": job.trigger, "branch": job.project_branch})
+            r = Record(
+                "project.synced",
+                "project",
+                str(job.project_id),
+                job.template_name,
+                {"trigger": job.trigger, "branch": job.project_branch},
+            )
         elif job.kind == "external":
             x = job.external or {}
-            r = Record("job.reported", "job", str(job.id), job.template_name,
-                       {k: v for k, v in (("controller", x.get("controller")), ("user", x.get("user")),
-                                          ("playbook", job.playbook), ("token", x.get("token"))) if v})
+            r = Record(
+                "job.reported",
+                "job",
+                str(job.id),
+                job.template_name,
+                {
+                    k: v
+                    for k, v in (
+                        ("controller", x.get("controller")),
+                        ("user", x.get("user")),
+                        ("playbook", job.playbook),
+                        ("token", x.get("token")),
+                    )
+                    if v
+                },
+            )
         elif job.kind == "inventory_sync":
-            r = Record("inventory_source.synced", "inventory_source", str(job.inventory_source_id),
-                       job.template_name, {"trigger": job.trigger, "revision": job.project_revision},
-                       parent_type="inventory", parent_id=str(job.inventory_id) if job.inventory_id else None)
+            r = Record(
+                "inventory_source.synced",
+                "inventory_source",
+                str(job.inventory_source_id),
+                job.template_name,
+                {"trigger": job.trigger, "revision": job.project_revision},
+                parent_type="inventory",
+                parent_id=str(job.inventory_id) if job.inventory_id else None,
+            )
         else:
-            r = Record("job.relaunched" if job.trigger == "relaunch" else "template.launched", "template",
-                       str(job.template_id), job.template_name,
-                       {k: _value(v) for k, v in (("trigger", job.trigger), ("limit", job.limit),
-                                                  ("extra_vars", job.extra_vars),
-                                                  ("secret_vars", job.secret_var_names), ("revision", job.project_revision),
-                                                  ("branch", job.project_branch)) if v not in (None, {}, "")},
-                       parent_type="project", parent_id=str(job.project_id) if job.project_id else None)
+            r = Record(
+                "job.relaunched" if job.trigger == "relaunch" else "template.launched",
+                "template",
+                str(job.template_id),
+                job.template_name,
+                {
+                    k: _value(v)
+                    for k, v in (
+                        ("trigger", job.trigger),
+                        ("limit", job.limit),
+                        ("extra_vars", job.extra_vars),
+                        ("secret_vars", job.secret_var_names),
+                        ("revision", job.project_revision),
+                        ("branch", job.project_branch),
+                    )
+                    if v not in (None, {}, "")
+                },
+                parent_type="project",
+                parent_id=str(job.project_id) if job.project_id else None,
+            )
     elif get_history(job, "canceled_by").added and job.canceled_by:
-        r = Record("job.canceled", "job", str(job.id), job.template_name,
-                   {"status": get_history(job, "status").deleted[0] if get_history(job, "status").deleted
-                    else job.status},
-                   **({"parent_type": "inventory", "parent_id": str(job.inventory_id) if job.inventory_id else None}
-                      if job.kind == "inventory_sync" else
-                      {"parent_type": "project" if job.project_id else None,
-                       "parent_id": str(job.project_id) if job.project_id else None}))
+        r = Record(
+            "job.canceled",
+            "job",
+            str(job.id),
+            job.template_name,
+            {"status": get_history(job, "status").deleted[0] if get_history(job, "status").deleted else job.status},
+            **(
+                {"parent_type": "inventory", "parent_id": str(job.inventory_id) if job.inventory_id else None}
+                if job.kind == "inventory_sync"
+                else {
+                    "parent_type": "project" if job.project_id else None,
+                    "parent_id": str(job.project_id) if job.project_id else None,
+                }
+            ),
+        )
     else:
         return []
     r.organization_id, r.team_id, r.resolve = job.organization_id, job.team_id, number
@@ -361,8 +495,11 @@ def _after_flush(session: Session, _context) -> None:
     for obj in session.dirty:
         if isinstance(obj, m.Job):
             pending += _job_records(session, obj, new=False)
-        elif ((spec := SPECS.get(type(obj))) and (has_user or not spec.users_only)
-              and session.is_modified(obj, include_collections=True)):
+        elif (
+            (spec := SPECS.get(type(obj)))
+            and (has_user or not spec.users_only)
+            and session.is_modified(obj, include_collections=True)
+        ):
             if changes := _updates(obj, spec):
                 pending.append(_object_record(session, obj, "updated", changes))
     for obj in session.deleted:
@@ -408,13 +545,25 @@ def _before_commit(session: Session) -> None:
     for r in pending:
         who = r.actor or actor
         row = {
-            "id": conn.scalar(select(func.nextval("audit_log_id_seq"))), "time": now,
-            "actor_type": who["type"], "actor_id": who["id"], "actor_name": who["name"][:255],
-            "source": req.get("source"), "forwarded_for": req.get("forwarded_for"),
-            "user_agent": req.get("user_agent"), "request_id": req.get("request_id"),
-            "action": r.action, "object_type": r.object_type, "object_id": r.object_id,
-            "object_name": (r.object_name or "")[:255], "parent_type": r.parent_type, "parent_id": r.parent_id,
-            "organization_id": r.organization_id, "team_id": r.team_id, "changes": r.changes, "prev_hash": prev,
+            "id": conn.scalar(select(func.nextval("audit_log_id_seq"))),
+            "time": now,
+            "actor_type": who["type"],
+            "actor_id": who["id"],
+            "actor_name": who["name"][:255],
+            "source": req.get("source"),
+            "forwarded_for": req.get("forwarded_for"),
+            "user_agent": req.get("user_agent"),
+            "request_id": req.get("request_id"),
+            "action": r.action,
+            "object_type": r.object_type,
+            "object_id": r.object_id,
+            "object_name": (r.object_name or "")[:255],
+            "parent_type": r.parent_type,
+            "parent_id": r.parent_id,
+            "organization_id": r.organization_id,
+            "team_id": r.team_id,
+            "changes": r.changes,
+            "prev_hash": prev,
         }
         row["hash"] = prev = entry_hash(row)
         conn.execute(insert(m.AuditEntry.__table__).values(**row))
@@ -442,8 +591,13 @@ def verify(session: Session, batch: int = 1000) -> dict:
     prev, count, last_id = GENESIS, 0, 0
     columns = m.AuditEntry.__table__.columns
     while True:
-        rows = session.execute(select(m.AuditEntry.__table__).where(columns.id > last_id)
-                               .order_by(columns.id).limit(batch)).mappings().all()
+        rows = (
+            session.execute(
+                select(m.AuditEntry.__table__).where(columns.id > last_id).order_by(columns.id).limit(batch)
+            )
+            .mappings()
+            .all()
+        )
         if not rows:
             return {"ok": True, "entries": count, "broken_at": None, "last_hash": prev}
         for row in rows:

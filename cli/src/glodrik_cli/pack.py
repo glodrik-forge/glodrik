@@ -64,13 +64,19 @@ def file_list(root: Path, exclude: list[str]) -> list[str]:
             dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
             for f in sorted(filenames):
                 names.append((Path(dirpath) / f).relative_to(root).as_posix())
-    return sorted(n for n in names if not any(fnmatch.fnmatch(Path(n).name, p) for p in SKIP_FILES)
-                  and not any(fnmatch.fnmatch(n, p) or n.startswith(p.rstrip("/") + "/") for p in exclude))
+    return sorted(
+        n
+        for n in names
+        if not any(fnmatch.fnmatch(Path(n).name, p) for p in SKIP_FILES)
+        and not any(fnmatch.fnmatch(n, p) or n.startswith(p.rstrip("/") + "/") for p in exclude)
+    )
 
 
 def _too_large(max_bytes: int) -> ValueError:
-    return ValueError(f"the working copy is larger than {max_bytes / 1024 / 1024:g} MB compressed: leave out big "
-                      "files with exclude in .glodrik.toml, or in .gitignore")
+    return ValueError(
+        f"the working copy is larger than {max_bytes / 1024 / 1024:g} MB compressed: leave out big "
+        "files with exclude in .glodrik.toml, or in .gitignore"
+    )
 
 
 def pack(root: Path, exclude: list[str] | None = None, max_bytes: int | None = None) -> Packed:
@@ -95,5 +101,10 @@ def pack(root: Path, exclude: list[str] | None = None, max_bytes: int | None = N
     data = buf.getvalue()
     if max_bytes is not None and len(data) > max_bytes:
         raise _too_large(max_bytes)
-    return Packed(data=data, files=[f for f in files if not any(s.startswith(f + " ") for s in skipped)],
-                  sha256=hashlib.sha256(data).hexdigest(), git=git_facts(root), skipped=skipped)
+    return Packed(
+        data=data,
+        files=[f for f in files if not any(s.startswith(f + " ") for s in skipped)],
+        sha256=hashlib.sha256(data).hexdigest(),
+        git=git_facts(root),
+        skipped=skipped,
+    )

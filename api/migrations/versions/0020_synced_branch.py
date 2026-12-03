@@ -13,16 +13,16 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '7c3d9e1f5a20'
-down_revision = '2b6e8f4a9c17'
+revision = "7c3d9e1f5a20"
+down_revision = "2b6e8f4a9c17"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('projects', sa.Column('synced_branch', sa.String(255), nullable=True))
+    op.add_column("projects", sa.Column("synced_branch", sa.String(255), nullable=True))
     op.execute("UPDATE projects SET synced_branch = branch WHERE revision IS NOT NULL AND branch IS NOT NULL")
 
 
 def downgrade() -> None:
-    op.drop_column('projects', 'synced_branch')
+    op.drop_column("projects", "synced_branch")

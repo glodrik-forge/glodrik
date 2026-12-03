@@ -13,24 +13,27 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '5a1d7e3c9b62'
-down_revision = '3f6b9d2e8a47'
+revision = "5a1d7e3c9b62"
+down_revision = "3f6b9d2e8a47"
 branch_labels = None
 depends_on = None
 
-TABLES = (('templates', 'credential_id'), ('teams', 'default_credential_id'),
-          ('organizations', 'default_credential_id'))
+TABLES = (
+    ("templates", "credential_id"),
+    ("teams", "default_credential_id"),
+    ("organizations", "default_credential_id"),
+)
 
 
 def upgrade() -> None:
     for table, column in TABLES:
         op.add_column(table, sa.Column(column, sa.Uuid(), nullable=True))
-        op.create_foreign_key(f'{table}_{column}_fkey', table, 'credentials', [column], ['id'], ondelete='RESTRICT')
-        op.create_index(f'ix_{table}_{column}', table, [column])
+        op.create_foreign_key(f"{table}_{column}_fkey", table, "credentials", [column], ["id"], ondelete="RESTRICT")
+        op.create_index(f"ix_{table}_{column}", table, [column])
 
 
 def downgrade() -> None:
     for table, column in TABLES:
-        op.drop_index(f'ix_{table}_{column}', table)
-        op.drop_constraint(f'{table}_{column}_fkey', table, type_='foreignkey')
+        op.drop_index(f"ix_{table}_{column}", table)
+        op.drop_constraint(f"{table}_{column}_fkey", table, type_="foreignkey")
         op.drop_column(table, column)

@@ -37,12 +37,31 @@ export type KindTone = "automation" | "infra" | "admin";
 
 /** The kinds with an icon: the searchable ones, schedules (their form's title), notifiers, the organization, its
  * teams and groups, and users. */
-export type IconKind = SearchKind | "schedule" | "notifier" | "gateway" | "organization" | "team" | "group" | "user";
+export type IconKind =
+  | SearchKind
+  | "schedule"
+  | "notifier"
+  | "gateway"
+  | "organization"
+  | "team"
+  | "group"
+  | "user";
 
 export const KIND_TONES: Record<IconKind, KindTone> = {
-  template: "automation", project: "automation", job: "automation", schedule: "automation",
-  inventory: "infra", host: "infra", credential: "infra", execution_environment: "infra", notifier: "infra", gateway: "infra",
-  organization: "admin", team: "admin", group: "admin", user: "admin",
+  template: "automation",
+  project: "automation",
+  job: "automation",
+  schedule: "automation",
+  inventory: "infra",
+  host: "infra",
+  credential: "infra",
+  execution_environment: "infra",
+  notifier: "infra",
+  gateway: "infra",
+  organization: "admin",
+  team: "admin",
+  group: "admin",
+  user: "admin",
 };
 
 /** An object's tone by its type, also for types without an icon (a folder: the automation blue, as the workspace). */
@@ -52,22 +71,41 @@ export const scopeTone = (type: string): KindTone => KIND_TONES[type as IconKind
 export const toneClass = (tone: KindTone) => `glodrik-tone-${tone}`;
 
 export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
-  template: LayerGroupIcon, project: FolderIcon, inventory: ServerIcon, host: DesktopIcon, credential: KeyIcon,
-  execution_environment: CubeIcon, job: PlayIcon, schedule: CalendarIcon, notifier: BellIcon, gateway: RouteIcon,
-  organization: BuildingIcon, team: UsersIcon, group: UserFriendsIcon, user: UserIcon,
+  template: LayerGroupIcon,
+  project: FolderIcon,
+  inventory: ServerIcon,
+  host: DesktopIcon,
+  credential: KeyIcon,
+  execution_environment: CubeIcon,
+  job: PlayIcon,
+  schedule: CalendarIcon,
+  notifier: BellIcon,
+  gateway: RouteIcon,
+  organization: BuildingIcon,
+  team: UsersIcon,
+  group: UserFriendsIcon,
+  user: UserIcon,
 };
 
 /** One icon per notifier type, wherever a notifier shows (its page, links, menus, lists, a place's Notifications
  * tab): generic icons, not the services' logos (their brand rules forbid recolouring them). In the infrastructure
  * tone, like the kind; the navigation has the kind's bell. */
-export const NOTIFIER_ICONS: Record<Notifier["kind"], typeof CubeIcon> = { email: EnvelopeIcon, teams: UsersIcon, slack: HashtagIcon };
-export const notifierIcon = (kind?: string) => NOTIFIER_ICONS[kind as Notifier["kind"]] ?? KIND_ICONS.notifier;
+export const NOTIFIER_ICONS: Record<Notifier["kind"], typeof CubeIcon> = {
+  email: EnvelopeIcon,
+  teams: UsersIcon,
+  slack: HashtagIcon,
+};
+export const notifierIcon = (kind?: string) =>
+  NOTIFIER_ICONS[kind as Notifier["kind"]] ?? KIND_ICONS.notifier;
 
 /** A run's icon and tone wherever it shows (a jobs list's row, a job's heading, the cancel dialog): a sync has the
  * sync icon (an inventory's in the infrastructure tone), every other run the job's. */
 export function runIcon(j: { kind: string }): { Icon: typeof CubeIcon; tone: KindTone } {
   if (j.kind === "project_sync" || j.kind === "inventory_sync") {
-    return { Icon: SyncAltIcon, tone: j.kind === "inventory_sync" ? KIND_TONES.inventory : KIND_TONES.project };
+    return {
+      Icon: SyncAltIcon,
+      tone: j.kind === "inventory_sync" ? KIND_TONES.inventory : KIND_TONES.project,
+    };
   }
   return { Icon: KIND_ICONS.job, tone: KIND_TONES.job };
 }
@@ -78,8 +116,17 @@ export const SurveyIcon = ClipboardListIcon;
 /** One icon per credential type, wherever a credential shows (its page, links, menus, lists, search); the
  * navigation and a credential of unknown type have the kind's key. In the infrastructure tone, like the kind. */
 export const CREDENTIAL_ICONS: Record<CredentialKind, typeof CubeIcon> = {
-  ssh: KeyIcon, scm: CodeIcon, proxy: ExchangeAltIcon, ca: CertificateIcon, galaxy: BoxesIcon, netbox: SitemapIcon,
-  environment: FileCodeIcon, smtp: EnvelopeIcon, entra: IdBadgeIcon, vault: ShieldAltIcon, registry: WarehouseIcon,
+  ssh: KeyIcon,
+  scm: CodeIcon,
+  proxy: ExchangeAltIcon,
+  ca: CertificateIcon,
+  galaxy: BoxesIcon,
+  netbox: SitemapIcon,
+  environment: FileCodeIcon,
+  smtp: EnvelopeIcon,
+  entra: IdBadgeIcon,
+  vault: ShieldAltIcon,
+  registry: WarehouseIcon,
 };
 
 export const credentialIcon = (kind: string | null | undefined): typeof CubeIcon =>

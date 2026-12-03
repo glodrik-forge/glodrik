@@ -24,14 +24,20 @@ def run_due(state, now: datetime | None = None) -> int:
 
     now = now or datetime.now(UTC)
     with state.sessions() as session:
-        due = session.scalars(select(m.Schedule.id).where(m.Schedule.enabled, m.Schedule.next_run_at <= now)
-                              .order_by(m.Schedule.next_run_at).limit(BATCH)).all()
+        due = session.scalars(
+            select(m.Schedule.id)
+            .where(m.Schedule.enabled, m.Schedule.next_run_at <= now)
+            .order_by(m.Schedule.next_run_at)
+            .limit(BATCH)
+        ).all()
     count = 0
     for id in due:
         with state.sessions() as session:
-            sch = session.scalars(select(m.Schedule).where(
-                m.Schedule.id == id, m.Schedule.enabled, m.Schedule.next_run_at <= now)
-                .with_for_update(skip_locked=True)).first()
+            sch = session.scalars(
+                select(m.Schedule)
+                .where(m.Schedule.id == id, m.Schedule.enabled, m.Schedule.next_run_at <= now)
+                .with_for_update(skip_locked=True)
+            ).first()
             if sch is None:
                 continue  # another API process has it, or it changed meanwhile
             try:

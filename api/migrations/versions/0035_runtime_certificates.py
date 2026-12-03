@@ -13,15 +13,15 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '2d7f5b9c3e18'
-down_revision = '8e2c4f6a1b37'
+revision = "2d7f5b9c3e18"
+down_revision = "8e2c4f6a1b37"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('jobs', sa.Column('runtime_certificates', sa.Integer(), nullable=False, server_default='0'))
+    op.add_column("jobs", sa.Column("runtime_certificates", sa.Integer(), nullable=False, server_default="0"))
 
 
 def downgrade() -> None:
-    op.drop_column('jobs', 'runtime_certificates')
+    op.drop_column("jobs", "runtime_certificates")

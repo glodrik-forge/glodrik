@@ -37,8 +37,13 @@ def parse_status(text: str) -> dict:
     lines = text.splitlines()
     counts = lines[2].split()
     rww = lines[3].split()
-    return {"active": int(lines[0].split(":")[1]), "requests": int(counts[2]),
-            "reading": int(rww[1]), "writing": int(rww[3]), "waiting": int(rww[5])}
+    return {
+        "active": int(lines[0].split(":")[1]),
+        "requests": int(counts[2]),
+        "reading": int(rww[1]),
+        "writing": int(rww[3]),
+        "waiting": int(rww[5]),
+    }
 
 
 def cpus(cpu_max: str | None) -> float:
@@ -81,16 +86,24 @@ class Reporter:
     def points(self, now: float, status: str | None, cgroup: dict[str, str | None]) -> list[dict]:
         out = []
         stat = cgroup.get("cpu.stat")
-        usage = next((int(line.split()[1]) for line in (stat or "").splitlines() if line.startswith("usage_usec ")),
-                     None)
+        usage = next(
+            (int(line.split()[1]) for line in (stat or "").splitlines() if line.startswith("usage_usec ")), None
+        )
         if usage is not None:
             seconds = self.rate("cpu", usage / 1e6, now)
             if seconds is not None:
-                out.append({"n": "container.cpu.utilization", "u": "1", "l": {},
-                            "v": seconds / cpus(cgroup.get("cpu.max"))})
+                out.append(
+                    {"n": "container.cpu.utilization", "u": "1", "l": {}, "v": seconds / cpus(cgroup.get("cpu.max"))}
+                )
         if cgroup.get("memory.current"):
-            out.append({"n": "container.memory.usage", "u": "By", "l": {},
-                        "v": memory(cgroup["memory.current"] or "0", cgroup.get("memory.stat") or "")})
+            out.append(
+                {
+                    "n": "container.memory.usage",
+                    "u": "By",
+                    "l": {},
+                    "v": memory(cgroup["memory.current"] or "0", cgroup.get("memory.stat") or ""),
+                }
+            )
         if status:
             s = parse_status(status)
             for state in ("reading", "writing", "waiting"):
@@ -108,10 +121,12 @@ class Reporter:
         except OSError:
             status = None
         cgroup = {name: _read(f"{CGROUP}/{name}") for name in ("cpu.stat", "cpu.max", "memory.current", "memory.stat")}
-        body = json.dumps({"at": now, "version": (_read(VERSION) or "").strip(),
-                           "points": self.points(now, status, cgroup)}).encode()
-        req = urllib.request.Request(f"{STATUS}/report", data=body, method="POST",
-                                     headers={"Content-Type": "application/json"})
+        body = json.dumps(
+            {"at": now, "version": (_read(VERSION) or "").strip(), "points": self.points(now, status, cgroup)}
+        ).encode()
+        req = urllib.request.Request(
+            f"{STATUS}/report", data=body, method="POST", headers={"Content-Type": "application/json"}
+        )
         with urllib.request.urlopen(req, timeout=10):
             pass
 

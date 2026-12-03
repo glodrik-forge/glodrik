@@ -27,8 +27,10 @@ def upgrade() -> None:
         sa.Column("last_login_at", sa.DateTime(timezone=True)),
         sa.UniqueConstraint("issuer", "subject"),
     )
-    op.add_column("user_groups", sa.Column("directory_groups", postgresql.JSONB(), nullable=False,
-                                           server_default=sa.text("'[]'::jsonb")))
+    op.add_column(
+        "user_groups",
+        sa.Column("directory_groups", postgresql.JSONB(), nullable=False, server_default=sa.text("'[]'::jsonb")),
+    )
 
 
 def downgrade() -> None:

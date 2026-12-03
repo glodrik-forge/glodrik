@@ -17,9 +17,11 @@ C1, C2 = "1" * 40, "2" * 40
 
 def finish_sync(client, worker, job_id, status="successful", revision=C1, playbooks=("site.yml",)):
     assert client.post(f"/api/internal/jobs/{job_id}/start", json={"worker": "w"}, headers=worker).status_code == 200
-    r = client.post(f"/api/internal/jobs/{job_id}/finish", headers=worker,
-                    json={"status": status, "rc": 0, "event_count": 0, "project_revision": revision,
-                          "playbooks": list(playbooks)})
+    r = client.post(
+        f"/api/internal/jobs/{job_id}/finish",
+        headers=worker,
+        json={"status": status, "rc": 0, "event_count": 0, "project_revision": revision, "playbooks": list(playbooks)},
+    )
     assert r.status_code == 200, r.text
 
 
@@ -30,12 +32,27 @@ def scm(api):
 
 @pytest.fixture
 def git(api, setup, scm):
-    project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git",
-                                     "branch": "main", "credential_id": scm["id"]})
-    template = api.post("/templates", {"name": f"git-{uid()}", "project_id": project["id"], "playbook": "site.yml",
-                                       "inventory_id": setup["inv"]["id"],
-                                       "execution_environment_id": setup["template"]["execution_environment_id"],
-                                       "limit": "targets", "extra_vars": {"a": 1}})
+    project = api.post(
+        "/projects",
+        {
+            "name": f"git-{uid()}",
+            "url": "https://git.example.com/infra.git",
+            "branch": "main",
+            "credential_id": scm["id"],
+        },
+    )
+    template = api.post(
+        "/templates",
+        {
+            "name": f"git-{uid()}",
+            "project_id": project["id"],
+            "playbook": "site.yml",
+            "inventory_id": setup["inv"]["id"],
+            "execution_environment_id": setup["template"]["execution_environment_id"],
+            "limit": "targets",
+            "extra_vars": {"a": 1},
+        },
+    )
     return {"project": project, "template": template}
 
 
@@ -44,20 +61,26 @@ def git(api, setup, scm):
 
 def test_scm_credentials(api, scm, setup):
     assert scm["kind"] == "scm" and scm["has_password"] and not scm["has_become_password"]
-    key = api.post("/credentials", {"name": f"git-{uid()}", "kind": "scm", "ssh_private_key": KEY,
-                                    "ssh_key_passphrase": "pp"})
+    key = api.post(
+        "/credentials", {"name": f"git-{uid()}", "kind": "scm", "ssh_private_key": KEY, "ssh_key_passphrase": "pp"}
+    )
     assert key["username"] == "" and key["has_ssh_key_passphrase"]
     api.post("/credentials", {"name": f"x-{uid()}", "kind": "scm", "password": "p", "become_password": "b"}, expect=422)
-    api.post("/credentials", {"name": f"x-{uid()}", "kind": "scm", "password": "p", "ssh_key_passphrase": "p"},
-             expect=422)
+    api.post(
+        "/credentials", {"name": f"x-{uid()}", "kind": "scm", "password": "p", "ssh_key_passphrase": "p"}, expect=422
+    )
     api.post("/credentials", {"name": f"x-{uid()}", "kind": "ssh", "ssh_private_key": KEY}, expect=422)  # no user
-    api.post("/credentials", {"name": f"x-{uid()}", "kind": "ssh", "username": "u", "ssh_private_key": KEY,
-                              "ssh_key_passphrase": "p"}, expect=422)
+    api.post(
+        "/credentials",
+        {"name": f"x-{uid()}", "kind": "ssh", "username": "u", "ssh_private_key": KEY, "ssh_key_passphrase": "p"},
+        expect=422,
+    )
     api.post("/credentials", {"name": f"x-{uid()}", "kind": "git", "password": "p"}, expect=422)
     # Hosts and groups only take machine credentials.
     i = setup["inv"]["id"]
-    api.post(f"/inventories/{i}/hosts", {"name": f"h-{uid()}", "address": "10.0.0.5", "credential_id": scm["id"]},
-             expect=422)
+    api.post(
+        f"/inventories/{i}/hosts", {"name": f"h-{uid()}", "address": "10.0.0.5", "credential_id": scm["id"]}, expect=422
+    )
 
 
 # --- projects --------------------------------------------------------------------------
@@ -73,8 +96,11 @@ def test_project_validation(api, scm, setup):
     api.post("/projects", {"name": f"g-{uid()}", "kind": "git"}, expect=422)  # no url
     api.post("/projects", {"name": f"g-{uid()}", "url": "https://h/r.git", "path": "/srv"}, expect=422)
     api.post("/projects", {"name": f"l-{uid()}", "path": "/srv", "skip_tls_verify": True}, expect=422)  # git only
-    api.post("/projects", {"name": f"g-{uid()}", "url": "https://h/r.git",
-                           "credential_id": setup["deploy"]["id"]}, expect=422)  # machine credential
+    api.post(
+        "/projects",
+        {"name": f"g-{uid()}", "url": "https://h/r.git", "credential_id": setup["deploy"]["id"]},
+        expect=422,
+    )  # machine credential
     api.patch(f"/projects/{p['id']}", {"url": None}, expect=422)
     assert api.patch(f"/projects/{p['id']}", {"branch": "v1.2", "credential_id": scm["id"]})["branch"] == "v1.2"
 
@@ -90,10 +116,20 @@ def test_sync_is_a_job(api, git, client, worker, admin):
 
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["kind"] == "project_sync"
-    assert spec["project"] == {"id": p["id"], "url": p["url"], "branch": "main",
-                               "credential": {"kind": "scm", "username": "bot", "password": "t0ken"},
-                               "track_submodules": False, "lfs": False, "proxy": None, "ca_certificates": None,
-                               "skip_tls_verify": False, "proxy_direct": False, "install_requirements": True, "galaxy": []}
+    assert spec["project"] == {
+        "id": p["id"],
+        "url": p["url"],
+        "branch": "main",
+        "credential": {"kind": "scm", "username": "bot", "password": "t0ken"},
+        "track_submodules": False,
+        "lfs": False,
+        "proxy": None,
+        "ca_certificates": None,
+        "skip_tls_verify": False,
+        "proxy_direct": False,
+        "install_requirements": True,
+        "galaxy": [],
+    }
     assert "inventory" not in spec and "credentials" not in spec
 
     finish_sync(client, worker, job["id"], playbooks=["site.yml", "deploy/app.yml"])
@@ -231,8 +267,7 @@ def test_update_on_launch(api, git, client, worker):
     assert sync["kind"] == "project_sync" and sync["status"] == "pending"
     assert api.get(f"/projects/{p['id']}")["sync_job_id"] == sync["id"]  # the project's own sync
     # A worker can't take a waiting job.
-    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"},
-                       headers=worker).status_code == 409
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 409
     # A second launch waits for the same sync.
     job2 = api.post(f"/templates/{t['id']}/launch", {})
     assert job2["sync_job_id"] == sync["id"]
@@ -331,45 +366,70 @@ def _ca(name: str) -> str:
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import NameOID
+
     key = ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
     now = dt.datetime.now(dt.UTC)
-    cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject).public_key(key.public_key())
-            .serial_number(x509.random_serial_number()).not_valid_before(now)
-            .not_valid_after(now + dt.timedelta(days=1)).sign(key, hashes.SHA256()))
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now)
+        .not_valid_after(now + dt.timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )
     return cert.public_bytes(serialization.Encoding.PEM).decode()
 
 
 def test_proxy_and_ca_credentials(api, git, client, worker, scm):
     p = git["project"]
-    proxy = api.post("/credentials", {"name": f"proxy-{uid()}", "kind": "proxy", "url": "http://proxy.corp:3128",
-                                      "username": "CORP\\svc-git", "password": "pr0xy"})
+    proxy = api.post(
+        "/credentials",
+        {
+            "name": f"proxy-{uid()}",
+            "kind": "proxy",
+            "url": "http://proxy.corp:3128",
+            "username": "CORP\\svc-git",
+            "password": "pr0xy",
+        },
+    )
     assert (proxy["kind"], proxy["url"], proxy["has_password"]) == ("proxy", "http://proxy.corp:3128", True)
     open_proxy = api.post("/credentials", {"name": f"proxy-{uid()}", "kind": "proxy", "url": "https://proxy2:8443"})
     assert not open_proxy["has_password"]  # a proxy without a login
-    for bad in ({"username": "u", "password": "p"},  # no URL
-                {"url": "http://user:pw@proxy:3128"}, {"url": "socks5://proxy:1080"},
-                {"url": "http://p:3128", "username": "u"}, {"url": "http://p:3128", "password": "p"},
-                {"url": "http://p:3128", "username": "u", "password": "p", "ssh_private_key": KEY}):
+    for bad in (
+        {"username": "u", "password": "p"},  # no URL
+        {"url": "http://user:pw@proxy:3128"},
+        {"url": "socks5://proxy:1080"},
+        {"url": "http://p:3128", "username": "u"},
+        {"url": "http://p:3128", "password": "p"},
+        {"url": "http://p:3128", "username": "u", "password": "p", "ssh_private_key": KEY},
+    ):
         api.post("/credentials", {"name": f"x-{uid()}", "kind": "proxy", **bad}, expect=422)
     # Machine credentials keep name-like usernames, and URLs and certificates belong to their kinds.
-    api.post("/credentials", {"name": f"x-{uid()}", "kind": "ssh", "username": "CORP\\x", "password": "p"},
-             expect=422)
+    api.post("/credentials", {"name": f"x-{uid()}", "kind": "ssh", "username": "CORP\\x", "password": "p"}, expect=422)
     api.post("/credentials", {"name": f"x-{uid()}", "kind": "scm", "password": "p", "url": "http://p:1"}, expect=422)
 
     ca1, ca2 = _ca("Corp Root"), _ca("Corp Sub")
     ca = api.post("/credentials", {"name": f"ca-{uid()}", "kind": "ca", "certificates": f"junk before\n{ca1}\n{ca2}"})
     assert ca["certificates"] == ca1 + ca2 and not ca["has_password"]
-    for bad in ({}, {"certificates": "-----BEGIN CERTIFICATE-----\nAAAA\n"}, {"certificates": ca1, "password": "p"},
-                {"certificates": ca1, "username": "u"}):
+    for bad in (
+        {},
+        {"certificates": "-----BEGIN CERTIFICATE-----\nAAAA\n"},
+        {"certificates": ca1, "password": "p"},
+        {"certificates": ca1, "username": "u"},
+    ):
         api.post("/credentials", {"name": f"x-{uid()}", "kind": "ca", **bad}, expect=422)
     assert api.patch(f"/credentials/{ca['id']}", {"certificates": ca2})["certificates"] == ca2
     api.patch(f"/credentials/{ca['id']}", {"certificates": "nope"}, expect=422)
 
     api.patch(f"/projects/{p['id']}", {"proxy_credential_id": scm["id"]}, expect=422)  # wrong kinds
     api.patch(f"/projects/{p['id']}", {"ca_credential_id": proxy["id"]}, expect=422)
-    out = api.patch(f"/projects/{p['id']}", {"proxy_credential_id": proxy["id"], "ca_credential_id": ca["id"],
-                                            "lfs": True, "track_submodules": True})
+    out = api.patch(
+        f"/projects/{p['id']}",
+        {"proxy_credential_id": proxy["id"], "ca_credential_id": ca["id"], "lfs": True, "track_submodules": True},
+    )
     assert (out["proxy_credential_id"], out["ca_credential_id"], out["lfs"]) == (proxy["id"], ca["id"], True)
     assert "pr0xy" not in str(out)
 
@@ -408,11 +468,16 @@ def test_jobs_record_submodule_commits(api, git, client, worker):
     subs1 = [{"path": "roles/common", "commit": C2, "module": "modules/roles/common"}]
     sync = api.post(f"/projects/{p['id']}/sync", {})
     r = client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker)
-    bad = {"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
-           "project_submodules": [{"path": "../x", "commit": C2, "module": "modules/x"}]}
+    bad = {
+        "status": "successful",
+        "project_revision": C1,
+        "playbooks": ["site.yml"],
+        "project_submodules": [{"path": "../x", "commit": C2, "module": "modules/x"}],
+    }
     assert client.post(f"/api/internal/jobs/{sync['id']}/finish", json=bad, headers=worker).status_code == 422
-    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
-                    json={**bad, "project_submodules": subs1})
+    r = client.post(
+        f"/api/internal/jobs/{sync['id']}/finish", headers=worker, json={**bad, "project_submodules": subs1}
+    )
     assert r.status_code == 200, r.text
     assert api.get(f"/projects/{p['id']}")["submodules"] == subs1
     job = api.post(f"/templates/{t['id']}/launch", {})
@@ -424,9 +489,11 @@ def test_jobs_record_submodule_commits(api, git, client, worker):
     subs2 = [{**subs1[0], "commit": "3" * 40}]
     sync2 = api.post(f"/projects/{p['id']}/sync", {})
     client.post(f"/api/internal/jobs/{sync2['id']}/start", json={"worker": "w"}, headers=worker)
-    client.post(f"/api/internal/jobs/{sync2['id']}/finish", headers=worker,
-                json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
-                      "project_submodules": subs2})
+    client.post(
+        f"/api/internal/jobs/{sync2['id']}/finish",
+        headers=worker,
+        json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"], "project_submodules": subs2},
+    )
     assert api.post(f"/jobs/{job['id']}/relaunch", {"revision": "same"})["project_submodules"] == subs1
     assert api.post(f"/jobs/{job['id']}/relaunch", {"revision": "latest"})["project_submodules"] == subs2
 
@@ -440,6 +507,7 @@ def _stream_ids(v, key: str, job_id: str) -> bool:
 
 def test_syncs_are_dispatched_and_announced(api, git, client, worker, settings, valkey_client):
     from glodrik_api.queue import Keys
+
     keys = Keys(settings.valkey_prefix)
     t, p = git["template"], git["project"]
     sync = api.post(f"/projects/{p['id']}/sync", {})
@@ -449,12 +517,18 @@ def test_syncs_are_dispatched_and_announced(api, git, client, worker, settings, 
     client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker)
     bad = {"status": "successful", "project_revision": C1, "project_source": "relative/path"}
     assert client.post(f"/api/internal/jobs/{sync['id']}/finish", json=bad, headers=worker).status_code == 422
-    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
-                    json={**bad, "playbooks": ["site.yml"], "project_source": "ssh://glodrik@infra01:2222/projects"})
+    r = client.post(
+        f"/api/internal/jobs/{sync['id']}/finish",
+        headers=worker,
+        json={**bad, "playbooks": ["site.yml"], "project_source": "ssh://glodrik@infra01:2222/projects"},
+    )
     assert r.status_code == 200, r.text
     announced = [f for _, f in valkey_client.xrange(keys.synced)]
-    assert {b"project_id": p["id"].encode(), b"revision": C1.encode(),
-            b"source": b"ssh://glodrik@infra01:2222/projects"} in announced
+    assert {
+        b"project_id": p["id"].encode(),
+        b"revision": C1.encode(),
+        b"source": b"ssh://glodrik@infra01:2222/projects",
+    } in announced
 
     job = api.post(f"/templates/{t['id']}/launch", {})
     assert _stream_ids(valkey_client, keys.worker("w"), job["id"]) and job["timeout_seconds"] == 0
@@ -467,6 +541,7 @@ def test_timeouts(api, git, client, worker, settings, valkey_client):
 
     from glodrik_api import lifecycle
     from glodrik_api.queue import Keys
+
     t, p = git["template"], git["project"]
     api.patch(f"/projects/{p['id']}", {"sync_timeout_seconds": 60, "update_on_launch": True})
     api.patch(f"/templates/{t['id']}", {"timeout_seconds": 36000})
@@ -523,20 +598,42 @@ def test_galaxy_servers_per_organization(api, git, client, worker, default_team)
     p = git["project"]
     org = default_team["organization_id"]
     # The organization's servers serve every team's syncs: credentials the organization owns.
-    hub = api.post("/credentials", {"name": f"hub-{uid()}", "kind": "galaxy", "url": "https://hub.corp/api/galaxy/",
-                                    "auth_url": "https://sso.corp/auth/realms/x/token", "password": "hub-t0ken",
-                                    "organization_id": org})
-    assert (hub["url"], hub["auth_url"], hub["has_password"]) == ("https://hub.corp/api/galaxy/",
-                                                                  "https://sso.corp/auth/realms/x/token", True)
-    public = api.post("/credentials", {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/",
-                                       "organization_id": org})
-    teams_own = api.post("/credentials", {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/"})
+    hub = api.post(
+        "/credentials",
+        {
+            "name": f"hub-{uid()}",
+            "kind": "galaxy",
+            "url": "https://hub.corp/api/galaxy/",
+            "auth_url": "https://sso.corp/auth/realms/x/token",
+            "password": "hub-t0ken",
+            "organization_id": org,
+        },
+    )
+    assert (hub["url"], hub["auth_url"], hub["has_password"]) == (
+        "https://hub.corp/api/galaxy/",
+        "https://sso.corp/auth/realms/x/token",
+        True,
+    )
+    public = api.post(
+        "/credentials",
+        {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/", "organization_id": org},
+    )
+    teams_own = api.post(
+        "/credentials", {"name": f"galaxy-{uid()}", "kind": "galaxy", "url": "https://galaxy.ansible.com/"}
+    )
     api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [teams_own["id"]]}, expect=422)
-    for bad in ({}, {"url": "ftp://x"}, {"url": "https://h/", "username": "u", "password": "p"},
-                {"url": "https://h/", "ssh_private_key": KEY}):
+    for bad in (
+        {},
+        {"url": "ftp://x"},
+        {"url": "https://h/", "username": "u", "password": "p"},
+        {"url": "https://h/", "ssh_private_key": KEY},
+    ):
         api.post("/credentials", {"name": f"x-{uid()}", "kind": "galaxy", **bad}, expect=422)
-    api.post("/credentials", {"name": f"x-{uid()}", "kind": "proxy", "url": "http://p:1",
-                              "auth_url": "https://sso/"}, expect=422)
+    api.post(
+        "/credentials",
+        {"name": f"x-{uid()}", "kind": "proxy", "url": "http://p:1", "auth_url": "https://sso/"},
+        expect=422,
+    )
 
     out = api.patch(f"/organizations/{org}", {"galaxy_credential_ids": [hub["id"], public["id"]]})
     assert out["galaxy_credential_ids"] == [hub["id"], public["id"]]
@@ -547,9 +644,14 @@ def test_galaxy_servers_per_organization(api, git, client, worker, default_team)
     sync = api.post(f"/projects/{p['id']}/sync", {})
     spec = client.get(f"/api/internal/jobs/{sync['id']}/spec", headers=worker).json()["project"]
     assert spec["install_requirements"] is True
-    assert spec["galaxy"] == [{"url": "https://hub.corp/api/galaxy/", "auth_url": "https://sso.corp/auth/realms/x/token",
-                               "token": "hub-t0ken"},
-                              {"url": "https://galaxy.ansible.com/", "auth_url": None, "token": None}]
+    assert spec["galaxy"] == [
+        {
+            "url": "https://hub.corp/api/galaxy/",
+            "auth_url": "https://sso.corp/auth/realms/x/token",
+            "token": "hub-t0ken",
+        },
+        {"url": "https://galaxy.ansible.com/", "auth_url": None, "token": None},
+    ]
     assert "hub-t0ken" not in str(api.get(f"/organizations/{org}"))
     api.patch(f"/organizations/{org}", {"galaxy_credential_ids": []})
     finish_sync(client, worker, sync["id"])
@@ -563,9 +665,16 @@ def test_jobs_run_the_content_commit(api, git, client, worker):
     def sync_with(content):
         job = api.post(f"/projects/{p['id']}/sync", {})
         client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
-        r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                        json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
-                              "project_content_revision": content})
+        r = client.post(
+            f"/api/internal/jobs/{job['id']}/finish",
+            headers=worker,
+            json={
+                "status": "successful",
+                "project_revision": C1,
+                "playbooks": ["site.yml"],
+                "project_content_revision": content,
+            },
+        )
         assert r.status_code == 200, r.text
         return api.get(f"/jobs/{job['id']}")
 
@@ -608,21 +717,30 @@ def test_branch_playbooks_and_job_warnings(api, git, client, worker):
 
     assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
     warning = "1 LFS file isn't on the worker and stays a pointer file: big.bin"
-    r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                    json={"status": "successful", "rc": 0, "warnings": [warning]})
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        headers=worker,
+        json={"status": "successful", "rc": 0, "warnings": [warning]},
+    )
     assert r.status_code == 200, r.text
     assert api.get(f"/jobs/{job['id']}")["warnings"] == [warning]
-    r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker, json={"status": "failed",
-                    "warnings": ["x"] * 21})
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish", headers=worker, json={"status": "failed", "warnings": ["x"] * 21}
+    )
     assert r.status_code == 422
 
 
 def test_sync_error_on_the_project(api, git, client, worker):
     p = git["project"]
     sync = api.post(f"/projects/{p['id']}/sync", {})
-    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
-    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
-                    json={"status": "failed", "rc": 2, "error": "Authentication failed (publickey)"})
+    assert (
+        client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    )
+    r = client.post(
+        f"/api/internal/jobs/{sync['id']}/finish",
+        headers=worker,
+        json={"status": "failed", "rc": 2, "error": "Authentication failed (publickey)"},
+    )
     assert r.status_code == 200, r.text
     got = api.get(f"/projects/{p['id']}")
     assert (got["sync_status"], got["sync_error"]) == ("failed", "Authentication failed (publickey)")
@@ -630,54 +748,117 @@ def test_sync_error_on_the_project(api, git, client, worker):
     assert api.get(f"/projects/{p['id']}")["sync_error"] is None
 
 
-CATALOG = {"playbooks": [{"path": "site.yml", "name": "Apply the complete Linux baseline",
-                          "plays": [{"name": "Apply the complete Linux baseline", "hosts": "all", "become": True,
-                                     "roles": ["common", {"role": "nginx", "tags": ["web"]}]}],
-                          "plays_more": 0,
-                          "tags": [{"play": "Apply the complete Linux baseline", "tags": ["always", "web"]}],
-                          "tags_error": None}],
-           "roles": [{"name": "baseline", "path": "roles/baseline", "source": "repository", "version": None,
-                      "description": "Linux baseline", "meta": {"author": "ops", "dependencies": ["common"]},
-                      "collection": None},
-                     {"name": "myrole", "path": ".glodrik/roles/myrole", "source": "requirements", "version": "v2.1",
-                      "description": None, "meta": None, "collection": None},
-                     {"name": "ansible.posix.firewalld", "source": "requirements", "version": "1.6.2",
-                      "path": ".glodrik/collections/ansible_collections/ansible/posix/roles/firewalld",
-                      "description": None, "meta": None, "collection": "ansible.posix"}],
-           "collections": [{"name": "ansible.posix", "path": ".glodrik/collections/ansible_collections/ansible/posix",
-                            "source": "requirements", "version": "1.6.2", "description": "POSIX"}]}
+CATALOG = {
+    "playbooks": [
+        {
+            "path": "site.yml",
+            "name": "Apply the complete Linux baseline",
+            "plays": [
+                {
+                    "name": "Apply the complete Linux baseline",
+                    "hosts": "all",
+                    "become": True,
+                    "roles": ["common", {"role": "nginx", "tags": ["web"]}],
+                }
+            ],
+            "plays_more": 0,
+            "tags": [{"play": "Apply the complete Linux baseline", "tags": ["always", "web"]}],
+            "tags_error": None,
+        }
+    ],
+    "roles": [
+        {
+            "name": "baseline",
+            "path": "roles/baseline",
+            "source": "repository",
+            "version": None,
+            "description": "Linux baseline",
+            "meta": {"author": "ops", "dependencies": ["common"]},
+            "collection": None,
+        },
+        {
+            "name": "myrole",
+            "path": ".glodrik/roles/myrole",
+            "source": "requirements",
+            "version": "v2.1",
+            "description": None,
+            "meta": None,
+            "collection": None,
+        },
+        {
+            "name": "ansible.posix.firewalld",
+            "source": "requirements",
+            "version": "1.6.2",
+            "path": ".glodrik/collections/ansible_collections/ansible/posix/roles/firewalld",
+            "description": None,
+            "meta": None,
+            "collection": "ansible.posix",
+        },
+    ],
+    "collections": [
+        {
+            "name": "ansible.posix",
+            "path": ".glodrik/collections/ansible_collections/ansible/posix",
+            "source": "requirements",
+            "version": "1.6.2",
+            "description": "POSIX",
+        }
+    ],
+}
 
 
 def test_automation_content_descriptions_and_project_jobs(api, git, client, worker):
     t, p = git["template"], git["project"]
     api.get(f"/projects/{p['id']}/content", expect=404)
     sync = api.post(f"/projects/{p['id']}/sync", {})
-    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
-    r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker,
-                    json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"],
-                          "project_content_revision": C2, "catalog": CATALOG})
+    assert (
+        client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    )
+    r = client.post(
+        f"/api/internal/jobs/{sync['id']}/finish",
+        headers=worker,
+        json={
+            "status": "successful",
+            "project_revision": C1,
+            "playbooks": ["site.yml"],
+            "project_content_revision": C2,
+            "catalog": CATALOG,
+        },
+    )
     assert r.status_code == 200, r.text
     content = api.get(f"/projects/{p['id']}/content")
-    assert (content["branch"], content["revision"], content["content_revision"], content["job_id"]) == \
-        ("main", C1, C2, sync["id"])
+    assert (content["branch"], content["revision"], content["content_revision"], content["job_id"]) == (
+        "main",
+        C1,
+        C2,
+        sync["id"],
+    )
     assert content["playbooks"] == CATALOG["playbooks"] and content["roles"] == CATALOG["roles"]
     assert content["collections"][0]["version"] == "1.6.2"
     api.get(f"/projects/{p['id']}/content?branch=other", expect=404)
     # The worker's data is checked: sources, lengths, counts.
     bad = api.post(f"/projects/{p['id']}/sync", {})
     assert client.post(f"/api/internal/jobs/{bad['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
-    for catalog in ({"roles": [{**CATALOG["roles"][0], "source": "elsewhere"}]},
-                    {"playbooks": [{"path": "/etc/passwd"}]},
-                    {"playbooks": [{"path": "site.yml", "plays": [{}] * 51}]},
-                    {"playbooks": [{"path": "site.yml", "plays_more": -1}]},
-                    {"playbooks": [{"path": "site.yml", "tags": [{"play": "p", "tags": ["x" * 101]}]}]},
-                    {"playbooks": [{"path": "site.yml", "tags_error": "x" * 301}]},
-                    {"collections": [{**CATALOG["collections"][0], "description": "x" * 301}]}):
-        r = client.post(f"/api/internal/jobs/{bad['id']}/finish", headers=worker,
-                        json={"status": "successful", "project_revision": C1, "catalog": catalog})
+    for catalog in (
+        {"roles": [{**CATALOG["roles"][0], "source": "elsewhere"}]},
+        {"playbooks": [{"path": "/etc/passwd"}]},
+        {"playbooks": [{"path": "site.yml", "plays": [{}] * 51}]},
+        {"playbooks": [{"path": "site.yml", "plays_more": -1}]},
+        {"playbooks": [{"path": "site.yml", "tags": [{"play": "p", "tags": ["x" * 101]}]}]},
+        {"playbooks": [{"path": "site.yml", "tags_error": "x" * 301}]},
+        {"collections": [{**CATALOG["collections"][0], "description": "x" * 301}]},
+    ):
+        r = client.post(
+            f"/api/internal/jobs/{bad['id']}/finish",
+            headers=worker,
+            json={"status": "successful", "project_revision": C1, "catalog": catalog},
+        )
         assert r.status_code == 422, catalog
-    r = client.post(f"/api/internal/jobs/{bad['id']}/finish", headers=worker,  # without a catalog
-                    json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"]})
+    r = client.post(
+        f"/api/internal/jobs/{bad['id']}/finish",
+        headers=worker,  # without a catalog
+        json={"status": "successful", "project_revision": C1, "playbooks": ["site.yml"]},
+    )
     assert r.status_code == 200, r.text  # the last sync with one stays
     assert api.get(f"/projects/{p['id']}/content")["job_id"] == sync["id"]
 
@@ -700,6 +881,7 @@ def test_automation_content_descriptions_and_project_jobs(api, git, client, work
 def test_sync_step(api, git, client, worker, valkey_client, settings):
     """A running sync shows the task it's at, out of the tasks the last successful sync ran."""
     from test_jobs import send_events, wait_for
+
     p = git["project"]
 
     def task(counter, name):
@@ -707,7 +889,10 @@ def test_sync_step(api, git, client, worker, valkey_client, settings):
 
     def start(n):
         sync = api.post(f"/projects/{p['id']}/sync", {})
-        assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+        assert (
+            client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code
+            == 200
+        )
         send_events(valkey_client, settings, sync["id"], [task(i + 1, f"Task {i + 1}") for i in range(n)])
         wait_for(lambda: len(api.get(f"/jobs/{sync['id']}/events")) == n)
         return sync
@@ -715,9 +900,11 @@ def test_sync_step(api, git, client, worker, valkey_client, settings):
     first = start(2)
     got = api.get(f"/projects/{p['id']}")["sync_step"]
     assert got == {"step": 2, "steps": None, "task": "Task 2"}  # nothing to go by
-    r = client.post(f"/api/internal/jobs/{first['id']}/finish", headers=worker,
-                    json={"status": "successful", "rc": 0, "event_count": 2, "project_revision": C1,
-                          "playbooks": ["site.yml"]})
+    r = client.post(
+        f"/api/internal/jobs/{first['id']}/finish",
+        headers=worker,
+        json={"status": "successful", "rc": 0, "event_count": 2, "project_revision": C1, "playbooks": ["site.yml"]},
+    )
     assert r.status_code == 200, r.text
     assert api.get(f"/projects/{p['id']}")["sync_step"] is None
     start(1)
@@ -730,7 +917,9 @@ def test_synced_branch(api, git, client, worker):
     p = git["project"]
     api.patch(f"/projects/{p['id']}", {"branch": None})
     sync = api.post(f"/projects/{p['id']}/sync", {})
-    assert client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    assert (
+        client.post(f"/api/internal/jobs/{sync['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    )
     body = {"status": "successful", "rc": 0, "project_revision": C1, "playbooks": ["site.yml"]}
     r = client.post(f"/api/internal/jobs/{sync['id']}/finish", headers=worker, json={**body, "synced_branch": "-x"})
     assert r.status_code == 422  # not a branch name

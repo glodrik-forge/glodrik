@@ -21,7 +21,9 @@ def upgrade() -> None:
     op.create_table(
         "variable_previews",
         sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("template_id", sa.Uuid(), sa.ForeignKey("templates.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column(
+            "template_id", sa.Uuid(), sa.ForeignKey("templates.id", ondelete="CASCADE"), nullable=False, index=True
+        ),
         sa.Column("host", sa.String(253), nullable=False),
         sa.Column("requested_by_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="SET NULL"), index=True),
         sa.Column("status", sa.String(16), nullable=False),

@@ -4,7 +4,14 @@
  * UI"), above a topology tab's list: which component, the period, then its graphs. The choice is in the URL. */
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
-import { ToggleGroup, ToggleGroupItem, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem } from "@patternfly/react-core";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+  Toolbar,
+  ToolbarContent,
+  ToolbarGroup,
+  ToolbarItem,
+} from "@patternfly/react-core";
 import { api } from "../api";
 import { ChartCard, Lines, useChartTokens } from "../charts";
 import { MenuSelect } from "./FormCard";
@@ -12,30 +19,85 @@ import { formatClock, formatDate } from "./format";
 import { useLiveRefresh } from "./useLiveRefresh";
 import { useLoad } from "./useLoad";
 import "./performance-charts.css";
-import { axis, COMPONENT, formatValue, GRAPHS, namesOf, PERIODS, shape, type MetricSeries, type PerfGraph, type PerfKind,
-  type PerfPeriod } from "../performance";
+import {
+  axis,
+  COMPONENT,
+  formatValue,
+  GRAPHS,
+  namesOf,
+  PERIODS,
+  shape,
+  type MetricSeries,
+  type PerfGraph,
+  type PerfKind,
+  type PerfPeriod,
+} from "../performance";
 
 /** A component to choose: its kind and its instance in the store (none: every instance's, as a gateway's figures
  * come from every worker), and the labels its series have (a gateway's id). */
-export interface PerfChoice { key: string; label: string; kind: PerfKind; instance?: string; labels?: Record<string, string> }
+export interface PerfChoice {
+  key: string;
+  label: string;
+  kind: PerfKind;
+  instance?: string;
+  labels?: Record<string, string>;
+}
 
-function Graph({ graph, series, period, times: grid }: { graph: PerfGraph; series: MetricSeries[]; period: PerfPeriod; times: number[] }) {
+function Graph({
+  graph,
+  series,
+  period,
+  times: grid,
+}: {
+  graph: PerfGraph;
+  series: MetricSeries[];
+  period: PerfPeriod;
+  times: number[];
+}) {
   const t = useChartTokens();
   const { times, lines } = useMemo(() => shape(graph, series, grid), [graph, series, grid]);
   const palette = [t.blue, t.teal, t.warning, t.success, t.neutral];
   const short = period === "1h" || period === "24h";
-  const labels = times.map((at) => (short ? formatClock(at) : `${formatDate(at, { year: false })} ${formatClock(at)}`));
-  const titles = times.map((at) => `${formatDate(at)} ${formatClock(at, { seconds: period === "1h" })}`);
+  const labels = times.map((at) =>
+    short ? formatClock(at) : `${formatDate(at, { year: false })} ${formatClock(at)}`,
+  );
+  const titles = times.map(
+    (at) => `${formatDate(at)} ${formatClock(at, { seconds: period === "1h" })}`,
+  );
   const chart = lines.map((l, i) => ({
-    key: l.label, label: l.label, data: l.data,
-    color: l.tone === "danger" ? t.danger : l.tone === "neutral" ? t.neutral : palette[i % palette.length],
+    key: l.label,
+    label: l.label,
+    data: l.data,
+    color:
+      l.tone === "danger"
+        ? t.danger
+        : l.tone === "neutral"
+          ? t.neutral
+          : palette[i % palette.length],
   }));
   const format = (v: number) => formatValue(graph.format, v);
   return (
-    <ChartCard title={graph.title} legend={chart.length > 1 ? chart.map((c) => ({ key: c.key, label: c.label, color: c.color })) : undefined}>
-      {times.length
-        ? <Lines label={graph.title} labels={labels} titles={titles} series={chart} format={format} height={180} empty="No value" />
-        : <div className="glodrik-muted glodrik-perf-empty">No figures in this period</div>}
+    <ChartCard
+      title={graph.title}
+      legend={
+        chart.length > 1
+          ? chart.map((c) => ({ key: c.key, label: c.label, color: c.color }))
+          : undefined
+      }
+    >
+      {times.length ? (
+        <Lines
+          label={graph.title}
+          labels={labels}
+          titles={titles}
+          series={chart}
+          format={format}
+          height={180}
+          empty="No value"
+        />
+      ) : (
+        <div className="glodrik-muted glodrik-perf-empty">No figures in this period</div>
+      )}
     </ChartCard>
   );
 }
@@ -50,14 +112,17 @@ export function PerformanceCharts({ choices, live }: { choices: PerfChoice[]; li
     next.set(k, v);
     setParams(next, { replace: true });
   };
-  const data = useLoad((s) => {
-    if (!chosen) return Promise.resolve([] as MetricSeries[]);
-    const q = new URLSearchParams({ component: COMPONENT[chosen.kind], period });
-    if (chosen.instance) q.set("instance", chosen.instance);
-    for (const [k, v] of Object.entries(chosen.labels ?? {})) q.append("label", `${k}=${v}`);
-    for (const n of namesOf(chosen.kind)) q.append("name", n);
-    return api.get<MetricSeries[]>(`/metrics?${q}`, s);
-  }, [chosen?.key, period]);
+  const data = useLoad(
+    (s) => {
+      if (!chosen) return Promise.resolve([] as MetricSeries[]);
+      const q = new URLSearchParams({ component: COMPONENT[chosen.kind], period });
+      if (chosen.instance) q.set("instance", chosen.instance);
+      for (const [k, v] of Object.entries(chosen.labels ?? {})) q.append("label", `${k}=${v}`);
+      for (const n of namesOf(chosen.kind)) q.append("name", n);
+      return api.get<MetricSeries[]>(`/metrics?${q}`, s);
+    },
+    [chosen?.key, period],
+  );
   useLiveRefresh(live, 15_000, data.reload);
   // The period's whole time axis, as of the last load: every graph alike, and gaps where nothing was measured.
   const grid = useMemo(() => axis(period, Date.now()), [period, data.data]);
@@ -67,14 +132,24 @@ export function PerformanceCharts({ choices, live }: { choices: PerfChoice[]; li
       <Toolbar className="glodrik-perf-toolbar">
         <ToolbarContent>
           <ToolbarItem className="glodrik-toolbar-select">
-            <MenuSelect id="perf-component" ariaLabel="Component" value={chosen.key}
-              options={choices.map((c) => ({ value: c.key, label: c.label }))} onChange={(v) => set("component", v)} />
+            <MenuSelect
+              id="perf-component"
+              ariaLabel="Component"
+              value={chosen.key}
+              options={choices.map((c) => ({ value: c.key, label: c.label }))}
+              onChange={(v) => set("component", v)}
+            />
           </ToolbarItem>
           <ToolbarGroup align={{ default: "alignEnd" }}>
             <ToolbarItem>
               <ToggleGroup aria-label="Period">
                 {PERIODS.map((p) => (
-                  <ToggleGroupItem key={p.key} text={p.label} isSelected={period === p.key} onChange={() => set("period", p.key)} />
+                  <ToggleGroupItem
+                    key={p.key}
+                    text={p.label}
+                    isSelected={period === p.key}
+                    onChange={() => set("period", p.key)}
+                  />
                 ))}
               </ToggleGroup>
             </ToolbarItem>
@@ -82,7 +157,9 @@ export function PerformanceCharts({ choices, live }: { choices: PerfChoice[]; li
         </ToolbarContent>
       </Toolbar>
       <div className="glodrik-stats-row">
-        {GRAPHS[chosen.kind].map((g) => <Graph key={g.title} graph={g} series={data.data ?? []} period={period} times={grid} />)}
+        {GRAPHS[chosen.kind].map((g) => (
+          <Graph key={g.title} graph={g} series={data.data ?? []} period={period} times={grid} />
+        ))}
       </div>
     </section>
   );

@@ -7,16 +7,47 @@
 // what it checks and finds the line of each problem's path.
 import { isMap, isSeq, LineCounter, parseDocument, type Node as YamlNode } from "yaml";
 
-export type QuestionType = "text" | "textarea" | "password" | "integer" | "float" | "boolean" | "choice" | "multichoice";
+export type QuestionType =
+  | "text"
+  | "textarea"
+  | "password"
+  | "integer"
+  | "float"
+  | "boolean"
+  | "choice"
+  | "multichoice";
 export type Scalar = string | number;
-export interface SurveyChoice { value: Scalar; label: string; when: string | null }
-export interface SurveyQuestion {
-  variable: string; label: string; help: string | null; type: QuestionType; required: boolean; when: string | null;
-  default: unknown; min: number | null; max: number | null; pattern: string | null; choices: SurveyChoice[] | null;
+export interface SurveyChoice {
+  value: Scalar;
+  label: string;
+  when: string | null;
 }
-export interface SurveyPage { title: string; description: string | null; when: string | null; questions: SurveyQuestion[] }
-export interface Survey { pages: SurveyPage[] }
-export interface SurveyProblem { path: string; message: string }
+export interface SurveyQuestion {
+  variable: string;
+  label: string;
+  help: string | null;
+  type: QuestionType;
+  required: boolean;
+  when: string | null;
+  default: unknown;
+  min: number | null;
+  max: number | null;
+  pattern: string | null;
+  choices: SurveyChoice[] | null;
+}
+export interface SurveyPage {
+  title: string;
+  description: string | null;
+  when: string | null;
+  questions: SurveyQuestion[];
+}
+export interface Survey {
+  pages: SurveyPage[];
+}
+export interface SurveyProblem {
+  path: string;
+  message: string;
+}
 
 // --- Conditions ----------------------------------------------------------------------------------------
 
@@ -24,14 +55,21 @@ const UNDEFINED = Symbol("undefined");
 type Value = unknown;
 export type ConditionNode = Node;
 type Node =
-  | ["lit", Value] | ["var", string] | ["list", Node[]] | ["defined", string] | ["not", Node]
-  | ["and", Node, Node] | ["or", Node, Node] | ["cmp", string, Node, Node];
+  | ["lit", Value]
+  | ["var", string]
+  | ["list", Node[]]
+  | ["defined", string]
+  | ["not", Node]
+  | ["and", Node, Node]
+  | ["or", Node, Node]
+  | ["cmp", string, Node, Node];
 type Token = ["lit" | "kw" | "name" | "op", Value];
 
 export class ConditionError extends Error {}
 
 const KEYWORDS = new Set(["and", "or", "not", "in", "is", "defined"]);
-const TOKEN = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(==|!=|<=|>=|<|>|\(|\)|\[|\]|,|-))/y;
+const TOKEN =
+  /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(==|!=|<=|>=|<|>|\(|\)|\[|\]|,|-))/y;
 const MAX_WHEN = 500;
 
 function tokens(src: string): Token[] {
@@ -41,7 +79,8 @@ function tokens(src: string): Token[] {
   while (pos < src.length) {
     TOKEN.lastIndex = pos;
     const m = TOKEN.exec(src);
-    if (!m || TOKEN.lastIndex === pos) throw new ConditionError(`unexpected '${src.slice(pos).trim().slice(0, 20)}'`);
+    if (!m || TOKEN.lastIndex === pos)
+      throw new ConditionError(`unexpected '${src.slice(pos).trim().slice(0, 20)}'`);
     pos = TOKEN.lastIndex;
     if (m[1] !== undefined) out.push(["lit", m[1].slice(1, -1).replace(/\\(.)/g, "$1")]);
     else if (m[2] !== undefined) out.push(["lit", Number(m[2])]);
@@ -63,9 +102,12 @@ class Parser {
     const t = this.toks[this.i];
     return !!t && t[0] === kind && (value === undefined || t[1] === value);
   }
-  got() { return this.i < this.toks.length ? `'${String(this.toks[this.i]![1])}'` : "the end"; }
+  got() {
+    return this.i < this.toks.length ? `'${String(this.toks[this.i]![1])}'` : "the end";
+  }
   take(kind: string, value?: Value): Value {
-    if (!this.peek(kind, value)) throw new ConditionError(`expected ${String(value ?? kind)}, got ${this.got()}`);
+    if (!this.peek(kind, value))
+      throw new ConditionError(`expected ${String(value ?? kind)}, got ${this.got()}`);
     return this.toks[this.i++]![1];
   }
   parse(): Node {
@@ -75,24 +117,39 @@ class Parser {
   }
   or(): Node {
     let node = this.and();
-    while (this.peek("kw", "or")) { this.i++; node = ["or", node, this.and()]; }
+    while (this.peek("kw", "or")) {
+      this.i++;
+      node = ["or", node, this.and()];
+    }
     return node;
   }
   and(): Node {
     let node = this.not();
-    while (this.peek("kw", "and")) { this.i++; node = ["and", node, this.not()]; }
+    while (this.peek("kw", "and")) {
+      this.i++;
+      node = ["and", node, this.not()];
+    }
     return node;
   }
   not(): Node {
-    if (this.peek("kw", "not")) { this.i++; return ["not", this.not()]; }
+    if (this.peek("kw", "not")) {
+      this.i++;
+      return ["not", this.not()];
+    }
     return this.cmp();
   }
   cmp(): Node {
     const left = this.operand();
     for (const op of ["==", "!=", "<=", ">=", "<", ">"]) {
-      if (this.peek("op", op)) { this.i++; return ["cmp", op, left, this.operand()]; }
+      if (this.peek("op", op)) {
+        this.i++;
+        return ["cmp", op, left, this.operand()];
+      }
     }
-    if (this.peek("kw", "in")) { this.i++; return ["cmp", "in", left, this.operand()]; }
+    if (this.peek("kw", "in")) {
+      this.i++;
+      return ["cmp", "in", left, this.operand()];
+    }
     const next = this.toks[this.i + 1];
     if (this.peek("kw", "not") && next && next[0] === "kw" && next[1] === "in") {
       this.i += 2;
@@ -103,7 +160,8 @@ class Parser {
       const negate = this.peek("kw", "not");
       if (negate) this.i++;
       this.take("kw", "defined");
-      if (left[0] !== "var") throw new ConditionError("only a variable can be tested with 'is defined'");
+      if (left[0] !== "var")
+        throw new ConditionError("only a variable can be tested with 'is defined'");
       const node: Node = ["defined", left[1]];
       return negate ? ["not", node] : node;
     }
@@ -154,7 +212,8 @@ const isNum = (v: Value): v is number => typeof v === "number";
 
 function eq(a: Value, b: Value): boolean {
   if (a === UNDEFINED || b === UNDEFINED) return false;
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => eq(x, b[i]));
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((x, i) => eq(x, b[i]));
   return typeof a === typeof b && a === b;
 }
 
@@ -166,16 +225,24 @@ export function truthy(v: Value): boolean {
 
 export function evaluate(node: Node, values: Record<string, Value>): Value {
   switch (node[0]) {
-    case "lit": return node[1];
-    case "var": return Object.hasOwn(values, node[1]) ? values[node[1]] : UNDEFINED;
-    case "list": return node[1].map((n) => evaluate(n, values));
-    case "defined": return Object.hasOwn(values, node[1]);
-    case "not": return !truthy(evaluate(node[1], values));
-    case "and": return truthy(evaluate(node[1], values)) && truthy(evaluate(node[2], values));
-    case "or": return truthy(evaluate(node[1], values)) || truthy(evaluate(node[2], values));
+    case "lit":
+      return node[1];
+    case "var":
+      return Object.hasOwn(values, node[1]) ? values[node[1]] : UNDEFINED;
+    case "list":
+      return node[1].map((n) => evaluate(n, values));
+    case "defined":
+      return Object.hasOwn(values, node[1]);
+    case "not":
+      return !truthy(evaluate(node[1], values));
+    case "and":
+      return truthy(evaluate(node[1], values)) && truthy(evaluate(node[2], values));
+    case "or":
+      return truthy(evaluate(node[1], values)) || truthy(evaluate(node[2], values));
     case "cmp": {
       const [, op, an, bn] = node;
-      const a = evaluate(an, values), b = evaluate(bn, values);
+      const a = evaluate(an, values),
+        b = evaluate(bn, values);
       if (op === "==") return eq(a, b);
       if (op === "!=") return !eq(a, b);
       if (op === "in") {
@@ -197,12 +264,20 @@ export const holds = (when: string | null, values: Record<string, Value>) =>
 export function conditionVariables(when: string): string[] {
   function names(node: Node): string[] {
     switch (node[0]) {
-      case "lit": return [];
-      case "var": case "defined": return [node[1]];
-      case "list": return node[1].flatMap(names);
-      case "not": return names(node[1]);
-      case "and": case "or": return [...names(node[1]), ...names(node[2])];
-      case "cmp": return [...names(node[2]), ...names(node[3])];
+      case "lit":
+        return [];
+      case "var":
+      case "defined":
+        return [node[1]];
+      case "list":
+        return node[1].flatMap(names);
+      case "not":
+        return names(node[1]);
+      case "and":
+      case "or":
+        return [...names(node[1]), ...names(node[2])];
+      case "cmp":
+        return [...names(node[2]), ...names(node[3])];
     }
   }
   return [...new Set(names(parseCondition(when)))];
@@ -215,7 +290,11 @@ const length = (s: string) => [...s].length;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** [problem, value]: the value in its type, or what's wrong with it. Empty answers are the caller's. */
-export function checkValue(q: SurveyQuestion, v: Value, choices: SurveyChoice[] | null): [string | null, Value] {
+export function checkValue(
+  q: SurveyQuestion,
+  v: Value,
+  choices: SurveyChoice[] | null,
+): [string | null, Value] {
   const { type: t, min: lo, max: hi } = q;
   if (t === "text" || t === "textarea" || t === "password") {
     if (typeof v !== "string") return ["must be text", null];
@@ -225,7 +304,11 @@ export function checkValue(q: SurveyQuestion, v: Value, choices: SurveyChoice[] 
     if (hi !== null && length(v) > hi) return [`at most ${hi} characters`, null];
     if (q.pattern !== null) {
       let ok = true;
-      try { ok = new RegExp(`^(?:${q.pattern})$`).test(v); } catch { /* the API checked it; Python's syntax */ }
+      try {
+        ok = new RegExp(`^(?:${q.pattern})$`).test(v);
+      } catch {
+        /* the API checked it; Python's syntax */
+      }
       if (!ok) return ["doesn't match the expected format", null];
     }
     return [null, v];
@@ -235,16 +318,20 @@ export function checkValue(q: SurveyQuestion, v: Value, choices: SurveyChoice[] 
     let n = v;
     if (typeof n === "string") {
       const s = n.trim();
-      n = (t === "integer" ? /^[+-]?\d+$/ : /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/).test(s) ? Number(s) : NaN;
+      n = (t === "integer" ? /^[+-]?\d+$/ : /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/).test(s)
+        ? Number(s)
+        : NaN;
     }
-    if (typeof n !== "number" || !Number.isFinite(n) || (t === "integer" && !Number.isInteger(n))) return [what, null];
+    if (typeof n !== "number" || !Number.isFinite(n) || (t === "integer" && !Number.isInteger(n)))
+      return [what, null];
     if (lo !== null && n < lo) return [`at least ${lo}`, null];
     if (hi !== null && n > hi) return [`at most ${hi}`, null];
     return [null, n];
   }
   if (t === "boolean") return typeof v === "boolean" ? [null, v] : ["true or false", null];
   const options = (choices ?? []).map((c) => c.value);
-  if (t === "choice") return options.some((o) => eq(v, o)) ? [null, v] : ["not one of the choices", null];
+  if (t === "choice")
+    return options.some((o) => eq(v, o)) ? [null, v] : ["not one of the choices", null];
   if (!Array.isArray(v)) return ["a list of choices", null];
   if (v.some((x) => !options.some((o) => eq(x, o)))) return ["not one of the choices", null];
   if (new Set(v.map((x) => JSON.stringify(x))).size !== v.length) return ["a choice twice", null];
@@ -253,16 +340,23 @@ export function checkValue(q: SurveyQuestion, v: Value, choices: SurveyChoice[] 
   return [null, v];
 }
 
-const empty = (v: Value) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+const empty = (v: Value) =>
+  v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
 
 export interface ShownQuestion {
-  question: SurveyQuestion; index: number;
+  question: SurveyQuestion;
+  index: number;
   /** The choices shown (their conditions hold), for choice and multichoice. */
   choices: SurveyChoice[] | null;
   /** What it's answered with, or the default: as the field shows it. */
-  value: Value; problem: string | null;
+  value: Value;
+  problem: string | null;
 }
-export interface ShownPage { page: SurveyPage; index: number; questions: ShownQuestion[] }
+export interface ShownPage {
+  page: SurveyPage;
+  index: number;
+  questions: ShownQuestion[];
+}
 export interface Walk {
   pages: ShownPage[];
   values: Record<string, Value>;
@@ -275,8 +369,11 @@ export interface Walk {
  * page index, question index) gives a question's answer or undefined for none (then its default applies). With
  * forgiving, an answer that's no longer one of the choices shown counts as none, as in the wizard when an earlier
  * answer changes. */
-export function walk(survey: Survey, answer: (q: SurveyQuestion, page: number, index: number) => Value,
-  forgiving = false): Walk {
+export function walk(
+  survey: Survey,
+  answer: (q: SurveyQuestion, page: number, index: number) => Value,
+  forgiving = false,
+): Walk {
   const values: Record<string, Value> = {};
   const secrets: Record<string, string> = {};
   const problems: [string, string][] = [];
@@ -291,12 +388,19 @@ export function walk(survey: Survey, answer: (q: SurveyQuestion, page: number, i
       let given = answer(q, pi, qi);
       if (forgiving && given !== undefined && choices && !empty(given)) {
         const ok = (x: Value) => choices.some((c) => eq(x, c.value));
-        if (q.type === "choice" ? !ok(given) : Array.isArray(given) && !given.every(ok)) given = undefined;
+        if (q.type === "choice" ? !ok(given) : Array.isArray(given) && !given.every(ok))
+          given = undefined;
       }
       let v = given !== undefined ? given : q.default;
       if (q.type === "boolean" && (v === null || v === undefined)) v = false;
-      if (q.type === "choice" && given === undefined && v !== null && q.default !== null
-        && !(choices ?? []).some((c) => eq(v, c.value))) v = null;
+      if (
+        q.type === "choice" &&
+        given === undefined &&
+        v !== null &&
+        q.default !== null &&
+        !(choices ?? []).some((c) => eq(v, c.value))
+      )
+        v = null;
       const item: ShownQuestion = { question: q, index: qi, choices, value: v, problem: null };
       shown.questions.push(item);
       if (Object.hasOwn(values, q.variable) || Object.hasOwn(secrets, q.variable)) {
@@ -335,8 +439,14 @@ export function parseSurveyYaml(text: string): SurveyYaml {
   const err = doc.errors[0];
   if (err) {
     const line = err.linePos?.[0]?.line ?? 1;
-    return { data: null, error: { line, message: err.message.split("\n")[0]!.replace(/ at line \d+, column \d+:?$/, "") },
-      lineOf: () => line };
+    return {
+      data: null,
+      error: {
+        line,
+        message: err.message.split("\n")[0]!.replace(/ at line \d+, column \d+:?$/, ""),
+      },
+      lineOf: () => line,
+    };
   }
   const lineOf = (path: string) => {
     let node: unknown = doc.contents;
@@ -348,7 +458,9 @@ export function parseSurveyYaml(text: string): SurveyYaml {
     at(node);
     for (const part of path.match(/[^.[\]]+/g) ?? []) {
       if (isMap(node)) {
-        const pair = node.items.find((p) => String((p.key as { value?: unknown } | null)?.value) === part);
+        const pair = node.items.find(
+          (p) => String((p.key as { value?: unknown } | null)?.value) === part,
+        );
         if (!pair) break;
         at(pair.key);
         node = pair.value;
@@ -373,4 +485,7 @@ export function parseSurveyYaml(text: string): SurveyYaml {
 export const SECRET = "••••••";
 
 /** The extra variables a launch with these answers sets, for the review step and the preview. */
-export const summary = (w: Walk) => ({ ...w.values, ...Object.fromEntries(Object.keys(w.secrets).map((k) => [k, SECRET])) });
+export const summary = (w: Walk) => ({
+  ...w.values,
+  ...Object.fromEntries(Object.keys(w.secrets).map((k) => [k, SECRET])),
+});

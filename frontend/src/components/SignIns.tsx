@@ -12,17 +12,29 @@ import { useSort } from "../components/useSort";
 export function SignInsModal({ onClose }: { onClose: () => void }) {
   const log = useLoad((s) => api.get<AuditPage>("/me/sign-ins?limit=20", s), []);
   const { sorted, th } = useSort(log.data?.items ?? [], {
-    time: (e) => -new Date(e.time).getTime(), what: (e) => actionLabel(e.action),
-    from: (e) => e.forwarded_for?.split(",")[0]?.trim() || e.source, client: (e) => clientName(e.user_agent),
+    time: (e) => -new Date(e.time).getTime(),
+    what: (e) => actionLabel(e.action),
+    from: (e) => e.forwarded_for?.split(",")[0]?.trim() || e.source,
+    client: (e) => clientName(e.user_agent),
   });
   return (
     <Modal isOpen onClose={onClose} variant="medium" aria-labelledby="sign-ins-title">
-      <ModalHeader title="Recent sign-ins" labelId="sign-ins-title"
-        description="Your last 20 sign-ins, failed attempts with your username, and sign-outs. One you don't recognise? Change your password." />
+      <ModalHeader
+        title="Recent sign-ins"
+        labelId="sign-ins-title"
+        description="Your last 20 sign-ins, failed attempts with your username, and sign-outs. One you don't recognise? Change your password."
+      />
       <ModalBody>
         {log.error && <Alert variant="danger" isInline isPlain title={log.error} />}
         <Table aria-label="Recent sign-ins" variant="compact">
-          <Thead><Tr><Th sort={th("time")}>Time</Th><Th sort={th("what")}>What</Th><Th sort={th("from")}>From</Th><Th sort={th("client")}>Client</Th></Tr></Thead>
+          <Thead>
+            <Tr>
+              <Th sort={th("time")}>Time</Th>
+              <Th sort={th("what")}>What</Th>
+              <Th sort={th("from")}>From</Th>
+              <Th sort={th("client")}>Client</Th>
+            </Tr>
+          </Thead>
           <Tbody>
             {sorted.map((e) => {
               const failed = e.action === "session.failed";
@@ -31,10 +43,16 @@ export function SignInsModal({ onClose }: { onClose: () => void }) {
                   <Td dataLabel="Time">{formatTime(e.time)}</Td>
                   <Td dataLabel="What">
                     {actionLabel(e.action)}
-                    {failed && typeof e.changes.reason === "string" && <div className="glodrik-muted glodrik-small">{e.changes.reason}</div>}
+                    {failed && typeof e.changes.reason === "string" && (
+                      <div className="glodrik-muted glodrik-small">{e.changes.reason}</div>
+                    )}
                   </Td>
-                  <Td dataLabel="From">{e.forwarded_for?.split(",")[0]?.trim() || e.source || "–"}</Td>
-                  <Td dataLabel="Client"><span title={e.user_agent ?? undefined}>{clientName(e.user_agent)}</span></Td>
+                  <Td dataLabel="From">
+                    {e.forwarded_for?.split(",")[0]?.trim() || e.source || "–"}
+                  </Td>
+                  <Td dataLabel="Client">
+                    <span title={e.user_agent ?? undefined}>{clientName(e.user_agent)}</span>
+                  </Td>
                 </Tr>
               );
             })}

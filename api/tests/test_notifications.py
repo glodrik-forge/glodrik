@@ -33,10 +33,27 @@ def smtp():
 def notifier(api, smtp):
     """The organization's: attached to the organization as well as to a team's templates."""
     org = {"organization_id": api.team["organization_id"]}
-    cred = api.post("/credentials", {"name": f"mail-{datetime.now().timestamp()}", "kind": "smtp", "url": smtp.url,
-                                     "username": "glodrik", "password": "mail-pw", **org})
-    return api.post("/notifiers", {"name": f"ops-{datetime.now().timestamp()}", "credential_id": cred["id"],
-                                   "sender": "glodrik@example.com", "recipients": ["ops@example.com"], **org})
+    cred = api.post(
+        "/credentials",
+        {
+            "name": f"mail-{datetime.now().timestamp()}",
+            "kind": "smtp",
+            "url": smtp.url,
+            "username": "glodrik",
+            "password": "mail-pw",
+            **org,
+        },
+    )
+    return api.post(
+        "/notifiers",
+        {
+            "name": f"ops-{datetime.now().timestamp()}",
+            "credential_id": cred["id"],
+            "sender": "glodrik@example.com",
+            "recipients": ["ops@example.com"],
+            **org,
+        },
+    )
 
 
 @pytest.fixture
@@ -46,8 +63,11 @@ def state(client):
 
 def finish(client, worker, job, status="failed", **extra):
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
-    r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                    json={"status": status, "rc": 2 if status == "failed" else 0, "scope": [], "event_count": 0, **extra})
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        headers=worker,
+        json={"status": status, "rc": 2 if status == "failed" else 0, "scope": [], "event_count": 0, **extra},
+    )
     assert r.status_code == 200, r.text
 
 
@@ -66,8 +86,12 @@ def html_of(msg) -> str:
 def test_smtp_credentials(api):
     ok = api.post("/credentials", {"name": "smtp-a", "kind": "smtp", "url": "smtps://mail.example.com"})
     assert ok["url"] == "smtps://mail.example.com" and not ok["has_password"]
-    for body in ({"url": "https://mail.example.com"}, {"url": "smtp://mail.example.com/path"},
-                 {"url": "smtp://mail.example.com", "username": "u"}, {}):
+    for body in (
+        {"url": "https://mail.example.com"},
+        {"url": "smtp://mail.example.com/path"},
+        {"url": "smtp://mail.example.com", "username": "u"},
+        {},
+    ):
         api.post("/credentials", {"name": "smtp-b", "kind": "smtp", **body}, expect=422)
     api.post("/credentials", {"name": "proxy-x", "kind": "proxy", "url": "smtp://x:25"}, expect=422)
 
@@ -77,21 +101,30 @@ def test_notifier_needs_an_smtp_credential(api, setup):
     api.post("/notifiers", {"name": "x", "credential_id": machine["id"], "sender": "a@example.com"}, expect=422)
     cred = api.post("/credentials", {"name": "smtp-c", "kind": "smtp", "url": "smtp+insecure://relay:25"})
     api.post("/notifiers", {"name": "x", "credential_id": cred["id"], "sender": "not-an-address"}, expect=422)
-    api.post("/notifiers", {"name": "x", "credential_id": cred["id"], "sender": "a@example.com",
-                            "recipients": ["b@example.com", "nope"]}, expect=422)
+    api.post(
+        "/notifiers",
+        {"name": "x", "credential_id": cred["id"], "sender": "a@example.com", "recipients": ["b@example.com", "nope"]},
+        expect=422,
+    )
 
 
 def test_send_a_test(api, notifier, smtp):
     out = api.post(f"/notifiers/{notifier['id']}/test", {}, expect=200)
     assert out["status"] == "sent" and out["recipients"] == ["ops@example.com"]
     sender, rcpts, msg = smtp.messages[-1]
-    assert (sender, rcpts, msg["Subject"]) == ("glodrik@example.com", ["ops@example.com"], "[Glodrik] Test notification")
+    assert (sender, rcpts, msg["Subject"]) == (
+        "glodrik@example.com",
+        ["ops@example.com"],
+        "[Glodrik] Test notification",
+    )
     smtp.fail = "mailbox busy"
     out = api.post(f"/notifiers/{notifier['id']}/test", {}, expect=200)
     assert out["status"] == "failed" and "mailbox busy" in out["last_error"]
     assert [n["status"] for n in api.get(f"/notifiers/{notifier['id']}/notifications")] == ["failed", "sent"]
     # The list counts the last 30 days' deliveries and where it's attached (the list's charts).
-    listed = next(n for n in api.get(f"/notifiers?organization={notifier['organization_id']}") if n["id"] == notifier["id"])
+    listed = next(
+        n for n in api.get(f"/notifiers?organization={notifier['organization_id']}") if n["id"] == notifier["id"]
+    )
     assert listed["deliveries"] == {"sent": 1, "failed": 1, "pending": 0} and listed["use_count"] == 0
     # Its page's Recent changes.
     history = api.get(f"/notifiers/{notifier['id']}/history")
@@ -102,8 +135,10 @@ def test_jobs_with_a_notifier_attached(api, setup, notifier, smtp, client, worke
     """Its Jobs tab: the jobs that ran with it attached, also those it sent nothing about (another event)."""
     t = setup["template"]
     assert api.get(f"/job-runs?notifier={notifier['id']}")["total"] == 0
-    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
-                                             "scope_id": t["id"], "events": ["failed"]})
+    api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["failed"]},
+    )
     ok = api.post(f"/templates/{t['id']}/launch", {})
     finish(client, worker, ok, status="successful")
     assert not [n for n in api.get(f"/notifiers/{notifier['id']}/notifications") if n["job_id"] == ok["id"]]
@@ -113,15 +148,26 @@ def test_jobs_with_a_notifier_attached(api, setup, notifier, smtp, client, worke
 
 def test_a_failed_job_on_a_template(api, setup, notifier, smtp, client, worker, state):
     t = setup["template"]
-    sub = api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
-                                                    "scope_id": t["id"], "events": ["failed"]})
+    sub = api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["failed"]},
+    )
     assert sub["scope_name"] == t["name"] and sub["notifier_name"] == notifier["name"] and sub["editable"]
     # Attached twice to the same job (template and organization): one mail.
-    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "organization",
-                                             "scope_id": t["team_id"] and api.get(f"/teams/{t['team_id']}")["organization_id"],
-                                             "events": ["failed", "succeeded"]})
-    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
-                                             "scope_id": t["id"], "events": ["started"]}, expect=409)
+    api.post(
+        "/notification-subscriptions",
+        {
+            "notifier_id": notifier["id"],
+            "scope_type": "organization",
+            "scope_id": t["team_id"] and api.get(f"/teams/{t['team_id']}")["organization_id"],
+            "events": ["failed", "succeeded"],
+        },
+    )
+    api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["started"]},
+        expect=409,
+    )
     job = api.post(f"/templates/{t['id']}/launch", {})
     finish(client, worker, job, error="the play failed")
     send_due(state, LATER)
@@ -143,8 +189,10 @@ def test_a_failed_job_on_a_template(api, setup, notifier, smtp, client, worker, 
 
 def test_retries_then_gives_up(api, setup, notifier, smtp, client, worker, state):
     t = setup["template"]
-    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
-                                             "scope_id": t["id"], "events": ["started"]})
+    api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["started"]},
+    )
     smtp.fail = "try later"
     job = api.post(f"/templates/{t['id']}/launch", {})
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
@@ -159,10 +207,19 @@ def test_retries_then_gives_up(api, setup, notifier, smtp, client, worker, state
 def test_a_schedule_that_didnt_start(api, setup, notifier, smtp, state):
     t = setup["template"]
     api.patch(f"/templates/{t['id']}", {"survey": None})
-    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
-                                             "scope_id": t["id"], "events": ["not_started"]})
-    sch = api.post("/schedules", {"name": "Nightly", "template_id": t["id"], "timezone": "UTC",
-                                  "rule": {"frequency": "days", "start": "2030-01-01T03:00"}})
+    api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["not_started"]},
+    )
+    sch = api.post(
+        "/schedules",
+        {
+            "name": "Nightly",
+            "template_id": t["id"],
+            "timezone": "UTC",
+            "rule": {"frequency": "days", "start": "2030-01-01T03:00"},
+        },
+    )
     run_due(state, datetime(2030, 1, 1, 6, 0, tzinfo=UTC))  # missed
     send_due(state, datetime(2030, 1, 1, 6, 0, tzinfo=UTC))
     got = mails(smtp, "Schedule Nightly didn't start")
@@ -172,8 +229,16 @@ def test_a_schedule_that_didnt_start(api, setup, notifier, smtp, state):
 
 def test_subscribing_needs_edit_on_the_place(world, api, smtp):
     cred = api.post("/credentials", {"name": "mail", "kind": "smtp", "url": smtp.url, "organization_id": world["org"]})
-    n = api.post("/notifiers", {"name": "linux", "team_id": world["linux"], "credential_id": cred["id"],
-                                "sender": "g@example.com", "recipients": ["l@example.com"]})
+    n = api.post(
+        "/notifiers",
+        {
+            "name": "linux",
+            "team_id": world["linux"],
+            "credential_id": cred["id"],
+            "sender": "g@example.com",
+            "recipients": ["l@example.com"],
+        },
+    )
     body = {"notifier_id": n["id"], "scope_type": "template", "scope_id": world["t_top"], "events": ["failed"]}
     op, rw, ro = world["as"]["op"], world["as"]["rw"], world["as"]["ro"]
     assert op("POST", "/notification-subscriptions", body)[0] == 403
@@ -181,7 +246,10 @@ def test_subscribing_needs_edit_on_the_place(world, api, smtp):
     assert code == 201
     code, subs = ro("GET", f"/notification-subscriptions?scope_type=template&scope_id={world['t_top']}")
     assert code == 200 and [x["id"] for x in subs] == [sub["id"]] and not subs[0]["editable"]
-    assert world["as"]["netrw"]("GET", f"/notification-subscriptions?scope_type=template&scope_id={world['t_top']}")[0] == 404
+    assert (
+        world["as"]["netrw"]("GET", f"/notification-subscriptions?scope_type=template&scope_id={world['t_top']}")[0]
+        == 404
+    )
     # Folder subscriptions cover their subfolders.
     code, _ = rw("POST", "/notification-subscriptions", {**body, "scope_type": "folder", "scope_id": world["patching"]})
     assert code == 201
@@ -191,16 +259,33 @@ def test_a_places_list_shows_whats_inherited(world, api, smtp):
     """With inherited, a place's list has the subscriptions above it too (organization, team, folders),
     read-only, after its own; those of other places aren't in it."""
     cred = api.post("/credentials", {"name": "mail", "kind": "smtp", "url": smtp.url, "organization_id": world["org"]})
-    n = api.post("/notifiers", {"name": "all", "organization_id": world["org"], "credential_id": cred["id"],
-                                "sender": "g@example.com", "recipients": ["l@example.com"]})
-    sub = lambda kind, sid, events: api.post("/notification-subscriptions", {  # noqa: E731
-        "notifier_id": n["id"], "scope_type": kind, "scope_id": sid, "events": events})
+    n = api.post(
+        "/notifiers",
+        {
+            "name": "all",
+            "organization_id": world["org"],
+            "credential_id": cred["id"],
+            "sender": "g@example.com",
+            "recipients": ["l@example.com"],
+        },
+    )
+    sub = lambda kind, sid, events: api.post(
+        "/notification-subscriptions",
+        {  # noqa: E731
+            "notifier_id": n["id"],
+            "scope_type": kind,
+            "scope_id": sid,
+            "events": events,
+        },
+    )
     org = sub("organization", world["org"], ["failed"])
     team = sub("team", world["linux"], ["succeeded"])
     sub("team", world["network"], ["failed"])  # another team's: not Linux's
     own = sub("project", world["linux_proj"], ["started"])
     ro = world["as"]["ro"]
-    code, rows = ro("GET", f"/notification-subscriptions?scope_type=project&scope_id={world['linux_proj']}&inherited=true")
+    code, rows = ro(
+        "GET", f"/notification-subscriptions?scope_type=project&scope_id={world['linux_proj']}&inherited=true"
+    )
     assert code == 200
     assert [(r["id"], r["inherited"]) for r in rows] == [(own["id"], False), (org["id"], True), (team["id"], True)]
     assert not any(r["editable"] for r in rows if r["inherited"])
@@ -215,14 +300,28 @@ def test_a_places_list_shows_whats_inherited(world, api, smtp):
 
 def test_task_output():
     from glodrik_api.mail import task_output
-    res = {"cmd": ["/usr/sbin/sshd", "-t"], "rc": 255, "msg": "non-zero return code",
-           "stderr": "/etc/ssh/sshd_config line 28: Bad configuration option: AllowUser"}
-    assert task_output(res) == ["$ /usr/sbin/sshd -t", "/etc/ssh/sshd_config line 28: Bad configuration option: AllowUser",
-                                "Return code: 255"]
-    assert task_output({"censored": "the output has been hidden", "_ansible_no_log": True}) == \
-        ["(hidden: the task has no_log)"]
-    loop = {"results": [{"item": "a", "changed": False}, {"item": "b", "failed": True, "msg": "no package b"},
-                        {"item": "c", "failed": True, "msg": "no package c"}]}
+
+    res = {
+        "cmd": ["/usr/sbin/sshd", "-t"],
+        "rc": 255,
+        "msg": "non-zero return code",
+        "stderr": "/etc/ssh/sshd_config line 28: Bad configuration option: AllowUser",
+    }
+    assert task_output(res) == [
+        "$ /usr/sbin/sshd -t",
+        "/etc/ssh/sshd_config line 28: Bad configuration option: AllowUser",
+        "Return code: 255",
+    ]
+    assert task_output({"censored": "the output has been hidden", "_ansible_no_log": True}) == [
+        "(hidden: the task has no_log)"
+    ]
+    loop = {
+        "results": [
+            {"item": "a", "changed": False},
+            {"item": "b", "failed": True, "msg": "no package b"},
+            {"item": "c", "failed": True, "msg": "no package c"},
+        ]
+    }
     assert task_output(loop) == ["item: b", "no package b", "(and 1 more failed item)"]
     long = task_output({"rc": 1, "stderr": "\n".join(f"line {i}" for i in range(100))})
     assert len(long) == 19 and long[0] == "… 83 lines above" and long[-2] == "line 99" and long[-1] == "Return code: 1"
@@ -238,12 +337,19 @@ def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, sta
     t = setup["template"]
     api.patch(f"/notifiers/{notifier['id']}", {"timezone": "Europe/Vienna"})
     api.patch(f"/notifiers/{notifier['id']}", {"timezone": "Mars/Olympus"}, expect=422)
-    api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
-                                             "scope_id": t["id"], "events": ["failed"]})
-    sshd = {"cmd": ["/usr/sbin/sshd", "-t"], "rc": 255, "msg": "non-zero return code",
-            "stderr": "line 28: Bad configuration option: AllowUser"}
+    api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["failed"]},
+    )
+    sshd = {
+        "cmd": ["/usr/sbin/sshd", "-t"],
+        "rc": 255,
+        "msg": "non-zero return code",
+        "stderr": "line 28: Bad configuration option: AllowUser",
+    }
     events = [
-        ev(1, "playbook_on_start"), ev(2, "playbook_on_play_start"),
+        ev(1, "playbook_on_start"),
+        ev(2, "playbook_on_play_start"),
         ev(3, "runner_on_ok", "web1", "Configure sshd", "u1", "ansible.builtin.template", res={"changed": True}),
         ev(4, "runner_on_ok", "web2", "Configure sshd", "u1", "ansible.builtin.template", res={"changed": True}),
         ev(5, "runner_on_ok", "web3", "Configure sshd", "u1", "ansible.builtin.template", res={"changed": False}),
@@ -251,17 +357,31 @@ def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, sta
         ev(7, "runner_on_failed", "web1", "Validate SSH configuration", "u2", "ansible.builtin.command", res=sshd),
         ev(8, "runner_on_failed", "web2", "Validate SSH configuration", "u2", "ansible.builtin.command", res=sshd),
         ev(9, "runner_on_ok", "web3", "Validate SSH configuration", "u2", "ansible.builtin.command", res={}),
-        {"counter": 10, "event": "playbook_on_stats", "stdout": "",
-         "event_data": {"ok": {"web1": 1, "web2": 1, "web3": 2}, "changed": {"web1": 1, "web2": 1},
-                        "failures": {"web1": 1, "web2": 1}, "dark": {"db1": 1}, "skipped": {}, "ignored": {},
-                        "rescued": {}, "processed": {"web1": 1, "web2": 1, "web3": 1, "db1": 1}}},
+        {
+            "counter": 10,
+            "event": "playbook_on_stats",
+            "stdout": "",
+            "event_data": {
+                "ok": {"web1": 1, "web2": 1, "web3": 2},
+                "changed": {"web1": 1, "web2": 1},
+                "failures": {"web1": 1, "web2": 1},
+                "dark": {"db1": 1},
+                "skipped": {},
+                "ignored": {},
+                "rescued": {},
+                "processed": {"web1": 1, "web2": 1, "web3": 1, "db1": 1},
+            },
+        },
     ]
     job = api.post(f"/templates/{t['id']}/launch", {})
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     send_events(valkey_client, settings, job["id"], events)
     wait_for(lambda: len(api.get(f"/jobs/{job['id']}/events")) == len(events))
-    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)})
+    client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        headers=worker,
+        json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)},
+    )
     summarize_all(state.sessions)
     send_due(state, LATER)
     msg = mails(smtp, f"#{job['number']}")[-1]
@@ -287,13 +407,17 @@ def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, sta
     from sqlalchemy import select
     from glodrik_api import mail
     from glodrik_api import models as m
+
     with state.sessions() as session:
         n = session.scalars(select(m.Notification).where(m.Notification.job_id == job["id"])).first()
         out = mail.render(session, n, session.get(m.Notifier, n.notifier_id), "https://glodrik.example.com/")
     at = f"https://glodrik.example.com/jobs/{job['id']}"
-    for line in (f"View failed tasks: {at}?status=failed&status=unreachable", f"View full job output: {at}",
-                 f"View host results: {at}?tab=hosts",
-                 f"Notification settings: https://glodrik.example.com/notifications?notifier={notifier['id']}"):
+    for line in (
+        f"View failed tasks: {at}?status=failed&status=unreachable",
+        f"View full job output: {at}",
+        f"View host results: {at}?tab=hosts",
+        f"Notification settings: https://glodrik.example.com/notifications?notifier={notifier['id']}",
+    ):
         assert line in out.text, out.text
     assert f'href="{at}"' in out.html and "View full job output" in out.html
     for s_ in api.get(f"/notification-subscriptions?notifier={notifier['id']}"):
@@ -304,6 +428,7 @@ def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, sta
 def fake_teams(monkeypatch):
     from fake_teams import FakeTeams
     from glodrik_api import teams
+
     server = FakeTeams()
     monkeypatch.setattr(teams, "ALLOW_HTTP_HOSTS", {"127.0.0.1"})
     teams._tokens.clear()
@@ -313,19 +438,37 @@ def fake_teams(monkeypatch):
 
 def test_teams_webhook_urls(api):
     from glodrik_api.teams import check_webhook_url
+
     good = "https://prod-12.westeurope.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?sig=x"
     assert check_webhook_url(good) is None
-    assert check_webhook_url("https://default1234.56.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/abc?sig=x") is None
-    for bad in ("http://prod-12.westeurope.logic.azure.com/x", "https://intranet.example.com/hook",
-                "https://logic.azure.com.example.com/x", "https://user:pw@prod-1.logic.azure.com/x"):
+    assert (
+        check_webhook_url(
+            "https://default1234.56.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/abc?sig=x"
+        )
+        is None
+    )
+    for bad in (
+        "http://prod-12.westeurope.logic.azure.com/x",
+        "https://intranet.example.com/hook",
+        "https://logic.azure.com.example.com/x",
+        "https://user:pw@prod-1.logic.azure.com/x",
+    ):
         assert check_webhook_url(bad) is not None, bad
     n = api.post("/notifiers", {"name": f"teams-{datetime.now().timestamp()}", "kind": "teams", "webhook_url": good})
-    assert (n["kind"], n["has_webhook_url"], n["webhook_host"], n["credential_id"]) == \
-        ("teams", True, "prod-12.westeurope.logic.azure.com", None)
+    assert (n["kind"], n["has_webhook_url"], n["webhook_host"], n["credential_id"]) == (
+        "teams",
+        True,
+        "prod-12.westeurope.logic.azure.com",
+        None,
+    )
     assert "sig=x" not in str(api.get(f"/notifiers/{n['id']}"))
-    api.post("/notifiers", {"name": "t2", "kind": "teams", "webhook_url": "https://intranet.example.com/hook"}, expect=422)
+    api.post(
+        "/notifiers", {"name": "t2", "kind": "teams", "webhook_url": "https://intranet.example.com/hook"}, expect=422
+    )
     api.post("/notifiers", {"name": "t2", "kind": "teams"}, expect=422)
-    api.post("/notifiers", {"name": "t2", "kind": "teams", "webhook_url": good, "recipients": ["a@example.com"]}, expect=422)
+    api.post(
+        "/notifiers", {"name": "t2", "kind": "teams", "webhook_url": good, "recipients": ["a@example.com"]}, expect=422
+    )
     api.patch(f"/notifiers/{n['id']}", {"webhook_url": "https://intranet.example.com/hook"}, expect=422)
     api.delete(f"/notifiers/{n['id']}")
 
@@ -333,10 +476,15 @@ def test_teams_webhook_urls(api):
 def test_entra_credentials(api):
     tenant = "https://login.microsoftonline.com/contoso.onmicrosoft.com"
     client = "11111111-2222-3333-4444-555555555555"
-    ok = api.post("/credentials", {"name": "entra-a", "kind": "entra", "url": tenant, "username": client, "password": "s"})
+    ok = api.post(
+        "/credentials", {"name": "entra-a", "kind": "entra", "url": tenant, "username": client, "password": "s"}
+    )
     assert (ok["url"], ok["username"], ok["has_password"]) == (tenant, client, True)
-    for body in ({"url": "https://evil.example.com/x", "username": client, "password": "s"},
-                 {"url": tenant, "username": "not-a-guid", "password": "s"}, {"url": tenant, "username": client}):
+    for body in (
+        {"url": "https://evil.example.com/x", "username": client, "password": "s"},
+        {"url": tenant, "username": "not-a-guid", "password": "s"},
+        {"url": tenant, "username": client},
+    ):
         api.post("/credentials", {"name": "entra-b", "kind": "entra", **body}, expect=422)
     api.delete(f"/credentials/{ok['id']}")
 
@@ -350,7 +498,9 @@ def test_a_teams_card(api, setup, client, worker, state, fake_teams, monkeypatch
     from test_summaries import ev, summarize_all
 
     t = setup["template"]
-    n = api.post("/notifiers", {"name": f"teams-{datetime.now().timestamp()}", "kind": "teams", "webhook_url": fake_teams.url})
+    n = api.post(
+        "/notifiers", {"name": f"teams-{datetime.now().timestamp()}", "kind": "teams", "webhook_url": fake_teams.url}
+    )
     out = api.post(f"/notifiers/{n['id']}/test", {}, expect=200)
     assert out["status"] == "sent", out
     path, headers, body = fake_teams.posts[-1]
@@ -358,28 +508,68 @@ def test_a_teams_card(api, setup, client, worker, state, fake_teams, monkeypatch
     content = body["attachments"][0]["content"]
     assert body["type"] == "message" and content["type"] == "AdaptiveCard" and "ℹ Test notification" in texts(content)
 
-    api.post("/notification-subscriptions", {"notifier_id": n["id"], "scope_type": "template", "scope_id": t["id"],
-                                             "events": ["failed"]})
-    sshd = {"cmd": ["/usr/sbin/sshd", "-t"], "rc": 255, "msg": "non-zero return code",
-            "stderr": "line 28: Bad configuration option: AllowUser"}
-    events = [ev(1, "playbook_on_start"), ev(2, "playbook_on_play_start"),
-              ev(3, "runner_on_failed", "web1", "linux_baseline : Validate SSH configuration", "u2",
-                 "ansible.builtin.command", res=sshd),
-              {"counter": 4, "event": "playbook_on_stats", "stdout": "",
-               "event_data": {"ok": {}, "changed": {}, "failures": {"web1": 1}, "dark": {}, "skipped": {}, "ignored": {},
-                              "rescued": {}, "processed": {"web1": 1}}}]
+    api.post(
+        "/notification-subscriptions",
+        {"notifier_id": n["id"], "scope_type": "template", "scope_id": t["id"], "events": ["failed"]},
+    )
+    sshd = {
+        "cmd": ["/usr/sbin/sshd", "-t"],
+        "rc": 255,
+        "msg": "non-zero return code",
+        "stderr": "line 28: Bad configuration option: AllowUser",
+    }
+    events = [
+        ev(1, "playbook_on_start"),
+        ev(2, "playbook_on_play_start"),
+        ev(
+            3,
+            "runner_on_failed",
+            "web1",
+            "linux_baseline : Validate SSH configuration",
+            "u2",
+            "ansible.builtin.command",
+            res=sshd,
+        ),
+        {
+            "counter": 4,
+            "event": "playbook_on_stats",
+            "stdout": "",
+            "event_data": {
+                "ok": {},
+                "changed": {},
+                "failures": {"web1": 1},
+                "dark": {},
+                "skipped": {},
+                "ignored": {},
+                "rescued": {},
+                "processed": {"web1": 1},
+            },
+        },
+    ]
     job = api.post(f"/templates/{t['id']}/launch", {})
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     send_events(valkey_client, settings, job["id"], events)
     wait_for(lambda: len(api.get(f"/jobs/{job['id']}/events")) == len(events))
-    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)})
+    client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        headers=worker,
+        json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)},
+    )
     summarize_all(state.sessions)
     send_due(state, LATER)
     card = fake_teams.posts[-1][2]["attachments"][0]["content"]
     words = texts(card)
-    for expected in ("✖ Job failed", t["name"], "Failed task", "linux_baseline : Validate SSH configuration", "web1",
-                     "site.yml:8", "$ /usr/sbin/sshd -t", "line 28: Bad configuration option: AllowUser", "1 failed"):
+    for expected in (
+        "✖ Job failed",
+        t["name"],
+        "Failed task",
+        "linux_baseline : Validate SSH configuration",
+        "web1",
+        "site.yml:8",
+        "$ /usr/sbin/sshd -t",
+        "line 28: Bad configuration option: AllowUser",
+        "1 failed",
+    ):
         assert expected in words, (expected, words)
     assert fake_teams.posts[-1][2]["summary"] == f"Failed: {t['name']} #{job['number']}"
     assert len(json.dumps(card)) < 28000  # Teams' limit for a message
@@ -387,12 +577,23 @@ def test_a_teams_card(api, setup, client, worker, state, fake_teams, monkeypatch
     assert preview["card"]["type"] == "AdaptiveCard"
 
     # A trigger limited to the tenant: the Entra app's token, cached.
-    cred = api.post("/credentials", {"name": f"entra-{datetime.now().timestamp()}", "kind": "entra",
-                                     "url": "https://login.microsoftonline.com/contoso.onmicrosoft.com",
-                                     "username": "11111111-2222-3333-4444-555555555555", "password": "app-secret"})
-    monkeypatch.setattr(teams, "request_token",
-                        lambda authority, client_id, secret: teams.__dict__["_real_request_token"](
-                            fake_teams.base + "/contoso", client_id, secret))
+    cred = api.post(
+        "/credentials",
+        {
+            "name": f"entra-{datetime.now().timestamp()}",
+            "kind": "entra",
+            "url": "https://login.microsoftonline.com/contoso.onmicrosoft.com",
+            "username": "11111111-2222-3333-4444-555555555555",
+            "password": "app-secret",
+        },
+    )
+    monkeypatch.setattr(
+        teams,
+        "request_token",
+        lambda authority, client_id, secret: teams.__dict__["_real_request_token"](
+            fake_teams.base + "/contoso", client_id, secret
+        ),
+    )
     api.patch(f"/notifiers/{n['id']}", {"credential_id": cred["id"]})
     for _ in range(2):
         assert api.post(f"/notifiers/{n['id']}/test", {}, expect=200)["status"] == "sent"
@@ -411,20 +612,34 @@ def test_a_teams_card(api, setup, client, worker, state, fake_teams, monkeypatch
 
 def test_slack_webhook_urls(api):
     from glodrik_api.slack import check_webhook_url, webhook_host
+
     good = "https://hooks.slack.com/services/T0001/B0002/abcdefSECRET"
     assert check_webhook_url(good) is None and webhook_host(good) == "hooks.slack.com/T0001"
-    for bad in ("http://hooks.slack.com/services/T/B/X", "https://hooks.slack.com.evil.example/services/T/B/X",
-                "https://hooks.slack.com/workflows/T/A/1/x", "https://intranet.example.com/services/T/B/X",
-                "https://hooks.slack.com:8443/services/T/B/X"):
+    for bad in (
+        "http://hooks.slack.com/services/T/B/X",
+        "https://hooks.slack.com.evil.example/services/T/B/X",
+        "https://hooks.slack.com/workflows/T/A/1/x",
+        "https://intranet.example.com/services/T/B/X",
+        "https://hooks.slack.com:8443/services/T/B/X",
+    ):
         assert check_webhook_url(bad) is not None, bad
     n = api.post("/notifiers", {"name": f"slack-{datetime.now().timestamp()}", "kind": "slack", "webhook_url": good})
     assert (n["kind"], n["has_webhook_url"], n["webhook_host"]) == ("slack", True, "hooks.slack.com/T0001")
     assert "SECRET" not in str(api.get(f"/notifiers/{n['id']}"))
     # A Teams URL isn't a Slack one, and Slack notifiers have no credential.
-    api.patch(f"/notifiers/{n['id']}", {"webhook_url": "https://prod-1.westeurope.logic.azure.com/workflows/x"}, expect=422)
-    cred = api.post("/credentials", {"name": f"entra-{datetime.now().timestamp()}", "kind": "entra",
-                                     "url": "https://login.microsoftonline.com/contoso.onmicrosoft.com",
-                                     "username": "11111111-2222-3333-4444-555555555555", "password": "s"})
+    api.patch(
+        f"/notifiers/{n['id']}", {"webhook_url": "https://prod-1.westeurope.logic.azure.com/workflows/x"}, expect=422
+    )
+    cred = api.post(
+        "/credentials",
+        {
+            "name": f"entra-{datetime.now().timestamp()}",
+            "kind": "entra",
+            "url": "https://login.microsoftonline.com/contoso.onmicrosoft.com",
+            "username": "11111111-2222-3333-4444-555555555555",
+            "password": "s",
+        },
+    )
     api.patch(f"/notifiers/{n['id']}", {"credential_id": cred["id"]}, expect=422)
     api.delete(f"/notifiers/{n['id']}")
     api.delete(f"/credentials/{cred['id']}")
@@ -446,20 +661,40 @@ def test_a_slack_message(api, setup, client, worker, state, fake_teams, monkeypa
     assert body["text"] == "Test notification" and body["blocks"][0]["type"] == "header"
 
     t = setup["template"]
-    api.post("/notification-subscriptions", {"notifier_id": n["id"], "scope_type": "template", "scope_id": t["id"],
-                                             "events": ["failed"]})
+    api.post(
+        "/notification-subscriptions",
+        {"notifier_id": n["id"], "scope_type": "template", "scope_id": t["id"], "events": ["failed"]},
+    )
     res = {"cmd": "grep -c '*_x' /etc/hosts", "rc": 1, "msg": "non-zero return code", "stderr": "<no match> for *_x"}
-    events = [ev(1, "playbook_on_start"), ev(2, "playbook_on_play_start"),
-              ev(3, "runner_on_failed", "web1", "check *_x_* entries", "u2", "ansible.builtin.shell", res=res),
-              {"counter": 4, "event": "playbook_on_stats", "stdout": "",
-               "event_data": {"ok": {}, "changed": {}, "failures": {"web1": 1}, "dark": {}, "skipped": {}, "ignored": {},
-                              "rescued": {}, "processed": {"web1": 1}}}]
+    events = [
+        ev(1, "playbook_on_start"),
+        ev(2, "playbook_on_play_start"),
+        ev(3, "runner_on_failed", "web1", "check *_x_* entries", "u2", "ansible.builtin.shell", res=res),
+        {
+            "counter": 4,
+            "event": "playbook_on_stats",
+            "stdout": "",
+            "event_data": {
+                "ok": {},
+                "changed": {},
+                "failures": {"web1": 1},
+                "dark": {},
+                "skipped": {},
+                "ignored": {},
+                "rescued": {},
+                "processed": {"web1": 1},
+            },
+        },
+    ]
     job = api.post(f"/templates/{t['id']}/launch", {})
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     send_events(valkey_client, settings, job["id"], events)
     wait_for(lambda: len(api.get(f"/jobs/{job['id']}/events")) == len(events))
-    client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)})
+    client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        headers=worker,
+        json={"status": "failed", "rc": 2, "scope": [], "event_count": len(events)},
+    )
     summarize_all(state.sessions)
     send_due(state, LATER)
     body = fake_teams.posts[-1][2]
@@ -471,14 +706,19 @@ def test_a_slack_message(api, setup, client, worker, state, fake_teams, monkeypa
     assert "check *_x_* entries" in texts and "web1" in texts and "site.yml:8" in texts
     pre = [e for e in rich if e["type"] == "rich_text_preformatted"][0]["elements"][0]["text"]
     assert pre == "$ grep -c '*_x' /etc/hosts\n<no match> for *_x\nReturn code: 1"
-    hosts = next(b["text"]["text"] for b in blocks if b["type"] == "section" and b["text"]["text"].startswith("*Hosts:*"))
+    hosts = next(
+        b["text"]["text"] for b in blocks if b["type"] == "section" and b["text"]["text"].startswith("*Hosts:*")
+    )
     assert ":red_circle: 1 failed" in hosts
     assert api.get(f"/notifiers/{n['id']}/preview?job_id={job['id']}")["slack"]["blocks"] == blocks
 
     fake_teams.status, fake_teams.error = 403, "invalid_token"
     out = api.post(f"/notifiers/{n['id']}/test", {}, expect=200)
-    assert out["status"] == "failed" and out["last_error"] == \
-        "Slack answered 403 invalid_token (the app was removed, or the webhook revoked: add a new webhook)"
+    assert (
+        out["status"] == "failed"
+        and out["last_error"]
+        == "Slack answered 403 invalid_token (the app was removed, or the webhook revoked: add a new webhook)"
+    )
     for s_ in api.get(f"/notification-subscriptions?notifier={n['id']}"):
         api.delete(f"/notification-subscriptions/{s_['id']}")
     api.delete(f"/notifiers/{n['id']}")
@@ -486,14 +726,30 @@ def test_a_slack_message(api, setup, client, worker, state, fake_teams, monkeypa
 
 def test_history_of_schedules_and_notifications(api, setup, notifier):
     """A page's Schedules and Notifications tabs show their changes (history?topic=), the organization's only its own."""
-    t = api.post("/templates", {"name": f"topics-{datetime.now().timestamp()}", "playbook": "site.yml",
-                                "project_id": setup["project"]["id"], "inventory_id": setup["inv"]["id"],
-                                "execution_environment_id": setup["template"]["execution_environment_id"]})
-    sch = api.post("/schedules", {"name": "Nightly", "template_id": t["id"], "timezone": "UTC",
-                                  "rule": {"frequency": "days", "start": "2030-01-01T03:00"}})
+    t = api.post(
+        "/templates",
+        {
+            "name": f"topics-{datetime.now().timestamp()}",
+            "playbook": "site.yml",
+            "project_id": setup["project"]["id"],
+            "inventory_id": setup["inv"]["id"],
+            "execution_environment_id": setup["template"]["execution_environment_id"],
+        },
+    )
+    sch = api.post(
+        "/schedules",
+        {
+            "name": "Nightly",
+            "template_id": t["id"],
+            "timezone": "UTC",
+            "rule": {"frequency": "days", "start": "2030-01-01T03:00"},
+        },
+    )
     api.patch(f"/schedules/{sch['id']}", {"enabled": False})
-    sub = api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "template",
-                                                    "scope_id": t["id"], "events": ["failed"]})
+    sub = api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["failed"]},
+    )
     actions = lambda topic: [e["action"] for e in api.get(f"/templates/{t['id']}/history?topic={topic}")["items"]]
     assert actions("schedules") == ["schedule.updated", "schedule.created"]
     assert actions("notifications") == ["notification_subscription.created"]
@@ -505,7 +761,9 @@ def test_history_of_schedules_and_notifications(api, setup, notifier):
     assert entry["action"] == "notification_subscription.deleted" and entry["object_name"].startswith(notifier["name"])
     assert actions("access") == []
     org = api.get(f"/teams/{t['team_id']}")["organization_id"] if t["team_id"] else t["organization_id"]
-    mine = api.post("/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "organization",
-                                                     "scope_id": org, "events": ["failed"]})
+    mine = api.post(
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "organization", "scope_id": org, "events": ["failed"]},
+    )
     ids = [e["object_id"] for e in api.get(f"/organizations/{org}/history?topic=notifications&limit=100")["items"]]
     assert mine["id"] in ids and sub["id"] not in ids

@@ -25,9 +25,25 @@ MAX_TEXT = 300
 MAX_FILE = 512 * 1024
 PLAY_KEYS = {"hosts", "import_playbook", "ansible.builtin.import_playbook"}
 # Directories that hold no playbooks of their own (as projects.SKIP_DIRS).
-SKIP_DIRS = {"roles", "collections", "group_vars", "host_vars", "tasks", "handlers", "vars", "defaults",
-             "templates", "files", "meta", "library", "module_utils", "filter_plugins", "plugins",
-             "node_modules", "venv"}
+SKIP_DIRS = {
+    "roles",
+    "collections",
+    "group_vars",
+    "host_vars",
+    "tasks",
+    "handlers",
+    "vars",
+    "defaults",
+    "templates",
+    "files",
+    "meta",
+    "library",
+    "module_utils",
+    "filter_plugins",
+    "plugins",
+    "node_modules",
+    "venv",
+}
 ROLE_PARTS = {"tasks", "handlers", "meta", "defaults", "vars", "templates", "files", "library"}
 WALK_SKIP = {"node_modules", "venv", ".venv", "collections"}
 # A play's options are shown, not its task lists and variables: those can be long (and variables secret-ish).
@@ -56,7 +72,7 @@ def _yaml(path: Path):
         if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE:
             return None
         return yaml.safe_load(path.read_text(errors="replace"))
-    except (OSError, yaml.YAMLError, RecursionError, ValueError):
+    except OSError, yaml.YAMLError, RecursionError, ValueError:
         return None
 
 
@@ -65,7 +81,7 @@ def _json(path: Path):
         if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE:
             return None
         return json.loads(path.read_text(errors="replace"))
-    except (OSError, ValueError, RecursionError):
+    except OSError, ValueError, RecursionError:
         return None
 
 
@@ -82,8 +98,11 @@ def playbook_name(plays: list) -> str | None:
     first = plays[0]
     if name := _text(first.get("name")):
         return name
-    imports = [str(p.get("import_playbook") or p.get("ansible.builtin.import_playbook")) for p in plays
-               if p.get("import_playbook") or p.get("ansible.builtin.import_playbook")]
+    imports = [
+        str(p.get("import_playbook") or p.get("ansible.builtin.import_playbook"))
+        for p in plays
+        if p.get("import_playbook") or p.get("ansible.builtin.import_playbook")
+    ]
     if imports and len(imports) == len(plays):
         return _text("imports " + ", ".join(imports))
     return None
@@ -119,7 +138,9 @@ def play_options(play: dict) -> dict:
         key = str(key)[:100]
         if key in PLAY_SKIP:
             continue
-        out[key] = [_role_ref(r) for r in value[:MAX_ITEMS]] if key == "roles" and isinstance(value, list) else _value(value)
+        out[key] = (
+            [_role_ref(r) for r in value[:MAX_ITEMS]] if key == "roles" and isinstance(value, list) else _value(value)
+        )
     return out
 
 
@@ -144,8 +165,9 @@ def playbooks(repo: Path) -> list[dict]:
         for name in sorted(filenames):
             p = Path(dirpath) / name
             if p.suffix in (".yml", ".yaml") and not p.is_symlink() and (plays := playbook_plays(p)) is not None:
-                found.append({"path": p.relative_to(repo).as_posix(), "name": playbook_name(plays),
-                              **playbook_details(plays)})
+                found.append(
+                    {"path": p.relative_to(repo).as_posix(), "name": playbook_name(plays), **playbook_details(plays)}
+                )
                 if len(found) >= MAX_ENTRIES:
                     return found
     return found
@@ -177,10 +199,14 @@ def _role(path: Path, base: Path, source: str) -> dict | None:
     meta = _yaml(path / "meta" / "main.yml") or _yaml(path / "meta" / "main.yaml")
     info = meta.get("galaxy_info") if isinstance(meta, dict) else None
     installed = _yaml(path / "meta" / ".galaxy_install_info")
-    return {"name": path.name, "path": path.relative_to(base).as_posix(), "source": source,
-            "version": _text(installed.get("version")) if isinstance(installed, dict) else None,
-            "description": _text(info.get("description")) if isinstance(info, dict) else None,
-            "meta": _meta(info, meta.get("dependencies") if isinstance(meta, dict) else None)}
+    return {
+        "name": path.name,
+        "path": path.relative_to(base).as_posix(),
+        "source": source,
+        "version": _text(installed.get("version")) if isinstance(installed, dict) else None,
+        "description": _text(info.get("description")) if isinstance(info, dict) else None,
+        "meta": _meta(info, meta.get("dependencies") if isinstance(meta, dict) else None),
+    }
 
 
 def repo_roles(repo: Path) -> list[dict]:
@@ -221,15 +247,28 @@ def _collections_in(root: Path, base: Path, source: str) -> tuple[list[dict], li
             if not isinstance(info, dict):
                 continue
             name, version = f"{ns.name}.{coll.name}", _text(info.get("version"))
-            found.append({"name": name, "path": coll.relative_to(base).as_posix(),
-                          "source": source, "version": version,
-                          "description": _text(info.get("description")), "meta": _meta(info)})
+            found.append(
+                {
+                    "name": name,
+                    "path": coll.relative_to(base).as_posix(),
+                    "source": source,
+                    "version": version,
+                    "description": _text(info.get("description")),
+                    "meta": _meta(info),
+                }
+            )
             roles_dir = coll / "roles"
             if roles_dir.is_dir() and not roles_dir.is_symlink():
                 for d in sorted(roles_dir.iterdir()):
                     if len(roles) < MAX_ENTRIES and (role := _role(d, base, source)) is not None:
-                        roles.append({**role, "name": f"{name}.{d.name}", "version": role["version"] or version,
-                                      "collection": name})
+                        roles.append(
+                            {
+                                **role,
+                                "name": f"{name}.{d.name}",
+                                "version": role["version"] or version,
+                                "collection": name,
+                            }
+                        )
             if len(found) >= MAX_ENTRIES:
                 return found, roles
     return found, roles

@@ -50,9 +50,16 @@ class Receiver:
                     res = self._service(rs.resource)
                     for ss in rs.scope_spans:
                         for sp in ss.spans:
-                            self.spans.append({"name": sp.name, "resource": res, "trace": sp.trace_id.hex(),
-                                               "span": sp.span_id.hex(), "parent": sp.parent_span_id.hex(),
-                                               "attributes": {a.key: a.value for a in sp.attributes}})
+                            self.spans.append(
+                                {
+                                    "name": sp.name,
+                                    "resource": res,
+                                    "trace": sp.trace_id.hex(),
+                                    "span": sp.span_id.hex(),
+                                    "parent": sp.parent_span_id.hex(),
+                                    "attributes": {a.key: a.value for a in sp.attributes},
+                                }
+                            )
             elif path == "/v1/metrics":
                 req = ExportMetricsServiceRequest.FromString(body)
                 for rm in req.resource_metrics:
@@ -66,8 +73,9 @@ class Receiver:
                     res = self._service(rl.resource)
                     for sl in rl.scope_logs:
                         for lr in sl.log_records:
-                            self.logs.append({"body": lr.body.string_value, "resource": res,
-                                              "trace": lr.trace_id.hex()})
+                            self.logs.append(
+                                {"body": lr.body.string_value, "resource": res, "trace": lr.trace_id.hex()}
+                            )
 
     def close(self) -> None:
         self.server.shutdown()

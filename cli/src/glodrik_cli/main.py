@@ -84,8 +84,11 @@ def cmd_login(args) -> int:
     url = (args.url or os.environ.get("GLODRIK_URL") or input("Glodrik's address (https://…): ")).strip().rstrip("/")
     if not re.match(r"^https?://", url):
         raise Fail("the address starts with https:// (or http:// for a local Glodrik)")
-    token = sys.stdin.readline().strip() if args.token_stdin else getpass.getpass(
-        "Personal API token (Glodrik: account menu → API tokens): ").strip()
+    token = (
+        sys.stdin.readline().strip()
+        if args.token_stdin
+        else getpass.getpass("Personal API token (Glodrik: account menu → API tokens): ").strip()
+    )
     if not token:
         raise Fail("no token")
     me = Client(url, token, ca_file=args.ca_file).call("GET", "/me")
@@ -160,8 +163,11 @@ def _environment(items: list[dict], wanted: str, teams: dict, team_id: str | Non
     if not UUID_RE.match(wanted) and not any(x["name"] == wanted for x in usable):
         by_image = [x for x in usable if x["image"] == wanted]
         # Several with the image: the run's team's, else the organization's own.
-        for narrowed in (by_image, [x for x in by_image if team_id and x.get("team_id") == team_id],
-                         [x for x in by_image if not x.get("team_id")]):
+        for narrowed in (
+            by_image,
+            [x for x in by_image if team_id and x.get("team_id") == team_id],
+            [x for x in by_image if not x.get("team_id")],
+        ):
             if len(narrowed) == 1:
                 return narrowed[0]
     return _pick("execution environment", usable, wanted, teams, team_id)
@@ -222,10 +228,15 @@ def cmd_run(args) -> int:
     environment = _environment(c.get("/execution-environments"), ee, teams, team_id)
     creds = c.get("/credentials")
     cred_name = args.credential or settings.get("credential")
-    cred = _pick("machine credential", [x for x in creds if x["kind"] == "ssh"], cred_name, teams, team_id) \
-        if cred_name else None
-    vaults = [_pick("vault credential", [x for x in creds if x["kind"] == "vault"], name, teams, team_id)
-              for name in (args.vault_credential or _names(settings.get("vault_credentials", [])))]
+    cred = (
+        _pick("machine credential", [x for x in creds if x["kind"] == "ssh"], cred_name, teams, team_id)
+        if cred_name
+        else None
+    )
+    vaults = [
+        _pick("vault credential", [x for x in creds if x["kind"] == "vault"], name, teams, team_id)
+        for name in (args.vault_credential or _names(settings.get("vault_credentials", [])))
+    ]
 
     limit_mb = float(os.environ.get("GLODRIK_TEST_RUN_MAX_MB", "50"))
     try:
@@ -237,22 +248,39 @@ def cmd_run(args) -> int:
     if args.list_files:
         print("\n".join(packed.files))
         return 0
-    body = {"inventory_id": inv["id"], "team_id": team["id"] if team else None, "playbook": rel.as_posix(),
-            "execution_environment_id": environment["id"], "limit": args.limit or settings.get("limit"),
-            "extra_vars": _extra_vars(args.extra_vars or []), "credential_id": cred["id"] if cred else None,
-            "vault_credential_ids": [v["id"] for v in vaults],
-            "delegate_hosts": args.delegate or settings.get("delegate_hosts", []),
-            "strict_scope": bool(args.strict or settings.get("strict", False)),
-            "install_requirements": not args.no_requirements and bool(settings.get("requirements", True)),
-            "timeout_seconds": int(args.timeout if args.timeout is not None else settings.get("timeout", 0)),
-            "upload": {"sha256": packed.sha256, "size": len(packed.data), "files": len(packed.files)},
-            "external": {"controller": socket.gethostname(), "user": getpass.getuser(), "cwd": str(root),
-                         "cli_version": __version__, **({"git": packed.git} if packed.git else {})}}
+    body = {
+        "inventory_id": inv["id"],
+        "team_id": team["id"] if team else None,
+        "playbook": rel.as_posix(),
+        "execution_environment_id": environment["id"],
+        "limit": args.limit or settings.get("limit"),
+        "extra_vars": _extra_vars(args.extra_vars or []),
+        "credential_id": cred["id"] if cred else None,
+        "vault_credential_ids": [v["id"] for v in vaults],
+        "delegate_hosts": args.delegate or settings.get("delegate_hosts", []),
+        "strict_scope": bool(args.strict or settings.get("strict", False)),
+        "install_requirements": not args.no_requirements and bool(settings.get("requirements", True)),
+        "timeout_seconds": int(args.timeout if args.timeout is not None else settings.get("timeout", 0)),
+        "upload": {"sha256": packed.sha256, "size": len(packed.data), "files": len(packed.files)},
+        "external": {
+            "controller": socket.gethostname(),
+            "user": getpass.getuser(),
+            "cwd": str(root),
+            "cli_version": __version__,
+            **({"git": packed.git} if packed.git else {}),
+        },
+    }
     job = c.call("POST", "/test-runs", body)
     url = f"{c.url}/jobs/{job['id']}"
-    size = f"{len(packed.data) / 1024:.0f} kB" if len(packed.data) < 1024 * 1024 else f"{len(packed.data) / 1048576:.1f} MB"
-    say(f"test run #{job['number']} of {rel} on {inv['name']}: {len(packed.files)} files, {size}"
-        + (f" (settings from {where})" if where else ""))
+    size = (
+        f"{len(packed.data) / 1024:.0f} kB"
+        if len(packed.data) < 1024 * 1024
+        else f"{len(packed.data) / 1048576:.1f} MB"
+    )
+    say(
+        f"test run #{job['number']} of {rel} on {inv['name']}: {len(packed.files)} files, {size}"
+        + (f" (settings from {where})" if where else "")
+    )
     c.upload(f"/test-runs/{job['id']}/upload", packed.data)
     say(url)
     if args.no_follow:
@@ -313,11 +341,14 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("whoami", help="who the token belongs to").set_defaults(func=cmd_whoami)
     sub.add_parser("inventories", help="the inventories you may see").set_defaults(func=cmd_inventories)
     sub.add_parser("environments", help="the execution environments you may use").set_defaults(func=cmd_environments)
-    run = sub.add_parser("run", help="a test run of this working copy on a Glodrik worker",
-                         description="Uploads the working copy (what git would commit, uncommitted changes included; "
-                                     "without git: every file but caches) and runs PLAYBOOK from it on a Glodrik "
-                                     "worker, with the inventory's hosts, credentials and gateways. Needs the "
-                                     "Tester role on the team. The output follows here; Ctrl-C cancels the run.")
+    run = sub.add_parser(
+        "run",
+        help="a test run of this working copy on a Glodrik worker",
+        description="Uploads the working copy (what git would commit, uncommitted changes included; "
+        "without git: every file but caches) and runs PLAYBOOK from it on a Glodrik "
+        "worker, with the inventory's hosts, credentials and gateways. Needs the "
+        "Tester role on the team. The output follows here; Ctrl-C cancels the run.",
+    )
     run.add_argument("playbook")
     run.add_argument("-i", "--inventory", help="inventory name or id")
     run.add_argument("--team", help="the team the run belongs to (default: the inventory's)")
@@ -325,13 +356,19 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("-l", "--limit")
     run.add_argument("-e", "--extra-vars", action="append", help="key=value, JSON or @file (repeatable)")
     run.add_argument("--credential", help="machine credential for hosts that get none from the inventory")
-    run.add_argument("--vault-credential", action="append",
-                     help="vault credential: Ansible Vault password in Glodrik, its values masked (repeatable)")
+    run.add_argument(
+        "--vault-credential",
+        action="append",
+        help="vault credential: Ansible Vault password in Glodrik, its values masked (repeatable)",
+    )
     run.add_argument("--delegate", action="append", help="a delegate_to host pattern outside the plays (repeatable)")
     run.add_argument("--strict", action="store_true", help="only the hosts the plays match (strict scope)")
     run.add_argument("--timeout", type=int, help="seconds; 0: none")
-    run.add_argument("--no-requirements", action="store_true",
-                     help="don't install collections/requirements.yml and roles/requirements.yml before the run")
+    run.add_argument(
+        "--no-requirements",
+        action="store_true",
+        help="don't install collections/requirements.yml and roles/requirements.yml before the run",
+    )
     run.add_argument("-C", "--dir", default=".", help="the working copy (default: here)")
     run.add_argument("--list-files", action="store_true", help="only list what would be uploaded")
     run.add_argument("--no-follow", action="store_true", help="start it and print its address")

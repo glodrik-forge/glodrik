@@ -19,8 +19,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '7c1f4b9e2d58'
-down_revision = '2e8b5d71a6c9'
+revision = "7c1f4b9e2d58"
+down_revision = "2e8b5d71a6c9"
 branch_labels = None
 depends_on = None
 
@@ -84,9 +84,14 @@ WHERE e.status IS NOT NULL AND e.event NOT LIKE 'runner_item_on_%' AND {v_job};
 
 CREATE OR REPLACE VIEW stats.organizations AS SELECT id, name FROM organizations o WHERE {v_o};
 CREATE OR REPLACE VIEW stats.teams AS SELECT id, organization_id, name FROM teams t WHERE {v_t};
-""".format(v_team=VISIBLE.format(col="t.organization_id"), v_org=VISIBLE.format(col="i.organization_id"),
-           v_tm=VISIBLE.format(col="tm.organization_id"), v_job=VISIBLE.format(col="j.organization_id"),
-           v_o=VISIBLE.format(col="o.id"), v_t=VISIBLE.format(col="t.organization_id"))
+""".format(
+    v_team=VISIBLE.format(col="t.organization_id"),
+    v_org=VISIBLE.format(col="i.organization_id"),
+    v_tm=VISIBLE.format(col="tm.organization_id"),
+    v_job=VISIBLE.format(col="j.organization_id"),
+    v_o=VISIBLE.format(col="o.id"),
+    v_t=VISIBLE.format(col="t.organization_id"),
+)
 
 
 def upgrade() -> None:
@@ -96,24 +101,26 @@ def upgrade() -> None:
         END IF;
     END $$""")
     op.create_table(
-        'grafana_orgs',
+        "grafana_orgs",
         # No foreign key: the row outlives a deleted organization until the sync removed its
         # role and Grafana organization.
-        sa.Column('organization_id', sa.Uuid(), nullable=False),
-        sa.Column('role_name', sa.String(length=63), nullable=False),
-        sa.Column('grafana_org_id', sa.Integer(), nullable=True),
-        sa.Column('dashboards_hash', sa.String(length=64), nullable=True),
-        sa.Column('synced_at', sa.DateTime(timezone=True), nullable=True),
-        sa.PrimaryKeyConstraint('organization_id'),
-        sa.UniqueConstraint('role_name'),
+        sa.Column("organization_id", sa.Uuid(), nullable=False),
+        sa.Column("role_name", sa.String(length=63), nullable=False),
+        sa.Column("grafana_org_id", sa.Integer(), nullable=True),
+        sa.Column("dashboards_hash", sa.String(length=64), nullable=True),
+        sa.Column("synced_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("organization_id"),
+        sa.UniqueConstraint("role_name"),
     )
     op.execute(VIEWS)
 
 
 def downgrade() -> None:
-    op.execute(VIEWS.replace(VISIBLE.format(col="t.organization_id"), "true")
-               .replace(VISIBLE.format(col="i.organization_id"), "true")
-               .replace(VISIBLE.format(col="tm.organization_id"), "true")
-               .replace(VISIBLE.format(col="j.organization_id"), "true")
-               .replace(VISIBLE.format(col="o.id"), "true"))
-    op.drop_table('grafana_orgs')
+    op.execute(
+        VIEWS.replace(VISIBLE.format(col="t.organization_id"), "true")
+        .replace(VISIBLE.format(col="i.organization_id"), "true")
+        .replace(VISIBLE.format(col="tm.organization_id"), "true")
+        .replace(VISIBLE.format(col="j.organization_id"), "true")
+        .replace(VISIBLE.format(col="o.id"), "true")
+    )
+    op.drop_table("grafana_orgs")

@@ -19,8 +19,13 @@ def upgrade() -> None:
     op.create_table(
         "template_vault_credentials",
         sa.Column("template_id", sa.Uuid(), sa.ForeignKey("templates.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("credential_id", sa.Uuid(), sa.ForeignKey("credentials.id", ondelete="RESTRICT"),
-                  primary_key=True, index=True),
+        sa.Column(
+            "credential_id",
+            sa.Uuid(),
+            sa.ForeignKey("credentials.id", ondelete="RESTRICT"),
+            primary_key=True,
+            index=True,
+        ),
     )
 
 

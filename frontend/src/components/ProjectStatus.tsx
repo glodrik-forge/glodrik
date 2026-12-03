@@ -18,22 +18,56 @@ export function ProjectStatus({ p, compact = false }: { p: Project; compact?: bo
 
 /** A sync state (a project's, an inventory's or an inventory source's) as a filled badge with its icon, the same
  * look and icons as a job's (StatusLabel): Synced like Successful. Colours as in the charts. compact: in a table. */
-export function SyncStatus({ state, compact = false, label: text }: { state: ProjectState; compact?: boolean; label?: string }) {
+export function SyncStatus({
+  state,
+  compact = false,
+  label: text,
+}: {
+  state: ProjectState;
+  compact?: boolean;
+  label?: string;
+}) {
   const label = text ?? (state === "failed" ? "Sync failed" : STATE_LABELS[state]);
-  const icon = state === "synced" ? <CheckCircleIcon /> : state === "failed" ? <ExclamationCircleIcon />
-    : state === "syncing" ? <InProgressIcon /> : state === "local" ? <MinusCircleIcon /> : <CircleIcon />;
+  const icon =
+    state === "synced" ? (
+      <CheckCircleIcon />
+    ) : state === "failed" ? (
+      <ExclamationCircleIcon />
+    ) : state === "syncing" ? (
+      <InProgressIcon />
+    ) : state === "local" ? (
+      <MinusCircleIcon />
+    ) : (
+      <CircleIcon />
+    );
   // Local (and an inventory without sources) needs no sync: grey like never synced, told apart by its icon.
-  const tone = state === "synced" ? "success" : state === "syncing" ? "progress" : state === "failed" ? "danger" : "neutral";
-  return <span className={`glodrik-badge${compact ? " glodrik-badge-compact" : ""} glodrik-badge-${tone}`}>{icon}{label}</span>;
+  const tone =
+    state === "synced"
+      ? "success"
+      : state === "syncing"
+        ? "progress"
+        : state === "failed"
+          ? "danger"
+          : "neutral";
+  return (
+    <span
+      className={`glodrik-badge${compact ? " glodrik-badge-compact" : ""} glodrik-badge-${tone}`}
+    >
+      {icon}
+      {label}
+    </span>
+  );
 }
 
 /** What CanceledNote and SyncProgress need: a project or an inventory source. */
 type Syncing = { name: string; sync_status: string | null; sync_step?: Project["sync_step"] };
 
 export function CanceledNote({ p }: { p: Pick<Syncing, "sync_status"> }) {
-  return p.sync_status === "canceled"
-    ? <div className="glodrik-project-status-note glodrik-muted glodrik-small"><BanIcon /> Last sync canceled</div>
-    : null;
+  return p.sync_status === "canceled" ? (
+    <div className="glodrik-project-status-note glodrik-muted glodrik-small">
+      <BanIcon /> Last sync canceled
+    </div>
+  ) : null;
 }
 
 /** A running sync's step of the sync playbook, or a bar without a number when there's nothing to go by
@@ -46,14 +80,29 @@ export function SyncProgress({ p }: { p: Syncing }) {
   const known = st && st.steps;
   return (
     <div className="glodrik-sync-progress">
-      <div className={`glodrik-bar${known ? "" : " glodrik-bar-indeterminate"}`} role="progressbar"
-        aria-label={`Sync of ${p.name}`} aria-valuemin={known ? 0 : undefined}
-        aria-valuemax={known ? st.steps! : undefined} aria-valuenow={known ? st.step : undefined}
-        aria-valuetext={st ? `step ${st.step}${st.steps ? ` of ${st.steps}` : ""}: ${st.task ?? ""}` : "starting"}>
+      <div
+        className={`glodrik-bar${known ? "" : " glodrik-bar-indeterminate"}`}
+        role="progressbar"
+        aria-label={`Sync of ${p.name}`}
+        aria-valuemin={known ? 0 : undefined}
+        aria-valuemax={known ? st.steps! : undefined}
+        aria-valuenow={known ? st.step : undefined}
+        aria-valuetext={
+          st ? `step ${st.step}${st.steps ? ` of ${st.steps}` : ""}: ${st.task ?? ""}` : "starting"
+        }
+      >
         <span style={known ? { width: `${(100 * st.step) / st.steps!}%` } : undefined} />
       </div>
       <div className="glodrik-muted glodrik-small glodrik-ellipsis" title={st?.task ?? undefined}>
-        {st ? <>Step {st.step}{st.steps ? ` of ${st.steps}` : ""}{st.task ? `: ${st.task}` : ""}</> : "Starting"}
+        {st ? (
+          <>
+            Step {st.step}
+            {st.steps ? ` of ${st.steps}` : ""}
+            {st.task ? `: ${st.task}` : ""}
+          </>
+        ) : (
+          "Starting"
+        )}
       </div>
     </div>
   );
@@ -65,11 +114,23 @@ export function StateCell({ p }: { p: Project }) {
 
 /** A list's status cell: the state linking to the latest sync, its progress while it runs, a canceled note.
  * A canceled last sync leaves the result before it in use (synced) or none (not synced). */
-export function SyncStateCell({ state, p }: { state: ProjectState; p: Syncing & { sync_job_id: string | null } }) {
+export function SyncStateCell({
+  state,
+  p,
+}: {
+  state: ProjectState;
+  p: Syncing & { sync_job_id: string | null };
+}) {
   const status = <SyncStatus state={state} compact />;
   return (
     <div>
-      {p.sync_job_id ? <Link className="glodrik-project-status-link" to={`/jobs/${p.sync_job_id}`}>{status}</Link> : status}
+      {p.sync_job_id ? (
+        <Link className="glodrik-project-status-link" to={`/jobs/${p.sync_job_id}`}>
+          {status}
+        </Link>
+      ) : (
+        status
+      )}
       {state === "syncing" && <SyncProgress p={p} />}
       <CanceledNote p={p} />
     </div>

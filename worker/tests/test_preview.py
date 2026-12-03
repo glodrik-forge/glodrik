@@ -23,8 +23,10 @@ def test_connection_matches_the_jobs_resolution():
         cred, gw = resolve(s, host)
         got = preview.connection(s, host)
         assert got["credential"]["id"] == cred.name and got["gateway"]["id"] == gw.name
-    assert preview.connection(s, "b") == {"credential": {"id": "host-cred", "from": "host"},
-                                          "gateway": {"id": "outer", "from": "host"}}
+    assert preview.connection(s, "b") == {
+        "credential": {"id": "host-cred", "from": "host"},
+        "gateway": {"id": "outer", "from": "host"},
+    }
     assert preview.connection(s, "a")["credential"]["from"] == "group child"  # deeper wins over priority
     assert preview.connection(s, "a")["gateway"]["from"] == "group parent"
 
@@ -35,15 +37,30 @@ def test_connection_falls_back_to_the_jobs_default():
         d["inventory"]["hosts"]["a"].pop("credential", None)
         d["default_credential"] = "group-cred"
         d["default_credential_from"] = "team"
-    assert preview.connection(spec(mutate), "a") == {"credential": {"id": "group-cred", "from": "team"}, "gateway": None}
+
+    assert preview.connection(spec(mutate), "a") == {
+        "credential": {"id": "group-cred", "from": "team"},
+        "gateway": None,
+    }
 
 
 def test_mask_by_name_and_secret():
-    out = {"plays": [{"name": "p", "vars": {
-        "db_password": {"value": "hunter22", "replaced": [{"value": "older-pw"}]},
-        "vaulted_password": {"value": {"__ansible_vault": "$ANSIBLE_VAULT;1.1;AES256\n61"}, "replaced": []},
-        "config": {"value": {"api_token": "abc123xyz", "port": 80, "note": "uses s3cret-value"}, "replaced": []},
-        "user": {"value": "deploy", "replaced": []}}}]}
+    out = {
+        "plays": [
+            {
+                "name": "p",
+                "vars": {
+                    "db_password": {"value": "hunter22", "replaced": [{"value": "older-pw"}]},
+                    "vaulted_password": {"value": {"__ansible_vault": "$ANSIBLE_VAULT;1.1;AES256\n61"}, "replaced": []},
+                    "config": {
+                        "value": {"api_token": "abc123xyz", "port": 80, "note": "uses s3cret-value"},
+                        "replaced": [],
+                    },
+                    "user": {"value": "deploy", "replaced": []},
+                },
+            }
+        ]
+    }
     got = preview.mask(out, Masker(["s3cret-value"]))["plays"][0]["vars"]
     assert got["db_password"]["value"] == MASK and got["db_password"]["replaced"][0]["value"] == MASK
     assert got["vaulted_password"]["value"]["__ansible_vault"].startswith("$ANSIBLE_VAULT")  # ciphertext stays
@@ -72,7 +89,8 @@ def test_script_with_ansible(tmp_path):
     (p / "site.yml").write_text(
         "- name: Web\n  hosts: web\n  vars:\n    port: 8080\n    greeting: 'hi {{ region }}'\n"
         "  vars_files:\n    - vars/common.yml\n  roles:\n    - web\n"
-        "- name: DB\n  hosts: db\n  tasks: []\n")
+        "- name: DB\n  hosts: db\n  tasks: []\n"
+    )
     (p / "group_vars/all/main.yml").write_text("region: eu\nport: 80\n")
     (p / "group_vars/all/vault.yml").write_text(in_ansible(ENCRYPT, "db_password: s3cr3t-db-pass\n"))
     (p / "group_vars/web.yml").write_text("port: 81\n")
@@ -82,18 +100,39 @@ def test_script_with_ansible(tmp_path):
     (p / "roles/web/vars/main.yml").write_text("workers: 4\n")
     (p / "roles/web/tasks/main.yml").write_text("- debug: msg=hi\n")
     inline = in_ansible(ENCRYPT, "tok3n-inline")
-    (root / "inventory" / "hosts.json").write_text(json.dumps({"all": {
-        "vars": {"inv_var": "x", "port": 22, "ansible_ssh_executable": "/runner/bin/glodrik-ssh"},
-        "hosts": {"web1": {"api_token": {"__ansible_vault": inline}}, "db1": {}},
-        "children": {"web": {"hosts": {"web1": None}, "vars": {"port": 60}}, "db": {"hosts": {"db1": None}}}}}))
+    (root / "inventory" / "hosts.json").write_text(
+        json.dumps(
+            {
+                "all": {
+                    "vars": {"inv_var": "x", "port": 22, "ansible_ssh_executable": "/runner/bin/glodrik-ssh"},
+                    "hosts": {"web1": {"api_token": {"__ansible_vault": inline}}, "db1": {}},
+                    "children": {
+                        "web": {"hosts": {"web1": None}, "vars": {"port": 60}},
+                        "db": {"hosts": {"db1": None}},
+                    },
+                }
+            }
+        )
+    )
     (root / "env" / "extravars").write_text(json.dumps({"deploy_env": "prod"}))
     (root / "env" / "envvars").write_text("{}")
 
     def run(host, limit=None):
-        req = {"root": str(root), "playbook": "site.yml", "host": host, "limit": limit,
-               "ids": [["prod", str(root / "vault" / "0")]]}
-        r = subprocess.run([ANSIBLE_PYTHON, str(preview.SCRIPT)], input=json.dumps(req), capture_output=True,
-                           text=True, cwd=p, check=True)
+        req = {
+            "root": str(root),
+            "playbook": "site.yml",
+            "host": host,
+            "limit": limit,
+            "ids": [["prod", str(root / "vault" / "0")]],
+        }
+        r = subprocess.run(
+            [ANSIBLE_PYTHON, str(preview.SCRIPT)],
+            input=json.dumps(req),
+            capture_output=True,
+            text=True,
+            cwd=p,
+            check=True,
+        )
         return json.loads(r.stdout.strip().splitlines()[-1])
 
     out = run("web1")
@@ -101,11 +140,18 @@ def test_script_with_ansible(tmp_path):
     web, db = out["plays"]
     assert (web["name"], web["applies"], db["applies"]) == ("Web", True, False)
     v = web["vars"]
-    assert v["port"]["value"] == 83 and v["port"]["from"] == {"layer": "play vars_files: vars/common.yml",
-                                                              "path": "vars/common.yml", "line": 2}
+    assert v["port"]["value"] == 83 and v["port"]["from"] == {
+        "layer": "play vars_files: vars/common.yml",
+        "path": "vars/common.yml",
+        "line": 2,
+    }
     assert [r["value"] for r in v["port"]["replaced"]] == [8080, 82, 81, 80, 60, 22, 70]
-    assert [r["from"]["path"] for r in v["port"]["replaced"][:4]] == ["site.yml", "host_vars/web1.yml",
-                                                                     "group_vars/web.yml", "group_vars/all/main.yml"]
+    assert [r["from"]["path"] for r in v["port"]["replaced"][:4]] == [
+        "site.yml",
+        "host_vars/web1.yml",
+        "group_vars/web.yml",
+        "group_vars/all/main.yml",
+    ]
     assert v["workers"]["value"] == 4 and v["workers"]["replaced"][0]["from"]["path"] == "roles/web/defaults/main.yml"
     assert v["common"]["from"]["path"] == "vars/common.yml"  # a boolean has no origin: the layer's file
     assert v["greeting"]["templated"] is True and v["greeting"]["value"] == "hi {{ region }}"

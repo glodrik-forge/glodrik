@@ -4,98 +4,247 @@
    project form is the blueprint (AGENTS.md, "Page frame"): one centred column, no side cards, help beside the labels,
    less common options folded. The other forms still have cards beside theirs. */
 
-.glodrik-form-page-head .pf-v6-c-title { margin-block-start: 0.25rem; }
-.glodrik-form-main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.glodrik-form-page-head .pf-v6-c-title {
+  margin-block-start: 0.25rem;
+}
+.glodrik-form-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
 
-.glodrik-form-card { padding: 0.75rem 1.25rem 1rem; }
+.glodrik-form-card {
+  padding: 0.75rem 1.25rem 1rem;
+}
 .glodrik-form-card-head {
   min-height: 1.75rem;
-  display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-block-end: 0.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-block-end: 0.5rem;
 }
-.glodrik-form-card-title { display: inline-flex; align-items: center; gap: 0.5rem; }
-.glodrik-required { color: var(--pf-t--global--text--color--status--danger--default, var(--glodrik-danger)); }
+.glodrik-form-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.glodrik-required {
+  color: var(--pf-t--global--text--color--status--danger--default, var(--glodrik-danger));
+}
 
-.glodrik-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1.5rem; }
-.glodrik-form-grid-source { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-.glodrik-form-wide { grid-column: 1 / -1; }
+.glodrik-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 1.5rem;
+}
+.glodrik-form-grid-source {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.glodrik-form-wide {
+  grid-column: 1 / -1;
+}
 @media (max-width: 767px) {
-  .glodrik-form-grid, .glodrik-form-grid-source { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-form-grid,
+  .glodrik-form-grid-source {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-.glodrik-form-with-button { display: flex; gap: 0.5rem; }
-.glodrik-form-with-button > .pf-v6-c-form-control { flex: 1; min-width: 0; }
+.glodrik-form-with-button {
+  display: flex;
+  gap: 0.5rem;
+}
+.glodrik-form-with-button > .pf-v6-c-form-control {
+  flex: 1;
+  min-width: 0;
+}
 
-.glodrik-form-checks { display: flex; flex-direction: column; gap: 0.65rem; }
-.glodrik-form-checks-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1.5rem; }
-@media (max-width: 767px) { .glodrik-form-checks-row { grid-template-columns: minmax(0, 1fr); } }
-.glodrik-form-checks-row > .pf-v6-c-check { align-content: start; } /* a taller neighbour mustn't stretch the label row */
-.glodrik-form-checks .pf-v6-c-check__description { margin-block-start: 0; }
+.glodrik-form-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.glodrik-form-checks-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+@media (max-width: 767px) {
+  .glodrik-form-checks-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.glodrik-form-checks-row > .pf-v6-c-check {
+  align-content: start;
+} /* a taller neighbour mustn't stretch the label row */
+.glodrik-form-checks .pf-v6-c-check__description {
+  margin-block-start: 0;
+}
 
-.glodrik-form-sync { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; }
+.glodrik-form-sync {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.5rem;
+}
 .glodrik-form-sync-side {
-  display: flex; flex-direction: column; gap: 1rem;
-  padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--glodrik-border);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-inline-start: 1.5rem;
+  border-inline-start: 1px solid var(--glodrik-border);
 }
 @media (max-width: 767px) {
-  .glodrik-form-sync { grid-template-columns: minmax(0, 1fr); }
-  .glodrik-form-sync-side { padding-inline-start: 0; border-inline-start: 0; }
+  .glodrik-form-sync {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .glodrik-form-sync-side {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
 }
-
 
 /* The tooltip wraps the button in a display: contents element, so no child combinator. */
-.glodrik-form-with-button .pf-v6-c-button { padding-block: 0.2rem; padding-inline: 0.5rem; }
+.glodrik-form-with-button .pf-v6-c-button {
+  padding-block: 0.2rem;
+  padding-inline: 0.5rem;
+}
 
 /* Several pick lists in one card (components/PickList.tsx). */
-.glodrik-picklist { display: flex; flex-direction: column; gap: 0.5rem; }
-.glodrik-picklist .pf-v6-c-form__group-control { display: flex; flex-direction: column; gap: 0.5rem; }
-.glodrik-picklist + .glodrik-picklist { margin-block-start: 1.25rem; }
+.glodrik-picklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.glodrik-picklist .pf-v6-c-form__group-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.glodrik-picklist + .glodrik-picklist {
+  margin-block-start: 1.25rem;
+}
 
 /* The variables field's check (components/VarsField.tsx): the line it's about, as typed. */
-.glodrik-vars-line { display: block; white-space: pre; overflow-x: auto; }
+.glodrik-vars-line {
+  display: block;
+  white-space: pre;
+  overflow-x: auto;
+}
 
 /* The object as it is now, beside its form (template). */
 
 /* The blueprint's column: centred, its heading aligned with it. */
-.glodrik-form-narrow { inline-size: 100%; max-inline-size: 60rem; margin-inline: auto; }
-.glodrik-form-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-.pf-v6-c-form.glodrik-form-main:is(.glodrik-form-narrow, .glodrik-form-full) { gap: 1.25rem; }
-:is(.glodrik-form-narrow, .glodrik-form-full) .glodrik-form-card { padding: 1rem 1.5rem 1.25rem; }
-:is(.glodrik-form-narrow, .glodrik-form-full) .glodrik-form-grid { gap: 1rem 1.5rem; }
+.glodrik-form-narrow {
+  inline-size: 100%;
+  max-inline-size: 60rem;
+  margin-inline: auto;
+}
+.glodrik-form-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+.pf-v6-c-form.glodrik-form-main:is(.glodrik-form-narrow, .glodrik-form-full) {
+  gap: 1.25rem;
+}
+:is(.glodrik-form-narrow, .glodrik-form-full) .glodrik-form-card {
+  padding: 1rem 1.5rem 1.25rem;
+}
+:is(.glodrik-form-narrow, .glodrik-form-full) .glodrik-form-grid {
+  gap: 1rem 1.5rem;
+}
 /* Taller fields and menus (about 40px): easier to read and hit; in dialogs too. On the control itself, where
    PatternFly sets them. */
 :is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body) .pf-v6-c-form-control {
   --pf-v6-c-form-control--PaddingBlockStart--base: var(--pf-t--global--spacer--sm);
   --pf-v6-c-form-control--PaddingBlockEnd--base: var(--pf-t--global--spacer--sm);
 }
-:is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body) .pf-v6-c-menu-toggle.glodrik-menu-select {
+:is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body)
+  .pf-v6-c-menu-toggle.glodrik-menu-select {
   --pf-v6-c-menu-toggle--PaddingBlockStart: var(--pf-t--global--spacer--sm);
   --pf-v6-c-menu-toggle--PaddingBlockEnd: var(--pf-t--global--spacer--sm);
 }
 /* The actions right below the last card, no bar: an option about saving on the left, Cancel and the action right. */
-.glodrik-form-actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; }
-.glodrik-form-actions-start { margin-inline-end: auto; }
+.glodrik-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+}
+.glodrik-form-actions-start {
+  margin-inline-end: auto;
+}
 @media (max-width: 36rem) {
-  .glodrik-form-actions { flex-wrap: wrap; }
-  .glodrik-form-actions-start { flex-basis: 100%; }
+  .glodrik-form-actions {
+    flex-wrap: wrap;
+  }
+  .glodrik-form-actions-start {
+    flex-basis: 100%;
+  }
 }
 
 /* A checkbox with its help icon beside the label (FormCard.tsx HelpCheckbox). */
-.glodrik-check-help { display: inline-flex; align-items: center; gap: 0.25rem; }
+.glodrik-check-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
 /* In a row of options, the help stays beside its label, however long. */
-.glodrik-form-checks-row > .glodrik-check-help { justify-self: start; align-items: flex-start; }
-.glodrik-form-checks-row > .glodrik-check-help > .pf-v6-c-button { margin-block-start: 0.1rem; }
+.glodrik-form-checks-row > .glodrik-check-help {
+  justify-self: start;
+  align-items: flex-start;
+}
+.glodrik-form-checks-row > .glodrik-check-help > .pf-v6-c-button {
+  margin-block-start: 0.1rem;
+}
 
 /* Folded options (FormCard.tsx MoreOptions): a bordered row with the title and what's set, the fields below. */
-.glodrik-form-mores { display: flex; flex-direction: column; gap: 0.5rem; }
-.glodrik-form-more { padding: 0.25rem 1rem; }
-.glodrik-form-more.pf-m-expanded { padding-block-end: 1rem; }
-.glodrik-form-more-toggle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; }
+.glodrik-form-mores {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.glodrik-form-more {
+  padding: 0.25rem 1rem;
+}
+.glodrik-form-more.pf-m-expanded {
+  padding-block-end: 1rem;
+}
+.glodrik-form-more-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.5rem;
+}
 /* Fields one below the other in a grid's cell (a choice and its checkbox). */
-.glodrik-form-stack { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.glodrik-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
 /* Two fields side by side in one form group (a date and a time, which and which weekday). */
-.glodrik-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; } /* the grid's columns */
-@media (max-width: 767px) { .glodrik-form-pair { gap: 0.5rem; } }
+.glodrik-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+} /* the grid's columns */
+@media (max-width: 767px) {
+  .glodrik-form-pair {
+    gap: 0.5rem;
+  }
+}
 /* A menu filtered by typing (FormCard.tsx MenuSelect filter): the toggle shows the focus, not the text field in it. */
-.glodrik-menu-select .pf-v6-c-text-input-group__text-input:focus-visible { outline: none; }
+.glodrik-menu-select .pf-v6-c-text-input-group__text-input:focus-visible {
+  outline: none;
+}
 /* Date and time fields (components/DateField.tsx) fill their column in forms. */
-.glodrik-form-main .glodrik-date-field { display: block; --pf-v6-c-date-picker__input--c-form-control--Width: 100%; }
-.glodrik-form-main .glodrik-date-field .pf-v6-c-input-group__item:first-child { flex: 1; }
+.glodrik-form-main .glodrik-date-field {
+  display: block;
+  --pf-v6-c-date-picker__input--c-form-control--Width: 100%;
+}
+.glodrik-form-main .glodrik-date-field .pf-v6-c-input-group__item:first-child {
+  flex: 1;
+}

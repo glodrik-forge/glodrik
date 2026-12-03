@@ -43,16 +43,38 @@ def ui(api, ui_port, tmp_path_factory):
     internal = free_port()
     conf = tmp_path_factory.mktemp("nginx")
     (conf / "nginx.conf").write_text(
-        (FRONTEND / "nginx" / "nginx.conf").read_text().replace("listen 8080;", f"listen 127.0.0.1:{port};")
-        .replace("listen 127.0.0.1:8081;", f"listen 127.0.0.1:{internal};"))
-    (conf / "api-upstream.conf").write_text(
-        f"upstream glodrik_api {{ server 127.0.0.1:{urlparse(api.url).port}; }}\n")
+        (FRONTEND / "nginx" / "nginx.conf")
+        .read_text()
+        .replace("listen 8080;", f"listen 127.0.0.1:{port};")
+        .replace("listen 127.0.0.1:8081;", f"listen 127.0.0.1:{internal};")
+    )
+    (conf / "api-upstream.conf").write_text(f"upstream glodrik_api {{ server 127.0.0.1:{urlparse(api.url).port}; }}\n")
     name = f"glodrik-ui-test-{uuid.uuid4().hex[:6]}"
-    subprocess.run(["podman", "run", "-d", "--rm", "--name", name, "--hostname", name, "--network", "host",
-                    "-e", f"GLODRIK_FRONTEND_STATUS_URL=http://127.0.0.1:{internal}", "-e", "GLODRIK_METRICS_INTERVAL=2",
-                    "-v", f"{conf / 'nginx.conf'}:/etc/nginx/nginx.conf:ro,Z",
-                    "-v", f"{conf / 'api-upstream.conf'}:/etc/nginx/glodrik/api-upstream.conf:ro,Z",
-                    IMAGE], check=True, capture_output=True)
+    subprocess.run(
+        [
+            "podman",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "--hostname",
+            name,
+            "--network",
+            "host",
+            "-e",
+            f"GLODRIK_FRONTEND_STATUS_URL=http://127.0.0.1:{internal}",
+            "-e",
+            "GLODRIK_METRICS_INTERVAL=2",
+            "-v",
+            f"{conf / 'nginx.conf'}:/etc/nginx/nginx.conf:ro,Z",
+            "-v",
+            f"{conf / 'api-upstream.conf'}:/etc/nginx/glodrik/api-upstream.conf:ro,Z",
+            IMAGE,
+        ],
+        check=True,
+        capture_output=True,
+    )
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(50):
@@ -68,6 +90,7 @@ def ui(api, ui_port, tmp_path_factory):
 
 def free_port() -> int:
     import socket
+
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -82,8 +105,15 @@ def resources(api):
     inv = api.call("POST", "/inventories", {"name": f"ui-{n}", **owner})
     api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": "unused", "address": "192.0.2.1"})
     proj = api.call("POST", "/projects", {"name": f"ui-{n}", "path": str(HERE / "project"), **owner})
-    return {"n": n, "team": team["name"], "inventory": inv["name"], "project": proj["name"],
-            "team_id": team["id"], "inventory_id": inv["id"], "project_id": proj["id"]}
+    return {
+        "n": n,
+        "team": team["name"],
+        "inventory": inv["name"],
+        "project": proj["name"],
+        "team_id": team["id"],
+        "inventory_id": inv["id"],
+        "project_id": proj["id"],
+    }
 
 
 @pytest.fixture(scope="module")
@@ -95,8 +125,14 @@ def page(ui, api):
         # Console errors (CSP violations among them) and uncaught exceptions. Failed
         # requests are left out: the tests cause a 401 and a 409 on purpose.
         pg.problems = []
-        pg.on("console", lambda m: pg.problems.append(m.text)
-              if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
+        pg.on(
+            "console",
+            lambda m: (
+                pg.problems.append(m.text)
+                if m.type == "error" and not m.text.startswith("Failed to load resource")
+                else None
+            ),
+        )
         pg.on("pageerror", lambda e: pg.problems.append(str(e)))
         pg.goto(ui)
         yield pg
@@ -313,17 +349,33 @@ def test_template_variables(page, ui, api, resources, tmp_path):
     n = resources["n"]
     key = tmp_path / "id"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
-    cred = api.call("POST", "/credentials", {"name": f"vars-deploy-{n}", "username": "deploy",
-                                             "ssh_private_key": key.read_text()})
+    cred = api.call(
+        "POST", "/credentials", {"name": f"vars-deploy-{n}", "username": "deploy", "ssh_private_key": key.read_text()}
+    )
     gw = api.call("POST", "/gateways", {"name": f"vars-dmz-{n}", "address": "192.0.2.10", "port": 2222})
     inv = api.call("POST", "/inventories", {"name": f"vars-{n}"})
-    api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": "target9", "address": "192.0.2.21",
-                                                         "vars": {"location": "vienna"}})
-    api.call("POST", f"/inventories/{inv['id']}/groups", {"name": "targets", "hosts": ["target9"],
-                                                          "credential_id": cred["id"], "gateway_id": gw["id"]})
+    api.call(
+        "POST",
+        f"/inventories/{inv['id']}/hosts",
+        {"name": "target9", "address": "192.0.2.21", "vars": {"location": "vienna"}},
+    )
+    api.call(
+        "POST",
+        f"/inventories/{inv['id']}/groups",
+        {"name": "targets", "hosts": ["target9"], "credential_id": cred["id"], "gateway_id": gw["id"]},
+    )
     proj = api.call("POST", "/projects", {"name": f"vars-{n}", "path": str(HERE / "project")})
-    t = api.call("POST", "/templates", {"name": f"vars-{n}", "project_id": proj["id"], "playbook": "reach.yml",
-                                        "inventory_id": inv["id"], "execution_environment_id": api.ee()})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"vars-{n}",
+            "project_id": proj["id"],
+            "playbook": "reach.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": api.ee(),
+        },
+    )
     page.goto(f"{ui}/templates/{t['id']}?tab=variables")
     expect(page.get_by_role("heading", name="Choose a host")).to_be_visible()
     page.locator("#variables-host").click()
@@ -358,11 +410,24 @@ def test_compare_runs(page, ui, api, resources):
     """Two runs of a template: the job page compares with the run before, the page shows the extra variable that
     differs, the grid with all results, and a cell's output of both runs with the differing line marked; two runs
     chosen in a Jobs tab compare too."""
-    t = api.call("POST", "/templates", {"name": f"Compare {resources['n']}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "inventory_id": resources["inventory_id"],
-                                        "playbook": "hello.yml", "execution_environment_id": api.ee(EE)})
-    first = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {"extra_vars": {"greeting": "servus"}})["id"])
-    second = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {"extra_vars": {"greeting": "hallo"}})["id"])
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Compare {resources['n']}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": resources["inventory_id"],
+            "playbook": "hello.yml",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    first = api.wait_finished(
+        api.call("POST", f"/templates/{t['id']}/launch", {"extra_vars": {"greeting": "servus"}})["id"]
+    )
+    second = api.wait_finished(
+        api.call("POST", f"/templates/{t['id']}/launch", {"extra_vars": {"greeting": "hallo"}})["id"]
+    )
 
     page.goto(f"{ui}/jobs/{second['id']}")
     page.get_by_role("button", name=f"Compare with #{first['number']}").click()
@@ -415,7 +480,9 @@ def test_projects_list(page, resources):
     projects = page.get_by_role("grid", name="Projects")
     expect(projects.get_by_role("row")).to_have_count(2)  # the header and the project
     expect(row(page, name)).to_contain_text("Local")
-    expect(row(page, name).locator(".glodrik-badge-neutral", has_text="Local")).to_be_visible()  # a badge: grey, nothing to sync
+    expect(
+        row(page, name).locator(".glodrik-badge-neutral", has_text="Local")
+    ).to_be_visible()  # a badge: grey, nothing to sync
     # The pencil opens the edit page directly; Delete is in the "…" only, and asks first.
     expect(row(page, name).get_by_role("button", name=re.compile("^Delete "))).to_have_count(0)
     row_action(page, name, "Delete")
@@ -523,16 +590,27 @@ def test_project_page(page, resources, api):
     expect(shared).to_have_count(0)
     api.call("DELETE", f"/teams/{other['id']}")
     # Jobs: a launch shows with its number and playbook; filters live in the URL.
-    t = api.call("POST", "/templates", {"name": f"Runs {resources['n']}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "inventory_id": resources["inventory_id"],
-                                        "playbook": "hello.yml", "execution_environment_id": api.ee(EE)})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Runs {resources['n']}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": resources["inventory_id"],
+            "playbook": "hello.yml",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
     job = api.call("POST", f"/templates/{t['id']}/launch", {})
     page.get_by_role("tab", name="Jobs").click()
     expect(page).to_have_url(re.compile(r"tab=jobs"))
     # The tab starts with its charts; Live updates is in the page's header, Export in the toolbar.
     expect(page.get_by_role("heading", name="Jobs", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Live updates")).to_be_visible()
-    expect(page.locator(".glodrik-runs .pf-v6-c-toolbar").get_by_role("button", name="Export", exact=True)).to_be_visible()
+    expect(
+        page.locator(".glodrik-runs .pf-v6-c-toolbar").get_by_role("button", name="Export", exact=True)
+    ).to_be_visible()
     expect(page.locator(".glodrik-table-footer")).not_to_contain_text("Times shown in")
     runs = page.get_by_role("grid", name="Jobs")
     run = runs.get_by_role("row").filter(has_text=f"#{job['number']}")
@@ -603,46 +681,119 @@ def test_project_page(page, resources, api):
 def test_git_project_details(page, ui, api):
     """Git details: the scoped charts and links, collapsible settings and the synced content table."""
     name = f"catalog-{uuid.uuid4().hex[:6]}"
-    project = api.call("POST", "/projects", {"name": name, "kind": "git",
-        "url": "https://github.com/ansible/ansible-examples.git", "description": "Example playbooks for the development team.",
-        "allow_branch_override": True, "install_requirements": True})
+    project = api.call(
+        "POST",
+        "/projects",
+        {
+            "name": name,
+            "kind": "git",
+            "url": "https://github.com/ansible/ansible-examples.git",
+            "description": "Example playbooks for the development team.",
+            "allow_branch_override": True,
+            "install_requirements": True,
+        },
+    )
     route = f"**/api/projects/{project['id']}"
     revision = "b5058654" + "0" * 32
-    samples = {"branch": None, "revision": revision, "content_revision": None,
-               "synced_at": "2026-11-24T15:00:00Z", "job_id": str(uuid.uuid4()),
-               "playbooks": [{"name": "Provision instances", "path": f"{'examples' if i < 20 else 'site'}/playbook-{i:02d}.yml",
-                              "plays": [{"name": "Provision instances", "hosts": "all", "become": True,
-                                         "roles": ["common", {"role": "nginx", "tags": ["web"]}]},
-                                        {"import_playbook": "db.yml"}], "plays_more": 0,
-                              "tags": [{"play": "Provision instances", "tags": ["always", "web"]},
-                                       {"play": "Set up the database", "tags": ["db"]}]} for i in range(22)],
-               "roles": [{"name": "common", "path": "roles/common", "source": "repository",
-                          "version": None, "description": "Shared configuration",
-                          "meta": {"author": "ops", "issue_tracker_url": "https://example.org/issues", "platforms": [{"name": "EL", "versions": ["9"]}],
-                                   "dependencies": ["base"]}},
-                         {"name": "acme.tools.inner", "path": ".glodrik/collections/ansible_collections/acme/tools/roles/inner",
-                          "source": "requirements", "version": "0.3.0", "description": None, "meta": None,
-                          "collection": "acme.tools"}],
-               "collections": [{"name": "acme.tools", "path": ".glodrik/collections/ansible_collections/acme/tools",
-                                "source": "requirements", "version": "0.3.0", "description": "Tools", "meta": None}]}
+    samples = {
+        "branch": None,
+        "revision": revision,
+        "content_revision": None,
+        "synced_at": "2026-11-24T15:00:00Z",
+        "job_id": str(uuid.uuid4()),
+        "playbooks": [
+            {
+                "name": "Provision instances",
+                "path": f"{'examples' if i < 20 else 'site'}/playbook-{i:02d}.yml",
+                "plays": [
+                    {
+                        "name": "Provision instances",
+                        "hosts": "all",
+                        "become": True,
+                        "roles": ["common", {"role": "nginx", "tags": ["web"]}],
+                    },
+                    {"import_playbook": "db.yml"},
+                ],
+                "plays_more": 0,
+                "tags": [
+                    {"play": "Provision instances", "tags": ["always", "web"]},
+                    {"play": "Set up the database", "tags": ["db"]},
+                ],
+            }
+            for i in range(22)
+        ],
+        "roles": [
+            {
+                "name": "common",
+                "path": "roles/common",
+                "source": "repository",
+                "version": None,
+                "description": "Shared configuration",
+                "meta": {
+                    "author": "ops",
+                    "issue_tracker_url": "https://example.org/issues",
+                    "platforms": [{"name": "EL", "versions": ["9"]}],
+                    "dependencies": ["base"],
+                },
+            },
+            {
+                "name": "acme.tools.inner",
+                "path": ".glodrik/collections/ansible_collections/acme/tools/roles/inner",
+                "source": "requirements",
+                "version": "0.3.0",
+                "description": None,
+                "meta": None,
+                "collection": "acme.tools",
+            },
+        ],
+        "collections": [
+            {
+                "name": "acme.tools",
+                "path": ".glodrik/collections/ansible_collections/acme/tools",
+                "source": "requirements",
+                "version": "0.3.0",
+                "description": "Tools",
+                "meta": None,
+            }
+        ],
+    }
 
     def projected_state(req):
         response = req.fetch()
-        req.fulfill(response=response, json={**response.json(), "revision": revision, "synced_branch": "master",
-                                             "sync_status": "successful", "synced_at": samples["synced_at"]})
+        req.fulfill(
+            response=response,
+            json={
+                **response.json(),
+                "revision": revision,
+                "synced_branch": "master",
+                "sync_status": "successful",
+                "synced_at": samples["synced_at"],
+            },
+        )
 
     def sample_activity(req):
         from datetime import timedelta
         from urllib.parse import parse_qs
+
         params = parse_qs(urlparse(req.request.url).query)
         if params.get("project") != [project["id"]]:
             return req.fallback()
         sync = params.get("template") == ["sync"]
         start = datetime.fromisoformat(params["start"][0]).date()
-        req.fulfill(json=[{"day": str(start + timedelta(days=i)), "runs": 9, "successful": (i % 5) + 1,
-                           "failed": i % 3, "canceled": 0 if sync else i % 2,
-                           "median_duration": 24 + i % 8 * 4, "p95_duration": 78}
-                          for i in range(30)])
+        req.fulfill(
+            json=[
+                {
+                    "day": str(start + timedelta(days=i)),
+                    "runs": 9,
+                    "successful": (i % 5) + 1,
+                    "failed": i % 3,
+                    "canceled": 0 if sync else i % 2,
+                    "median_duration": 24 + i % 8 * 4,
+                    "p95_duration": 78,
+                }
+                for i in range(30)
+            ]
+        )
 
     page.route(route, projected_state)
     page.route(route + "/content", lambda req: req.fulfill(json=samples))
@@ -675,8 +826,17 @@ def test_git_project_details(page, ui, api):
             expect(page.get_by_role("region", name=title).locator("canvas")).to_have_count(1)
         # Every option of the edit form, with its label, nothing collapsed.
         source = page.get_by_role("region", name="Source control")
-        for term in ("Source type", "Source credential", "Repository URL", "Branch / tag / commit", "Proxy",
-                     "Certificate authorities", "Allow branch override", "Track submodules", "Git LFS"):
+        for term in (
+            "Source type",
+            "Source credential",
+            "Repository URL",
+            "Branch / tag / commit",
+            "Proxy",
+            "Certificate authorities",
+            "Allow branch override",
+            "Track submodules",
+            "Git LFS",
+        ):
             expect(source.get_by_text(term, exact=True)).to_be_visible()
         sync_card = page.get_by_role("region", name="Sync behavior")
         for term in ("Update on launch", "Install requirements", "Sync on push", "Cache timeout", "Sync timeout"):
@@ -709,7 +869,8 @@ def test_git_project_details(page, ui, api):
         expect(details.get_by_role("heading", level=2)).to_have_text("playbook-00.yml")
         expect(details).to_contain_text("b5058654")
         expect(details.get_by_role("link", name="View source")).to_have_attribute(
-            "href", f"https://github.com/ansible/ansible-examples/blob/{revision}/examples/playbook-00.yml")
+            "href", f"https://github.com/ansible/ansible-examples/blob/{revision}/examples/playbook-00.yml"
+        )
         expect(details.get_by_role("region", name="Play 1")).to_contain_text("become")
         expect(details.get_by_role("region", name="Play 1")).to_contain_text("role: nginx")
         expect(details.get_by_role("region", name="Play 2")).to_contain_text("Imports db.yml")
@@ -721,7 +882,9 @@ def test_git_project_details(page, ui, api):
         details.get_by_role("button", name="Close the details").click()
         expect(details).to_have_count(0)
         # The Directory filter (the chart's bars set it too): top-level directories.
-        content.locator(".pf-v6-c-toolbar").get_by_role("button", name="Directory").click()  # the filter, not the header
+        content.locator(".pf-v6-c-toolbar").get_by_role(
+            "button", name="Directory"
+        ).click()  # the filter, not the header
         page.get_by_role("menuitem", name=re.compile(r"^site")).click()
         page.keyboard.press("Escape")
         expect(content.get_by_role("button", name="playbook-21.yml")).to_be_visible()
@@ -743,9 +906,11 @@ def test_git_project_details(page, ui, api):
         expect(role.get_by_role("region", name="Metadata")).to_contain_text("dependencies")
         expect(role.get_by_role("region", name="Metadata")).to_contain_text("base")
         expect(role.get_by_role("link", name="https://example.org/issues")).to_have_attribute(
-            "href", "https://example.org/issues")
+            "href", "https://example.org/issues"
+        )
         expect(role.get_by_role("link", name="View source")).to_have_attribute(
-            "href", f"https://github.com/ansible/ansible-examples/blob/{revision}/roles/common")
+            "href", f"https://github.com/ansible/ansible-examples/blob/{revision}/roles/common"
+        )
         # A collection's roles are listed with it, and it names them.
         content.get_by_role("button", name="Collections: 1").click()
         content.get_by_role("button", name="acme.tools").click()
@@ -757,12 +922,15 @@ def test_git_project_details(page, ui, api):
         for theme in ("dark", "light"):
             if theme == "light":
                 page.get_by_role("button", name="Switch to light theme").click()
-            for route_path, label, screen in ((path, name, "details"), (f"{ui}/projects", "Projects", "projects"),
-                                              (f"{ui}/overview", "Overview", "overview")):
+            for route_path, label, screen in (
+                (path, name, "details"),
+                (f"{ui}/projects", "Projects", "projects"),
+                (f"{ui}/overview", "Overview", "overview"),
+            ):
                 page.goto(route_path)
                 expect(page.get_by_role("heading", name=label, level=1)).to_be_visible()
                 expect(page.locator("canvas").first).to_be_visible()
-                if (artifacts := getattr(page, "design_artifacts", None)):
+                if artifacts := getattr(page, "design_artifacts", None):
                     page.screenshot(path=artifacts / f"{screen}-{theme}.png", full_page=True)
         page.goto(path)
         page.get_by_role("region", name="Sync duration").get_by_role("link", name="Open the project syncs list").click()
@@ -770,26 +938,32 @@ def test_git_project_details(page, ui, api):
         expect(page.get_by_role("region", name="Job activity")).to_contain_text("Syncs")
         expect(page.locator(".glodrik-runs .pf-v6-c-toolbar")).to_contain_text("Period")  # the chart's span, removable
         page.go_back()
-        page.get_by_role("region", name="Jobs using this project").get_by_role("link", name="Open the jobs using this project list").click()
+        page.get_by_role("region", name="Jobs using this project").get_by_role(
+            "link", name="Open the jobs using this project list"
+        ).click()
         expect(page).to_have_url(re.compile(r"tab=jobs&template=playbook&from=\d+&to=\d+"))
         page.goto(f"{path}?tab=content")
         page.set_viewport_size({"width": 390, "height": 850})
         expect(page.get_by_role("heading", name=name, level=1)).to_be_visible()
         expect(first).to_be_visible()
-        if (artifacts := getattr(page, "design_artifacts", None)):
+        if artifacts := getattr(page, "design_artifacts", None):
             page.screenshot(path=artifacts / "details-narrow.png", full_page=True)
         main = page.locator("main")
         try:
-            page.wait_for_function("() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }",
-                                   timeout=3000)
+            page.wait_for_function(
+                "() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }",
+                timeout=3000,
+            )
         except sync_api.TimeoutError:
-            print(main.evaluate("""el => {
+            print(
+                main.evaluate("""el => {
                 const edge = el.getBoundingClientRect().right;
                 const s = getComputedStyle(el);
                 return { width: el.clientWidth, scroll: el.scrollWidth, edge, overflow: s.overflowX,
                     outside: [...el.querySelectorAll("*")].filter(node => node.getBoundingClientRect().right > edge + 1)
                         .slice(0, 48).map(node => [node.tagName, String(node.className), node.getBoundingClientRect().right]) };
-            }"""))
+            }""")
+            )
             raise
 
         breadcrumb.get_by_role("link", name="Projects").click()
@@ -830,10 +1004,14 @@ def test_project_form(page, resources):
     page.get_by_role("button", name="Create project").click()
     expect(page.get_by_role("heading", name=name, level=1)).to_be_visible()
     expect(page.get_by_role("region", name="Sync behavior")).to_contain_text("120 seconds")
-    expect(page.get_by_role("region", name="Source control")).to_contain_text("git doesn't check the server's certificate")
+    expect(page.get_by_role("region", name="Source control")).to_contain_text(
+        "git doesn't check the server's certificate"
+    )
     expect(page.get_by_role("region", name="Source control")).to_contain_text("None: git connects directly")
     page.get_by_role("button", name="Edit project").click()
-    expect(page.get_by_role("checkbox", name="Git LFS")).to_be_checked()  # its section opens when an option in it is set
+    expect(
+        page.get_by_role("checkbox", name="Git LFS")
+    ).to_be_checked()  # its section opens when an option in it is set
     page.get_by_label("Description").fill("Made by the UI test")
     expect(page.get_by_label("Sync after saving")).not_to_be_checked()
     page.get_by_role("button", name="Save changes").click()
@@ -856,9 +1034,18 @@ def test_inventory_jobs_and_statistics(page, ui, api, resources):
     """An inventory's Details chart the jobs using it, its Jobs tab lists what ran on it (no Inventory column), its
     Statistics tab the template's figures with its templates and the hosts that failed most."""
     inv = resources["inventory_id"]
-    t = api.call("POST", "/templates", {"name": f"On inv {resources['n']}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "inventory_id": inv,
-                                        "playbook": "hello.yml", "execution_environment_id": api.ee(EE)})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"On inv {resources['n']}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": inv,
+            "playbook": "hello.yml",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
     job = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
     # Groups: the largest by hosts and where they come from, above the list.
     group = api.call("POST", f"/inventories/{inv}/groups", {"name": f"web{resources['n']}", "hosts": ["unused"]})
@@ -883,8 +1070,14 @@ def test_inventory_jobs_and_statistics(page, ui, api, resources):
     expect(page.get_by_role("button", name="Live updates")).to_be_visible()
     page.get_by_role("tab", name="Statistics").click()
     expect(page).to_have_url(re.compile(r"tab=stats"))
-    for title in ("Job runs", "Job activity", "Execution duration", "Template usage", "Hosts failing most",
-                  "Activity heatmap"):
+    for title in (
+        "Job runs",
+        "Job activity",
+        "Execution duration",
+        "Template usage",
+        "Hosts failing most",
+        "Activity heatmap",
+    ):
         expect(page.get_by_role("region", name=title)).to_be_visible()
     expect(page.get_by_label("Incl. sync jobs")).to_have_count(0)  # no sources
     expect(page.get_by_role("button", name="Branch")).to_have_count(0)
@@ -935,7 +1128,9 @@ def test_inventories(page, api, resources):
     host.click()
     expect(page).to_have_url(re.compile(r"/hosts/[0-9a-f-]+$"))
     # Neither it nor its groups set a credential or gateway.
-    expect(page.get_by_role("region", name="Connection").locator(".glodrik-badge-neutral", has_text="None")).to_have_count(2)
+    expect(
+        page.get_by_role("region", name="Connection").locator(".glodrik-badge-neutral", has_text="None")
+    ).to_have_count(2)
     # Its groups on a tab of their own: Join group in a small dialog, Leave group in the row's menu.
     group = api.call("POST", f"/inventories/{resources['inventory_id']}/groups", {"name": f"db{resources['n']}"})
     page.reload()
@@ -1013,7 +1208,9 @@ def test_inventories(page, api, resources):
     page.get_by_role("textbox", name="Find an inventory").fill(name)
     expect(row(page, name)).to_contain_text("Made by the UI test")
     row_action(page, name, "Delete")
-    expect(page.get_by_role("dialog", name="Delete inventory?").get_by_role("list", name="Inventory")).to_contain_text(name)
+    expect(page.get_by_role("dialog", name="Delete inventory?").get_by_role("list", name="Inventory")).to_contain_text(
+        name
+    )
     page.get_by_role("dialog").get_by_role("button", name="Delete inventory").click()
     expect(page.get_by_text("No inventory matches")).to_be_visible()
 
@@ -1031,7 +1228,9 @@ def test_settings(page, api):
     page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_text("Settings saved; they apply now.")).to_be_visible()
     assert api.call("GET", "/me")["date_format"] == "eu"
-    assert any(e["action"] == "settings.updated" for e in api.call("GET", "/audit?action=settings.updated&limit=1")["items"])
+    assert any(
+        e["action"] == "settings.updated" for e in api.call("GET", "/audit?action=settings.updated&limit=1")["items"]
+    )
     choose(page, "s-date_format", "2026-11-28 15:00")
     page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_text("Settings saved; they apply now.")).to_be_visible()
@@ -1049,9 +1248,12 @@ def test_about(page, api):
     version = api.call("GET", "/about")["version"]
     expect(page.get_by_role("region", name="Version")).to_contain_text(version)
     expect(page.get_by_role("region", name="Links").get_by_role("link", name="Open an issue")).to_have_attribute(
-        "href", re.compile(r"/issues$"))
+        "href", re.compile(r"/issues$")
+    )
     license_card = page.get_by_role("region", name="License")
-    expect(license_card.get_by_role("link", name="AGPL-3.0-or-later")).to_have_attribute("href", re.compile(r"/LICENSE$"))
+    expect(license_card.get_by_role("link", name="AGPL-3.0-or-later")).to_have_attribute(
+        "href", re.compile(r"/LICENSE$")
+    )
     expect(license_card).to_contain_text("GPL-3.0-or-later")
     # The build's open source packages with their licenses, the texts beside them.
     oss = page.get_by_role("region", name="Open source components")
@@ -1226,8 +1428,9 @@ def test_operator_sees_and_launches(page, ui, api, resources):
     user = api.call("POST", "/users", {"username": name, "password": "operator password"})
     group = api.call("POST", "/groups", {"organization_id": org, "name": f"{resources['team']} operators"})
     api.call("POST", f"/groups/{group['id']}/members", {"username": name})
-    api.call("POST", "/grants", {"group_id": group["id"], "role": "operator", "scope_type": "team",
-                                 "scope_id": team["id"]})
+    api.call(
+        "POST", "/grants", {"group_id": group["id"], "role": "operator", "scope_type": "team", "scope_id": team["id"]}
+    )
     ctx = page.context.browser.new_context()
     try:
         op = ctx.new_page()
@@ -1243,7 +1446,9 @@ def test_operator_sees_and_launches(page, ui, api, resources):
         expect(op.get_by_role("button", name="New template")).to_have_count(0)
         expect(op.get_by_role("button", name="New folder")).to_have_count(0)
         # Launching only: no Edit, and no "…" (Delete); who may do what is on the template's Permissions tab.
-        expect(row(op, f"Hello {resources['n']}").get_by_role("button", name=re.compile(r"^(Edit|More actions for) "))).to_have_count(0)
+        expect(
+            row(op, f"Hello {resources['n']}").get_by_role("button", name=re.compile(r"^(Edit|More actions for) "))
+        ).to_have_count(0)
         row(op, f"Hello {resources['n']}").get_by_role("button", name="Launch").click()
         op.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
         expect(op.get_by_text("successful", exact=True)).to_be_visible(timeout=120000)
@@ -1378,13 +1583,34 @@ def test_team_switcher(page, ui, api, resources):
 def test_template_credential(page, ui, api, resources):
     """A template's machine credential: chosen in its form, and on its page where each host's comes from."""
     n = resources["n"]
-    cred = api.call("POST", "/credentials", {"name": f"tpl-cred-{n}", "username": "deploy", "password": "not-used",
-                                             "team_id": resources["team_id"]})
-    t = api.call("POST", "/templates", {"name": f"Creds {n}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "playbook": "hello.yml",
-                                        "inventory_id": resources["inventory_id"], "execution_environment_id": api.ee()})
-    vault = api.call("POST", "/credentials", {"name": f"tpl-vault-{n}", "kind": "vault", "username": "prod",
-                                              "password": "not-used", "team_id": resources["team_id"]})
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"tpl-cred-{n}", "username": "deploy", "password": "not-used", "team_id": resources["team_id"]},
+    )
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Creds {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(),
+        },
+    )
+    vault = api.call(
+        "POST",
+        "/credentials",
+        {
+            "name": f"tpl-vault-{n}",
+            "kind": "vault",
+            "username": "prod",
+            "password": "not-used",
+            "team_id": resources["team_id"],
+        },
+    )
     page.goto(f"{ui}/templates/{t['id']}/edit")
     team = resources["team"]
     choose(page, "t-credential", f"tpl-cred-{n} ({team})")
@@ -1396,7 +1622,6 @@ def test_template_credential(page, ui, api, resources):
     card = page.get_by_role("region", name="Credentials", exact=True)
     expect(card.get_by_role("link", name=f"tpl-cred-{n}")).to_be_visible()
     expect(card.get_by_role("link", name=f"tpl-vault-{n}")).to_be_visible()
-
 
 
 SURVEY_YAML = """pages:
@@ -1420,9 +1645,18 @@ def test_survey_in_the_form_and_the_launch_wizard(page, ui, api, resources):
     """A survey saved in its editor, then a launch through the wizard: the second
     page shows only for the first answer that asks for it, and the answers reach the play."""
     n = resources["n"]
-    t = api.call("POST", "/templates", {"name": f"Survey {n}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "playbook": "hello.yml",
-                                        "inventory_id": resources["inventory_id"], "execution_environment_id": api.ee(EE)})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Survey {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
     path = f"{ui}/templates/{t['id']}"
     page.goto(f"{path}?tab=survey")
     page.get_by_role("button", name="Edit survey").click()
@@ -1508,9 +1742,18 @@ def test_survey_editor_keeps_the_template_draft(page, ui, api, resources):
 
 def test_visual_survey_editor(page, ui, api, resources):
     name = f"Visual survey {resources['n']}"
-    saved = api.call("POST", "/templates", {"name": name, "team_id": resources["team_id"],
-        "project_id": resources["project_id"], "playbook": "hello.yml", "inventory_id": resources["inventory_id"],
-        "execution_environment_id": api.ee(EE)})
+    saved = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": name,
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
     endpoint = f"/templates/{saved['id']}"
     page.goto(f"{ui}{endpoint}/survey/edit")
     page.get_by_role("button", name="Add section", exact=True).click()
@@ -1577,25 +1820,86 @@ def test_visual_survey_editor(page, ui, api, resources):
 def test_survey_overview(page, ui, api, resources):
     """Inspect a saved survey's branches and question details without launching a job."""
     name = f"Survey visibility {resources['n']}"
-    saved = api.call("POST", "/templates", {"name": name, "team_id": resources["team_id"],
-        "project_id": resources["project_id"], "playbook": "hello.yml", "inventory_id": resources["inventory_id"],
-        "execution_environment_id": api.ee(EE), "survey": {"pages": [
-            {"title": "Platform", "questions": [
-                {"variable": "platform", "label": "Where should the server run?", "type": "choice", "required": True,
-                 "choices": [{"label": "AWS", "value": "aws"}, {"label": "Azure", "value": "azure"},
-                             {"label": "VMware", "value": "vmware"}]}]},
-            {"title": "AWS", "when": 'platform == "aws"', "questions": [
-                {"variable": "region", "type": "choice", "default": "eu-central-1", "choices": ["eu-central-1", "us-east-1"]},
-                {"variable": "instance_type", "type": "choice", "choices": ["small", {"value": "large", "when": 'region == "eu-central-1"'}]},
-                {"variable": "subnet", "label": "Subnet", "when": 'region == "eu-central-1"'},
-                {"variable": "security_group", "label": "Security group", "when": 'region == "eu-central-1"'}]},
-            {"title": "Azure", "when": 'platform == "azure"', "questions": [{"variable": "location", "required": True}]},
-            {"title": "VMware", "when": 'platform == "vmware"', "questions": [
-                {"variable": "datastore", "required": True},
-                {"variable": "cpus", "type": "integer", "default": 2, "min": 1, "max": 16, "when": "datastore is defined"}]},
-            {"title": "Storage", "questions": [{"variable": "disk_size", "type": "integer"}]},
-            {"title": "Access", "questions": [{"variable": "admin_password", "label": "Admin password", "type": "password"}]},
-        ]}})
+    saved = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": name,
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(EE),
+            "survey": {
+                "pages": [
+                    {
+                        "title": "Platform",
+                        "questions": [
+                            {
+                                "variable": "platform",
+                                "label": "Where should the server run?",
+                                "type": "choice",
+                                "required": True,
+                                "choices": [
+                                    {"label": "AWS", "value": "aws"},
+                                    {"label": "Azure", "value": "azure"},
+                                    {"label": "VMware", "value": "vmware"},
+                                ],
+                            }
+                        ],
+                    },
+                    {
+                        "title": "AWS",
+                        "when": 'platform == "aws"',
+                        "questions": [
+                            {
+                                "variable": "region",
+                                "type": "choice",
+                                "default": "eu-central-1",
+                                "choices": ["eu-central-1", "us-east-1"],
+                            },
+                            {
+                                "variable": "instance_type",
+                                "type": "choice",
+                                "choices": ["small", {"value": "large", "when": 'region == "eu-central-1"'}],
+                            },
+                            {"variable": "subnet", "label": "Subnet", "when": 'region == "eu-central-1"'},
+                            {
+                                "variable": "security_group",
+                                "label": "Security group",
+                                "when": 'region == "eu-central-1"',
+                            },
+                        ],
+                    },
+                    {
+                        "title": "Azure",
+                        "when": 'platform == "azure"',
+                        "questions": [{"variable": "location", "required": True}],
+                    },
+                    {
+                        "title": "VMware",
+                        "when": 'platform == "vmware"',
+                        "questions": [
+                            {"variable": "datastore", "required": True},
+                            {
+                                "variable": "cpus",
+                                "type": "integer",
+                                "default": 2,
+                                "min": 1,
+                                "max": 16,
+                                "when": "datastore is defined",
+                            },
+                        ],
+                    },
+                    {"title": "Storage", "questions": [{"variable": "disk_size", "type": "integer"}]},
+                    {
+                        "title": "Access",
+                        "questions": [{"variable": "admin_password", "label": "Admin password", "type": "password"}],
+                    },
+                ]
+            },
+        },
+    )
     path = f"{ui}/templates/{saved['id']}"
     page.goto(f"{path}?tab=survey")
     page.set_viewport_size({"width": 1586, "height": 992})
@@ -1607,7 +1911,8 @@ def test_survey_overview(page, ui, api, resources):
         expect(visible.locator(".glodrik-survey-otherwise")).to_have_count(0)  # a required choice, all values covered
         expect(visible.get_by_role("region", name="AWS").locator(".glodrik-tags").first).to_contain_text("us-east-1")
         assert visible.locator(".glodrik-survey-question-text").evaluate_all(
-            'rows => rows.every(row => getComputedStyle(row).display === "grid")')
+            'rows => rows.every(row => getComputedStyle(row).display === "grid")'
+        )
         paths = visible.locator(".glodrik-survey-paths")
         expect(paths.locator(".glodrik-survey-continuation-arrow")).to_have_count(2)
         expect(paths).to_be_visible()
@@ -1688,14 +1993,19 @@ def test_survey_overview(page, ui, api, resources):
         expect(page.get_by_role("tree", name="Sections and questions")).to_be_visible()
         assert page.get_by_role("region", name="Sections").evaluate("el => el.parentElement.clientWidth") > 960
         page.get_by_role("treeitem", name="Where should the server run?", exact=True).click()
-        assert page.locator("#survey-question-label").evaluate("el => el.getBoundingClientRect().height") == preview_field_height
+        assert (
+            page.locator("#survey-question-label").evaluate("el => el.getBoundingClientRect().height")
+            == preview_field_height
+        )
         expect(page.locator("textarea#survey-question-when")).to_have_attribute("rows", "1")
         page.set_viewport_size({"width": 1586, "height": 700})
         expect(page.get_by_role("button", name="Add question")).to_be_in_viewport(ratio=1)
         expect(page.get_by_role("button", name="Save changes")).to_be_in_viewport(ratio=1)
         for panel in (".glodrik-survey-editor-outline", ".glodrik-survey-editor-settings"):
             assert page.locator(panel).evaluate("el => el.scrollHeight > el.clientHeight")
-        page.wait_for_function("() => { const main = document.querySelector('main'); return main.scrollHeight <= main.clientHeight + 1; }")
+        page.wait_for_function(
+            "() => { const main = document.querySelector('main'); return main.scrollHeight <= main.clientHeight + 1; }"
+        )
         page.set_viewport_size({"width": 1586, "height": 992})
         page.get_by_role("button", name="YAML", exact=True).click()
         expect(page.get_by_role("textbox", name="Survey YAML")).to_have_value(re.compile("platform"))
@@ -1729,7 +2039,9 @@ def test_survey_overview(page, ui, api, resources):
             visible.get_by_role("region", name="Access").scroll_into_view_if_needed()
             page.screenshot(path=artifacts / "survey-flow-light.png")
         page.set_viewport_size({"width": 390, "height": 850})
-        page.wait_for_function("() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }")
+        page.wait_for_function(
+            "() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }"
+        )
         expect(paths).to_be_hidden()
         expect(visible.get_by_role("region", name="AWS").get_by_role("link", name='platform == "aws"')).to_be_visible()
         expect(inset.get_by_role("link", name='region == "eu-central-1"')).to_be_visible()
@@ -1741,7 +2053,9 @@ def test_survey_overview(page, ui, api, resources):
         expect(first).to_be_focused()
         page.get_by_role("button", name="Edit survey").click()
         expect(page.locator("textarea#survey-section-when")).to_be_visible()
-        page.wait_for_function("() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }")
+        page.wait_for_function(
+            "() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }"
+        )
     finally:
         page.set_viewport_size({"width": 1400, "height": 900})
         dark = page.get_by_role("button", name="Switch to dark theme")
@@ -1754,9 +2068,18 @@ def test_schedule_form_and_list(page, ui, api, resources):
     typed, the list shows it, and its switch pauses it."""
     schedules = page.get_by_role("grid", name="Schedules", exact=True)  # not the Recent changes below it
     n = resources["n"]
-    t = api.call("POST", "/templates", {"name": f"Scheduled {n}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "playbook": "hello.yml",
-                                        "inventory_id": resources["inventory_id"], "execution_environment_id": api.ee(EE)})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Scheduled {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
     page.goto(f"{ui}/templates/{t['id']}?tab=schedules")
     # Without schedules the tab looks the same: planned runs, the list saying none are configured.
     expect(page.get_by_role("region", name="Planned runs")).to_contain_text("0 runs")
@@ -1785,8 +2108,16 @@ def test_schedule_form_and_list(page, ui, api, resources):
     expect(row(schedules, f"Nightly {n}")).to_contain_text("paused")
     # Planned runs: the next seven days of the enabled schedules; a day narrows the list to those running on it.
     today = datetime.now(UTC).date().isoformat()
-    api.call("POST", "/schedules", {"name": f"Daily {n}", "template_id": t["id"], "timezone": "UTC",
-                                    "rule": {"frequency": "days", "start": f"{today}T00:30"}})
+    api.call(
+        "POST",
+        "/schedules",
+        {
+            "name": f"Daily {n}",
+            "template_id": t["id"],
+            "timezone": "UTC",
+            "rule": {"frequency": "days", "start": f"{today}T00:30"},
+        },
+    )
     page.reload()
     planned = page.get_by_role("region", name="Planned runs")
     expect(planned).to_contain_text(f"Daily {n}")
@@ -1820,13 +2151,34 @@ def test_notifications_on_a_template(page, ui, api, resources):
     """A notifier attached on a template's page, its events chosen there, seen from the notifier, and its mail
     previewed."""
     n = resources["n"]
-    cred = api.call("POST", "/credentials", {"name": f"mail-{n}", "kind": "smtp", "url": "smtp+insecure://127.0.0.1:2",
-                                             "team_id": resources["team_id"]})
-    notifier = api.call("POST", "/notifiers", {"name": f"ops-{n}", "credential_id": cred["id"], "team_id": resources["team_id"],
-                                    "sender": "glodrik@example.com", "recipients": ["ops@example.com"]})
-    t = api.call("POST", "/templates", {"name": f"Notified {n}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "playbook": "hello.yml",
-                                        "inventory_id": resources["inventory_id"], "execution_environment_id": api.ee(EE)})
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"mail-{n}", "kind": "smtp", "url": "smtp+insecure://127.0.0.1:2", "team_id": resources["team_id"]},
+    )
+    notifier = api.call(
+        "POST",
+        "/notifiers",
+        {
+            "name": f"ops-{n}",
+            "credential_id": cred["id"],
+            "team_id": resources["team_id"],
+            "sender": "glodrik@example.com",
+            "recipients": ["ops@example.com"],
+        },
+    )
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Notified {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
     page.goto(f"{ui}/templates/{t['id']}")
     page.get_by_role("tab", name="Notifications").click()
     expect(page).to_have_url(re.compile(r"tab=notifications"))
@@ -1866,8 +2218,11 @@ def test_notifications_on_a_template(page, ui, api, resources):
     confirm.get_by_role("button", name="Remove notification").click()
     expect(card.get_by_text("No notifiers attached")).to_be_visible()
     # Attached to the template's team, it shows here too: read-only, with where it's set.
-    sub = api.call("POST", "/notification-subscriptions", {"notifier_id": notifier["id"], "scope_type": "team",
-                                                           "scope_id": resources["team_id"], "events": ["failed"]})
+    sub = api.call(
+        "POST",
+        "/notification-subscriptions",
+        {"notifier_id": notifier["id"], "scope_type": "team", "scope_id": resources["team_id"], "events": ["failed"]},
+    )
     page.reload()
     inherited = row(page.get_by_role("grid", name="Notifications", exact=True), f"ops-{n}")  # not Recent changes
     expect(inherited).to_contain_text("Team · ")
@@ -1889,7 +2244,9 @@ def test_a_teams_notifier(page, ui, api, resources):
     page.locator("#n-webhook").fill("https://intranet.example.com/hook")
     expect(page.get_by_text("Not a Workflows webhook URL")).to_be_visible()
     expect(page.get_by_role("button", name="Create notifier")).to_be_disabled()
-    page.locator("#n-webhook").fill("https://prod-12.westeurope.logic.azure.com:443/workflows/x/triggers/manual/paths/invoke?sig=s")
+    page.locator("#n-webhook").fill(
+        "https://prod-12.westeurope.logic.azure.com:443/workflows/x/triggers/manual/paths/invoke?sig=s"
+    )
     page.get_by_role("button", name="Create notifier").click()
     page.wait_for_url(re.compile(r"/notifications/[0-9a-f-]+$"))
     channel = page.get_by_role("region", name="Teams channel")
@@ -1976,20 +2333,50 @@ def test_default_credentials(page, ui, api, resources):
     beside them; a template of the team shows the defaults its jobs also get."""
     n, team = resources["n"], resources["team"]
     org = api.team["organization_id"]
-    cred = api.call("POST", "/credentials", {"name": f"default-{n}", "username": "deploy", "password": "not-used",
-                                             "team_id": resources["team_id"]})
-    vault = api.call("POST", "/credentials", {"name": f"team-vault-{n}", "kind": "vault", "username": "prod",
-                                              "password": "not-used", "team_id": resources["team_id"]})
-    org_vault = api.call("POST", "/credentials", {"name": f"org-vault-{n}", "kind": "vault", "username": "shared",
-                                                  "password": "not-used", "organization_id": org})
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"default-{n}", "username": "deploy", "password": "not-used", "team_id": resources["team_id"]},
+    )
+    vault = api.call(
+        "POST",
+        "/credentials",
+        {
+            "name": f"team-vault-{n}",
+            "kind": "vault",
+            "username": "prod",
+            "password": "not-used",
+            "team_id": resources["team_id"],
+        },
+    )
+    org_vault = api.call(
+        "POST",
+        "/credentials",
+        {
+            "name": f"org-vault-{n}",
+            "kind": "vault",
+            "username": "shared",
+            "password": "not-used",
+            "organization_id": org,
+        },
+    )
     before = api.call("GET", f"/organizations/{org}")["default_vault_credential_ids"]
     api.call("PATCH", f"/organizations/{org}", {"default_vault_credential_ids": [*before, org_vault["id"]]})
-    t = api.call("POST", "/templates", {"name": f"Defaults {n}", "team_id": resources["team_id"],
-                                        "project_id": resources["project_id"], "playbook": "hello.yml",
-                                        "inventory_id": resources["inventory_id"], "execution_environment_id": api.ee()})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Defaults {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(),
+        },
+    )
     try:
         page.goto(f"{ui}/organization?tab=credentials")
-        table = page.locator("table[aria-label=\"Default credentials\"] tbody tr")
+        table = page.locator('table[aria-label="Default credentials"] tbody tr')
         expect(table.first).to_contain_text("Organization")
         expect(table.first).to_contain_text(f"org-vault-{n}")
         page.get_by_label("Find a team").fill(team)
@@ -2013,7 +2400,11 @@ def test_default_credentials(page, ui, api, resources):
         expect(card).to_contain_text(f"org-vault-{n} (the organization's)")
     finally:
         api.call("DELETE", f"/templates/{t['id']}")
-        api.call("PATCH", f"/teams/{resources['team_id']}", {"default_credential_id": None, "default_vault_credential_ids": []})
+        api.call(
+            "PATCH",
+            f"/teams/{resources['team_id']}",
+            {"default_credential_id": None, "default_vault_credential_ids": []},
+        )
         api.call("PATCH", f"/organizations/{org}", {"default_vault_credential_ids": before})
         for c in (cred, vault, org_vault):
             api.call("DELETE", f"/credentials/{c['id']}")
@@ -2023,10 +2414,22 @@ def test_source_vault_credentials(page, ui, api, resources):
     """An inventory source's vault credentials, chosen in its form like a template's."""
     n, team = resources["n"], resources["team"]
     inv = api.call("POST", "/inventories", {"name": f"Vaulted {n}", "team_id": resources["team_id"]})
-    src = api.call("POST", f"/inventories/{inv['id']}/sources", {"name": f"vaulted-{n}", "path": "hosts.yml",
-                                                                 "project_id": resources["project_id"]})
-    vault = api.call("POST", "/credentials", {"name": f"src-vault-{n}", "kind": "vault", "username": "prod",
-                                              "password": "not-used", "team_id": resources["team_id"]})
+    src = api.call(
+        "POST",
+        f"/inventories/{inv['id']}/sources",
+        {"name": f"vaulted-{n}", "path": "hosts.yml", "project_id": resources["project_id"]},
+    )
+    vault = api.call(
+        "POST",
+        "/credentials",
+        {
+            "name": f"src-vault-{n}",
+            "kind": "vault",
+            "username": "prod",
+            "password": "not-used",
+            "team_id": resources["team_id"],
+        },
+    )
     try:
         page.goto(f"{ui}/inventories/{inv['id']}/sources/{src['id']}/edit")
         choose(page, "s-vault", f"src-vault-{n}: prod ({team})")
@@ -2051,8 +2454,11 @@ def test_galaxy_servers(page, ui, api, resources):
     n = resources["n"]
     org = api.team["organization_id"]
     before = api.call("GET", f"/organizations/{org}")["galaxy_credential_ids"]
-    cred = api.call("POST", "/credentials", {"name": f"hub-{n}", "kind": "galaxy", "url": f"https://hub-{n}.example/api/galaxy/",
-                                             "organization_id": org})
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"hub-{n}", "kind": "galaxy", "url": f"https://hub-{n}.example/api/galaxy/", "organization_id": org},
+    )
     try:
         page.goto(f"{ui}/organization?tab=galaxy")
         page.get_by_role("button", name="Add Galaxy server").click()
@@ -2076,14 +2482,15 @@ def test_galaxy_servers(page, ui, api, resources):
 def test_the_frontend_forwards(ui, api):
     """nginx forwards /api to the backend, except the workers' endpoints; a test run's copy larger than the other
     calls' 1 MB gets through (the backend answers, not nginx)."""
+
     def status(url: str, method: str = "GET", data: bytes | None = None) -> int:
-        req = urllib.request.Request(url, method=method, data=data,
-                                     headers={"Authorization": f"Bearer {api.token}"})
+        req = urllib.request.Request(url, method=method, data=data, headers={"Authorization": f"Bearer {api.token}"})
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.status
         except urllib.error.HTTPError as e:
             return e.code
+
     job = f"/api/internal/jobs/{uuid.uuid4()}/spec"
     assert status(f"{api.url}{job}") in (401, 403)  # the backend itself: a worker token is needed
     for path in (job, "/api/internal/workers/heartbeat", "/api//internal/jobs/x/spec", "/api/%69nternal/jobs/x/spec"):
@@ -2096,14 +2503,17 @@ def test_the_frontend_forwards(ui, api):
 
 def test_topology(page, ui, api, resources):
     """Every component in the diagram, a box opening its tab; workers, brokers and gateways as lists."""
-    gw = api.call("POST", "/gateways", {"name": f"zone-{resources['n']}", "address": "192.0.2.77",
-                                        "organization_id": api.team["organization_id"]})
+    gw = api.call(
+        "POST",
+        "/gateways",
+        {"name": f"zone-{resources['n']}", "address": "192.0.2.77", "organization_id": api.team["organization_id"]},
+    )
     try:
         page.goto(f"{ui}/topology")
         diagram = page.get_by_role("group", name="Topology diagram")
         for name in ("Frontend", "Backend", "PostgreSQL", "Valkey", "Brokers", f"zone-{resources['n']}"):
             expect(diagram.get_by_role("button", name=re.compile(f"^{re.escape(name)}: "))).not_to_have_count(0)
-        services = page.locator("table[aria-label=\"Services\"] tbody tr")
+        services = page.locator('table[aria-label="Services"] tbody tr')
         expect(services.filter(has_text="PostgreSQL")).to_contain_text("running")
         # The frontend container reports itself (its reporter, through nginx): a row and its graphs.
         frontend = services.filter(has_text="glodrik-ui-test-")
@@ -2128,9 +2538,10 @@ def test_topology(page, ui, api, resources):
         diagram.get_by_role("button", name=re.compile(r"^Brokers: ")).first.click()
         expect(page.get_by_role("tab", name="Brokers", selected=True)).to_be_visible()
         page.get_by_role("tab", name="Workers").click()
-        expect(page.locator("table[aria-label=\"Workers\"] tbody tr").first).to_contain_text("online")
-        expect(page.get_by_role("region", name="Performance").get_by_role("region", name="CPU").locator("canvas")
-               ).to_have_count(1, timeout=30000)
+        expect(page.locator('table[aria-label="Workers"] tbody tr').first).to_contain_text("online")
+        expect(
+            page.get_by_role("region", name="Performance").get_by_role("region", name="CPU").locator("canvas")
+        ).to_have_count(1, timeout=30000)
         page.get_by_role("tab", name="Gateways").click()
         page.get_by_label("Find a gateway").fill(f"zone-{resources['n']}")
         expect(row(page, f"zone-{resources['n']}")).to_contain_text("not in use")  # no host uses it
@@ -2143,6 +2554,7 @@ def test_external_runs(page, ui, api):
     """A team admin's reporting token from the Organization page, shown once with the setup; a run reported with
     it shows in the jobs as External, with where it ran."""
     import json as _json
+
     n = uuid.uuid4().hex[:6]
     page.goto(f"{ui}/organization")
     page.get_by_role("tab", name="External runs").click()
@@ -2156,20 +2568,47 @@ def test_external_runs(page, ui, api):
     dialog.get_by_role("button", name="Done").click()
     expect(row(page, f"ctl-{n}")).to_contain_text("Never")
     page.get_by_label("Find a token").fill(f"ctl-{n}")  # the list's search, beside its filters
-    expect(page.locator("table[aria-label=\"Reporting tokens\"] tbody tr")).to_have_count(1)
+    expect(page.locator('table[aria-label="Reporting tokens"] tbody tr')).to_have_count(1)
 
     def report(path, body):
-        req = urllib.request.Request(f"{api.url}/api/external/runs{path}", method="POST", data=_json.dumps(body).encode(),
-                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+        req = urllib.request.Request(
+            f"{api.url}/api/external/runs{path}",
+            method="POST",
+            data=_json.dumps(body).encode(),
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        )
         with urllib.request.urlopen(req, timeout=30) as r:
             return _json.loads(r.read())
-    run = report("", {"playbook": f"ext-{n}.yml", "controller": "ctl1.example.com", "user": "ops", "cwd": "/srv/ansible",
-                      "git": {"commit": "b" * 40, "branch": "main", "dirty": True}})
-    report(f"/{run['id']}/events", {"events": [
-        {"counter": 1, "event": "playbook_on_task_start", "stdout": "TASK [Deploy] ****",
-         "event_data": {"task": "Deploy", "task_uuid": "t1"}},
-        {"counter": 2, "event": "runner_on_ok", "stdout": "changed: [web1]",
-         "event_data": {"host": "web1", "task": "Deploy", "task_uuid": "t1", "res": {"changed": True}}}]})
+
+    run = report(
+        "",
+        {
+            "playbook": f"ext-{n}.yml",
+            "controller": "ctl1.example.com",
+            "user": "ops",
+            "cwd": "/srv/ansible",
+            "git": {"commit": "b" * 40, "branch": "main", "dirty": True},
+        },
+    )
+    report(
+        f"/{run['id']}/events",
+        {
+            "events": [
+                {
+                    "counter": 1,
+                    "event": "playbook_on_task_start",
+                    "stdout": "TASK [Deploy] ****",
+                    "event_data": {"task": "Deploy", "task_uuid": "t1"},
+                },
+                {
+                    "counter": 2,
+                    "event": "runner_on_ok",
+                    "stdout": "changed: [web1]",
+                    "event_data": {"host": "web1", "task": "Deploy", "task_uuid": "t1", "res": {"changed": True}},
+                },
+            ]
+        },
+    )
     report(f"/{run['id']}/finish", {"status": "successful", "rc": 0, "event_count": 2})
     page.goto(f"{ui}/jobs?template=external")
     expect(row(page, f"ext-{n}.yml").get_by_text("External", exact=True)).to_be_visible()
@@ -2184,7 +2623,6 @@ def test_external_runs(page, ui, api):
     row_action(page, f"ctl-{n}", "Revoke")
     page.get_by_role("dialog", name="Revoke token?").get_by_role("button", name="Revoke token").click()
     expect(row(page, f"ctl-{n}")).to_have_count(0)
-
 
 
 def test_execution_environments(page, ui, api):
@@ -2247,7 +2685,11 @@ def test_execution_environments(page, ui, api):
 def test_credentials(page, ui, api, resources):
     """A credential's form page, its page with where it's used, editing it, and deleting it once nothing uses it."""
     n, team = resources["n"], resources["team"]
-    api.call("POST", "/credentials", {"name": f"unused-{n}", "username": "x", "password": "x", "team_id": resources["team_id"]})
+    api.call(
+        "POST",
+        "/credentials",
+        {"name": f"unused-{n}", "username": "x", "password": "x", "team_id": resources["team_id"]},
+    )
     page.goto(f"{ui}/credentials")
     expect(page.get_by_role("region", name="Credentials by type")).to_be_visible()
     # The Usage chart's legend sets the Usage filter.
@@ -2268,8 +2710,11 @@ def test_credentials(page, ui, api, resources):
     expect(login).to_contain_text("deploy")
     expect(page.get_by_role("region", name="Used by")).to_contain_text("Nothing uses it yet")
     cred = next(c for c in api.call("GET", "/credentials") if c["name"] == f"[UI] deploy {n}")
-    api.call("POST", f"/inventories/{resources['inventory_id']}/hosts",
-             {"name": f"uses-{n}", "address": "192.0.2.9", "credential_id": cred["id"]})
+    api.call(
+        "POST",
+        f"/inventories/{resources['inventory_id']}/hosts",
+        {"name": f"uses-{n}", "address": "192.0.2.9", "credential_id": cred["id"]},
+    )
     page.reload()
     expect(page.get_by_role("region", name="Used by").get_by_role("link", name=f"uses-{n}")).to_be_visible()
     page.get_by_role("button", name="Edit credential").click()
@@ -2300,7 +2745,9 @@ def test_credentials(page, ui, api, resources):
     expect(dialog).to_contain_text(f"uses-{n}")
     expect(dialog.get_by_role("button", name="Delete credential")).to_be_disabled()
     dialog.get_by_role("button", name="Cancel").click()
-    host = next(h for h in api.call("GET", f"/inventories/{resources['inventory_id']}/hosts") if h["name"] == f"uses-{n}")
+    host = next(
+        h for h in api.call("GET", f"/inventories/{resources['inventory_id']}/hosts") if h["name"] == f"uses-{n}"
+    )
     api.call("DELETE", f"/inventories/{resources['inventory_id']}/hosts/{host['id']}")
     page.goto(f"{ui}/credentials?q={n}")
     page.get_by_role("button", name=f"More actions for [UI] deploy {n}").click()
@@ -2326,7 +2773,8 @@ def test_search(page, ui, api, resources):
     expect(results.get_by_role("group", name="Projects")).to_contain_text(resources["project"])
     expect(results.get_by_role("group", name="Inventories")).to_contain_text(resources["inventory"])
     expect(results.get_by_role("option", name=re.compile(resources["project"])).first).to_have_attribute(
-        "aria-selected", "true")
+        "aria-selected", "true"
+    )
     box.press("ArrowDown")  # the next kind's "Open list" comes before its hits
     expect(results.get_by_role("option", name="Open the inventories list")).to_have_attribute("aria-selected", "true")
     box.press("ArrowDown")
@@ -2343,8 +2791,11 @@ def test_search(page, ui, api, resources):
     # Three hits per kind at first; "Show more" adds the next ones, with a kind chosen only that kind's.
     n = resources["n"]
     for i in range(4):
-        api.call("POST", f"/inventories/{resources['inventory_id']}/hosts",
-                 {"name": f"ui-{n}-web{i}", "address": f"192.0.2.{10 + i}"})
+        api.call(
+            "POST",
+            f"/inventories/{resources['inventory_id']}/hosts",
+            {"name": f"ui-{n}-web{i}", "address": f"192.0.2.{10 + i}"},
+        )
     page.keyboard.press("Control+k")
     box.fill(f"ui-{n}")
     hosts = results.get_by_role("group", name="Hosts")
@@ -2370,8 +2821,9 @@ def test_search(page, ui, api, resources):
     expect(dialog).to_be_hidden()
     # The lists take their search from the URL.
     page.goto(f"{ui}/inventories?q={resources['inventory']}")
-    expect(page.get_by_role("searchbox", name="Find an inventory").or_(
-        page.get_by_label("Find an inventory")).first).to_have_value(resources["inventory"])
+    expect(
+        page.get_by_role("searchbox", name="Find an inventory").or_(page.get_by_label("Find an inventory")).first
+    ).to_have_value(resources["inventory"])
     page.goto(f"{ui}/credentials?q=zz-nothing-matches-this")
     expect(page.get_by_text("No credential matches")).to_be_visible()
 
@@ -2380,9 +2832,19 @@ def test_overview(page, ui):
     """The start page: the period's figures, the charts, what needs attention, what runs, the latest runs."""
     page.goto(ui)
     expect(page.get_by_role("heading", name="Overview", level=1)).to_be_visible()
-    for region in ("Completed jobs", "Success rate", "Typical run", "Active jobs", "Job activity",
-                   "Execution duration", "Current activity", "Recent jobs", "Upcoming schedules",
-                   "Project sources", "Inventory sources"):
+    for region in (
+        "Completed jobs",
+        "Success rate",
+        "Typical run",
+        "Active jobs",
+        "Job activity",
+        "Execution duration",
+        "Current activity",
+        "Recent jobs",
+        "Upcoming schedules",
+        "Project sources",
+        "Inventory sources",
+    ):
         expect(page.get_by_role("region", name=region).first).to_be_visible()
     attention = page.get_by_role("region", name=re.compile(r"^(Needs attention|Recent failures)$"))
     expect(attention).to_be_visible()
@@ -2450,8 +2912,11 @@ def test_single_sign_on(page, ui, api):
     if env is None:
         pytest.skip("the dev Keycloak isn't up (dev/dev.py up)")
     n = uuid.uuid4().hex[:6]
-    group = api.call("POST", "/groups", {"organization_id": api.team["organization_id"], "name": f"Linux ops {n}",
-                                         "directory_groups": ["linux-ops"]})
+    group = api.call(
+        "POST",
+        "/groups",
+        {"organization_id": api.team["organization_id"], "name": f"Linux ops {n}", "directory_groups": ["linux-ops"]},
+    )
     browser = page.context.browser
 
     lee = sso_sign_in(browser, ui, "lee", env["GLODRIK_DEMO_PASSWORD"], "/templates")
@@ -2493,4 +2958,3 @@ def test_single_sign_on(page, ui, api):
 
 def test_no_browser_errors(page):
     assert page.problems == []
-

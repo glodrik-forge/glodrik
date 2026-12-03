@@ -1,5 +1,9 @@
 /* SPDX-FileCopyrightText: 2026 René Koch */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* A job's page (Job.tsx): the output's toolbar on one line where it fits, Follow at its end. */
-.glodrik-output-host { width: 12rem; }
-.glodrik-output-task { width: 13rem; }
+.glodrik-output-host {
+  width: 12rem;
+}
+.glodrik-output-task {
+  width: 13rem;
+}

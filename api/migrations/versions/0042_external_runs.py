@@ -21,8 +21,13 @@ def upgrade() -> None:
     op.create_table(
         "report_tokens",
         sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("organization_id", sa.Uuid(), sa.ForeignKey("organizations.id", ondelete="CASCADE"),
-                  nullable=False, index=True),
+        sa.Column(
+            "organization_id",
+            sa.Uuid(),
+            sa.ForeignKey("organizations.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("team_id", sa.Uuid(), sa.ForeignKey("teams.id", ondelete="CASCADE"), nullable=False),
         sa.Column("name", sa.String(127), nullable=False),
         sa.Column("token_hash", sa.String(64), nullable=False, unique=True),
@@ -32,11 +37,16 @@ def upgrade() -> None:
         sa.UniqueConstraint("team_id", "name"),
     )
     op.add_column("jobs", sa.Column("external", postgresql.JSONB()))
-    op.add_column("jobs", sa.Column("report_token_id", sa.Uuid(),
-                                    sa.ForeignKey("report_tokens.id", ondelete="SET NULL")))
+    op.add_column(
+        "jobs", sa.Column("report_token_id", sa.Uuid(), sa.ForeignKey("report_tokens.id", ondelete="SET NULL"))
+    )
     op.add_column("jobs", sa.Column("reported_at", sa.DateTime(timezone=True)))
-    op.create_index("ix_jobs_external_running", "jobs", ["reported_at"],
-                    postgresql_where=sa.text("kind = 'external' AND status = 'running'"))
+    op.create_index(
+        "ix_jobs_external_running",
+        "jobs",
+        ["reported_at"],
+        postgresql_where=sa.text("kind = 'external' AND status = 'running'"),
+    )
 
 
 def downgrade() -> None:

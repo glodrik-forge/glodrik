@@ -15,7 +15,11 @@ export function CredentialIcon({ kind }: { kind: string | null | undefined }) {
 
 /** A link to a credential's page with its type's icon (KindLink). */
 export function CredentialLink({ c, children }: { c: Shown; children?: React.ReactNode }) {
-  return <KindLink kind="credential" icon={credentialIcon(c.kind)} to={`/credentials/${c.id}`}>{children ?? c.name}</KindLink>;
+  return (
+    <KindLink kind="credential" icon={credentialIcon(c.kind)} to={`/credentials/${c.id}`}>
+      {children ?? c.name}
+    </KindLink>
+  );
 }
 
 /** A credential as a menu's option (MenuSelect, PickList's): its label, with its type's icon. */

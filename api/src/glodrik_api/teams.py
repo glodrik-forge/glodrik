@@ -31,7 +31,8 @@ FLOW_SCOPE = "https://service.flow.microsoft.com//.default"  # the double slash 
 WEBHOOK_HOST_SUFFIXES = (".logic.azure.com", ".powerplatform.com", ".logic.azure.us", ".powerautomate.us")
 ALLOW_HTTP_HOSTS: set[str] = set()  # tests only: a local fake of Teams
 ENTRA_AUTHORITY_RE = re.compile(
-    r"^https://login\.(microsoftonline\.com|microsoftonline\.us|partner\.microsoftonline\.cn)/[A-Za-z0-9.-]{1,100}$")
+    r"^https://login\.(microsoftonline\.com|microsoftonline\.us|partner\.microsoftonline\.cn)/[A-Za-z0-9.-]{1,100}$"
+)
 GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 MAX_TEAMS_FAILURES = 3
 MAX_TEAMS_OUTPUT = 12
@@ -66,6 +67,7 @@ def webhook_host(url: str) -> str:
 
 # --- the card -----------------------------------------------------------------------------------------
 
+
 def _logo() -> str:
     data = resources.files(__package__).joinpath("assets/logo-40.png").read_bytes()
     return "data:image/png;base64," + base64.b64encode(data).decode()
@@ -87,32 +89,70 @@ def _facts(pairs: list[tuple[str, str]], mono: set[str] = frozenset()) -> dict:
     for i, part in enumerate((pairs[:half], pairs[half:])):
         if not part:
             continue
-        rows = [{"type": "ColumnSet", "spacing": "None", "columns": [
-            {"type": "Column", "width": "90px", "items": [_rich(_run(label, weight="Bolder", isSubtle=True))]},
-            {"type": "Column", "width": "stretch", "items": [_rich(_run(value, **({"fontType": "Monospace"} if label in mono else {})))]},
-        ]} for label, value in part]
-        columns.append({"type": "Column", "width": "stretch", "items": rows,
-                        **({"separator": True, "spacing": "Medium"} if i else {})})
+        rows = [
+            {
+                "type": "ColumnSet",
+                "spacing": "None",
+                "columns": [
+                    {"type": "Column", "width": "90px", "items": [_rich(_run(label, weight="Bolder", isSubtle=True))]},
+                    {
+                        "type": "Column",
+                        "width": "stretch",
+                        "items": [_rich(_run(value, **({"fontType": "Monospace"} if label in mono else {})))],
+                    },
+                ],
+            }
+            for label, value in part
+        ]
+        columns.append(
+            {
+                "type": "Column",
+                "width": "stretch",
+                "items": rows,
+                **({"separator": True, "spacing": "Medium"} if i else {}),
+            }
+        )
     return {"type": "ColumnSet", "spacing": "Small", "columns": columns}
 
 
 def _output(lines: list[str]) -> dict:
-    return {"type": "Container", "style": "emphasis", "spacing": "Small", "bleed": False,
-            "items": [_rich(_run(x or " ", fontType="Monospace", size="Small"), spacing="None") for x in lines]}
+    return {
+        "type": "Container",
+        "style": "emphasis",
+        "spacing": "Small",
+        "bleed": False,
+        "items": [_rich(_run(x or " ", fontType="Monospace", size="Small"), spacing="None") for x in lines],
+    }
 
 
 def card(r: Report, logo: str | None = None) -> dict:
     """The Adaptive Card (1.4, as Teams shows them) for a report."""
     tone = COLORS[r.tone]
     body: list[dict] = [
-        {"type": "ColumnSet", "columns": [
-            {"type": "Column", "width": "auto", "verticalContentAlignment": "Center",
-             "items": [{"type": "Image", "url": logo or _logo(), "width": "28px", "altText": "Glodrik"}]},
-            {"type": "Column", "width": "stretch", "verticalContentAlignment": "Center",
-             "items": [_rich(_run("GLODRIK", weight="Bolder", size="Medium"), _run("  |  Automation", isSubtle=True))]},
-        ]},
-        _rich(_run(f"{ICONS[r.tone]} {r.headline}", color=tone, weight="Bolder", size="Medium"), separator=True,
-              spacing="Medium"),
+        {
+            "type": "ColumnSet",
+            "columns": [
+                {
+                    "type": "Column",
+                    "width": "auto",
+                    "verticalContentAlignment": "Center",
+                    "items": [{"type": "Image", "url": logo or _logo(), "width": "28px", "altText": "Glodrik"}],
+                },
+                {
+                    "type": "Column",
+                    "width": "stretch",
+                    "verticalContentAlignment": "Center",
+                    "items": [
+                        _rich(_run("GLODRIK", weight="Bolder", size="Medium"), _run("  |  Automation", isSubtle=True))
+                    ],
+                },
+            ],
+        },
+        _rich(
+            _run(f"{ICONS[r.tone]} {r.headline}", color=tone, weight="Bolder", size="Medium"),
+            separator=True,
+            spacing="Medium",
+        ),
         _rich(_run(r.title, weight="Bolder", size="Large"), spacing="None"),
     ]
     if r.subtitle:
@@ -133,8 +173,14 @@ def card(r: Report, logo: str | None = None) -> dict:
             facts.append(("Location", f.path))
         body.append(_facts(facts, mono={"Location"}))
         if f.output:
-            lines = f.output if len(f.output) <= MAX_TEAMS_OUTPUT else [
-                f"… {_plural(len(f.output) - MAX_TEAMS_OUTPUT + 1, 'line')} above", *f.output[-(MAX_TEAMS_OUTPUT - 1):]]
+            lines = (
+                f.output
+                if len(f.output) <= MAX_TEAMS_OUTPUT
+                else [
+                    f"… {_plural(len(f.output) - MAX_TEAMS_OUTPUT + 1, 'line')} above",
+                    *f.output[-(MAX_TEAMS_OUTPUT - 1) :],
+                ]
+            )
             body.append(_output(lines))
     more = len(r.failures) - len(shown) + r.more_failures
     if more:
@@ -145,10 +191,18 @@ def card(r: Report, logo: str | None = None) -> dict:
     details = {label: value for label, value, _ in r.details}
     duration = next((v for v, label in r.tiles if label == "Duration"), None)
     if "Template" in details:  # a playbook job: the mockup's few facts; the job page has the rest
-        facts = [(k, v) for k, v in (("Duration", duration), ("Project", details.get("Project")),
-                                      ("Playbook", details.get("Playbook")), ("Revision", details.get("Revision")),
-                                      ("Started by", details.get("Triggered by")), ("Limit", details.get("Limit")))
-                 if v]
+        facts = [
+            (k, v)
+            for k, v in (
+                ("Duration", duration),
+                ("Project", details.get("Project")),
+                ("Playbook", details.get("Playbook")),
+                ("Revision", details.get("Revision")),
+                ("Started by", details.get("Triggered by")),
+                ("Limit", details.get("Limit")),
+            )
+            if v
+        ]
     else:  # syncs, schedules, tests
         facts = [(k, v) for k, v, _ in r.details] + ([("Duration", duration)] if duration else [])
     if facts:
@@ -157,8 +211,12 @@ def card(r: Report, logo: str | None = None) -> dict:
     if r.hosts:
         c = r.hosts
         runs = []
-        for key, label, color in (("unchanged", "unchanged", None), ("changed", "changed", "Accent"),
-                                  ("failed", "failed", "Attention"), ("unreachable", "unreachable", "Warning")):
+        for key, label, color in (
+            ("unchanged", "unchanged", None),
+            ("changed", "changed", "Accent"),
+            ("failed", "failed", "Attention"),
+            ("unreachable", "unreachable", "Warning"),
+        ):
             if runs:
                 runs.append(_run(" · ", isSubtle=True))
             runs.append(_run(f"{c[key]} {label}", weight="Bolder", **({"color": color} if color and c[key] else {})))
@@ -166,24 +224,36 @@ def card(r: Report, logo: str | None = None) -> dict:
     if r.changes:
         changes = r.changes[:MAX_TEAMS_CHANGES]
         rest = len(r.changes) - len(changes) + r.more_changes
-        text = "; ".join(f"{task} ({_plural(k, 'host')})" for task, k in changes) + (f"; and {_plural(rest, 'more task')}" if rest else "")
+        text = "; ".join(f"{task} ({_plural(k, 'host')})" for task, k in changes) + (
+            f"; and {_plural(rest, 'more task')}" if rest else ""
+        )
         body.append(_rich(_run("Changed: ", weight="Bolder"), _run(text), spacing="Small"))
     if r.why:
         body.append(_rich(_run(r.why, isSubtle=True, size="Small"), separator=True, spacing="Medium"))
 
-    content = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard",
-               "version": "1.4", "msteams": {"width": "Full"}, "body": body}
+    content = {
+        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+        "type": "AdaptiveCard",
+        "version": "1.4",
+        "msteams": {"width": "Full"},
+        "body": body,
+    }
     if r.buttons:
-        content["actions"] = [{"type": "Action.OpenUrl", "title": SHORT.get(label, label), "url": url}
-                              for label, url in r.buttons[:3]]
+        content["actions"] = [
+            {"type": "Action.OpenUrl", "title": SHORT.get(label, label), "url": url} for label, url in r.buttons[:3]
+        ]
     return content
 
 
 def message(r: Report, logo: str | None = None) -> dict:
     """What the Workflows webhook takes: a message with the card as its attachment."""
-    return {"type": "message", "summary": r.subject.removeprefix("[Glodrik] "),
-            "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None,
-                             "content": card(r, logo)}]}
+    return {
+        "type": "message",
+        "summary": r.subject.removeprefix("[Glodrik] "),
+        "attachments": [
+            {"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": card(r, logo)}
+        ],
+    }
 
 
 # --- sending ------------------------------------------------------------------------------------------
@@ -194,17 +264,22 @@ _tokens_lock = threading.Lock()
 
 def request_token(authority: str, client_id: str, secret: str) -> tuple[str, float]:
     """(access token, seconds valid) for Power Automate, with client credentials."""
-    body = urllib.parse.urlencode({"grant_type": "client_credentials", "client_id": client_id,
-                                   "client_secret": secret, "scope": FLOW_SCOPE}).encode()
-    req = urllib.request.Request(f"{authority.rstrip('/')}/oauth2/v2.0/token", data=body, method="POST",
-                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+    body = urllib.parse.urlencode(
+        {"grant_type": "client_credentials", "client_id": client_id, "client_secret": secret, "scope": FLOW_SCOPE}
+    ).encode()
+    req = urllib.request.Request(
+        f"{authority.rstrip('/')}/oauth2/v2.0/token",
+        data=body,
+        method="POST",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             out = json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:
             detail = json.loads(e.read()).get("error_description", "").splitlines()[0]
-        except (ValueError, AttributeError, IndexError):
+        except ValueError, AttributeError, IndexError:
             detail = ""
         raise TeamsError(f"Entra ID refused the token ({e.code}){f': {detail}' if detail else ''}") from None
     except (OSError, ValueError) as e:
@@ -230,16 +305,21 @@ def token(authority: str, client_id: str, secret: str) -> str:
 def post(url: str, payload: dict, bearer: str | None = None) -> None:
     if (why := check_webhook_url(url)) is not None:
         raise TeamsError(f"the webhook URL isn't {why}")
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
-                                 headers={"Content-Type": "application/json",
-                                          **({"Authorization": f"Bearer {bearer}"} if bearer else {})})
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        method="POST",
+        headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {bearer}"} if bearer else {})},
+    )
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             r.read()
     except urllib.error.HTTPError as e:
-        hint = {401: " (the trigger wants an Entra token, or doesn't accept this app's)",
-                403: " (the trigger doesn't accept this app, or the flow is off)",
-                404: " (the flow was deleted, or the URL is incomplete)"}.get(e.code, "")
+        hint = {
+            401: " (the trigger wants an Entra token, or doesn't accept this app's)",
+            403: " (the trigger doesn't accept this app, or the flow is off)",
+            404: " (the flow was deleted, or the URL is incomplete)",
+        }.get(e.code, "")
         raise TeamsError(f"Teams answered {e.code} {e.reason}{hint}") from None
     except OSError as e:
         raise TeamsError(f"{type(e).__name__}: {e}") from None

@@ -6,13 +6,20 @@ import type { ReactNode } from "react";
 import { Title } from "@patternfly/react-core";
 import { KIND_ICONS, KIND_TONES, toneClass, type IconKind, type KindTone } from "../kindIcons";
 
-export function KindTitle({ kind, icon, children }: {
-  kind: IconKind; icon?: { Icon: (typeof KIND_ICONS)[IconKind]; tone: KindTone }; children: ReactNode;
+export function KindTitle({
+  kind,
+  icon,
+  children,
+}: {
+  kind: IconKind;
+  icon?: { Icon: (typeof KIND_ICONS)[IconKind]; tone: KindTone };
+  children: ReactNode;
 }) {
   const { Icon, tone } = icon ?? { Icon: KIND_ICONS[kind], tone: KIND_TONES[kind] };
   return (
     <Title headingLevel="h1">
-      <Icon className={`glodrik-kind-title-icon ${toneClass(tone)}`} aria-hidden />{children}
+      <Icon className={`glodrik-kind-title-icon ${toneClass(tone)}`} aria-hidden />
+      {children}
     </Title>
   );
 }

@@ -57,8 +57,9 @@ def finish(client, fake, auth: dict, claims: dict | None = None, **params) -> ur
     code = uuid.uuid4().hex
     if claims is not None:
         fake.grant(code, auth["code_challenge"], claims)
-    r = client.get("/api/oidc/callback", params={"state": auth["state"], "code": code, **params},
-                   follow_redirects=False)
+    r = client.get(
+        "/api/oidc/callback", params={"state": auth["state"], "code": code, **params}, follow_redirects=False
+    )
     assert r.status_code == 302, r.text
     return urllib.parse.urlparse(r.headers["location"])
 
@@ -103,8 +104,14 @@ def test_authorization_request(client, sso, fake):
 def test_sign_in_creates_the_user(client, sso, fake, admin):
     name, sub = new_name(), str(uuid.uuid4())
     auth = start(client, "/templates/1")
-    url = finish(client, fake, auth, fake.claims(auth["nonce"], sub=sub, preferred_username=name.upper(),
-                                                 name="Sam Sso", email=f"{name}@example.com"))
+    url = finish(
+        client,
+        fake,
+        auth,
+        fake.claims(
+            auth["nonce"], sub=sub, preferred_username=name.upper(), name="Sam Sso", email=f"{name}@example.com"
+        ),
+    )
     public = urllib.parse.urlparse(client.app.state.settings.public_url)
     assert (url.scheme, url.netloc, url.path) == (public.scheme, public.netloc, "/login/sso")
     assert query(url)["next"] == "/templates/1" and "token" not in url.query
@@ -150,15 +157,18 @@ def failure(client, fake, auth: dict, claims: dict | None, **params) -> str:
     return query(url)["sso_error"]
 
 
-@pytest.mark.parametrize("change, why", [
-    ({"iss": "https://evil.example.com"}, "another issuer"),
-    ({"aud": "other-client"}, "another client"),
-    ({"aud": ["other-client", CLIENT_ID], "azp": "other-client"}, "another client"),
-    ({"exp": int(time.time()) - 3600}, "expired"),
-    ({"iat": int(time.time()) + 3600}, "from the future"),
-    ({"nonce": "replayed"}, "nonce"),
-    ({"sub": ""}, "no subject"),
-])
+@pytest.mark.parametrize(
+    "change, why",
+    [
+        ({"iss": "https://evil.example.com"}, "another issuer"),
+        ({"aud": "other-client"}, "another client"),
+        ({"aud": ["other-client", CLIENT_ID], "azp": "other-client"}, "another client"),
+        ({"exp": int(time.time()) - 3600}, "expired"),
+        ({"iat": int(time.time()) + 3600}, "from the future"),
+        ({"nonce": "replayed"}, "nonce"),
+        ({"sub": ""}, "no subject"),
+    ],
+)
 def test_bad_id_tokens(client, sso, fake, change, why):
     auth = start(client)
     claims = {**fake.claims(auth["nonce"], sub=str(uuid.uuid4()), preferred_username=new_name()), **change}
@@ -169,16 +179,20 @@ def test_unsigned_and_wrongly_signed_tokens(client, sso, fake):
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     cases = {
         "none": lambda c: jwt({"alg": "none"}, c, lambda _: b""),
-        "HS256": lambda c: jwt({"alg": "HS256", "kid": fake.kid}, c,
-                               lambda d: hmac.digest(CLIENT_SECRET.encode(), d, "sha256")),
-        "other key": lambda c: jwt({"alg": "RS256", "kid": fake.kid}, c,
-                                   lambda d: other.sign(d, padding.PKCS1v15(), hashes.SHA256())),
+        "HS256": lambda c: jwt(
+            {"alg": "HS256", "kid": fake.kid}, c, lambda d: hmac.digest(CLIENT_SECRET.encode(), d, "sha256")
+        ),
+        "other key": lambda c: jwt(
+            {"alg": "RS256", "kid": fake.kid}, c, lambda d: other.sign(d, padding.PKCS1v15(), hashes.SHA256())
+        ),
         "not a jwt": lambda c: "garbage",
     }
     for label, make in cases.items():
         fake.id_token = make
         auth = start(client)
-        why = failure(client, fake, auth, fake.claims(auth["nonce"], sub=str(uuid.uuid4()), preferred_username=new_name()))
+        why = failure(
+            client, fake, auth, fake.claims(auth["nonce"], sub=str(uuid.uuid4()), preferred_username=new_name())
+        )
         assert "signature" in why or "signs ID tokens with" in why or "isn't a JWT" in why, (label, why)
 
 
@@ -211,8 +225,9 @@ def test_provider_errors(client, sso, fake, admin):
     auth = start(client)
     assert "Code not valid" in failure(client, fake, auth, None)  # a code the provider doesn't know
     p = client.app.state.oidc
-    client.app.state.oidc = oidc.Provider(OidcSettings(issuer=fake.base, client_id=CLIENT_ID, client_secret="wrong"),
-                                          p.redirect_uri)
+    client.app.state.oidc = oidc.Provider(
+        OidcSettings(issuer=fake.base, client_id=CLIENT_ID, client_secret="wrong"), p.redirect_uri
+    )
     auth = start(client)
     assert "Invalid client credentials" in failure(client, fake, auth, fake.claims(auth["nonce"], sub="x"))
     entries = client.get("/api/audit", params={"action": "session.failed"}, headers=admin).json()["items"]
@@ -220,16 +235,21 @@ def test_provider_errors(client, sso, fake, admin):
 
 
 def test_unreachable_provider(client, sso):
-    client.app.state.oidc = oidc.Provider(OidcSettings(issuer="http://127.0.0.1:9", client_id="a", client_secret="b"),
-                                          "http://x/api/oidc/callback")
+    client.app.state.oidc = oidc.Provider(
+        OidcSettings(issuer="http://127.0.0.1:9", client_id="a", client_secret="b"), "http://x/api/oidc/callback"
+    )
     r = client.get("/api/oidc/login", follow_redirects=False)
-    assert r.status_code == 302 and "can't be reached" in query(urllib.parse.urlparse(r.headers["location"]))["sso_error"]
+    assert (
+        r.status_code == 302 and "can't be reached" in query(urllib.parse.urlparse(r.headers["location"]))["sso_error"]
+    )
 
 
 @pytest.mark.parametrize("raw", ["", "has space", "-dash", None])
 def test_unusable_usernames(client, sso, fake, raw):
     auth = start(client)
-    claims = fake.claims(auth["nonce"], sub=str(uuid.uuid4()), **({"preferred_username": raw} if raw is not None else {}))
+    claims = fake.claims(
+        auth["nonce"], sub=str(uuid.uuid4()), **({"preferred_username": raw} if raw is not None else {})
+    )
     assert "isn't a usable Glodrik username" in failure(client, fake, auth, claims)
 
 
@@ -270,15 +290,27 @@ def test_admin_groups(client, sso, fake):
     assert not sso_sign_in(client, fake, sub=sub, preferred_username=name, groups=["ops"])["user"]["is_admin"]
     # Without admin groups, the admin right is Glodrik's own.
     sso()
-    assert not sso_sign_in(client, fake, sub=sub, preferred_username=name, groups=["glodrik-admins"])["user"]["is_admin"]
+    assert not sso_sign_in(client, fake, sub=sub, preferred_username=name, groups=["glodrik-admins"])["user"][
+        "is_admin"
+    ]
 
 
 def test_directory_groups(client, sso, fake, admin, default_team):
     org = default_team["organization_id"]
-    ops = client.post("/api/groups", json={"organization_id": org, "name": f"Ops {uuid.uuid4().hex[:6]}",
-                                           "directory_groups": ["linux-ops", "/unix/ops"]}, headers=admin).json()
-    dev = client.post("/api/groups", json={"organization_id": org, "name": f"Dev {uuid.uuid4().hex[:6]}",
-                                           "directory_groups": ["developers"]}, headers=admin).json()
+    ops = client.post(
+        "/api/groups",
+        json={
+            "organization_id": org,
+            "name": f"Ops {uuid.uuid4().hex[:6]}",
+            "directory_groups": ["linux-ops", "/unix/ops"],
+        },
+        headers=admin,
+    ).json()
+    dev = client.post(
+        "/api/groups",
+        json={"organization_id": org, "name": f"Dev {uuid.uuid4().hex[:6]}", "directory_groups": ["developers"]},
+        headers=admin,
+    ).json()
     assert ops["directory_groups"] == ["linux-ops", "/unix/ops"]
     sub, name = str(uuid.uuid4()), new_name()
 
@@ -304,8 +336,11 @@ def test_directory_groups(client, sso, fake, admin, default_team):
 
 def test_own_password_change_refused(client, sso, fake):
     out = sso_sign_in(client, fake, sub=str(uuid.uuid4()), preferred_username=new_name())
-    r = client.put("/api/me/password", json={"current_password": "", "new_password": PASSWORD},
-                   headers={"Authorization": f"Bearer {out['token']}"})
+    r = client.put(
+        "/api/me/password",
+        json={"current_password": "", "new_password": PASSWORD},
+        headers={"Authorization": f"Bearer {out['token']}"},
+    )
     assert r.status_code == 422
 
 
@@ -327,8 +362,15 @@ def test_claim_helpers():
 def test_settings(monkeypatch):
     """Single sign-on from the environment (the settings page's are in test_settings.py)."""
     from glodrik_api.settings import SettingsError, env_values, oidc_settings
-    for k in ("GLODRIK_OIDC_CLIENT_ID", "GLODRIK_OIDC_CLIENT_SECRET", "GLODRIK_OIDC_ADMIN_GROUPS", "GLODRIK_OIDC_NAME",
-              "GLODRIK_OIDC_LINK_BY_NAME", "GLODRIK_OIDC_CA_FILE"):
+
+    for k in (
+        "GLODRIK_OIDC_CLIENT_ID",
+        "GLODRIK_OIDC_CLIENT_SECRET",
+        "GLODRIK_OIDC_ADMIN_GROUPS",
+        "GLODRIK_OIDC_NAME",
+        "GLODRIK_OIDC_LINK_BY_NAME",
+        "GLODRIK_OIDC_CA_FILE",
+    ):
         monkeypatch.delenv(k, raising=False)  # the dev env sets some (its Keycloak)
     monkeypatch.setenv("GLODRIK_OIDC_ISSUER", "http://keycloak.example.com/realms/x")
     with pytest.raises(SettingsError, match="GLODRIK_OIDC_ISSUER: must be an https"):

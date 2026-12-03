@@ -27,22 +27,34 @@ METER = metrics.get_meter("glodrik.api")
 log = logging.getLogger("glodrik.telemetry")
 
 # The API's own measurements; requests, the database pool and the process come from the instrumentations.
-EVENTS_STORED = METER.create_counter("glodrik.events.stored", unit="{event}",
-                                     description="Job events the API stored from the event stream")
-JOB_WAIT = METER.create_histogram("glodrik.job.wait", unit="s",
-                                  description="From a job's launch until a worker started it, by kind")
-JOBS_FINISHED = METER.create_counter("glodrik.jobs.finished", unit="{job}",
-                                     description="Jobs that finished, by kind and status")
+EVENTS_STORED = METER.create_counter(
+    "glodrik.events.stored", unit="{event}", description="Job events the API stored from the event stream"
+)
+JOB_WAIT = METER.create_histogram(
+    "glodrik.job.wait", unit="s", description="From a job's launch until a worker started it, by kind"
+)
+JOBS_FINISHED = METER.create_counter(
+    "glodrik.jobs.finished", unit="{job}", description="Jobs that finished, by kind and status"
+)
 # What browsers saw (POST /api/browser): their page loads, their API calls, and calls that failed.
 _SECONDS = [0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]
-BROWSER_PAGE_LOAD = METER.create_histogram("glodrik.browser.page.load", unit="s",
-                                           description="Full page loads in browsers, until the page was usable",
-                                           explicit_bucket_boundaries_advisory=_SECONDS)
-BROWSER_CALLS = METER.create_histogram("glodrik.browser.api.duration", unit="s",
-                                       description="The UI's API calls as browsers timed them",
-                                       explicit_bucket_boundaries_advisory=_SECONDS)
-BROWSER_FAILED = METER.create_counter("glodrik.browser.api.failed", unit="{call}",
-                                      description="The UI's API calls that failed: a server error or no answer")
+BROWSER_PAGE_LOAD = METER.create_histogram(
+    "glodrik.browser.page.load",
+    unit="s",
+    description="Full page loads in browsers, until the page was usable",
+    explicit_bucket_boundaries_advisory=_SECONDS,
+)
+BROWSER_CALLS = METER.create_histogram(
+    "glodrik.browser.api.duration",
+    unit="s",
+    description="The UI's API calls as browsers timed them",
+    explicit_bucket_boundaries_advisory=_SECONDS,
+)
+BROWSER_FAILED = METER.create_counter(
+    "glodrik.browser.api.failed",
+    unit="{call}",
+    description="The UI's API calls that failed: a server error or no answer",
+)
 # Not traced: health checks and the live streams, which stay open as long as someone watches.
 EXCLUDED_URLS = "/api/health,/api/jobs/[^/]+/events/stream"
 SIGNALS = ("traces", "metrics", "logs")
@@ -61,6 +73,7 @@ def parse_headers(text: str | None) -> dict[str, str] | None:
     if not text:
         return None
     from opentelemetry.util.re import parse_env_headers
+
     return parse_env_headers(text, liberal=True)
 
 
@@ -104,8 +117,11 @@ def _switches():
 
         def export(self, metrics_data, timeout_millis: float = 10_000, **kwargs):
             inner = self.inner
-            return inner.export(metrics_data, timeout_millis=timeout_millis) if inner is not None \
+            return (
+                inner.export(metrics_data, timeout_millis=timeout_millis)
+                if inner is not None
                 else MetricExportResult.SUCCESS
+            )
 
     class Logs(Switch, LogRecordExporter):
         def export(self, batch):
@@ -155,6 +171,7 @@ def configure(endpoint: str | None, headers: str | None = None) -> list[str]:
 
 def resource(service: str, version: str, instance: str):
     from opentelemetry.sdk.resources import Resource
+
     attributes = {"service.version": version, "service.instance.id": instance, "host.name": socket.gethostname()}
     if not os.environ.get("OTEL_SERVICE_NAME"):
         attributes["service.name"] = service
@@ -182,9 +199,16 @@ def setup(service: str, version: str, instance: str, system_metrics: dict | None
     tracer_provider.add_span_processor(BatchSpanProcessor(_State.switches["traces"]))
     trace.set_tracer_provider(tracer_provider)
     from . import metricpoints
-    metrics.set_meter_provider(MeterProvider(resource=res, metric_readers=[
-        PeriodicExportingMetricReader(_State.switches["metrics"]),
-        metricpoints.reader("api", instance)]))  # Glodrik's metrics store
+
+    metrics.set_meter_provider(
+        MeterProvider(
+            resource=res,
+            metric_readers=[
+                PeriodicExportingMetricReader(_State.switches["metrics"]),
+                metricpoints.reader("api", instance),
+            ],
+        )
+    )  # Glodrik's metrics store
     SystemMetricsInstrumentor(config=system_metrics or PROCESS_METRICS).instrument()
     logger_provider = LoggerProvider(resource=res)
     logger_provider.add_log_record_processor(BatchLogRecordProcessor(_State.switches["logs"]))
@@ -220,6 +244,7 @@ def instrument_app(app, engine) -> None:
     if not _State.installed:
         return
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
     FastAPIInstrumentor.instrument_app(app, excluded_urls=EXCLUDED_URLS)
     instrument_engine(engine)
 
@@ -229,13 +254,17 @@ def instrument_engine(engine) -> None:
     its operation (SELECT, INSERT, …, without the statement or its values), and the pool's connections in use."""
     from opentelemetry import trace
     from sqlalchemy import event
+
     tracer = trace.get_tracer("glodrik.api.db")
 
     @event.listens_for(engine, "before_cursor_execute")
     def before(conn, cursor, statement, parameters, context, executemany):
         operation = statement.lstrip().split(None, 1)[0].upper() if statement.strip() else "SQL"
-        span = tracer.start_span(operation, kind=trace.SpanKind.CLIENT,
-                                 attributes={"db.system.name": engine.dialect.name, "db.operation.name": operation})
+        span = tracer.start_span(
+            operation,
+            kind=trace.SpanKind.CLIENT,
+            attributes={"db.system.name": engine.dialect.name, "db.operation.name": operation},
+        )
         conn.info.setdefault("glodrik_spans", []).append(span)
 
     def end(conn, error=None):
@@ -247,8 +276,11 @@ def instrument_engine(engine) -> None:
             span.end()
 
     event.listen(engine, "after_cursor_execute", lambda conn, *args: end(conn))
-    event.listen(engine, "handle_error", lambda ctx: end(ctx.connection, ctx.original_exception)
-                 if ctx.connection is not None else None)
+    event.listen(
+        engine,
+        "handle_error",
+        lambda ctx: end(ctx.connection, ctx.original_exception) if ctx.connection is not None else None,
+    )
 
     pool = engine.pool
 
@@ -259,5 +291,6 @@ def instrument_engine(engine) -> None:
             yield metrics.Observation(checked_out(), {"state": "used"})
             yield metrics.Observation(max(size() - checked_out(), 0), {"state": "idle"})
 
-    METER.create_observable_up_down_counter("glodrik.db.connections", [used], unit="{connection}",
-                                            description="The API's database connections, by state")
+    METER.create_observable_up_down_counter(
+        "glodrik.db.connections", [used], unit="{connection}", description="The API's database connections, by state"
+    )

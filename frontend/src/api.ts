@@ -39,7 +39,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (e.key !== SIGNAL_KEY || !e.newValue) return;
     if (e.newValue.startsWith("out")) setAuth("out");
-    else if (auth === "out") setAuth("unknown");  // a tab on the sign-in page asks /me again
+    else if (auth === "out") setAuth("unknown"); // a tab on the sign-in page asks /me again
   });
 }
 
@@ -96,10 +96,17 @@ export function exchangeSsoCode(code: string): Promise<{ ok: true } | { error: s
     p = (async () => {
       try {
         const r = await fetch("/api/oidc/exchange", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
         });
         if (r.ok) return { ok: true as const };
-        return { error: r.status === 401 ? "The sign-in has expired. Please sign in again." : `The backend answered ${r.status}.` };
+        return {
+          error:
+            r.status === 401
+              ? "The sign-in has expired. Please sign in again."
+              : `The backend answered ${r.status}.`,
+        };
       } catch {
         return { error: "The backend can't be reached." };
       }
@@ -140,7 +147,10 @@ export async function signOut(): Promise<void> {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -160,7 +170,12 @@ export function errorMessage(body: unknown, status: number): string {
   return `request failed (${status})`;
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const headers: Record<string, string> = { ...REQUEST_HEADER };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const started = performance.now();
@@ -199,7 +214,8 @@ export async function download(path: string, filename: string): Promise<void> {
 
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal),
-  post: <T>(path: string, body: unknown, signal?: AbortSignal) => request<T>("POST", path, body, signal),
+  post: <T>(path: string, body: unknown, signal?: AbortSignal) =>
+    request<T>("POST", path, body, signal),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   delete: (path: string) => request<void>("DELETE", path),
@@ -208,16 +224,23 @@ export const api = {
 /** Reports what this browser saw, every minute while signed in (browserFigures.ts); past request(), so the
  * reports aren't counted themselves. */
 export function reportBrowserFigures(): void {
-  startReporting((report) => fetch("/api/browser", {
-    method: "POST", headers: { ...REQUEST_HEADER, "Content-Type": "application/json" }, body: JSON.stringify(report),
-  }), () => auth === "in");
+  startReporting(
+    (report) =>
+      fetch("/api/browser", {
+        method: "POST",
+        headers: { ...REQUEST_HEADER, "Content-Type": "application/json" },
+        body: JSON.stringify(report),
+      }),
+    () => auth === "in",
+  );
 }
 
 // --- resources -----------------------------------------------------------------
 
 /** What the signed-in user may do with an object (the API's access.py). */
 export type Capability = "view" | "use" | "run" | "test" | "edit" | "admin";
-export const can = (o: { access?: Capability[] } | null | undefined, c: Capability) => !!o?.access?.includes(c);
+export const can = (o: { access?: Capability[] } | null | undefined, c: Capability) =>
+  !!o?.access?.includes(c);
 
 export interface Organization {
   id: string;
@@ -259,10 +282,16 @@ export interface UserGroup {
 /** What an organization or a team holds, as far as the user sees it (GET /organizations/{id}/summary,
  * /teams/{id}/summary): their Details' counts. */
 export interface PlaceSummary {
-  templates: number; folders: number; projects: number; inventories: number; credentials: number;
-  environments: number; notifiers: number;
+  templates: number;
+  folders: number;
+  projects: number;
+  inventories: number;
+  credentials: number;
+  environments: number;
+  notifiers: number;
   /** An organization's. */
-  teams?: number | null; groups?: number | null;
+  teams?: number | null;
+  groups?: number | null;
 }
 
 export interface Member {
@@ -288,7 +317,15 @@ export interface OrgMember {
 
 export const ROLES = ["viewer", "use", "operator", "tester", "editor", "admin"] as const;
 export type Role = (typeof ROLES)[number];
-export type ScopeType = "organization" | "team" | "folder" | "template" | "credential" | "gateway" | "inventory" | "project"
+export type ScopeType =
+  | "organization"
+  | "team"
+  | "folder"
+  | "template"
+  | "credential"
+  | "gateway"
+  | "inventory"
+  | "project"
   | "execution_environment";
 
 export interface Grant {
@@ -325,7 +362,10 @@ export interface Owned {
 /** May an object owned by owner (a team's id; null: the organization's) refer to obj? Only to the organization's,
  * its team's and what's shared with its team; the organization's own objects only to the organization's. The API
  * refuses the rest (references.py). undefined: no owner chosen yet, so nothing is left out. */
-export function usableBy(obj: { team_id: string | null; shared_team_ids?: string[] }, owner: string | null | undefined): boolean {
+export function usableBy(
+  obj: { team_id: string | null; shared_team_ids?: string[] },
+  owner: string | null | undefined,
+): boolean {
   if (owner === undefined || obj.team_id === null) return true;
   return owner !== null && (obj.team_id === owner || (obj.shared_team_ids ?? []).includes(owner));
 }
@@ -341,7 +381,14 @@ export interface Folder {
 }
 
 /** waiting: for the sync it runs after. */
-export type JobStatus = "waiting" | "pending" | "running" | "successful" | "failed" | "error" | "canceled";
+export type JobStatus =
+  | "waiting"
+  | "pending"
+  | "running"
+  | "successful"
+  | "failed"
+  | "error"
+  | "canceled";
 export const FINISHED: JobStatus[] = ["successful", "failed", "error", "canceled"];
 
 export interface Template {
@@ -375,12 +422,19 @@ export interface Template {
   survey_source: string | null;
   /** Seconds a job may run; 0: no limit. */
   timeout_seconds: number;
-  last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
+  last_job: {
+    id: string;
+    status: JobStatus;
+    created_at: string;
+    finished_at: string | null;
+  } | null;
   access: Capability[];
 }
 
-export type TemplateInput = Omit<Template, "id" | "folder_path" | "last_job" | "access" | "survey" | "survey_source" | "ee_image">
-  & { survey?: unknown; survey_source?: string | null };
+export type TemplateInput = Omit<
+  Template,
+  "id" | "folder_path" | "last_job" | "access" | "survey" | "survey_source" | "ee_image"
+> & { survey?: unknown; survey_source?: string | null };
 
 export interface Named extends Owned {
   id: string;
@@ -439,34 +493,68 @@ export interface ProjectContent {
 }
 
 /** project: an inventory sync after its project's sync brought a new commit. */
-export type JobTrigger = "manual" | "relaunch" | "webhook" | "launch" | "project" | "schedule" | "external" | "cli";
+export type JobTrigger =
+  | "manual"
+  | "relaunch"
+  | "webhook"
+  | "launch"
+  | "project"
+  | "schedule"
+  | "external"
+  | "cli";
 
 /** When a schedule runs (the API's recurrence.py). */
 export type Frequency = "once" | "minutes" | "hours" | "days" | "weeks" | "months";
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 export interface Rule {
-  frequency: Frequency; interval: number; start: string; times: string[]; weekdays: Weekday[];
-  monthdays: number[]; weekdays_of_month: { nth: number; weekday: Weekday }[]; end: string | null;
+  frequency: Frequency;
+  interval: number;
+  start: string;
+  times: string[];
+  weekdays: Weekday[];
+  monthdays: number[];
+  weekdays_of_month: { nth: number; weekday: Weekday }[];
+  end: string | null;
 }
 export type ScheduleTarget = "template" | "project" | "inventory_source";
 export interface Schedule {
-  id: string; organization_id: string; name: string; description: string;
-  target_type: ScheduleTarget; target_id: string; target_name: string; inventory_id: string | null;
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+  target_type: ScheduleTarget;
+  target_id: string;
+  target_name: string;
+  inventory_id: string | null;
   /** The target's team (null: the organization's). */
   team_id: string | null;
-  template_id: string | null; project_id: string | null; inventory_source_id: string | null;
-  enabled: boolean; timezone: string; rule: Rule;
+  template_id: string | null;
+  project_id: string | null;
+  inventory_source_id: string | null;
+  enabled: boolean;
+  timezone: string;
+  rule: Rule;
   /** The rule in plain words. */
   text: string;
-  overlap: "skip" | "run"; limit: string | null; extra_vars: Record<string, unknown>;
-  survey: Record<string, unknown>; secret_var_names: string[];
+  overlap: "skip" | "run";
+  limit: string | null;
+  extra_vars: Record<string, unknown>;
+  survey: Record<string, unknown>;
+  secret_var_names: string[];
   /** Whose rights it runs with: who created or last changed it. */
   owner: string | null;
-  next_run_at: string | null; last_run_at: string | null;
-  last_job: { id: string; status: JobStatus; created_at: string; finished_at: string | null } | null;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  last_job: {
+    id: string;
+    status: JobStatus;
+    created_at: string;
+    finished_at: string | null;
+  } | null;
   /** Why the last due run started no job, until one starts. */
   last_error: string | null;
-  created_at: string; access: Capability[];
+  created_at: string;
+  access: Capability[];
 }
 
 /** A job's hosts by their worst result; total: the hosts in scope, processed: those with results so far. */
@@ -488,7 +576,11 @@ export interface JobRun extends Job {
 }
 
 /** How many job runs are at a team's top level (folder_id null) or in a folder (GET /job-runs/places). */
-export interface JobPlaceCount { team_id: string | null; folder_id: string | null; count: number }
+export interface JobPlaceCount {
+  team_id: string | null;
+  folder_id: string | null;
+  count: number;
+}
 
 export interface JobRuns {
   total: number;
@@ -501,14 +593,26 @@ export interface JobRuns {
 
 /** What an inventory sync changed. */
 export interface InventoryChanges {
-  hosts_added: number; hosts_changed: number; hosts_removed: number;
-  groups_added: number; groups_changed: number; groups_removed: number;
+  hosts_added: number;
+  hosts_changed: number;
+  hosts_removed: number;
+  groups_added: number;
+  groups_changed: number;
+  groups_removed: number;
 }
 
 /** An external run's facts (docs: design/external-runs.md). */
 export interface ExternalInfo {
-  controller?: string; user?: string; cwd?: string; ansible_version?: string; plugin_version?: string;
-  check_mode?: boolean; diff?: boolean; tags?: string[]; skip_tags?: string[]; inventories?: string[];
+  controller?: string;
+  user?: string;
+  cwd?: string;
+  ansible_version?: string;
+  plugin_version?: string;
+  check_mode?: boolean;
+  diff?: boolean;
+  tags?: string[];
+  skip_tags?: string[];
+  inventories?: string[];
   git?: { commit?: string; branch?: string; remote?: string; dirty?: boolean };
   /** The reporting token's name. */
   token?: string;
@@ -520,8 +624,14 @@ export interface ExternalInfo {
 
 /** A team's token for reporting external runs; the value only when it's created. */
 export interface ReportToken {
-  id: string; organization_id: string; team_id: string; name: string; created_by: string | null;
-  created_at: string; last_used_at: string | null; token?: string;
+  id: string;
+  organization_id: string;
+  team_id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  token?: string;
 }
 
 export interface Job {
@@ -649,29 +759,60 @@ export interface HostJob extends JobHost {
 }
 
 /** Where a variable's value comes from in a variable preview: Ansible's layer, and the file and line in the project. */
-export interface VarOrigin { layer: string; path: string | null; line: number | null }
+export interface VarOrigin {
+  layer: string;
+  path: string | null;
+  line: number | null;
+}
 export interface PreviewVar {
-  value: unknown; from: VarOrigin;
+  value: unknown;
+  from: VarOrigin;
   /** The values it replaced, the one just below first. */
   replaced: { value: unknown; from: VarOrigin }[];
   /** A string in it holds a template, rendered only when the job runs. */
   templated: boolean;
 }
-export interface PreviewPlay { name: string; hosts: string | null; applies: boolean; vars: Record<string, PreviewVar>; error: string | null }
+export interface PreviewPlay {
+  name: string;
+  hosts: string | null;
+  applies: boolean;
+  vars: Record<string, PreviewVar>;
+  error: string | null;
+}
 /** What a template's playbook gives a host's plays, worked out by Ansible on a worker (docs:
  * design/variables-and-inventory.md, "Variable view"). */
 export interface VariablePreview {
-  id: string; template_id: string; host: string; status: "pending" | "running" | "done" | "failed";
-  worker: string | null; project_revision: string | null; project_branch: string | null;
+  id: string;
+  template_id: string;
+  host: string;
+  status: "pending" | "running" | "done" | "failed";
+  worker: string | null;
+  project_revision: string | null;
+  project_branch: string | null;
   result: {
-    ansible: string; plays: PreviewPlay[]; error: string | null; warnings?: string[];
-    connection?: { credential: { id: string; from: string } | null; gateway: { id: string; from: string } | null };
+    ansible: string;
+    plays: PreviewPlay[];
+    error: string | null;
+    warnings?: string[];
+    connection?: {
+      credential: { id: string; from: string } | null;
+      gateway: { id: string; from: string } | null;
+    };
   } | null;
-  error: string | null; created_at: string; started_at: string | null; finished_at: string | null;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
   /** The credentials and gateways the result refers to, by id: their names and kinds (a credential's type, or
    * "gateway"). */
   refs: Record<string, { name: string; kind: string }>;
-  vaults: { vault_id: string; credential_id: string; name: string; kind: string; source: "template" | "team" | "organization" }[];
+  vaults: {
+    vault_id: string;
+    credential_id: string;
+    name: string;
+    kind: string;
+    source: "template" | "team" | "organization";
+  }[];
   /** The template has a survey: worked out without its answers. */
   survey: boolean;
 }
@@ -679,7 +820,13 @@ export interface VariablePreview {
 /** A job in a group's history: its hosts (in the group now, also through child groups) by their worst result there,
  * and how long the slowest took. */
 export interface GroupJob {
-  job: Job; hosts: number; failed: number; unreachable: number; changed: number; ok: number; duration: number | null;
+  job: Job;
+  hosts: number;
+  failed: number;
+  unreachable: number;
+  changed: number;
+  ok: number;
+  duration: number | null;
 }
 
 /** Output filters; the API keeps task headers, play headers and the recap around matches. */
@@ -713,7 +860,9 @@ export interface Inventory extends Owned {
   vars: Record<string, unknown>;
   vars_in_effect?: Record<string, unknown> | null;
   /** The sources' group_vars/all that set any, in source order (one inventory only). */
-  source_vars?: { id: string; name: string; position: number; vars: Record<string, unknown> }[] | null;
+  source_vars?:
+    | { id: string; name: string; position: number; vars: Record<string, unknown> }[]
+    | null;
 }
 
 /** An inventory source in the inventories list; sync_started_at: when its latest sync started. */
@@ -754,10 +903,19 @@ export interface Group {
 }
 
 /** A host's latest result on an inventory: its worst in the newest job with results for it. */
-export interface HostResult { host: string; result: "failed" | "unreachable" | "changed" | "ok"; job_id: string; job_number: number; at: string }
+export interface HostResult {
+  host: string;
+  result: "failed" | "unreachable" | "changed" | "ok";
+  job_id: string;
+  job_number: number;
+  at: string;
+}
 
 /** A source reporting a host or group. */
-export interface SourceRef { id: string; name: string }
+export interface SourceRef {
+  id: string;
+  name: string;
+}
 
 export interface Host {
   id: string;
@@ -816,19 +974,41 @@ export interface Submodule {
   commit: string;
 }
 
-export type CredentialKind = "ssh" | "scm" | "proxy" | "ca" | "galaxy" | "netbox" | "environment" | "smtp" | "entra" | "vault"
+export type CredentialKind =
+  | "ssh"
+  | "scm"
+  | "proxy"
+  | "ca"
+  | "galaxy"
+  | "netbox"
+  | "environment"
+  | "smtp"
+  | "entra"
+  | "vault"
   | "registry";
 export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
-  ssh: "Machine", scm: "Source control", proxy: "Proxy", ca: "Certificate authorities", galaxy: "Galaxy / Automation Hub",
-  netbox: "NetBox", environment: "Environment", smtp: "Mail server (SMTP)", entra: "Microsoft Entra app",
-  vault: "Ansible Vault", registry: "Container registry",
+  ssh: "Machine",
+  scm: "Source control",
+  proxy: "Proxy",
+  ca: "Certificate authorities",
+  galaxy: "Galaxy / Automation Hub",
+  netbox: "NetBox",
+  environment: "Environment",
+  smtp: "Mail server (SMTP)",
+  entra: "Microsoft Entra app",
+  vault: "Ansible Vault",
+  registry: "Container registry",
 };
 
 /** An environment credential's entry: a variable, or a file whose path the variable names. Values are secret. */
-export interface EnvironmentEntry { name: string; file: boolean }
+export interface EnvironmentEntry {
+  name: string;
+  file: boolean;
+}
 
 /** How many certificates a PEM text holds. */
-export const countCertificates = (pem: string | null) => (pem?.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
+export const countCertificates = (pem: string | null) =>
+  (pem?.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
 
 /** Secrets are write-only: the API only says which ones are set. */
 /** What a worker found in an execution environment's image. */
@@ -844,7 +1024,9 @@ export interface Inspection {
 
 export type PullPolicy = "missing" | "always" | "never";
 export const PULL_POLICIES: Record<PullPolicy, string> = {
-  missing: "If missing", always: "Always", never: "Never",
+  missing: "If missing",
+  always: "Always",
+  never: "Never",
 };
 
 /** An image jobs run in, owned like a credential (docs: design/execution-environments.md). */
@@ -868,16 +1050,45 @@ export interface ExecutionEnvironment extends Owned {
   updated_at: string;
 }
 
-export interface EnvironmentWorker { name: string; state: string; has_image: boolean; digest: string | null }
-export interface ProjectUse { id: string; name: string; kind: "template" | "inventory_source"; path: string; inventory_id: string | null }
+export interface EnvironmentWorker {
+  name: string;
+  state: string;
+  has_image: boolean;
+  digest: string | null;
+}
+export interface ProjectUse {
+  id: string;
+  name: string;
+  kind: "template" | "inventory_source";
+  path: string;
+  inventory_id: string | null;
+}
 /** What uses a project: what the user sees, and how many others there are. */
-export interface ProjectUsage { uses: ProjectUse[]; hidden: number }
-export interface InventoryUse { id: string; name: string; playbook: string }
+export interface ProjectUsage {
+  uses: ProjectUse[];
+  hidden: number;
+}
+export interface InventoryUse {
+  id: string;
+  name: string;
+  playbook: string;
+}
 /** The templates using an inventory: what the user sees, and how many others there are. */
-export interface InventoryUsage { uses: InventoryUse[]; hidden: number }
-export interface EnvironmentUse { id: string; name: string; kind: "template" | "inventory_source"; inventory_id: string | null }
+export interface InventoryUsage {
+  uses: InventoryUse[];
+  hidden: number;
+}
+export interface EnvironmentUse {
+  id: string;
+  name: string;
+  kind: "template" | "inventory_source";
+  inventory_id: string | null;
+}
 /** Where an environment is used: what the user sees, and how many others there are. */
-export interface EnvironmentUsage { uses: EnvironmentUse[]; hidden: number }
+export interface EnvironmentUsage {
+  uses: EnvironmentUse[];
+  hidden: number;
+}
 
 export interface Credential extends Owned {
   id: string;
@@ -904,7 +1115,15 @@ export interface Credential extends Owned {
 
 /** Where a credential is set (GET /credentials/{id}/usage), as what (role). */
 export interface CredentialUse {
-  kind: "organization" | "team" | "project" | "template" | "inventory_source" | "host" | "group" | "execution_environment"
+  kind:
+    | "organization"
+    | "team"
+    | "project"
+    | "template"
+    | "inventory_source"
+    | "host"
+    | "group"
+    | "execution_environment"
     | "notifier";
   id: string;
   name: string;
@@ -912,7 +1131,10 @@ export interface CredentialUse {
   /** A host's, group's or inventory source's inventory. */
   inventory_id: string | null;
 }
-export interface CredentialUsage { uses: CredentialUse[]; hidden: number }
+export interface CredentialUsage {
+  uses: CredentialUse[];
+  hidden: number;
+}
 
 export interface Project extends Owned {
   id: string;
@@ -1003,8 +1225,14 @@ export interface ProjectStats {
   hosts: Compared;
   /** Days with jobs (in the time zone asked for): runs, how they ended (error: the job couldn't run), durations. */
   days: {
-    day: string; runs: number; median_duration: number | null; p95_duration: number | null;
-    successful: number; failed: number; error: number; canceled: number;
+    day: string;
+    runs: number;
+    median_duration: number | null;
+    p95_duration: number | null;
+    successful: number;
+    failed: number;
+    error: number;
+    canceled: number;
     /** Asked per project (sync activity's by_project): the project. */
     object_id?: string | null;
   }[];
@@ -1013,7 +1241,13 @@ export interface ProjectStats {
   /** The 8 most run playbooks (null: from before jobs recorded it), with their failures. */
   playbooks: { playbook: string | null; runs: number; failed: number }[];
   /** The 8 templates on an inventory with the most failures. */
-  hotspots: { template_id: string | null; template_name: string; inventory_id: string | null; inventory_name: string | null; failed: number }[];
+  hotspots: {
+    template_id: string | null;
+    template_name: string;
+    inventory_id: string | null;
+    inventory_name: string | null;
+    failed: number;
+  }[];
   /** Syncs in the period that fetched a new commit, oldest first. */
   commits: { time: string; revision: string; branch: string | null; job_id: string }[];
   /** An inventory's: the 8 most run templates (by their name then), with their failures. */
@@ -1071,7 +1305,13 @@ export interface AuditPage {
 
 /** Entries per day (in the time zone asked for) and category, days with entries only. */
 export interface AuditActivity {
-  days: { day: string; configuration: number; access: number; authentication: number; runs: number }[];
+  days: {
+    day: string;
+    configuration: number;
+    access: number;
+    authentication: number;
+    runs: number;
+  }[];
 }
 
 export interface AuditCheck {
@@ -1084,14 +1324,25 @@ export interface AuditCheck {
 // --- notifications (docs: design/notifications.md) -------------------------------
 
 export type NotifyEvent = "started" | "succeeded" | "failed" | "not_started";
-export type SubscriptionScope = "organization" | "team" | "folder" | "template" | "project" | "inventory";
+export type SubscriptionScope =
+  | "organization"
+  | "team"
+  | "folder"
+  | "template"
+  | "project"
+  | "inventory";
 export interface Notifier extends Owned {
-  id: string; name: string; description: string;
+  id: string;
+  name: string;
+  description: string;
   /** email: through credential_id (smtp) from sender to recipients; teams: to a Workflows webhook, with an
    * optional Entra app (credential_id, kind entra). */
-  kind: "email" | "teams" | "slack"; credential_id: string | null; sender: string;
+  kind: "email" | "teams" | "slack";
+  credential_id: string | null;
+  sender: string;
   /** teams, slack: whether the webhook URL is stored (it's secret), and where it posts (a host; Slack: with the workspace). */
-  has_webhook_url: boolean; webhook_host: string | null;
+  has_webhook_url: boolean;
+  webhook_host: string | null;
   recipients: string[];
   /** Whoever launched the job gets it too (a schedule's owner). */
   notify_launcher: boolean;
@@ -1107,7 +1358,9 @@ export interface Notifier extends Owned {
 }
 /** A notifier's mail as it would be sent (GET /notifiers/{id}/preview). */
 export interface MailPreview {
-  subject: string; text: string; html: string;
+  subject: string;
+  text: string;
+  html: string;
   /** false: the API has no GLODRIK_URL, so mails have no links to the job. */
   links: boolean;
   /** A Teams notifier's Adaptive Card. */
@@ -1116,48 +1369,106 @@ export interface MailPreview {
   slack: Record<string, unknown> | null;
 }
 export interface Subscription {
-  id: string; notifier_id: string;
+  id: string;
+  notifier_id: string;
   /** null: the notifier isn't visible to the user. */
   notifier_name: string | null;
-  scope_type: SubscriptionScope; scope_id: string; scope_name: string; events: NotifyEvent[]; created_at: string;
+  scope_type: SubscriptionScope;
+  scope_id: string;
+  scope_name: string;
+  events: NotifyEvent[];
+  created_at: string;
   editable: boolean;
   /** Set on a place above the one listed (?inherited=true): its jobs notify through it too. */
   inherited?: boolean;
 }
 export interface Notification {
-  id: string; notifier_id: string; event: NotifyEvent | "test"; job_id: string | null; schedule_id: string | null;
-  detail: string | null; subject: string | null; recipients: string[]; status: "pending" | "sent" | "failed";
-  attempts: number; last_error: string | null; created_at: string; sent_at: string | null;
+  id: string;
+  notifier_id: string;
+  event: NotifyEvent | "test";
+  job_id: string | null;
+  schedule_id: string | null;
+  detail: string | null;
+  subject: string | null;
+  recipients: string[];
+  status: "pending" | "sent" | "failed";
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  sent_at: string | null;
 }
 
 /** GET /api/overview: the Overview page's figures (docs: design/overview.md). */
 export interface OverviewFigures {
-  completed: number; successful: number; failed: number; error: number; canceled: number;
-  median_duration: number | null; p95_duration: number | null;
+  completed: number;
+  successful: number;
+  failed: number;
+  error: number;
+  canceled: number;
+  median_duration: number | null;
+  p95_duration: number | null;
 }
 export interface AttentionItem {
-  kind: "template" | "project" | "inventory_source" | "schedule"; id: string; name: string;
+  kind: "template" | "project" | "inventory_source" | "schedule";
+  id: string;
+  name: string;
   /** "Job #1844 · Production Linux", "Project sync", … */
-  context: string; detail: string; at: string; job_id: string | null; inventory_id: string | null;
+  context: string;
+  detail: string;
+  at: string;
+  job_id: string | null;
+  inventory_id: string | null;
   /** A project or source the user may sync. */
   can_retry: boolean;
 }
 export interface Overview {
-  current: OverviewFigures; previous: OverviewFigures;
-  days: { day: string; runs: number; successful: number; failed: number; error: number; canceled: number; median_duration: number | null; p95_duration: number | null }[];
-  active: JobRun[]; active_total: number; active_running: number;
-  attention: AttentionItem[]; attention_total: number; recent: JobRun[];
+  current: OverviewFigures;
+  previous: OverviewFigures;
+  days: {
+    day: string;
+    runs: number;
+    successful: number;
+    failed: number;
+    error: number;
+    canceled: number;
+    median_duration: number | null;
+    p95_duration: number | null;
+  }[];
+  active: JobRun[];
+  active_total: number;
+  active_running: number;
+  attention: AttentionItem[];
+  attention_total: number;
+  recent: JobRun[];
   projects: Record<"synced" | "syncing" | "failed" | "never" | "local", number>;
   sources: Record<"synced" | "syncing" | "failed" | "never" | "static", number>;
 }
 
 /** GET /api/search (docs: design/search.md). */
-export type SearchKind = "template" | "project" | "inventory" | "host" | "credential" | "execution_environment" | "job";
+export type SearchKind =
+  | "template"
+  | "project"
+  | "inventory"
+  | "host"
+  | "credential"
+  | "execution_environment"
+  | "job";
 export interface SearchHit {
-  id: string; name: string; detail: string | null; parent_id: string | null;
+  id: string;
+  name: string;
+  detail: string | null;
+  parent_id: string | null;
   /** A credential's kind, a job's status. */
   type: string | null;
-  number: number | null; time: string | null;
+  number: number | null;
+  time: string | null;
 }
-export interface SearchGroup { kind: SearchKind; total: number; hits: SearchHit[] }
-export interface SearchResult { q: string; groups: SearchGroup[] }
+export interface SearchGroup {
+  kind: SearchKind;
+  total: number;
+  hits: SearchHit[];
+}
+export interface SearchResult {
+  q: string;
+  groups: SearchGroup[];
+}

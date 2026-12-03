@@ -7,9 +7,23 @@
 // of the list's period.
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Alert, Breadcrumb, BreadcrumbItem, Flex, PageSection, Switch, Title } from "@patternfly/react-core";
+import {
+  Alert,
+  Breadcrumb,
+  BreadcrumbItem,
+  Flex,
+  PageSection,
+  Switch,
+  Title,
+} from "@patternfly/react-core";
 import { api, type Folder, type JobPlaceCount } from "../api";
-import { FolderTree, ShowFoldersButton, TreeDivider, useTreeHidden, useTreeWidth } from "../components/FolderTree";
+import {
+  FolderTree,
+  ShowFoldersButton,
+  TreeDivider,
+  useTreeHidden,
+  useTreeWidth,
+} from "../components/FolderTree";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
@@ -19,7 +33,19 @@ import { placeCounts, TEAM, TOP } from "../tree";
 import { JOBS_LIVE_MS, JobRunsTab, RunsPeriodSelect, runsPeriod } from "./JobRuns";
 
 /** The list's own parameters that a new place keeps: the period and the filters (not the search or the page). */
-const KEEP = ["range", "from", "to", "status", "template", "inventory", "trigger", "sort", "dir", "rows", "sub"];
+const KEEP = [
+  "range",
+  "from",
+  "to",
+  "status",
+  "template",
+  "inventory",
+  "trigger",
+  "sort",
+  "dir",
+  "rows",
+  "sub",
+];
 
 export function JobsPage() {
   const [params, setParams] = useSearchParams();
@@ -29,12 +55,18 @@ export function JobsPage() {
   const [hidden, setHidden] = useTreeHidden();
   const [treeWidth, setTreeWidth] = useTreeWidth();
   const [live, setLive] = useState(true);
-  const folders = useInTeam(useLoad((s) => (org ? api.get<Folder[]>(`/folders?organization=${org.id}`, s) : Promise.resolve([])), [org?.id]), owners);
+  const folders = useInTeam(
+    useLoad(
+      (s) => (org ? api.get<Folder[]>(`/folders?organization=${org.id}`, s) : Promise.resolve([])),
+      [org?.id],
+    ),
+    owners,
+  );
   const allFolders = useMemo(() => folders.data ?? [], [folders.data]);
   const byId = useMemo(() => new Map(allFolders.map((f) => [f.id, f])), [allFolders]);
 
   // The place: a folder, a team, or everything; without teams shown and subfolders, the root is the top levels.
-  const folder = params.get("folder") ? byId.get(params.get("folder")!) ?? null : null;
+  const folder = params.get("folder") ? (byId.get(params.get("folder")!) ?? null) : null;
   const teamId = folder?.team_id ?? params.get("team");
   const place = folder ? folder.id : teamId ? TEAM + teamId : TOP;
   const sub = params.get("sub") !== "0";
@@ -46,18 +78,28 @@ export function JobsPage() {
     else if (p !== TOP) next.set("folder", p);
     setParams(next);
   };
-  const setSub = (on: boolean) => setParams((old) => {
-    const next = new URLSearchParams(old);
-    if (on) next.delete("sub"); else next.set("sub", "0");
-    next.delete("page");
-    return next;
-  }, { replace: true });
+  const setSub = (on: boolean) =>
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old);
+        if (on) next.delete("sub");
+        else next.set("sub", "0");
+        next.delete("page");
+        return next;
+      },
+      { replace: true },
+    );
 
   const runParams: Record<string, string> = {
     ...(org ? { organization: org.id } : {}),
-    ...(folder ? { folder: folder.id, recursive: String(sub) }
-      : teamId ? { team: teamId, ...(sub ? {} : { folder: "top", recursive: "false" }) }
-        : { ...(everything ? {} : { folder: "top", recursive: "false" }), ...(owners.chosenTeam ? { team: owners.chosenTeam } : {}) }),
+    ...(folder
+      ? { folder: folder.id, recursive: String(sub) }
+      : teamId
+        ? { team: teamId, ...(sub ? {} : { folder: "top", recursive: "false" }) }
+        : {
+            ...(everything ? {} : { folder: "top", recursive: "false" }),
+            ...(owners.chosenTeam ? { team: owners.chosenTeam } : {}),
+          }),
   };
 
   // The tree's counts: the runs of the list's period in each place.
@@ -65,46 +107,88 @@ export function JobsPage() {
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   const minute = Math.floor(Date.now() / 60e3) * 60e3;
   const per = runsPeriod(params, minute);
-  const countQuery = new URLSearchParams({ ...(org ? { organization: org.id } : {}),
-    ...(per.start ? { start: per.start } : {}), ...(per.end ? { end: per.end } : {}) }).toString();
-  const places = useInTeam(useLoad((s) => (org ? api.get<JobPlaceCount[]>(`/job-runs/places?${countQuery}`, s) : Promise.resolve([])),
-    [countQuery, tick]), owners);
+  const countQuery = new URLSearchParams({
+    ...(org ? { organization: org.id } : {}),
+    ...(per.start ? { start: per.start } : {}),
+    ...(per.end ? { end: per.end } : {}),
+  }).toString();
+  const places = useInTeam(
+    useLoad(
+      (s) =>
+        org ? api.get<JobPlaceCount[]>(`/job-runs/places?${countQuery}`, s) : Promise.resolve([]),
+      [countQuery, tick],
+    ),
+    owners,
+  );
   const counts = useMemo(() => placeCounts(places.data ?? [], byId), [places.data, byId]);
 
   const ancestors: Folder[] = [];
-  for (let f = folder; f; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) ancestors.unshift(f);
+  for (let f = folder; f; f = f.parent_id ? (byId.get(f.parent_id) ?? null) : null)
+    ancestors.unshift(f);
 
   return (
     <>
       <PageSection>
-        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}>
+        <Flex
+          justifyContent={{ default: "justifyContentSpaceBetween" }}
+          alignItems={{ default: "alignItemsFlexStart" }}
+        >
           <div>
             <Title headingLevel="h1">Jobs</Title>
             <p className="glodrik-muted">List of all executed jobs.</p>
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-            <LiveUpdates active={live} interval={JOBS_LIVE_MS} onToggle={() => setLive((on) => !on)} />
+            <LiveUpdates
+              active={live}
+              interval={JOBS_LIVE_MS}
+              onToggle={() => setLive((on) => !on)}
+            />
             <RunsPeriodSelect />
           </Flex>
         </Flex>
       </PageSection>
       <PageSection isFilled>
-        {(folders.error || owners.error) && <Alert variant="danger" isInline title={folders.error ?? owners.error} />}
+        {(folders.error || owners.error) && (
+          <Alert variant="danger" isInline title={folders.error ?? owners.error} />
+        )}
         {org && (
-          <JobRunsTab key={`${place}|${sub}`} scope={{ kind: "place", key: `${place}|${sub}`, params: runParams }}
-            live={live} onRefresh={refresh}
+          <JobRunsTab
+            key={`${place}|${sub}`}
+            scope={{ kind: "place", key: `${place}|${sub}`, params: runParams }}
+            live={live}
+            onRefresh={refresh}
             toolbarStart={hidden && <ShowFoldersButton onShow={() => setHidden(false)} />}
-            toolbar={(place !== TOP || !showTeams) && (
-              <Switch id="jobs-sub" label="Include subfolders" isChecked={sub} onChange={(_e, on) => setSub(on)} />
-            )}
+            toolbar={
+              (place !== TOP || !showTeams) && (
+                <Switch
+                  id="jobs-sub"
+                  label="Include subfolders"
+                  isChecked={sub}
+                  onChange={(_e, on) => setSub(on)}
+                />
+              )
+            }
             frame={(list) => (
               // One explorer panel, as on Templates: the folders, a divider that sets their width, the list.
-              <div className={`glodrik-panel glodrik-explorer${hidden ? " glodrik-explorer-wide" : ""}`}
-                style={{ "--glodrik-tree-width": `${treeWidth}px` } as React.CSSProperties}>
+              <div
+                className={`glodrik-panel glodrik-explorer${hidden ? " glodrik-explorer-wide" : ""}`}
+                style={{ "--glodrik-tree-width": `${treeWidth}px` } as React.CSSProperties}
+              >
                 {!hidden && (
                   <>
-                    <FolderTree rootLabel="All jobs" folders={allFolders} counts={counts} selected={place} onSelect={go} framed={false}
-                      teams={owners.listTeams.map((t) => ({ id: t.id, label: owners.teamLabel(t.id) }))} onHide={() => setHidden(true)} />
+                    <FolderTree
+                      rootLabel="All jobs"
+                      folders={allFolders}
+                      counts={counts}
+                      selected={place}
+                      onSelect={go}
+                      framed={false}
+                      teams={owners.listTeams.map((t) => ({
+                        id: t.id,
+                        label: owners.teamLabel(t.id),
+                      }))}
+                      onHide={() => setHidden(true)}
+                    />
                     <TreeDivider width={treeWidth} onWidth={setTreeWidth} />
                   </>
                 )}
@@ -112,14 +196,37 @@ export function JobsPage() {
                   {place !== TOP && (
                     <div className="glodrik-explorer-head">
                       <Breadcrumb>
-                        <BreadcrumbItem to="#" onClick={(e) => { e.preventDefault(); go(TOP); }}>All jobs</BreadcrumbItem>
+                        <BreadcrumbItem
+                          to="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            go(TOP);
+                          }}
+                        >
+                          All jobs
+                        </BreadcrumbItem>
                         {teamId && (showTeams || !folder) && (
-                          <BreadcrumbItem to="#" isActive={!folder} onClick={(e) => { e.preventDefault(); go(TEAM + teamId); }}>
+                          <BreadcrumbItem
+                            to="#"
+                            isActive={!folder}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              go(TEAM + teamId);
+                            }}
+                          >
                             {owners.teamLabel(teamId)}
                           </BreadcrumbItem>
                         )}
                         {ancestors.map((f) => (
-                          <BreadcrumbItem key={f.id} to="#" isActive={f.id === folder?.id} onClick={(e) => { e.preventDefault(); go(f.id); }}>
+                          <BreadcrumbItem
+                            key={f.id}
+                            to="#"
+                            isActive={f.id === folder?.id}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              go(f.id);
+                            }}
+                          >
                             {f.name}
                           </BreadcrumbItem>
                         ))}
@@ -129,7 +236,8 @@ export function JobsPage() {
                   {list}
                 </div>
               </div>
-            )} />
+            )}
+          />
         )}
       </PageSection>
     </>

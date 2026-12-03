@@ -84,24 +84,32 @@ def test_owner_from_team_or_organization(api, org):
 
 
 def test_owner_rejected(api, org, other, client, admin):
-    for owner in ({}, {"team_id": str(uuid.uuid4())}, {"organization_id": str(uuid.uuid4())},
-                  {"organization_id": other["org"]["id"], "team_id": org["linux"]["id"]}):
+    for owner in (
+        {},
+        {"team_id": str(uuid.uuid4())},
+        {"organization_id": str(uuid.uuid4())},
+        {"organization_id": other["org"]["id"], "team_id": org["linux"]["id"]},
+    ):
         body = {"name": "p", "path": "/tmp", **owner}
         r = client.post("/api/projects", json=body, headers=admin)  # bypasses the test default
         assert r.status_code == 422, (owner, r.text)
 
 
 def test_names_are_unique_per_owner(api, org):
-    for owner in ({"team_id": org["linux"]["id"]}, {"team_id": org["network"]["id"]},
-                  {"organization_id": org["org"]["id"]}):
+    for owner in (
+        {"team_id": org["linux"]["id"]},
+        {"team_id": org["network"]["id"]},
+        {"organization_id": org["org"]["id"]},
+    ):
         api.post("/inventories", {"name": "prod", **owner})
     api.post("/inventories", {"name": "prod", "team_id": org["linux"]["id"]}, expect=409)
     api.post("/inventories", {"name": "prod", "organization_id": org["org"]["id"]}, expect=409)
 
 
 def test_moving_objects_between_owners(api, org, other):
-    cred = api.post("/credentials", {"name": "c", "username": "u", "ssh_private_key": KEY,
-                                     "team_id": org["linux"]["id"]})
+    cred = api.post(
+        "/credentials", {"name": "c", "username": "u", "ssh_private_key": KEY, "team_id": org["linux"]["id"]}
+    )
     moved = api.patch(f"/credentials/{cred['id']}", {"team_id": org["network"]["id"]})
     assert moved["team_id"] == org["network"]["id"]
     shared = api.patch(f"/credentials/{cred['id']}", {"team_id": None})
@@ -124,8 +132,9 @@ def test_list_filters(api, org, other):
 
 def test_inventory_references_stay_in_the_organization(api, org, other):
     inv = api.post("/inventories", {"name": "inv", "team_id": org["linux"]["id"]})
-    foreign_cred = api.post("/credentials", {"name": "c", "username": "u", "ssh_private_key": KEY,
-                                             "team_id": other["team"]["id"]})
+    foreign_cred = api.post(
+        "/credentials", {"name": "c", "username": "u", "ssh_private_key": KEY, "team_id": other["team"]["id"]}
+    )
     foreign_gw = api.post("/gateways", {"name": "gw", "address": "192.0.2.1", "team_id": other["team"]["id"]})
     host = {"name": "h", "address": "192.0.2.10"}
     r = api.post(f"/inventories/{inv['id']}/hosts", {**host, "credential_id": foreign_cred["id"]}, expect=422)
@@ -136,8 +145,11 @@ def test_inventory_references_stay_in_the_organization(api, org, other):
     shared_gw = api.post("/gateways", {"name": "gw", "address": "192.0.2.2", "organization_id": org["org"]["id"]})
     h = api.post(f"/inventories/{inv['id']}/hosts", {**host, "gateway_id": shared_gw["id"]})
     api.patch(f"/inventories/{inv['id']}/hosts/{h['id']}", {"credential_id": foreign_cred["id"]}, expect=422)
-    api.post("/gateways", {"name": "gw2", "address": "192.0.2.3", "via_id": foreign_gw["id"],
-                           "team_id": org["network"]["id"]}, expect=422)
+    api.post(
+        "/gateways",
+        {"name": "gw2", "address": "192.0.2.3", "via_id": foreign_gw["id"], "team_id": org["network"]["id"]},
+        expect=422,
+    )
 
 
 def test_template_references_stay_in_the_organization(api, org, other):
@@ -153,9 +165,15 @@ def test_template_references_stay_in_the_organization(api, org, other):
     api.patch(f"/templates/{t['id']}", {"inventory_id": foreign_inv["id"]}, expect=422)
     # Moving it to the other organization only works together with references there.
     api.patch(f"/templates/{t['id']}", {"team_id": other["team"]["id"]}, expect=422)
-    moved = api.patch(f"/templates/{t['id']}", {"team_id": other["team"]["id"], "inventory_id": foreign_inv["id"],
-                                                "project_id": foreign_p["id"],
-                                                "execution_environment_id": ee_for(api, foreign_inv["id"])})
+    moved = api.patch(
+        f"/templates/{t['id']}",
+        {
+            "team_id": other["team"]["id"],
+            "inventory_id": foreign_inv["id"],
+            "project_id": foreign_p["id"],
+            "execution_environment_id": ee_for(api, foreign_inv["id"]),
+        },
+    )
     assert moved["team_id"] == other["team"]["id"]
 
 
@@ -170,8 +188,12 @@ def tree(api, org):
     p = project(api, {"organization_id": org["org"]["id"]})
     patching = api.post("/folders", {"name": "Patching", **team})
     monthly = api.post("/folders", {"name": "Monthly", "parent_id": patching["id"]})
-    base = {"playbook": "site.yml", "execution_environment_id": ee_for(api, inv["id"]), "inventory_id": inv["id"],
-            "project_id": p["id"]}
+    base = {
+        "playbook": "site.yml",
+        "execution_environment_id": ee_for(api, inv["id"]),
+        "inventory_id": inv["id"],
+        "project_id": p["id"],
+    }
     t1 = api.post("/templates", {"name": "Patch", "folder_id": patching["id"], **base})
     t2 = api.post("/templates", {"name": "Patch", "folder_id": monthly["id"], **base})
     top = api.post("/templates", {"name": "Top", **team, **base})
@@ -184,16 +206,20 @@ def test_folders_belong_to_teams(api, tree, client, admin):
     r = client.post("/api/folders", json={"name": "x"}, headers=admin)
     assert r.status_code == 422 and "team_id" in r.json()["detail"]
     # A parent in another team contradicts team_id.
-    api.post("/folders", {"name": "x", "parent_id": tree["patching"]["id"], "team_id": tree["network"]["id"]},
-             expect=422)
+    api.post(
+        "/folders", {"name": "x", "parent_id": tree["patching"]["id"], "team_id": tree["network"]["id"]}, expect=422
+    )
     # Top-level names are per team.
     api.post("/folders", {"name": "Patching", "team_id": tree["network"]["id"]})
     api.post("/folders", {"name": "Patching", "team_id": tree["linux"]["id"]}, expect=409)
 
 
 def test_template_folder_must_be_in_its_team(api, tree):
-    api.post("/templates", {"name": "x", "folder_id": tree["patching"]["id"], "team_id": tree["network"]["id"],
-                            **tree["base"]}, expect=422)
+    api.post(
+        "/templates",
+        {"name": "x", "folder_id": tree["patching"]["id"], "team_id": tree["network"]["id"], **tree["base"]},
+        expect=422,
+    )
     api.post("/templates", {"name": "Top", "team_id": tree["network"]["id"], **tree["base"]})  # other team: ok
 
 
@@ -234,8 +260,9 @@ def test_moving_templates(api, tree):
     assert other_top["team_id"] == tree["network"]["id"] and other_top["folder_id"] is None
     back = api.patch(f"/templates/{t['id']}", {"folder_id": tree["monthly"]["id"]})
     assert back["team_id"] == tree["linux"]["id"] and back["folder_path"] == ["Patching", "Monthly"]
-    api.patch(f"/templates/{t['id']}", {"folder_id": tree["monthly"]["id"], "team_id": tree["network"]["id"]},
-              expect=422)
+    api.patch(
+        f"/templates/{t['id']}", {"folder_id": tree["monthly"]["id"], "team_id": tree["network"]["id"]}, expect=422
+    )
     top = api.patch(f"/templates/{t['id']}", {"folder_id": None})
     assert top["team_id"] == tree["linux"]["id"] and top["folder_id"] is None
 
@@ -261,8 +288,7 @@ def test_jobs_belong_to_the_templates_team(api, setup, database_url, default_tea
     assert job["id"] not in {j["id"] for j in api.get(f"/jobs?team={uuid.uuid4()}")}
     engine = create_engine(database_url)
     with engine.connect() as c:
-        row = c.execute(text("SELECT organization_id, team_id FROM stats.jobs WHERE id = :id"),
-                        {"id": job["id"]}).one()
+        row = c.execute(text("SELECT organization_id, team_id FROM stats.jobs WHERE id = :id"), {"id": job["id"]}).one()
         assert str(row.team_id) == default_team["id"]
         names = c.execute(text("SELECT name FROM stats.teams WHERE id = :id"), {"id": default_team["id"]}).scalar()
         assert names == "Default"
@@ -303,7 +329,9 @@ def test_members(api, org, database_url):
     ops = api.post("/groups", {"organization_id": o["id"], "name": "ops"})
     api.post(f"/groups/{ops['id']}/members", {"username": ann["username"]})
     api.post("/grants", {"username": ann["username"], "role": "admin", "scope_type": "team", "scope_id": linux["id"]})
-    api.post("/grants", {"username": bob["username"], "role": "viewer", "scope_type": "organization", "scope_id": o["id"]})
+    api.post(
+        "/grants", {"username": bob["username"], "role": "viewer", "scope_type": "organization", "scope_id": o["id"]}
+    )
     members = {x["username"]: x for x in api.get(f"/organizations/{o['id']}/members")}
     assert set(members) == {ann["username"], bob["username"]}
     assert [(g["name"], g["source"]) for g in members[ann["username"]]["groups"]] == [("ops", "local")]
@@ -321,8 +349,10 @@ def test_members(api, org, database_url):
     # A member through the directory stays: the next sign-in would put them back.
     engine = create_engine(database_url)
     with engine.begin() as c:
-        c.execute(text("INSERT INTO user_group_members (user_group_id, user_id, source) VALUES (:g, :u, 'oidc')"),
-                  {"g": ops["id"], "u": bob["id"]})
+        c.execute(
+            text("INSERT INTO user_group_members (user_group_id, user_id, source) VALUES (:g, :u, 'oidc')"),
+            {"g": ops["id"], "u": bob["id"]},
+        )
     engine.dispose()
     api.delete(f"/organizations/{o['id']}/members/{bob['id']}", expect=409)
 
@@ -332,34 +362,47 @@ def test_a_reference_wrong_from_before_doesnt_block_others(api, org, database_ur
     organization's servers. Changing the organization's default machine credential still works; adding it to the
     Galaxy servers again is refused."""
     o, linux = org["org"], org["linux"]
-    galaxy = api.post("/credentials", {"name": "galaxy", "kind": "galaxy", "url": "https://galaxy.ansible.com/",
-                                       "team_id": linux["id"]})
-    machine = api.post("/credentials", {"name": "machine", "username": "deploy", "password": "x",
-                                        "organization_id": o["id"]})
+    galaxy = api.post(
+        "/credentials",
+        {"name": "galaxy", "kind": "galaxy", "url": "https://galaxy.ansible.com/", "team_id": linux["id"]},
+    )
+    machine = api.post(
+        "/credentials", {"name": "machine", "username": "deploy", "password": "x", "organization_id": o["id"]}
+    )
     engine = create_engine(database_url)
     with engine.begin() as c:
-        c.execute(text("UPDATE organizations SET galaxy_credential_ids = CAST(:ids AS jsonb) WHERE id = :id"),
-                  {"ids": f'["{galaxy["id"]}"]', "id": o["id"]})
+        c.execute(
+            text("UPDATE organizations SET galaxy_credential_ids = CAST(:ids AS jsonb) WHERE id = :id"),
+            {"ids": f'["{galaxy["id"]}"]', "id": o["id"]},
+        )
     engine.dispose()
     out = api.patch(f"/organizations/{o['id']}", {"default_credential_id": machine["id"]})
     assert out["default_credential_id"] == machine["id"]
     # Kept while it stays as it is; taken out, it can't be added again, and the refusal says why, a line each.
     api.patch(f"/organizations/{o['id']}", {"galaxy_credential_ids": [galaxy["id"]]})
     # Another of the servers moved to the organization: only that one is checked.
-    published = api.post("/credentials", {"name": "published", "kind": "galaxy", "url": "https://hub.corp/api/galaxy/",
-                                          "team_id": linux["id"]})
+    published = api.post(
+        "/credentials",
+        {"name": "published", "kind": "galaxy", "url": "https://hub.corp/api/galaxy/", "team_id": linux["id"]},
+    )
     engine = create_engine(database_url)
     with engine.begin() as c:
-        c.execute(text("UPDATE organizations SET galaxy_credential_ids = CAST(:ids AS jsonb) WHERE id = :id"),
-                  {"ids": f'["{galaxy["id"]}", "{published["id"]}"]', "id": o["id"]})
+        c.execute(
+            text("UPDATE organizations SET galaxy_credential_ids = CAST(:ids AS jsonb) WHERE id = :id"),
+            {"ids": f'["{galaxy["id"]}", "{published["id"]}"]', "id": o["id"]},
+        )
     engine.dispose()
     api.patch(f"/credentials/{published['id']}", {"team_id": None})
     # Moved back to a team: refused, naming what holds it.
     refused = api.patch(f"/credentials/{published['id']}", {"team_id": linux["id"]}, expect=422)
-    assert refused["detail"] == ("Can't save credential published, because:\n- credential published belongs to team "
-                                 f"Linux and isn't shared with the whole organization (organization {o['name']}'s "
-                                 "Galaxy servers)")
+    assert refused["detail"] == (
+        "Can't save credential published, because:\n- credential published belongs to team "
+        f"Linux and isn't shared with the whole organization (organization {o['name']}'s "
+        "Galaxy servers)"
+    )
     api.patch(f"/organizations/{o['id']}", {"galaxy_credential_ids": []})
     refused = api.patch(f"/organizations/{o['id']}", {"galaxy_credential_ids": [galaxy["id"]]}, expect=422)
-    assert refused["detail"] == (f"Can't save organization {o['name']}, because:\n- credential galaxy belongs to team "
-                                 "Linux and isn't shared with the whole organization")
+    assert refused["detail"] == (
+        f"Can't save organization {o['name']}, because:\n- credential galaxy belongs to team "
+        "Linux and isn't shared with the whole organization"
+    )

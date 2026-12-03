@@ -8,43 +8,101 @@
   margin-block-end: 1.25rem;
   align-items: start;
 }
-.glodrik-card-grid-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.glodrik-card-grid-even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 /* Several cards stacked in one column of the grid. */
-.glodrik-card-column { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.glodrik-card-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
 @media (max-width: 1100px) {
-  .glodrik-card-grid, .glodrik-card-grid-even { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-card-grid,
+  .glodrik-card-grid-even {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .glodrik-card-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 0.75rem 1.25rem;
   border-block-end: 1px solid var(--glodrik-border);
 }
-.glodrik-card-head-tall { border-block-end: 0; padding-block: 1rem 0.25rem; }
+.glodrik-card-head-tall {
+  border-block-end: 0;
+  padding-block: 1rem 0.25rem;
+}
 .glodrik-card-rows {
   display: grid;
   grid-template-columns: minmax(7.5rem, max-content) minmax(0, 1fr);
   gap: 0.55rem 2rem;
   padding: 1rem 1.25rem;
 }
-.glodrik-card-rows > dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
-.glodrik-card-rows .pf-v6-c-button.pf-m-plain { padding: 0.15rem 0.3rem; }
-.glodrik-card-body { padding: 0.5rem 1.25rem 1.25rem; }
-.glodrik-card-after { padding: 0 1.25rem 1rem; }
-.glodrik-plain-list { display: flex; flex-direction: column; gap: 0.15rem; }
+.glodrik-card-rows > dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+.glodrik-card-rows .pf-v6-c-button.pf-m-plain {
+  padding: 0.15rem 0.3rem;
+}
+.glodrik-card-body {
+  padding: 0.5rem 1.25rem 1.25rem;
+}
+.glodrik-card-after {
+  padding: 0 1.25rem 1rem;
+}
+.glodrik-plain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
 
-.glodrik-card-head > div { min-width: 0; }
-.glodrik-card-head > .pf-v6-c-button { flex: none; align-self: flex-start; }
+.glodrik-card-head > div {
+  min-width: 0;
+}
+.glodrik-card-head > .pf-v6-c-button {
+  flex: none;
+  align-self: flex-start;
+}
 
 @media (max-width: 767px) {
-  .glodrik-card-rows { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
-  .glodrik-card-rows > dd { margin-block-end: 0.5rem; }
+  .glodrik-card-rows {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+  .glodrik-card-rows > dd {
+    margin-block-end: 0.5rem;
+  }
 }
 
 /* One text size in a card's values: machine text (URLs, branches, commits) too, at the body size. */
-.glodrik-card-rows .glodrik-mono, .glodrik-card-after .glodrik-mono { font-size: var(--pf-t--global--font--size--body--default); }
+.glodrik-card-rows .glodrik-mono,
+.glodrik-card-after .glodrik-mono {
+  font-size: var(--pf-t--global--font--size--body--default);
+}
 
 /* A link after its kind's icon (KindLink). */
-.glodrik-kind-link { display: inline-flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
-.glodrik-kind-link > svg { flex: none; align-self: center; }
+.glodrik-kind-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.glodrik-kind-link > svg {
+  flex: none;
+  align-self: center;
+}
 /* Several objects in one row of a card, one per line. */
-.glodrik-card-list { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
+.glodrik-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-items: flex-start;
+}

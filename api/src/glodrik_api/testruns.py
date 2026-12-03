@@ -44,11 +44,12 @@ from .access import TEST, USE
 from .app import AccessDep, CurrentSession, SessionDep, SignedIn, Worker
 
 
-
 def max_upload(request: Request) -> int:
     """The largest working copy a test run may upload, compressed (the settings page, GLODRIK_TEST_RUN_MAX_MB);
     it may unpack to 4 times that."""
     return int(request.app.state.settings.test_run_max_mb * 1024 * 1024)
+
+
 MAX_FILES = 20_000
 UPLOAD_WAIT = timedelta(minutes=10)
 
@@ -62,21 +63,30 @@ internal = APIRouter(prefix="/internal", dependencies=[Worker])
 
 @user.get("/me/tokens", response_model=list[s.ApiTokenOut])
 def list_tokens(found: CurrentSession, session: SessionDep):
-    return session.scalars(select(m.ApiToken).where(m.ApiToken.user_id == found.user.id)
-                           .order_by(m.ApiToken.created_at.desc())).all()
+    return session.scalars(
+        select(m.ApiToken).where(m.ApiToken.user_id == found.user.id).order_by(m.ApiToken.created_at.desc())
+    ).all()
 
 
 @user.post("/me/tokens", response_model=s.ApiTokenCreated, status_code=201)
 def create_token(body: s.ApiTokenIn, found: CurrentSession, session: SessionDep):
     """A new token with the user's permissions; its value is in this answer only."""
     from .routes import commit
+
     value = auth.new_api_token()
     expires = datetime.now(UTC) + timedelta(days=body.expires_days) if body.expires_days else None
-    t = m.ApiToken(id=uuid.uuid4(), user_id=found.user.id, name=body.name, token_hash=auth.token_hash(value),
-                   expires_at=expires)
+    t = m.ApiToken(
+        id=uuid.uuid4(), user_id=found.user.id, name=body.name, token_hash=auth.token_hash(value), expires_at=expires
+    )
     session.add(t)
-    audit.record(session, "api_token.created", "user", found.user.id, found.user.username,
-                 {"token": body.name, "expires_at": expires})
+    audit.record(
+        session,
+        "api_token.created",
+        "user",
+        found.user.id,
+        found.user.username,
+        {"token": body.name, "expires_at": expires},
+    )
     commit(session, unique="a token of that name exists already")
     return s.ApiTokenCreated.model_validate({**s.ApiTokenOut.model_validate(t).model_dump(), "token": value})
 
@@ -100,11 +110,14 @@ def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, 
     """A test run waiting for its upload. Needs test on the team (the inventory's unless team_id names another of
     the organization), use on the inventory, the execution environment and the credentials."""
     from .routes import _owned, use_ref, vault_credentials
+
     inv = _owned(session, acc, "inventory", body.inventory_id, USE)
     team_id = body.team_id or inv.team_id
     if team_id is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "team_id: the inventory belongs to the organization; name the team the run goes in")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "team_id: the inventory belongs to the organization; name the team the run goes in",
+        )
     team = session.get(m.Team, team_id)
     if team is None or team.organization_id != inv.organization_id or not acc.sees_team(team_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "team not found")
@@ -113,31 +126,56 @@ def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, 
     if body.credential_id is not None:
         cred = _owned(session, acc, "credential", body.credential_id, USE)
         if cred.kind != "ssh" or cred.organization_id != inv.organization_id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                "credential_id: a machine credential of the inventory's organization")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "credential_id: a machine credential of the inventory's organization",
+            )
     vaults = vault_credentials(session, acc, body.vault_credential_ids, inv.organization_id)
-    ee = use_ref(session, acc, "execution_environment", body.execution_environment_id, "execution_environment_id",
-                 inv.organization_id)
+    ee = use_ref(
+        session,
+        acc,
+        "execution_environment",
+        body.execution_environment_id,
+        "execution_environment_id",
+        inv.organization_id,
+    )
     playbook = PurePosixPath(body.playbook)
     if playbook.is_absolute() or ".." in playbook.parts:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "playbook: a relative path in the working copy")
     if body.upload.size > (limit := max_upload(request)):
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
-                            f"the working copy is larger than {limit // 1024 // 1024} MB (Settings, test runs)")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            f"the working copy is larger than {limit // 1024 // 1024} MB (Settings, test runs)",
+        )
     external = {k: v for k, v in body.external.items() if k in ("controller", "user", "cwd", "git", "cli_version")}
     external["upload"] = body.upload.model_dump()
     external["install_requirements"] = body.install_requirements
-    job = m.Job(id=uuid.uuid4(), kind="playbook", trigger="cli", status="waiting",
-                pending_reason="waiting for the working copy from the CLI",
-                template_name=playbook.name[:127], playbook=str(playbook), inventory_id=inv.id,
-                organization_id=team.organization_id, team_id=team.id, ee_image=ee.image,
-                execution_environment_id=ee.id,
-                limit=body.limit, extra_vars=body.extra_vars, timeout_seconds=body.timeout_seconds,
-                strict_scope=body.strict_scope, launched_by_id=found.user.id, launched_by=found.user.username,
-                external=external,
-                run_settings={"credential_id": str(body.credential_id) if body.credential_id else None,
-                              "vault_credential_ids": [str(c.id) for c in vaults],
-                              "delegate_hosts": list(body.delegate_hosts)})
+    job = m.Job(
+        id=uuid.uuid4(),
+        kind="playbook",
+        trigger="cli",
+        status="waiting",
+        pending_reason="waiting for the working copy from the CLI",
+        template_name=playbook.name[:127],
+        playbook=str(playbook),
+        inventory_id=inv.id,
+        organization_id=team.organization_id,
+        team_id=team.id,
+        ee_image=ee.image,
+        execution_environment_id=ee.id,
+        limit=body.limit,
+        extra_vars=body.extra_vars,
+        timeout_seconds=body.timeout_seconds,
+        strict_scope=body.strict_scope,
+        launched_by_id=found.user.id,
+        launched_by=found.user.username,
+        external=external,
+        run_settings={
+            "credential_id": str(body.credential_id) if body.credential_id else None,
+            "vault_credential_ids": [str(c.id) for c in vaults],
+            "delegate_hosts": list(body.delegate_hosts),
+        },
+    )
     session.add(job)
     session.commit()
     return job
@@ -146,8 +184,10 @@ def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, 
 def check_tarball(data: bytes, max_unpacked: int) -> int:
     """The number of files, if data is a tar.gz of plain files and directories with relative paths inside it,
     not unpacking to more than max_unpacked bytes; else 422 saying why."""
+
     def bad(why: str) -> HTTPException:
         return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"the working copy {why}")
+
     files = total = 0
     try:
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
@@ -172,6 +212,7 @@ def check_tarball(data: bytes, max_unpacked: int) -> int:
 
 def _store_upload(request: Request, id: uuid.UUID, data: bytes, user_id: uuid.UUID, session) -> m.Job:
     from .routes import dispatch_now
+
     job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
     if job is None or job.trigger != "cli" or job.launched_by_id != user_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "test run not found")
@@ -179,19 +220,37 @@ def _store_upload(request: Request, id: uuid.UUID, data: bytes, user_id: uuid.UU
         raise HTTPException(status.HTTP_409_CONFLICT, f"the test run is {job.status}, not waiting for its upload")
     want = (job.external or {}).get("upload") or {}
     if len(data) != want.get("size") or hashlib.sha256(data).hexdigest() != want.get("sha256"):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "the working copy isn't the one announced (size or SHA-256 differ)")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "the working copy isn't the one announced (size or SHA-256 differ)"
+        )
     files = check_tarball(data, 4 * max_upload(request))
     session.add(m.JobUpload(job_id=job.id, data=data))
     job.external = {**job.external, "upload": {**want, "files": files}}
     job.status, job.pending_reason = "pending", None
     x = job.external
-    audit.record(session, "job.test_run", "job", job.id, f"#{job.number} {job.template_name}", {
-        "job": job.number, "playbook": job.playbook, "inventory_id": job.inventory_id, "limit": job.limit,
-        "extra_vars": job.extra_vars or None, "sha256": want.get("sha256"), "size": len(data), "files": files,
-        "controller": x.get("controller"), "cwd": x.get("cwd"), "commit": (x.get("git") or {}).get("commit"),
-        "install_requirements": x.get("install_requirements")},
-        organization_id=job.organization_id, team_id=job.team_id)
+    audit.record(
+        session,
+        "job.test_run",
+        "job",
+        job.id,
+        f"#{job.number} {job.template_name}",
+        {
+            "job": job.number,
+            "playbook": job.playbook,
+            "inventory_id": job.inventory_id,
+            "limit": job.limit,
+            "extra_vars": job.extra_vars or None,
+            "sha256": want.get("sha256"),
+            "size": len(data),
+            "files": files,
+            "controller": x.get("controller"),
+            "cwd": x.get("cwd"),
+            "commit": (x.get("git") or {}).get("commit"),
+            "install_requirements": x.get("install_requirements"),
+        },
+        organization_id=job.organization_id,
+        team_id=job.team_id,
+    )
     session.commit()
     dispatch_now(request.app.state, session, job)
     return job
@@ -245,8 +304,11 @@ def cli() -> Response:
     root = cli_dir()
     if not (root / "glodrik_cli").is_dir():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "the CLI isn't installed with this backend (GLODRIK_CLI_DIR)")
-    return Response(build_cli(root), media_type="application/octet-stream",
-                    headers={"Content-Disposition": 'attachment; filename="glodrik.pyz"'})
+    return Response(
+        build_cli(root),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="glodrik.pyz"'},
+    )
 
 
 router.include_router(user)

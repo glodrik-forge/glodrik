@@ -12,16 +12,15 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '7c4e2a8f1d95'
-down_revision = '5e8a3c1f7b42'
+revision = "7c4e2a8f1d95"
+down_revision = "5e8a3c1f7b42"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('inventories', sa.Column('vars', sa.dialects.postgresql.JSONB(), nullable=False,
-                                           server_default='{}'))
+    op.add_column("inventories", sa.Column("vars", sa.dialects.postgresql.JSONB(), nullable=False, server_default="{}"))
 
 
 def downgrade() -> None:
-    op.drop_column('inventories', 'vars')
+    op.drop_column("inventories", "vars")

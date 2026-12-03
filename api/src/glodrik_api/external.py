@@ -55,15 +55,20 @@ def new_token() -> str:
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
 
 
-def reporter(session: Annotated[object, Depends(get_session)],
-             authorization: Annotated[str | None, Header()] = None) -> m.ReportToken:
+def reporter(
+    session: Annotated[object, Depends(get_session)], authorization: Annotated[str | None, Header()] = None
+) -> m.ReportToken:
     """The reporting token of the request: 401 for anything else (a user's session isn't one)."""
     token = authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else ""
-    found = session.scalar(select(m.ReportToken).where(m.ReportToken.token_hash == auth.token_hash(token))) \
-        if token.startswith(TOKEN_PREFIX) else None
+    found = (
+        session.scalar(select(m.ReportToken).where(m.ReportToken.token_hash == auth.token_hash(token)))
+        if token.startswith(TOKEN_PREFIX)
+        else None
+    )
     if found is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid reporting token",
-                            headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "invalid reporting token", headers={"WWW-Authenticate": "Bearer"}
+        )
     now = datetime.now(UTC)
     if found.last_used_at is None or found.last_used_at < now - USED_EVERY:
         found.last_used_at = now
@@ -92,11 +97,23 @@ def start_run(body: s.ExternalRunIn, session: SessionDep, token: Reporter, reque
     info["token"] = token.name
     now = datetime.now(UTC)
     who = f"{body.user}@{body.controller}" if body.user else body.controller
-    job = m.Job(id=uuid.uuid4(), kind="external", trigger="external", status="running",
-                organization_id=token.organization_id, team_id=token.team_id,
-                template_name=os.path.basename(body.playbook)[:127] or body.playbook[:127],
-                playbook=body.playbook, limit=body.limit, launched_by=who[:63], extra_vars={},
-                external=info, report_token_id=token.id, started_at=now, reported_at=now)
+    job = m.Job(
+        id=uuid.uuid4(),
+        kind="external",
+        trigger="external",
+        status="running",
+        organization_id=token.organization_id,
+        team_id=token.team_id,
+        template_name=os.path.basename(body.playbook)[:127] or body.playbook[:127],
+        playbook=body.playbook,
+        limit=body.limit,
+        launched_by=who[:63],
+        extra_vars={},
+        external=info,
+        report_token_id=token.id,
+        started_at=now,
+        reported_at=now,
+    )
     session.add(job)
     session.commit()
     base = request.app.state.settings.public_url
@@ -107,7 +124,7 @@ def _clean(ev: dict) -> dict | None:
     """An event as the store expects it, with what its columns hold cut to size; None if it isn't one."""
     try:
         counter = int(ev["counter"])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None
     name = ev.get("event")
     if not isinstance(name, str) or not name.startswith(EVENT_PREFIXES) or not 0 < counter < 2**31:
@@ -121,8 +138,13 @@ def _clean(ev: dict) -> dict | None:
     for k in ("task_uuid", "resolved_action", "task_action"):
         if k in data and data[k] is not None:
             data[k] = str(data[k])[:255]
-    out = {**ev, "counter": counter, "event": name[:63], "event_data": data,
-           "stdout": ev["stdout"] if isinstance(ev.get("stdout"), str) else ""}
+    out = {
+        **ev,
+        "counter": counter,
+        "event": name[:63],
+        "event_data": data,
+        "stdout": ev["stdout"] if isinstance(ev.get("stdout"), str) else "",
+    }
     raw = json.dumps(out, default=str)
     if len(raw) > MAX_EVENT_BYTES:  # the result goes first; the line that says what happened stays
         data.pop("res", None)
@@ -157,6 +179,7 @@ def run_events(id: uuid.UUID, body: s.ExternalEventsIn, session: SessionDep, tok
 def finish_run(id: uuid.UUID, body: s.ExternalFinishIn, session: SessionDep, token: Reporter, request: Request):
     """The playbook ended: its result (from the play recap), and how many events were sent."""
     from . import lifecycle
+
     job = _run(session, token, id)
     if job.status != "running":
         raise HTTPException(status.HTTP_409_CONFLICT, f"the run is already {job.status}")
@@ -169,8 +192,10 @@ def finish_run(id: uuid.UUID, body: s.ExternalFinishIn, session: SessionDep, tok
 
 def stale_error(job: m.Job) -> str:
     where = (job.external or {}).get("controller") or "the controller"
-    return (f"stopped reporting: no word from {where} for {int(STALE.total_seconds() // 60)} minutes "
-            "(ansible-playbook was killed, or lost its connection to Glodrik)")
+    return (
+        f"stopped reporting: no word from {where} for {int(STALE.total_seconds() // 60)} minutes "
+        "(ansible-playbook was killed, or lost its connection to Glodrik)"
+    )
 
 
 # --- tokens --------------------------------------------------------------------------------------------------
@@ -198,10 +223,17 @@ def list_tokens(session: SessionDep, acc: AccessDep, organization: uuid.UUID | N
 def create_token(body: s.ReportTokenIn, session: SessionDep, acc: AccessDep, found: CurrentSession):
     """A new token for the team; its value is in this answer only."""
     from .routes import commit
+
     team = _team(session, acc, body.team_id)
     value = new_token()
-    t = m.ReportToken(id=uuid.uuid4(), organization_id=team.organization_id, team_id=team.id, name=body.name,
-                      token_hash=auth.token_hash(value), created_by=found.user.username)
+    t = m.ReportToken(
+        id=uuid.uuid4(),
+        organization_id=team.organization_id,
+        team_id=team.id,
+        name=body.name,
+        token_hash=auth.token_hash(value),
+        created_by=found.user.username,
+    )
     session.add(t)
     commit(session)
     return s.ReportTokenCreated.model_validate({**s.ReportTokenOut.model_validate(t).model_dump(), "token": value})
@@ -252,27 +284,62 @@ def build_collection(root: Path) -> tuple[str, bytes]:
     """(file name, tarball) as ansible-galaxy collection build makes it: MANIFEST.json and FILES.json with
     every file's SHA-256, then the files."""
     info = _galaxy_yml(root / "galaxy.yml")
-    files = sorted(p for p in root.rglob("*") if not SKIP.search(p.relative_to(root).as_posix())
-                   and p.name not in ("galaxy.yml",))
+    files = sorted(
+        p for p in root.rglob("*") if not SKIP.search(p.relative_to(root).as_posix()) and p.name not in ("galaxy.yml",)
+    )
     entries = [{"name": ".", "ftype": "dir", "chksum_type": None, "chksum_sha256": None, "format": 1}]
     for p in files:
         rel = p.relative_to(root).as_posix()
         if p.is_dir():
             entries.append({"name": rel, "ftype": "dir", "chksum_type": None, "chksum_sha256": None, "format": 1})
         else:
-            entries.append({"name": rel, "ftype": "file", "chksum_type": "sha256",
-                            "chksum_sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "format": 1})
+            entries.append(
+                {
+                    "name": rel,
+                    "ftype": "file",
+                    "chksum_type": "sha256",
+                    "chksum_sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+                    "format": 1,
+                }
+            )
     files_json = json.dumps({"files": entries, "format": 1}, indent=4).encode()
-    keys = ("namespace", "name", "version", "authors", "readme", "tags", "description", "license", "license_file",
-            "dependencies", "repository", "documentation", "homepage", "issues")
-    collection_info = {k: info.get(k, [] if k in ("authors", "tags", "license") else
-                                   {} if k == "dependencies" else None) for k in keys}
-    manifest = json.dumps({"collection_info": collection_info, "file_manifest_file": {
-        "name": "FILES.json", "ftype": "file", "chksum_type": "sha256",
-        "chksum_sha256": hashlib.sha256(files_json).hexdigest(), "format": 1}, "format": 1}, indent=4).encode()
+    keys = (
+        "namespace",
+        "name",
+        "version",
+        "authors",
+        "readme",
+        "tags",
+        "description",
+        "license",
+        "license_file",
+        "dependencies",
+        "repository",
+        "documentation",
+        "homepage",
+        "issues",
+    )
+    collection_info = {
+        k: info.get(k, [] if k in ("authors", "tags", "license") else {} if k == "dependencies" else None) for k in keys
+    }
+    manifest = json.dumps(
+        {
+            "collection_info": collection_info,
+            "file_manifest_file": {
+                "name": "FILES.json",
+                "ftype": "file",
+                "chksum_type": "sha256",
+                "chksum_sha256": hashlib.sha256(files_json).hexdigest(),
+                "format": 1,
+            },
+            "format": 1,
+        },
+        indent=4,
+    ).encode()
     buf = io.BytesIO()
     mtime = int(time.time())
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+
         def add(name: str, data: bytes | None, mode: int) -> None:
             ti = tarfile.TarInfo(name)
             ti.mtime, ti.mode, ti.uname = mtime, mode, ""
@@ -282,6 +349,7 @@ def build_collection(root: Path) -> tuple[str, bytes]:
             else:
                 ti.size = len(data)
                 tar.addfile(ti, io.BytesIO(data))
+
         add("MANIFEST.json", manifest, 0o644)
         add("FILES.json", files_json, 0o644)
         for p in files:
@@ -296,8 +364,10 @@ def collection() -> Response:
     authentication: it holds no secrets."""
     root = collection_dir()
     if not (root / "galaxy.yml").exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "the collection isn't installed with this backend "
-                                                       "(GLODRIK_COLLECTION_DIR)")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "the collection isn't installed with this backend (GLODRIK_COLLECTION_DIR)"
+        )
     name, data = build_collection(root)
-    return Response(data, media_type="application/gzip",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return Response(
+        data, media_type="application/gzip", headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )

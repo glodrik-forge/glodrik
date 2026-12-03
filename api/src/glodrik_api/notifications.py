@@ -47,6 +47,7 @@ PENDING = "glodrik_notify_jobs"
 
 # --- Collecting ---------------------------------------------------------------------------------------
 
+
 def _after_flush(session: Session, _ctx) -> None:
     for obj in list(session.new) + list(session.dirty):
         if isinstance(obj, m.Job):
@@ -116,8 +117,10 @@ def job_scopes(session, job: m.Job) -> dict[str, list]:
     """The places whose subscriptions a job's events go to: its organization and team, and its template
     with the template's folders now (a playbook job), its project (a project sync) or inventory (an
     inventory sync)."""
-    scopes: dict[str, list] = {"organization_id": [job.organization_id],
-                               "team_id": [job.team_id] if job.team_id else []}
+    scopes: dict[str, list] = {
+        "organization_id": [job.organization_id],
+        "team_id": [job.team_id] if job.team_id else [],
+    }
     if job.kind == "project_sync" and job.project_id:
         scopes["project_id"] = [job.project_id]
     elif job.kind == "inventory_sync" and job.inventory_id:
@@ -150,9 +153,11 @@ def _queue(session, ev: str, scopes: dict[str, list], **ref) -> int:
         return 0
     subs = session.scalars(select(S).where(or_(*conds))).all()
     if (job_id := ref.get("job_id")) is not None and subs:
-        session.execute(pg_insert(m.job_notifiers).values([{"job_id": job_id, "notifier_id": nid}
-                                                           for nid in {s.notifier_id for s in subs}])
-                        .on_conflict_do_nothing())
+        session.execute(
+            pg_insert(m.job_notifiers)
+            .values([{"job_id": job_id, "notifier_id": nid} for nid in {s.notifier_id for s in subs}])
+            .on_conflict_do_nothing()
+        )
     notifier_ids = {sub.notifier_id for sub in subs if ev in sub.events}
     for nid in sorted(notifier_ids):
         session.add(m.Notification(id=uuid.uuid4(), notifier_id=nid, event=ev, **ref))
@@ -164,6 +169,7 @@ def queue_not_started(session, sch: m.Schedule, reason: str) -> int:
 
 
 # --- Sending ------------------------------------------------------------------------------------------
+
 
 class SendError(Exception):
     pass
@@ -182,8 +188,9 @@ def message(mail_: mail.Mail, sender: str, to: list[str]) -> EmailMessage:
     msg["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
     msg.set_content(mail_.text)
     msg.add_alternative(mail_.html, subtype="html")
-    msg.get_payload()[1].add_related(mail.logo(), "image", "png", cid=f"<{mail.LOGO_CID}>",
-                                     disposition="inline", filename="glodrik.png")
+    msg.get_payload()[1].add_related(
+        mail.logo(), "image", "png", cid=f"<{mail.LOGO_CID}>", disposition="inline", filename="glodrik.png"
+    )
     return msg
 
 
@@ -206,7 +213,9 @@ def send_mail(cred: m.Credential, secrets: dict, sender: str, to: list[str], mai
             client.ehlo()
             if u.scheme == "smtp":
                 if not client.has_extn("starttls"):
-                    raise SendError("the server doesn't offer STARTTLS (use smtps:// or, for a local relay, smtp+insecure://)")
+                    raise SendError(
+                        "the server doesn't offer STARTTLS (use smtps:// or, for a local relay, smtp+insecure://)"
+                    )
                 client.starttls(context=ctx)
                 client.ehlo()
             if cred.username:
@@ -238,8 +247,9 @@ def recipients(session, notifier: m.Notifier, n: m.Notification) -> list[str]:
     return out
 
 
-def send(session, notifier: m.Notifier, n: m.Notification, key: bytes, base_url: str | None,
-         to: list[str] | None = None) -> None:
+def send(
+    session, notifier: m.Notifier, n: m.Notification, key: bytes, base_url: str | None, to: list[str] | None = None
+) -> None:
     """Renders and sends one notification by the notifier's kind, setting its subject and recipients; raises
     SendError. to: e-mail recipients instead of the notifier's (a test)."""
     r = mail.report(session, n, notifier, base_url)
@@ -300,18 +310,28 @@ def send_due(state, now: datetime | None = None) -> int:
     key, base = state.settings.secret_key, state.settings.public_url
     sent = 0
     with state.sessions() as session:
-        ids = session.scalars(select(m.Notification.id).where(m.Notification.status == "pending",
-                                                              m.Notification.next_attempt_at <= now)
-                              .order_by(m.Notification.next_attempt_at).limit(50)).all()
+        ids = session.scalars(
+            select(m.Notification.id)
+            .where(m.Notification.status == "pending", m.Notification.next_attempt_at <= now)
+            .order_by(m.Notification.next_attempt_at)
+            .limit(50)
+        ).all()
     for id in ids:
         with state.sessions() as session:
-            n = session.scalars(select(m.Notification).where(m.Notification.id == id, m.Notification.status == "pending")
-                                .with_for_update(skip_locked=True)).first()
+            n = session.scalars(
+                select(m.Notification)
+                .where(m.Notification.id == id, m.Notification.status == "pending")
+                .with_for_update(skip_locked=True)
+            ).first()
             if n is None:
                 continue
             job = session.get(m.Job, n.job_id) if n.job_id else None
-            if (job is not None and n.event in ("succeeded", "failed") and job.summarized_at is None
-                    and now - n.created_at < SUMMARY_WAIT):
+            if (
+                job is not None
+                and n.event in ("succeeded", "failed")
+                and job.summarized_at is None
+                and now - n.created_at < SUMMARY_WAIT
+            ):
                 n.next_attempt_at = now + timedelta(seconds=5)  # the host summary is on its way
             else:
                 try:

@@ -3,7 +3,9 @@
 /* The search dialog (SearchDialog.tsx): the input with the filters and the count, the results by kind (each
    heading with its OpenListLink), the footer with "Show more".
    Its colours (the panel surface, the active option's tint) are in theme.css. */
-:root .glodrik-search-dialog { --pf-v6-c-modal-box--BorderWidth: 1px; } /* :root: over PatternFly's own */
+:root .glodrik-search-dialog {
+  --pf-v6-c-modal-box--BorderWidth: 1px;
+} /* :root: over PatternFly's own */
 .glodrik-search-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -15,33 +17,64 @@
   display: grid;
   align-items: stretch;
 }
-.glodrik-search-field .pf-v6-c-text-input-group { display: flex; }
-.glodrik-search-field .pf-v6-c-text-input-group__text-input { padding-block: 0.75rem; }
+.glodrik-search-field .pf-v6-c-text-input-group {
+  display: flex;
+}
+.glodrik-search-field .pf-v6-c-text-input-group__text-input {
+  padding-block: 0.75rem;
+}
 .glodrik-search-field .pf-v6-c-text-input-group:has(input:focus-visible) {
   outline: 2px solid var(--glodrik-accent);
   outline-offset: -1px;
   border-radius: var(--pf-t--global--border--radius--control--default);
 }
-.glodrik-search-field input:focus-visible { outline: none; }
-.glodrik-search-header > .glodrik-search-close { align-items: center; }
-.glodrik-search-close .pf-v6-svg { display: block; }
-.glodrik-search-filters, .glodrik-search-count, .glodrik-search-error { grid-column: 1 / -1; }
-.glodrik-search-count { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
-.glodrik-search-dialog .glodrik-small { font-size: var(--pf-t--global--font--size--body--sm); }
+.glodrik-search-field input:focus-visible {
+  outline: none;
+}
+.glodrik-search-header > .glodrik-search-close {
+  align-items: center;
+}
+.glodrik-search-close .pf-v6-svg {
+  display: block;
+}
+.glodrik-search-filters,
+.glodrik-search-count,
+.glodrik-search-error {
+  grid-column: 1 / -1;
+}
+.glodrik-search-count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+.glodrik-search-dialog .glodrik-small {
+  font-size: var(--pf-t--global--font--size--body--sm);
+}
 .glodrik-search-dialog > .glodrik-search-body {
   min-height: 0;
   padding: 0.875rem 1.25rem;
   scroll-padding-block: 0.75rem;
 }
-.glodrik-search-body, .glodrik-search-footer { border-block-start: 1px solid var(--glodrik-border); }
-.glodrik-search-results { display: grid; gap: 0.75rem; }
+.glodrik-search-body,
+.glodrik-search-footer {
+  border-block-start: 1px solid var(--glodrik-border);
+}
+.glodrik-search-results {
+  display: grid;
+  gap: 0.75rem;
+}
 .glodrik-search-group-header {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   padding: 0.25rem 0.5rem;
 }
-.glodrik-search-group-header::after { content: ""; flex: 1; border-block-start: 1px solid var(--glodrik-border); }
+.glodrik-search-group-header::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--glodrik-border);
+}
 .glodrik-search-group-header h2 {
   display: flex;
   align-items: center;
@@ -49,8 +82,13 @@
   font-size: var(--pf-t--global--font--size--body--lg);
   font-weight: var(--pf-t--global--font--weight--body--bold);
 }
-.glodrik-search-list { order: 1; } /* OpenListLink, after the heading's rule */
-.glodrik-search-list[aria-selected="true"] { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
+.glodrik-search-list {
+  order: 1;
+} /* OpenListLink, after the heading's rule */
+.glodrik-search-list[aria-selected="true"] {
+  outline: 2px solid var(--glodrik-accent);
+  outline-offset: 2px;
+}
 .glodrik-search-option {
   display: flex;
   align-items: center;
@@ -59,13 +97,33 @@
   padding: 0.375rem 0.75rem;
   border-radius: var(--pf-t--global--border--radius--small);
 }
-.glodrik-search-option[aria-selected="true"] { box-shadow: inset 3px 0 var(--glodrik-accent); }
-.glodrik-search-option, .glodrik-search-option:hover { text-decoration: none; }
-.glodrik-search-option > .glodrik-search-icon { flex: 0 0 1.5rem; text-align: center; }
-.glodrik-search-text { display: grid; flex: 1; min-width: 0; }
-.glodrik-search-name { display: flex; align-items: center; gap: 0.5rem; }
-.glodrik-search-text .glodrik-ellipsis { max-width: 100%; }
-.glodrik-search-name .glodrik-count-chip { flex: none; }
+.glodrik-search-option[aria-selected="true"] {
+  box-shadow: inset 3px 0 var(--glodrik-accent);
+}
+.glodrik-search-option,
+.glodrik-search-option:hover {
+  text-decoration: none;
+}
+.glodrik-search-option > .glodrik-search-icon {
+  flex: 0 0 1.5rem;
+  text-align: center;
+}
+.glodrik-search-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.glodrik-search-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.glodrik-search-text .glodrik-ellipsis {
+  max-width: 100%;
+}
+.glodrik-search-name .glodrik-count-chip {
+  flex: none;
+}
 .glodrik-search-dialog > .glodrik-search-footer {
   display: flex;
   justify-content: flex-end;
@@ -76,8 +134,13 @@
 }
 
 @media (max-width: 36rem) {
-  .glodrik-search-dialog > .glodrik-search-footer, .glodrik-search-header, .glodrik-search-dialog > .glodrik-search-body {
+  .glodrik-search-dialog > .glodrik-search-footer,
+  .glodrik-search-header,
+  .glodrik-search-dialog > .glodrik-search-body {
     padding-inline: 0.75rem;
   }
-  .glodrik-search-option { gap: 0.5rem; padding-inline: 0.5rem; }
+  .glodrik-search-option {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+  }
 }

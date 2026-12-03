@@ -60,10 +60,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.lfs_batch(body)
         if path.startswith("/lfs/"):
             return self.lfs_object(path.removeprefix("/lfs/"))
-        env = {"GIT_PROJECT_ROOT": "/srv/git", "GIT_HTTP_EXPORT_ALL": "1", "PATH_INFO": path,
-               "QUERY_STRING": query, "REQUEST_METHOD": self.command, "REMOTE_USER": USER,
-               "CONTENT_TYPE": self.headers.get("Content-Type", ""), "CONTENT_LENGTH": str(len(body)),
-               "PATH": "/usr/bin:/bin"}
+        env = {
+            "GIT_PROJECT_ROOT": "/srv/git",
+            "GIT_HTTP_EXPORT_ALL": "1",
+            "PATH_INFO": path,
+            "QUERY_STRING": query,
+            "REQUEST_METHOD": self.command,
+            "REMOTE_USER": USER,
+            "CONTENT_TYPE": self.headers.get("Content-Type", ""),
+            "CONTENT_LENGTH": str(len(body)),
+            "PATH": "/usr/bin:/bin",
+        }
         out = subprocess.run(["git", "http-backend"], input=body, env=env, capture_output=True).stdout
         head, _, data = out.partition(b"\r\n\r\n")
         status = 200
@@ -88,14 +95,19 @@ class Handler(BaseHTTPRequestHandler):
         for o in request.get("objects", []):
             oid = o.get("oid", "")
             if OID.match(oid) and (LFS / oid).is_file():
-                objects.append({"oid": oid, "size": (LFS / oid).stat().st_size, "authenticated": True,
-                                "actions": {"download": {"href": f"{base}/lfs/{oid}",
-                                                         "header": {"Authorization": EXPECTED}}}})
+                objects.append(
+                    {
+                        "oid": oid,
+                        "size": (LFS / oid).stat().st_size,
+                        "authenticated": True,
+                        "actions": {"download": {"href": f"{base}/lfs/{oid}", "header": {"Authorization": EXPECTED}}},
+                    }
+                )
             else:
-                objects.append({"oid": oid, "size": o.get("size", 0),
-                                "error": {"code": 404, "message": "Object does not exist"}})
-        self.reply(200, json.dumps({"transfer": "basic", "objects": objects}).encode(),
-                   "application/vnd.git-lfs+json")
+                objects.append(
+                    {"oid": oid, "size": o.get("size", 0), "error": {"code": 404, "message": "Object does not exist"}}
+                )
+        self.reply(200, json.dumps({"transfer": "basic", "objects": objects}).encode(), "application/vnd.git-lfs+json")
 
     def lfs_object(self, oid: str) -> None:
         if not OID.match(oid) or not (LFS / oid).is_file():

@@ -48,8 +48,17 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from .spec import (RESERVED_GATEWAY_PREFIX, Credential, Gateway, JobSpec, Vault, gateway_chain, group_ancestors,
-                   group_order, resolve)
+from .spec import (
+    RESERVED_GATEWAY_PREFIX,
+    Credential,
+    Gateway,
+    JobSpec,
+    Vault,
+    gateway_chain,
+    group_ancestors,
+    group_order,
+    resolve,
+)
 
 EE_ROOT = "/runner"
 BROKER_ROOT = "/broker"
@@ -223,9 +232,12 @@ def inventory(spec: JobSpec) -> dict:
 
     return {
         "all": {
-            "vars": {**spec.inventory_vars, "ansible_ssh_common_args": f"-F {EE_ROOT}/ssh/config",
-                     "ansible_ssh_executable": f"{EE_ROOT}/bin/glodrik-ssh",
-                     "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}"},
+            "vars": {
+                **spec.inventory_vars,
+                "ansible_ssh_common_args": f"-F {EE_ROOT}/ssh/config",
+                "ansible_ssh_executable": f"{EE_ROOT}/bin/glodrik-ssh",
+                "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}",
+            },
             "hosts": hosts,
             "children": groups,
         }
@@ -261,8 +273,10 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
         for name, content in spec.files.items():
             _write(eedir / "secrets" / f"file-{name}", content)
     app_env = {**spec.environment, **{name: f"{EE_ROOT}/secrets/file-{name}" for name in spec.files}}
-    _write(eedir / "env" / "envvars", json.dumps({**app_env, **EE_ENVVARS, **content_paths(eedir / "project"),
-                                                  **callbacks_env(eedir / "project")}))
+    _write(
+        eedir / "env" / "envvars",
+        json.dumps({**app_env, **EE_ENVVARS, **content_paths(eedir / "project"), **callbacks_env(eedir / "project")}),
+    )
     write_vaults(eedir, spec.vaults)
     if spec.vaults:
         _write(eedir / "env" / "cmdline", " ".join(vault_args(spec.vaults)))
@@ -298,7 +312,7 @@ def callbacks_env(project: Path) -> dict[str, str]:
     cfg = configparser.ConfigParser(interpolation=None, strict=False, inline_comment_prefixes=(";", "#"))
     try:
         cfg.read(project / "ansible.cfg", encoding="utf-8")
-    except (configparser.Error, OSError, UnicodeDecodeError):
+    except configparser.Error, OSError, UnicodeDecodeError:
         return env
     for key in ("callbacks_enabled", "callback_whitelist"):  # the latter: its name before ansible-core 2.15
         raw = cfg.get("defaults", key, fallback=None)
@@ -370,8 +384,11 @@ def _login_options(cred: Credential) -> list[str]:
     if cred.ssh_private_key:
         out.append(f"IdentityFile {_key_path(cred.name)}")
     if cred.password:
-        out.append("PreferredAuthentications publickey,password,keyboard-interactive"
-                   if cred.ssh_private_key else "PreferredAuthentications password,keyboard-interactive")
+        out.append(
+            "PreferredAuthentications publickey,password,keyboard-interactive"
+            if cred.ssh_private_key
+            else "PreferredAuthentications password,keyboard-interactive"
+        )
     else:
         out += ["PasswordAuthentication no", "KbdInteractiveAuthentication no"]
     return out
@@ -384,8 +401,7 @@ def broker_ssh_config(spec: JobSpec, scope: set[str]) -> str:
         if gw is not None:
             # setsid: the proxy must not share a session with anything that
             # could hang up on it (see the credential proof findings).
-            lines.append(f"  ProxyCommand setsid ssh -F {BROKER_ROOT}/ssh/config "
-                         f"-W '[%h]:%p' {gateway_alias(gw)}")
+            lines.append(f"  ProxyCommand setsid ssh -F {BROKER_ROOT}/ssh/config -W '[%h]:%p' {gateway_alias(gw)}")
 
     for name in sorted(scope):
         h = spec.hosts[name]
@@ -434,22 +450,38 @@ def runtime_config(spec: JobSpec) -> dict:
     """How the broker resolves a host added at run time: the groups (each with its place in Ansible's merge
     order, its ancestors, credential and gateway), and the credentials they and the job's default use."""
     order, ancestors = group_order(spec), group_ancestors(spec)
-    groups = {name: {"order": list(order[name]), "ancestors": ancestors[name], "credential": g.credential,
-                     "gateway": g.gateway} for name, g in spec.groups.items()}
+    groups = {
+        name: {
+            "order": list(order[name]),
+            "ancestors": ancestors[name],
+            "credential": g.credential,
+            "gateway": g.gateway,
+        }
+        for name, g in spec.groups.items()
+    }
     names = {g.credential for g in spec.groups.values() if g.credential} | (
-        {spec.default_credential} if spec.default_credential else set())
+        {spec.default_credential} if spec.default_credential else set()
+    )
     creds = {}
     for name in sorted(names):
         c = spec.credentials[name]
-        creds[name] = {"options": [o.replace(" ", "=", 1) for o in _login_options(c)],
-                       **({"password_file": f"{BROKER_ROOT}/pw/{name}"} if c.password else {}),
-                       **({"become_file": f"{BROKER_ROOT}/pw/{name}.become"} if c.become_password else {})}
+        creds[name] = {
+            "options": [o.replace(" ", "=", 1) for o in _login_options(c)],
+            **({"password_file": f"{BROKER_ROOT}/pw/{name}"} if c.password else {}),
+            **({"become_file": f"{BROKER_ROOT}/pw/{name}.become"} if c.become_password else {}),
+        }
     gateways = {g.name: gateway_alias(g) for g in spec.gateways.values()}
-    return {"groups": groups, "credentials": creds, "default_credential": spec.default_credential,
-            "reserved_prefixes": [RESERVED_GATEWAY_PREFIX], "gateways": gateways,
-            # A host behind a gateway needs a certificate naming its address: the broker asks the worker for
-            # it here (certreq/<n>.json), the worker has the API sign it (runtime/<n>-cert.pub).
-            "cert_requests": f"{BROKER_ROOT}/certreq", "certificates": f"{BROKER_ROOT}/ssh/runtime"}
+    return {
+        "groups": groups,
+        "credentials": creds,
+        "default_credential": spec.default_credential,
+        "reserved_prefixes": [RESERVED_GATEWAY_PREFIX],
+        "gateways": gateways,
+        # A host behind a gateway needs a certificate naming its address: the broker asks the worker for
+        # it here (certreq/<n>.json), the worker has the API sign it (runtime/<n>-cert.pub).
+        "cert_requests": f"{BROKER_ROOT}/certreq",
+        "certificates": f"{BROKER_ROOT}/ssh/runtime",
+    }
 
 
 def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[str] | None = None) -> Path:
@@ -495,11 +527,17 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[
             store(spec.credentials[name])
 
     _write(brokerdir / "ssh" / "config", broker_ssh_config(spec, scope))
-    _write(brokerdir / "broker.json", json.dumps({
-        "ssh_config": f"{BROKER_ROOT}/ssh/config",
-        "scope": spec.scope,
-        "hosts": hosts,
-        "prewarm": sorted(scope if prewarm is None else prewarm & scope),
-        "runtime": runtime,
-    }, indent=2))
+    _write(
+        brokerdir / "broker.json",
+        json.dumps(
+            {
+                "ssh_config": f"{BROKER_ROOT}/ssh/config",
+                "scope": spec.scope,
+                "hosts": hosts,
+                "prewarm": sorted(scope if prewarm is None else prewarm & scope),
+                "runtime": runtime,
+            },
+            indent=2,
+        ),
+    )
     return brokerdir / "ssh" / "gateway.pub"

@@ -1,36 +1,121 @@
 /* SPDX-FileCopyrightText: 2026 René Koch */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* One audit log entry in full (EventDetails.tsx). */
-.glodrik-event { display: flex; flex-direction: column; min-width: 0; }
+.glodrik-event {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .glodrik-event-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  padding: 0.75rem 0.75rem 0.75rem 1.1rem; border-block-end: 1px solid var(--glodrik-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.1rem;
+  border-block-end: 1px solid var(--glodrik-border);
 }
-.glodrik-event-body { padding: 1rem 1.1rem; display: grid; gap: 1rem; }
-.glodrik-event-title { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.glodrik-event-facts { display: grid; gap: 0.35rem; margin: 0; }
-.glodrik-event-facts > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; align-items: baseline; }
-.glodrik-event-facts dt { color: var(--glodrik-muted); }
-.glodrik-event-facts dd { margin: 0; overflow-wrap: anywhere; }
-.glodrik-event-facts dd .pf-v6-c-button { padding-block: 0; vertical-align: middle; }
-.glodrik-event-change { display: grid; gap: 0.6rem; padding-block-start: 1rem; border-block-start: 1px solid var(--glodrik-border); }
-.glodrik-event-change p { margin: 0; }
-.glodrik-event-diff { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--glodrik-border); border-radius: 4px; overflow: hidden; }
-.glodrik-event-diff th, .glodrik-event-diff td { padding: 0.55rem 0.9rem; text-align: start; vertical-align: top; font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-event-diff tr + tr > * { border-block-start: 1px solid var(--glodrik-border); }
-.glodrik-event-diff th[scope="row"] { width: 6.5rem; font-weight: 600; }
-.glodrik-event-diff td { color: var(--glodrik-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
-.glodrik-event-after > * { background: color-mix(in srgb, var(--glodrik-success) 9%, transparent); }
-.glodrik-event-after td { color: var(--glodrik-success); }
-.glodrik-event-field th { font-weight: 600; color: var(--glodrik-text); background: var(--glodrik-hover); }
+.glodrik-event-body {
+  padding: 1rem 1.1rem;
+  display: grid;
+  gap: 1rem;
+}
+.glodrik-event-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.glodrik-event-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+.glodrik-event-facts > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: baseline;
+}
+.glodrik-event-facts dt {
+  color: var(--glodrik-muted);
+}
+.glodrik-event-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.glodrik-event-facts dd .pf-v6-c-button {
+  padding-block: 0;
+  vertical-align: middle;
+}
+.glodrik-event-change {
+  display: grid;
+  gap: 0.6rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--glodrik-border);
+}
+.glodrik-event-change p {
+  margin: 0;
+}
+.glodrik-event-diff {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--glodrik-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.glodrik-event-diff th,
+.glodrik-event-diff td {
+  padding: 0.55rem 0.9rem;
+  text-align: start;
+  vertical-align: top;
+  font-size: var(--pf-t--global--font--size--body--default);
+}
+.glodrik-event-diff tr + tr > * {
+  border-block-start: 1px solid var(--glodrik-border);
+}
+.glodrik-event-diff th[scope="row"] {
+  width: 6.5rem;
+  font-weight: 600;
+}
+.glodrik-event-diff td {
+  color: var(--glodrik-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.glodrik-event-after > * {
+  background: color-mix(in srgb, var(--glodrik-success) 9%, transparent);
+}
+.glodrik-event-after td {
+  color: var(--glodrik-success);
+}
+.glodrik-event-field th {
+  font-weight: 600;
+  color: var(--glodrik-text);
+  background: var(--glodrik-hover);
+}
 .glodrik-event-foot {
-  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;
-  margin-block-start: auto; padding: 0.9rem 1.1rem; border-block-start: 1px solid var(--glodrik-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-block-start: auto;
+  padding: 0.9rem 1.1rem;
+  border-block-start: 1px solid var(--glodrik-border);
 }
-.glodrik-event-view { display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; }
-.glodrik-result { flex: none; }
-
+.glodrik-event-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+}
+.glodrik-result {
+  flex: none;
+}
 
 /* One text size in the panel's body, machine text and its headings too; only the panel's title is a card heading
    (16 px). Also the playbook details (PlaybookDetails.tsx), on this look. */
-.glodrik-event-body :is(.pf-v6-c-title, .glodrik-mono) { font-size: var(--pf-t--global--font--size--body--default); }
+.glodrik-event-body :is(.pf-v6-c-title, .glodrik-mono) {
+  font-size: var(--pf-t--global--font--size--body--default);
+}

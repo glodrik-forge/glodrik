@@ -3,9 +3,32 @@
 import { useContext, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
-  Alert, Breadcrumb, BreadcrumbItem, Bullseye, Button, Dropdown, DropdownItem, DropdownList,
-  Masthead, MastheadMain, MastheadToggle, MenuToggle, Modal, ModalBody, ModalHeader, Nav, NavExpandable, NavItem, NavList, Page, PageContext, PageFooter,
-  PageSidebar, PageSidebarBody, PageToggleButton, Spinner,
+  Alert,
+  Breadcrumb,
+  BreadcrumbItem,
+  Bullseye,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  Masthead,
+  MastheadMain,
+  MastheadToggle,
+  MenuToggle,
+  Modal,
+  ModalBody,
+  ModalHeader,
+  Nav,
+  NavExpandable,
+  NavItem,
+  NavList,
+  Page,
+  PageContext,
+  PageFooter,
+  PageSidebar,
+  PageSidebarBody,
+  PageToggleButton,
+  Spinner,
 } from "@patternfly/react-core";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
 import { KeysProvider, useKeyboardHelp } from "./keys";
@@ -25,7 +48,16 @@ import SunIcon from "@patternfly/react-icons/dist/esm/icons/rh-standard-sun-icon
 import { Wordmark } from "./components/Logo";
 import { SearchDialog } from "./components/SearchDialog";
 import { useTheme } from "./theme";
-import { api, authState, can, confirmSignedIn, onAuthChange, signOut, type AuthState, type User } from "./api";
+import {
+  api,
+  authState,
+  can,
+  confirmSignedIn,
+  onAuthChange,
+  signOut,
+  type AuthState,
+  type User,
+} from "./api";
 import { useOwners } from "./owners";
 import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
@@ -91,31 +123,65 @@ function useMe(auth: AuthState): { me: User | null; error: string | null } {
     setError(null);
     if (signedOut) return;
     const ctl = new AbortController();
-    api.get<User>("/me", ctl.signal).then((u) => { setDateFormat(u.date_format); setMe(u); confirmSignedIn(); }, (e) => {
-      if (!ctl.signal.aborted && authState() !== "out") setError(e instanceof Error ? e.message : String(e));
-    });
+    api.get<User>("/me", ctl.signal).then(
+      (u) => {
+        setDateFormat(u.date_format);
+        setMe(u);
+        confirmSignedIn();
+      },
+      (e) => {
+        if (!ctl.signal.aborted && authState() !== "out")
+          setError(e instanceof Error ? e.message : String(e));
+      },
+    );
     return () => ctl.abort();
   }, [signedOut]);
   return { me, error };
 }
 
 /** also: other paths that belong to the entry (the organization's teams and groups). */
-type NavEntry = { to: string; label: string; icon: React.ReactNode; tone: KindTone; show?: boolean; also?: string[] };
+type NavEntry = {
+  to: string;
+  label: string;
+  icon: React.ReactNode;
+  tone: KindTone;
+  show?: boolean;
+  also?: string[];
+};
 
 /** The masthead's help: the documentation and the About page (a help center later). */
 function HelpMenu() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   return (
-    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
+    <Dropdown
+      isOpen={open}
+      onOpenChange={setOpen}
+      popperProps={{ position: "end" }}
       toggle={(ref) => (
-        <MenuToggle ref={ref} variant="plain" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Help">
+        <MenuToggle
+          ref={ref}
+          variant="plain"
+          isExpanded={open}
+          onClick={() => setOpen(!open)}
+          aria-label="Help"
+        >
           <HelpIcon />
         </MenuToggle>
-      )}>
+      )}
+    >
       <DropdownList>
-        <DropdownItem to={DOCUMENTATION_URL} isExternalLink onClick={() => setOpen(false)}>Documentation</DropdownItem>
-        <DropdownItem onClick={() => { setOpen(false); navigate("/about"); }}>About Glodrik</DropdownItem>
+        <DropdownItem to={DOCUMENTATION_URL} isExternalLink onClick={() => setOpen(false)}>
+          Documentation
+        </DropdownItem>
+        <DropdownItem
+          onClick={() => {
+            setOpen(false);
+            navigate("/about");
+          }}
+        >
+          About Glodrik
+        </DropdownItem>
       </DropdownList>
     </Dropdown>
   );
@@ -127,22 +193,62 @@ function UserMenu({ me }: { me: User }) {
   const [signIns, setSignIns] = useState(false);
   const [tokens, setTokens] = useState(false);
   const name = me.name || me.username;
-  const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  const initials = name
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
   return (
     <>
-      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={{ position: "end" }}
+      <Dropdown
+        isOpen={open}
+        onOpenChange={setOpen}
+        popperProps={{ position: "end" }}
         toggle={(ref) => (
-          <MenuToggle ref={ref} variant="plain" isExpanded={open} onClick={() => setOpen(!open)} aria-label="Account"
-            className="glodrik-user">
-            <span className="glodrik-avatar" aria-hidden="true">{initials}</span>
+          <MenuToggle
+            ref={ref}
+            variant="plain"
+            isExpanded={open}
+            onClick={() => setOpen(!open)}
+            aria-label="Account"
+            className="glodrik-user"
+          >
+            <span className="glodrik-avatar" aria-hidden="true">
+              {initials}
+            </span>
             <span className="glodrik-user-name">{name}</span>
             <ChevronIcon className="glodrik-user-chevron" aria-hidden="true" />
           </MenuToggle>
-        )}>
+        )}
+      >
         <DropdownList>
-          <DropdownItem onClick={() => { setOpen(false); setSignIns(true); }}>Recent sign-ins</DropdownItem>
-          <DropdownItem onClick={() => { setOpen(false); setTokens(true); }}>API tokens</DropdownItem>
-          {!me.sso && <DropdownItem onClick={() => { setOpen(false); setChanging(true); }}>Change password</DropdownItem>}
+          <DropdownItem
+            onClick={() => {
+              setOpen(false);
+              setSignIns(true);
+            }}
+          >
+            Recent sign-ins
+          </DropdownItem>
+          <DropdownItem
+            onClick={() => {
+              setOpen(false);
+              setTokens(true);
+            }}
+          >
+            API tokens
+          </DropdownItem>
+          {!me.sso && (
+            <DropdownItem
+              onClick={() => {
+                setOpen(false);
+                setChanging(true);
+              }}
+            >
+              Change password
+            </DropdownItem>
+          )}
           <DropdownItem onClick={() => void signOut()}>Sign out</DropdownItem>
         </DropdownList>
       </Dropdown>
@@ -163,19 +269,38 @@ function OrgSwitcher({ compact = false }: { compact?: boolean }) {
   const name = current.name;
   return (
     <>
-      <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={compact ? undefined : { width: "trigger" }}
+      <Dropdown
+        isOpen={open}
+        onOpenChange={setOpen}
+        popperProps={compact ? undefined : { width: "trigger" }}
         toggle={(ref) => (
-          <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)}
+          <MenuToggle
+            ref={ref}
+            isExpanded={open}
+            onClick={() => setOpen(!open)}
             aria-label={compact ? `Organization: ${name}` : "Organization"}
-            title={compact ? `Organization: ${name}` : undefined} icon={<KIND_ICONS.organization />} isFullWidth={!compact}
-            className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}>
+            title={compact ? `Organization: ${name}` : undefined}
+            icon={<KIND_ICONS.organization />}
+            isFullWidth={!compact}
+            className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}
+          >
             {name}
           </MenuToggle>
-        )}>
+        )}
+      >
         <DropdownList>
           {orgs.map((o) => (
-            <DropdownItem key={o.id} isSelected={o.id === current.id}
-              onClick={() => { select(o.id); setOpen(false); navigate("/templates"); }}>{o.name}</DropdownItem>
+            <DropdownItem
+              key={o.id}
+              isSelected={o.id === current.id}
+              onClick={() => {
+                select(o.id);
+                setOpen(false);
+                navigate("/templates");
+              }}
+            >
+              {o.name}
+            </DropdownItem>
           ))}
         </DropdownList>
       </Dropdown>
@@ -194,19 +319,46 @@ function TeamSwitcher({ compact }: { compact: boolean }) {
   if (!teams.length) return null;
   const name = owners.chosenTeam ? owners.teamLabel(owners.chosenTeam) : "All teams";
   return (
-    <Dropdown isOpen={open} onOpenChange={setOpen} popperProps={compact ? undefined : { width: "trigger" }}
+    <Dropdown
+      isOpen={open}
+      onOpenChange={setOpen}
+      popperProps={compact ? undefined : { width: "trigger" }}
       toggle={(ref) => (
-        <MenuToggle ref={ref} isExpanded={open} onClick={() => setOpen(!open)}
-          aria-label={compact ? `Team: ${name}` : "Team"} title={compact ? `Team: ${name}` : undefined} icon={<KIND_ICONS.team />}
-          isFullWidth={!compact} className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}>
+        <MenuToggle
+          ref={ref}
+          isExpanded={open}
+          onClick={() => setOpen(!open)}
+          aria-label={compact ? `Team: ${name}` : "Team"}
+          title={compact ? `Team: ${name}` : undefined}
+          icon={<KIND_ICONS.team />}
+          isFullWidth={!compact}
+          className={compact ? "glodrik-org-compact" : "glodrik-org-toggle"}
+        >
           {name}
         </MenuToggle>
-      )}>
+      )}
+    >
       <DropdownList>
-        <DropdownItem isSelected={!owners.chosenTeam} onClick={() => { selectTeam(null); setOpen(false); }}>All teams</DropdownItem>
+        <DropdownItem
+          isSelected={!owners.chosenTeam}
+          onClick={() => {
+            selectTeam(null);
+            setOpen(false);
+          }}
+        >
+          All teams
+        </DropdownItem>
         {teams.map((t) => (
-          <DropdownItem key={t.id} isSelected={t.id === team}
-            onClick={() => { selectTeam(t.id); setOpen(false); }}>{owners.teamLabel(t.id)}</DropdownItem>
+          <DropdownItem
+            key={t.id}
+            isSelected={t.id === team}
+            onClick={() => {
+              selectTeam(t.id);
+              setOpen(false);
+            }}
+          >
+            {owners.teamLabel(t.id)}
+          </DropdownItem>
         ))}
       </DropdownList>
     </Dropdown>
@@ -220,9 +372,19 @@ export function App() {
   if (!me) {
     return (
       <Bullseye>
-        {error
-          ? <Alert variant="danger" title={error} actionLinks={<Button variant="link" isInline onClick={() => void signOut()}>Sign out</Button>} />
-          : <Spinner aria-label="Loading" />}
+        {error ? (
+          <Alert
+            variant="danger"
+            title={error}
+            actionLinks={
+              <Button variant="link" isInline onClick={() => void signOut()}>
+                Sign out
+              </Button>
+            }
+          />
+        ) : (
+          <Spinner aria-label="Loading" />
+        )}
       </Bullseye>
     );
   }
@@ -238,28 +400,55 @@ export function App() {
 /** PatternFly supplies the destination as href; React Router's Link takes to. */
 function ShellNavLink({ href, onClick, ...props }: ComponentProps<"a">) {
   const { isMobile, isSidebarOpen, onSidebarToggle } = useContext(PageContext);
-  return <Link to={href ?? "/"} {...props} onClick={(event) => {
-    onClick?.(event);
-    if (isMobile && isSidebarOpen && !event.defaultPrevented && event.button === 0 &&
-        !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-      onSidebarToggle();
-    }
-  }} />;
+  return (
+    <Link
+      to={href ?? "/"}
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        if (
+          isMobile &&
+          isSidebarOpen &&
+          !event.defaultPrevented &&
+          event.button === 0 &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.shiftKey &&
+          !event.altKey
+        ) {
+          onSidebarToggle();
+        }
+      }}
+    />
+  );
 }
 
 const SHELL_PANELS = {
-  notifications: { title: "Notification inbox", message: "The in-app notification inbox is planned." },
+  notifications: {
+    title: "Notification inbox",
+    message: "The in-app notification inbox is planned.",
+  },
 };
 type ShellPanel = keyof typeof SHELL_PANELS | "search";
 
-function ShellDialog({ panel, onClose }: { panel: Exclude<ShellPanel, "search">; onClose: () => void }) {
+function ShellDialog({
+  panel,
+  onClose,
+}: {
+  panel: Exclude<ShellPanel, "search">;
+  onClose: () => void;
+}) {
   const { title, message } = SHELL_PANELS[panel];
   return (
     <Modal isOpen onClose={onClose} variant="small" aria-labelledby="glodrik-shell-dialog-title">
       <ModalHeader title={title} labelId="glodrik-shell-dialog-title" />
       <ModalBody>
         <p>{message}</p>
-        {panel === "notifications" && <Link to="/notifications" onClick={onClose}>Notification configuration</Link>}
+        {panel === "notifications" && (
+          <Link to="/notifications" onClick={onClose}>
+            Notification configuration
+          </Link>
+        )}
       </ModalBody>
     </Modal>
   );
@@ -268,7 +457,11 @@ function ShellDialog({ panel, onClose }: { panel: Exclude<ShellPanel, "search">;
 /** The footer's "Keyboard shortcuts": the app's keyboard help, with the current page's keys (keys.tsx). */
 function ShortcutsButton() {
   const openHelp = useKeyboardHelp();
-  return <Button variant="link" isInline onClick={openHelp}>Keyboard shortcuts</Button>;
+  return (
+    <Button variant="link" isInline onClick={openHelp}>
+      Keyboard shortcuts
+    </Button>
+  );
 }
 
 function Shell({ me }: { me: User }) {
@@ -284,7 +477,11 @@ function Shell({ me }: { me: User }) {
   const [panel, setPanel] = useState<ShellPanel | null>(null);
   useEffect(() => {
     function openSearch(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector('[role="dialog"]')) {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "k" &&
+        !document.querySelector('[role="dialog"]')
+      ) {
         event.preventDefault();
         setPanel("search");
       }
@@ -293,38 +490,80 @@ function Shell({ me }: { me: User }) {
     return () => window.removeEventListener("keydown", openSearch);
   }, []);
   const groups: { title: string; entries: NavEntry[] }[] = [
-    { title: "Workspace", entries: [
-      { to: "/overview", label: "Overview", icon: <HomeIcon />, tone: "automation" },
-      { to: "/projects", label: "Projects", icon: <KIND_ICONS.project />, tone: "automation" },
-      { to: "/templates", label: "Templates", icon: <KIND_ICONS.template />, tone: "automation" },
-      { to: "/jobs", label: "Jobs", icon: <KIND_ICONS.job />, tone: "automation" },
-      { to: "/schedules", label: "Schedules", icon: <KIND_ICONS.schedule />, tone: "automation" },
-    ] },
-    { title: "Infrastructure", entries: [
-      { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory />, tone: "infra" },
-      { to: "/credentials", label: "Credentials", icon: <KIND_ICONS.credential />, tone: "infra" },
-      { to: "/environments", label: "Environments", icon: <KIND_ICONS.execution_environment />, tone: "infra" },
-      { to: "/notifications", label: "Notifications", icon: <KIND_ICONS.notifier />, tone: "infra" },
-    ] },
-    { title: "Administration", entries: [
-      { to: "/organization", label: "Organization", icon: <KIND_ICONS.organization />, tone: "admin", show: Boolean(current),
-        also: ["/teams", "/groups"] },
-      // Users are global, the infrastructure only for system admins.
-      { to: "/users", label: "Users", icon: <UserIcon />, tone: "admin", show: me.is_admin },
-      { to: "/topology", label: "Topology", icon: <TopologyIcon />, tone: "admin", show: me.is_admin },
-      // System admins see everything, organization admins their organizations' entries.
-      { to: "/audit", label: "Audit log", icon: <HistoryIcon />, tone: "admin", show: mayAudit },
-    ] },
+    {
+      title: "Workspace",
+      entries: [
+        { to: "/overview", label: "Overview", icon: <HomeIcon />, tone: "automation" },
+        { to: "/projects", label: "Projects", icon: <KIND_ICONS.project />, tone: "automation" },
+        { to: "/templates", label: "Templates", icon: <KIND_ICONS.template />, tone: "automation" },
+        { to: "/jobs", label: "Jobs", icon: <KIND_ICONS.job />, tone: "automation" },
+        { to: "/schedules", label: "Schedules", icon: <KIND_ICONS.schedule />, tone: "automation" },
+      ],
+    },
+    {
+      title: "Infrastructure",
+      entries: [
+        { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory />, tone: "infra" },
+        {
+          to: "/credentials",
+          label: "Credentials",
+          icon: <KIND_ICONS.credential />,
+          tone: "infra",
+        },
+        {
+          to: "/environments",
+          label: "Environments",
+          icon: <KIND_ICONS.execution_environment />,
+          tone: "infra",
+        },
+        {
+          to: "/notifications",
+          label: "Notifications",
+          icon: <KIND_ICONS.notifier />,
+          tone: "infra",
+        },
+      ],
+    },
+    {
+      title: "Administration",
+      entries: [
+        {
+          to: "/organization",
+          label: "Organization",
+          icon: <KIND_ICONS.organization />,
+          tone: "admin",
+          show: Boolean(current),
+          also: ["/teams", "/groups"],
+        },
+        // Users are global, the infrastructure only for system admins.
+        { to: "/users", label: "Users", icon: <UserIcon />, tone: "admin", show: me.is_admin },
+        {
+          to: "/topology",
+          label: "Topology",
+          icon: <TopologyIcon />,
+          tone: "admin",
+          show: me.is_admin,
+        },
+        // System admins see everything, organization admins their organizations' entries.
+        { to: "/audit", label: "Audit log", icon: <HistoryIcon />, tone: "admin", show: mayAudit },
+      ],
+    },
   ];
 
   // An entry's icon in its kind's tone (kindIcons.ts), in the navigation and the search dialog's pages.
   const toned = (entry: NavEntry) => <span className={toneClass(entry.tone)}>{entry.icon}</span>;
-  const pages = groups.flatMap(({ entries }) => entries.filter((entry) => entry.show !== false))
+  const pages = groups
+    .flatMap(({ entries }) => entries.filter((entry) => entry.show !== false))
     .map((entry) => ({ to: entry.to, label: entry.label, icon: toned(entry) }));
-  const active = groups.flatMap(({ title, entries }) => entries
-    .filter((entry) => entry.show !== false)
-    .map((entry) => ({ ...entry, group: title })))
-    .find((entry) => [entry.to, ...(entry.also ?? [])].some((to) => location.pathname === to || location.pathname.startsWith(to + "/")));
+  const active = groups
+    .flatMap(({ title, entries }) =>
+      entries.filter((entry) => entry.show !== false).map((entry) => ({ ...entry, group: title })),
+    )
+    .find((entry) =>
+      [entry.to, ...(entry.also ?? [])].some(
+        (to) => location.pathname === to || location.pathname.startsWith(to + "/"),
+      ),
+    );
 
   // An object or form page's way there (breadcrumb.ts): its section, then its steps, a view inside it last.
   const steps: Crumb[] | null = (() => {
@@ -342,39 +581,85 @@ function Shell({ me }: { me: User }) {
     <Masthead className="glodrik-masthead" display={{ default: "inline" }}>
       <MastheadMain>
         <MastheadToggle>
-          <PageToggleButton isHamburgerButton aria-label="Navigation" aria-controls="glodrik-sidebar" />
+          <PageToggleButton
+            isHamburgerButton
+            aria-label="Navigation"
+            aria-controls="glodrik-sidebar"
+          />
         </MastheadToggle>
       </MastheadMain>
       <OrgSwitcher compact />
-      <Breadcrumb className={`glodrik-shell-crumb${steps ? " glodrik-shell-crumb-trail" : ""}`} aria-label="Current section">
+      <Breadcrumb
+        className={`glodrik-shell-crumb${steps ? " glodrik-shell-crumb-trail" : ""}`}
+        aria-label="Current section"
+      >
         {/* The navigation group names where a list is; on an object page its steps need the room. */}
         {active && !steps && <BreadcrumbItem>{active.group}</BreadcrumbItem>}
-        {steps ? steps.map((c, i) => i < steps.length - 1 ? (
-          // The step before the current page stays on narrow screens: the way back.
-          <BreadcrumbItem key={i} className={i === steps.length - 2 ? "glodrik-shell-crumb-back" : undefined}
-            render={({ className }) => (
-              // A view inside the page (onClick) goes back without leaving it; still a link, like every step.
-              <Link to={c.to ?? `${location.pathname}${location.search}`} className={className} title={c.label}
-                onClick={c.onClick && ((e) => { e.preventDefault(); c.onClick!(); })}>{c.label}</Link>
-            )} />
+        {steps ? (
+          steps.map((c, i) =>
+            i < steps.length - 1 ? (
+              // The step before the current page stays on narrow screens: the way back.
+              <BreadcrumbItem
+                key={i}
+                className={i === steps.length - 2 ? "glodrik-shell-crumb-back" : undefined}
+                render={({ className }) => (
+                  // A view inside the page (onClick) goes back without leaving it; still a link, like every step.
+                  <Link
+                    to={c.to ?? `${location.pathname}${location.search}`}
+                    className={className}
+                    title={c.label}
+                    onClick={
+                      c.onClick &&
+                      ((e) => {
+                        e.preventDefault();
+                        c.onClick!();
+                      })
+                    }
+                  >
+                    {c.label}
+                  </Link>
+                )}
+              />
+            ) : (
+              <BreadcrumbItem key={i} className="glodrik-shell-crumb-current" aria-current="page">
+                <span title={c.label}>{c.label}</span>
+              </BreadcrumbItem>
+            ),
+          )
         ) : (
-          <BreadcrumbItem key={i} className="glodrik-shell-crumb-current" aria-current="page"><span title={c.label}>{c.label}</span></BreadcrumbItem>
-        )) : <BreadcrumbItem aria-current="page">
-          {/* A page outside the navigation (Settings, About) names itself. */}
-          {active?.label ?? (trail?.pathname === location.pathname ? trail.items[0]?.label : undefined) ?? "Glodrik"}
-        </BreadcrumbItem>}
+          <BreadcrumbItem aria-current="page">
+            {/* A page outside the navigation (Settings, About) names itself. */}
+            {active?.label ??
+              (trail?.pathname === location.pathname ? trail.items[0]?.label : undefined) ??
+              "Glodrik"}
+          </BreadcrumbItem>
+        )}
       </Breadcrumb>
       <div className="glodrik-masthead-tools">
-        <Button variant="secondary" className="glodrik-shell-search" icon={<SearchIcon />} aria-label="Search Glodrik"
-          onClick={() => setPanel("search")}>
-          <span>Search Glodrik…</span><kbd>Ctrl K</kbd>
+        <Button
+          variant="secondary"
+          className="glodrik-shell-search"
+          icon={<SearchIcon />}
+          aria-label="Search Glodrik"
+          onClick={() => setPanel("search")}
+        >
+          <span>Search Glodrik…</span>
+          <kbd>Ctrl K</kbd>
         </Button>
         <div className="glodrik-masthead-actions">
-          <Button variant="plain" icon={theme === "dark" ? <MoonIcon /> : <SunIcon noDefaultStyle />}
+          <Button
+            variant="plain"
+            icon={theme === "dark" ? <MoonIcon /> : <SunIcon noDefaultStyle />}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-            onClick={toggle} />
-          <Button variant="plain" icon={<BellIcon />} aria-label="Notification inbox" onClick={() => setPanel("notifications")} />
+            onClick={toggle}
+          />
+          <Button
+            variant="plain"
+            icon={<BellIcon />}
+            aria-label="Notification inbox"
+            onClick={() => setPanel("notifications")}
+          />
           <HelpMenu />
         </div>
         <UserMenu me={me} />
@@ -385,7 +670,9 @@ function Shell({ me }: { me: User }) {
   const sidebar = (
     <PageSidebar className="glodrik-sidebar" id="glodrik-sidebar">
       <PageSidebarBody className="glodrik-sidebar-top">
-        <Link to="/" className="glodrik-brand"><Wordmark /></Link>
+        <Link to="/" className="glodrik-brand">
+          <Wordmark />
+        </Link>
         {current && (
           <div className="glodrik-sidebar-org">
             <p className="glodrik-sidebar-label">Organization</p>
@@ -399,13 +686,21 @@ function Shell({ me }: { me: User }) {
             const entries = group.entries.filter((entry) => entry.show !== false);
             if (!entries.length) return null;
             const items = entries.map((entry) => (
-              <NavItem key={entry.to} isActive={active?.to === entry.to} icon={toned(entry)} to={entry.to} component={ShellNavLink}>
+              <NavItem
+                key={entry.to}
+                isActive={active?.to === entry.to}
+                icon={toned(entry)}
+                to={entry.to}
+                component={ShellNavLink}
+              >
                 {entry.label}
               </NavItem>
             ));
             return (
               <NavList key={group.title}>
-                <NavExpandable title={group.title} className="glodrik-nav-group" isExpanded>{items}</NavExpandable>
+                <NavExpandable title={group.title} className="glodrik-nav-group" isExpanded>
+                  {items}
+                </NavExpandable>
               </NavList>
             );
           })}
@@ -413,10 +708,21 @@ function Shell({ me }: { me: User }) {
       </PageSidebarBody>
       <PageSidebarBody className="glodrik-sidebar-bottom">
         {me.is_admin && (
-          <Button variant="plain" icon={<SettingsIcon />} onClick={() => navigate("/settings")}
-            className={location.pathname.startsWith("/settings") ? "glodrik-current" : undefined}>Settings</Button>
+          <Button
+            variant="plain"
+            icon={<SettingsIcon />}
+            onClick={() => navigate("/settings")}
+            className={location.pathname.startsWith("/settings") ? "glodrik-current" : undefined}
+          >
+            Settings
+          </Button>
         )}
-        <PageToggleButton id="glodrik-sidebar-collapse" aria-label="Collapse sidebar" aria-controls="glodrik-sidebar" icon={<CollapseIcon />}>
+        <PageToggleButton
+          id="glodrik-sidebar-collapse"
+          aria-label="Collapse sidebar"
+          aria-controls="glodrik-sidebar"
+          icon={<CollapseIcon />}
+        >
           Collapse sidebar
         </PageToggleButton>
       </PageSidebarBody>
@@ -427,8 +733,12 @@ function Shell({ me }: { me: User }) {
     <PageFooter className="glodrik-shell-footer">
       <span>Glodrik{import.meta.env.DEV && " · Development build"}</span>
       <nav aria-label="Footer" className="glodrik-footer-links">
-        <a href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">Documentation</a>
-        <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">
+          Documentation
+        </a>
+        <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
+          Source code
+        </a>
         <ShortcutsButton />
       </nav>
     </PageFooter>
@@ -437,7 +747,13 @@ function Shell({ me }: { me: User }) {
   return (
     <KeysProvider>
       <BreadcrumbContext.Provider value={breadcrumb}>
-        <Page masthead={masthead} sidebar={sidebar} footer={footer} isManagedSidebar className="glodrik-page">
+        <Page
+          masthead={masthead}
+          sidebar={sidebar}
+          footer={footer}
+          isManagedSidebar
+          className="glodrik-page"
+        >
           <Routes>
             <Route path="/" element={<Navigate to="/overview" replace />} />
             <Route path="/overview" element={<OverviewPage />} />
@@ -502,7 +818,9 @@ function Shell({ me }: { me: User }) {
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>
           {panel === "search" && <SearchDialog pages={pages} onClose={() => setPanel(null)} />}
-          {panel && panel !== "search" && <ShellDialog panel={panel} onClose={() => setPanel(null)} />}
+          {panel && panel !== "search" && (
+            <ShellDialog panel={panel} onClose={() => setPanel(null)} />
+          )}
         </Page>
       </BreadcrumbContext.Provider>
     </KeysProvider>

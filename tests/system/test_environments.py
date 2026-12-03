@@ -54,9 +54,17 @@ def test_never_pulled_and_missing(api):
     assert ee["inspection_status"] == "failed" and "never pulled" in ee["inspection_error"]
     inv = api.call("POST", "/inventories", {"name": f"ee-{uuid.uuid4().hex[:6]}"})
     proj = api.call("POST", "/projects", {"name": f"ee-{uuid.uuid4().hex[:6]}", "path": str(HERE / "project")})
-    t = api.call("POST", "/templates", {"name": f"never-{uuid.uuid4().hex[:6]}", "project_id": proj["id"],
-                                        "playbook": "hello.yml", "inventory_id": inv["id"],
-                                        "execution_environment_id": ee["id"]})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"never-{uuid.uuid4().hex[:6]}",
+            "project_id": proj["id"],
+            "playbook": "hello.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee["id"],
+        },
+    )
     job = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
     assert job["status"] == "error" and "never pulled" in job["error"], job["error"]
 

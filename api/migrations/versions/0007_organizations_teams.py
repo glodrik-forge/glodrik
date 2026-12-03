@@ -17,12 +17,12 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '9d4a6c2e7f13'
-down_revision = '5b7d3e19c4a2'
+revision = "9d4a6c2e7f13"
+down_revision = "5b7d3e19c4a2"
 branch_labels = None
 depends_on = None
 
-OWNED = ['credentials', 'gateways', 'inventories', 'projects']
+OWNED = ["credentials", "gateways", "inventories", "projects"]
 
 VIEWS = """
 CREATE OR REPLACE VIEW stats.folders AS
@@ -62,45 +62,47 @@ def _unique(table: str, columns: list[str]) -> None:
     op.execute(f"ALTER TABLE {table} ADD CONSTRAINT {name} UNIQUE NULLS NOT DISTINCT ({', '.join(columns)})")
 
 
-def _owner_columns(table: str, organization: bool, team_nullable: bool, team_ondelete: str = 'RESTRICT',
-                   org_ondelete: str = 'RESTRICT') -> None:
+def _owner_columns(
+    table: str, organization: bool, team_nullable: bool, team_ondelete: str = "RESTRICT", org_ondelete: str = "RESTRICT"
+) -> None:
     if organization:
-        op.add_column(table, sa.Column('organization_id', sa.Uuid(), nullable=True))
+        op.add_column(table, sa.Column("organization_id", sa.Uuid(), nullable=True))
         op.execute(f"UPDATE {table} SET organization_id = (SELECT id FROM organizations WHERE name = 'Default')")
-        op.alter_column(table, 'organization_id', nullable=False)
-        op.create_index(op.f(f'ix_{table}_organization_id'), table, ['organization_id'])
-        op.create_foreign_key(f'{table}_organization_id_fkey', table, 'organizations', ['organization_id'], ['id'],
-                              ondelete=org_ondelete)
-    op.add_column(table, sa.Column('team_id', sa.Uuid(), nullable=True))
+        op.alter_column(table, "organization_id", nullable=False)
+        op.create_index(op.f(f"ix_{table}_organization_id"), table, ["organization_id"])
+        op.create_foreign_key(
+            f"{table}_organization_id_fkey", table, "organizations", ["organization_id"], ["id"], ondelete=org_ondelete
+        )
+    op.add_column(table, sa.Column("team_id", sa.Uuid(), nullable=True))
     op.execute(f"UPDATE {table} SET team_id = (SELECT id FROM teams WHERE name = 'Default')")
     if not team_nullable:
-        op.alter_column(table, 'team_id', nullable=False)
-    op.create_index(op.f(f'ix_{table}_team_id'), table, ['team_id'])
-    op.create_foreign_key(f'{table}_team_id_fkey', table, 'teams', ['team_id'], ['id'], ondelete=team_ondelete)
+        op.alter_column(table, "team_id", nullable=False)
+    op.create_index(op.f(f"ix_{table}_team_id"), table, ["team_id"])
+    op.create_foreign_key(f"{table}_team_id_fkey", table, "teams", ["team_id"], ["id"], ondelete=team_ondelete)
 
 
 def upgrade() -> None:
     op.create_table(
-        'organizations',
-        sa.Column('id', sa.Uuid(), nullable=False),
-        sa.Column('name', sa.String(length=127), nullable=False),
-        sa.Column('description', sa.Text(), nullable=False),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-        sa.PrimaryKeyConstraint('id'),
-        sa.UniqueConstraint('name'),
+        "organizations",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(length=127), nullable=False),
+        sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("name"),
     )
     op.create_table(
-        'teams',
-        sa.Column('id', sa.Uuid(), nullable=False),
-        sa.Column('organization_id', sa.Uuid(), nullable=False),
-        sa.Column('name', sa.String(length=127), nullable=False),
-        sa.Column('description', sa.Text(), nullable=False),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-        sa.ForeignKeyConstraint(['organization_id'], ['organizations.id'], ondelete='RESTRICT'),
-        sa.PrimaryKeyConstraint('id'),
-        sa.UniqueConstraint('organization_id', 'name'),
+        "teams",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("organization_id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(length=127), nullable=False),
+        sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="RESTRICT"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("organization_id", "name"),
     )
-    op.create_index(op.f('ix_teams_organization_id'), 'teams', ['organization_id'])
+    op.create_index(op.f("ix_teams_organization_id"), "teams", ["organization_id"])
     op.execute("""
         INSERT INTO organizations (id, name, description) VALUES (gen_random_uuid(), 'Default', '');
         INSERT INTO teams (id, organization_id, name, description)
@@ -109,13 +111,13 @@ def upgrade() -> None:
 
     for table in OWNED:
         _owner_columns(table, organization=True, team_nullable=True)
-        op.drop_constraint(f'{table}_name_key', table, type_='unique')
-        _unique(table, ['organization_id', 'team_id', 'name'])
-    for table, parent in (('folders', 'parent_id'), ('templates', 'folder_id')):
+        op.drop_constraint(f"{table}_name_key", table, type_="unique")
+        _unique(table, ["organization_id", "team_id", "name"])
+    for table, parent in (("folders", "parent_id"), ("templates", "folder_id")):
         _owner_columns(table, organization=False, team_nullable=False)
-        op.drop_constraint(f'{table}_{parent}_name_key', table, type_='unique')
-        _unique(table, ['team_id', parent, 'name'])
-    _owner_columns('jobs', organization=True, team_nullable=True, team_ondelete='SET NULL', org_ondelete='CASCADE')
+        op.drop_constraint(f"{table}_{parent}_name_key", table, type_="unique")
+        _unique(table, ["team_id", parent, "name"])
+    _owner_columns("jobs", organization=True, team_nullable=True, team_ondelete="SET NULL", org_ondelete="CASCADE")
     op.execute(VIEWS)
 
 
@@ -146,17 +148,19 @@ def downgrade() -> None:
         FROM jobs j;
         GRANT SELECT ON stats.folders, stats.inventories, stats.templates, stats.jobs TO glodrik_stats;
     """)
-    for table in ('jobs', 'folders', 'templates', *OWNED):
-        if table in ('folders', 'templates'):
-            parent = 'parent_id' if table == 'folders' else 'folder_id'
-            op.drop_constraint(f'{table}_team_id_{parent}_name_key', table, type_='unique')
-            op.execute(f"ALTER TABLE {table} ADD CONSTRAINT {table}_{parent}_name_key "
-                       f"UNIQUE NULLS NOT DISTINCT ({parent}, name)")
+    for table in ("jobs", "folders", "templates", *OWNED):
+        if table in ("folders", "templates"):
+            parent = "parent_id" if table == "folders" else "folder_id"
+            op.drop_constraint(f"{table}_team_id_{parent}_name_key", table, type_="unique")
+            op.execute(
+                f"ALTER TABLE {table} ADD CONSTRAINT {table}_{parent}_name_key "
+                f"UNIQUE NULLS NOT DISTINCT ({parent}, name)"
+            )
         elif table in OWNED:
-            op.drop_constraint(f'{table}_organization_id_team_id_name_key', table, type_='unique')
-            op.create_unique_constraint(f'{table}_name_key', table, ['name'])
-        op.drop_column(table, 'team_id')
-        if table in ('jobs', *OWNED):
-            op.drop_column(table, 'organization_id')
-    op.drop_table('teams')
-    op.drop_table('organizations')
+            op.drop_constraint(f"{table}_organization_id_team_id_name_key", table, type_="unique")
+            op.create_unique_constraint(f"{table}_name_key", table, ["name"])
+        op.drop_column(table, "team_id")
+        if table in ("jobs", *OWNED):
+            op.drop_column(table, "organization_id")
+    op.drop_table("teams")
+    op.drop_table("organizations")

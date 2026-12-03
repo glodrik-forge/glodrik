@@ -27,32 +27,57 @@ export function dayStart(offset: number, now = Date.now()): number {
 }
 
 const time = (at: number) => formatClock(at);
-const TONES: Record<ScheduleTarget, string> = { template: "automation", project: "automation", inventory_source: "infra" };
+const TONES: Record<ScheduleTarget, string> = {
+  template: "automation",
+  project: "automation",
+  inventory_source: "infra",
+};
 
 /** The days' planned runs: loaded for the list's scope (query, as GET /schedules takes it). */
 export function usePlannedRuns(query: string, reload: unknown) {
   const start = dayStart(0);
   const range = `start=${new Date(start).toISOString()}&end=${new Date(dayStart(DAYS)).toISOString()}`;
-  return useLoad((s) => api.get<PlannedRuns[]>(`/schedules/planned?${query}&${range}`, s), [query, range, reload]);
+  return useLoad(
+    (s) => api.get<PlannedRuns[]>(`/schedules/planned?${query}&${range}`, s),
+    [query, range, reload],
+  );
 }
 
 /** The ids of the schedules that run on the day starting at `day`. */
 export function runningOn(planned: PlannedRuns[] | undefined, day: number): Set<string> {
   const d = new Date(day);
   const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
-  return new Set((planned ?? []).filter((p) => p.runs.some((r) => { const t = Date.parse(r); return t >= day && t < end; }))
-    .map((p) => p.schedule_id));
+  return new Set(
+    (planned ?? [])
+      .filter((p) =>
+        p.runs.some((r) => {
+          const t = Date.parse(r);
+          return t >= day && t < end;
+        }),
+      )
+      .map((p) => p.schedule_id),
+  );
 }
 
-export function PlannedRunsCard({ planned, schedules, chosen, onDay }: {
-  planned: PlannedRuns[] | undefined; schedules: Schedule[]; chosen: number | null; onDay: (day: number | null) => void;
+export function PlannedRunsCard({
+  planned,
+  schedules,
+  chosen,
+  onDay,
+}: {
+  planned: PlannedRuns[] | undefined;
+  schedules: Schedule[];
+  chosen: number | null;
+  onDay: (day: number | null) => void;
 }) {
   const days = useMemo(() => {
     const byId = new Map(schedules.map((x) => [x.id, x]));
-    const runs: Run[] = (planned ?? []).flatMap((p) => {
-      const schedule = byId.get(p.schedule_id);
-      return schedule ? p.runs.map((r) => ({ at: Date.parse(r), schedule })) : [];
-    }).sort((a, b) => a.at - b.at || a.schedule.name.localeCompare(b.schedule.name));
+    const runs: Run[] = (planned ?? [])
+      .flatMap((p) => {
+        const schedule = byId.get(p.schedule_id);
+        return schedule ? p.runs.map((r) => ({ at: Date.parse(r), schedule })) : [];
+      })
+      .sort((a, b) => a.at - b.at || a.schedule.name.localeCompare(b.schedule.name));
     return Array.from({ length: DAYS }, (_, i) => {
       const start = dayStart(i);
       const end = dayStart(i + 1);
@@ -63,30 +88,61 @@ export function PlannedRunsCard({ planned, schedules, chosen, onDay }: {
   const total = days.reduce((n, d) => n + d.runs.length, 0);
 
   return (
-    <ChartCard className="glodrik-planned-card" title="Planned runs" subtitle={planned ? `Next ${DAYS} days · ${total} run${total === 1 ? "" : "s"}` : "Loading…"}>
-      <div className="glodrik-planned" role="group" aria-label="Planned runs per day; select a day to narrow the list">
+    <ChartCard
+      className="glodrik-planned-card"
+      title="Planned runs"
+      subtitle={planned ? `Next ${DAYS} days · ${total} run${total === 1 ? "" : "s"}` : "Loading…"}
+    >
+      <div
+        className="glodrik-planned"
+        role="group"
+        aria-label="Planned runs per day; select a day to narrow the list"
+      >
         {days.map((d, i) => {
           const date = new Date(d.start);
-          const label = i === 0 ? `Today ${formatDate(date, { year: false })}` : formatDate(date, { weekday: true, year: false });
+          const label =
+            i === 0
+              ? `Today ${formatDate(date, { year: false })}`
+              : formatDate(date, { weekday: true, year: false });
           const extra = d.runs.length - SHOWN;
           return (
-            <button key={d.start} type="button" className="glodrik-planned-day" aria-pressed={chosen === d.start}
+            <button
+              key={d.start}
+              type="button"
+              className="glodrik-planned-day"
+              aria-pressed={chosen === d.start}
               aria-label={`${label}: ${d.runs.length} planned run${d.runs.length === 1 ? "" : "s"}`}
-              onClick={() => onDay(chosen === d.start ? null : d.start)}>
+              onClick={() => onDay(chosen === d.start ? null : d.start)}
+            >
               <span className="glodrik-planned-date">{label}</span>
               {d.runs.length === 0 && <span className="glodrik-muted">–</span>}
               {d.runs.slice(0, extra > 0 ? SHOWN - 1 : SHOWN).map((r) => (
-                <span key={`${r.schedule.id}-${r.at}`} className="glodrik-planned-run" title={r.schedule.name}>
-                  <span className={`glodrik-planned-dot glodrik-planned-${TONES[r.schedule.target_type]}`} aria-hidden />
+                <span
+                  key={`${r.schedule.id}-${r.at}`}
+                  className="glodrik-planned-run"
+                  title={r.schedule.name}
+                >
+                  <span
+                    className={`glodrik-planned-dot glodrik-planned-${TONES[r.schedule.target_type]}`}
+                    aria-hidden
+                  />
                   <span>{time(r.at)}</span>
                   <span className="glodrik-muted glodrik-ellipsis">{r.schedule.name}</span>
                 </span>
               ))}
               {extra > 0 && (
-                <Tooltip content={
-                  <div>{d.runs.slice(0, LISTED).map((r) => <div key={`${r.schedule.id}-${r.at}`}>{time(r.at)} {r.schedule.name}</div>)}
-                    {(d.runs.length > LISTED || d.more) && <div>…</div>}</div>
-                }>
+                <Tooltip
+                  content={
+                    <div>
+                      {d.runs.slice(0, LISTED).map((r) => (
+                        <div key={`${r.schedule.id}-${r.at}`}>
+                          {time(r.at)} {r.schedule.name}
+                        </div>
+                      ))}
+                      {(d.runs.length > LISTED || d.more) && <div>…</div>}
+                    </div>
+                  }
+                >
                   <span className="glodrik-planned-more">+{extra + 1} more</span>
                 </Tooltip>
               )}

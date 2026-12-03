@@ -5,8 +5,14 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  Alert, Button, EmptyState, EmptyStateBody, Toolbar,
-  ToolbarContent, ToolbarItem, Tooltip,
+  Alert,
+  Button,
+  EmptyState,
+  EmptyStateBody,
+  Toolbar,
+  ToolbarContent,
+  ToolbarItem,
+  Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
@@ -25,12 +31,22 @@ import { useLoad } from "../components/useLoad";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { sourceState, sourceTriggers } from "../sources";
 
-export function SourcesTab({ inventory, onSynced, live }: { inventory: Inventory; onSynced: () => void; live: boolean }) {
+export function SourcesTab({
+  inventory,
+  onSynced,
+  live,
+}: {
+  inventory: Inventory;
+  onSynced: () => void;
+  live: boolean;
+}) {
   const navigate = useNavigate();
   const base = `/inventories/${inventory.id}/sources`;
   const sources = useLoad((s) => api.get<InventorySource[]>(base, s), [base]);
-  const projects = useLoad((s) => api.get<Project[]>(`/projects?organization=${inventory.organization_id}`, s),
-    [inventory.organization_id]);
+  const projects = useLoad(
+    (s) => api.get<Project[]>(`/projects?organization=${inventory.organization_id}`, s),
+    [inventory.organization_id],
+  );
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<InventorySource | null>(null);
   const rows = sources.data ?? [];
@@ -53,35 +69,50 @@ export function SourcesTab({ inventory, onSynced, live }: { inventory: Inventory
       setError(err instanceof Error ? err.message : String(err));
     }
   }
-  const sync = (x: InventorySource) => act(async () => {
-    await api.post(`${base}/${x.id}/sync`, {});
-    onSynced();
-  });
-  const move = (i: number, d: number) => act(() => {
-    const ids = rows.map((x) => x.id);
-    [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
-    return api.post(`${base}/order`, { ids });
-  });
+  const sync = (x: InventorySource) =>
+    act(async () => {
+      await api.post(`${base}/${x.id}/sync`, {});
+      onSynced();
+    });
+  const move = (i: number, d: number) =>
+    act(() => {
+      const ids = rows.map((x) => x.id);
+      [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+      return api.post(`${base}/order`, { ids });
+    });
 
   useListKeys({
     table: "table.glodrik-sources",
     onNew: mayEdit ? () => navigate(`${base}/new`) : undefined,
     actions: {
-      s: (i) => { const x = paging.shown[i]; if (x && mayUse && sourceState(x) !== "syncing") void sync(x); },
-      e: (i) => { const x = paging.shown[i]; if (x && mayEdit) navigate(`${base}/${x.id}/edit`); },
+      s: (i) => {
+        const x = paging.shown[i];
+        if (x && mayUse && sourceState(x) !== "syncing") void sync(x);
+      },
+      e: (i) => {
+        const x = paging.shown[i];
+        if (x && mayEdit) navigate(`${base}/${x.id}/edit`);
+      },
     },
-    help: [{ keys: ["s"], label: "Sync the source" }, { keys: ["e"], label: "Edit the source" }],
+    help: [
+      { keys: ["s"], label: "Sync the source" },
+      { keys: ["e"], label: "Edit the source" },
+    ],
   });
 
   return (
     <>
-      {(error || sources.error) && <Alert variant="danger" isInline title={error ?? sources.error} className="pf-v6-u-mb-sm" />}
+      {(error || sources.error) && (
+        <Alert variant="danger" isInline title={error ?? sources.error} className="pf-v6-u-mb-sm" />
+      )}
       <div className="glodrik-panel">
         <Toolbar>
           <ToolbarContent>
             {mayEdit && (
               <ToolbarItem align={{ default: "alignEnd" }}>
-                <Button icon={<PlusIcon />} onClick={() => navigate(`${base}/new`)}>Add source</Button>
+                <Button icon={<PlusIcon />} onClick={() => navigate(`${base}/new`)}>
+                  Add source
+                </Button>
               </ToolbarItem>
             )}
           </ToolbarContent>
@@ -89,16 +120,23 @@ export function SourcesTab({ inventory, onSynced, live }: { inventory: Inventory
         {sources.data && rows.length === 0 ? (
           <EmptyState titleText="No sources" headingLevel="h2" variant="sm">
             <EmptyStateBody>
-              The hosts and groups here are all direct. A source reads them from a project: inventory files,
-              or a plugin configuration such as netbox_inventory.yml.
+              The hosts and groups here are all direct. A source reads them from a project:
+              inventory files, or a plugin configuration such as netbox_inventory.yml.
             </EmptyStateBody>
           </EmptyState>
         ) : (
           <Table aria-label="Sources" variant="compact" className="glodrik-sources">
             <Thead>
               <Tr>
-                <Th>#</Th><Th>Source</Th><Th>Project and path</Th><Th modifier="nowrap">Last sync</Th>
-                <Th>Status</Th><Th className="glodrik-number" modifier="nowrap">Hosts</Th><Th screenReaderText="Actions" />
+                <Th>#</Th>
+                <Th>Source</Th>
+                <Th>Project and path</Th>
+                <Th modifier="nowrap">Last sync</Th>
+                <Th>Status</Th>
+                <Th className="glodrik-number" modifier="nowrap">
+                  Hosts
+                </Th>
+                <Th screenReaderText="Actions" />
               </Tr>
             </Thead>
             <Tbody>
@@ -109,43 +147,121 @@ export function SourcesTab({ inventory, onSynced, live }: { inventory: Inventory
                 const triggers = sourceTriggers(x);
                 return (
                   <Tr key={x.id} className={state === "failed" ? "glodrik-row-failed" : undefined}>
-                    <Td dataLabel="#" className="glodrik-number">{i + 1}</Td>
+                    <Td dataLabel="#" className="glodrik-number">
+                      {i + 1}
+                    </Td>
                     <Td dataLabel="Source">
-                      {mayEdit ? <KindLink kind="inventory" to={`${base}/${x.id}/edit`} className="glodrik-name-link">{x.name}</KindLink>
-                        : <span className="glodrik-strong" data-row-focus tabIndex={0}>{x.name}</span>}
-                      {x.description && <div className="glodrik-muted glodrik-small glodrik-ellipsis">{x.description}</div>}
-                      {triggers.length > 0 && <div className="glodrik-muted glodrik-small">Syncs {triggers.join(" and ")}</div>}
+                      {mayEdit ? (
+                        <KindLink
+                          kind="inventory"
+                          to={`${base}/${x.id}/edit`}
+                          className="glodrik-name-link"
+                        >
+                          {x.name}
+                        </KindLink>
+                      ) : (
+                        <span className="glodrik-strong" data-row-focus tabIndex={0}>
+                          {x.name}
+                        </span>
+                      )}
+                      {x.description && (
+                        <div className="glodrik-muted glodrik-small glodrik-ellipsis">
+                          {x.description}
+                        </div>
+                      )}
+                      {triggers.length > 0 && (
+                        <div className="glodrik-muted glodrik-small">
+                          Syncs {triggers.join(" and ")}
+                        </div>
+                      )}
                       {state === "failed" && x.sync_error && (
-                        <div className="glodrik-danger-text glodrik-small glodrik-ellipsis" title={x.sync_error}>{x.sync_error}</div>
+                        <div
+                          className="glodrik-danger-text glodrik-small glodrik-ellipsis"
+                          title={x.sync_error}
+                        >
+                          {x.sync_error}
+                        </div>
                       )}
                     </Td>
                     <Td dataLabel="Project and path">
-                      {project ? <KindLink kind="project" to={`/projects/${project.id}`}>{project.name}</KindLink>
-                        : <span className="glodrik-muted">{projects.data ? "a project not visible to you" : "…"}</span>}
-                      <div className="glodrik-muted glodrik-small glodrik-mono glodrik-ellipsis" title={x.path}>{x.path}</div>
+                      {project ? (
+                        <KindLink kind="project" to={`/projects/${project.id}`}>
+                          {project.name}
+                        </KindLink>
+                      ) : (
+                        <span className="glodrik-muted">
+                          {projects.data ? "a project not visible to you" : "…"}
+                        </span>
+                      )}
+                      <div
+                        className="glodrik-muted glodrik-small glodrik-mono glodrik-ellipsis"
+                        title={x.path}
+                      >
+                        {x.path}
+                      </div>
                     </Td>
                     <Td dataLabel="Last sync" modifier="nowrap">
                       {x.synced_at ? (
                         <>
-                          <Tooltip content={formatTime(x.synced_at)}><span tabIndex={0}>{formatAgo(x.synced_at)}</span></Tooltip>
+                          <Tooltip content={formatTime(x.synced_at)}>
+                            <span tabIndex={0}>{formatAgo(x.synced_at)}</span>
+                          </Tooltip>
                           {x.revision && (
-                            <div className="glodrik-muted glodrik-small glodrik-mono" title={x.revision}>{shortCommit(x.revision).slice(0, 8)}</div>
+                            <div
+                              className="glodrik-muted glodrik-small glodrik-mono"
+                              title={x.revision}
+                            >
+                              {shortCommit(x.revision).slice(0, 8)}
+                            </div>
                           )}
                         </>
-                      ) : <span className="glodrik-muted">–</span>}
+                      ) : (
+                        <span className="glodrik-muted">–</span>
+                      )}
                     </Td>
-                    <Td dataLabel="Status"><SyncStateCell state={state} p={x} /></Td>
-                    <Td dataLabel="Hosts" className="glodrik-number">{x.host_count}</Td>
+                    <Td dataLabel="Status">
+                      <SyncStateCell state={state} p={x} />
+                    </Td>
+                    <Td dataLabel="Hosts" className="glodrik-number">
+                      {x.host_count}
+                    </Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                      <RowActions name={x.name}
-                        main={mayUse && (state === "failed"
-                          ? { label: "Retry sync", icon: <RedoIcon />, onClick: () => void sync(x) }
-                          : { label: "Sync", icon: <SyncIcon />, onClick: () => void sync(x), disabled: state === "syncing" })}
-                        edit={mayEdit && `${base}/${x.id}/edit`} remove={mayEdit && (() => setRemoving(x))}
-                        more={mayEdit ? [
-                          { label: "Move up", onClick: () => void move(i, -1), disabled: i === 0 && "It's first" },
-                          { label: "Move down", onClick: () => void move(i, 1), disabled: i === rows.length - 1 && "It's last" },
-                        ] : []} />
+                      <RowActions
+                        name={x.name}
+                        main={
+                          mayUse &&
+                          (state === "failed"
+                            ? {
+                                label: "Retry sync",
+                                icon: <RedoIcon />,
+                                onClick: () => void sync(x),
+                              }
+                            : {
+                                label: "Sync",
+                                icon: <SyncIcon />,
+                                onClick: () => void sync(x),
+                                disabled: state === "syncing",
+                              })
+                        }
+                        edit={mayEdit && `${base}/${x.id}/edit`}
+                        remove={mayEdit && (() => setRemoving(x))}
+                        more={
+                          mayEdit
+                            ? [
+                                {
+                                  label: "Move up",
+                                  onClick: () => void move(i, -1),
+                                  disabled: i === 0 && "It's first",
+                                },
+                                {
+                                  label: "Move down",
+                                  onClick: () => void move(i, 1),
+                                  disabled: i === rows.length - 1 && "It's last",
+                                },
+                              ]
+                            : []
+                        }
+                      />
                     </Td>
                   </Tr>
                 );
@@ -154,16 +270,29 @@ export function SourcesTab({ inventory, onSynced, live }: { inventory: Inventory
           </Table>
         )}
       </div>
-      {rows.length > 0 && <TableFooter {...paging.footer} notes="In sync order: later sources' variables win" />}
+      {rows.length > 0 && (
+        <TableFooter {...paging.footer} notes="In sync order: later sources' variables win" />
+      )}
       {removing && (
-        <ConfirmModal title="Remove source?" confirm="Remove source" icon={<TrashIcon />}
-          action={() => api.delete(`${base}/${removing.id}`)} onClose={() => setRemoving(null)}
-          onDone={() => { setRemoving(null); reload(); onSynced(); }}>
+        <ConfirmModal
+          title="Remove source?"
+          confirm="Remove source"
+          icon={<TrashIcon />}
+          action={() => api.delete(`${base}/${removing.id}`)}
+          onClose={() => setRemoving(null)}
+          onDone={() => {
+            setRemoving(null);
+            reload();
+            onSynced();
+          }}
+        >
           <DialogObject kind="inventory" label="Inventory source" name={removing.name} />
-          <p>{removing.exclusive_host_count
-            ? `${removing.exclusive_host_count} host${removing.exclusive_host_count === 1 ? "" : "s"} only this source reports will be deleted, with the groups only it holds.`
-            : "No host is deleted: every host it reports is also direct or reported by another source."}
-            {" "}Templates using the inventory no longer get its variables.</p>
+          <p>
+            {removing.exclusive_host_count
+              ? `${removing.exclusive_host_count} host${removing.exclusive_host_count === 1 ? "" : "s"} only this source reports will be deleted, with the groups only it holds.`
+              : "No host is deleted: every host it reports is also direct or reported by another source."}{" "}
+            Templates using the inventory no longer get its variables.
+          </p>
         </ConfirmModal>
       )}
     </>

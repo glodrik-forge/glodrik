@@ -65,7 +65,7 @@ def check_password(user: m.User | None, password: str) -> bool:
         return False
     try:
         _hasher.verify(user.password_hash, password)
-    except (VerificationError, InvalidHashError):
+    except VerificationError, InvalidHashError:
         return False
     if _hasher.check_needs_rehash(user.password_hash):
         user.password_hash = _hasher.hash(password)
@@ -80,8 +80,14 @@ def create_session(db: Session, user: m.User) -> str:
     """Returns the new session's token; the caller commits."""
     token = secrets.token_urlsafe(32)
     now = datetime.now(UTC)
-    db.add(m.UserSession(id=uuid.uuid4(), user_id=user.id, token_hash=token_hash(token),
-                         expires_at=now + timedelta(hours=SESSION_HOURS)))
+    db.add(
+        m.UserSession(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            token_hash=token_hash(token),
+            expires_at=now + timedelta(hours=SESSION_HOURS),
+        )
+    )
     user.last_login_at = now
     return token
 
@@ -90,8 +96,9 @@ def set_session_cookie(response, request, token: str) -> None:
     """The session for every tab: HttpOnly, SameSite=Strict, only sent to /api; Secure over HTTPS (also behind a
     proxy that says so)."""
     https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
-    response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_HOURS * 3600, path="/api", httponly=True,
-                        samesite="strict", secure=https)
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=SESSION_HOURS * 3600, path="/api", httponly=True, samesite="strict", secure=https
+    )
 
 
 def clear_session_cookie(response) -> None:
@@ -115,6 +122,7 @@ API_TOKEN_USED_EVERY = timedelta(minutes=1)  # last_used_at is written at most t
 @dataclass
 class TokenSession:
     """A request signed with a personal API token: what endpoints use of a session (the user; no session id)."""
+
     user: m.User
     token: m.ApiToken
     id: uuid.UUID | None = None

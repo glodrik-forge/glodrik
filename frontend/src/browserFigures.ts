@@ -33,12 +33,17 @@ export function takeReport(): { page_loads: number[]; calls: number[]; failed: n
 }
 
 function notePageLoad(): void {
-  const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+  const nav = performance.getEntriesByType?.("navigation")[0] as
+    | PerformanceNavigationTiming
+    | undefined;
   if (nav && nav.loadEventEnd > 0) pageLoads.push(nav.loadEventEnd / 1000);
 }
 
 /** Starts reporting: send(report) posts one (see api.ts), signedIn() whether to. */
-export function startReporting(send: (report: object) => Promise<unknown>, signedIn: () => boolean): void {
+export function startReporting(
+  send: (report: object) => Promise<unknown>,
+  signedIn: () => boolean,
+): void {
   if (document.readyState === "complete") setTimeout(notePageLoad, 0);
   else window.addEventListener("load", () => setTimeout(notePageLoad, 0), { once: true });
   setInterval(() => {

@@ -41,6 +41,7 @@ class InspectError(Exception):
 @dataclass(frozen=True)
 class Registry:
     """A registry login: podman logs in to host with it when pulling."""
+
     host: str
     username: str
     password: str
@@ -70,15 +71,21 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path) -> b
         raise PullError(f"unknown pull policy {pull!r}")
     if pull == "never":
         if not present(image):
-            raise PullError(f"{image} isn't on this worker: its execution environment is never pulled, so it must "
-                            "be put on every worker that runs playbooks")
+            raise PullError(
+                f"{image} isn't on this worker: its execution environment is never pulled, so it must "
+                "be put on every worker that runs playbooks"
+            )
         return False
     if pull == "missing" and present(image):
         return False
     auth = _authfile(registry, workdir) if registry is not None else None
     try:
-        r = subprocess.run([podman(), "pull", "-q", *(["--authfile", str(auth)] if auth else []), image],
-                           capture_output=True, text=True, timeout=pull_timeout())
+        r = subprocess.run(
+            [podman(), "pull", "-q", *(["--authfile", str(auth)] if auth else []), image],
+            capture_output=True,
+            text=True,
+            timeout=pull_timeout(),
+        )
     except subprocess.TimeoutExpired:
         telemetry.IMAGE_PULLS.add(1, {"result": "timeout"})
         raise PullError(f"pulling {image} took longer than {pull_timeout()} seconds (GLODRIK_PULL_TIMEOUT)") from None
@@ -113,15 +120,17 @@ def parse_inspection(stdout: str) -> dict:
     """The script's line of JSON, with Ansible's internal collections left out."""
     try:
         found = json.loads(stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
+    except ValueError, IndexError:
         raise InspectError("the inspection printed no result") from None
     if not isinstance(found, dict):
         raise InspectError("the inspection printed no result")
     if found.get("error"):
         raise InspectError(str(found["error"]))
-    found["collections"] = [{"name": c.get("name"), "version": c.get("version")}
-                            for c in found.get("collections") or []
-                            if isinstance(c, dict) and not str(c.get("name", "")).startswith("ansible._")]
+    found["collections"] = [
+        {"name": c.get("name"), "version": c.get("version")}
+        for c in found.get("collections") or []
+        if isinstance(c, dict) and not str(c.get("name", "")).startswith("ansible._")
+    ]
     return found
 
 
@@ -130,8 +139,9 @@ def inspect(image: str, pull: str, registry: Registry | None, workdir: Path, run
     no network) before the image."""
     ensure(image, pull, registry, workdir)
     try:
-        r = subprocess.run([*run, image, "sh", "-c", INSPECT.read_text()], capture_output=True, text=True,
-                           timeout=INSPECT_TIMEOUT)
+        r = subprocess.run(
+            [*run, image, "sh", "-c", INSPECT.read_text()], capture_output=True, text=True, timeout=INSPECT_TIMEOUT
+        )
     except subprocess.TimeoutExpired:
         raise InspectError(f"the inspection took longer than {INSPECT_TIMEOUT} seconds") from None
     if r.returncode != 0:

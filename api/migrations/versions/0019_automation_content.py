@@ -15,22 +15,22 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-revision = '2b6e8f4a9c17'
-down_revision = '5d8a2c7e1b94'
+revision = "2b6e8f4a9c17"
+down_revision = "5d8a2c7e1b94"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('jobs', sa.Column('project_catalog', postgresql.JSONB(), nullable=True))
-    op.add_column('projects', sa.Column('catalog', postgresql.JSONB(), nullable=True))
-    for table in ('projects', 'templates'):
-        op.add_column(table, sa.Column('description', sa.Text(), nullable=False, server_default=''))
-        op.alter_column(table, 'description', server_default=None)
+    op.add_column("jobs", sa.Column("project_catalog", postgresql.JSONB(), nullable=True))
+    op.add_column("projects", sa.Column("catalog", postgresql.JSONB(), nullable=True))
+    for table in ("projects", "templates"):
+        op.add_column(table, sa.Column("description", sa.Text(), nullable=False, server_default=""))
+        op.alter_column(table, "description", server_default=None)
 
 
 def downgrade() -> None:
-    op.drop_column('templates', 'description')
-    op.drop_column('projects', 'description')
-    op.drop_column('projects', 'catalog')
-    op.drop_column('jobs', 'project_catalog')
+    op.drop_column("templates", "description")
+    op.drop_column("projects", "description")
+    op.drop_column("projects", "catalog")
+    op.drop_column("jobs", "project_catalog")

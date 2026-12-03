@@ -124,8 +124,11 @@ def save(state, session: Session, changes: dict[str, Any]) -> Settings:
         session.execute(delete(m.SettingValue).where(m.SettingValue.key == key))
         if value is not None:
             if f.kind == "secret":
-                session.add(m.SettingValue(key=key, secret=crypto.encrypt_value(
-                    state.settings.secret_key, "setting", _id(key), value)))
+                session.add(
+                    m.SettingValue(
+                        key=key, secret=crypto.encrypt_value(state.settings.secret_key, "setting", _id(key), value)
+                    )
+                )
             else:
                 session.add(m.SettingValue(key=key, value=value))
         if f.kind == "secret":

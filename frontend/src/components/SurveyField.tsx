@@ -12,7 +12,8 @@ export interface SurveyCheck {
   /** checking: the API hasn't answered for this text yet. */
   state: "empty" | "checking" | "ok" | "invalid";
   /** What's saved: the YAML as JSON (for the API) and the API's normal form (for the preview). */
-  data: unknown; survey: Survey | null;
+  data: unknown;
+  survey: Survey | null;
   problems: { line: number; message: string }[];
 }
 
@@ -69,31 +70,73 @@ export function useSurveyCheck(text: string): SurveyCheck {
     if (!text.trim()) return;
     const setCheck = (check: SurveyCheck) => setChecked({ text, check });
     const yaml = parseSurveyYaml(text);
-    if (yaml.error) { setCheck({ state: "invalid", data: null, survey: null, problems: [yaml.error] }); return; }
+    if (yaml.error) {
+      setCheck({ state: "invalid", data: null, survey: null, problems: [yaml.error] });
+      return;
+    }
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      api.post<{ survey: Survey | null; problems: SurveyProblem[] }>("/surveys/check", { survey: yaml.data }, ctl.signal)
+      api
+        .post<{ survey: Survey | null; problems: SurveyProblem[] }>(
+          "/surveys/check",
+          { survey: yaml.data },
+          ctl.signal,
+        )
         .then((r) => {
-          if (!ctl.signal.aborted) setCheck({
-            state: r.survey ? "ok" : "invalid", data: yaml.data, survey: r.survey,
-            problems: r.problems.map((p) => ({ line: yaml.lineOf(p.path), message: p.path ? `${p.path}: ${p.message}` : p.message }))
-              .sort((a, b) => a.line - b.line),
-          });
+          if (!ctl.signal.aborted)
+            setCheck({
+              state: r.survey ? "ok" : "invalid",
+              data: yaml.data,
+              survey: r.survey,
+              problems: r.problems
+                .map((p) => ({
+                  line: yaml.lineOf(p.path),
+                  message: p.path ? `${p.path}: ${p.message}` : p.message,
+                }))
+                .sort((a, b) => a.line - b.line),
+            });
         })
         .catch((e: unknown) => {
-          if (!ctl.signal.aborted) setCheck({ state: "invalid", data: null, survey: null, problems: [{ line: 1, message: String(e) }] });
+          if (!ctl.signal.aborted)
+            setCheck({
+              state: "invalid",
+              data: null,
+              survey: null,
+              problems: [{ line: 1, message: String(e) }],
+            });
         });
     }, 400);
-    return () => { clearTimeout(timer); ctl.abort(); };
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
   }, [text]);
   return !text.trim() ? emptyCheck : checked?.text === text ? checked.check : checking;
 }
 
-export function SurveyField({ id, value, onChange, check }: {
-  id: string; value: string; onChange: (v: string) => void; check: SurveyCheck;
+export function SurveyField({
+  id,
+  value,
+  onChange,
+  check,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  check: SurveyCheck;
 }) {
-  return <TextArea id={id} value={value} onChange={(_e, v) => onChange(v)} className="glodrik-mono" rows={18}
-    resizeOrientation="vertical" validated={check.state === "invalid" ? "error" : "default"} spellCheck={false} />;
+  return (
+    <TextArea
+      id={id}
+      value={value}
+      onChange={(_e, v) => onChange(v)}
+      className="glodrik-mono"
+      rows={18}
+      resizeOrientation="vertical"
+      validated={check.state === "invalid" ? "error" : "default"}
+      spellCheck={false}
+    />
+  );
 }
 
 export function SurveyFeedback({ check }: { check: SurveyCheck }) {
@@ -101,14 +144,22 @@ export function SurveyFeedback({ check }: { check: SurveyCheck }) {
   return (
     <FormHelperText>
       <HelperText>
-        {check.state === "invalid" ? check.problems.slice(0, 8).map((p, i) => (
-          <HelperTextItem key={i} variant="error">Line {p.line}: {p.message}</HelperTextItem>
-        )) : (
+        {check.state === "invalid" ? (
+          check.problems.slice(0, 8).map((p, i) => (
+            <HelperTextItem key={i} variant="error">
+              Line {p.line}: {p.message}
+            </HelperTextItem>
+          ))
+        ) : (
           <HelperTextItem>
-            {check.state === "empty" ? "Questions asked at launch; their answers become extra variables." : "Checking…"}
+            {check.state === "empty"
+              ? "Questions asked at launch; their answers become extra variables."
+              : "Checking…"}
           </HelperTextItem>
         )}
-        {check.problems.length > 8 && <HelperTextItem variant="error">and {check.problems.length - 8} more</HelperTextItem>}
+        {check.problems.length > 8 && (
+          <HelperTextItem variant="error">and {check.problems.length - 8} more</HelperTextItem>
+        )}
       </HelperText>
     </FormHelperText>
   );

@@ -4,9 +4,27 @@
 // and the tabs Details (charts, then cards), Groups, Variables, Jobs and Statistics (?tab=; HostTabs.tsx).
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { Alert, Button, Flex, PageSection, Tab, Tabs, TabTitleText, Tooltip } from "@patternfly/react-core";
+import {
+  Alert,
+  Button,
+  Flex,
+  PageSection,
+  Tab,
+  Tabs,
+  TabTitleText,
+  Tooltip,
+} from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
-import { api, can, type Credential, type Gateway, type Group, type Host, type HostJob, type Inventory } from "../api";
+import {
+  api,
+  can,
+  type Credential,
+  type Gateway,
+  type Group,
+  type Host,
+  type HostJob,
+  type Inventory,
+} from "../api";
 import { Card, Row } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
 import { GatewayLink } from "../components/GatewayLink";
@@ -29,69 +47,156 @@ type TabKey = (typeof TABS)[number];
 export function HostPage() {
   const { inv = "", id = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? params.get("tab") as TabKey : "details";
+  const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "")
+    ? (params.get("tab") as TabKey)
+    : "details";
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
   const host = useLoad((s) => api.get<Host>(`/inventories/${inv}/hosts/${id}`, s), [inv, id]);
-  const last = useLoad((s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs?limit=1`, s), [inv, id]);
+  const last = useLoad(
+    (s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs?limit=1`, s),
+    [inv, id],
+  );
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
   const navigate = useNavigate();
   const [now] = useState(Date.now);
   const h = host.data;
   const entry: Entry | undefined = h && { kind: "host", inventory: inv, host: h };
-  useBreadcrumb([{ label: inventory.data?.name ?? "…", to: `/inventories/${inv}` }, { label: h?.name ?? "…" }]);
-  const auditLink = useAuditLink(h && inventory.data ? { id: h.id, name: h.name, organization_id: inventory.data.organization_id } : null);
-  const inGroups = useMemo(() => (h ? hostGroups(h.name, groups.data ?? []) : []), [h, groups.data]);
+  useBreadcrumb([
+    { label: inventory.data?.name ?? "…", to: `/inventories/${inv}` },
+    { label: h?.name ?? "…" },
+  ]);
+  const auditLink = useAuditLink(
+    h && inventory.data
+      ? { id: h.id, name: h.name, organization_id: inventory.data.organization_id }
+      : null,
+  );
+  const inGroups = useMemo(
+    () => (h ? hostGroups(h.name, groups.data ?? []) : []),
+    [h, groups.data],
+  );
   const newest = last.data?.[0];
   const error = inventory.error ?? host.error ?? groups.error;
   // The credential and gateway its jobs use, as the worker picks them (spec.resolve): its own, else the last of its
   // groups' in Ansible's order; a credential then falls back to the job's (the template's or a default).
-  const group = (k: "credential_id" | "gateway_id") => [...inGroups].reverse().find((g) => g.group[k])?.group;
+  const group = (k: "credential_id" | "gateway_id") =>
+    [...inGroups].reverse().find((g) => g.group[k])?.group;
   // A group's: which one, opening its page. The host's own needs no note.
   const via = (k: "credential_id" | "gateway_id") => {
     const g = group(k);
-    return g && <>from group <Link to={groupPage(inv, g)}>{g.name}</Link></>;
+    return (
+      g && (
+        <>
+          from group <Link to={groupPage(inv, g)}>{g.name}</Link>
+        </>
+      )
+    );
   };
   const pick = (k: "credential_id" | "gateway_id") => h?.[k] ?? group(k)?.[k] ?? null;
-  const credId = pick("credential_id"), gwId = pick("gateway_id");
-  const cred = useLoad((s) => (credId ? api.get<Credential>(`/credentials/${credId}`, s).catch(() => null) : Promise.resolve(undefined)), [credId]);
-  const gw = useLoad((s) => (gwId ? api.get<Gateway>(`/gateways/${gwId}`, s).catch(() => null) : Promise.resolve(undefined)), [gwId]);
+  const credId = pick("credential_id"),
+    gwId = pick("gateway_id");
+  const cred = useLoad(
+    (s) =>
+      credId
+        ? api.get<Credential>(`/credentials/${credId}`, s).catch(() => null)
+        : Promise.resolve(undefined),
+    [credId],
+  );
+  const gw = useLoad(
+    (s) =>
+      gwId
+        ? api.get<Gateway>(`/gateways/${gwId}`, s).catch(() => null)
+        : Promise.resolve(undefined),
+    [gwId],
+  );
   const none = (text: string) => <span className="glodrik-muted">{text}</span>;
-  const noneBadge = (title?: string) => <span className="glodrik-badge glodrik-badge-compact glodrik-badge-neutral" title={title}>None</span>;
-  const from = (k: "credential_id" | "gateway_id") => !h?.[k] && <span className="glodrik-muted"> · {via(k)}</span>;
-  const edit = h && can(inventory.data, "edit") ? () => navigate(`/inventories/${inv}/hosts/${h.id}/edit`) : undefined;
+  const noneBadge = (title?: string) => (
+    <span className="glodrik-badge glodrik-badge-compact glodrik-badge-neutral" title={title}>
+      None
+    </span>
+  );
+  const from = (k: "credential_id" | "gateway_id") =>
+    !h?.[k] && <span className="glodrik-muted"> · {via(k)}</span>;
+  const edit =
+    h && can(inventory.data, "edit")
+      ? () => navigate(`/inventories/${inv}/hosts/${h.id}/edit`)
+      : undefined;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
         {error && <Alert variant="danger" isInline title={error} className="pf-v6-u-my-sm" />}
         {h && (
-          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <KindTitle kind="host">{h.name}</KindTitle>
-                {newest && <LastResultBadge host={h.name} result={{ result: outcomeOf(newest), job_id: newest.job.id,
-                  job_number: newest.job.number }} />}
+                {newest && (
+                  <LastResultBadge
+                    host={h.name}
+                    result={{
+                      result: outcomeOf(newest),
+                      job_id: newest.job.id,
+                      job_number: newest.job.number,
+                    }}
+                  />
+                )}
               </Flex>
               <div className="glodrik-muted glodrik-project-path">
-                Inventory: <Link to={`/inventories/${inv}`} className="glodrik-folder-link glodrik-inline">{inventory.data?.name ?? "…"}</Link>
+                Inventory:{" "}
+                <Link to={`/inventories/${inv}`} className="glodrik-folder-link glodrik-inline">
+                  {inventory.data?.name ?? "…"}
+                </Link>
               </div>
             </div>
             <div className="glodrik-project-actions">
-              <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
-                {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit host</Button>}
+              <Flex
+                gap={{ default: "gapSm" }}
+                justifyContent={{ default: "justifyContentFlexEnd" }}
+              >
+                {edit && (
+                  <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
+                    Edit host
+                  </Button>
+                )}
               </Flex>
               <div className="glodrik-muted glodrik-project-last">
                 {newest ? (
-                  <>Last job <Tooltip content={formatTime(newest.job.created_at)}><span tabIndex={0}>{formatAgo(newest.job.created_at)}</span></Tooltip>
-                    {" · "}<span className="glodrik-mono">{h.address}:{h.port}</span></>
-                ) : last.data && <>No jobs yet · <span className="glodrik-mono">{h.address}:{h.port}</span></>}
+                  <>
+                    Last job{" "}
+                    <Tooltip content={formatTime(newest.job.created_at)}>
+                      <span tabIndex={0}>{formatAgo(newest.job.created_at)}</span>
+                    </Tooltip>
+                    {" · "}
+                    <span className="glodrik-mono">
+                      {h.address}:{h.port}
+                    </span>
+                  </>
+                ) : (
+                  last.data && (
+                    <>
+                      No jobs yet ·{" "}
+                      <span className="glodrik-mono">
+                        {h.address}:{h.port}
+                      </span>
+                    </>
+                  )
+                )}
               </div>
             </div>
           </Flex>
         )}
         {h && (
-          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Host" className="glodrik-project-tabs">
+          <Tabs
+            activeKey={tab}
+            onSelect={(_e, k) => setTab(k as TabKey)}
+            aria-label="Host"
+            className="glodrik-project-tabs"
+          >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>} />
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
@@ -101,37 +206,87 @@ export function HostPage() {
         )}
       </PageSection>
       {h && (
-        <ChartTone tone="infra"><PageSection isFilled>
-          {tab === "details" && (
-            <div className="glodrik-project-details" key={h.id}>
-              <EntryActivity e={entry!} now={now} />
-              {/* The form's sections as cards, in its order. */}
-              <div className="glodrik-card-grid glodrik-card-grid-even">
-                <Card title="General" onEdit={edit}>
-                  <Row term="Address"><span className="glodrik-mono">{h.address}:{h.port}</span></Row>
-                  <Row term="From"><Origin manual={h.manual} sources={h.sources} /></Row>
-                </Card>
-                <Card title="Connection" onEdit={edit}>
-                  <Row term="Machine credential">
-                    {cred.data ? <><CredentialLink c={cred.data} />{from("credential_id")}</>
-                      : cred.data === null ? <>{none("not visible to you")}{from("credential_id")}</> : credId ? "…"
-                        : noneBadge("Jobs use the template's, else its team's or organization's default")}
-                  </Row>
-                  <Row term="Gateway">
-                    {gw.data ? <span><GatewayLink g={gw.data} /> <span className="glodrik-mono glodrik-muted">{gw.data.address}</span>{from("gateway_id")}</span>
-                      : gw.data === null ? <>{none("not visible to you")}{from("gateway_id")}</> : gwId ? "…" : noneBadge()}
-                  </Row>
-                </Card>
+        <ChartTone tone="infra">
+          <PageSection isFilled>
+            {tab === "details" && (
+              <div className="glodrik-project-details" key={h.id}>
+                <EntryActivity e={entry!} now={now} />
+                {/* The form's sections as cards, in its order. */}
+                <div className="glodrik-card-grid glodrik-card-grid-even">
+                  <Card title="General" onEdit={edit}>
+                    <Row term="Address">
+                      <span className="glodrik-mono">
+                        {h.address}:{h.port}
+                      </span>
+                    </Row>
+                    <Row term="From">
+                      <Origin manual={h.manual} sources={h.sources} />
+                    </Row>
+                  </Card>
+                  <Card title="Connection" onEdit={edit}>
+                    <Row term="Machine credential">
+                      {cred.data ? (
+                        <>
+                          <CredentialLink c={cred.data} />
+                          {from("credential_id")}
+                        </>
+                      ) : cred.data === null ? (
+                        <>
+                          {none("not visible to you")}
+                          {from("credential_id")}
+                        </>
+                      ) : credId ? (
+                        "…"
+                      ) : (
+                        noneBadge(
+                          "Jobs use the template's, else its team's or organization's default",
+                        )
+                      )}
+                    </Row>
+                    <Row term="Gateway">
+                      {gw.data ? (
+                        <span>
+                          <GatewayLink g={gw.data} />{" "}
+                          <span className="glodrik-mono glodrik-muted">{gw.data.address}</span>
+                          {from("gateway_id")}
+                        </span>
+                      ) : gw.data === null ? (
+                        <>
+                          {none("not visible to you")}
+                          {from("gateway_id")}
+                        </>
+                      ) : gwId ? (
+                        "…"
+                      ) : (
+                        noneBadge()
+                      )}
+                    </Row>
+                  </Card>
+                </div>
+                <History
+                  title="Recent changes"
+                  owner="host"
+                  path={`/inventories/${inv}/hosts/${h.id}/history`}
+                  auditLink={auditLink}
+                />
               </div>
-              <History title="Recent changes" owner="host" path={`/inventories/${inv}/hosts/${h.id}/history`} auditLink={auditLink} />
-            </div>
-          )}
-          {tab === "groups" && groups.data && inventory.data && <HostGroupsTab inventory={inventory.data} host={h}
-            groups={groups.data} inGroups={inGroups} onChange={groups.reload} />}
-          {tab === "variables" && inventory.data && groups.data && <HostVariablesTab inventory={inventory.data} host={h} groups={inGroups} />}
-          {tab === "jobs" && <EntryJobsTab e={entry!} />}
-          {tab === "stats" && <EntryStatsTab e={entry!} />}
-        </PageSection></ChartTone>
+            )}
+            {tab === "groups" && groups.data && inventory.data && (
+              <HostGroupsTab
+                inventory={inventory.data}
+                host={h}
+                groups={groups.data}
+                inGroups={inGroups}
+                onChange={groups.reload}
+              />
+            )}
+            {tab === "variables" && inventory.data && groups.data && (
+              <HostVariablesTab inventory={inventory.data} host={h} groups={inGroups} />
+            )}
+            {tab === "jobs" && <EntryJobsTab e={entry!} />}
+            {tab === "stats" && <EntryStatsTab e={entry!} />}
+          </PageSection>
+        </ChartTone>
       )}
     </>
   );

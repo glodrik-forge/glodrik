@@ -17,10 +17,15 @@ from glodrik_api import models as m
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 from test_users import PASSWORD, make_user  # noqa: F401 - a fixture
 
-INSPECTION = {"digest": "sha256:" + "a" * 64, "python": "3.12.1", "ansible_core": "2.16.14",
-              "ansible_runner": "2.4.2", "collections": [{"name": "community.general", "version": "9.0.0"}],
-              "tools": {"ansible-runner": True, "ssh": True, "setsid": True, "sshpass": False, "git": True},
-              "os": "Red Hat Enterprise Linux 9.4"}
+INSPECTION = {
+    "digest": "sha256:" + "a" * 64,
+    "python": "3.12.1",
+    "ansible_core": "2.16.14",
+    "ansible_runner": "2.4.2",
+    "collections": [{"name": "community.general", "version": "9.0.0"}],
+    "tools": {"ansible-runner": True, "ssh": True, "setsid": True, "sshpass": False, "git": True},
+    "os": "Red Hat Enterprise Linux 9.4",
+}
 
 
 def ee(api, image="quay.io/acme/ee-minimal:2.16", expect=201, **kw):
@@ -28,8 +33,18 @@ def ee(api, image="quay.io/acme/ee-minimal:2.16", expect=201, **kw):
 
 
 def registry(api, url="https://quay.io", expect=201, **kw):
-    return api.post("/credentials", {"name": f"reg-{uid()}", "kind": "registry", "url": url, "username": "robot",
-                                     "password": "reg-token-123", **kw}, expect=expect)
+    return api.post(
+        "/credentials",
+        {
+            "name": f"reg-{uid()}",
+            "kind": "registry",
+            "url": url,
+            "username": "robot",
+            "password": "reg-token-123",
+            **kw,
+        },
+        expect=expect,
+    )
 
 
 def claim(client, worker, ee_id, name="w", tries=500):
@@ -44,17 +59,28 @@ def claim(client, worker, ee_id, name="w", tries=500):
 
 def test_execution_environments(api, client, admin):
     e = ee(api, description="RHEL 8 targets")
-    assert (e["image"], e["pull"], e["registry_credential_id"], e["inspection_status"]) == \
-        ("quay.io/acme/ee-minimal:2.16", "missing", None, "pending")
+    assert (e["image"], e["pull"], e["registry_credential_id"], e["inspection_status"]) == (
+        "quay.io/acme/ee-minimal:2.16",
+        "missing",
+        None,
+        "pending",
+    )
     assert e["team_id"] == api.team["id"] and "edit" in e["access"]
     assert any(x["id"] == e["id"] for x in api.get("/execution-environments"))
     for bad in ("Quay.io/x", "https://quay.io/x", "a b", "", "x:", "quay.io/x@sha256:1"):
-        r = client.post("/api/execution-environments", headers=admin,
-                        json={"name": f"bad-{uid()}", "image": bad, "team_id": api.team["id"]})
+        r = client.post(
+            "/api/execution-environments",
+            headers=admin,
+            json={"name": f"bad-{uid()}", "image": bad, "team_id": api.team["id"]},
+        )
         assert r.status_code == 422, bad
     ee(api, pull="sometimes", expect=422)
-    for image in ("ee:latest", "localhost/glodrik-management-ee:dev", "registry.example.com:5000/a/b_c/ee:v1.2",
-                  "quay.io/x/ee@sha256:" + "0" * 64):
+    for image in (
+        "ee:latest",
+        "localhost/glodrik-management-ee:dev",
+        "registry.example.com:5000/a/b_c/ee:v1.2",
+        "quay.io/x/ee@sha256:" + "0" * 64,
+    ):
         assert ee(api, image=image)["image"] == image
     # Changes are in the audit log; a new image is inspected again.
     api.patch(f"/execution-environments/{e['id']}", {"image": "quay.io/acme/ee-minimal:2.18", "pull": "always"})
@@ -69,21 +95,29 @@ def test_registry_credentials(api):
     assert reg["kind"] == "registry" and reg["url"] == "https://quay.io" and reg["has_password"]
     registry(api, url="quay.io", expect=422)  # https:// and the host
     registry(api, url="https://quay.io/some/path", expect=422)
-    api.post("/credentials", {"name": f"reg-{uid()}", "kind": "registry", "url": "https://quay.io",
-                              "password": "x"}, expect=422)  # a username
+    api.post(
+        "/credentials",
+        {"name": f"reg-{uid()}", "kind": "registry", "url": "https://quay.io", "password": "x"},
+        expect=422,
+    )  # a username
     e = ee(api, registry_credential_id=reg["id"])
     assert e["registry_credential_id"] == reg["id"]
     # The credential must be for the image's registry, and a registry credential.
     other = registry(api, url="https://registry.example.com:5000")
-    r = api.post("/execution-environments", {"name": f"ee-{uid()}", "image": "quay.io/x/ee:1",
-                                             "registry_credential_id": other["id"]}, expect=422)
+    r = api.post(
+        "/execution-environments",
+        {"name": f"ee-{uid()}", "image": "quay.io/x/ee:1", "registry_credential_id": other["id"]},
+        expect=422,
+    )
     assert "registry.example.com:5000" in r["detail"] and "quay.io" in r["detail"]
     ee(api, image="docker.io/library/ee:1", registry_credential_id=reg["id"], expect=422)
     ssh = api.post("/credentials", {"name": f"ssh-{uid()}", "username": "u", "password": "p"})
     ee(api, registry_credential_id=ssh["id"], expect=422)
     api.patch(f"/execution-environments/{e['id']}", {"image": "registry.example.com:5000/x/ee:1"}, expect=422)
-    api.patch(f"/execution-environments/{e['id']}", {"image": "registry.example.com:5000/x/ee:1",
-                                                      "registry_credential_id": other["id"]})
+    api.patch(
+        f"/execution-environments/{e['id']}",
+        {"image": "registry.example.com:5000/x/ee:1", "registry_credential_id": other["id"]},
+    )
 
 
 def test_templates_and_sources(api, setup, client, worker, tmp_path):
@@ -92,13 +126,25 @@ def test_templates_and_sources(api, setup, client, worker, tmp_path):
     t = api.patch(f"/templates/{setup['template']['id']}", {"execution_environment_id": e["id"]})
     assert (t["execution_environment_id"], t["ee_image"]) == (e["id"], "quay.io/acme/ee:1")
     api.patch(f"/templates/{t['id']}", {"execution_environment_id": None}, expect=422)
-    api.post("/templates", {"name": f"t-{uid()}", "project_id": setup["project"]["id"], "playbook": "site.yml",
-                            "inventory_id": setup["inv"]["id"]}, expect=422)  # an execution environment is required
+    api.post(
+        "/templates",
+        {
+            "name": f"t-{uid()}",
+            "project_id": setup["project"]["id"],
+            "playbook": "site.yml",
+            "inventory_id": setup["inv"]["id"],
+        },
+        expect=422,
+    )  # an execution environment is required
     job = api.post(f"/templates/{t['id']}/launch", {})
     assert (job["ee_image"], job["execution_environment_id"]) == ("quay.io/acme/ee:1", e["id"])
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
-    assert (spec["ee_image"], spec["ee_pull"], spec["ee_id"], spec["ee_digest"]) == \
-        ("quay.io/acme/ee:1", "always", e["id"], None)
+    assert (spec["ee_image"], spec["ee_pull"], spec["ee_id"], spec["ee_digest"]) == (
+        "quay.io/acme/ee:1",
+        "always",
+        e["id"],
+        None,
+    )
     assert spec["ee_registry"] == {"host": "quay.io", "username": "robot", "password": "reg-token-123"}
     # In use: not deleted. Changing the image after the launch: the job keeps the image it was launched with.
     api.delete(f"/execution-environments/{e['id']}", expect=409)
@@ -107,8 +153,10 @@ def test_templates_and_sources(api, setup, client, worker, tmp_path):
     assert spec["ee_image"] == "quay.io/acme/ee:1"
     # Inventory sources: the management EE (none), or one of the organization's.
     inv = setup["inv"]
-    src = api.post(f"/inventories/{inv['id']}/sources", {"name": f"s-{uid()}", "project_id": setup["project"]["id"],
-                                                         "path": "hosts.yml"})
+    src = api.post(
+        f"/inventories/{inv['id']}/sources",
+        {"name": f"s-{uid()}", "project_id": setup["project"]["id"], "path": "hosts.yml"},
+    )
     assert src["execution_environment_id"] is None
     src = api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"execution_environment_id": e["id"]})
     assert src["execution_environment_id"] == e["id"]
@@ -118,7 +166,9 @@ def test_templates_and_sources(api, setup, client, worker, tmp_path):
     usage = api.get(f"/execution-environments/{e['id']}/usage")
     assert {(u["kind"], u["id"]) for u in usage["uses"]} == {("template", t["id"]), ("inventory_source", src["id"])}
     assert usage["hidden"] == 0
-    listed = next(x for x in api.get(f"/execution-environments?organization={e['organization_id']}") if x["id"] == e["id"])
+    listed = next(
+        x for x in api.get(f"/execution-environments?organization={e['organization_id']}") if x["id"] == e["id"]
+    )
     assert listed["use_count"] == 2
     # Its Jobs tab: the jobs and syncs that ran in it.
     runs = api.get(f"/job-runs?environment={e['id']}")
@@ -133,19 +183,33 @@ def test_who_may_use_them(api, setup, client, make_user):  # noqa: F811
     api.post("/grants", {"user_id": user["id"], "role": "editor", "scope_type": "team", "scope_id": api.team["id"]})
     headers = sign_in(client, user["username"], PASSWORD)
     path = f"/api/templates/{setup['template']['id']}"
-    assert client.patch(path, json={"execution_environment_id": theirs["id"]}, headers=headers).status_code in (403, 422)
+    assert client.patch(path, json={"execution_environment_id": theirs["id"]}, headers=headers).status_code in (
+        403,
+        422,
+    )
     assert client.patch(path, json={"execution_environment_id": ours["id"]}, headers=headers).status_code == 200
     assert client.get(f"/api/execution-environments/{theirs['id']}", headers=headers).status_code == 404
     # A grant to the user isn't enough: the template's team may not use it. Shared with the team, it is.
-    api.post("/grants", {"user_id": user["id"], "role": "use", "scope_type": "execution_environment",
-                         "scope_id": theirs["id"]})
+    api.post(
+        "/grants",
+        {"user_id": user["id"], "role": "use", "scope_type": "execution_environment", "scope_id": theirs["id"]},
+    )
     assert client.patch(path, json={"execution_environment_id": theirs["id"]}, headers=headers).status_code == 422
-    api.post("/grants", {"grantee_team_id": api.team["id"], "role": "use", "scope_type": "execution_environment",
-                         "scope_id": theirs["id"]})
+    api.post(
+        "/grants",
+        {
+            "grantee_team_id": api.team["id"],
+            "role": "use",
+            "scope_type": "execution_environment",
+            "scope_id": theirs["id"],
+        },
+    )
     r = client.patch(path, json={"execution_environment_id": theirs["id"]}, headers=headers)
     assert r.status_code == 200, r.text
-    assert client.patch(f"/api/execution-environments/{theirs['id']}", json={"pull": "never"},
-                        headers=headers).status_code == 403
+    assert (
+        client.patch(f"/api/execution-environments/{theirs['id']}", json={"pull": "never"}, headers=headers).status_code
+        == 403
+    )
 
 
 def test_inspection(api, client, worker, settings):
@@ -156,11 +220,25 @@ def test_inspection(api, client, worker, settings):
     assert (got["inspection_status"], got["inspection_worker"]) == ("running", "w")
     # The worker gets what it pulls with, and reports what it found.
     spec = client.get(f"/api/internal/execution-environments/{e['id']}/spec", headers=worker).json()
-    assert spec == {"ee_image": "quay.io/acme/inspect-me:1", "ee_pull": "missing", "ee_id": e["id"], "ee_digest": None,
-                    "ee_registry": {"host": "quay.io", "username": "robot", "password": "reg-token-123"}}
+    assert spec == {
+        "ee_image": "quay.io/acme/inspect-me:1",
+        "ee_pull": "missing",
+        "ee_id": e["id"],
+        "ee_digest": None,
+        "ee_registry": {"host": "quay.io", "username": "robot", "password": "reg-token-123"},
+    }
     assert client.get(f"/api/internal/execution-environments/{e['id']}/spec").status_code in (401, 403)  # workers only
-    r = client.put(f"/api/internal/execution-environments/{e['id']}/inspection", headers=worker,
-                   json={"status": "ok", "inspection": {**INSPECTION, "tools": {**INSPECTION["tools"], "ssh": False, "setsid": False, "sshpass": False}}})
+    r = client.put(
+        f"/api/internal/execution-environments/{e['id']}/inspection",
+        headers=worker,
+        json={
+            "status": "ok",
+            "inspection": {
+                **INSPECTION,
+                "tools": {**INSPECTION["tools"], "ssh": False, "setsid": False, "sshpass": False},
+            },
+        },
+    )
     assert r.status_code == 204, r.text
     got = api.get(f"/execution-environments/{e['id']}")
     assert got["inspection_status"] == "ok" and got["inspection"]["ansible_core"] == "2.16.14"
@@ -169,14 +247,20 @@ def test_inspection(api, client, worker, settings):
     # Asked again: pending; a failed one says why.
     assert api.post(f"/execution-environments/{e['id']}/inspect", {}, expect=200)["inspection_status"] == "pending"
     claim(client, worker, e["id"])
-    client.put(f"/api/internal/execution-environments/{e['id']}/inspection", headers=worker,
-               json={"status": "failed", "error": "pulling quay.io/acme/inspect-me:1: unauthorized"})
+    client.put(
+        f"/api/internal/execution-environments/{e['id']}/inspection",
+        headers=worker,
+        json={"status": "failed", "error": "pulling quay.io/acme/inspect-me:1: unauthorized"},
+    )
     got = api.get(f"/execution-environments/{e['id']}")
     assert got["inspection_status"] == "failed" and "unauthorized" in got["inspection_error"]
     assert got["inspection"]["ansible_core"] == "2.16.14"  # the last good one stays
     # A report nobody waits for is ignored.
-    client.put(f"/api/internal/execution-environments/{e['id']}/inspection", headers=worker,
-               json={"status": "ok", "inspection": INSPECTION})
+    client.put(
+        f"/api/internal/execution-environments/{e['id']}/inspection",
+        headers=worker,
+        json={"status": "ok", "inspection": INSPECTION},
+    )
     assert api.get(f"/execution-environments/{e['id']}")["inspection_status"] == "failed"
 
 
@@ -184,22 +268,36 @@ def test_stale_inspections_and_syncs_only_workers(api, client, worker, settings)
     e = ee(api)
     # A worker that only syncs gets none (not registered: it would take the other tests' syncs).
     from glodrik_api import environments
+
     with client.app.state.sessions() as db:
-        assert environments.claim(db, m.Worker(name="syncs-only", role="syncs", state="online"), datetime.now(UTC)) == []
+        assert (
+            environments.claim(db, m.Worker(name="syncs-only", role="syncs", state="online"), datetime.now(UTC)) == []
+        )
     claim(client, worker, e["id"])
     # Its worker never answered: after 15 minutes another heartbeat gets it again.
     with client.app.state.sessions() as s:
-        s.execute(update(m.ExecutionEnvironment).where(m.ExecutionEnvironment.id == uuid.UUID(e["id"]))
-                  .values(inspection_started_at=datetime.now(UTC) - timedelta(minutes=16)))
+        s.execute(
+            update(m.ExecutionEnvironment)
+            .where(m.ExecutionEnvironment.id == uuid.UUID(e["id"]))
+            .values(inspection_started_at=datetime.now(UTC) - timedelta(minutes=16))
+        )
         s.commit()
     claim(client, worker, e["id"])
 
 
 def test_workers_with_the_image(api, client, worker):
     e = ee(api, image="quay.io/acme/present:1")
-    r = client.post("/api/internal/workers/w/heartbeat", headers=worker, json={
-        "role": "all", "images": [{"image": "quay.io/acme/present:1", "digest": "sha256:" + "b" * 64},
-                                  {"image": "other:1", "digest": None}]})
+    r = client.post(
+        "/api/internal/workers/w/heartbeat",
+        headers=worker,
+        json={
+            "role": "all",
+            "images": [
+                {"image": "quay.io/acme/present:1", "digest": "sha256:" + "b" * 64},
+                {"image": "other:1", "digest": None},
+            ],
+        },
+    )
     assert r.status_code == 200
     rows = {w["name"]: w for w in api.get(f"/execution-environments/{e['id']}/workers")}
     assert rows["w"]["has_image"] and rows["w"]["digest"] == "sha256:" + "b" * 64
@@ -208,19 +306,26 @@ def test_workers_with_the_image(api, client, worker):
 def test_a_new_digest_is_inspected_again(api, setup, client, worker):
     e = ee(api, image="quay.io/acme/digest:1")
     claim(client, worker, e["id"])
-    client.put(f"/api/internal/execution-environments/{e['id']}/inspection", headers=worker,
-               json={"status": "ok", "inspection": INSPECTION})
+    client.put(
+        f"/api/internal/execution-environments/{e['id']}/inspection",
+        headers=worker,
+        json={"status": "ok", "inspection": INSPECTION},
+    )
     t = api.patch(f"/templates/{setup['template']['id']}", {"execution_environment_id": e["id"]})
     for digest, again in ((INSPECTION["digest"], False), ("sha256:" + "c" * 64, True)):
         job = api.post(f"/templates/{t['id']}/launch", {})
         client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
-        client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker,
-                    json={"status": "successful", "rc": 0, "ee_digest": digest})
+        client.post(
+            f"/api/internal/jobs/{job['id']}/finish",
+            headers=worker,
+            json={"status": "successful", "rc": 0, "ee_digest": digest},
+        )
         assert (api.get(f"/execution-environments/{e['id']}")["inspection_status"] == "pending") == again
 
 
 def test_test_runs_pick_one(api, client, admin):
     from test_testruns import COPY, body
+
     inv = api.post("/inventories", {"name": f"inv-{uid()}"})
     e = ee(api, image="quay.io/acme/cli:1")
     r = client.post("/api/test-runs", json=body({**inv, "ee_id": e["id"]}), headers=admin)
@@ -233,7 +338,8 @@ def test_test_runs_pick_one(api, client, admin):
 
 def test_migration_names():
     spec = importlib.util.spec_from_file_location(
-        "m45", Path(__file__).parents[1] / "migrations/versions/0045_execution_environments.py")
+        "m45", Path(__file__).parents[1] / "migrations/versions/0045_execution_environments.py"
+    )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     taken: set = set()

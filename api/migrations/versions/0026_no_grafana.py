@@ -16,8 +16,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '4a9c2e7f1d36'
-down_revision = '8b6e2d4a1c73'
+revision = "4a9c2e7f1d36"
+down_revision = "8b6e2d4a1c73"
 branch_labels = None
 depends_on = None
 
@@ -92,8 +92,13 @@ DROP = """DROP VIEW stats.task_results, stats.job_modules, stats.job_tasks, stat
 
 
 def views(filtered: bool) -> str:
-    cols = {"o": "o.id", "t": "t.organization_id", "i": "i.organization_id", "tm": "tm.organization_id",
-            "j": "j.organization_id"}
+    cols = {
+        "o": "o.id",
+        "t": "t.organization_id",
+        "i": "i.organization_id",
+        "tm": "tm.organization_id",
+        "j": "j.organization_id",
+    }
     return VIEWS.format(**{k: FILTERED.format(col=c) if filtered else "true" for k, c in cols.items()})
 
 
@@ -105,7 +110,7 @@ def upgrade() -> None:
             EXECUTE format('DROP ROLE IF EXISTS %I', r);
         END LOOP;
     END $$""")
-    op.drop_table('grafana_orgs')
+    op.drop_table("grafana_orgs")
     op.execute("DROP ROLE IF EXISTS glodrik_stats_all")
 
 
@@ -116,14 +121,14 @@ def downgrade() -> None:
         END IF;
     END $$""")
     op.create_table(
-        'grafana_orgs',
-        sa.Column('organization_id', sa.Uuid(), nullable=False),
-        sa.Column('role_name', sa.String(length=63), nullable=False),
-        sa.Column('grafana_org_id', sa.Integer(), nullable=True),
-        sa.Column('dashboards_hash', sa.String(length=64), nullable=True),
-        sa.Column('synced_at', sa.DateTime(timezone=True), nullable=True),
-        sa.PrimaryKeyConstraint('organization_id'),
-        sa.UniqueConstraint('role_name'),
+        "grafana_orgs",
+        sa.Column("organization_id", sa.Uuid(), nullable=False),
+        sa.Column("role_name", sa.String(length=63), nullable=False),
+        sa.Column("grafana_org_id", sa.Integer(), nullable=True),
+        sa.Column("dashboards_hash", sa.String(length=64), nullable=True),
+        sa.Column("synced_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("organization_id"),
+        sa.UniqueConstraint("role_name"),
     )
     op.execute(DROP)
     op.execute(views(True))

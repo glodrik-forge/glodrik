@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+line-length = 120
+target-version = "py315"
+src = ["api/src", "api/tests", "worker/src", "broker/src", "cli/src", "tests/system"]
+extend-exclude = ["deploy"]
+
+# What runs outside Glodrik's own images, on whatever Python is there.
+[per-file-target-version]
+"cli/**" = "py311"
+"collection/**" = "py310"
+"worker/src/glodrik_worker/scripts/**" = "py310"
+
+[lint]
+select = ["E", "F", "I", "B", "S"]
+
+[lint.flake8-bugbear]
+# FastAPI's dependency injection calls a function as a default argument.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Form"]
+
+[lint.per-file-ignores]
+# Asserts and literal fake credentials are the normal idiom in tests.
+"**/tests/**" = ["S101", "S106"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

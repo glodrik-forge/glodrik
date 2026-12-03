@@ -19,17 +19,34 @@ def add_jobs(client, git):
     p, t = git["project"], git["template"]
     org = p["organization_id"]
     with client.app.state.sessions() as session:
-        def job(status, at, took=60.0, kind="playbook", branch="main", ee="ee:latest", error=None, hosts=(), revision=None):
-            j = m.Job(id=uuid.uuid4(), kind=kind, project_id=p["id"], organization_id=org, team_id=p["team_id"],
-                      template_id=t["id"] if kind == "playbook" else None, template_name=t["name"],
-                      inventory_id=t["inventory_id"] if kind == "playbook" else None, status=status,
-                      project_branch=branch, playbook="site.yml" if kind == "playbook" else None,
-                      ee_image=ee if kind == "playbook" else None, error=error, project_revision=revision,
-                      created_at=at, started_at=at, finished_at=at + timedelta(seconds=took))
+
+        def job(
+            status, at, took=60.0, kind="playbook", branch="main", ee="ee:latest", error=None, hosts=(), revision=None
+        ):
+            j = m.Job(
+                id=uuid.uuid4(),
+                kind=kind,
+                project_id=p["id"],
+                organization_id=org,
+                team_id=p["team_id"],
+                template_id=t["id"] if kind == "playbook" else None,
+                template_name=t["name"],
+                inventory_id=t["inventory_id"] if kind == "playbook" else None,
+                status=status,
+                project_branch=branch,
+                playbook="site.yml" if kind == "playbook" else None,
+                ee_image=ee if kind == "playbook" else None,
+                error=error,
+                project_revision=revision,
+                created_at=at,
+                started_at=at,
+                finished_at=at + timedelta(seconds=took),
+            )
             session.add(j)
             session.flush()
             for h in hosts:
                 session.add(m.JobHostSummary(job_id=j.id, host=h))
+
         # This period: 3 successful, 1 failed, 1 canceled; 2 hosts; one on another branch and EE.
         job("successful", END - timedelta(days=1), 30, hosts=("web1", "web2"))
         job("successful", END - timedelta(days=1, hours=2), 50, hosts=("web1",))
@@ -49,8 +66,14 @@ def add_jobs(client, git):
 
 
 def get(api, p, **params):
-    q = "&".join(f"{k}={v}" for k, v in {"start": START.isoformat().replace("+", "%2B"),
-                                          "end": END.isoformat().replace("+", "%2B"), **params}.items())
+    q = "&".join(
+        f"{k}={v}"
+        for k, v in {
+            "start": START.isoformat().replace("+", "%2B"),
+            "end": END.isoformat().replace("+", "%2B"),
+            **params,
+        }.items()
+    )
     return api.get(f"/projects/{p['id']}/stats?{q}")
 
 
@@ -90,14 +113,34 @@ def test_template_stats(api, git, client):
     add_jobs(client, git)
     p, t = git["project"], git["template"]
     # Another template's job in the same project counts for the project only.
-    other = api.post("/templates", {"name": f"other-{uid()}", "project_id": p["id"], "playbook": "site.yml",
-                                    "inventory_id": t["inventory_id"],
-                                    "execution_environment_id": t["execution_environment_id"]})
+    other = api.post(
+        "/templates",
+        {
+            "name": f"other-{uid()}",
+            "project_id": p["id"],
+            "playbook": "site.yml",
+            "inventory_id": t["inventory_id"],
+            "execution_environment_id": t["execution_environment_id"],
+        },
+    )
     with client.app.state.sessions() as session:
         at = END - timedelta(days=2)
-        session.add(m.Job(id=uuid.uuid4(), kind="playbook", project_id=p["id"], organization_id=p["organization_id"],
-                          team_id=p["team_id"], template_id=other["id"], template_name=other["name"], status="successful",
-                          playbook="site.yml", created_at=at, started_at=at, finished_at=at + timedelta(seconds=5)))
+        session.add(
+            m.Job(
+                id=uuid.uuid4(),
+                kind="playbook",
+                project_id=p["id"],
+                organization_id=p["organization_id"],
+                team_id=p["team_id"],
+                template_id=other["id"],
+                template_name=other["name"],
+                status="successful",
+                playbook="site.yml",
+                created_at=at,
+                started_at=at,
+                finished_at=at + timedelta(seconds=5),
+            )
+        )
         session.commit()
     q = f"start={START.isoformat().replace('+', '%2B')}&end={END.isoformat().replace('+', '%2B')}"
     st = api.get(f"/templates/{t['id']}/stats?{q}")
@@ -134,8 +177,14 @@ def test_sync_activity(api, git, client):
     """The projects list's sync activity: syncs per day by result, for the projects the user can see."""
     add_jobs(client, git)
     org = git["project"]["organization_id"]
-    q = "&".join(f"{k}={v}" for k, v in {"start": START.isoformat().replace("+", "%2B"),
-                                          "end": END.isoformat().replace("+", "%2B"), "organization": org}.items())
+    q = "&".join(
+        f"{k}={v}"
+        for k, v in {
+            "start": START.isoformat().replace("+", "%2B"),
+            "end": END.isoformat().replace("+", "%2B"),
+            "organization": org,
+        }.items()
+    )
     days = api.get(f"/projects/sync-activity?{q}")
     mine = {d["day"]: (d["successful"], d["failed"]) for d in days}
     assert mine["2026-11-04"][0] >= 1 and mine["2026-11-05"][0] >= 1 and mine["2026-11-06"][1] >= 1
@@ -164,15 +213,27 @@ def test_inventory_stats(api, git, client):
         at = END - timedelta(days=2)
 
         def job(kind="playbook", status="failed", inventory=inv, hosts=()):
-            j = m.Job(id=uuid.uuid4(), kind=kind, project_id=p["id"], organization_id=p["organization_id"],
-                      team_id=p["team_id"], template_id=t["id"] if kind == "playbook" else None,
-                      template_name=t["name"], inventory_id=inventory, status=status, playbook="site.yml",
-                      error="no access" if kind == "inventory_sync" else None,
-                      created_at=at, started_at=at, finished_at=at + timedelta(seconds=5))
+            j = m.Job(
+                id=uuid.uuid4(),
+                kind=kind,
+                project_id=p["id"],
+                organization_id=p["organization_id"],
+                team_id=p["team_id"],
+                template_id=t["id"] if kind == "playbook" else None,
+                template_name=t["name"],
+                inventory_id=inventory,
+                status=status,
+                playbook="site.yml",
+                error="no access" if kind == "inventory_sync" else None,
+                created_at=at,
+                started_at=at,
+                finished_at=at + timedelta(seconds=5),
+            )
             session.add(j)
             session.flush()
             for h, failed, unreachable in hosts:
                 session.add(m.JobHostSummary(job_id=j.id, host=h, failed=failed, unreachable=unreachable))
+
         # web1 failed twice, gone (no longer in the inventory) was unreachable once; another inventory's job
         # doesn't count.
         job(hosts=(("web1", 1, 0), ("gone", 0, 1)))
@@ -188,7 +249,8 @@ def test_inventory_stats(api, git, client):
     assert st["templates"] == [{"template_id": t["id"], "template_name": t["name"], "runs": 7, "failed": 3}]
     assert st["failing_hosts"] == [
         {"host": "web1", "host_id": web1_id, "failed": 2, "unreachable": 0},
-        {"host": "gone", "host_id": None, "failed": 0, "unreachable": 1}]
+        {"host": "gone", "host_id": None, "failed": 0, "unreachable": 1},
+    ]
     assert st["commits"] == [] and st["filters"]["branches"] == []
     sy = st["syncs"]
     assert (sy["count"], sy["last_failure"]) == (1, "no access")
@@ -196,8 +258,10 @@ def test_inventory_stats(api, git, client):
     assert with_syncs["runs"]["current"] == 8 and sum(x["runs"] for x in with_syncs["templates"]) == 7
     assert api.get(f"/inventories/{inv}/stats?{q}&template={uuid.uuid4()}")["runs"]["current"] == 0
     # Its Jobs tab: the jobs on it and its syncs, whatever the Inventory filter offers.
-    runs = api.get(f"/job-runs?in_inventory={inv}&start={START.isoformat().replace('+', '%2B')}"
-                   f"&end={END.isoformat().replace('+', '%2B')}&limit=100")
+    runs = api.get(
+        f"/job-runs?in_inventory={inv}&start={START.isoformat().replace('+', '%2B')}"
+        f"&end={END.isoformat().replace('+', '%2B')}&limit=100"
+    )
     assert runs["total"] == 8
     api.get(f"/inventories/{uuid.uuid4()}/stats?{q}", expect=404)
 
@@ -208,16 +272,32 @@ def test_host_results(api, git, client):
     inv = api.post("/inventories", {"name": f"results-{uid()}"})["id"]
     other = api.post("/inventories", {"name": f"other-{uid()}"})["id"]
     with client.app.state.sessions() as session:
+
         def job(minutes, hosts, inventory=inv):
             at = END - timedelta(minutes=minutes)
-            j = m.Job(id=uuid.uuid4(), kind="playbook", project_id=p["id"], organization_id=p["organization_id"],
-                      team_id=p["team_id"], template_id=t["id"], template_name=t["name"], inventory_id=inventory,
-                      status="successful", playbook="site.yml", created_at=at, started_at=at, finished_at=at)
+            j = m.Job(
+                id=uuid.uuid4(),
+                kind="playbook",
+                project_id=p["id"],
+                organization_id=p["organization_id"],
+                team_id=p["team_id"],
+                template_id=t["id"],
+                template_name=t["name"],
+                inventory_id=inventory,
+                status="successful",
+                playbook="site.yml",
+                created_at=at,
+                started_at=at,
+                finished_at=at,
+            )
             session.add(j)
             session.flush()
             for h, failed, unreachable, changed in hosts:
-                session.add(m.JobHostSummary(job_id=j.id, host=h, failed=failed, unreachable=unreachable, changed=changed))
+                session.add(
+                    m.JobHostSummary(job_id=j.id, host=h, failed=failed, unreachable=unreachable, changed=changed)
+                )
             return j.id
+
         job(30, (("web1", 1, 0, 0), ("db1", 0, 0, 0)))
         newest = job(10, (("web1", 0, 0, 2), ("web2", 0, 1, 0)))
         job(5, (("db1", 3, 0, 0),), inventory=other)  # another inventory's

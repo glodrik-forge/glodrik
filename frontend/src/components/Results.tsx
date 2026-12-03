@@ -15,8 +15,14 @@ export const RESULT_LOOK: Record<ResultStatus, { label: string }> = {
 
 /** Recap counts split so they add up: ok here excludes changed. */
 export function split(c: Counts): Record<ResultStatus, number> {
-  return { ok: c.ok - c.changed, changed: c.changed, failed: c.failed, ignored: c.ignored,
-    unreachable: c.unreachable, skipped: c.skipped };
+  return {
+    ok: c.ok - c.changed,
+    changed: c.changed,
+    failed: c.failed,
+    ignored: c.ignored,
+    unreachable: c.unreachable,
+    skipped: c.skipped,
+  };
 }
 
 export function sum<T extends Counts>(rows: T[]): Counts {
@@ -32,7 +38,9 @@ export function ResultLabels({ counts }: { counts: Counts }) {
   return (
     <span className="glodrik-result-badges">
       {parts.map(([s, n]) => (
-        <span key={s} className={`glodrik-badge glodrik-badge-compact glodrik-result-${s}`}>{RESULT_LOOK[s].label} {n}</span>
+        <span key={s} className={`glodrik-badge glodrik-badge-compact glodrik-result-${s}`}>
+          {RESULT_LOOK[s].label} {n}
+        </span>
       ))}
     </span>
   );

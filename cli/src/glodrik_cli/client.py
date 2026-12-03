@@ -26,23 +26,35 @@ class Client:
         self.url, self.token, self.timeout = url.rstrip("/"), token, timeout
         self.ssl = ssl.create_default_context(cafile=ca_file or os.environ.get("GLODRIK_CA_FILE") or None)
 
-    def _request(self, method: str, path: str, data: bytes | None = None, content_type: str | None = None,
-                 timeout: float | None = None, accept: str = "application/json"):
-        headers = {"Authorization": f"Bearer {self.token}", "Accept": accept,
-                   "User-Agent": f"glodrik-cli/{__version__}"}
+    def _request(
+        self,
+        method: str,
+        path: str,
+        data: bytes | None = None,
+        content_type: str | None = None,
+        timeout: float | None = None,
+        accept: str = "application/json",
+    ):
+        headers = {
+            "Authorization": f"Bearer {self.token}",
+            "Accept": accept,
+            "User-Agent": f"glodrik-cli/{__version__}",
+        }
         if content_type:
             headers["Content-Type"] = content_type
         req = urllib.request.Request(f"{self.url}/api{path}", data=data, method=method, headers=headers)
         try:
-            return urllib.request.urlopen(req, timeout=timeout or self.timeout,
-                                          context=self.ssl if self.url.startswith("https") else None)
+            return urllib.request.urlopen(
+                req, timeout=timeout or self.timeout, context=self.ssl if self.url.startswith("https") else None
+            )
         except urllib.error.HTTPError as e:
             raw = e.read().decode(errors="replace")
             try:
                 detail = json.loads(raw).get("detail", raw)
                 if isinstance(detail, list):  # FastAPI's validation errors
-                    detail = "; ".join(f"{'.'.join(str(x) for x in d.get('loc', [])[1:])}: {d.get('msg')}"
-                                       for d in detail)
+                    detail = "; ".join(
+                        f"{'.'.join(str(x) for x in d.get('loc', [])[1:])}: {d.get('msg')}" for d in detail
+                    )
             except (ValueError, AttributeError):
                 detail = raw[:500]
             raise ApiError(e.code, str(detail)) from None
@@ -66,8 +78,9 @@ class Client:
     def events(self, job_id: str, after: int = 0) -> Iterator[tuple[str, dict]]:
         """(event, data) from the job's event stream: ("job_event", event) as they're stored, then ("end",
         {"status", "rc"})."""
-        with self._request("GET", f"/jobs/{job_id}/events/stream?after={after}", accept="text/event-stream",
-                           timeout=120) as r:
+        with self._request(
+            "GET", f"/jobs/{job_id}/events/stream?after={after}", accept="text/event-stream", timeout=120
+        ) as r:
             kind, data = "message", []
             for raw in r:
                 line = raw.decode("utf-8", "replace").rstrip("\r\n")

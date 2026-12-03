@@ -9,12 +9,16 @@
 :root {
   /* Fonts: self-hosted (@fontsource-variable), so nothing loads from elsewhere. */
   --pf-t--global--font--family--body: "Inter Variable", "Noto Sans", Helvetica, Arial, sans-serif;
-  --pf-t--global--font--family--heading: "Inter Variable", "Noto Sans", Helvetica, Arial, sans-serif;
-  --pf-t--global--font--family--mono: "JetBrains Mono Variable", "DejaVu Sans Mono", Consolas, monospace;
+  --pf-t--global--font--family--heading:
+    "Inter Variable", "Noto Sans", Helvetica, Arial, sans-serif;
+  --pf-t--global--font--family--mono:
+    "JetBrains Mono Variable", "DejaVu Sans Mono", Consolas, monospace;
 
   /* Squarer than PatternFly's pills. */
   --pf-t--global--border--radius--action--default: var(--pf-t--global--border--radius--small);
-  --pf-t--global--border--radius--action--plain--default: var(--pf-t--global--border--radius--small);
+  --pf-t--global--border--radius--action--plain--default: var(
+    --pf-t--global--border--radius--small
+  );
   --pf-t--global--border--radius--control--default: var(--pf-t--global--border--radius--small);
 
   /* Graphite accent, light theme. */
@@ -280,7 +284,9 @@
   --pf-v6-c-button--m-secondary--hover--Color: var(--pf-t--global--text--color--regular);
   --pf-v6-c-button--m-secondary--hover--BorderColor: var(--pf-t--global--border--color--hover);
   --pf-v6-c-button--m-secondary--m-clicked--Color: var(--pf-t--global--text--color--regular);
-  --pf-v6-c-button--m-secondary--m-clicked--BorderColor: var(--pf-t--global--border--color--clicked);
+  --pf-v6-c-button--m-secondary--m-clicked--BorderColor: var(
+    --pf-t--global--border--color--clicked
+  );
 }
 
 /* A danger button (filled; the secondary, link and plain kinds keep their own). */
@@ -307,7 +313,9 @@ body {
 }
 
 /* The calendar's year (date fields): room for four digits and the spinner. */
-:root .pf-v6-c-calendar-month { --pf-v6-c-calendar-month__header-year--Width: 12ch; }
+:root .pf-v6-c-calendar-month {
+  --pf-v6-c-calendar-month__header-year--Width: 12ch;
+}
 
 /* Selected segmented controls share the primary action's accent in both themes. */
 :root .pf-v6-c-toggle-group {
@@ -325,8 +333,12 @@ body {
 :root .pf-v6-c-text-input-group:not(.pf-m-disabled) {
   --pf-v6-c-text-input-group--BackgroundColor: transparent;
 }
-:root .pf-v6-c-button.pf-m-secondary .pf-v6-c-button__icon { color: inherit; }
-:root .pf-v6-c-tabs { --pf-v6-c-tabs__item--m-current__link--Color: var(--glodrik-link); }
+:root .pf-v6-c-button.pf-m-secondary .pf-v6-c-button__icon {
+  color: inherit;
+}
+:root .pf-v6-c-tabs {
+  --pf-v6-c-tabs__item--m-current__link--Color: var(--glodrik-link);
+}
 
 /* Form fields share the panel's surface, with a clear outline instead of a gray fill. */
 :root .pf-v6-c-form-control {
@@ -341,9 +353,16 @@ body {
 }
 
 /* Native menus (a select's options, date pickers, scrollbars) follow the app's theme, not the system's. */
-:root { color-scheme: light; }
-:root.pf-v6-theme-dark { color-scheme: dark; }
-:root .pf-v6-c-form-control option { background-color: var(--glodrik-surface); color: var(--glodrik-text); }
+:root {
+  color-scheme: light;
+}
+:root.pf-v6-theme-dark {
+  color-scheme: dark;
+}
+:root .pf-v6-c-form-control option {
+  background-color: var(--glodrik-surface);
+  color: var(--glodrik-text);
+}
 
 /* The sign-in hero is a branded surface in both themes. The form follows the active theme. */
 :root {
@@ -354,32 +373,73 @@ body {
   --glodrik-forge-edge: #656c74;
 }
 
-.glodrik-login { background: var(--glodrik-page); }
+.glodrik-login {
+  background: var(--glodrik-page);
+}
 .glodrik-login-hero {
   color: var(--glodrik-forge-text);
   background-color: var(--glodrik-forge-bg);
-  background-image: linear-gradient(36deg, transparent 78%, var(--glodrik-forge-steel) 78.1%, transparent 91%);
+  background-image: linear-gradient(
+    36deg,
+    transparent 78%,
+    var(--glodrik-forge-steel) 78.1%,
+    transparent 91%
+  );
 }
-.glodrik-logo-tagline, .glodrik-login-claim p { color: var(--glodrik-forge-muted); }
-.forge-art { color: var(--glodrik-forge-text); }
-.forge-art img { mask-image: linear-gradient(transparent, black 15%, black 82%, transparent); }
-.glodrik-login-form h2 { color: var(--glodrik-text); }
-.glodrik-login-subtitle, .glodrik-login-help, .glodrik-login-foot { color: var(--glodrik-muted); }
-.glodrik-login-compact-brand .glodrik-logo-tagline { color: var(--glodrik-muted); }
-
+.glodrik-logo-tagline,
+.glodrik-login-claim p {
+  color: var(--glodrik-forge-muted);
+}
+.forge-art {
+  color: var(--glodrik-forge-text);
+}
+.forge-art img {
+  mask-image: linear-gradient(transparent, black 15%, black 82%, transparent);
+}
+.glodrik-login-form h2 {
+  color: var(--glodrik-text);
+}
+.glodrik-login-subtitle,
+.glodrik-login-help,
+.glodrik-login-foot {
+  color: var(--glodrik-muted);
+}
+.glodrik-login-compact-brand .glodrik-logo-tagline {
+  color: var(--glodrik-muted);
+}
 
 /* The application shell's colours (layout and sizes in app.css). */
-.pf-v6-c-masthead.glodrik-masthead, .glodrik-shell-footer {
+.pf-v6-c-masthead.glodrik-masthead,
+.glodrik-shell-footer {
   background: var(--glodrik-chrome-bg);
   color: var(--glodrik-text);
 }
-.glodrik-masthead .pf-v6-c-button.pf-m-plain, .glodrik-sidebar-bottom .pf-v6-c-button.pf-m-plain { color: var(--glodrik-text); }
-.glodrik-sidebar .pf-v6-c-nav__link-icon { color: var(--glodrik-text); }
-.glodrik-shell-search kbd { color: var(--glodrik-muted); }
-.glodrik-avatar { background: var(--glodrik-chrome-avatar); color: var(--glodrik-chrome-avatar-text); }
-.glodrik-shell-footer, .glodrik-footer-links a, .glodrik-footer-links .pf-v6-c-button { color: var(--glodrik-muted); }
-.glodrik-sidebar-label, .glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { color: var(--glodrik-muted); }
-.glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link { background: transparent; }
+.glodrik-masthead .pf-v6-c-button.pf-m-plain,
+.glodrik-sidebar-bottom .pf-v6-c-button.pf-m-plain {
+  color: var(--glodrik-text);
+}
+.glodrik-sidebar .pf-v6-c-nav__link-icon {
+  color: var(--glodrik-text);
+}
+.glodrik-shell-search kbd {
+  color: var(--glodrik-muted);
+}
+.glodrik-avatar {
+  background: var(--glodrik-chrome-avatar);
+  color: var(--glodrik-chrome-avatar-text);
+}
+.glodrik-shell-footer,
+.glodrik-footer-links a,
+.glodrik-footer-links .pf-v6-c-button {
+  color: var(--glodrik-muted);
+}
+.glodrik-sidebar-label,
+.glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link {
+  color: var(--glodrik-muted);
+}
+.glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link {
+  background: transparent;
+}
 
 /* Links: one look everywhere, always underlined (since 2026-12-01; on hover only before, and they were hard to
    find): a soft line in the link's colour, full on hover. Without specificity, so a class that sets its own
@@ -387,30 +447,82 @@ body {
 :root {
   --glodrik-link-underline: color-mix(in srgb, currentColor 45%, transparent);
 }
-:where(a) { text-decoration: none; }
+:where(a) {
+  text-decoration: none;
+}
 :where(a:not([class*="pf-v6-c-"])) {
   text-decoration: underline solid var(--glodrik-link-underline);
 }
-:where(a:not([class*="pf-v6-c-"])):hover { text-decoration-color: currentColor; }
-.glodrik-open-list, .glodrik-name-link { color: var(--glodrik-link); }
-.glodrik-open-list:hover, .glodrik-name-link:hover { color: var(--glodrik-link-hover); }
+:where(a:not([class*="pf-v6-c-"])):hover {
+  text-decoration-color: currentColor;
+}
+.glodrik-open-list,
+.glodrik-name-link {
+  color: var(--glodrik-link);
+}
+.glodrik-open-list:hover,
+.glodrik-name-link:hover {
+  color: var(--glodrik-link-hover);
+}
 /* Status badges (app.css .glodrik-badge): one colour pair per tone. */
-.glodrik-badge-success { background: var(--glodrik-badge-success-bg); color: var(--glodrik-badge-success-fg); }
-.glodrik-badge-progress { background: var(--glodrik-badge-progress-bg); color: var(--glodrik-badge-progress-fg); }
-.glodrik-badge-danger { background: var(--glodrik-badge-danger-bg); color: var(--glodrik-badge-danger-fg); }
-.glodrik-badge-error { background: var(--glodrik-badge-error-bg); color: var(--glodrik-badge-error-fg); }
-.glodrik-badge-neutral { background: var(--glodrik-badge-neutral-bg); color: var(--glodrik-badge-neutral-fg); }
+.glodrik-badge-success {
+  background: var(--glodrik-badge-success-bg);
+  color: var(--glodrik-badge-success-fg);
+}
+.glodrik-badge-progress {
+  background: var(--glodrik-badge-progress-bg);
+  color: var(--glodrik-badge-progress-fg);
+}
+.glodrik-badge-danger {
+  background: var(--glodrik-badge-danger-bg);
+  color: var(--glodrik-badge-danger-fg);
+}
+.glodrik-badge-error {
+  background: var(--glodrik-badge-error-bg);
+  color: var(--glodrik-badge-error-fg);
+}
+.glodrik-badge-neutral {
+  background: var(--glodrik-badge-neutral-bg);
+  color: var(--glodrik-badge-neutral-fg);
+}
 /* Ansible's results (Results.tsx), in the colours of their charts. */
-.glodrik-result-ok { background: var(--glodrik-result-ok-bg); color: var(--glodrik-result-ok-fg); }
-.glodrik-result-changed { background: var(--glodrik-result-changed-bg); color: var(--glodrik-result-changed-fg); }
-.glodrik-result-failed { background: var(--glodrik-result-failed-bg); color: var(--glodrik-result-failed-fg); }
-.glodrik-result-unreachable { background: var(--glodrik-result-unreachable-bg); color: var(--glodrik-result-unreachable-fg); }
-.glodrik-result-skipped { background: var(--glodrik-result-skipped-bg); color: var(--glodrik-result-skipped-fg); }
-.glodrik-result-ignored { background: var(--glodrik-result-ignored-bg); color: var(--glodrik-result-ignored-fg); }
-.glodrik-kpi-note { color: var(--glodrik-muted); }
-.glodrik-kpi-good { color: var(--glodrik-success); }
-.glodrik-kpi-bad { color: var(--glodrik-danger); }
-.glodrik-live-dot.glodrik-live-off { background: var(--glodrik-neutral); animation: none; }
+.glodrik-result-ok {
+  background: var(--glodrik-result-ok-bg);
+  color: var(--glodrik-result-ok-fg);
+}
+.glodrik-result-changed {
+  background: var(--glodrik-result-changed-bg);
+  color: var(--glodrik-result-changed-fg);
+}
+.glodrik-result-failed {
+  background: var(--glodrik-result-failed-bg);
+  color: var(--glodrik-result-failed-fg);
+}
+.glodrik-result-unreachable {
+  background: var(--glodrik-result-unreachable-bg);
+  color: var(--glodrik-result-unreachable-fg);
+}
+.glodrik-result-skipped {
+  background: var(--glodrik-result-skipped-bg);
+  color: var(--glodrik-result-skipped-fg);
+}
+.glodrik-result-ignored {
+  background: var(--glodrik-result-ignored-bg);
+  color: var(--glodrik-result-ignored-fg);
+}
+.glodrik-kpi-note {
+  color: var(--glodrik-muted);
+}
+.glodrik-kpi-good {
+  color: var(--glodrik-success);
+}
+.glodrik-kpi-bad {
+  color: var(--glodrik-danger);
+}
+.glodrik-live-dot.glodrik-live-off {
+  background: var(--glodrik-neutral);
+  animation: none;
+}
 
 /* The search dialog (components/SearchDialog.tsx): the lists' panel surface and border, and their row hover for
    the active option. Its separators, focus ring and the active option's edge are in search-dialog.css. */
@@ -418,40 +530,79 @@ body {
   --pf-v6-c-modal-box--BackgroundColor: var(--glodrik-surface);
   --pf-v6-c-modal-box--BorderColor: var(--glodrik-border);
 }
-.glodrik-search-option, .glodrik-search-option:hover { color: var(--glodrik-text); }
-.glodrik-search-option[aria-selected="true"] { background: var(--glodrik-row-hover); }
+.glodrik-search-option,
+.glodrik-search-option:hover {
+  color: var(--glodrik-text);
+}
+.glodrik-search-option[aria-selected="true"] {
+  background: var(--glodrik-row-hover);
+}
 
-.glodrik-chip { background: var(--glodrik-chip); }
-.glodrik-card-rows > dt { color: var(--glodrik-muted); }
+.glodrik-chip {
+  background: var(--glodrik-chip);
+}
+.glodrik-card-rows > dt {
+  color: var(--glodrik-muted);
+}
 .glodrik-survey-question[aria-pressed="true"],
-.glodrik-row-chosen > td { background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent); }
-.glodrik-survey-question .glodrik-survey-question-text > strong { color: var(--glodrik-text); }
-.glodrik-panel.glodrik-survey-condition { background: var(--glodrik-page); }
+.glodrik-row-chosen > td {
+  background: color-mix(in srgb, var(--glodrik-accent) 12%, transparent);
+}
+.glodrik-survey-question .glodrik-survey-question-text > strong {
+  color: var(--glodrik-text);
+}
+.glodrik-panel.glodrik-survey-condition {
+  background: var(--glodrik-page);
+}
 .glodrik-survey-map {
   background-color: var(--glodrik-page);
   background-image: radial-gradient(var(--glodrik-border) 0.65px, transparent 0.65px);
 }
-.glodrik-survey-paths > span { background: var(--glodrik-kind-automation); }
-.glodrik-survey-paths > :is(.glodrik-survey-otherwise, .glodrik-survey-otherwise-label) { background: none; }
-.glodrik-survey-otherwise.glodrik-h { border-block-start: 2px dashed var(--glodrik-muted); }
-.glodrik-survey-otherwise.glodrik-v { border-inline-start: 2px dashed var(--glodrik-muted); }
+.glodrik-survey-paths > span {
+  background: var(--glodrik-kind-automation);
+}
+.glodrik-survey-paths > :is(.glodrik-survey-otherwise, .glodrik-survey-otherwise-label) {
+  background: none;
+}
+.glodrik-survey-otherwise.glodrik-h {
+  border-block-start: 2px dashed var(--glodrik-muted);
+}
+.glodrik-survey-otherwise.glodrik-v {
+  border-inline-start: 2px dashed var(--glodrik-muted);
+}
 .glodrik-survey-section[data-selected] {
   border-color: var(--glodrik-kind-automation);
   background-color: color-mix(in srgb, var(--glodrik-kind-automation) 10%, var(--glodrik-surface));
 }
-.glodrik-row-button { color: var(--glodrik-text); }
+.glodrik-row-button {
+  color: var(--glodrik-text);
+}
 
 /* Kinds' tones (kindIcons.ts): their icons in the navigation, search and content. */
-.glodrik-tone-automation { color: var(--glodrik-kind-automation); }
-.glodrik-tone-infra { color: var(--glodrik-kind-infra); }
-.glodrik-tone-admin { color: var(--glodrik-kind-admin); }
+.glodrik-tone-automation {
+  color: var(--glodrik-kind-automation);
+}
+.glodrik-tone-infra {
+  color: var(--glodrik-kind-infra);
+}
+.glodrik-tone-admin {
+  color: var(--glodrik-kind-admin);
+}
 /* The Content tab's count tiles (pages/project-detail.css): the chosen one in the automation tone. */
-.glodrik-tile { background: var(--glodrik-surface); color: var(--glodrik-text); border-color: var(--glodrik-border); }
-.glodrik-tile:hover { background: var(--glodrik-row-hover); }
+.glodrik-tile {
+  background: var(--glodrik-surface);
+  color: var(--glodrik-text);
+  border-color: var(--glodrik-border);
+}
+.glodrik-tile:hover {
+  background: var(--glodrik-row-hover);
+}
 .glodrik-tile[aria-pressed="true"] {
   border-color: var(--glodrik-kind-automation);
   background: color-mix(in srgb, var(--glodrik-kind-automation) 10%, var(--glodrik-surface));
 }
 
 /* Comparing runs (Compare.tsx): an output line only this run has. */
-.glodrik-compare-marked { background: var(--glodrik-compare-marked-bg); }
+.glodrik-compare-marked {
+  background: var(--glodrik-compare-marked-bg);
+}

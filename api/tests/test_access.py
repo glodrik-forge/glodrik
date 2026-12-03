@@ -47,8 +47,9 @@ def world(api, client):
         w[f"{team}_inv"] = api.post("/inventories", {"name": "inv", **t})["id"]
         api.post(f"/inventories/{w[f'{team}_inv']}/hosts", {"name": f"{team}1", "address": "192.0.2.1"})
         w[f"{team}_proj"] = api.post("/projects", {"name": "proj", "path": "/tmp", **t})["id"]
-        w[f"{team}_cred"] = api.post("/credentials", {"name": "cred", "username": "u", "ssh_private_key": KEY,
-                                                      **t})["id"]
+        w[f"{team}_cred"] = api.post("/credentials", {"name": "cred", "username": "u", "ssh_private_key": KEY, **t})[
+            "id"
+        ]
     w["shared_gw"] = api.post("/gateways", {"name": "gw", "address": "192.0.2.9", "organization_id": o})["id"]
     w["shared_inv"] = api.post("/inventories", {"name": "shared", "organization_id": o})["id"]
     w["ee"] = api.post("/execution-environments", {"name": "ee", "image": "ee:latest", "organization_id": o})["id"]
@@ -58,28 +59,52 @@ def world(api, client):
     w.update(patching=patching["id"], monthly=monthly["id"], hardening=other_folder["id"])
 
     def template(name, place, team):
-        return api.post("/templates", {"name": name, **place, "project_id": w[f"{team}_proj"],
-                                       "inventory_id": w[f"{team}_inv"], "playbook": "site.yml",
-                                       "execution_environment_id": w["ee"]})["id"]
+        return api.post(
+            "/templates",
+            {
+                "name": name,
+                **place,
+                "project_id": w[f"{team}_proj"],
+                "inventory_id": w[f"{team}_inv"],
+                "playbook": "site.yml",
+                "execution_environment_id": w["ee"],
+            },
+        )["id"]
+
     w["t_top"] = template("Top", {"team_id": w["linux"]}, "linux")
     w["t_patch"] = template("Patch", {"folder_id": w["patching"]}, "linux")
     w["t_monthly"] = template("Monthly", {"folder_id": w["monthly"]}, "linux")
     w["t_harden"] = template("Harden", {"folder_id": w["hardening"]}, "linux")
     w["t_net"] = template("Switches", {"team_id": w["network"]}, "network")
 
-    groups = {name: api.post("/groups", {"organization_id": o, "name": name})["id"]
-              for name in ("linux-ro", "linux-op", "linux-rw", "linux-admins", "net-rw", "auditors", "patchers")}
+    groups = {
+        name: api.post("/groups", {"organization_id": o, "name": name})["id"]
+        for name in ("linux-ro", "linux-op", "linux-rw", "linux-admins", "net-rw", "auditors", "patchers")
+    }
     w["groups"] = groups
-    grants = [("linux-ro", "viewer", "team", w["linux"]), ("linux-op", "operator", "team", w["linux"]),
-              ("linux-rw", "editor", "team", w["linux"]), ("linux-admins", "admin", "team", w["linux"]),
-              ("net-rw", "editor", "team", w["network"]), ("auditors", "viewer", "organization", o),
-              ("patchers", "editor", "folder", w["patching"])]
+    grants = [
+        ("linux-ro", "viewer", "team", w["linux"]),
+        ("linux-op", "operator", "team", w["linux"]),
+        ("linux-rw", "editor", "team", w["linux"]),
+        ("linux-admins", "admin", "team", w["linux"]),
+        ("net-rw", "editor", "team", w["network"]),
+        ("auditors", "viewer", "organization", o),
+        ("patchers", "editor", "folder", w["patching"]),
+    ]
     for group, role, kind, scope in grants:
         api.post("/grants", {"group_id": groups[group], "role": role, "scope_type": kind, "scope_id": scope})
 
     users = {}
-    for name, group in (("ro", "linux-ro"), ("op", "linux-op"), ("rw", "linux-rw"), ("ladmin", "linux-admins"),
-                        ("netrw", "net-rw"), ("auditor", "auditors"), ("patcher", "patchers"), ("outsider", None)):
+    for name, group in (
+        ("ro", "linux-ro"),
+        ("op", "linux-op"),
+        ("rw", "linux-rw"),
+        ("ladmin", "linux-admins"),
+        ("netrw", "net-rw"),
+        ("auditor", "auditors"),
+        ("patcher", "patchers"),
+        ("outsider", None),
+    ):
         username = f"{name}-{n}"
         api.post("/users", {"username": username, "password": PASSWORD})
         if group:
@@ -126,8 +151,16 @@ def test_auditors_see_the_whole_organization_but_change_nothing(world):
 
 def test_outsiders_see_nothing(world):
     outsider = world["as"]["outsider"]
-    for path in ("/organizations", "/teams", "/templates", "/folders", "/inventories", "/gateways", "/jobs",
-                 f"/groups?organization={world['org']}"):
+    for path in (
+        "/organizations",
+        "/teams",
+        "/templates",
+        "/folders",
+        "/inventories",
+        "/gateways",
+        "/jobs",
+        f"/groups?organization={world['org']}",
+    ):
         assert outsider.get(path) == [], path
     assert outsider("GET", f"/inventories/{world['shared_inv']}")[0] == 404
     assert outsider("GET", f"/grants?scope_type=team&scope_id={world['linux']}")[0] == 404
@@ -168,8 +201,13 @@ def test_launching_needs_operator(world):
 
 def test_editors_create_in_their_team_with_what_they_may_use(world):
     rw = world["as"]["rw"]
-    base = {"name": "New", "team_id": world["linux"], "playbook": "x.yml", "execution_environment_id": world["ee"],
-            "project_id": world["linux_proj"]}
+    base = {
+        "name": "New",
+        "team_id": world["linux"],
+        "playbook": "x.yml",
+        "execution_environment_id": world["ee"],
+        "project_id": world["linux_proj"],
+    }
     code, t = rw("POST", "/templates", {**base, "inventory_id": world["linux_inv"]})
     assert code == 201 and t["access"] == ["edit", "run", "use", "view"]
     code, _ = rw("POST", "/templates", {**base, "name": "Shared", "inventory_id": world["shared_inv"]})
@@ -179,10 +217,22 @@ def test_editors_create_in_their_team_with_what_they_may_use(world):
     assert rw("POST", "/templates", {**base, "team_id": world["network"], "inventory_id": world["linux_inv"]})[0] == 404
     # Hosts need use on their credential and gateway.
     host = {"name": "h2", "address": "192.0.2.2"}
-    assert rw("POST", f"/inventories/{world['linux_inv']}/hosts", {**host, "credential_id": world["linux_cred"],
-                                                                     "gateway_id": world["shared_gw"]})[0] == 201
-    assert rw("POST", f"/inventories/{world['linux_inv']}/hosts",
-              {**host, "name": "h3", "credential_id": world["network_cred"]})[0] == 422
+    assert (
+        rw(
+            "POST",
+            f"/inventories/{world['linux_inv']}/hosts",
+            {**host, "credential_id": world["linux_cred"], "gateway_id": world["shared_gw"]},
+        )[0]
+        == 201
+    )
+    assert (
+        rw(
+            "POST",
+            f"/inventories/{world['linux_inv']}/hosts",
+            {**host, "name": "h3", "credential_id": world["network_cred"]},
+        )[0]
+        == 422
+    )
     # Creating owned objects: in the team yes, for the organization no.
     assert rw("POST", "/projects", {"name": "p2", "path": "/tmp", "team_id": world["linux"]})[0] == 201
     assert rw("POST", "/projects", {"name": "p3", "path": "/tmp", "organization_id": world["org"]})[0] == 403
@@ -192,12 +242,20 @@ def test_editors_create_in_their_team_with_what_they_may_use(world):
 def test_references_stay_with_their_owner(world, api):
     """A team's template may use another team's project only once it's shared with the team: not even a system
     admin links it otherwise. Unsharing it while it's used is refused."""
-    body = {"name": "Mixed", "team_id": world["linux"], "playbook": "x.yml", "execution_environment_id": world["ee"],
-            "project_id": world["network_proj"], "inventory_id": world["linux_inv"]}
+    body = {
+        "name": "Mixed",
+        "team_id": world["linux"],
+        "playbook": "x.yml",
+        "execution_environment_id": world["ee"],
+        "project_id": world["network_proj"],
+        "inventory_id": world["linux_inv"],
+    }
     refused = api.post("/templates", body, expect=422)
     assert "isn't shared with team" in str(refused)
-    share = api.post("/grants", {"grantee_team_id": world["linux"], "role": "use", "scope_type": "project",
-                                 "scope_id": world["network_proj"]})
+    share = api.post(
+        "/grants",
+        {"grantee_team_id": world["linux"], "role": "use", "scope_type": "project", "scope_id": world["network_proj"]},
+    )
     assert (share["grantee_team_id"], share["grantee_team_name"]) == (world["linux"], "Linux")
     t = api.post("/templates", body)
     rw = world["as"]["rw"]  # the Linux editors: use on it through their team
@@ -216,16 +274,47 @@ def test_sharing_with_a_team(world, api):
     rw = world["as"]["rw"]
     host = {"name": "h4", "address": "192.0.2.4", "credential_id": world["network_cred"]}
     assert rw("GET", f"/credentials/{world['network_cred']}")[0] == 404
-    api.post("/grants", {"group_id": world["groups"]["linux-rw"], "role": "use", "scope_type": "credential",
-                         "scope_id": world["network_cred"]})
+    api.post(
+        "/grants",
+        {
+            "group_id": world["groups"]["linux-rw"],
+            "role": "use",
+            "scope_type": "credential",
+            "scope_id": world["network_cred"],
+        },
+    )
     assert rw("POST", f"/inventories/{world['linux_inv']}/hosts", host)[0] == 422
     for bad in ({"role": "editor"}, {"scope_type": "template", "scope_id": world["t_top"]}):
-        api.post("/grants", {"grantee_team_id": world["linux"], "role": "use", "scope_type": "credential",
-                             "scope_id": world["network_cred"], **bad}, expect=422)
-    api.post("/grants", {"grantee_team_id": world["network"], "role": "use", "scope_type": "credential",
-                         "scope_id": world["network_cred"]}, expect=422)  # its own team
-    api.post("/grants", {"grantee_team_id": world["linux"], "role": "use", "scope_type": "credential",
-                         "scope_id": world["network_cred"]})
+        api.post(
+            "/grants",
+            {
+                "grantee_team_id": world["linux"],
+                "role": "use",
+                "scope_type": "credential",
+                "scope_id": world["network_cred"],
+                **bad,
+            },
+            expect=422,
+        )
+    api.post(
+        "/grants",
+        {
+            "grantee_team_id": world["network"],
+            "role": "use",
+            "scope_type": "credential",
+            "scope_id": world["network_cred"],
+        },
+        expect=422,
+    )  # its own team
+    api.post(
+        "/grants",
+        {
+            "grantee_team_id": world["linux"],
+            "role": "use",
+            "scope_type": "credential",
+            "scope_id": world["network_cred"],
+        },
+    )
     cred = rw.get(f"/credentials/{world['network_cred']}")
     assert cred["access"] == ["use", "view"] and "ssh_private_key" not in cred
     assert cred["shared_team_ids"] == [world["linux"]]  # for the forms' pickers
@@ -246,16 +335,46 @@ def test_moving_needs_edit_on_both_sides(world):
 
 def test_team_admins_grant_within_their_team(world):
     ladmin = world["as"]["ladmin"]
-    code, g = ladmin("POST", "/grants", {"username": world["as"]["outsider"].username, "role": "viewer",
-                                         "scope_type": "folder", "scope_id": world["hardening"]})
+    code, g = ladmin(
+        "POST",
+        "/grants",
+        {
+            "username": world["as"]["outsider"].username,
+            "role": "viewer",
+            "scope_type": "folder",
+            "scope_id": world["hardening"],
+        },
+    )
     assert code == 201 and g["scope_type"] == "folder" and g["user_id"]
     assert names(world["as"]["outsider"].get("/folders")) == ["Hardening"]
     assert world["as"]["outsider"].get("/organizations")[0]["id"] == world["org"]  # now a member
     # Not on the organization, nor another team.
-    assert ladmin("POST", "/grants", {"group_id": world["groups"]["auditors"], "role": "viewer",
-                                      "scope_type": "organization", "scope_id": world["org"]})[0] == 403
-    assert ladmin("POST", "/grants", {"group_id": world["groups"]["auditors"], "role": "viewer",
-                                      "scope_type": "team", "scope_id": world["network"]})[0] == 404
+    assert (
+        ladmin(
+            "POST",
+            "/grants",
+            {
+                "group_id": world["groups"]["auditors"],
+                "role": "viewer",
+                "scope_type": "organization",
+                "scope_id": world["org"],
+            },
+        )[0]
+        == 403
+    )
+    assert (
+        ladmin(
+            "POST",
+            "/grants",
+            {
+                "group_id": world["groups"]["auditors"],
+                "role": "viewer",
+                "scope_type": "team",
+                "scope_id": world["network"],
+            },
+        )[0]
+        == 404
+    )
     # Team admins don't manage groups or teams.
     assert ladmin("POST", f"/groups/{world['groups']['linux-ro']}/members", {"username": "x"})[0] == 403
     assert ladmin("POST", "/teams", {"organization_id": world["org"], "name": "x"})[0] == 403
@@ -296,17 +415,23 @@ def test_grant_rules(world, api):
 
 def test_organization_admins_manage_teams_and_groups(world, api):
     boss = api.post("/users", {"username": f"boss-{uuid.uuid4().hex[:6]}", "password": PASSWORD})
-    api.post("/grants", {"user_id": boss["id"], "role": "admin", "scope_type": "organization",
-                         "scope_id": world["org"]})
+    api.post(
+        "/grants", {"user_id": boss["id"], "role": "admin", "scope_type": "organization", "scope_id": world["org"]}
+    )
     from conftest import sign_in as login
+
     b = As(world["as"]["ro"].client, login(world["as"]["ro"].client, boss["username"], PASSWORD))
     code, team = b("POST", "/teams", {"organization_id": world["org"], "name": "Windows"})
     assert code == 201 and team["access"] == ["admin", "edit", "run", "test", "use", "view"]
     code, group = b("POST", "/groups", {"organization_id": world["org"], "name": "win-rw"})
     assert code == 201
     assert b("POST", f"/groups/{group['id']}/members", {"username": world["as"]["op"].username})[0] == 201
-    assert b("POST", "/grants", {"group_id": group["id"], "role": "editor", "scope_type": "team",
-                                 "scope_id": team["id"]})[0] == 201
+    assert (
+        b("POST", "/grants", {"group_id": group["id"], "role": "editor", "scope_type": "team", "scope_id": team["id"]})[
+            0
+        ]
+        == 201
+    )
     assert "Windows" in names(world["as"]["op"].get("/teams"))  # membership counts at once
     assert b("POST", "/teams", {"organization_id": world["other_org"], "name": "x"})[0] == 404
     assert b("POST", "/organizations", {"name": "x"})[0] == 403  # system admins only
@@ -335,15 +460,29 @@ def test_deleting_a_scope_deletes_its_grants(world, api):
 def test_seeing_isnt_using(world, api):
     """Viewers of another team see its objects but can't attach them; use is its own capability."""
     rw = world["as"]["rw"]
-    api.post("/grants", {"group_id": world["groups"]["linux-rw"], "role": "viewer", "scope_type": "team",
-                         "scope_id": world["network"]})
+    api.post(
+        "/grants",
+        {"group_id": world["groups"]["linux-rw"], "role": "viewer", "scope_type": "team", "scope_id": world["network"]},
+    )
     assert rw.get(f"/inventories/{world['network_inv']}")["access"] == ["view"]
-    code, body = rw("POST", "/templates", {"name": "Net", "team_id": world["linux"], "playbook": "x.yml",
-                                           "execution_environment_id": world["ee"], "project_id": world["linux_proj"],
-                                           "inventory_id": world["network_inv"]})
+    code, body = rw(
+        "POST",
+        "/templates",
+        {
+            "name": "Net",
+            "team_id": world["linux"],
+            "playbook": "x.yml",
+            "execution_environment_id": world["ee"],
+            "project_id": world["linux_proj"],
+            "inventory_id": world["network_inv"],
+        },
+    )
     assert code == 403 and "use" in body["detail"]
-    code, _ = rw("POST", f"/inventories/{world['linux_inv']}/hosts", {"name": "h5", "address": "192.0.2.5",
-                                                                        "credential_id": world["network_cred"]})
+    code, _ = rw(
+        "POST",
+        f"/inventories/{world['linux_inv']}/hosts",
+        {"name": "h5", "address": "192.0.2.5", "credential_id": world["network_cred"]},
+    )
     assert code == 403
 
 
@@ -359,34 +498,61 @@ def test_grant_page_batch_and_candidates(world, api):
     names_found = {u["username"] for u in found}
     assert users["ro"].username in names_found and users["netrw"].username in names_found
     assert users["outsider"].username not in names_found
-    code, found = ladmin["ladmin"]("GET", f"/grants/candidates?scope_type=project&scope_id={proj}"
-                                          f"&q={users['outsider'].username}")
-    assert [u["username"] for u in found] == [users["outsider"].username] and set(found[0]) == {"id", "username", "name"}
+    code, found = ladmin["ladmin"](
+        "GET", f"/grants/candidates?scope_type=project&scope_id={proj}&q={users['outsider'].username}"
+    )
+    assert [u["username"] for u in found] == [users["outsider"].username] and set(found[0]) == {
+        "id",
+        "username",
+        "name",
+    }
     # Without q: the first members by username, never outsiders.
     code, first = ladmin["ladmin"]("GET", f"/grants/candidates?scope_type=project&scope_id={proj}")
-    assert code == 200 and 0 < len(first) <= 10 and [u["username"] for u in first] == sorted(u["username"] for u in first)
+    assert (
+        code == 200 and 0 < len(first) <= 10 and [u["username"] for u in first] == sorted(u["username"] for u in first)
+    )
     assert users["outsider"].username not in {u["username"] for u in first}
     # Only admins of the scope may look.
     assert users["rw"]("GET", f"/grants/candidates?scope_type=project&scope_id={proj}&q={n}")[0] == 403
 
-    batch = {"scope_type": "project", "scope_id": proj, "grants": [
-        {"username": users["outsider"].username, "role": "viewer"},
-        {"group_id": w["groups"]["net-rw"], "role": "use"}]}
+    batch = {
+        "scope_type": "project",
+        "scope_id": proj,
+        "grants": [
+            {"username": users["outsider"].username, "role": "viewer"},
+            {"group_id": w["groups"]["net-rw"], "role": "use"},
+        ],
+    }
     code, made = ladmin["ladmin"]("POST", "/grants/batch", batch)
     assert code == 201 and {g["role"] for g in made} == {"viewer", "use"}
     counts = {g["name"]: g["member_count"] for g in api.get(f"/groups?organization={w['org']}")}
     assert counts["net-rw"] == 1 and counts["linux-ro"] == 1
     # All or none: one already has a role here, so neither of these is added.
-    again = {**batch, "grants": [{"group_id": w["groups"]["auditors"], "role": "viewer"},
-                                 {"username": users["outsider"].username, "role": "use"}]}
+    again = {
+        **batch,
+        "grants": [
+            {"group_id": w["groups"]["auditors"], "role": "viewer"},
+            {"username": users["outsider"].username, "role": "use"},
+        ],
+    }
     code, body = ladmin["ladmin"]("POST", "/grants/batch", again)
     assert code == 409, body
     direct = [g for g in api.get(f"/grants?scope_type=project&scope_id={proj}") if not g["inherited"]]
     assert {g["group_name"] or g["username"] for g in direct} == {users["outsider"].username, "net-rw"}
-    code, _ = ladmin["ladmin"]("POST", "/grants/batch", {**batch, "grants": [
-        {"username": "nobody-here", "role": "viewer"}]})
+    code, _ = ladmin["ladmin"](
+        "POST", "/grants/batch", {**batch, "grants": [{"username": "nobody-here", "role": "viewer"}]}
+    )
     assert code == 422
-    code, _ = ladmin["ladmin"]("POST", "/grants/batch", {**batch, "grants": [
-        {"group_id": w["groups"]["patchers"], "role": "viewer"}, {"group_id": w["groups"]["patchers"], "role": "use"}]})
+    code, _ = ladmin["ladmin"](
+        "POST",
+        "/grants/batch",
+        {
+            **batch,
+            "grants": [
+                {"group_id": w["groups"]["patchers"], "role": "viewer"},
+                {"group_id": w["groups"]["patchers"], "role": "use"},
+            ],
+        },
+    )
     assert code == 422
     assert users["rw"]("POST", "/grants/batch", batch)[0] == 403

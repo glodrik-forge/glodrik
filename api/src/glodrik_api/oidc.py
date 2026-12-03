@@ -85,17 +85,25 @@ def verify_signature(token: str, keys: list[dict]) -> dict:
         try:
             if alg.startswith(("RS", "PS")) and k.get("kty") == "RSA":
                 key = rsa.RSAPublicNumbers(_int(k["e"]), _int(k["n"])).public_key()
-                pad = padding.PKCS1v15() if alg.startswith("RS") else padding.PSS(
-                    mgf=padding.MGF1(HASHES[alg[2:]]()), salt_length=HASHES[alg[2:]].digest_size)
+                pad = (
+                    padding.PKCS1v15()
+                    if alg.startswith("RS")
+                    else padding.PSS(mgf=padding.MGF1(HASHES[alg[2:]]()), salt_length=HASHES[alg[2:]].digest_size)
+                )
                 key.verify(signature, signed, pad, digest)
                 return claims
             if alg.startswith("ES") and k.get("kty") == "EC" and k.get("crv") in CURVES:
                 key = ec.EllipticCurvePublicNumbers(_int(k["x"]), _int(k["y"]), CURVES[k["crv"]]()).public_key()
                 half = len(signature) // 2
-                key.verify(encode_dss_signature(int.from_bytes(signature[:half], "big"),
-                                                int.from_bytes(signature[half:], "big")), signed, ec.ECDSA(digest))
+                key.verify(
+                    encode_dss_signature(
+                        int.from_bytes(signature[:half], "big"), int.from_bytes(signature[half:], "big")
+                    ),
+                    signed,
+                    ec.ECDSA(digest),
+                )
                 return claims
-        except (InvalidSignature, KeyError, ValueError):
+        except InvalidSignature, KeyError, ValueError:
             continue
     raise OidcError("the ID token's signature doesn't verify with the provider's keys")
 
@@ -134,13 +142,15 @@ class Provider:
         body = urllib.parse.urlencode(data).encode() if data is not None else None
         req = urllib.request.Request(url, data=body, headers={"Accept": "application/json", **(headers or {})})
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT, context=self.ssl if url.startswith("https") else None) as r:
+            with urllib.request.urlopen(
+                req, timeout=TIMEOUT, context=self.ssl if url.startswith("https") else None
+            ) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             try:
                 detail = json.loads(e.read())
                 why = detail.get("error_description") or detail.get("error") or ""
-            except (ValueError, AttributeError):
+            except ValueError, AttributeError:
                 why = ""
             raise OidcError(f"the provider answered {e.code}{f': {why}' if why else ''}") from None
         except (OSError, ValueError) as e:
@@ -170,18 +180,34 @@ class Provider:
         return keys
 
     def authorize_url(self, state: str, nonce: str, challenge: str) -> str:
-        q = {"response_type": "code", "client_id": self.settings.client_id, "redirect_uri": self.redirect_uri,
-             "scope": self.settings.scopes, "state": state, "nonce": nonce, "code_challenge": challenge,
-             "code_challenge_method": "S256"}
+        q = {
+            "response_type": "code",
+            "client_id": self.settings.client_id,
+            "redirect_uri": self.redirect_uri,
+            "scope": self.settings.scopes,
+            "state": state,
+            "nonce": nonce,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
         return f"{self.metadata()['authorization_endpoint']}?{urllib.parse.urlencode(q)}"
 
     def sign_in(self, code: str, verifier: str, nonce: str) -> dict:
         """The verified ID token's claims with the userinfo's added (the ID token's win)."""
-        auth = base64.b64encode(f"{urllib.parse.quote(self.settings.client_id, safe='')}:"
-                                f"{urllib.parse.quote(self.settings.client_secret, safe='')}".encode()).decode()
-        tokens = self._request(self.metadata()["token_endpoint"], {
-            "grant_type": "authorization_code", "code": code, "redirect_uri": self.redirect_uri,
-            "code_verifier": verifier}, {"Authorization": f"Basic {auth}"})
+        auth = base64.b64encode(
+            f"{urllib.parse.quote(self.settings.client_id, safe='')}:"
+            f"{urllib.parse.quote(self.settings.client_secret, safe='')}".encode()
+        ).decode()
+        tokens = self._request(
+            self.metadata()["token_endpoint"],
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": self.redirect_uri,
+                "code_verifier": verifier,
+            },
+            {"Authorization": f"Basic {auth}"},
+        )
         id_token = tokens.get("id_token")
         if not id_token:
             raise OidcError("the provider sent no ID token (is the openid scope requested?)")

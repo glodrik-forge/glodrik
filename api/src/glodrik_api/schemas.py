@@ -28,18 +28,33 @@ GROUP_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,254}$")
 ADDRESS_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
 
 # Connection settings Glodrik controls; same list as glodrik-worker's spec.py.
-RESERVED_VARS = frozenset({
-    "ansible_host", "ansible_ssh_host",
-    "ansible_port", "ansible_ssh_port",
-    "ansible_user", "ansible_ssh_user", "ansible_remote_user",
-    "ansible_password", "ansible_ssh_pass", "ansible_ssh_password",
-    "ansible_private_key_file", "ansible_ssh_private_key_file",
-    "ansible_ssh_common_args", "ansible_ssh_args", "ansible_ssh_extra_args",
-    "ansible_sftp_extra_args", "ansible_scp_extra_args",
-    "ansible_ssh_executable", "ansible_connection",
-    "ansible_become_password", "ansible_become_pass", "ansible_sudo_pass",
-    "ansible_group_priority",
-})
+RESERVED_VARS = frozenset(
+    {
+        "ansible_host",
+        "ansible_ssh_host",
+        "ansible_port",
+        "ansible_ssh_port",
+        "ansible_user",
+        "ansible_ssh_user",
+        "ansible_remote_user",
+        "ansible_password",
+        "ansible_ssh_pass",
+        "ansible_ssh_password",
+        "ansible_private_key_file",
+        "ansible_ssh_private_key_file",
+        "ansible_ssh_common_args",
+        "ansible_ssh_args",
+        "ansible_ssh_extra_args",
+        "ansible_sftp_extra_args",
+        "ansible_scp_extra_args",
+        "ansible_ssh_executable",
+        "ansible_connection",
+        "ansible_become_password",
+        "ansible_become_pass",
+        "ansible_sudo_pass",
+        "ansible_group_priority",
+    }
+)
 RESERVED_HOST_PREFIX = "glodrik-gw-"
 
 
@@ -48,6 +63,7 @@ def _match(pattern: re.Pattern, what: str):
         if not pattern.match(v):
             raise ValueError(f"invalid {what}: {v!r}")
         return v
+
     return check
 
 
@@ -139,6 +155,7 @@ class Out(BaseModel):
 
 class Patch(BaseModel):
     """Updates: only the fields sent are changed. null clears an optional field."""
+
     model_config = ConfigDict(extra="forbid")
 
 
@@ -194,6 +211,7 @@ class UserOut(Out):
 
 class MeOut(UserOut):
     """The signed-in user, with how the UI shows dates (GLODRIK_DATE_FORMAT, later the user's own choice)."""
+
     date_format: str
 
 
@@ -204,6 +222,7 @@ class LoginIn(In):
 
 class OidcInfo(BaseModel):
     """For the login page: whether signing in through the provider is offered, and its button's name."""
+
     enabled: bool
     name: str | None = None
 
@@ -261,6 +280,7 @@ class OrganizationOut(Out):
 
 class PlaceSummary(BaseModel):
     """What an organization or a team holds, as far as the user sees it (their Details' counts)."""
+
     templates: int
     folders: int
     projects: int
@@ -280,6 +300,7 @@ class TeamIn(In):
 
 class TeamPatch(Patch):
     """A team can't move to another organization: its objects' references would cross the boundary."""
+
     name: DisplayName | None = None
     description: str | None = None
     # The machine credential for the team's templates' hosts that get none from host, groups or template.
@@ -301,12 +322,14 @@ class TeamOut(Out):
 
 class OwnerIn(BaseModel):
     """The owner of a new object: team_id, or organization_id alone for the whole organization."""
+
     organization_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
 
 
 class OwnerPatch(BaseModel):
     """Moves the object to another team of its organization; null gives it to the organization."""
+
     team_id: uuid.UUID | None = None
 
 
@@ -369,6 +392,7 @@ class OrgMemberGroup(BaseModel):
 
 class OrgMemberOut(BaseModel):
     """A member of an organization: in one of its groups, or with a role of their own in it."""
+
     user_id: uuid.UUID
     username: str
     name: str
@@ -381,6 +405,7 @@ class OrgMemberOut(BaseModel):
 class GrantIn(In):
     """A role for a user (user_id or username) or a group on a scope, or sharing it with a team (grantee_team_id,
     role "use")."""
+
     role: str = Field(pattern=ROLE_PATTERN)
     scope_type: str = Field(pattern=SCOPE_PATTERN)
     scope_id: uuid.UUID
@@ -392,6 +417,7 @@ class GrantIn(In):
 
 class GrantItem(In):
     """One grant of a batch: a user (user_id or username), a group or a team, and the role."""
+
     role: str = Field(pattern=ROLE_PATTERN)
     user_id: uuid.UUID | None = None
     username: Annotated[str | None, BeforeValidator(_lower), Field(max_length=63)] = None
@@ -407,6 +433,7 @@ class GrantsIn(In):
 
 class UserBrief(Out):
     """A user as others see them: for picking whom to grant a role."""
+
     id: uuid.UUID
     username: str
     name: str
@@ -452,7 +479,8 @@ CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra|vaul
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 RESERVED_ENV_RE = re.compile(
     r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
-    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NETBOX_API|NETBOX_TOKEN|GLODRIK_.*)$")
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NETBOX_API|NETBOX_TOKEN|GLODRIK_.*)$"
+)
 ENV_ENTRIES_MAX = 50
 # Machine credentials need a name-like username (checked per kind in the routes); source control and proxy
 # logins may be e-mail addresses or DOMAIN\\user.
@@ -470,6 +498,7 @@ def _env_name(v: str) -> str:
 class EnvironmentEntryIn(In):
     """value: a variable's value, or a file's content (the variable names the file's path). Left out on a
     change, the stored value of the entry of that name stays."""
+
     name: Annotated[str, AfterValidator(_env_name)]
     file: bool = False
     value: Secret | None = None
@@ -531,6 +560,7 @@ class CredentialOut(OwnerOut):
 class CredentialUse(BaseModel):
     """Where a credential is set: kind (organization, team, project, template, inventory_source, host, group,
     execution_environment, notifier), as what (role: "default machine credential", "proxy", ...)."""
+
     kind: str
     id: uuid.UUID
     name: str
@@ -571,8 +601,10 @@ class GatewayOut(OwnerOut):
 # --- execution environments ------------------------------------------------------
 
 # An image reference as podman takes it: [registry[:port]/]path[:tag][@sha256:digest], no scheme, no spaces.
-IMAGE_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._/-]*[a-z0-9])?)*"
-                      r"(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$")
+IMAGE_RE = re.compile(
+    r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._/-]*[a-z0-9])?)*"
+    r"(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$"
+)
 Image = Annotated[str, Field(max_length=1024), AfterValidator(_match(IMAGE_RE, "image"))]
 PULL_PATTERN = "^(missing|always|never)$"
 
@@ -601,6 +633,7 @@ class Collection(BaseModel):
 class Inspection(BaseModel):
     """What a worker found in the image: its digest, versions, collections (by name, the first on Ansible's
     path), tools (ansible-runner, ssh, setsid, sshpass, git: there or not) and the OS."""
+
     digest: str | None = None
     python: str | None = None
     ansible_core: str | None = None
@@ -612,6 +645,7 @@ class Inspection(BaseModel):
 
 class ExecutionEnvironmentOut(OwnerOut):
     """missing: what jobs need and the image lacks (ansible-core, ansible-runner, ssh), from the latest inspection."""
+
     id: uuid.UUID
     name: str
     description: str
@@ -631,6 +665,7 @@ class ExecutionEnvironmentOut(OwnerOut):
 
 class EnvironmentWorker(BaseModel):
     """A worker that runs playbooks, and whether it has the image (and which digest)."""
+
     name: str
     state: str
     has_image: bool
@@ -652,6 +687,7 @@ class ProjectUsage(BaseModel):
 
 class InventoryUse(BaseModel):
     """A template using an inventory, with its playbook."""
+
     id: uuid.UUID
     name: str
     playbook: str
@@ -676,6 +712,7 @@ class EnvironmentUsage(BaseModel):
 
 class InspectionIn(In):
     """A worker's inspection: ok with what it found, or failed with why (pulling or running the image)."""
+
     status: str = Field(pattern="^(ok|failed)$")
     inspection: Inspection | None = None
     error: Annotated[str, Field(max_length=10000)] | None = None
@@ -704,6 +741,7 @@ class InventoryPatch(OwnerPatch, Patch):
 class SourceSummary(BaseModel):
     """An inventory's source as the inventories list shows it; sync_started_at: when its latest sync started
     (while it waits: was requested)."""
+
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     name: str
@@ -716,6 +754,7 @@ class SourceSummary(BaseModel):
 
 class SourceVars(BaseModel):
     """A source's group_vars/all: its layer of the inventory's variables, in source order (position)."""
+
     id: uuid.UUID
     name: str
     position: int
@@ -725,6 +764,7 @@ class SourceVars(BaseModel):
 class InventoryOut(OwnerOut):
     """manual_host_count: the hosts made by hand (also those sources report too); sources: in their order;
     vars: its own variables for "all", vars_in_effect: merged with its sources' (GET of one inventory)."""
+
     id: uuid.UUID
     name: str
     description: str
@@ -764,6 +804,7 @@ class HostOut(Out):
     """Address, port and vars as in effect, from all layers (docs: design/inventory-sources.md). manual: made
     by hand; sources: the sources reporting it, in order. While a source reports it, only credential_id and
     gateway_id can change."""
+
     id: uuid.UUID
     name: str
     address: str
@@ -798,6 +839,7 @@ class GroupPatch(Patch):
 class GroupOut(Out):
     """hosts and children: from every claim. sourced_hosts and sourced_children: those a source put there,
     which can't be removed by hand. vars and priority as for hosts."""
+
     id: uuid.UUID
     name: str
     hosts: list[str]
@@ -852,6 +894,7 @@ class InventorySourcePatch(Patch):
 
 class InventorySourceOut(Out):
     """host_count: hosts it reports; exclusive_host_count: those only it holds, which removing it deletes."""
+
     id: uuid.UUID
     inventory_id: uuid.UUID
     name: str
@@ -881,6 +924,7 @@ class InventorySourceOut(Out):
 
 class SourceOrderIn(In):
     """The inventory's sources in their new order: every one, once."""
+
     ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
 
 
@@ -897,8 +941,11 @@ GitRef = Annotated[str, AfterValidator(_match(GIT_REF_RE, "branch, tag or commit
 CacheSeconds = Annotated[int, Field(ge=0, le=86400)]
 SyncTimeout = Annotated[int, Field(ge=0, le=86400)]  # seconds, 0: none
 JobTimeout = Annotated[int, Field(ge=0, le=604800)]  # seconds, 0: none
+
+
 class Submodule(In):
     """A submodule as synced: its path in the repository and its commit (module: the worker's clone of it)."""
+
     path: str = Field(min_length=1, max_length=1024)
     commit: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     module: str = Field(min_length=1, max_length=1024)
@@ -914,6 +961,7 @@ class Submodule(In):
 
 class ProjectIn(OwnerIn, In):
     """git: url, optional branch and credential (kind scm). local: path on the worker."""
+
     name: Name
     description: Description = ""
     kind: str | None = Field(default=None, pattern="^(git|local)$")  # default: local with a path, else git
@@ -959,6 +1007,7 @@ class ProjectPatch(OwnerPatch, Patch):
 class SyncStep(BaseModel):
     """Where a running sync is: the task of the sync playbook it's at (1-based), out of how many the
     project's last successful sync ran (None: no such sync to go by), and the task's name."""
+
     step: int
     steps: int | None
     task: str | None
@@ -1011,6 +1060,7 @@ class FolderIn(In):
 
 class FolderPatch(Patch):
     """Rename or move. A move to another team (of the same organization) takes the subtree along."""
+
     name: DisplayName | None = None
     parent_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
@@ -1061,6 +1111,7 @@ class TemplateIn(In):
 class TemplatePatch(Patch):
     """folder_id moves the template into that folder and its team; team_id with folder_id null to
     another team's top level."""
+
     name: DisplayName | None = None
     description: Description | None = None
     folder_id: uuid.UUID | None = None
@@ -1127,6 +1178,7 @@ class SurveyProblem(BaseModel):
 
 class SurveyCheckOut(BaseModel):
     """The survey in its normal form, or what's wrong with it."""
+
     survey: dict[str, Any] | None
     problems: list[SurveyProblem]
 
@@ -1136,6 +1188,7 @@ class SurveyCheckOut(BaseModel):
 
 class LaunchIn(In):
     """survey: the answers if the template has a survey; then extra_vars need edit on the template."""
+
     limit: str | None = None
     extra_vars: Vars = {}
     survey: dict[str, Any] = {}
@@ -1144,6 +1197,7 @@ class LaunchIn(In):
 class RelaunchIn(In):
     """same: the job's own commit; latest: what a launch runs now (syncing first if the project updates
     on launch or the template has a branch of its own)."""
+
     revision: str = Field(default="same", pattern="^(same|latest)$")
 
 
@@ -1238,6 +1292,7 @@ class GitInfo(BaseModel):
 
 class ExternalRunIn(BaseModel):
     """What the callback plugin knows when the playbook starts. Unknown fields are ignored (newer plugins)."""
+
     playbook: Annotated[str, Field(min_length=1, max_length=1024)]
     controller: Short  # the machine ansible-playbook runs on
     user: Short = ""  # who runs it there
@@ -1261,6 +1316,7 @@ class ExternalRunOut(BaseModel):
 
 class ExternalEventsIn(BaseModel):
     """A batch of ansible-runner-shaped events (the worker's format); none: the run is still alive."""
+
     events: Annotated[list[dict[str, Any]], Field(max_length=1000)] = []
 
 
@@ -1299,6 +1355,7 @@ class UploadInfo(BaseModel):
 
 class TestRunIn(In):
     """A test run of a working copy: what a template would hold, and where the copy comes from."""
+
     inventory_id: uuid.UUID
     team_id: uuid.UUID | None = None  # the job's team; default: the inventory's
     playbook: Annotated[str, Field(min_length=1, max_length=1024)]
@@ -1322,6 +1379,7 @@ class TestRunIn(In):
 
 def _email(v: str) -> str:
     from .notifications import EMAIL_RE
+
     v = v.strip()
     if len(v) > 254 or not EMAIL_RE.match(v):
         raise ValueError(f"not an e-mail address: {v!r}")
@@ -1333,6 +1391,7 @@ Email = Annotated[str, AfterValidator(_email)]
 
 def _zone(v: str) -> str:
     from .recurrence import zone
+
     zone(v)
     return v
 
@@ -1351,6 +1410,7 @@ class NotifierIn(OwnerIn, In):
     launched the job gets it too (their user's e-mail address; a schedule's owner). teams: a Teams Workflows
     webhook URL (secret), and optionally an Entra app credential (use on it) for triggers limited to the
     tenant. slack: a Slack app's incoming webhook URL (secret)."""
+
     name: Name
     description: Description = ""
     kind: Literal["email", "teams", "slack"] = "email"
@@ -1406,6 +1466,7 @@ class MailPreview(BaseModel):
 
 class SubscriptionIn(In):
     """The notifier (use on it) for a place (edit on it), for some events."""
+
     notifier_id: uuid.UUID
     scope_type: ScopeType
     scope_id: uuid.UUID
@@ -1431,6 +1492,7 @@ class SubscriptionOut(BaseModel):
 
 class NotificationOut(Out):
     """One notification: pending, sent or failed (after its attempts)."""
+
     id: uuid.UUID
     notifier_id: uuid.UUID
     event: str
@@ -1455,6 +1517,7 @@ Overlap = Literal["skip", "run"]
 class ScheduleIn(In):
     """One target: a template (with limit, extra variables and survey answers, as a launch takes them), a git
     project's sync or an inventory source's sync. rule: recurrence.py; timezone: an IANA name."""
+
     name: DisplayName
     description: Description = ""
     template_id: uuid.UUID | None = None
@@ -1471,6 +1534,7 @@ class ScheduleIn(In):
 
 class SchedulePatch(Patch):
     """survey: the answers again; secret answers left out keep their stored values."""
+
     name: DisplayName | None = None
     description: Description | None = None
     enabled: bool | None = None
@@ -1485,6 +1549,7 @@ class SchedulePatch(Patch):
 class ScheduleOut(Out):
     """target_type: template, project or inventory_source; text: the rule in plain words; owner: whose rights
     it runs with; last_error: why the last due run started no job, until one starts."""
+
     id: uuid.UUID
     organization_id: uuid.UUID
     name: str
@@ -1523,6 +1588,7 @@ class SchedulePreviewIn(In):
 
 class PlannedRunsOut(BaseModel):
     """A schedule's planned runs in a period; more: it has more than were listed."""
+
     schedule_id: uuid.UUID
     runs: list[datetime]
     more: bool = False
@@ -1530,6 +1596,7 @@ class PlannedRunsOut(BaseModel):
 
 class SchedulePreviewOut(BaseModel):
     """The rule in its normal form and plain words, and its next runs; or what's wrong with it."""
+
     rule: dict[str, Any] | None
     text: str | None
     runs: list[datetime]
@@ -1539,6 +1606,7 @@ class SchedulePreviewOut(BaseModel):
 class HostResult(BaseModel):
     """A host's latest result on an inventory: of the newest job it has results in, its worst (failed,
     unreachable, changed or ok, as HostOutcomes counts it)."""
+
     host: str
     result: str
     job_id: uuid.UUID
@@ -1549,6 +1617,7 @@ class HostResult(BaseModel):
 class HostOutcomes(BaseModel):
     """A job's hosts by their worst result: failed, unreachable, changed or ok (anything else, skipped
     included). total: the hosts in scope (once the worker reported them); processed: those with results."""
+
     total: int
     processed: int
     ok: int
@@ -1565,6 +1634,7 @@ class JobRunOut(JobOut):
 class OverviewFigures(BaseModel):
     """A period's playbook jobs: created in it and finished, by how they ended (failed: the playbook failed;
     error: it couldn't run), and the durations of the finished ones."""
+
     completed: int
     successful: int
     failed: int
@@ -1577,6 +1647,7 @@ class OverviewFigures(BaseModel):
 class AttentionItem(BaseModel):
     """Something that went wrong and stays so until it's fixed: a template whose latest job failed, a project or
     inventory source whose latest sync failed, a schedule whose last run didn't start."""
+
     kind: Literal["template", "project", "inventory_source", "schedule"]
     id: uuid.UUID
     name: str
@@ -1590,6 +1661,7 @@ class AttentionItem(BaseModel):
 
 class OverviewOut(BaseModel):
     """The organization's automation over a period (docs: design/overview.md)."""
+
     current: OverviewFigures
     previous: OverviewFigures  # the period of the same length before
     days: list[DayFigures]
@@ -1629,6 +1701,7 @@ EventStatus = Annotated[str, Field(pattern="^(ok|changed|failed|ignored|unreacha
 
 class Counts(Out):
     """As in Ansible's PLAY RECAP: ok includes changed."""
+
     ok: int
     changed: int
     failed: int
@@ -1659,12 +1732,14 @@ class JobTaskOut(Counts):
 
 class HostJobOut(JobHostOut):
     """One job in a host's history."""
+
     job: JobOut
 
 
 class GroupJobOut(BaseModel):
     """One job in a group's history: its hosts (those in it now, also through child groups) that took part, by
     their worst result there (failed, unreachable, changed, ok), and the longest a host took."""
+
     job: JobOut
     hosts: int
     failed: int
@@ -1713,6 +1788,7 @@ class HeartbeatIn(In):
 
 class HeartbeatOut(Out):
     """inspect: the execution environments this worker should inspect now (it was given them)."""
+
     state: str
     resync: bool
     self_heal: bool
@@ -1730,12 +1806,14 @@ class CopyTarget(Out):
 
 class Compared(BaseModel):
     """A figure for the period and the period of the same length before it (None: nothing to compute it on)."""
+
     current: float | None
     previous: float | None
 
 
 class JobPlaceCount(BaseModel):
     """How many job runs are at a team's top level (folder_id null) or in a folder, by their templates' places."""
+
     team_id: uuid.UUID | None
     folder_id: uuid.UUID | None
     count: int
@@ -1744,6 +1822,7 @@ class JobPlaceCount(BaseModel):
 class DayFigures(BaseModel):
     """One day (in the time zone asked for) of the period: its job runs and how they ended (failed: the playbook
     failed; error: it couldn't run; running and pending ones are only in runs), and durations of the finished ones."""
+
     day: date
     runs: int
     median_duration: float | None
@@ -1763,6 +1842,7 @@ class PlaybookUse(BaseModel):
 
 class Hotspot(BaseModel):
     """Failed (or errored) jobs of one template on one inventory."""
+
     template_id: uuid.UUID | None
     template_name: str
     inventory_id: uuid.UUID | None
@@ -1772,6 +1852,7 @@ class Hotspot(BaseModel):
 
 class TemplateUse(BaseModel):
     """An inventory's jobs of one template (its name then: the template may be gone)."""
+
     template_id: uuid.UUID | None
     template_name: str
     runs: int
@@ -1780,6 +1861,7 @@ class TemplateUse(BaseModel):
 
 class HostFailures(BaseModel):
     """An inventory's host by its jobs where it failed (without being unreachable) or was unreachable."""
+
     host: str
     host_id: uuid.UUID | None  # None: no longer in the inventory
     failed: int
@@ -1788,6 +1870,7 @@ class HostFailures(BaseModel):
 
 class NewCommit(BaseModel):
     """A successful sync that fetched another commit than the one before it on its branch (the first too)."""
+
     time: datetime
     revision: str
     branch: str | None
@@ -1816,6 +1899,7 @@ class Named(BaseModel):
 
 class StatsFilters(BaseModel):
     """What the period's jobs can be filtered by."""
+
     templates: list[Named]
     inventories: list[Named]
     branches: list[str | None]  # None: the repository's default branch
@@ -1846,6 +1930,7 @@ class WebhookSecretIn(In):
 
 class WebhookSecretOut(Out):
     """A webhook secret without the secret: that's only in WebhookSecretMade."""
+
     id: uuid.UUID
     name: str
     created_by: str | None
@@ -1859,6 +1944,7 @@ class WebhookSecretMade(WebhookSecretOut):
 
 class WebhooksOut(Out):
     """Sync on push of a project: the URL git servers call (path; the host is Glodrik's) and its secrets."""
+
     path: str
     sync_on_push: bool
     secrets: list[WebhookSecretOut]
@@ -1869,6 +1955,7 @@ CatalogText = Annotated[str, Field(max_length=300)]
 
 class PlayTags(In):
     """A play's tags as ansible-playbook --list-tags reports them: its own and its tasks'."""
+
     play: CatalogText
     tags: list[Annotated[str, Field(max_length=100)]] = Field(default=[], max_length=200)
 
@@ -1888,6 +1975,7 @@ class CatalogPlaybook(In):
 
 class CatalogItem(In):
     """A role or collection: from the repository, or installed from the requirements files."""
+
     name: Annotated[str, Field(min_length=1, max_length=255)]
     path: Annotated[str, Field(max_length=1024)]
     source: str = Field(pattern="^(repository|requirements)$")
@@ -1902,6 +1990,7 @@ class CatalogItem(In):
 
 class Catalog(In):
     """What a synced commit offers (the worker's catalog.py)."""
+
     playbooks: list[CatalogPlaybook] = Field(default=[], max_length=1000)
     roles: list[CatalogItem] = Field(default=[], max_length=1000)
     collections: list[CatalogItem] = Field(default=[], max_length=1000)
@@ -1909,6 +1998,7 @@ class Catalog(In):
 
 class ContentOut(Out):
     """The automation content of a branch's latest successful sync."""
+
     branch: str | None
     revision: str
     content_revision: str | None
@@ -1921,6 +2011,7 @@ class ContentOut(Out):
 
 class BranchPlaybooks(Out):
     """The playbooks the latest successful sync of a branch found."""
+
     branch: str | None
     revision: str
     synced_at: datetime
@@ -1937,6 +2028,7 @@ class RetainedProject(Out):
 class RetentionOut(Out):
     """What workers keep (docs: design/projects.md, "Cleanup and retention"). A clone of a project not
     listed goes; with prune, refs/glodrik/<commit> of commits not in keep go too."""
+
     prune: bool
     retention_days: int
     projects: list[RetainedProject]
@@ -1980,6 +2072,7 @@ class WorkerOut(Out):
 
 class WorkerPatch(Patch):
     """enabled false: disabled (no new jobs); true: online again, or down while a copy failed."""
+
     enabled: bool | None = None
     self_heal: bool | None = None
     self_heal_minutes: int | None = Field(default=None, ge=1, le=1440)
@@ -1993,6 +2086,7 @@ class ComponentOut(Out):
 
 class BrokerOut(Out):
     """A running playbook job's connection broker, next to its EE on its worker."""
+
     job_id: uuid.UUID
     number: int
     template_name: str
@@ -2004,6 +2098,7 @@ class GatewayStateOut(Out):
     """A gateway and how it did, from the jobs of the last day: hosts set to it (on the host or a group) that
     were reached or unreachable. status: ok, warning (some unreachable), down (all), idle (no job reached for
     them), off (no host uses it)."""
+
     id: uuid.UUID
     name: str
     address: str
@@ -2039,6 +2134,7 @@ class FrontendPointIn(BaseModel):
 
 class FrontendReportIn(BaseModel):
     """A frontend's figures from its reporter (frontends.py)."""
+
     at: float | None = None
     version: str = Field("", max_length=40)
     points: list[FrontendPointIn] = Field(default_factory=list, max_length=40)
@@ -2047,6 +2143,7 @@ class FrontendReportIn(BaseModel):
 class BrowserReportIn(In):
     """What a browser saw since its last report (seconds): full page loads, API calls answered, and calls that
     failed (a server error or no answer)."""
+
     page_loads: list[float] = Field(default_factory=list, max_length=20)
     calls: list[float] = Field(default_factory=list, max_length=500)
     failed: int = Field(0, ge=0, le=10_000)
@@ -2123,13 +2220,13 @@ class AuditCheckOut(BaseModel):
     reason: str | None = None
 
 
-
 # --- search (search.py) ------------------------------------------------------------------
 
 
 class SearchHit(BaseModel):
     """One thing found. parent_id: a host's inventory. type: a credential's kind, a job's status. number,
     time: a job's number and when it was created."""
+
     id: uuid.UUID
     name: str
     detail: str | None = None
@@ -2142,6 +2239,7 @@ class SearchHit(BaseModel):
 class SearchGroup(BaseModel):
     """The best hits of one kind (template, project, inventory, host, credential, execution_environment, job)
     and how many there are in all."""
+
     kind: str
     total: int
     hits: list[SearchHit]
@@ -2163,6 +2261,7 @@ class PreviewRef(BaseModel):
 
 class PreviewVault(BaseModel):
     """A vault credential the preview (as a launch) gets: its vault ID, and where it comes from."""
+
     vault_id: str
     credential_id: uuid.UUID
     name: str
@@ -2174,6 +2273,7 @@ class VariablePreviewOut(BaseModel):
     """result: scripts/vars_preview.py's answer (the worker's), with "connection" (the credential and gateway
     ids jobs give the host, and from where); refs: the credentials and gateways it refers to, by id, with their
     names and kinds (a credential's type, or "gateway"), for links with their icons."""
+
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     template_id: uuid.UUID

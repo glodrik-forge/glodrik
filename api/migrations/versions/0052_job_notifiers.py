@@ -20,8 +20,9 @@ def upgrade() -> None:
     op.create_table(
         "job_notifiers",
         sa.Column("job_id", sa.Uuid(), sa.ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("notifier_id", sa.Uuid(), sa.ForeignKey("notifiers.id", ondelete="CASCADE"),
-                  primary_key=True, index=True),
+        sa.Column(
+            "notifier_id", sa.Uuid(), sa.ForeignKey("notifiers.id", ondelete="CASCADE"), primary_key=True, index=True
+        ),
     )
 
 

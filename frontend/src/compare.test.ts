@@ -15,7 +15,10 @@ describe("durationChanged", () => {
 
 describe("diffLines", () => {
   it("marks the lines only one side has", () => {
-    const { onlyA, onlyB } = diffLines(["ok: [web1]", "msg: a", "end"], ["ok: [web1]", "msg: b", "extra", "end"]);
+    const { onlyA, onlyB } = diffLines(
+      ["ok: [web1]", "msg: a", "end"],
+      ["ok: [web1]", "msg: b", "extra", "end"],
+    );
     expect([...onlyA]).toEqual([1]);
     expect([...onlyB]).toEqual([1, 2]);
   });

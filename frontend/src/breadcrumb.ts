@@ -6,15 +6,31 @@ import { createContext, useContext, useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 
 /** A step: a link where it has `to` (or `onClick`), else the current page. */
-export interface Crumb { label: string; to?: string; onClick?: () => void }
+export interface Crumb {
+  label: string;
+  to?: string;
+  onClick?: () => void;
+}
 /** A page's steps after its section, for the path it was set on; `section` replaces the navigation's own
  * (a template's folder, or the template a schedule is made from). */
-export interface Trail { pathname: string; items: Crumb[]; section?: Crumb }
+export interface Trail {
+  pathname: string;
+  items: Crumb[];
+  section?: Crumb;
+}
 /** A view inside a page (granting access): one more step, the page's last becoming the way back. */
-export interface Tail { pathname: string; label: string; onBack: () => void }
+export interface Tail {
+  pathname: string;
+  label: string;
+  onBack: () => void;
+}
 
-export const BreadcrumbContext = createContext<{ setTrail: (t: Trail | null) => void; setTail: (t: Tail | null) => void }>({
-  setTrail: () => {}, setTail: () => {},
+export const BreadcrumbContext = createContext<{
+  setTrail: (t: Trail | null) => void;
+  setTail: (t: Tail | null) => void;
+}>({
+  setTrail: () => {},
+  setTail: () => {},
 });
 
 /** The page's steps after its section; a step's label is "…" while it loads. */

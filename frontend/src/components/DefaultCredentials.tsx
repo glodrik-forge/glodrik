@@ -8,8 +8,22 @@
 // the row's Edit.
 import { useMemo, useState } from "react";
 import {
-  Alert, Button, EmptyState, EmptyStateFooter, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader, Popover,
-  SearchInput, Toolbar, ToolbarContent, ToolbarGroup, ToolbarItem,
+  Alert,
+  Button,
+  EmptyState,
+  EmptyStateFooter,
+  Form,
+  FormGroup,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  Popover,
+  SearchInput,
+  Toolbar,
+  ToolbarContent,
+  ToolbarGroup,
+  ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
@@ -31,28 +45,49 @@ import { Link } from "react-router";
 import { useSort } from "../components/useSort";
 
 const SOURCE_OPTIONS = [
-  { value: "own", label: "Its own" }, { value: "organization", label: "The organization's" }, { value: "none", label: "None" },
+  { value: "own", label: "Its own" },
+  { value: "organization", label: "The organization's" },
+  { value: "none", label: "None" },
 ];
 const adminTone = toneClass(KIND_TONES.organization);
 
-export function DefaultCredentials({ org, teams, owners, onChange }: {
-  org: Organization; teams: Team[]; owners: Owners; onChange: () => void;
+export function DefaultCredentials({
+  org,
+  teams,
+  owners,
+  onChange,
+}: {
+  org: Organization;
+  teams: Team[];
+  owners: Owners;
+  onChange: () => void;
 }) {
-  const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${org.id}`, s), [org.id]);
+  const creds = useLoad(
+    (s) => api.get<Credential[]>(`/credentials?organization=${org.id}`, s),
+    [org.id],
+  );
   const [search, setSearch] = useState("");
   const [sources, setSources] = useState<string[]>([]);
   const [editing, setEditing] = useState<DefaultRow | null>(null);
   const all = useMemo(() => defaultRows(org, teams), [org, teams]);
   const q = search.trim().toLowerCase();
-  const rows = all.filter((r) => (!q || r.name.toLowerCase().includes(q)) && (!sources.length || sources.includes(r.source)));
+  const rows = all.filter(
+    (r) =>
+      (!q || r.name.toLowerCase().includes(q)) && (!sources.length || sources.includes(r.source)),
+  );
   const { sorted, th } = useSort(rows, {
-    where: (r) => (r.kind === "organization" ? "" : r.name), credential: (r) => (r.credential ? creds.data?.find((c) => c.id === r.credential)?.name : null),
+    where: (r) => (r.kind === "organization" ? "" : r.name),
+    credential: (r) => (r.credential ? creds.data?.find((c) => c.id === r.credential)?.name : null),
     effective: (r) => (r.effective ? creds.data?.find((c) => c.id === r.effective)?.name : null),
   });
   const paging = usePaging(sorted, JSON.stringify([q, sources]));
   const filtered = !!(q || sources.length);
-  const clearFilters = () => { setSearch(""); setSources([]); };
-  const mayEdit = (r: DefaultRow) => can(r.kind === "organization" ? org : teams.find((t) => t.id === r.id), "admin");
+  const clearFilters = () => {
+    setSearch("");
+    setSources([]);
+  };
+  const mayEdit = (r: DefaultRow) =>
+    can(r.kind === "organization" ? org : teams.find((t) => t.id === r.id), "admin");
   const credential = (id: string | null) => {
     if (!id) return null;
     const c = creds.data?.find((x) => x.id === id);
@@ -60,27 +95,56 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
   };
   // A row's vault credentials: its own, and for a team the organization's for vault IDs it doesn't have.
   const vaults = (r: DefaultRow) => (
-    <VaultCredentialList own={(r.kind === "team" ? teams.find((x) => x.id === r.id) : org)?.default_vault_credential_ids ?? []}
-      defaults={r.kind === "team" ? vaultDefaults(null, org) : undefined} creds={creds.data} />
+    <VaultCredentialList
+      own={
+        (r.kind === "team" ? teams.find((x) => x.id === r.id) : org)
+          ?.default_vault_credential_ids ?? []
+      }
+      defaults={r.kind === "team" ? vaultDefaults(null, org) : undefined}
+      creds={creds.data}
+    />
   );
   return (
     <>
-      {creds.error && <Alert variant="danger" isInline title={creds.error} className="pf-v6-u-mb-md" />}
+      {creds.error && (
+        <Alert variant="danger" isInline title={creds.error} className="pf-v6-u-mb-md" />
+      )}
       <div className="glodrik-panel">
         <Toolbar clearAllFilters={clearFilters}>
           <ToolbarContent>
             <ToolbarItem>
-              <SearchInput aria-label="Find a team" placeholder="Find a team…" value={search}
-                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
+              <SearchInput
+                aria-label="Find a team"
+                placeholder="Find a team…"
+                value={search}
+                onChange={(_e, v) => setSearch(v)}
+                onClear={() => setSearch("")}
+                style={{ minWidth: "18rem" }}
+              />
             </ToolbarItem>
             <ToolbarGroup variant="filter-group">
-              <FilterSelect category="Default" options={SOURCE_OPTIONS} chosen={sources} onChange={setSources} />
+              <FilterSelect
+                category="Default"
+                options={SOURCE_OPTIONS}
+                chosen={sources}
+                onChange={setSources}
+              />
             </ToolbarGroup>
-            <ToolbarItem><DefaultsHelp /></ToolbarItem>
+            <ToolbarItem>
+              <DefaultsHelp />
+            </ToolbarItem>
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Default credentials" variant="compact">
-          <Thead><Tr><Th sort={th("where")}>Where</Th><Th sort={th("credential")}>Default credential</Th><Th sort={th("effective")}>Its hosts without one get</Th><Th>Vault credentials</Th><Th screenReaderText="Actions" /></Tr></Thead>
+          <Thead>
+            <Tr>
+              <Th sort={th("where")}>Where</Th>
+              <Th sort={th("credential")}>Default credential</Th>
+              <Th sort={th("effective")}>Its hosts without one get</Th>
+              <Th>Vault credentials</Th>
+              <Th screenReaderText="Actions" />
+            </Tr>
+          </Thead>
           <Tbody>
             {paging.shown.map((r) => {
               const Icon = KIND_ICONS[r.kind];
@@ -89,18 +153,33 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
                 <Tr key={r.id}>
                   <Td dataLabel="Where">
                     <div className="glodrik-row-identity">
-                      <span className="glodrik-row-icon"><Icon className={adminTone} aria-hidden /></span>
+                      <span className="glodrik-row-icon">
+                        <Icon className={adminTone} aria-hidden />
+                      </span>
                       <div>
-                        <Link to={r.kind === "team" ? `/teams/${r.id}` : "/organization"} className="glodrik-name-link">{r.name}</Link>
-                        <div className="glodrik-muted">{r.kind === "team" ? "Team" : "Organization"}</div>
+                        <Link
+                          to={r.kind === "team" ? `/teams/${r.id}` : "/organization"}
+                          className="glodrik-name-link"
+                        >
+                          {r.name}
+                        </Link>
+                        <div className="glodrik-muted">
+                          {r.kind === "team" ? "Team" : "Organization"}
+                        </div>
                       </div>
                     </div>
                   </Td>
                   <Td dataLabel="Default credential">
-                    {credential(r.credential) ?? <span className="glodrik-muted">{r.kind === "team" ? "None: the organization's" : "None"}</span>}
+                    {credential(r.credential) ?? (
+                      <span className="glodrik-muted">
+                        {r.kind === "team" ? "None: the organization's" : "None"}
+                      </span>
+                    )}
                   </Td>
                   <Td dataLabel="Its hosts without one get">
-                    {effective ?? <span className="glodrik-muted">Nothing: they can't be reached</span>}
+                    {effective ?? (
+                      <span className="glodrik-muted">Nothing: they can't be reached</span>
+                    )}
                   </Td>
                   <Td dataLabel="Vault credentials">{vaults(r)}</Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
@@ -113,15 +192,30 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
         </Table>
         {!rows.length && filtered && (
           <EmptyState titleText="Nothing matches" headingLevel="h2" variant="sm">
-            <EmptyStateFooter><Button variant="link" onClick={clearFilters}>Clear the filters</Button></EmptyStateFooter>
+            <EmptyStateFooter>
+              <Button variant="link" onClick={clearFilters}>
+                Clear the filters
+              </Button>
+            </EmptyStateFooter>
           </EmptyState>
         )}
       </div>
       {rows.length > 0 && <TableFooter {...paging.footer} />}
       {editing && (
-        <EditDefaultModal row={editing} vaults={(editing.kind === "team" ? teams.find((x) => x.id === editing.id) : org)?.default_vault_credential_ids ?? []}
-          creds={creds.data} owners={owners} onClose={() => setEditing(null)}
-          onDone={() => { setEditing(null); onChange(); }} />
+        <EditDefaultModal
+          row={editing}
+          vaults={
+            (editing.kind === "team" ? teams.find((x) => x.id === editing.id) : org)
+              ?.default_vault_credential_ids ?? []
+          }
+          creds={creds.data}
+          owners={owners}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            onChange();
+          }}
+        />
       )}
     </>
   );
@@ -130,26 +224,50 @@ export function DefaultCredentials({ org, teams, owners, onChange }: {
 /** How a job's hosts get their machine credential: beside the filter, as Permissions' "About … roles". */
 function DefaultsHelp() {
   return (
-    <Popover headerContent="Default credentials" maxWidth="28rem" bodyContent={(
-      <>
-        <p>A job's hosts get their machine credential from the host, else from their groups, else from the template. Hosts
-          without any get the template's team's default, else the organization's.</p>
-        <p>Jobs and inventory syncs get their own vault credentials, then their team's defaults, then the organization's:
-          for each vault ID the first. Changes apply to the next jobs.</p>
-      </>
-    )}>
-      <Button variant="link" icon={<OutlinedQuestionCircleIcon />}>About default credentials</Button>
+    <Popover
+      headerContent="Default credentials"
+      maxWidth="28rem"
+      bodyContent={
+        <>
+          <p>
+            A job's hosts get their machine credential from the host, else from their groups, else
+            from the template. Hosts without any get the template's team's default, else the
+            organization's.
+          </p>
+          <p>
+            Jobs and inventory syncs get their own vault credentials, then their team's defaults,
+            then the organization's: for each vault ID the first. Changes apply to the next jobs.
+          </p>
+        </>
+      }
+    >
+      <Button variant="link" icon={<OutlinedQuestionCircleIcon />}>
+        About default credentials
+      </Button>
     </Popover>
   );
 }
 
 /** Changing one default, on the dialog blueprint. */
-function EditDefaultModal({ row, vaults, creds, owners, onClose, onDone }: {
-  row: DefaultRow; vaults: string[]; creds?: Credential[]; owners: Owners; onClose: () => void; onDone: () => void;
+function EditDefaultModal({
+  row,
+  vaults,
+  creds,
+  owners,
+  onClose,
+  onDone,
+}: {
+  row: DefaultRow;
+  vaults: string[];
+  creds?: Credential[];
+  owners: Owners;
+  onClose: () => void;
+  onDone: () => void;
 }) {
   const [value, setValue] = useState(row.credential ?? "");
   const [vaultIds, setVaultIds] = useState(vaults);
-  const changed = value !== (row.credential ?? "") || JSON.stringify(vaultIds) !== JSON.stringify(vaults);
+  const changed =
+    value !== (row.credential ?? "") || JSON.stringify(vaultIds) !== JSON.stringify(vaults);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const team = row.kind === "team";
@@ -159,8 +277,10 @@ function EditDefaultModal({ row, vaults, creds, owners, onClose, onDone }: {
     setBusy(true);
     setError(null);
     try {
-      await api.patch(team ? `/teams/${row.id}` : `/organizations/${row.id}`,
-        { default_credential_id: value || null, default_vault_credential_ids: vaultIds });
+      await api.patch(team ? `/teams/${row.id}` : `/organizations/${row.id}`, {
+        default_credential_id: value || null,
+        default_vault_credential_ids: vaultIds,
+      });
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -169,26 +289,61 @@ function EditDefaultModal({ row, vaults, creds, owners, onClose, onDone }: {
   }
 
   return (
-    <Modal variant="medium" isOpen onClose={busy ? undefined : onClose} aria-labelledby="default-title">
+    <Modal
+      variant="medium"
+      isOpen
+      onClose={busy ? undefined : onClose}
+      aria-labelledby="default-title"
+    >
       <ModalHeader title="Default credentials" labelId="default-title" />
       <ModalBody className="glodrik-dialog-body">
         <Form id="default-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline title={error} />}
-          <DialogObject kind={team ? "team" : "organization"} label={team ? "Team" : "Organization"} name={row.name} />
+          <DialogObject
+            kind={team ? "team" : "organization"}
+            label={team ? "Team" : "Organization"}
+            name={row.name}
+          />
           <FormGroup label="Machine credential" fieldId="default-credential">
-            <MachineCredentialSelect id="default-credential" creds={creds} value={value} current={row.credential} owners={owners}
-              owner={team ? row.id : null} none={team ? "None: the organization's" : "None"} onChange={setValue} />
+            <MachineCredentialSelect
+              id="default-credential"
+              creds={creds}
+              value={value}
+              current={row.credential}
+              owners={owners}
+              owner={team ? row.id : null}
+              none={team ? "None: the organization's" : "None"}
+              onChange={setValue}
+            />
           </FormGroup>
-          <VaultCredentialsPick id="default-vault" creds={creds} value={vaultIds} onChange={setVaultIds} owners={owners}
+          <VaultCredentialsPick
+            id="default-vault"
+            creds={creds}
+            value={vaultIds}
+            onChange={setVaultIds}
+            owners={owners}
             ownerTeam={team ? row.id : null}
-            help={team ? "For the team's jobs and its inventories' syncs, one per vault ID; their own vault credentials come first, the organization's defaults after."
-              : "For every job and inventory sync of the organization, one per vault ID, after their own and their team's."} />
+            help={
+              team
+                ? "For the team's jobs and its inventories' syncs, one per vault ID; their own vault credentials come first, the organization's defaults after."
+                : "For every job and inventory sync of the organization, one per vault ID, after their own and their team's."
+            }
+          />
         </Form>
       </ModalBody>
       <ModalFooter className="glodrik-dialog-footer">
-        <Button variant="secondary" onClick={onClose} isDisabled={busy}>Cancel</Button>
-        <Button type="submit" form="default-form" icon={<CheckIcon />} isLoading={busy}
-          isDisabled={busy || !changed}>Save defaults</Button>
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          form="default-form"
+          icon={<CheckIcon />}
+          isLoading={busy}
+          isDisabled={busy || !changed}
+        >
+          Save defaults
+        </Button>
       </ModalFooter>
     </Modal>
   );

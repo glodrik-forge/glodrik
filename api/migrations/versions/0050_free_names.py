@@ -15,8 +15,16 @@ down_revision = "7c3a9e5d1b84"
 branch_labels = None
 depends_on = None
 
-TABLES = ("credentials", "gateways", "execution_environments", "inventories", "inventory_sources", "projects",
-          "project_webhook_secrets", "notifiers")
+TABLES = (
+    "credentials",
+    "gateways",
+    "execution_environments",
+    "inventories",
+    "inventory_sources",
+    "projects",
+    "project_webhook_secrets",
+    "notifiers",
+)
 
 
 def _alter(length: int, before: int) -> None:
@@ -24,8 +32,9 @@ def _alter(length: int, before: int) -> None:
     view = op.get_bind().execute(sa.text("SELECT pg_get_viewdef('stats.inventories'::regclass, true)")).scalar()
     op.execute("DROP VIEW stats.inventories")
     for table in TABLES:
-        op.alter_column(table, "name", type_=sa.String(length), existing_type=sa.String(before),
-                        existing_nullable=False)
+        op.alter_column(
+            table, "name", type_=sa.String(length), existing_type=sa.String(before), existing_nullable=False
+        )
     op.execute(f"CREATE VIEW stats.inventories AS {view}")
     op.execute("GRANT SELECT ON stats.inventories TO glodrik_stats")
 

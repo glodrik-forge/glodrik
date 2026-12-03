@@ -24,8 +24,28 @@ import uuid
 from typing import Any
 from datetime import datetime
 
-from sqlalchemy import (JSON, BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer,
-                        LargeBinary, String, Table, Text, UniqueConstraint, false, func, select, text, true)
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Table,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    select,
+    text,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, object_session, relationship
 
@@ -70,6 +90,7 @@ class User(Base):
 
 class UserSession(Base):
     """A signed-in browser or script. The token itself is only stored as its SHA-256 hash."""
+
     __tablename__ = "user_sessions"
     id: Mapped[uuid.UUID] = _id()
     user_id: Mapped[uuid.UUID] = _fk("users.id", nullable=False, ondelete="CASCADE")
@@ -89,11 +110,13 @@ class Organization(Base):
     galaxy_credential_ids: Mapped[list] = mapped_column(Json, default=list)
     # The machine credential for hosts that get none from their host, groups, template or team.
     default_credential_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True)
+        ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True
+    )
     default_credential: Mapped[Credential | None] = relationship(foreign_keys=[default_credential_id])
     # Vault credentials every job of the organization gets, unless a team's or its own has the same vault ID.
-    default_vault_credentials: Mapped[list[Credential]] = relationship(secondary="organization_vault_credentials",
-                                                                       order_by="Credential.name")
+    default_vault_credentials: Mapped[list[Credential]] = relationship(
+        secondary="organization_vault_credentials", order_by="Credential.name"
+    )
     created_at: Mapped[datetime] = _created()
 
     @property
@@ -111,11 +134,13 @@ class Team(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     # The machine credential for the team's templates' hosts that get none from their host, groups or template.
     default_credential_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True)
+        ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True
+    )
     default_credential: Mapped[Credential | None] = relationship(foreign_keys=[default_credential_id])
     # Vault credentials the team's jobs get, unless their own has the same vault ID; before the organization's.
-    default_vault_credentials: Mapped[list[Credential]] = relationship(secondary="team_vault_credentials",
-                                                                       order_by="Credential.name")
+    default_vault_credentials: Mapped[list[Credential]] = relationship(
+        secondary="team_vault_credentials", order_by="Credential.name"
+    )
     created_at: Mapped[datetime] = _created()
 
     @property
@@ -124,7 +149,8 @@ class Team(Base):
 
 
 user_group_members = Table(
-    "user_group_members", Base.metadata,
+    "user_group_members",
+    Base.metadata,
     Column("user_group_id", ForeignKey("user_groups.id", ondelete="CASCADE"), primary_key=True),
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
     # "local" (added in Glodrik) or "oidc" (from the provider's groups at sign-in, oidc.py); sign-ins only
@@ -136,6 +162,7 @@ user_group_members = Table(
 class UserIdentity(Base):
     """A user's account at an OpenID Connect provider: its issuer and subject (sub), stable however the
     account is renamed there (oidc.py). Users with one sign in through the provider."""
+
     __tablename__ = "user_identities"
     __table_args__ = (UniqueConstraint("issuer", "subject"),)
     id: Mapped[uuid.UUID] = _id()
@@ -149,6 +176,7 @@ class UserIdentity(Base):
 class ApiToken(Base):
     """A user's personal API token (the glodrik CLI, scripts): the user's permissions, until it expires or is
     revoked. Stored as its SHA-256 hash."""
+
     __tablename__ = "api_tokens"
     __table_args__ = (UniqueConstraint("user_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -163,6 +191,7 @@ class ApiToken(Base):
 
 class JobUpload(Base):
     """A test run's working copy (tar.gz), from the CLI until the job ends (docs: design/cli-and-test-runs.md)."""
+
     __tablename__ = "job_uploads"
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
     data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
@@ -172,6 +201,7 @@ class JobUpload(Base):
 class ReportToken(Base):
     """A team's token for reporting external runs (the glodrik.report collection's callback plugin): it may only
     create runs in its team and report their events and results. Stored as its SHA-256 hash."""
+
     __tablename__ = "report_tokens"
     __table_args__ = (UniqueConstraint("team_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -186,6 +216,7 @@ class ReportToken(Base):
 
 class UserGroup(Base):
     """A set of users in an organization; groups get roles through grants. Not an inventory group."""
+
     __tablename__ = "user_groups"
     __table_args__ = (UniqueConstraint("organization_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -199,8 +230,7 @@ class UserGroup(Base):
 
 
 # What a grant can apply to, besides the organization itself: grants.<scope>_id.
-GRANT_SCOPES = ("team", "folder", "template", "credential", "gateway", "inventory", "project",
-                "execution_environment")
+GRANT_SCOPES = ("team", "folder", "template", "credential", "gateway", "inventory", "project", "execution_environment")
 
 
 class Grant(Base):
@@ -211,14 +241,21 @@ class Grant(Base):
     Exactly one of user_id, group_id and grantee_team_id; at most one scope column, none meaning
     the whole organization. Deleting the user, group, team or scope deletes the grant.
     """
+
     __tablename__ = "grants"
     __table_args__ = (
         CheckConstraint("num_nonnulls(user_id, group_id, grantee_team_id) = 1", name="grants_one_principal"),
         CheckConstraint("grantee_team_id IS NULL OR role = 'use'", name="grants_team_use_only"),
-        CheckConstraint(f"num_nonnulls({', '.join(f'{x}_id' for x in GRANT_SCOPES)}) <= 1",
-                        name="grants_one_scope"),
-        UniqueConstraint("user_id", "group_id", "grantee_team_id", "organization_id", *(f"{x}_id" for x in GRANT_SCOPES),
-                         postgresql_nulls_not_distinct=True, name="grants_principal_scope_key"),
+        CheckConstraint(f"num_nonnulls({', '.join(f'{x}_id' for x in GRANT_SCOPES)}) <= 1", name="grants_one_scope"),
+        UniqueConstraint(
+            "user_id",
+            "group_id",
+            "grantee_team_id",
+            "organization_id",
+            *(f"{x}_id" for x in GRANT_SCOPES),
+            postgresql_nulls_not_distinct=True,
+            name="grants_principal_scope_key",
+        ),
     )
     id: Mapped[uuid.UUID] = _id()
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False, ondelete="CASCADE")
@@ -249,19 +286,30 @@ class Grant(Base):
 
 class Owned:
     """Owned by a team, or by the organization if team_id is null. Names are unique per owner."""
+
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False)
     team_id: Mapped[uuid.UUID | None] = _fk("teams.id")
 
     @property
     def shared_team_ids(self) -> list[uuid.UUID]:
         """The teams it's shared with (grants to a team), so their objects may refer to it."""
-        column = {"credentials": "credential_id", "gateways": "gateway_id", "inventories": "inventory_id",
-                  "projects": "project_id", "execution_environments": "execution_environment_id"}.get(self.__tablename__)
+        column = {
+            "credentials": "credential_id",
+            "gateways": "gateway_id",
+            "inventories": "inventory_id",
+            "projects": "project_id",
+            "execution_environments": "execution_environment_id",
+        }.get(self.__tablename__)
         session = object_session(self)
         if column is None or session is None:
             return []
-        return list(session.scalars(select(Grant.grantee_team_id).where(
-            getattr(Grant, column) == self.id, Grant.grantee_team_id.is_not(None))))
+        return list(
+            session.scalars(
+                select(Grant.grantee_team_id).where(
+                    getattr(Grant, column) == self.id, Grant.grantee_team_id.is_not(None)
+                )
+            )
+        )
 
     @classmethod
     def _owner_unique(cls) -> UniqueConstraint:
@@ -297,13 +345,15 @@ class Credential(Owned, Base):
     has_become_password: Mapped[bool] = mapped_column(default=False)
     has_ssh_key_passphrase: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = _created()
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
-                                                 onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class ExecutionEnvironment(Owned, Base):
     """An image jobs run in (docs: design/execution-environments.md): what workers pull, how, and what a worker's
     inspection found in it."""
+
     __tablename__ = "execution_environments"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
@@ -323,8 +373,9 @@ class ExecutionEnvironment(Owned, Base):
     inspection_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     inspected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
-                                                 onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Gateway(Owned, Base):
@@ -347,10 +398,12 @@ class Inventory(Owned, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     # Its own variables for "all": the hand-made layer, before the sources' group_vars/all.
     vars: Mapped[dict] = mapped_column(Json, default=dict)
-    hosts: Mapped[list[Host]] = relationship(back_populates="inventory", cascade="all, delete-orphan",
-                                             passive_deletes=True)
-    groups: Mapped[list[Group]] = relationship(back_populates="inventory", cascade="all, delete-orphan",
-                                               passive_deletes=True)
+    hosts: Mapped[list[Host]] = relationship(
+        back_populates="inventory", cascade="all, delete-orphan", passive_deletes=True
+    )
+    groups: Mapped[list[Group]] = relationship(
+        back_populates="inventory", cascade="all, delete-orphan", passive_deletes=True
+    )
     created_at: Mapped[datetime] = _created()
 
 
@@ -358,35 +411,40 @@ class Inventory(Owned, Base):
 # manual is the hand-made claim; group_host_sources and group_child_sources hold the sources' claims. A row
 # exists while it has any claim (inventories.py keeps that true).
 group_hosts = Table(
-    "group_hosts", Base.metadata,
+    "group_hosts",
+    Base.metadata,
     Column("group_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("host_id", ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True),
     Column("manual", Boolean, nullable=False, server_default=true()),
 )
 
 group_children = Table(
-    "group_children", Base.metadata,
+    "group_children",
+    Base.metadata,
     Column("parent_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("child_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("manual", Boolean, nullable=False, server_default=true()),
 )
 
 group_host_sources = Table(
-    "group_host_sources", Base.metadata,
+    "group_host_sources",
+    Base.metadata,
     Column("group_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("host_id", ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True),
     Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
 
 group_child_sources = Table(
-    "group_child_sources", Base.metadata,
+    "group_child_sources",
+    Base.metadata,
     Column("parent_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("child_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
     Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
 
 inventory_source_credentials = Table(
-    "inventory_source_credentials", Base.metadata,
+    "inventory_source_credentials",
+    Base.metadata,
     Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
@@ -394,22 +452,26 @@ inventory_source_credentials = Table(
 # A template's vault credentials (kind "vault"), each passed to Ansible with --vault-id; an inventory source's for
 # its syncs; a team's and an organization's defaults (docs: design/vault.md).
 template_vault_credentials = Table(
-    "template_vault_credentials", Base.metadata,
+    "template_vault_credentials",
+    Base.metadata,
     Column("template_id", ForeignKey("templates.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 inventory_source_vault_credentials = Table(
-    "inventory_source_vault_credentials", Base.metadata,
+    "inventory_source_vault_credentials",
+    Base.metadata,
     Column("source_id", ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 team_vault_credentials = Table(
-    "team_vault_credentials", Base.metadata,
+    "team_vault_credentials",
+    Base.metadata,
     Column("team_id", ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 organization_vault_credentials = Table(
-    "organization_vault_credentials", Base.metadata,
+    "organization_vault_credentials",
+    Base.metadata,
     Column("organization_id", ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
@@ -417,7 +479,8 @@ organization_vault_credentials = Table(
 # A template's application credentials (kinds "environment" and "netbox"): their variables and files in the
 # job's environment, for the playbook's API calls (NetBox, Satellite, IPA, ...).
 template_application_credentials = Table(
-    "template_application_credentials", Base.metadata,
+    "template_application_credentials",
+    Base.metadata,
     Column("template_id", ForeignKey("templates.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
@@ -425,7 +488,8 @@ template_application_credentials = Table(
 # The credentials a job was given (jobspec.build, when the worker fetches its spec): a playbook job's inventory's hosts' and
 # groups', its default, vault and application credentials and its EE's registry login; a sync's. Gone with either.
 job_credentials = Table(
-    "job_credentials", Base.metadata,
+    "job_credentials",
+    Base.metadata,
     Column("job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
     Column("credential_id", ForeignKey("credentials.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
@@ -433,7 +497,8 @@ job_credentials = Table(
 # The notifiers attached to a job's places (for any event) while it ran, recorded with its status changes
 # (notifications._before_commit): a notifier's Jobs tab. Gone with either.
 job_notifiers = Table(
-    "job_notifiers", Base.metadata,
+    "job_notifiers",
+    Base.metadata,
     Column("job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
     Column("notifier_id", ForeignKey("notifiers.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
@@ -442,6 +507,7 @@ job_notifiers = Table(
 class Host(Base):
     """A host. manual: made by hand (the hand-made claim); address, port and vars are that claim's, the
     first layer. A source's claim is a HostSource; a host without any claim is deleted."""
+
     __tablename__ = "hosts"
     __table_args__ = (UniqueConstraint("inventory_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -463,6 +529,7 @@ class Host(Base):
 class Group(Base):
     """A group; manual, vars and priority as for hosts. hosts and children are the memberships of every claim
     together; changing them here changes the hand-made claim (routes._set_members)."""
+
     __tablename__ = "groups"
     __table_args__ = (UniqueConstraint("inventory_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -488,6 +555,7 @@ class Group(Base):
 class InventorySource(Base):
     """Where an inventory's hosts and groups come from: ansible-inventory on a path in a project
     (docs: design/inventory-sources.md). position orders the sources; later ones' variables win."""
+
     __tablename__ = "inventory_sources"
     __table_args__ = (UniqueConstraint("inventory_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -502,10 +570,12 @@ class InventorySource(Base):
     # None: the worker's GLODRIK_MANAGEMENT_EE.
     execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id")
     execution_environment: Mapped[ExecutionEnvironment | None] = relationship()
-    credentials: Mapped[list[Credential]] = relationship(secondary=inventory_source_credentials,
-                                                         order_by="Credential.name")
-    vault_credentials: Mapped[list[Credential]] = relationship(secondary=inventory_source_vault_credentials,
-                                                               order_by="Credential.name")
+    credentials: Mapped[list[Credential]] = relationship(
+        secondary=inventory_source_credentials, order_by="Credential.name"
+    )
+    vault_credentials: Mapped[list[Credential]] = relationship(
+        secondary=inventory_source_vault_credentials, order_by="Credential.name"
+    )
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
     ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
@@ -522,7 +592,8 @@ class InventorySource(Base):
     revision: Mapped[str | None] = mapped_column(String(64))
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_inventory_sources_sync_job_id"))
+        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_inventory_sources_sync_job_id")
+    )
     sync_status: Mapped[str | None] = mapped_column(String(20))
     sync_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created()
@@ -535,10 +606,12 @@ class InventorySource(Base):
 class HostSource(Base):
     """A source's claim on a host, with its layer: variables, and address and port if it set them
     (ansible_host, ansible_port)."""
+
     __tablename__ = "host_sources"
     host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True)
-    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sources.id", ondelete="CASCADE"),
-                                                 primary_key=True, index=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
     source: Mapped[InventorySource] = relationship(lazy="joined")
     vars: Mapped[dict] = mapped_column(Json, default=dict)
     address: Mapped[str | None] = mapped_column(String(253))
@@ -547,10 +620,12 @@ class HostSource(Base):
 
 class GroupSource(Base):
     """A source's claim on a group, with its variables and priority (ansible_group_priority)."""
+
     __tablename__ = "group_sources"
     group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
-    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sources.id", ondelete="CASCADE"),
-                                                 primary_key=True, index=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("inventory_sources.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
     source: Mapped[InventorySource] = relationship(lazy="joined")
     vars: Mapped[dict] = mapped_column(Json, default=dict)
     priority: Mapped[int | None] = mapped_column(Integer)
@@ -601,7 +676,8 @@ class Project(Owned, Base):
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The latest sync job, whatever its result.
     sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_projects_sync_job_id"))
+        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_projects_sync_job_id")
+    )
     sync_status: Mapped[str | None] = mapped_column(String(20))
     description: Mapped[str] = mapped_column(Text, default="")
     # What the last successful sync's commit offers: {"playbooks", "roles", "collections"} (the worker's
@@ -615,11 +691,13 @@ class Project(Owned, Base):
     sync_on_push: Mapped[bool] = mapped_column(default=False)
     webhook_pending: Mapped[bool] = mapped_column(default=False)
     webhook_secrets: Mapped[list[WebhookSecret]] = relationship(
-        order_by="WebhookSecret.created_at", lazy="selectin", passive_deletes=True)
+        order_by="WebhookSecret.created_at", lazy="selectin", passive_deletes=True
+    )
 
     @property
     def webhook_secret_count(self) -> int:
         return len(self.webhook_secrets)
+
     created_at: Mapped[datetime] = _created()
 
 
@@ -627,6 +705,7 @@ class WebhookSecret(Base):
     """A secret a git server signs its push webhooks with (or sends, GitLab), for a project's sync on push.
     Several per project: to rotate without a gap, and for mirrors. Encrypted (webhooks.encrypt); the API
     shows it once, when it's made."""
+
     __tablename__ = "project_webhook_secrets"
     __table_args__ = (UniqueConstraint("project_id", "name"),)
     id: Mapped[uuid.UUID] = _id()
@@ -640,6 +719,7 @@ class WebhookSecret(Base):
 
 class Folder(Base):
     """A folder of templates in a team. Names are unique among siblings, also at the team's top level."""
+
     __tablename__ = "folders"
     __table_args__ = (UniqueConstraint("team_id", "parent_id", "name", postgresql_nulls_not_distinct=True),)
     id: Mapped[uuid.UUID] = _id()
@@ -669,10 +749,12 @@ class Template(Base):
     # over them, unlike in AAP); below it come the team's and the organization's defaults.
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     credential: Mapped[Credential | None] = relationship()
-    vault_credentials: Mapped[list[Credential]] = relationship(secondary=template_vault_credentials,
-                                                               order_by="Credential.name")
-    application_credentials: Mapped[list[Credential]] = relationship(secondary=template_application_credentials,
-                                                                     order_by="Credential.name")
+    vault_credentials: Mapped[list[Credential]] = relationship(
+        secondary=template_vault_credentials, order_by="Credential.name"
+    )
+    application_credentials: Mapped[list[Credential]] = relationship(
+        secondary=template_application_credentials, order_by="Credential.name"
+    )
     execution_environment_id: Mapped[uuid.UUID] = _fk("execution_environments.id", nullable=False)
     execution_environment: Mapped[ExecutionEnvironment] = relationship()
     limit: Mapped[str | None] = mapped_column(Text)
@@ -705,7 +787,8 @@ class Template(Base):
 
 # The inventory syncs a launch waits for (update on launch), besides its project sync (Job.sync_job_id).
 job_inventory_syncs = Table(
-    "job_inventory_syncs", Base.metadata,
+    "job_inventory_syncs",
+    Base.metadata,
     Column("job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
     Column("sync_job_id", ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
@@ -714,11 +797,11 @@ job_inventory_syncs = Table(
 class Job(Base):
     """A playbook run of a template, a project sync (kind "project_sync", template_id null) or an inventory
     source's sync (kind "inventory_sync": inventory_source_id, inventory_id and the project's commit it read)."""
+
     __tablename__ = "jobs"
     id: Mapped[uuid.UUID] = _id()
     # Shown as #1847: a sequence over all jobs, in launch order (migration 0023).
-    number: Mapped[int] = mapped_column(BigInteger, server_default=text("nextval('jobs_number_seq')"),
-                                        unique=True)
+    number: Mapped[int] = mapped_column(BigInteger, server_default=text("nextval('jobs_number_seq')"), unique=True)
     kind: Mapped[str] = mapped_column(String(20), default="playbook", server_default="playbook")
     # What started it: manual (a user's launch or sync), relaunch, webhook (a push), launch (the sync a
     # launch waits for), schedule.
@@ -745,9 +828,12 @@ class Job(Base):
     # until that and its inventory syncs (job_inventory_syncs) finish.
     sync_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
     inventory_syncs: Mapped[list[Job]] = relationship(
-        secondary=job_inventory_syncs, primaryjoin=lambda: Job.id == job_inventory_syncs.c.job_id,
-        secondaryjoin=lambda: Job.id == job_inventory_syncs.c.sync_job_id, order_by=lambda: Job.created_at,
-        viewonly=True)
+        secondary=job_inventory_syncs,
+        primaryjoin=lambda: Job.id == job_inventory_syncs.c.job_id,
+        secondaryjoin=lambda: Job.id == job_inventory_syncs.c.sync_job_id,
+        order_by=lambda: Job.created_at,
+        viewonly=True,
+    )
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="SET NULL")
     template: Mapped[Template | None] = relationship()
     template_name: Mapped[str] = mapped_column(String(127))  # kept if the template goes away; a sync's project
@@ -828,6 +914,7 @@ class Schedule(Base):
     """Launches a template, or syncs a project or an inventory source, by a rule in a time zone
     (docs: design/schedules.md; recurrence.py). Exactly one of the targets is set; it runs with its
     owner's rights (the user who created or last changed it), checked at every run."""
+
     __tablename__ = "schedules"
     id: Mapped[uuid.UUID] = _id()
     organization_id: Mapped[uuid.UUID] = _fk("organizations.id", nullable=False, ondelete="CASCADE")
@@ -861,6 +948,7 @@ class Notifier(Owned, Base):
     fixed addresses and optionally to whoever launched the job (their user's e-mail address); kind "teams" to a
     Teams Workflows webhook (its URL encrypted in secret), optionally with an Entra app's token (credential of
     kind entra); kind "slack" to a Slack app's incoming webhook (its URL encrypted in secret)."""
+
     __tablename__ = "notifiers"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
@@ -875,6 +963,7 @@ class Notifier(Owned, Base):
     @property
     def has_webhook_url(self) -> bool:
         return self.secret is not None
+
     recipients: Mapped[list] = mapped_column(Json, default=list)
     notify_launcher: Mapped[bool] = mapped_column(default=False)
     # The time zone of the times in its mails (an IANA name), and whether failed tasks' output goes in them.
@@ -888,6 +977,7 @@ class NotificationSubscription(Base):
     scheduled run that didn't start). Exactly one scope is set: an organization or a team (all their jobs),
     a folder (its templates' jobs, subfolders included), a template, a project (its syncs) or an inventory
     (its sources' syncs)."""
+
     __tablename__ = "notification_subscriptions"
     id: Mapped[uuid.UUID] = _id()
     notifier_id: Mapped[uuid.UUID] = _fk("notifiers.id", nullable=False, ondelete="CASCADE")
@@ -904,6 +994,7 @@ class NotificationSubscription(Base):
 class Notification(Base):
     """One notification to send (an outbox, filled in the transaction of the job's change; notifications.py
     sends them): pending, sent or failed after its attempts."""
+
     __tablename__ = "notifications"
     id: Mapped[uuid.UUID] = _id()
     notifier_id: Mapped[uuid.UUID] = _fk("notifiers.id", nullable=False, ondelete="CASCADE")
@@ -924,15 +1015,19 @@ class Notification(Base):
 class SettingValue(Base):
     """An installation-wide setting set on the settings page (settings.FIELDS, settings_store.py); a secret one
     encrypted. Settings the environment sets aren't stored."""
+
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(63), primary_key=True)
     value: Mapped[Any] = mapped_column(Json, nullable=True)
     secret: Mapped[bytes | None] = mapped_column(LargeBinary)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Worker(Base):
     """A worker, as it registers with its heartbeat (docs: design/workers.md)."""
+
     __tablename__ = "workers"
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(127), unique=True)
@@ -954,17 +1049,20 @@ class Worker(Base):
 
 class WorkerCopy(Base):
     """A copying worker's copy of a git project's clone."""
+
     __tablename__ = "worker_copies"
     worker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workers.id", ondelete="CASCADE"), primary_key=True)
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True,
-                                                  index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(20))  # copying, ok, failed or missing (not on the source)
     source: Mapped[str | None] = mapped_column(String(1024))
     # The start of the last successful copy: it holds every sync from that source finished before.
     as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
-                                                 onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class JobEvent(Base):
@@ -973,6 +1071,7 @@ class JobEvent(Base):
     status, task_uuid, action, started, ended and duration are taken from the
     event when it's stored, for filtering and statistics (summaries.derive).
     """
+
     __tablename__ = "job_events"
     __table_args__ = (UniqueConstraint("job_id", "counter"), Index("ix_job_events_job_id_host", "job_id", "host"))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -998,6 +1097,7 @@ class JobEvent(Base):
 
 class _Counts:
     """Results as in Ansible's PLAY RECAP: ok includes changed."""
+
     ok: Mapped[int] = mapped_column(Integer, default=0)
     changed: Mapped[int] = mapped_column(Integer, default=0)
     failed: Mapped[int] = mapped_column(Integer, default=0)
@@ -1018,6 +1118,7 @@ class JobHostSummary(_Counts, Base):
 
 class JobTaskStat(_Counts, Base):
     """One row per task of a job, over all its hosts. Tasks are matched by file, line and name."""
+
     __tablename__ = "job_task_stats"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     job_id: Mapped[uuid.UUID] = _fk("jobs.id", nullable=False, ondelete="CASCADE")
@@ -1044,9 +1145,12 @@ class AuditEntry(Base):
     """One entry of the audit log (audit.py; docs: design/audit-log.md). Written only by audit.py, in the
     transaction of the change; the database refuses updates and deletes. No foreign keys: entries outlive
     what they name, so names are kept as they were."""
+
     __tablename__ = "audit_log"
-    __table_args__ = (Index("ix_audit_log_object", "object_type", "object_id"),
-                      Index("ix_audit_log_parent", "parent_type", "parent_id"))
+    __table_args__ = (
+        Index("ix_audit_log_object", "object_type", "object_id"),
+        Index("ix_audit_log_parent", "parent_type", "parent_id"),
+    )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)  # in chain order
     time: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     # user (actor_id, actor_name the username as it was) or system (actor_name the reason, e.g. "push (github)").
@@ -1075,6 +1179,7 @@ class VariablePreview(Base):
     """What a template's playbook gives one host's plays, worked out by Ansible in the template's EE on a worker
     (docs: design/variables-and-inventory.md, "Variable view"): pending (on a worker's queue), running, done
     (result) or failed (error). Kept a day; the commit it read is recorded."""
+
     __tablename__ = "variable_previews"
     id: Mapped[uuid.UUID] = _id()
     template_id: Mapped[uuid.UUID] = _fk("templates.id", nullable=False, ondelete="CASCADE")

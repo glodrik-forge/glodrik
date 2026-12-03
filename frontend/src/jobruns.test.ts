@@ -9,7 +9,8 @@ describe("formatStart", () => {
   const at = (d: Date) => d.toISOString();
   const time = (d: Date) => formatClock(d);
   it("says today and yesterday", () => {
-    const today = new Date(2026, 10, 8, 19, 6), yesterday = new Date(2026, 10, 7, 23, 59);
+    const today = new Date(2026, 10, 8, 19, 6),
+      yesterday = new Date(2026, 10, 7, 23, 59);
     expect(formatStart(at(today), now)).toBe(`Today, ${time(today)}`);
     expect(formatStart(at(yesterday), now)).toBe(`Yesterday, ${time(yesterday)}`);
   });

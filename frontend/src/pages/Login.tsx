@@ -3,7 +3,15 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
-  Alert, Button, Divider, Form, FormGroup, InputGroup, InputGroupItem, Spinner, TextInput,
+  Alert,
+  Button,
+  Divider,
+  Form,
+  FormGroup,
+  InputGroup,
+  InputGroupItem,
+  Spinner,
+  TextInput,
 } from "@patternfly/react-core";
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 import EyeIcon from "@patternfly/react-icons/dist/esm/icons/eye-icon";
@@ -36,7 +44,9 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [sso, setSso] = useState<SsoInfo | null>(null);
 
-  useEffect(() => { void ssoInfo().then(setSso); }, []);
+  useEffect(() => {
+    void ssoInfo().then(setSso);
+  }, []);
 
   useEffect(() => {
     if (!ssoCode) return;
@@ -73,7 +83,11 @@ export function Login() {
       <section className="glodrik-login-hero" aria-label="Glodrik">
         <Logo />
         <div className="glodrik-login-claim">
-          <h1>Great automation.<br />Forged together.</h1>
+          <h1>
+            Great automation.
+            <br />
+            Forged together.
+          </h1>
           <p>One place to run, manage, and scale your automation.</p>
         </div>
         <ForgeArt />
@@ -82,51 +96,106 @@ export function Login() {
 
       <main className="glodrik-login-panel">
         <div className="glodrik-login-form">
-          <div className="glodrik-login-compact-brand"><Logo /></div>
+          <div className="glodrik-login-compact-brand">
+            <Logo />
+          </div>
           <h2>Welcome to Glodrik</h2>
           <p className="glodrik-login-subtitle">Sign in to your workspace</p>
           {ssoCode && !error ? (
-            <div className="glodrik-login-sso-wait"><Spinner size="lg" aria-label="Signing in" /> Signing in…</div>
-          ) : (<>
-          {error && <Alert variant="danger" isInline isPlain title={error} className="glodrik-login-error" />}
-          {ssoOn && (<>
-            <Button component="a" href={ssoLoginUrl(afterSignIn(location.pathname, location.search))} variant="primary"
-              size="lg" isBlock icon={<ArrowRightIcon />} iconPosition="end" className="glodrik-login-sso">
-              Sign in with {sso?.name}
-            </Button>
-            <p className="glodrik-login-or">or with a Glodrik account</p>
-          </>)}
-          <Form onSubmit={submit}>
-            <FormGroup label="Username" fieldId="username">
-              <TextInput id="username" value={username} onChange={(_e, v) => setUsername(v)} isRequired
-                autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
-            </FormGroup>
-            <FormGroup label="Password" fieldId="password">
-              <InputGroup className="glodrik-input-unit">
-                <InputGroupItem isFill>
-                  <TextInput id="password" type={showPassword ? "text" : "password"} value={password}
-                    onChange={(_e, v) => setPassword(v)} isRequired autoComplete="current-password" />
-                </InputGroupItem>
-                <InputGroupItem>
-                  <Button variant="control" onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Hide characters" : "Show characters"} aria-pressed={showPassword}
-                    icon={showPassword ? <EyeSlashIcon /> : <EyeIcon />} />
-                </InputGroupItem>
-              </InputGroup>
-            </FormGroup>
-            <Button type="submit" variant={ssoOn ? "secondary" : "primary"} size="lg" isBlock icon={<ArrowRightIcon />} iconPosition="end" isLoading={busy} isDisabled={busy}>
-              Sign in
-            </Button>
-          </Form>
-          </>)}
+            <div className="glodrik-login-sso-wait">
+              <Spinner size="lg" aria-label="Signing in" /> Signing in…
+            </div>
+          ) : (
+            <>
+              {error && (
+                <Alert
+                  variant="danger"
+                  isInline
+                  isPlain
+                  title={error}
+                  className="glodrik-login-error"
+                />
+              )}
+              {ssoOn && (
+                <>
+                  <Button
+                    component="a"
+                    href={ssoLoginUrl(afterSignIn(location.pathname, location.search))}
+                    variant="primary"
+                    size="lg"
+                    isBlock
+                    icon={<ArrowRightIcon />}
+                    iconPosition="end"
+                    className="glodrik-login-sso"
+                  >
+                    Sign in with {sso?.name}
+                  </Button>
+                  <p className="glodrik-login-or">or with a Glodrik account</p>
+                </>
+              )}
+              <Form onSubmit={submit}>
+                <FormGroup label="Username" fieldId="username">
+                  <TextInput
+                    id="username"
+                    value={username}
+                    onChange={(_e, v) => setUsername(v)}
+                    isRequired
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    autoFocus
+                  />
+                </FormGroup>
+                <FormGroup label="Password" fieldId="password">
+                  <InputGroup className="glodrik-input-unit">
+                    <InputGroupItem isFill>
+                      <TextInput
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(_e, v) => setPassword(v)}
+                        isRequired
+                        autoComplete="current-password"
+                      />
+                    </InputGroupItem>
+                    <InputGroupItem>
+                      <Button
+                        variant="control"
+                        onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? "Hide characters" : "Show characters"}
+                        aria-pressed={showPassword}
+                        icon={showPassword ? <EyeSlashIcon /> : <EyeIcon />}
+                      />
+                    </InputGroupItem>
+                  </InputGroup>
+                </FormGroup>
+                <Button
+                  type="submit"
+                  variant={ssoOn ? "secondary" : "primary"}
+                  size="lg"
+                  isBlock
+                  icon={<ArrowRightIcon />}
+                  iconPosition="end"
+                  isLoading={busy}
+                  isDisabled={busy}
+                >
+                  Sign in
+                </Button>
+              </Form>
+            </>
+          )}
           <Divider className="glodrik-login-divider" />
           <p className="glodrik-login-help">Need access? Contact your administrator.</p>
         </div>
         <footer className="glodrik-login-foot">
           <span>Glodrik · Open source automation</span>
           <span className="glodrik-login-links">
-            <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">Documentation <ExternalLinkAltIcon /></a>
-            <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code <ExternalLinkAltIcon /></a>
+            <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">
+              Documentation <ExternalLinkAltIcon />
+            </a>
+            <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
+              Source code <ExternalLinkAltIcon />
+            </a>
           </span>
         </footer>
       </main>

@@ -55,6 +55,7 @@ def podman(tmp_path, monkeypatch):
 
         def put(self, name, text):
             (state / name).write_text(text)
+
     return P()
 
 
@@ -87,21 +88,44 @@ def test_a_pull_that_fails(podman, tmp_path):
 
 
 def test_local_images(podman):
-    podman.put("images.json", json.dumps([
-        {"Names": ["quay.io/x/ee:1", "quay.io/x/ee:latest"], "Digest": "sha256:aa"},
-        {"Names": None, "Digest": "sha256:bb"}]))  # dangling: no name
-    assert images.local_images() == [{"image": "quay.io/x/ee:1", "digest": "sha256:aa"},
-                                     {"image": "quay.io/x/ee:latest", "digest": "sha256:aa"}]
+    podman.put(
+        "images.json",
+        json.dumps(
+            [
+                {"Names": ["quay.io/x/ee:1", "quay.io/x/ee:latest"], "Digest": "sha256:aa"},
+                {"Names": None, "Digest": "sha256:bb"},
+            ]
+        ),
+    )  # dangling: no name
+    assert images.local_images() == [
+        {"image": "quay.io/x/ee:1", "digest": "sha256:aa"},
+        {"image": "quay.io/x/ee:latest", "digest": "sha256:aa"},
+    ]
 
 
 def test_inspection(podman, tmp_path):
     podman.has("present")
-    podman.put("inspect.out", "a warning\n" + json.dumps({
-        "python": "3.12.1", "ansible_core": "2.16.14", "ansible_runner": "2.4.2", "os": "RHEL 9",
-        "tools": {"ssh": True, "setsid": True}, "collections": [
-            {"name": "ansible._protomatter", "version": "*", "path": "/x"},
-            {"name": "community.general", "version": "9.0.0", "path": "/usr/share"}]}) + "\n")
-    found = images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm", "--network", "none"])
+    podman.put(
+        "inspect.out",
+        "a warning\n"
+        + json.dumps(
+            {
+                "python": "3.12.1",
+                "ansible_core": "2.16.14",
+                "ansible_runner": "2.4.2",
+                "os": "RHEL 9",
+                "tools": {"ssh": True, "setsid": True},
+                "collections": [
+                    {"name": "ansible._protomatter", "version": "*", "path": "/x"},
+                    {"name": "community.general", "version": "9.0.0", "path": "/usr/share"},
+                ],
+            }
+        )
+        + "\n",
+    )
+    found = images.inspect(
+        "quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm", "--network", "none"]
+    )
     assert found["ansible_core"] == "2.16.14" and found["digest"] == "sha256:abc"
     assert found["collections"] == [{"name": "community.general", "version": "9.0.0"}]
     assert "run --rm --network none quay.io/x/ee:1 sh -c" in podman.calls()
@@ -121,11 +145,18 @@ def test_inspection_script_is_shell():
 def test_spec(tmp_path):
     s = spec(lambda d: d.update(project_dir=str(project(tmp_path))))
     assert (s.ee_pull, s.ee_registry) == ("never", None)  # before execution environments: never pulled
-    s = spec(lambda d: d.update(ee_pull="always", ee_registry={"host": "quay.io:443", "username": "robot",
-                                                               "password": "s3cret-token"}))
+    s = spec(
+        lambda d: d.update(
+            ee_pull="always", ee_registry={"host": "quay.io:443", "username": "robot", "password": "s3cret-token"}
+        )
+    )
     assert s.ee_pull == "always" and s.ee_registry.host == "quay.io:443"
     assert "s3cret-token" in s.secrets()  # masked
-    for bad in ({"ee_pull": "sometimes"}, {"ee_registry": {"host": "https://quay.io", "username": "r", "password": "p"}},
-                {"ee_registry": {"host": "quay.io", "username": "", "password": "p"}}, {"ee_registry": "x"}):
+    for bad in (
+        {"ee_pull": "sometimes"},
+        {"ee_registry": {"host": "https://quay.io", "username": "r", "password": "p"}},
+        {"ee_registry": {"host": "quay.io", "username": "", "password": "p"}},
+        {"ee_registry": "x"},
+    ):
         with pytest.raises(SpecError, match="ee_"):
             spec(lambda d, bad=bad: d.update(bad))

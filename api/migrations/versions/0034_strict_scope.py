@@ -14,18 +14,18 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '8e2c4f6a1b37'
-down_revision = '5a1d7e3c9b62'
+revision = "8e2c4f6a1b37"
+down_revision = "5a1d7e3c9b62"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('templates', sa.Column('strict_scope', sa.Boolean(), nullable=False, server_default=sa.false()))
-    op.add_column('jobs', sa.Column('strict_scope', sa.Boolean(), nullable=True))
+    op.add_column("templates", sa.Column("strict_scope", sa.Boolean(), nullable=False, server_default=sa.false()))
+    op.add_column("jobs", sa.Column("strict_scope", sa.Boolean(), nullable=True))
     op.execute("UPDATE jobs SET strict_scope = true WHERE kind = 'playbook'")
 
 
 def downgrade() -> None:
-    op.drop_column('jobs', 'strict_scope')
-    op.drop_column('templates', 'strict_scope')
+    op.drop_column("jobs", "strict_scope")
+    op.drop_column("templates", "strict_scope")

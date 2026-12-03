@@ -5,7 +5,17 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText,
+  Alert,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  Flex,
+  MenuToggle,
+  PageSection,
+  Tab,
+  Tabs,
+  TabTitleText,
 } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
@@ -39,8 +49,13 @@ export function TeamPage() {
   const team = useLoad((s) => api.get<Team>(`/teams/${id}`, s), [id]);
   const summary = useLoad((s) => api.get<PlaceSummary>(`/teams/${id}/summary`, s), [id]);
   const t = team.data;
-  const creds = useLoad((s) => (t ? api.get<Credential[]>(`/credentials?organization=${t.organization_id}`, s) : Promise.resolve([])),
-    [t?.organization_id]);
+  const creds = useLoad(
+    (s) =>
+      t
+        ? api.get<Credential[]>(`/credentials?organization=${t.organization_id}`, s)
+        : Promise.resolve([]),
+    [t?.organization_id],
+  );
   useBreadcrumb([{ label: t?.name ?? "…" }]);
   const auditLink = useAuditLink(t ? { ...t, organization_id: t.organization_id } : null);
   const [menu, setMenu] = useState(false);
@@ -49,31 +64,67 @@ export function TeamPage() {
   const edit = t && can(t, "admin") ? () => navigate(`/teams/${t.id}/edit`) : undefined;
   const credential = (cid: string | null) => creds.data?.find((c) => c.id === cid);
   // A count opens its list with the team chosen in the sidebar, which lists filter by (only teams one may create in).
-  const open = t && can(t, "edit") ? (to: string) => { selectTeam(t.id); navigate(to); } : undefined;
+  const open =
+    t && can(t, "edit")
+      ? (to: string) => {
+          selectTeam(t.id);
+          navigate(to);
+        }
+      : undefined;
 
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
         {team.error && <Alert variant="danger" isInline title={team.error} />}
         {t && (
-          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
             <div className="glodrik-project-title">
               <KindTitle kind="team">{t.name}</KindTitle>
               {t.description && <p className="glodrik-project-description">{t.description}</p>}
-              <div className="glodrik-muted glodrik-project-path">Your role: {roleOf(t.access) ?? "only inside it"}</div>
+              <div className="glodrik-muted glodrik-project-path">
+                Your role: {roleOf(t.access) ?? "only inside it"}
+              </div>
             </div>
             {(edit || orgAdmin) && (
               <Flex gap={{ default: "gapSm" }}>
-                {edit && <Button icon={<PencilAltIcon />} onClick={edit}>Edit team</Button>}
+                {edit && (
+                  <Button icon={<PencilAltIcon />} onClick={edit}>
+                    Edit team
+                  </Button>
+                )}
                 {orgAdmin && (
-                  <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                  <Dropdown
+                    isOpen={menu}
+                    onOpenChange={setMenu}
+                    popperProps={{ position: "end" }}
                     toggle={(ref) => (
-                      <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                        onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
-                    )}>
+                      <MenuToggle
+                        ref={ref}
+                        variant="plain"
+                        className="glodrik-kebab"
+                        aria-label="More actions"
+                        isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}
+                      >
+                        <EllipsisVIcon />
+                      </MenuToggle>
+                    )}
+                  >
                     <DropdownList>
-                      <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete team</DropdownItem>
+                      <DropdownItem
+                        isDanger
+                        onClick={() => {
+                          setMenu(false);
+                          setDeleting(true);
+                        }}
+                      >
+                        Delete team
+                      </DropdownItem>
                     </DropdownList>
                   </Dropdown>
                 )}
@@ -82,7 +133,13 @@ export function TeamPage() {
           </Flex>
         )}
         {t && (
-          <Tabs activeKey={tab} onSelect={(_e, k) => setParams(k === "details" ? {} : { tab: String(k) }, { replace: true })} aria-label="Team">
+          <Tabs
+            activeKey={tab}
+            onSelect={(_e, k) =>
+              setParams(k === "details" ? {} : { tab: String(k) }, { replace: true })
+            }
+            aria-label="Team"
+          >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
@@ -92,35 +149,83 @@ export function TeamPage() {
       <PageSection isFilled>
         {t && tab === "details" && (
           <div className="glodrik-project-details">
-            {summary.data && <CountTiles label="What it holds" tiles={countTiles(summary.data, true)} onOpen={open && ((x) => open(x.to))} />}
+            {summary.data && (
+              <CountTiles
+                label="What it holds"
+                tiles={countTiles(summary.data, true)}
+                onOpen={open && ((x) => open(x.to))}
+              />
+            )}
             <div className="glodrik-card-grid glodrik-card-grid-even">
-              <Card title="Default credentials" onEdit={orgAdmin ? () => navigate("/organization?tab=credentials") : undefined}>
+              <Card
+                title="Default credentials"
+                onEdit={orgAdmin ? () => navigate("/organization?tab=credentials") : undefined}
+              >
                 <Row term="Machine credential">
-                  {t.default_credential_id
-                    ? (credential(t.default_credential_id) ? <CredentialLink c={credential(t.default_credential_id)!} /> : none("One you can't see"))
-                    : none("None: the organization's")}
+                  {t.default_credential_id ? (
+                    credential(t.default_credential_id) ? (
+                      <CredentialLink c={credential(t.default_credential_id)!} />
+                    ) : (
+                      none("One you can't see")
+                    )
+                  ) : (
+                    none("None: the organization's")
+                  )}
                 </Row>
                 <Row term="Vault credentials">
-                  <VaultCredentialList own={t.default_vault_credential_ids} defaults={vaultDefaults(null, org)} creds={creds.data} />
+                  <VaultCredentialList
+                    own={t.default_vault_credential_ids}
+                    defaults={vaultDefaults(null, org)}
+                    creds={creds.data}
+                  />
                 </Row>
               </Card>
             </div>
-            <History title="Recent changes" owner="team" path={`/teams/${t.id}/history`} auditLink={auditLink} />
+            <History
+              title="Recent changes"
+              owner="team"
+              path={`/teams/${t.id}/history`}
+              auditLink={auditLink}
+            />
           </div>
         )}
         {t && tab === "notifications" && (
-          <NotificationsTab scope={{ type: "team", id: t.id }} organizationId={t.organization_id} ownerTeam={t.id} canEdit={can(t, "edit")}
-            history={{ path: `/teams/${t.id}/history`, owner: "team" }} />
+          <NotificationsTab
+            scope={{ type: "team", id: t.id }}
+            organizationId={t.organization_id}
+            ownerTeam={t.id}
+            canEdit={can(t, "edit")}
+            history={{ path: `/teams/${t.id}/history`, owner: "team" }}
+          />
         )}
         {t && tab === "permissions" && (
           <>
-            <PermissionsView organizationName={org?.name}
-              scope={{ type: "team", id: t.id, name: t.name, organizationId: t.organization_id, canAdmin: can(t, "admin") }} />
-            <History title="Recent changes" owner="team" path={`/teams/${t.id}/history?topic=access`} auditLink={auditLink} />
+            <PermissionsView
+              organizationName={org?.name}
+              scope={{
+                type: "team",
+                id: t.id,
+                name: t.name,
+                organizationId: t.organization_id,
+                canAdmin: can(t, "admin"),
+              }}
+            />
+            <History
+              title="Recent changes"
+              owner="team"
+              path={`/teams/${t.id}/history?topic=access`}
+              auditLink={auditLink}
+            />
           </>
         )}
       </PageSection>
-      {deleting && t && <DeleteTeamModal team={t} onClose={() => setDeleting(false)} onDone={() => navigate("/organization?tab=teams")} />}
+      {deleting && t && (
+        <DeleteTeamModal
+          team={t}
+          onClose={() => setDeleting(false)}
+          onDone={() => navigate("/organization?tab=teams")}
+        />
+      )}
     </>
   );
 }

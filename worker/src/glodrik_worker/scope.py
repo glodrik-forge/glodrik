@@ -60,8 +60,9 @@ def _run(cmd: list[str], what: str) -> set[str]:
     return parse_list_hosts(r.stdout)
 
 
-def compute(spec: JobSpec, list_hosts_cmd: list[str], delegates_cmd: list[str] | None = None,
-            warnings: list[str] | None = None) -> set[str]:
+def compute(
+    spec: JobSpec, list_hosts_cmd: list[str], delegates_cmd: list[str] | None = None, warnings: list[str] | None = None
+) -> set[str]:
     """Run the list-hosts command (in the EE) and add the declared delegates: the command for their
     pattern if delegate_pattern() gave one, otherwise their names."""
     matched = _run(list_hosts_cmd, "the play's hosts")

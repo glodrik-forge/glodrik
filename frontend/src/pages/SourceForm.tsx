@@ -4,13 +4,40 @@
 // Docs: design/inventory-sources.md.
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Alert, Button, Checkbox, Form, FormGroup, PageSection, TextArea, TextInput } from "@patternfly/react-core";
 import {
-  api, can, usableBy, CREDENTIAL_KINDS, type Capability, type Credential, type ExecutionEnvironment, type Inventory, type InventorySource,
-  type Job, type Project,
+  Alert,
+  Button,
+  Checkbox,
+  Form,
+  FormGroup,
+  PageSection,
+  TextArea,
+  TextInput,
+} from "@patternfly/react-core";
+import {
+  api,
+  can,
+  usableBy,
+  CREDENTIAL_KINDS,
+  type Capability,
+  type Credential,
+  type ExecutionEnvironment,
+  type Inventory,
+  type InventorySource,
+  type Job,
+  type Project,
 } from "../api";
 import { environmentLabel } from "../environments";
-import { FieldHelp, HelpCheckbox, Helper, MAX_SECONDS, MenuSelect, MoreOptions, Seconds, Section } from "../components/FormCard";
+import {
+  FieldHelp,
+  HelpCheckbox,
+  Helper,
+  MAX_SECONDS,
+  MenuSelect,
+  MoreOptions,
+  Seconds,
+  Section,
+} from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";
 import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
@@ -25,30 +52,59 @@ export function SourceFormPage() {
   const { inv = "", id } = useParams();
   const owners = useOwners();
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
-  const source = useLoad((s) => (id ? api.get<InventorySource>(`/inventories/${inv}/sources/${id}`, s)
-    : Promise.resolve(undefined)), [inv, id]);
+  const source = useLoad(
+    (s) =>
+      id
+        ? api.get<InventorySource>(`/inventories/${inv}/sources/${id}`, s)
+        : Promise.resolve(undefined),
+    [inv, id],
+  );
   if (!inventory.data || (id && !source.data)) {
     const error = inventory.error ?? source.error;
     return (
       <PageSection>
-        {error ? <Alert variant="danger" isInline title={error} /> : <span className="glodrik-muted">Loading…</span>}
+        {error ? (
+          <Alert variant="danger" isInline title={error} />
+        ) : (
+          <span className="glodrik-muted">Loading…</span>
+        )}
       </PageSection>
     );
   }
-  return <SourceForm key={source.data?.id ?? "new"} inventory={inventory.data} source={source.data} owners={owners} />;
+  return (
+    <SourceForm
+      key={source.data?.id ?? "new"}
+      inventory={inventory.data}
+      source={source.data}
+      owners={owners}
+    />
+  );
 }
 
-function SourceForm({ inventory, source, owners }: { inventory: Inventory; source?: InventorySource; owners: Owners }) {
+function SourceForm({
+  inventory,
+  source,
+  owners,
+}: {
+  inventory: Inventory;
+  source?: InventorySource;
+  owners: Owners;
+}) {
   const navigate = useNavigate();
   const [form, setForm] = useState({
-    name: source?.name ?? "", description: source?.description ?? "", project_id: source?.project_id ?? "",
-    path: source?.path ?? "", execution_environment_id: source?.execution_environment_id ?? "",
-    proxy_credential_id: source?.proxy_credential_id ?? "", ca_credential_id: source?.ca_credential_id ?? "",
+    name: source?.name ?? "",
+    description: source?.description ?? "",
+    project_id: source?.project_id ?? "",
+    path: source?.path ?? "",
+    execution_environment_id: source?.execution_environment_id ?? "",
+    proxy_credential_id: source?.proxy_credential_id ?? "",
+    ca_credential_id: source?.ca_credential_id ?? "",
   });
   const [credentialIds, setCredentialIds] = useState<string[]>(source?.credential_ids ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(source?.vault_credential_ids ?? []);
   const [flags, setFlags] = useState({
-    sync_after_project: source?.sync_after_project ?? false, update_on_launch: source?.update_on_launch ?? false,
+    sync_after_project: source?.sync_after_project ?? false,
+    update_on_launch: source?.update_on_launch ?? false,
   });
   const [cache, setCache] = useState(String(source?.update_cache_seconds ?? 0));
   const [timeout, setTimeout_] = useState(String(source?.timeout_seconds ?? 300));
@@ -59,48 +115,78 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
   const org = inventory.organization_id;
   const projects = useLoad((s) => api.get<Project[]>(`/projects?organization=${org}`, s), [org]);
   const creds = useLoad((s) => api.get<Credential[]>(`/credentials?organization=${org}`, s), [org]);
-  const ees = useLoad((s) => api.get<ExecutionEnvironment[]>(`/execution-environments?organization=${org}`, s), [org]);
+  const ees = useLoad(
+    (s) => api.get<ExecutionEnvironment[]>(`/execution-environments?organization=${org}`, s),
+    [org],
+  );
   // What the user may use and the inventory's team may refer to (usableBy), and what's set now.
-  const usable = (c: { id: string; access?: Capability[]; team_id: string | null; shared_team_ids?: string[] },
-    current: string[]) => (can(c, "use") && usableBy(c, inventory.team_id)) || current.includes(c.id);
+  const usable = (
+    c: { id: string; access?: Capability[]; team_id: string | null; shared_team_ids?: string[] },
+    current: string[],
+  ) => (can(c, "use") && usableBy(c, inventory.team_id)) || current.includes(c.id);
   const projectChoices = (projects.data ?? []).filter((p) => usable(p, [source?.project_id ?? ""]));
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
     (creds.data ?? []).filter((c) => c.kind === kind && usable(c, [current ?? ""]));
   const pluginCreds = (creds.data ?? []).filter((c) => ENVIRONMENT_KINDS.includes(c.kind));
   const byId = Object.fromEntries(pluginCreds.map((c) => [c.id, c]));
-  const addable = pluginCreds.filter((c) => !credentialIds.includes(c.id) && can(c, "use") && usableBy(c, inventory.team_id));
+  const addable = pluginCreds.filter(
+    (c) => !credentialIds.includes(c.id) && can(c, "use") && usableBy(c, inventory.team_id),
+  );
   const proxies = ofKind("proxy", source?.proxy_credential_id);
   const cas = ofKind("ca", source?.ca_credential_id);
   const project = projects.data?.find((p) => p.id === form.project_id);
 
   const seconds = (v: string) => /^\d+$/.test(v) && Number(v) <= MAX_SECONDS;
-  const valid = !!form.name.trim() && !!form.project_id && !!form.path.trim() && seconds(cache) && seconds(timeout);
-  const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
-  const flag = (field: keyof typeof flags) => (_e: unknown, v: boolean) => setFlags((f) => ({ ...f, [field]: v }));
+  const valid =
+    !!form.name.trim() &&
+    !!form.project_id &&
+    !!form.path.trim() &&
+    seconds(cache) &&
+    seconds(timeout);
+  const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
+    setForm((f) => ({ ...f, [field]: v }));
+  const flag = (field: keyof typeof flags) => (_e: unknown, v: boolean) =>
+    setFlags((f) => ({ ...f, [field]: v }));
   const back = `/inventories/${inventory.id}?tab=sources`;
-  useBreadcrumb([{ label: inventory.name, to: back }, { label: source ? `Edit ${source.name}` : "New source" }]);
+  useBreadcrumb([
+    { label: inventory.name, to: back },
+    { label: source ? `Edit ${source.name}` : "New source" },
+  ]);
   const base = `/inventories/${inventory.id}/sources`;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || busy) return;
     const body = {
-      name: form.name.trim(), description: form.description.trim(), project_id: form.project_id,
-      path: form.path.trim(), execution_environment_id: form.execution_environment_id || null, credential_ids: credentialIds,
-      vault_credential_ids: vaultIds, proxy_credential_id: form.proxy_credential_id || null, ca_credential_id: form.ca_credential_id || null,
-      ...flags, update_cache_seconds: Number(cache), timeout_seconds: Number(timeout),
+      name: form.name.trim(),
+      description: form.description.trim(),
+      project_id: form.project_id,
+      path: form.path.trim(),
+      execution_environment_id: form.execution_environment_id || null,
+      credential_ids: credentialIds,
+      vault_credential_ids: vaultIds,
+      proxy_credential_id: form.proxy_credential_id || null,
+      ca_credential_id: form.ca_credential_id || null,
+      ...flags,
+      update_cache_seconds: Number(cache),
+      timeout_seconds: Number(timeout),
     };
     setBusy(true);
     setError(null);
     try {
-      const saved = source ? await api.patch<InventorySource>(`${base}/${source.id}`, body)
+      const saved = source
+        ? await api.patch<InventorySource>(`${base}/${source.id}`, body)
         : await api.post<InventorySource>(base, body);
       if (syncAfter) {
         try {
           await api.post<Job>(`${base}/${saved.id}/sync`, {});
         } catch (err) {
           // Saved; the sync didn't start (the project was never synced, say). The tab shows the source.
-          navigate(back, { state: { notice: `Saved, but the sync didn't start: ${err instanceof Error ? err.message : String(err)}` } });
+          navigate(back, {
+            state: {
+              notice: `Saved, but the sync didn't start: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          });
           return;
         }
       }
@@ -121,7 +207,9 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
         <div className="glodrik-form-narrow glodrik-form-head">
           {/* A source is part of its inventory: the inventory's icon. */}
           <KindTitle kind="inventory">{source ? "Edit source" : "New source"}</KindTitle>
-          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+          <span className="glodrik-muted">
+            <span className="glodrik-required">*</span> Required
+          </span>
         </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
@@ -131,66 +219,179 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
           )}
           <Section title="General">
             <div className="glodrik-form-grid">
-              <FormGroup label="Name" isRequired fieldId="s-name" labelHelp={<FieldHelp label="Name">Unique in the inventory.</FieldHelp>}>
-                <TextInput id="s-name" value={form.name} onChange={set("name")} isRequired maxLength={127} autoFocus={!source} />
+              <FormGroup
+                label="Name"
+                isRequired
+                fieldId="s-name"
+                labelHelp={<FieldHelp label="Name">Unique in the inventory.</FieldHelp>}
+              >
+                <TextInput
+                  id="s-name"
+                  value={form.name}
+                  onChange={set("name")}
+                  isRequired
+                  maxLength={127}
+                  autoFocus={!source}
+                />
               </FormGroup>
-              <FormGroup label="Project" isRequired fieldId="s-project"
-                labelHelp={<FieldHelp label="Project">Syncs read its last synced commit.</FieldHelp>}>
-                <MenuSelect id="s-project" value={form.project_id} onChange={pick("project_id")} placeholder="Choose a project"
+              <FormGroup
+                label="Project"
+                isRequired
+                fieldId="s-project"
+                labelHelp={
+                  <FieldHelp label="Project">Syncs read its last synced commit.</FieldHelp>
+                }
+              >
+                <MenuSelect
+                  id="s-project"
+                  value={form.project_id}
+                  onChange={pick("project_id")}
+                  placeholder="Choose a project"
                   filter={projectChoices.length > 10}
-                  options={projectChoices.map((p) => ({ value: p.id, label: `${p.name} (${owners.ownerLabel(p)})` }))} />
+                  options={projectChoices.map((p) => ({
+                    value: p.id,
+                    label: `${p.name} (${owners.ownerLabel(p)})`,
+                  }))}
+                />
                 {project?.kind === "git" && !project.revision && (
-                  <Helper variant="warning">Not synced yet: sync the project before the source.</Helper>
+                  <Helper variant="warning">
+                    Not synced yet: sync the project before the source.
+                  </Helper>
                 )}
               </FormGroup>
-              <FormGroup label="Path" isRequired fieldId="s-path" className="glodrik-form-wide"
-                labelHelp={<FieldHelp label="Path">In the project, as for ansible-inventory -i: an inventory file, a directory
-                  of them, or a plugin configuration such as netbox_inventory.yml. host_vars and group_vars beside it are
-                  read too. A change takes effect with the next sync, which removes what the source no longer reports.</FieldHelp>}>
-                <TextInput id="s-path" value={form.path} onChange={set("path")} isRequired className="glodrik-mono" />
+              <FormGroup
+                label="Path"
+                isRequired
+                fieldId="s-path"
+                className="glodrik-form-wide"
+                labelHelp={
+                  <FieldHelp label="Path">
+                    In the project, as for ansible-inventory -i: an inventory file, a directory of
+                    them, or a plugin configuration such as netbox_inventory.yml. host_vars and
+                    group_vars beside it are read too. A change takes effect with the next sync,
+                    which removes what the source no longer reports.
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="s-path"
+                  value={form.path}
+                  onChange={set("path")}
+                  isRequired
+                  className="glodrik-mono"
+                />
               </FormGroup>
               <FormGroup label="Description" fieldId="s-description" className="glodrik-form-wide">
-                <TextArea id="s-description" value={form.description} onChange={set("description")} maxLength={500}
-                  resizeOrientation="vertical" rows={2} />
+                <TextArea
+                  id="s-description"
+                  value={form.description}
+                  onChange={set("description")}
+                  maxLength={500}
+                  resizeOrientation="vertical"
+                  rows={2}
+                />
               </FormGroup>
             </div>
           </Section>
 
           <Section title="Credentials">
-            <PickList id="s-add-credential" label="Credentials" columns={["Credential", "Type"]}
+            <PickList
+              id="s-add-credential"
+              label="Credentials"
+              columns={["Credential", "Type"]}
               items={credentialIds.map((cid) => {
                 const c = byId[cid];
-                return { id: cid, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-                  detail: c ? CREDENTIAL_KINDS[c.kind] : undefined, icon: c && <CredentialIcon kind={c.kind} /> };
+                return {
+                  id: cid,
+                  label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                  detail: c ? CREDENTIAL_KINDS[c.kind] : undefined,
+                  icon: c && <CredentialIcon kind={c.kind} />,
+                };
               })}
-              options={addable.map((c) => ({ id: c.id, label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`, icon: <CredentialIcon kind={c.kind} /> }))}
+              options={addable.map((c) => ({
+                id: c.id,
+                label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`,
+                icon: <CredentialIcon kind={c.kind} />,
+              }))}
               onAdd={(v) => setCredentialIds((ids) => [...ids, v])}
               onRemove={(v) => setCredentialIds((ids) => ids.filter((x) => x !== v))}
-              help={<>NetBox and Environment credentials give the plugin its URL, tokens and files. They reach the
-                ansible-inventory run only, and their values are masked in its output. Two credentials can't set the
-                same variable.</>} />
-            <VaultCredentialsPick id="s-vault" creds={creds.data} value={vaultIds} onChange={setVaultIds} owners={owners}
+              help={
+                <>
+                  NetBox and Environment credentials give the plugin its URL, tokens and files. They
+                  reach the ansible-inventory run only, and their values are masked in its output.
+                  Two credentials can't set the same variable.
+                </>
+              }
+            />
+            <VaultCredentialsPick
+              id="s-vault"
+              creds={creds.data}
+              value={vaultIds}
+              onChange={setVaultIds}
+              owners={owners}
               ownerTeam={inventory.team_id}
-              defaults={vaultDefaults(owners.team(inventory.team_id), owners.organizations.find((o) => o.id === org))}
-              help={<>Ansible Vault passwords for the project's encrypted files ansible-inventory reads, such as group_vars
-                beside the path, one per vault ID. Values of encrypted files are stored encrypted again, and jobs decrypt
-                them with their own vault credentials.</>} />
+              defaults={vaultDefaults(
+                owners.team(inventory.team_id),
+                owners.organizations.find((o) => o.id === org),
+              )}
+              help={
+                <>
+                  Ansible Vault passwords for the project's encrypted files ansible-inventory reads,
+                  such as group_vars beside the path, one per vault ID. Values of encrypted files
+                  are stored encrypted again, and jobs decrypt them with their own vault
+                  credentials.
+                </>
+              }
+            />
             <div className="glodrik-form-mores">
-              <MoreOptions title="Connection settings" set={!!(form.proxy_credential_id || form.ca_credential_id)}
-                summary={[proxyName ? `Proxy: ${proxyName}` : "Proxy",
-                  caName ? `Certificate authorities: ${caName}` : "Certificate authorities"].join(" · ")}>
+              <MoreOptions
+                title="Connection settings"
+                set={!!(form.proxy_credential_id || form.ca_credential_id)}
+                summary={[
+                  proxyName ? `Proxy: ${proxyName}` : "Proxy",
+                  caName ? `Certificate authorities: ${caName}` : "Certificate authorities",
+                ].join(" · ")}
+              >
                 <div className="glodrik-form-grid">
-                  <FormGroup label="Proxy" fieldId="s-proxy"
-                    labelHelp={<FieldHelp label="Proxy">Given to the run as HTTP(S)_PROXY.</FieldHelp>}>
-                    <MenuSelect id="s-proxy" value={form.proxy_credential_id} onChange={pick("proxy_credential_id")}
-                      options={[{ value: "", label: "None: the plugin connects directly" },
-                        ...proxies.map((c) => credentialOption(c, `${c.name}: ${c.url} (${owners.ownerLabel(c)})`))]} />
+                  <FormGroup
+                    label="Proxy"
+                    fieldId="s-proxy"
+                    labelHelp={
+                      <FieldHelp label="Proxy">Given to the run as HTTP(S)_PROXY.</FieldHelp>
+                    }
+                  >
+                    <MenuSelect
+                      id="s-proxy"
+                      value={form.proxy_credential_id}
+                      onChange={pick("proxy_credential_id")}
+                      options={[
+                        { value: "", label: "None: the plugin connects directly" },
+                        ...proxies.map((c) =>
+                          credentialOption(c, `${c.name}: ${c.url} (${owners.ownerLabel(c)})`),
+                        ),
+                      ]}
+                    />
                   </FormGroup>
-                  <FormGroup label="Certificate authorities" fieldId="s-cas"
-                    labelHelp={<FieldHelp label="Certificate authorities">For an API with a private CA; added to the EE's.</FieldHelp>}>
-                    <MenuSelect id="s-cas" value={form.ca_credential_id} onChange={pick("ca_credential_id")}
-                      options={[{ value: "", label: "None: the EE's" },
-                        ...cas.map((c) => credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`))]} />
+                  <FormGroup
+                    label="Certificate authorities"
+                    fieldId="s-cas"
+                    labelHelp={
+                      <FieldHelp label="Certificate authorities">
+                        For an API with a private CA; added to the EE's.
+                      </FieldHelp>
+                    }
+                  >
+                    <MenuSelect
+                      id="s-cas"
+                      value={form.ca_credential_id}
+                      onChange={pick("ca_credential_id")}
+                      options={[
+                        { value: "", label: "None: the EE's" },
+                        ...cas.map((c) =>
+                          credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`),
+                        ),
+                      ]}
+                    />
                   </FormGroup>
                 </div>
               </MoreOptions>
@@ -200,44 +401,101 @@ function SourceForm({ inventory, source, owners }: { inventory: Inventory; sourc
           <Section title="Sync behavior">
             <div className="glodrik-form-sync">
               <div className="glodrik-form-checks" role="group" aria-label="Sync options">
-                <HelpCheckbox id="s-after-project" label="Sync after the project" isChecked={flags.sync_after_project}
+                <HelpCheckbox
+                  id="s-after-project"
+                  label="Sync after the project"
+                  isChecked={flags.sync_after_project}
                   onChange={flag("sync_after_project")}
-                  help="When a sync of the project brings a new commit, a push through its webhook included." />
-                <HelpCheckbox id="s-on-launch" label="Update on launch" isChecked={flags.update_on_launch}
-                  onChange={flag("update_on_launch")} help={<>Launches of templates using the inventory sync it first and
-                    wait, unless a sync within the cache timeout succeeded. A failed sync fails the launch.</>} />
+                  help="When a sync of the project brings a new commit, a push through its webhook included."
+                />
+                <HelpCheckbox
+                  id="s-on-launch"
+                  label="Update on launch"
+                  isChecked={flags.update_on_launch}
+                  onChange={flag("update_on_launch")}
+                  help={
+                    <>
+                      Launches of templates using the inventory sync it first and wait, unless a
+                      sync within the cache timeout succeeded. A failed sync fails the launch.
+                    </>
+                  }
+                />
               </div>
               <div className="glodrik-form-sync-side">
                 {flags.update_on_launch && (
-                  <FormGroup label="Cache timeout" fieldId="s-cache" labelHelp={<FieldHelp label="Cache timeout">
-                    A launch reuses a successful sync younger than this.</FieldHelp>}>
-                    <Seconds id="s-cache" value={cache} onChange={setCache} valid={seconds(cache)} />
+                  <FormGroup
+                    label="Cache timeout"
+                    fieldId="s-cache"
+                    labelHelp={
+                      <FieldHelp label="Cache timeout">
+                        A launch reuses a successful sync younger than this.
+                      </FieldHelp>
+                    }
+                  >
+                    <Seconds
+                      id="s-cache"
+                      value={cache}
+                      onChange={setCache}
+                      valid={seconds(cache)}
+                    />
                     <Helper>0: always sync.</Helper>
                   </FormGroup>
                 )}
-                <FormGroup label="Sync timeout" fieldId="s-timeout"
-                  labelHelp={<FieldHelp label="Sync timeout">A longer sync fails.</FieldHelp>}>
-                  <Seconds id="s-timeout" value={timeout} onChange={setTimeout_} valid={seconds(timeout)} />
+                <FormGroup
+                  label="Sync timeout"
+                  fieldId="s-timeout"
+                  labelHelp={<FieldHelp label="Sync timeout">A longer sync fails.</FieldHelp>}
+                >
+                  <Seconds
+                    id="s-timeout"
+                    value={timeout}
+                    onChange={setTimeout_}
+                    valid={seconds(timeout)}
+                  />
                   <Helper>0: no time limit.</Helper>
                 </FormGroup>
               </div>
             </div>
             <div className="glodrik-form-grid">
-              <FormGroup label="Execution environment" fieldId="s-ee" className="glodrik-form-wide"
-                labelHelp={<FieldHelp label="Execution environment">An image with the plugin's Python libraries, if the
-                  management EE lacks them. Collections can also come from the project's collections/requirements.yml.</FieldHelp>}>
-                <MenuSelect id="s-ee" value={form.execution_environment_id} onChange={pick("execution_environment_id")}
-                  options={[{ value: "", label: "Glodrik's management EE" },
-                    ...(ees.data ?? []).filter((x) => usable(x, [source?.execution_environment_id ?? ""]))
-                      .map((x) => ({ value: x.id, label: environmentLabel(x, owners) }))]} />
+              <FormGroup
+                label="Execution environment"
+                fieldId="s-ee"
+                className="glodrik-form-wide"
+                labelHelp={
+                  <FieldHelp label="Execution environment">
+                    An image with the plugin's Python libraries, if the management EE lacks them.
+                    Collections can also come from the project's collections/requirements.yml.
+                  </FieldHelp>
+                }
+              >
+                <MenuSelect
+                  id="s-ee"
+                  value={form.execution_environment_id}
+                  onChange={pick("execution_environment_id")}
+                  options={[
+                    { value: "", label: "Glodrik's management EE" },
+                    ...(ees.data ?? [])
+                      .filter((x) => usable(x, [source?.execution_environment_id ?? ""]))
+                      .map((x) => ({ value: x.id, label: environmentLabel(x, owners) })),
+                  ]}
+                />
               </FormGroup>
             </div>
           </Section>
           <div className="glodrik-form-actions">
-            <Checkbox id="s-sync-after" label={source ? "Sync after saving" : "Sync after creating"} isChecked={syncAfter}
-              onChange={(_e, v) => setSyncAfter(v)} className="glodrik-form-actions-start" />
-            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>{source ? "Save changes" : "Add source"}</Button>
+            <Checkbox
+              id="s-sync-after"
+              label={source ? "Sync after saving" : "Sync after creating"}
+              isChecked={syncAfter}
+              onChange={(_e, v) => setSyncAfter(v)}
+              className="glodrik-form-actions-start"
+            />
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {source ? "Save changes" : "Add source"}
+            </Button>
           </div>
         </Form>
       </PageSection>

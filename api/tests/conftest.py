@@ -66,6 +66,7 @@ def settings(database_url, monkeypatch_session) -> Settings:
 @pytest.fixture(scope="session")
 def valkey_client(settings):
     import valkey
+
     v = valkey.Valkey.from_url(settings.valkey_url)
     yield v
     for key in v.scan_iter(f"{settings.valkey_prefix}:*"):
@@ -93,10 +94,17 @@ def admin_user(client, database_url) -> dict:
     """An admin, created in the database as `python -m glodrik_api ensure-admin` does."""
     from sqlalchemy.orm import Session
     from glodrik_api import auth, models as m
+
     engine = create_engine(database_url)
     with Session(engine) as db:
-        user = m.User(id=uuid.uuid4(), username="admin", name="Admin", email="",
-                      password_hash=auth.hash_password(ADMIN_PASSWORD), is_admin=True)
+        user = m.User(
+            id=uuid.uuid4(),
+            username="admin",
+            name="Admin",
+            email="",
+            password_hash=auth.hash_password(ADMIN_PASSWORD),
+            is_admin=True,
+        )
         db.add(user)
         db.commit()
         out = {"id": str(user.id), "username": user.username}

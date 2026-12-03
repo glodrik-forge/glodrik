@@ -57,7 +57,7 @@ def error_of(output: str) -> str:
     for line in output.splitlines():
         for prefix in ("[ERROR]: ", "ERROR! "):
             if line.startswith(prefix):
-                return line[len(prefix):].strip()[:MAX_ERROR]
+                return line[len(prefix) :].strip()[:MAX_ERROR]
     lines = [x.strip() for x in output.splitlines() if x.strip() and not x.startswith("[WARNING]")]
     return (lines[-1] if lines else "ansible-playbook failed")[:MAX_ERROR]
 
@@ -77,39 +77,64 @@ def parse_one_by_one(output: str) -> dict[str, dict]:
     return out
 
 
-def command(cache: Path, ee_uid: int, image: str, podman: str, installed: bool, name: str, args: list[str]) -> list[str]:
+def command(
+    cache: Path, ee_uid: int, image: str, podman: str, installed: bool, name: str, args: list[str]
+) -> list[str]:
     from .projects import CACHE_MOUNT  # the project's cache, mounted as the sync mounts it
+
     install = f"{CACHE_MOUNT}/.install/{CONTENT_DIR}"
     roles = f"{CACHE_MOUNT}/repo/roles" + (f":{install}/roles" if installed else "")
     collections = f"{CACHE_MOUNT}/repo/collections" + (f":{install}/collections" if installed else "")
     env = {
         "ANSIBLE_ROLES_PATH": f"{roles}:{DEFAULT_ROLES}",
         "ANSIBLE_COLLECTIONS_PATH": f"{collections}:{DEFAULT_COLLECTIONS}",
-        "ANSIBLE_HOME": "/tmp/.ansible", "ANSIBLE_LOCAL_TEMP": "/tmp/.ansible/tmp",
-        "ANSIBLE_NOCOLOR": "1", "ANSIBLE_LOCALHOST_WARNING": "False",
-        "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False", "ANSIBLE_DEPRECATION_WARNINGS": "False",
+        "ANSIBLE_HOME": "/tmp/.ansible",
+        "ANSIBLE_LOCAL_TEMP": "/tmp/.ansible/tmp",
+        "ANSIBLE_NOCOLOR": "1",
+        "ANSIBLE_LOCALHOST_WARNING": "False",
+        "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
+        "ANSIBLE_DEPRECATION_WARNINGS": "False",
     }
-    return [podman, "run", "--rm", "-i", "--name", name, "--network", "none", "--pull=never",
-            "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}", "-v", f"{cache}:{CACHE_MOUNT}:ro,z",
-            "-w", f"{CACHE_MOUNT}/repo", *[x for k, v in env.items() for x in ("--env", f"{k}={v}")], image, *args]
+    return [
+        podman,
+        "run",
+        "--rm",
+        "-i",
+        "--name",
+        name,
+        "--network",
+        "none",
+        "--pull=never",
+        "--userns",
+        f"keep-id:uid={ee_uid},gid={ee_uid}",
+        "-v",
+        f"{cache}:{CACHE_MOUNT}:ro,z",
+        "-w",
+        f"{CACHE_MOUNT}/repo",
+        *[x for k, v in env.items() for x in ("--env", f"{k}={v}")],
+        image,
+        *args,
+    ]
 
 
 PARALLEL = 4  # playbooks listed at once in the one-by-one pass
 # Each playbook's output goes to a file of its own while PARALLEL run at once, then all are printed in order with
 # markers; playbooks not started within the budget are left out.
 ONE_BY_ONE = (
-    f'end=$(( $(date +%s) + {ONE_BY_ONE_BUDGET} )); d=$(mktemp -d); i=0; n=0; '
+    f"end=$(( $(date +%s) + {ONE_BY_ONE_BUDGET} )); d=$(mktemp -d); i=0; n=0; "
     f'for p; do [ "$(date +%s)" -ge "$end" ] && break; i=$((i+1)); '
     f'( ansible-playbook --list-tags -i localhost, -- "$p" > "$d/$i" 2>&1; echo $? > "$d/$i.rc" ) & '
     f'n=$((n+1)); [ "$n" -ge {PARALLEL} ] && {{ wait; n=0; }}; done; wait; '
     f'i=0; for p; do i=$((i+1)); [ -f "$d/$i.rc" ] || continue; printf "\n{_MARK}%s\n" "$p"; cat "$d/$i"; '
-    f'printf "{_RC}%s\n" "$(cat "$d/$i.rc")"; done')
+    f'printf "{_RC}%s\n" "$(cat "$d/$i.rc")"; done'
+)
 
 
 def _run(cmd: list[str], podman: str, name: str, timeout: int) -> tuple[int | None, str, str]:
     """rc (None: timed out, the container removed), stdout and stderr."""
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            errors="replace")
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
+    )
     try:
         out, err = proc.communicate(timeout=timeout)
         return proc.returncode, out, err
@@ -128,16 +153,30 @@ def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, podman: str
         return
     name = f"glodrik-job-{job_id}-tags"
     try:
-        rc, out, err = _run(command(cache, ee_uid, image, podman, installed, name,
-                                    ["ansible-playbook", "--list-tags", "-i", "localhost,", "--", *paths]),
-                            podman, name, BATCH_TIMEOUT)
+        rc, out, err = _run(
+            command(
+                cache,
+                ee_uid,
+                image,
+                podman,
+                installed,
+                name,
+                ["ansible-playbook", "--list-tags", "-i", "localhost,", "--", *paths],
+            ),
+            podman,
+            name,
+            BATCH_TIMEOUT,
+        )
         if rc == 0:
             found = parse_list_tags(out)
             results = {p: {"tags": found.get(p, [])} for p in paths}
         else:
-            rc, out, err = _run(command(cache, ee_uid, image, podman, installed, name,
-                                        ["sh", "-c", ONE_BY_ONE, "sh", *paths]),
-                                podman, name, ONE_BY_ONE_BUDGET + 60)
+            rc, out, err = _run(
+                command(cache, ee_uid, image, podman, installed, name, ["sh", "-c", ONE_BY_ONE, "sh", *paths]),
+                podman,
+                name,
+                ONE_BY_ONE_BUDGET + 60,
+            )
             results = parse_one_by_one(out)
     except OSError:
         return

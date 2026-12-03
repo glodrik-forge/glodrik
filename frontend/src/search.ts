@@ -8,8 +8,13 @@ export const SEARCH_MIN = 2; // as the API's MIN_LENGTH; shorter: only a job num
 export const JOB_NUMBER = /^#?\d+$/;
 
 export const KIND_LABELS: Record<SearchKind, string> = {
-  template: "Templates", project: "Projects", inventory: "Inventories", host: "Hosts", credential: "Credentials",
-  execution_environment: "Environments", job: "Jobs",
+  template: "Templates",
+  project: "Projects",
+  inventory: "Inventories",
+  host: "Hosts",
+  credential: "Credentials",
+  execution_environment: "Environments",
+  job: "Jobs",
 };
 
 /** Whether a query goes to the API. */
@@ -21,36 +26,60 @@ export function searchable(q: string): boolean {
 /** Where a hit opens. Credentials have no page of their own: their list, found by name. */
 export function hitLink(kind: SearchKind, hit: SearchHit): string {
   switch (kind) {
-    case "template": return `/templates/${hit.id}`;
-    case "project": return `/projects/${hit.id}`;
-    case "inventory": return `/inventories/${hit.id}`;
-    case "host": return `/inventories/${hit.parent_id}/hosts/${hit.id}`;
-    case "credential": return `/credentials/${hit.id}`;
-    case "execution_environment": return `/environments/${hit.id}`;
-    case "job": return `/jobs/${hit.id}`;
+    case "template":
+      return `/templates/${hit.id}`;
+    case "project":
+      return `/projects/${hit.id}`;
+    case "inventory":
+      return `/inventories/${hit.id}`;
+    case "host":
+      return `/inventories/${hit.parent_id}/hosts/${hit.id}`;
+    case "credential":
+      return `/credentials/${hit.id}`;
+    case "execution_environment":
+      return `/environments/${hit.id}`;
+    case "job":
+      return `/jobs/${hit.id}`;
   }
 }
 
 /** The list with all of a kind's hits, where the list can search (null: no such list). */
 export function allLink(kind: SearchKind, q: string): string | null {
-  const page = { template: "/templates", project: "/projects", inventory: "/inventories", credential: "/credentials",
-    job: "/jobs" }[kind as string];
+  const page = {
+    template: "/templates",
+    project: "/projects",
+    inventory: "/inventories",
+    credential: "/credentials",
+    job: "/jobs",
+  }[kind as string];
   return page ? `${page}?q=${encodeURIComponent(q.trim())}` : null;
 }
 
-export interface Page { to: string; label: string; icon?: React.ReactNode }
+export interface Page {
+  to: string;
+  label: string;
+  icon?: React.ReactNode;
+}
 
 /** The pages (navigation entries) whose name matches q: at the start of a word, case-insensitive. */
 export function matchingPages(pages: Page[], q: string): Page[] {
   const k = q.trim().toLowerCase();
   if (!k) return [];
-  return pages.filter((p) => p.label.toLowerCase().split(/\s+/).some((w) => w.startsWith(k))
-    || p.label.toLowerCase().startsWith(k));
+  return pages.filter(
+    (p) =>
+      p.label
+        .toLowerCase()
+        .split(/\s+/)
+        .some((w) => w.startsWith(k)) || p.label.toLowerCase().startsWith(k),
+  );
 }
 
 /** Every option in the dialog's visual order, for the arrow keys: pages, then per kind the link to its list
  * (where it has one) and its hits. */
-export interface Option { key: string; to: string }
+export interface Option {
+  key: string;
+  to: string;
+}
 export function options(pages: Page[], groups: SearchGroup[], q: string): Option[] {
   const out: Option[] = pages.map((p) => ({ key: `page:${p.to}`, to: p.to }));
   for (const g of groups) {
@@ -68,13 +97,21 @@ export function addHits(groups: SearchGroup[], more: SearchGroup[]): SearchGroup
     const page = more.find(({ kind }) => kind === group.kind);
     if (!page) return group;
     const known = new Set(group.hits.map(({ id }) => id));
-    return { ...group, total: page.total, hits: [...group.hits, ...page.hits.filter(({ id }) => !known.has(id))] };
+    return {
+      ...group,
+      total: page.total,
+      hits: [...group.hits, ...page.hits.filter(({ id }) => !known.has(id))],
+    };
   });
 }
 
 /** What "Show more" asks the API for: the next n hits not shown yet, in the dialog's order (a kind's rest before
  * the next kind's), as one request per kind. With one kind chosen, groups is just that kind. */
-export interface MoreRequest { kind: SearchKind; offset: number; limit: number }
+export interface MoreRequest {
+  kind: SearchKind;
+  offset: number;
+  limit: number;
+}
 export function morePlan(groups: SearchGroup[], n: number): MoreRequest[] {
   const plan: MoreRequest[] = [];
   for (const g of groups) {

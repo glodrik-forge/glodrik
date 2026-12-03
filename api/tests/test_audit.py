@@ -32,7 +32,10 @@ def test_object_changes_are_recorded(api, tmp_path):
     api.delete(f"/projects/{p['id']}")
     created, updated, deleted = reversed(entries(api, object=p["id"]))
     assert [created["action"], updated["action"], deleted["action"]] == [
-        "project.created", "project.updated", "project.deleted"]
+        "project.created",
+        "project.updated",
+        "project.deleted",
+    ]
     for e in (created, updated, deleted):
         assert e["actor_type"] == "user" and e["actor_name"] == "admin" and e["object_name"] == f"audited-{n}"
         assert e["organization_id"] == api.team["organization_id"] and e["team_id"] == api.team["id"]
@@ -104,11 +107,18 @@ def test_access_changes(api, client, admin):
     u = api.post("/users", {"username": f"member-{n}", "password": PASSWORD})
     api.post(f"/groups/{group['id']}/members", {"username": f"member-{n}"})
     api.delete(f"/groups/{group['id']}/members/{u['id']}")
-    api.post("/grants", {"scope_type": "organization", "scope_id": org["id"], "group_id": group["id"], "role": "viewer"})
+    api.post(
+        "/grants", {"scope_type": "organization", "scope_id": org["id"], "group_id": group["id"], "role": "viewer"}
+    )
     log = entries(api, organization=org["id"])
     actions = [e["action"] for e in reversed(log)]
-    assert actions == ["organization.created", "user_group.created", "user_group.member_added",
-                       "user_group.member_removed", "grant.created"]
+    assert actions == [
+        "organization.created",
+        "user_group.created",
+        "user_group.member_added",
+        "user_group.member_removed",
+        "grant.created",
+    ]
     assert log[0]["object_name"] == "viewer for group ops on organization " + f"Audited {n}"
     assert log[2]["changes"] == {"user": f"member-{n}"}
 
@@ -122,7 +132,9 @@ def test_who_may_read_it(api, client, admin):
     u = api.post("/users", {"username": f"orgadmin-{n}", "password": PASSWORD})
     plain = api.post("/users", {"username": f"plain-{n}", "password": PASSWORD})
     api.post("/grants", {"scope_type": "organization", "scope_id": mine["id"], "user_id": u["id"], "role": "admin"})
-    api.post("/grants", {"scope_type": "organization", "scope_id": mine["id"], "user_id": plain["id"], "role": "editor"})
+    api.post(
+        "/grants", {"scope_type": "organization", "scope_id": mine["id"], "user_id": plain["id"], "role": "editor"}
+    )
     h = sign_in(client, f"orgadmin-{n}", PASSWORD)
     seen = client.get("/api/audit?limit=500", headers=h).json()["items"]
     assert seen and {e["organization_id"] for e in seen} == {mine["id"]}
@@ -133,8 +145,7 @@ def test_who_may_read_it(api, client, admin):
 def test_append_only(settings):
     engine = create_engine(settings.database_url)
     try:
-        for sql in ("UPDATE audit_log SET actor_name = 'someone else'", "DELETE FROM audit_log",
-                    "TRUNCATE audit_log"):
+        for sql in ("UPDATE audit_log SET actor_name = 'someone else'", "DELETE FROM audit_log", "TRUNCATE audit_log"):
             with engine.begin() as c, pytest.raises(DBAPIError, match="append-only"):
                 c.execute(text(sql))
     finally:
@@ -150,7 +161,9 @@ def test_hash_chain_shows_tampering(api, settings):
         """As someone with the table owner's rights could."""
         with engine.begin() as c:
             c.execute(text("ALTER TABLE audit_log DISABLE TRIGGER audit_log_no_change"))
-            c.execute(text("UPDATE audit_log SET actor_name = :name WHERE id = :id"), {"name": name, "id": target["id"]})
+            c.execute(
+                text("UPDATE audit_log SET actor_name = :name WHERE id = :id"), {"name": name, "id": target["id"]}
+            )
             c.execute(text("ALTER TABLE audit_log ENABLE TRIGGER audit_log_no_change"))
 
     try:
@@ -186,7 +199,10 @@ def test_filters_and_export(api, client, admin, tmp_path):
     assert json.loads(rows[0]["changes"]) == lines[0]["changes"] and rows[0]["hash"] == lines[0]["hash"]
     # Sorted by a column: oldest first, by action (A to Z and back).
     assert [e["action"] for e in entries(api, object=p["id"], dir="asc")] == ["project.created", "project.updated"]
-    assert [e["action"] for e in entries(api, object=p["id"], sort="action", dir="asc")] == ["project.created", "project.updated"]
+    assert [e["action"] for e in entries(api, object=p["id"], sort="action", dir="asc")] == [
+        "project.created",
+        "project.updated",
+    ]
     assert [e["action"] for e in entries(api, object=p["id"], sort="action")] == ["project.updated", "project.created"]
     assert client.get("/api/audit?sort=sideways", headers=admin).status_code == 422
     assert client.get("/api/audit?organization=nonsense", headers=admin).status_code == 422
@@ -221,9 +237,16 @@ def test_history_leaves_out_syncs(api):
 
 def test_template_history(api, client, setup):
     n = uuid.uuid4().hex[:6]
-    t = api.post("/templates", {"name": f"history-{n}", "playbook": "site.yml", "project_id": setup["project"]["id"],
-                                "inventory_id": setup["inv"]["id"],
-                                "execution_environment_id": setup["template"]["execution_environment_id"]})
+    t = api.post(
+        "/templates",
+        {
+            "name": f"history-{n}",
+            "playbook": "site.yml",
+            "project_id": setup["project"]["id"],
+            "inventory_id": setup["inv"]["id"],
+            "execution_environment_id": setup["template"]["execution_environment_id"],
+        },
+    )
     u = api.post("/users", {"username": f"tviewer-{n}", "password": PASSWORD})
     api.post("/grants", {"scope_type": "template", "scope_id": t["id"], "user_id": u["id"], "role": "viewer"})
     api.patch(f"/templates/{t['id']}", {"description": "later"})
@@ -254,7 +277,9 @@ def test_result_actors_and_activity(api, client, admin, tmp_path):
     org = api.post("/organizations", {"name": f"Activity {n}"})
     api.post("/teams", {"organization_id": org["id"], "name": "T"})
     group = api.post("/groups", {"organization_id": org["id"], "name": "ops"})
-    api.post("/grants", {"scope_type": "organization", "scope_id": org["id"], "group_id": group["id"], "role": "viewer"})
+    api.post(
+        "/grants", {"scope_type": "organization", "scope_id": org["id"], "group_id": group["id"], "role": "viewer"}
+    )
     client.post("/api/session", json={"username": f"intruder-{n}", "password": "guessing away"})
     # The current organization and, for system admins, what belongs to none.
     page = api.get(f"/audit?organization={org['id']}&organization=none&limit=500")
@@ -266,7 +291,11 @@ def test_result_actors_and_activity(api, client, admin, tmp_path):
     days = api.get(f"/audit/activity?organization={org['id']}&tz=Europe/Vienna")["days"]
     assert len(days) == 1
     assert {k: v for k, v in days[0].items() if k != "day"} == {
-        "configuration": 3, "access": 1, "authentication": 0, "runs": 0}  # organization, team, group; grant
+        "configuration": 3,
+        "access": 1,
+        "authentication": 0,
+        "runs": 0,
+    }  # organization, team, group; grant
     assert client.get("/api/audit/activity?tz=Nowhere/Else", headers=admin).status_code == 422
 
 
@@ -288,9 +317,16 @@ def test_inventory_host_and_environment_history(api, client):
     u = api.post("/users", {"username": f"iviewer-{n}", "password": PASSWORD})
     api.post("/grants", {"scope_type": "inventory", "scope_id": inv["id"], "user_id": u["id"], "role": "viewer"})
     history = api.get(f"/inventories/{inv['id']}/history?limit=100")["items"]
-    assert [e["action"] for e in history] == ["grant.created", "host.updated", "host.created", "host.created",
-                                              "inventory.created"]
-    assert [e["action"] for e in api.get(f"/inventories/{inv['id']}/history?topic=access")["items"]] == ["grant.created"]
+    assert [e["action"] for e in history] == [
+        "grant.created",
+        "host.updated",
+        "host.created",
+        "host.created",
+        "inventory.created",
+    ]
+    assert [e["action"] for e in api.get(f"/inventories/{inv['id']}/history?topic=access")["items"]] == [
+        "grant.created"
+    ]
     own = api.get(f"/inventories/{inv['id']}/hosts/{host['id']}/history")["items"]
     assert [(e["action"], e["object_id"]) for e in own] == [("host.updated", host["id"]), ("host.created", host["id"])]
     assert other["id"] not in {e["object_id"] for e in own}
@@ -304,6 +340,8 @@ def test_inventory_host_and_environment_history(api, client):
 
     ee = api.post("/execution-environments", {"name": f"ee-{n}", "image": "quay.io/example/ee:1"})
     api.patch(f"/execution-environments/{ee['id']}", {"description": "later"})
-    assert [e["action"] for e in api.get(f"/execution-environments/{ee['id']}/history")["items"]] == \
-        ["execution_environment.updated", "execution_environment.created"]
+    assert [e["action"] for e in api.get(f"/execution-environments/{ee['id']}/history")["items"]] == [
+        "execution_environment.updated",
+        "execution_environment.created",
+    ]
     assert client.get(f"/api/execution-environments/{ee['id']}/history", headers=h).status_code == 404

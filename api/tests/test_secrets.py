@@ -37,12 +37,19 @@ def test_decrypt_error():
 
 def test_a_credential_saved_with_another_key(api, setup, client, worker):
     deploy = setup["deploy"]
-    spoil(client, m.Credential, deploy["id"], crypto.encrypt(os.urandom(32), uuid.UUID(deploy["id"]), {"ssh_private_key": KEY}))
+    spoil(
+        client,
+        m.Credential,
+        deploy["id"],
+        crypto.encrypt(os.urandom(32), uuid.UUID(deploy["id"]), {"ssh_private_key": KEY}),
+    )
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})
     r = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker)
     assert r.status_code == 409, r.text
-    assert r.json()["detail"] == (f"credential {deploy['name']}: its secrets don't decrypt with this GLODRIK_SECRET_KEY "
-                                  "(saved with another key, or changed): save them again")
+    assert r.json()["detail"] == (
+        f"credential {deploy['name']}: its secrets don't decrypt with this GLODRIK_SECRET_KEY "
+        "(saved with another key, or changed): save them again"
+    )
     # Changing something else can't keep secrets it can't read; setting them again repairs it.
     api.patch(f"/credentials/{deploy['id']}", {"username": "deploy2"}, expect=409)
     api.patch(f"/credentials/{deploy['id']}", {"ssh_private_key": KEY})

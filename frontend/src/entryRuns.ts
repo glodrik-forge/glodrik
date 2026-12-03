@@ -11,10 +11,12 @@ export type HostOutcome = "failed" | "unreachable" | "changed" | "ok";
 export const OUTCOMES: HostOutcome[] = ["ok", "changed", "unreachable", "failed"];
 /** A host's worst result in a job, as the hosts list's Last result. */
 export const outcomeOf = (c: Pick<Counts, "failed" | "unreachable" | "changed">): HostOutcome =>
-  (c.failed ? "failed" : c.unreachable ? "unreachable" : c.changed ? "changed" : "ok");
+  c.failed ? "failed" : c.unreachable ? "unreachable" : c.changed ? "changed" : "ok";
 
 /** A host or a group, and where its jobs are. */
-export type Entry = { kind: "host"; inventory: string; host: Host } | { kind: "group"; inventory: string; group: Group };
+export type Entry =
+  | { kind: "host"; inventory: string; host: Host }
+  | { kind: "group"; inventory: string; group: Group };
 export const entryName = (e: Entry) => (e.kind === "host" ? e.host.name : e.group.name);
 export const entryId = (e: Entry) => (e.kind === "host" ? e.host.id : e.group.id);
 /** "this host", "this group": the charts' and lists' words. */
@@ -32,9 +34,16 @@ export interface Run {
   hosts?: Record<HostOutcome, number>;
 }
 
-export const fromHostJob = (r: HostJob): Run => ({ job: r.job, outcome: outcomeOf(r), duration: r.duration, tasks: r });
+export const fromHostJob = (r: HostJob): Run => ({
+  job: r.job,
+  outcome: outcomeOf(r),
+  duration: r.duration,
+  tasks: r,
+});
 export const fromGroupJob = (r: GroupJob): Run => ({
-  job: r.job, outcome: outcomeOf(r), duration: r.duration,
+  job: r.job,
+  outcome: outcomeOf(r),
+  duration: r.duration,
   hosts: { ok: r.ok, changed: r.changed, unreachable: r.unreachable, failed: r.failed },
 });
 
@@ -51,7 +60,7 @@ export const failing = (r: Run) => r.outcome === "failed" || r.outcome === "unre
 
 /** The value below which a share q of the sorted values lies (nearest rank). */
 export const quantile = (sorted: number[], q: number) =>
-  (sorted.length ? sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)]! : null);
+  sorted.length ? sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)]! : null;
 
 /** Per local day: its jobs by outcome, and how long they took (typical, 95%). */
 export type RunDay = Day & Record<HostOutcome, number>;
@@ -63,24 +72,43 @@ export function runDays(rows: Run[], start: number, end: number): RunDay[] {
   }
   return dayList(undefined, start, end).map((d) => {
     const of = byDay.get(d.key) ?? [];
-    const durations = of.flatMap((r) => (r.duration === null ? [] : [r.duration])).sort((a, b) => a - b);
+    const durations = of
+      .flatMap((r) => (r.duration === null ? [] : [r.duration]))
+      .sort((a, b) => a - b);
     const count = (o: HostOutcome) => of.filter((r) => r.outcome === o).length;
-    return { ...d, runs: of.length, successful: of.filter((r) => !failing(r)).length, failed: count("failed"),
-      unreachable: count("unreachable"), changed: count("changed"), ok: count("ok"),
-      median: quantile(durations, 0.5), p95: quantile(durations, 0.95) };
+    return {
+      ...d,
+      runs: of.length,
+      successful: of.filter((r) => !failing(r)).length,
+      failed: count("failed"),
+      unreachable: count("unreachable"),
+      changed: count("changed"),
+      ok: count("ok"),
+      median: quantile(durations, 0.5),
+      p95: quantile(durations, 0.95),
+    };
   });
 }
 
 /** A period's figures: its jobs, the share without failures, the typical duration, the jobs with changes. */
 export function runFigures(rows: Run[]) {
-  const durations = rows.flatMap((r) => (r.duration === null ? [] : [r.duration])).sort((a, b) => a - b);
-  return { runs: rows.length, clean: rows.length ? (100 * rows.filter((r) => !failing(r)).length) / rows.length : null,
+  const durations = rows
+    .flatMap((r) => (r.duration === null ? [] : [r.duration]))
+    .sort((a, b) => a - b);
+  return {
+    runs: rows.length,
+    clean: rows.length ? (100 * rows.filter((r) => !failing(r)).length) / rows.length : null,
     median: quantile(durations, 0.5),
-    changed: rows.filter((r) => (r.tasks ? r.tasks.changed > 0 : (r.hosts?.changed ?? 0) > 0)).length };
+    changed: rows.filter((r) => (r.tasks ? r.tasks.changed > 0 : (r.hosts?.changed ?? 0) > 0))
+      .length,
+  };
 }
 
 /** Its templates with the most jobs, by outcome (the 8 with the most). */
-export function byTemplate(rows: Run[], top = 8): { id: string | null; name: string; runs: Run[] }[] {
+export function byTemplate(
+  rows: Run[],
+  top = 8,
+): { id: string | null; name: string; runs: Run[] }[] {
   const by = new Map<string, { id: string | null; name: string; runs: Run[] }>();
   for (const r of rows) {
     const k = r.job.template_id ?? r.job.template_name;
@@ -88,5 +116,7 @@ export function byTemplate(rows: Run[], top = 8): { id: string | null; name: str
     e.runs.push(r);
     by.set(k, e);
   }
-  return [...by.values()].sort((a, b) => b.runs.length - a.runs.length || a.name.localeCompare(b.name)).slice(0, top);
+  return [...by.values()]
+    .sort((a, b) => b.runs.length - a.runs.length || a.name.localeCompare(b.name))
+    .slice(0, top);
 }

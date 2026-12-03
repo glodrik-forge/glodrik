@@ -15,5 +15,10 @@ const LOOK: Record<Delivery, { tone: string; icon: React.ReactNode }> = {
 
 export function DeliveryBadge({ status }: { status: Delivery }) {
   const look = LOOK[status];
-  return <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone}`}>{look.icon}{DELIVERY_LABELS[status]}</span>;
+  return (
+    <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone}`}>
+      {look.icon}
+      {DELIVERY_LABELS[status]}
+    </span>
+  );
 }

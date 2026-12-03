@@ -28,8 +28,14 @@ class FakeTeams:
                     form = dict(urllib.parse.parse_qsl(raw.decode()))
                     outer.posts.append((self.path, dict(self.headers), form))
                     ok = form.get("client_secret") == "app-secret"
-                    body = ({"access_token": "flow-token", "expires_in": 3599} if ok
-                            else {"error": "invalid_client", "error_description": "AADSTS7000215: Invalid client secret.\nTrace"})
+                    body = (
+                        {"access_token": "flow-token", "expires_in": 3599}
+                        if ok
+                        else {
+                            "error": "invalid_client",
+                            "error_description": "AADSTS7000215: Invalid client secret.\nTrace",
+                        }
+                    )
                     self._answer(200 if ok else 401, body)
                     return
                 outer.posts.append((self.path, dict(self.headers), json.loads(raw)))

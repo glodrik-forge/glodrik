@@ -6,7 +6,8 @@ import { PULL_POLICIES, type ExecutionEnvironment, type PullPolicy } from "./api
 import type { Owners } from "./owners";
 
 /** An image reference as podman takes it (the API checks it the same way). */
-export const IMAGE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]([a-z0-9._/-]*[a-z0-9])?)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$/;
+export const IMAGE =
+  /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]([a-z0-9._/-]*[a-z0-9])?)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$/;
 
 /** What each pull policy means: the Pull field's help and the page's row. */
 export const PULL_HELP: Record<PullPolicy, string> = {
@@ -16,27 +17,44 @@ export const PULL_HELP: Record<PullPolicy, string> = {
 };
 
 /** The pull policies as menu options, in the form's order. */
-export const PULL_OPTIONS = (Object.keys(PULL_POLICIES) as PullPolicy[]).map((value) => ({ value, label: PULL_POLICIES[value] }));
+export const PULL_OPTIONS = (Object.keys(PULL_POLICIES) as PullPolicy[]).map((value) => ({
+  value,
+  label: PULL_POLICIES[value],
+}));
 
 /** The registry an image comes from, as podman reads it. */
 export function registryOf(image: string): string {
   const [first, ...rest] = image.split("/");
-  return rest.length && (first!.includes(".") || first!.includes(":") || first === "localhost") ? first! : "docker.io";
+  return rest.length && (first!.includes(".") || first!.includes(":") || first === "localhost")
+    ? first!
+    : "docker.io";
 }
 
 /** A registry credential's host, as images name it. */
-export const registryHost = (url: string | null) => (url ?? "").replace(/^https:\/\//, "").replace(/\/$/, "");
+export const registryHost = (url: string | null) =>
+  (url ?? "").replace(/^https:\/\//, "").replace(/\/$/, "");
 
 /** An environment's state, from its latest inspection: what its badge, the State chart and filter say. */
 export type EnvironmentState = "ready" | "lacking" | "failed" | "inspecting" | "waiting" | "never";
 
 export const STATE_LABELS: Record<EnvironmentState, string> = {
-  ready: "Ready", lacking: "Can't run jobs", failed: "Inspection failed", inspecting: "Inspecting",
-  waiting: "Waiting for a worker", never: "Not inspected",
+  ready: "Ready",
+  lacking: "Can't run jobs",
+  failed: "Inspection failed",
+  inspecting: "Inspecting",
+  waiting: "Waiting for a worker",
+  never: "Not inspected",
 };
 
 /** The states in the chart's and filter's order. */
-export const STATES: EnvironmentState[] = ["ready", "lacking", "failed", "inspecting", "waiting", "never"];
+export const STATES: EnvironmentState[] = [
+  "ready",
+  "lacking",
+  "failed",
+  "inspecting",
+  "waiting",
+  "never",
+];
 
 export function stateOf(ee: ExecutionEnvironment): EnvironmentState {
   if (ee.inspection_status === "running") return "inspecting";
@@ -53,7 +71,8 @@ export function stateWord(ee: ExecutionEnvironment): string {
 }
 
 /** Whether an inspection is under way: the pages poll until it's done. */
-export const inspecting = (ee: ExecutionEnvironment) => ee.inspection_status === "pending" || ee.inspection_status === "running";
+export const inspecting = (ee: ExecutionEnvironment) =>
+  ee.inspection_status === "pending" || ee.inspection_status === "running";
 
 /** ansible-core's minor version (2.18), the chart's bar; "Not inspected" without one. */
 export function coreMinor(ee: ExecutionEnvironment): string {
@@ -69,7 +88,7 @@ export function coreVersions(ees: ExecutionEnvironment[]): string[] {
     if (a === "Not inspected") return 1;
     if (b === "Not inspected") return -1;
     const [x, y] = [num(a), num(b)];
-    return (y[0]! - x[0]!) || (y[1]! - x[1]!);
+    return y[0]! - x[0]! || y[1]! - x[1]!;
   });
 }
 

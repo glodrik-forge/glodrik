@@ -24,9 +24,21 @@ SECOND = [
     ev(8, "playbook_on_task_start", task="Restart", uuid="v2"),
     ev(9, "runner_on_ok", "web2", "Restart", "v2", SVC, at=3, took=1.0, res={"changed": True}),
     ev(10, "runner_on_skipped", "web1", "Restart", "v2", SVC, at=3, took=0.0),
-    {"counter": 11, "event": "playbook_on_stats", "stdout": "PLAY RECAP",
-     "event_data": {"ok": {"web1": 1, "web2": 3}, "changed": {"web1": 1, "web2": 2}, "failures": {},
-                    "skipped": {"web1": 1}, "dark": {}, "ignored": {}, "rescued": {}, "processed": {}}},
+    {
+        "counter": 11,
+        "event": "playbook_on_stats",
+        "stdout": "PLAY RECAP",
+        "event_data": {
+            "ok": {"web1": 1, "web2": 3},
+            "changed": {"web1": 1, "web2": 2},
+            "failures": {},
+            "skipped": {"web1": 1},
+            "dark": {},
+            "ignored": {},
+            "rescued": {},
+            "processed": {},
+        },
+    },
 ]
 
 
@@ -46,7 +58,11 @@ def test_compare(api, setup, client, worker, valkey_client, settings, make_user)
 
     got = api.get(f"/jobs/compare?a={a['id']}&b={b['id']}")
     assert [(t["task"], bool(t["a"]), bool(t["b"])) for t in got["tasks"]] == [
-        ("Install", True, True), ("Configure", False, True), ("Restart", True, True), ("Only web1", True, False)]
+        ("Install", True, True),
+        ("Configure", False, True),
+        ("Restart", True, True),
+        ("Only web1", True, False),
+    ]
     hosts = [h["host"] for h in got["hosts"]]
     assert hosts == ["web1", "web2"]
     cells = {(got["tasks"][t]["task"], hosts[h]): (sa, da, sb, db) for t, h, sa, da, sb, db in got["cells"]}
@@ -59,7 +75,13 @@ def test_compare(api, setup, client, worker, valkey_client, settings, make_user)
 
     # One task's output, by the uuid compare names.
     restart_b = got["tasks"][2]["b"]
-    assert [e["counter"] for e in api.get(f"/jobs/{b['id']}/events?host=web2&task_uuid={restart_b}")] == [1, 2, 8, 9, 11]
+    assert [e["counter"] for e in api.get(f"/jobs/{b['id']}/events?host=web2&task_uuid={restart_b}")] == [
+        1,
+        2,
+        8,
+        9,
+        11,
+    ]
 
     # Both runs must be visible.
     user = make_user()

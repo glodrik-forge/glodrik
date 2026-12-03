@@ -44,9 +44,11 @@ def logo() -> bytes:
 
 # --- what a mail says ---------------------------------------------------------------------------------
 
+
 @dataclass
 class Failure:
     """One way a task failed, and the hosts it failed that way on."""
+
     task: str
     path: str | None
     module: str | None
@@ -78,10 +80,18 @@ class Report:
     settings_url: str | None = None
 
 
-KIND_WORDS = {"playbook": "Job", "project_sync": "Project sync", "inventory_sync": "Inventory sync",
-              "external": "External run"}
-OUTCOMES = {"successful": ("succeeded", "success"), "failed": ("failed", "danger"),
-            "error": ("couldn't run", "danger"), "canceled": ("was canceled", "warning")}
+KIND_WORDS = {
+    "playbook": "Job",
+    "project_sync": "Project sync",
+    "inventory_sync": "Inventory sync",
+    "external": "External run",
+}
+OUTCOMES = {
+    "successful": ("succeeded", "success"),
+    "failed": ("failed", "danger"),
+    "error": ("couldn't run", "danger"),
+    "canceled": ("was canceled", "warning"),
+}
 SUBJECT_STATES = {"successful": "Succeeded", "failed": "Failed", "error": "Error", "canceled": "Canceled"}
 
 
@@ -123,7 +133,7 @@ def _who(session, job: m.Job) -> str:
 
 def _short(v: object) -> str:
     s = v if isinstance(v, str) else json.dumps(v, default=str)
-    return s if len(s) <= MAX_LINE else s[:MAX_LINE - 1] + "…"
+    return s if len(s) <= MAX_LINE else s[: MAX_LINE - 1] + "…"
 
 
 def task_output(res: object) -> list[str]:
@@ -152,7 +162,7 @@ def task_output(res: object) -> list[str]:
         body = [_short(x) for x in text.rstrip().splitlines()]
         keep = MAX_OUTPUT_LINES - len(lines) - 2
         if len(body) > keep:
-            body = [f"… {_plural(len(body) - keep + 1, 'line')} above"] + body[-(keep - 1):]
+            body = [f"… {_plural(len(body) - keep + 1, 'line')} above"] + body[-(keep - 1) :]
         lines += body
     if msg and (msg != "non-zero return code" or not lines):
         lines += [_short(x) for x in (msg if isinstance(msg, str) else json.dumps(msg, default=str)).splitlines()[:5]]
@@ -167,7 +177,9 @@ def failures(session, job: m.Job, summaries: dict[str, m.JobHostSummary]) -> lis
     rows = session.execute(
         select(m.JobEvent.host, m.JobEvent.status, m.JobEvent.task_uuid, m.JobEvent.action, m.JobEvent.data)
         .where(m.JobEvent.job_id == job.id, m.JobEvent.status.in_(("failed", "unreachable")))
-        .order_by(m.JobEvent.counter).limit(MAX_FAILED_EVENTS)).all()
+        .order_by(m.JobEvent.counter)
+        .limit(MAX_FAILED_EVENTS)
+    ).all()
     groups: dict[tuple, Failure] = {}
     for host, status, task_uuid, action, data in rows:
         h = summaries.get(host or "")
@@ -178,9 +190,14 @@ def failures(session, job: m.Job, summaries: dict[str, m.JobHostSummary]) -> lis
         key = (task_uuid or ed.get("task"), status, tuple(out))
         g = groups.get(key)
         if g is None:
-            g = groups[key] = Failure(task=ed.get("task") or "(no name)", path=task_path(ed.get("task_path")),
-                                      module=action or ed.get("resolved_action"), hosts=[], output=out,
-                                      unreachable=status == "unreachable")
+            g = groups[key] = Failure(
+                task=ed.get("task") or "(no name)",
+                path=task_path(ed.get("task_path")),
+                module=action or ed.get("resolved_action"),
+                hosts=[],
+                output=out,
+                unreachable=status == "unreachable",
+            )
         if host and host not in g.hosts:
             g.hosts.append(host)
     return list(groups.values())
@@ -194,8 +211,14 @@ def _host_counts(summaries: dict[str, m.JobHostSummary]) -> dict[str, int]:
 
 
 def _place(session, kind: str, id) -> str:
-    model = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
-             "project": m.Project, "inventory": m.Inventory}[kind]
+    model = {
+        "organization": m.Organization,
+        "team": m.Team,
+        "folder": m.Folder,
+        "template": m.Template,
+        "project": m.Project,
+        "inventory": m.Inventory,
+    }[kind]
     obj = session.get(model, id)
     return f"the {kind} {obj.name}" if obj else f"a {kind}"
 
@@ -207,7 +230,9 @@ def _why(session, notifier: m.Notifier, scopes: dict[str, list]) -> str:
     for kind in ("template", "folder", "project", "inventory", "team", "organization"):
         for id in scopes.get(f"{kind}_id", []):  # a folder's chain: the nearest first
             if any(getattr(x, f"{kind}_id") == id for x in subs):
-                return f"You receive this because the notifier {notifier.name} is attached to {_place(session, kind, id)}."
+                return (
+                    f"You receive this because the notifier {notifier.name} is attached to {_place(session, kind, id)}."
+                )
     return f"You receive this from the notifier {notifier.name}."
 
 
@@ -222,30 +247,50 @@ def report(session, n: m.Notification, notifier: m.Notifier, base_url: str | Non
     if n.event == "test" and notifier.kind in ("teams", "slack"):
         cred = session.get(m.Credential, notifier.credential_id) if notifier.credential_id else None
         via = "the Teams workflow at" if notifier.kind == "teams" else "the Slack webhook of"
-        r = Report(tone="info", headline="Test notification", title=notifier.name, subtitle="Notifier",
-                   subject="[Glodrik] Test notification", settings_url=settings,
-                   summary=f"The notifier works: this message went through {via} {notifier.webhook_host}.",
-                   why=f"You see this because of a test of the notifier {notifier.name}"
-                       f"{f' ({n.detail})' if n.detail else ''}.")
-        r.details = [("Notifier", notifier.name, False),
-                     ("Workflow" if notifier.kind == "teams" else "Webhook", notifier.webhook_host or "–", False),
-                     *([("Entra app", cred.name if cred else "none (the trigger accepts anyone)", False)]
-                       if notifier.kind == "teams" else []),
-                     ("Sent", _when(n.created_at or datetime.now(UTC), tz), False)]
+        r = Report(
+            tone="info",
+            headline="Test notification",
+            title=notifier.name,
+            subtitle="Notifier",
+            subject="[Glodrik] Test notification",
+            settings_url=settings,
+            summary=f"The notifier works: this message went through {via} {notifier.webhook_host}.",
+            why=f"You see this because of a test of the notifier {notifier.name}"
+            f"{f' ({n.detail})' if n.detail else ''}.",
+        )
+        r.details = [
+            ("Notifier", notifier.name, False),
+            ("Workflow" if notifier.kind == "teams" else "Webhook", notifier.webhook_host or "–", False),
+            *(
+                [("Entra app", cred.name if cred else "none (the trigger accepts anyone)", False)]
+                if notifier.kind == "teams"
+                else []
+            ),
+            ("Sent", _when(n.created_at or datetime.now(UTC), tz), False),
+        ]
         if settings:
             r.buttons = [("View notifier", settings)]
         return r
     if n.event == "test":
         cred = session.get(m.Credential, notifier.credential_id)
         server = urlparse(cred.url or "").hostname if cred else None
-        r = Report(tone="info", headline="Test notification", title=notifier.name, subtitle="Notifier",
-                   subject="[Glodrik] Test notification", settings_url=settings,
-                   summary=f"The notifier works: this mail went through {server or 'its mail server'}.",
-                   why=f"You receive this because of a test of the notifier {notifier.name}"
-                       f"{f' ({n.detail})' if n.detail else ''}.")
-        r.details = [("Notifier", notifier.name, False), ("Sender", notifier.sender, False),
-                     ("Mail server", f"{cred.name} ({server})" if cred else "–", False),
-                     ("Sent", _when(n.created_at or datetime.now(UTC), tz), False)]
+        r = Report(
+            tone="info",
+            headline="Test notification",
+            title=notifier.name,
+            subtitle="Notifier",
+            subject="[Glodrik] Test notification",
+            settings_url=settings,
+            summary=f"The notifier works: this mail went through {server or 'its mail server'}.",
+            why=f"You receive this because of a test of the notifier {notifier.name}"
+            f"{f' ({n.detail})' if n.detail else ''}.",
+        )
+        r.details = [
+            ("Notifier", notifier.name, False),
+            ("Sender", notifier.sender, False),
+            ("Mail server", f"{cred.name} ({server})" if cred else "–", False),
+            ("Sent", _when(n.created_at or datetime.now(UTC), tz), False),
+        ]
         if settings:
             r.buttons = [("View notifier", settings)]
         return r
@@ -253,28 +298,47 @@ def report(session, n: m.Notification, notifier: m.Notifier, base_url: str | Non
     if n.event == "not_started":
         sch = session.get(m.Schedule, n.schedule_id) if n.schedule_id else None
         name = sch.name if sch else "(deleted)"
-        r = Report(tone="warning", headline="Scheduled run didn't start", title=name, subtitle="Schedule",
-                   subject=f"[Glodrik] Schedule {name} didn't start", reason=n.detail, settings_url=settings,
-                   why=_why(session, notifier, schedule_scopes(session, sch)) if sch else "")
+        r = Report(
+            tone="warning",
+            headline="Scheduled run didn't start",
+            title=name,
+            subtitle="Schedule",
+            subject=f"[Glodrik] Schedule {name} didn't start",
+            reason=n.detail,
+            settings_url=settings,
+            why=_why(session, notifier, schedule_scopes(session, sch)) if sch else "",
+        )
         if sch:
-            target = (session.get(m.Template, sch.template_id) if sch.template_id
-                      else session.get(m.Project, sch.project_id) if sch.project_id
-                      else session.get(m.InventorySource, sch.inventory_source_id))
+            target = (
+                session.get(m.Template, sch.template_id)
+                if sch.template_id
+                else session.get(m.Project, sch.project_id)
+                if sch.project_id
+                else session.get(m.InventorySource, sch.inventory_source_id)
+            )
             what = "Template" if sch.template_id else "Project" if sch.project_id else "Inventory source"
             owner = session.get(m.User, sch.owner_id) if sch.owner_id else None
-            r.details = [(what, target.name if target else "–", False),
-                         ("Owner", owner.username if owner else "–", False),
-                         ("Due", _when(n.created_at, tz), False),
-                         ("Next run", _when(sch.next_run_at, tz) if sch.enabled and sch.next_run_at else "none", False)]
+            r.details = [
+                (what, target.name if target else "–", False),
+                ("Owner", owner.username if owner else "–", False),
+                ("Due", _when(n.created_at, tz), False),
+                ("Next run", _when(sch.next_run_at, tz) if sch.enabled and sch.next_run_at else "none", False),
+            ]
             if base:
                 r.buttons = [("View schedule", url(f"/schedules/{sch.id}/edit"))]
         return r
 
     job = session.get(m.Job, n.job_id) if n.job_id else None
     if job is None:
-        return Report(tone="info", headline="Job deleted", title="(deleted)", subtitle="",
-                      subject="[Glodrik] A job (deleted)", settings_url=settings,
-                      summary="The job was deleted before this notification was sent.")
+        return Report(
+            tone="info",
+            headline="Job deleted",
+            title="(deleted)",
+            subtitle="",
+            subject="[Glodrik] A job (deleted)",
+            settings_url=settings,
+            summary="The job was deleted before this notification was sent.",
+        )
     return _job_report(session, n, notifier, job, tz, url, settings, _why(session, notifier, job_scopes(session, job)))
 
 
@@ -284,11 +348,19 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
     project = session.get(m.Project, job.project_id) if job.project_id else None
     started = n.event == "started" or job.status in ("pending", "waiting", "running")
     word, tone = ("started", "info") if started else OUTCOMES.get(job.status, (job.status, "info"))
-    subtitle = " · ".join(x for x in (inventory.name if inventory and job.kind != "project_sync" else None,
-                                      f"{what} #{job.number}") if x)
-    r = Report(tone=tone, headline=f"{what} {word}", title=job.template_name, subtitle=subtitle,
-               subject=f"[Glodrik] {'Started' if started else SUBJECT_STATES.get(job.status, job.status)}: "
-                       f"{job.template_name} #{job.number}", why=why, settings_url=settings)
+    subtitle = " · ".join(
+        x for x in (inventory.name if inventory and job.kind != "project_sync" else None, f"{what} #{job.number}") if x
+    )
+    r = Report(
+        tone=tone,
+        headline=f"{what} {word}",
+        title=job.template_name,
+        subtitle=subtitle,
+        subject=f"[Glodrik] {'Started' if started else SUBJECT_STATES.get(job.status, job.status)}: "
+        f"{job.template_name} #{job.number}",
+        why=why,
+        settings_url=settings,
+    )
     job_url = url(f"/jobs/{job.id}")
 
     summaries = {h.host: h for h in session.scalars(select(m.JobHostSummary).where(m.JobHostSummary.job_id == job.id))}
@@ -307,19 +379,29 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
             total, bad = len(summaries), c["failed"] + c["unreachable"]
             ok = c["unchanged"] + c["changed"]
             if bad:
-                parts = [_plural(c["failed"], "host") + " failed" if c["failed"] else None,
-                         f"{c['unreachable']} unreachable" if c["unreachable"] else None, f"{ok} ok"]
+                parts = [
+                    _plural(c["failed"], "host") + " failed" if c["failed"] else None,
+                    f"{c['unreachable']} unreachable" if c["unreachable"] else None,
+                    f"{ok} ok",
+                ]
                 r.banner = " · ".join(p for p in parts if p)
                 if c["changed"]:
-                    r.summary = (f"{_plural(c['changed'], 'other host')} reported changes, so changes may already"
-                                 " have been applied. Check the output before relaunching.")
+                    r.summary = (
+                        f"{_plural(c['changed'], 'other host')} reported changes, so changes may already"
+                        " have been applied. Check the output before relaunching."
+                    )
             else:
                 r.banner = f"{_plural(total, 'host')} completed · no failures"
-            r.tiles = [(str(total), "Hosts"),
-                       (str(bad), "Failed hosts") if bad else (str(c["changed"]), "Changed hosts"),
-                       (duration(_seconds(job)), "Duration")]
-            stats = session.scalars(select(m.JobTaskStat).where(m.JobTaskStat.job_id == job.id, m.JobTaskStat.changed > 0)
-                                    .order_by(m.JobTaskStat.started_at, m.JobTaskStat.id)).all()
+            r.tiles = [
+                (str(total), "Hosts"),
+                (str(bad), "Failed hosts") if bad else (str(c["changed"]), "Changed hosts"),
+                (duration(_seconds(job)), "Duration"),
+            ]
+            stats = session.scalars(
+                select(m.JobTaskStat)
+                .where(m.JobTaskStat.job_id == job.id, m.JobTaskStat.changed > 0)
+                .order_by(m.JobTaskStat.started_at, m.JobTaskStat.id)
+            ).all()
             r.changes = [(t.task or t.action or "(no name)", t.changed) for t in stats[:MAX_CHANGES]]
             r.more_changes = max(0, len(stats) - MAX_CHANGES)
         elif playbook and job.status == "failed" and not r.failures and not r.reason:
@@ -328,8 +410,12 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
             r.tiles = [(duration(_seconds(job)), "Duration")]
             if job.kind == "inventory_sync" and job.inventory_changes and job.status == "successful":
                 ch = job.inventory_changes
-                parts = [f"{ch.get(f'{k}_{v}', 0)} {k} {v}" for k in ("hosts", "groups")
-                         for v in ("added", "changed", "removed") if ch.get(f"{k}_{v}")]
+                parts = [
+                    f"{ch.get(f'{k}_{v}', 0)} {k} {v}"
+                    for k in ("hosts", "groups")
+                    for v in ("added", "changed", "removed")
+                    if ch.get(f"{k}_{v}")
+                ]
                 r.banner = " · ".join(parts) if parts else "No changes"
             elif job.kind == "project_sync" and job.status == "successful" and job.project_revision:
                 r.banner = f"Synced {job.project_branch or 'the default branch'} at {job.project_revision[:7]}"
@@ -351,8 +437,14 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
         d.append(("Revision", " · ".join(x for x in (job.project_branch, job.project_revision[:7]) if x), True))
     git = (job.external or {}).get("git") or {}
     if git.get("commit"):
-        d.append(("Revision", " · ".join(x for x in (git.get("branch"), git["commit"][:7]) if x)
-                  + (" (uncommitted changes)" if git.get("dirty") else ""), True))
+        d.append(
+            (
+                "Revision",
+                " · ".join(x for x in (git.get("branch"), git["commit"][:7]) if x)
+                + (" (uncommitted changes)" if git.get("dirty") else ""),
+                True,
+            )
+        )
     if job.limit:
         d.append(("Limit", job.limit, True))
     d.append(("Triggered by", _who(session, job), False))
@@ -365,9 +457,14 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
 
     if job_url:
         failed = r.failures and not started
-        main = (("View failed task" if len(r.failures) == 1 and not r.more_failures else "View failed tasks"),
-                f"{job_url}?{urlencode([('status', 'failed'), ('status', 'unreachable')])}") if failed \
+        main = (
+            (
+                ("View failed task" if len(r.failures) == 1 and not r.more_failures else "View failed tasks"),
+                f"{job_url}?{urlencode([('status', 'failed'), ('status', 'unreachable')])}",
+            )
+            if failed
             else ("View job run", job_url)
+        )
         r.buttons = [main]
         if failed:
             r.buttons.append(("View full job output", job_url))
@@ -383,6 +480,7 @@ def _seconds(job: m.Job) -> float | None:
 
 
 # --- plain text ---------------------------------------------------------------------------------------
+
 
 def text(r: Report) -> str:
     out = [f"{r.headline}: {r.title}", r.subtitle, ""] if r.subtitle else [f"{r.headline}: {r.title}", ""]
@@ -407,8 +505,11 @@ def text(r: Report) -> str:
         out += ["(Task output is left out of this notifier's mails.)", ""]
     if r.hosts:
         c = r.hosts
-        out += [f"Hosts: {c['unchanged']} unchanged, {c['changed']} changed, {c['failed']} failed, "
-                f"{c['unreachable']} unreachable", ""]
+        out += [
+            f"Hosts: {c['unchanged']} unchanged, {c['changed']} changed, {c['failed']} failed, "
+            f"{c['unreachable']} unreachable",
+            "",
+        ]
     if r.changes:
         out.append("Changes:")
         out += [f"  {task}: changed on {_plural(k, 'host')}" for task, k in r.changes]
@@ -432,16 +533,33 @@ def text(r: Report) -> str:
 
 # (light, dark) per role; no purple anywhere.
 C = {
-    "page": ("#eef1f3", "#0e1113"), "card": ("#ffffff", "#171b1f"), "box": ("#f7f9fa", "#1d2227"),
-    "line": ("#d8dee3", "#2d343a"), "text": ("#1d2227", "#e7eaed"), "muted": ("#5a6670", "#9aa5ae"),
-    "success": ("#1d7a3a", "#71d68a"), "success-bg": ("#e9f6ed", "#132c1b"), "success-line": ("#9fd3ad", "#2e6a40"),
-    "danger": ("#b3261e", "#ff8f86"), "danger-bg": ("#fdeceb", "#361613"), "danger-line": ("#efaaa4", "#7a2e28"),
-    "warning": ("#8a5800", "#ffc766"), "warning-bg": ("#fff4df", "#332912"), "warning-line": ("#efc777", "#7a5c1f"),
-    "info": ("#0d6b67", "#62d0c7"), "info-bg": ("#e5f4f2", "#0f2d2b"), "info-line": ("#98ccc7", "#2a6b66"),
-    "button": ("#0d6b67", "#2aa198"), "button-text": ("#ffffff", "#0e1113"),
-    "code": ("#1d2227", "#f1d4d1"), "code-bg": ("#fbf3f2", "#2a1513"), "code-line": ("#ecc9c5", "#5e2a25"),
-    "bar-unchanged": ("#aab4bc", "#56616a"), "bar-changed": ("#2aa198", "#3fbfb4"),
-    "bar-failed": ("#c9190b", "#ff6b5e"), "bar-unreachable": ("#e09b00", "#f0b43c"),
+    "page": ("#eef1f3", "#0e1113"),
+    "card": ("#ffffff", "#171b1f"),
+    "box": ("#f7f9fa", "#1d2227"),
+    "line": ("#d8dee3", "#2d343a"),
+    "text": ("#1d2227", "#e7eaed"),
+    "muted": ("#5a6670", "#9aa5ae"),
+    "success": ("#1d7a3a", "#71d68a"),
+    "success-bg": ("#e9f6ed", "#132c1b"),
+    "success-line": ("#9fd3ad", "#2e6a40"),
+    "danger": ("#b3261e", "#ff8f86"),
+    "danger-bg": ("#fdeceb", "#361613"),
+    "danger-line": ("#efaaa4", "#7a2e28"),
+    "warning": ("#8a5800", "#ffc766"),
+    "warning-bg": ("#fff4df", "#332912"),
+    "warning-line": ("#efc777", "#7a5c1f"),
+    "info": ("#0d6b67", "#62d0c7"),
+    "info-bg": ("#e5f4f2", "#0f2d2b"),
+    "info-line": ("#98ccc7", "#2a6b66"),
+    "button": ("#0d6b67", "#2aa198"),
+    "button-text": ("#ffffff", "#0e1113"),
+    "code": ("#1d2227", "#f1d4d1"),
+    "code-bg": ("#fbf3f2", "#2a1513"),
+    "code-line": ("#ecc9c5", "#5e2a25"),
+    "bar-unchanged": ("#aab4bc", "#56616a"),
+    "bar-changed": ("#2aa198", "#3fbfb4"),
+    "bar-failed": ("#c9190b", "#ff6b5e"),
+    "bar-unreachable": ("#e09b00", "#f0b43c"),
 }
 ICONS = {"success": "✓", "danger": "✕", "warning": "!", "info": "i"}
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
@@ -455,22 +573,28 @@ def _c(role: str) -> str:
 
 def _style_block() -> str:
     """Dark colours for the classes below, where the client honours prefers-color-scheme."""
-    rules = [f".g-{role}{{color:{dark}!important}}" for role, (_, dark) in C.items() if not role.endswith(("-bg", "-line"))]
+    rules = [
+        f".g-{role}{{color:{dark}!important}}" for role, (_, dark) in C.items() if not role.endswith(("-bg", "-line"))
+    ]
     rules += [f".g-bg-{role}{{background-color:{dark}!important}}" for role, (_, dark) in C.items()]
     rules += [f".g-line-{role}{{border-color:{dark}!important}}" for role, (_, dark) in C.items()]
-    return ("<style>:root{color-scheme:light dark;supported-color-schemes:light dark}"
-            "@media (prefers-color-scheme:dark){" + "".join(rules) + "}"
-            "@media (max-width:620px){.g-tile{display:block!important;width:auto!important;padding:0 0 8px!important}"
-            ".g-pad{padding-left:16px!important;padding-right:16px!important}}</style>")
+    return (
+        "<style>:root{color-scheme:light dark;supported-color-schemes:light dark}"
+        "@media (prefers-color-scheme:dark){" + "".join(rules) + "}"
+        "@media (max-width:620px){.g-tile{display:block!important;width:auto!important;padding:0 0 8px!important}"
+        ".g-pad{padding-left:16px!important;padding-right:16px!important}}</style>"
+    )
 
 
 def _section(title: str, body: str) -> str:
-    return (f'<tr><td class="g-pad" style="padding:0 28px 18px">'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="g-bg-box g-line-line" '
-            f'style="background:{_c("box")};border:1px solid {_c("line")};border-radius:8px">'
-            f'<tr><td style="padding:16px 18px">'
-            f'<div class="g-text" style="font-size:17px;font-weight:700;color:{_c("text")};margin:0 0 10px">{escape(title)}</div>'
-            f'{body}</td></tr></table></td></tr>')
+    return (
+        f'<tr><td class="g-pad" style="padding:0 28px 18px">'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="g-bg-box g-line-line" '
+        f'style="background:{_c("box")};border:1px solid {_c("line")};border-radius:8px">'
+        f'<tr><td style="padding:16px 18px">'
+        f'<div class="g-text" style="font-size:17px;font-weight:700;color:{_c("text")};margin:0 0 10px">{escape(title)}</div>'
+        f"{body}</td></tr></table></td></tr>"
+    )
 
 
 def _rows(details: list[tuple[str, str, bool]]) -> str:
@@ -478,42 +602,52 @@ def _rows(details: list[tuple[str, str, bool]]) -> str:
     for i, (label, value, mono) in enumerate(details):
         border = f"border-top:1px solid {_c('line')};" if i else ""
         font = f"font-family:{MONO};font-size:13px;" if mono else ""
-        out.append(f'<tr><td class="g-muted g-line-line" valign="top" style="{border}padding:6px 12px 6px 0;'
-                   f'font-weight:600;color:{_c("muted")};white-space:nowrap;width:120px">{escape(label)}</td>'
-                   f'<td class="g-text g-line-line" style="{border}padding:6px 0;color:{_c("text")};{font}'
-                   f'word-break:break-word">{escape(value)}</td></tr>')
+        out.append(
+            f'<tr><td class="g-muted g-line-line" valign="top" style="{border}padding:6px 12px 6px 0;'
+            f'font-weight:600;color:{_c("muted")};white-space:nowrap;width:120px">{escape(label)}</td>'
+            f'<td class="g-text g-line-line" style="{border}padding:6px 0;color:{_c("text")};{font}'
+            f'word-break:break-word">{escape(value)}</td></tr>'
+        )
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">{"".join(out)}</table>'
 
 
 def _pill(text_: str, tone: str, size: int = 16) -> str:
-    return (f'<tr><td class="g-pad" style="padding:0 28px 18px"><table role="presentation" width="100%" cellpadding="0" '
-            f'cellspacing="0"><tr><td align="center" class="g-bg-{tone}-bg g-line-{tone}-line g-{tone}" '
-            f'style="background:{_c(tone + "-bg")};border:1px solid {_c(tone + "-line")};border-radius:8px;'
-            f'padding:11px 14px;font-size:{size}px;font-weight:700;color:{_c(tone)}">{escape(text_)}</td></tr>'
-            f'</table></td></tr>')
+    return (
+        f'<tr><td class="g-pad" style="padding:0 28px 18px"><table role="presentation" width="100%" cellpadding="0" '
+        f'cellspacing="0"><tr><td align="center" class="g-bg-{tone}-bg g-line-{tone}-line g-{tone}" '
+        f'style="background:{_c(tone + "-bg")};border:1px solid {_c(tone + "-line")};border-radius:8px;'
+        f'padding:11px 14px;font-size:{size}px;font-weight:700;color:{_c(tone)}">{escape(text_)}</td></tr>'
+        f"</table></td></tr>"
+    )
 
 
 def _tiles(tiles: list[tuple[str, str]]) -> str:
     cells = []
     for i, (value, label) in enumerate(tiles):
         gap = "padding-left:10px;" if i else ""
-        cells.append(f'<td class="g-tile" width="{100 // len(tiles)}%" style="{gap}" valign="top">'
-                     f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="g-bg-box g-line-line" '
-                     f'style="background:{_c("box")};border:1px solid {_c("line")};border-radius:8px">'
-                     f'<tr><td align="center" style="padding:12px 6px">'
-                     f'<div class="g-text" style="font-size:26px;font-weight:700;color:{_c("text")};line-height:1.2">{escape(value)}</div>'
-                     f'<div class="g-muted" style="font-size:13px;color:{_c("muted")}">{escape(label)}</div>'
-                     f'</td></tr></table></td>')
-    return (f'<tr><td class="g-pad" style="padding:0 28px 18px"><table role="presentation" width="100%" cellpadding="0" '
-            f'cellspacing="0"><tr>{"".join(cells)}</tr></table></td></tr>')
+        cells.append(
+            f'<td class="g-tile" width="{100 // len(tiles)}%" style="{gap}" valign="top">'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="g-bg-box g-line-line" '
+            f'style="background:{_c("box")};border:1px solid {_c("line")};border-radius:8px">'
+            f'<tr><td align="center" style="padding:12px 6px">'
+            f'<div class="g-text" style="font-size:26px;font-weight:700;color:{_c("text")};line-height:1.2">{escape(value)}</div>'
+            f'<div class="g-muted" style="font-size:13px;color:{_c("muted")}">{escape(label)}</div>'
+            f"</td></tr></table></td>"
+        )
+    return (
+        f'<tr><td class="g-pad" style="padding:0 28px 18px"><table role="presentation" width="100%" cellpadding="0" '
+        f'cellspacing="0"><tr>{"".join(cells)}</tr></table></td></tr>'
+    )
 
 
 def _code(lines: list[str], top: int = 10) -> str:
-    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:{top}px">'
-            f'<tr><td class="g-bg-code-bg g-line-code-line g-code" style="background:{_c("code-bg")};'
-            f'border:1px solid {_c("code-line")};border-radius:6px;padding:10px 12px;font-family:{MONO};font-size:12px;'
-            f'line-height:1.5;color:{_c("code")};white-space:pre-wrap;word-break:break-all">'
-            f'{"<br>".join(escape(x).replace("  ", " &nbsp;") for x in lines)}</td></tr></table>')
+    return (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:{top}px">'
+        f'<tr><td class="g-bg-code-bg g-line-code-line g-code" style="background:{_c("code-bg")};'
+        f"border:1px solid {_c('code-line')};border-radius:6px;padding:10px 12px;font-family:{MONO};font-size:12px;"
+        f'line-height:1.5;color:{_c("code")};white-space:pre-wrap;word-break:break-all">'
+        f"{'<br>'.join(escape(x).replace('  ', ' &nbsp;') for x in lines)}</td></tr></table>"
+    )
 
 
 def _failure(f: Failure) -> str:
@@ -533,52 +667,72 @@ def _hosts_section(c: dict[str, int]) -> str:
     rows = []
     for i, (key, label) in enumerate(ROW_LABELS.items()):
         border = f"border-top:1px solid {_c('line')};" if i else ""
-        rows.append(f'<tr><td class="g-text g-line-line" style="{border}padding:6px 0;color:{_c("text")}">'
-                    f'<span class="g-bar-{key}" style="color:{_c("bar-" + key)};font-size:14px">&#9679;</span>&nbsp; {label}</td>'
-                    f'<td align="right" class="g-text g-line-line" style="{border}padding:6px 0;color:{_c("text")};'
-                    f'font-weight:600">{c[key]}</td></tr>')
-    bar = "".join(f'<td class="g-bg-bar-{k}" width="{max(1, round(100 * v / total))}%" '
-                  f'style="background:{_c("bar-" + k)};height:10px;font-size:0;line-height:0">&nbsp;</td>'
-                  for k, v in c.items() if v)
-    return _section("Host results",
-                    f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;'
-                    f'border-radius:5px;overflow:hidden"><tr>{bar}</tr></table>'
-                    f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">'
-                    f'{"".join(rows)}</table>')
+        rows.append(
+            f'<tr><td class="g-text g-line-line" style="{border}padding:6px 0;color:{_c("text")}">'
+            f'<span class="g-bar-{key}" style="color:{_c("bar-" + key)};font-size:14px">&#9679;</span>&nbsp; {label}</td>'
+            f'<td align="right" class="g-text g-line-line" style="{border}padding:6px 0;color:{_c("text")};'
+            f'font-weight:600">{c[key]}</td></tr>'
+        )
+    bar = "".join(
+        f'<td class="g-bg-bar-{k}" width="{max(1, round(100 * v / total))}%" '
+        f'style="background:{_c("bar-" + k)};height:10px;font-size:0;line-height:0">&nbsp;</td>'
+        for k, v in c.items()
+        if v
+    )
+    return _section(
+        "Host results",
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;'
+        f'border-radius:5px;overflow:hidden"><tr>{bar}</tr></table>'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">'
+        f"{''.join(rows)}</table>",
+    )
 
 
 def _changes(r: Report) -> str:
     rows = []
     for i, (task, k) in enumerate(r.changes):
         border = f"border-top:1px solid {_c('line')};" if i else ""
-        rows.append(f'<tr><td class="g-text g-line-line" style="{border}padding:6px 12px 6px 0;color:{_c("text")}">'
-                    f'{escape(task)}</td><td align="right" class="g-muted g-line-line" style="{border}padding:6px 0;'
-                    f'color:{_c("muted")};white-space:nowrap">{_plural(k, "host")}</td></tr>')
+        rows.append(
+            f'<tr><td class="g-text g-line-line" style="{border}padding:6px 12px 6px 0;color:{_c("text")}">'
+            f'{escape(task)}</td><td align="right" class="g-muted g-line-line" style="{border}padding:6px 0;'
+            f'color:{_c("muted")};white-space:nowrap">{_plural(k, "host")}</td></tr>'
+        )
     if r.more_changes:
-        rows.append(f'<tr><td colspan="2" class="g-muted g-line-line" style="border-top:1px solid {_c("line")};'
-                    f'padding:6px 0;color:{_c("muted")}">and {_plural(r.more_changes, "more task")}</td></tr>')
-    return _section("Changes", f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-                               f'style="font-size:14px">{"".join(rows)}</table>')
+        rows.append(
+            f'<tr><td colspan="2" class="g-muted g-line-line" style="border-top:1px solid {_c("line")};'
+            f'padding:6px 0;color:{_c("muted")}">and {_plural(r.more_changes, "more task")}</td></tr>'
+        )
+    return _section(
+        "Changes",
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'style="font-size:14px">{"".join(rows)}</table>',
+    )
 
 
 def _note(text_: str) -> str:
-    return (f'<tr><td class="g-pad g-muted" style="padding:0 28px 18px;font-size:13px;font-style:italic;'
-            f'color:{_c("muted")}">{escape(text_)}</td></tr>')
+    return (
+        f'<tr><td class="g-pad g-muted" style="padding:0 28px 18px;font-size:13px;font-style:italic;'
+        f'color:{_c("muted")}">{escape(text_)}</td></tr>'
+    )
 
 
 def _buttons(buttons: list[tuple[str, str]]) -> str:
     if not buttons:
         return ""
     (label, href), rest = buttons[0], buttons[1:]
-    links = " &nbsp;·&nbsp; ".join(f'<a href="{escape(h)}" class="g-info" style="color:{_c("info")};'
-                                    f'text-decoration:underline">{escape(lb)}</a>' for lb, h in rest)
-    return (f'<tr><td align="center" style="padding:4px 28px 22px">'
-            f'<table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="g-bg-button" align="center" '
-            f'style="background:{_c("button")};border-radius:6px"><a href="{escape(href)}" class="g-button-text" '
-            f'style="display:inline-block;padding:12px 28px;font-size:16px;font-weight:700;color:{_c("button-text")};'
-            f'text-decoration:none">{escape(label)} &rarr;</a></td></tr></table>'
-            + (f'<div style="padding-top:12px;font-size:14px">{links}</div>' if links else "")
-            + "</td></tr>")
+    links = " &nbsp;·&nbsp; ".join(
+        f'<a href="{escape(h)}" class="g-info" style="color:{_c("info")};text-decoration:underline">{escape(lb)}</a>'
+        for lb, h in rest
+    )
+    return (
+        f'<tr><td align="center" style="padding:4px 28px 22px">'
+        f'<table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="g-bg-button" align="center" '
+        f'style="background:{_c("button")};border-radius:6px"><a href="{escape(href)}" class="g-button-text" '
+        f'style="display:inline-block;padding:12px 28px;font-size:16px;font-weight:700;color:{_c("button-text")};'
+        f'text-decoration:none">{escape(label)} &rarr;</a></td></tr></table>'
+        + (f'<div style="padding-top:12px;font-size:14px">{links}</div>' if links else "")
+        + "</td></tr>"
+    )
 
 
 def html(r: Report, logo_src: str = f"cid:{LOGO_CID}") -> str:
@@ -593,7 +747,7 @@ def html(r: Report, logo_src: str = f"cid:{LOGO_CID}") -> str:
         f'cellspacing="0"><tr><td class="g-line-line" width="50%" style="border-bottom:1px solid {_c("line")};font-size:0">&nbsp;</td>'
         f'<td class="g-muted" nowrap style="padding:0 12px;font-size:11px;letter-spacing:4px;color:{_c("muted")}">'
         f'AUTOMATION REPORT</td><td class="g-line-line" width="50%" style="border-bottom:1px solid {_c("line")};font-size:0">&nbsp;</td>'
-        f'</tr></table></td></tr>',
+        f"</tr></table></td></tr>",
         # headline
         f'<tr><td class="g-pad" style="padding:0 28px 16px">'
         f'<table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="g-bg-{tone} g-card" width="26" height="26" '
@@ -602,8 +756,11 @@ def html(r: Report, logo_src: str = f"cid:{LOGO_CID}") -> str:
         f'color:{_c(tone)}">{escape(r.headline)}</td></tr></table>'
         f'<div class="g-text" style="font-size:28px;font-weight:700;color:{_c("text")};margin-top:8px;line-height:1.25;'
         f'word-break:break-word">{escape(r.title)}</div>'
-        + (f'<div class="g-muted" style="font-size:15px;color:{_c("muted")};margin-top:4px">{escape(r.subtitle)}</div>'
-           if r.subtitle else "")
+        + (
+            f'<div class="g-muted" style="font-size:15px;color:{_c("muted")};margin-top:4px">{escape(r.subtitle)}</div>'
+            if r.subtitle
+            else ""
+        )
         + "</td></tr>",
     ]
     if r.banner:
@@ -618,8 +775,13 @@ def html(r: Report, logo_src: str = f"cid:{LOGO_CID}") -> str:
     if r.tiles:
         parts.append(_tiles(r.tiles))
     if r.summary:
-        parts.append(_section("Summary", f'<div class="g-text" style="font-size:15px;line-height:1.5;color:{_c("text")}">'
-                                         f'{escape(r.summary)}</div>'))
+        parts.append(
+            _section(
+                "Summary",
+                f'<div class="g-text" style="font-size:15px;line-height:1.5;color:{_c("text")}">'
+                f"{escape(r.summary)}</div>",
+            )
+        )
     if r.hosts:
         parts.append(_hosts_section(r.hosts))
     if r.changes:
@@ -628,18 +790,26 @@ def html(r: Report, logo_src: str = f"cid:{LOGO_CID}") -> str:
         parts.append(_section("Details", _rows(r.details)))
     parts.append(_buttons(r.buttons))
     if r.why:
-        settings = (f'<br><a href="{escape(r.settings_url)}" class="g-muted" style="color:{_c("muted")};'
-                    f'text-decoration:underline">Notification settings</a>') if r.settings_url else ""
-        parts.append(f'<tr><td class="g-pad" style="padding:0 28px 24px"><table role="presentation" width="100%" '
-                     f'cellpadding="0" cellspacing="0"><tr><td align="center" class="g-muted g-line-line" '
-                     f'style="border-top:1px solid {_c("line")};padding-top:16px;font-size:12px;line-height:1.6;'
-                     f'color:{_c("muted")}">{escape(r.why)}{settings}</td></tr></table></td></tr>')
+        settings = (
+            (
+                f'<br><a href="{escape(r.settings_url)}" class="g-muted" style="color:{_c("muted")};'
+                f'text-decoration:underline">Notification settings</a>'
+            )
+            if r.settings_url
+            else ""
+        )
+        parts.append(
+            f'<tr><td class="g-pad" style="padding:0 28px 24px"><table role="presentation" width="100%" '
+            f'cellpadding="0" cellspacing="0"><tr><td align="center" class="g-muted g-line-line" '
+            f'style="border-top:1px solid {_c("line")};padding-top:16px;font-size:12px;line-height:1.6;'
+            f'color:{_c("muted")}">{escape(r.why)}{settings}</td></tr></table></td></tr>'
+        )
     preheader = r.banner or r.summary or r.reason or ""
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">'
-        f'<title>{escape(r.subject)}</title>{_style_block()}</head>'
+        f"<title>{escape(r.subject)}</title>{_style_block()}</head>"
         f'<body class="g-bg-page" style="margin:0;padding:0;background:{_c("page")};font-family:{FONT}">'
         f'<div style="display:none;max-height:0;overflow:hidden;opacity:0">{escape(preheader[:200])}</div>'
         f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="g-bg-page" '
@@ -669,4 +839,3 @@ def data_uri_logo() -> str:
     import base64  # noqa: PLC0415
 
     return "data:image/png;base64," + base64.b64encode(logo()).decode()
-

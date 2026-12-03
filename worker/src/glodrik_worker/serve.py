@@ -75,7 +75,7 @@ def _detail(body: str) -> str:
     """FastAPI's {"detail": "..."} as its text, so a job's error reads as the API's reason."""
     try:
         detail = json.loads(body).get("detail")
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         return body
     return detail if isinstance(detail, str) else body
 
@@ -87,9 +87,11 @@ class Api:
 
     def _call(self, method: str, path: str, body: dict | None = None, timeout: float = 30) -> dict:
         req = urllib.request.Request(
-            f"{self.url.rstrip('/')}/api/internal{path}", method=method,
+            f"{self.url.rstrip('/')}/api/internal{path}",
+            method=method,
             data=json.dumps(body).encode() if body is not None else None,
-            headers=telemetry.inject({"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}))
+            headers=telemetry.inject({"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}),
+        )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")
@@ -110,8 +112,10 @@ class Api:
 
     def upload(self, job_id: str) -> bytes:
         """A test run's working copy (tar.gz)."""
-        req = urllib.request.Request(f"{self.url.rstrip('/')}/api/internal/jobs/{job_id}/upload",
-                                     headers={"Authorization": f"Bearer {self.token}"})
+        req = urllib.request.Request(
+            f"{self.url.rstrip('/')}/api/internal/jobs/{job_id}/upload",
+            headers={"Authorization": f"Bearer {self.token}"},
+        )
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
                 return r.read()
@@ -125,11 +129,18 @@ class Api:
     def scope(self, job_id: str, hosts: list[str]) -> None:
         self._call("PUT", f"/jobs/{job_id}/scope", {"hosts": hosts})
 
-    def certificate(self, job_id: str, public_key: str, destinations: list[str],
-                    runtime_host: str | None = None) -> str:
-        return self._call("POST", f"/jobs/{job_id}/certificate",
-                          {"public_key": public_key, "destinations": destinations,
-                           **({"runtime_host": runtime_host} if runtime_host else {})})["certificate"]
+    def certificate(
+        self, job_id: str, public_key: str, destinations: list[str], runtime_host: str | None = None
+    ) -> str:
+        return self._call(
+            "POST",
+            f"/jobs/{job_id}/certificate",
+            {
+                "public_key": public_key,
+                "destinations": destinations,
+                **({"runtime_host": runtime_host} if runtime_host else {}),
+            },
+        )["certificate"]
 
     def heartbeat(self, name: str, **fields) -> dict:
         return self._call("POST", f"/workers/{name}/heartbeat", fields)
@@ -139,8 +150,11 @@ class Api:
         return self._call("GET", f"/execution-environments/{ee_id}/spec")
 
     def inspection(self, ee_id: str, status: str, inspection: dict | None = None, error: str | None = None) -> None:
-        self._call("PUT", f"/execution-environments/{ee_id}/inspection",
-                   {"status": status, "inspection": inspection, "error": error[-10000:] if error else None})
+        self._call(
+            "PUT",
+            f"/execution-environments/{ee_id}/inspection",
+            {"status": status, "inspection": inspection, "error": error[-10000:] if error else None},
+        )
 
     def preview_spec(self, preview_id: str, worker: str) -> dict | None:
         """{"spec": a playbook job's spec, "host"}: a variable preview to work out, now running on worker; None if
@@ -152,9 +166,15 @@ class Api:
                 return None
             raise
 
-    def preview_finish(self, preview_id: str, status: str, result: dict | None = None, error: str | None = None) -> None:
-        self._call("POST", f"/variable-previews/{preview_id}/finish",
-                   {"status": status, "result": result, "error": error[-10000:] if error else None}, timeout=120)
+    def preview_finish(
+        self, preview_id: str, status: str, result: dict | None = None, error: str | None = None
+    ) -> None:
+        self._call(
+            "POST",
+            f"/variable-previews/{preview_id}/finish",
+            {"status": status, "result": result, "error": error[-10000:] if error else None},
+            timeout=120,
+        )
 
     def projects(self, name: str) -> list[dict]:
         """The projects to copy and where from: [{"project_id", "source"}]."""
@@ -165,16 +185,25 @@ class Api:
         projects (or just project_id) and the commits to keep of each."""
         return self._call("GET", f"/workers/{name}/retention" + (f"?project={project_id}" if project_id else ""))
 
-    def copy(self, name: str, project_id: str, status: str, source: str, started_at: datetime,
-             error: str | None = None) -> None:
-        self._call("PUT", f"/workers/{name}/copies/{project_id}",
-                   {"status": status, "source": source, "started_at": started_at.isoformat(),
-                    "error": error[-2000:] if error else None})
+    def copy(
+        self, name: str, project_id: str, status: str, source: str, started_at: datetime, error: str | None = None
+    ) -> None:
+        self._call(
+            "PUT",
+            f"/workers/{name}/copies/{project_id}",
+            {
+                "status": status,
+                "source": source,
+                "started_at": started_at.isoformat(),
+                "error": error[-2000:] if error else None,
+            },
+        )
 
 
 @dataclass
 class ApiIssuer:
     """Has the API sign the job's gateway key; the CA never leaves the API."""
+
     api: Api
 
     def sign(self, public_key: Path, job_id: str, destinations: list[str], runtime_host: str | None = None) -> Path:
@@ -213,8 +242,9 @@ class Worker:
             if "BUSYGROUP" not in str(e):
                 raise
 
-    def report_copy(self, project_id: str, source: str, status: str, started: datetime,
-                    error: str | None = None) -> None:
+    def report_copy(
+        self, project_id: str, source: str, status: str, started: datetime, error: str | None = None
+    ) -> None:
         try:
             self.api.copy(self.name, project_id, status, source, started, error)
         except (ApiError, OSError) as e:
@@ -235,8 +265,7 @@ class Worker:
 
         def on_event(ev: dict) -> None:
             nonlocal sent
-            self.v.xadd(self.events, {"job_id": job_id, "event": json.dumps(ev)},
-                        maxlen=1_000_000, approximate=True)
+            self.v.xadd(self.events, {"job_id": job_id, "event": json.dumps(ev)}, maxlen=1_000_000, approximate=True)
             sent += 1
 
         cancel_key = f"{self.prefix}:cancel:{job_id}"
@@ -247,47 +276,81 @@ class Worker:
         try:
             spec = parse_any(self.api.spec(job_id))
             masker = Masker(spec.secrets(), spec.mask_patterns)
-            outcome["kind"] = ("project_sync" if isinstance(spec, SyncSpec)
-                               else "inventory_sync" if isinstance(spec, InventorySyncSpec) else "playbook")
+            outcome["kind"] = (
+                "project_sync"
+                if isinstance(spec, SyncSpec)
+                else "inventory_sync"
+                if isinstance(spec, InventorySyncSpec)
+                else "playbook"
+            )
             if isinstance(spec, SyncSpec):
                 synced = runner.run_sync(spec, on_event=on_event, canceled=canceled)
                 status = outcome["status"] = STATUS.get(synced.status, "error")
-                self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest,
-                                event_count=sent, project_revision=synced.revision,
-                                playbooks=synced.playbooks, error=synced.error,
-                                project_submodules=[asdict(sm) for sm in synced.submodules],
-                                project_content_revision=synced.content, catalog=synced.catalog,
-                                synced_branch=synced.branch,
-                                project_source=projects.own_source())
-                log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision,
-                         len(synced.playbooks))
+                self.api.finish(
+                    job_id,
+                    status=status,
+                    rc=synced.rc,
+                    ee_digest=synced.ee_digest,
+                    event_count=sent,
+                    project_revision=synced.revision,
+                    playbooks=synced.playbooks,
+                    error=synced.error,
+                    project_submodules=[asdict(sm) for sm in synced.submodules],
+                    project_content_revision=synced.content,
+                    catalog=synced.catalog,
+                    synced_branch=synced.branch,
+                    project_source=projects.own_source(),
+                )
+                log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision, len(synced.playbooks))
                 return
             if isinstance(spec, InventorySyncSpec):
-                synced = runner.run_inventory_sync(spec, on_event=on_event, on_copy=self.report_copy,
-                                                   canceled=canceled)
+                synced = runner.run_inventory_sync(spec, on_event=on_event, on_copy=self.report_copy, canceled=canceled)
                 status = outcome["status"] = STATUS.get(synced.status, "error")
-                self.api.finish(job_id, status=status, rc=synced.rc, ee_digest=synced.ee_digest, event_count=sent,
-                                error=synced.error, warnings=synced.warnings, inventory=synced.inventory)
+                self.api.finish(
+                    job_id,
+                    status=status,
+                    rc=synced.rc,
+                    ee_digest=synced.ee_digest,
+                    event_count=sent,
+                    error=synced.error,
+                    warnings=synced.warnings,
+                    inventory=synced.inventory,
+                )
                 log.info("job %s: inventory sync %s", job_id, status)
                 return
+
             def on_scope(hosts: list[str]) -> None:  # for "hosts processed" while the job runs
                 try:
                     self.api.scope(job_id, hosts)
                 except (ApiError, OSError) as e:
                     log.warning("job %s: couldn't report its scope: %s", job_id, e)
 
-            result = runner.run(spec, on_event=on_event, issuer=ApiIssuer(self.api), on_copy=self.report_copy,
-                                canceled=canceled, on_scope=on_scope, fetch_upload=lambda: self.api.upload(job_id))
+            result = runner.run(
+                spec,
+                on_event=on_event,
+                issuer=ApiIssuer(self.api),
+                on_copy=self.report_copy,
+                canceled=canceled,
+                on_scope=on_scope,
+                fetch_upload=lambda: self.api.upload(job_id),
+            )
             status = outcome["status"] = STATUS.get(result.status, "error")
-            self.api.finish(job_id, status=status, rc=result.rc, ee_digest=result.ee_digest,
-                            scope=result.scope, event_count=sent, error=result.error, warnings=result.warnings)
+            self.api.finish(
+                job_id,
+                status=status,
+                rc=result.rc,
+                ee_digest=result.ee_digest,
+                scope=result.scope,
+                event_count=sent,
+                error=result.error,
+                warnings=result.warnings,
+            )
             log.info("job %s: %s (rc %s, %d events)", job_id, status, result.rc, sent)
         except Exception as e:  # noqa: BLE001 - reported to the API
             error = masker.text(f"{type(e).__name__}: {e}")
             log.error("job %s: %s", job_id, error)
             try:
-                self.api.finish(job_id, status="error", error=error[:10000],
-                                event_count=sent)
+                self.api.finish(job_id, status="error", error=error[:10000], event_count=sent)
             except ApiError:
                 log.exception("job %s: could not report the error", job_id)
 
@@ -336,8 +399,9 @@ class Heartbeat(threading.Thread):
                 fields["images"] = images.local_images()
             except (OSError, subprocess.SubprocessError) as e:
                 log.warning("couldn't list the images: %s", e)
-        answer = w.api.heartbeat(w.name, role=w.role, source=projects.own_source(), version=version(),
-                                 running=1 if w.busy else 0, **fields)
+        answer = w.api.heartbeat(
+            w.name, role=w.role, source=projects.own_source(), version=version(), running=1 if w.busy else 0, **fields
+        )
         telemetry.follow(answer.get("telemetry"))  # the settings page's OTLP endpoint
         if self.inspector is not None:
             for ee_id in answer.get("inspect") or []:
@@ -349,8 +413,11 @@ class Heartbeat(threading.Thread):
             if answer.get("resync"):
                 log.info("resync requested")
                 self.copier.request_all()
-            elif (answer.get("state") == "down" and answer.get("self_heal")
-                  and time.monotonic() - self.last_heal >= 60 * int(answer.get("self_heal_minutes") or 5)):
+            elif (
+                answer.get("state") == "down"
+                and answer.get("self_heal")
+                and time.monotonic() - self.last_heal >= 60 * int(answer.get("self_heal_minutes") or 5)
+            ):
                 log.info("down: self-healing, copying everything again")
                 self.last_heal = time.monotonic()
                 self.copier.request_all()
@@ -406,12 +473,31 @@ class Inspector(threading.Thread):
         workdir = runner.job_root() / f"inspect-{ee_id}"
         workdir.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
-            found = images.inspect(spec["ee_image"], spec.get("ee_pull") or "missing", registry, workdir, [
-                runner.podman(), "run", "--rm", "--network", "none", "--pull=never", "--userns", runner.EE_USERNS,
-                "--security-opt", runner._label()])
+            found = images.inspect(
+                spec["ee_image"],
+                spec.get("ee_pull") or "missing",
+                registry,
+                workdir,
+                [
+                    runner.podman(),
+                    "run",
+                    "--rm",
+                    "--network",
+                    "none",
+                    "--pull=never",
+                    "--userns",
+                    runner.EE_USERNS,
+                    "--security-opt",
+                    runner._label(),
+                ],
+            )
             api.inspection(ee_id, "ok", inspection=found)
-            log.info("execution environment %s: inspected %s (ansible-core %s)", ee_id, spec["ee_image"],
-                     found.get("ansible_core"))
+            log.info(
+                "execution environment %s: inspected %s (ansible-core %s)",
+                ee_id,
+                spec["ee_image"],
+                found.get("ansible_core"),
+            )
         except (images.PullError, images.InspectError, OSError, subprocess.SubprocessError) as e:
             log.warning("execution environment %s: inspection failed: %s", ee_id, masker.text(str(e)))
             try:
@@ -465,7 +551,7 @@ class Previewer(threading.Thread):
             log.warning("variable preview %s: %s", preview_id, error)
             try:
                 api.preview_finish(preview_id, "failed", error=error)
-            except (ApiError, OSError):
+            except ApiError, OSError:
                 log.exception("variable preview %s: couldn't report", preview_id)
 
     def run(self) -> None:
@@ -481,7 +567,7 @@ class Previewer(threading.Thread):
                 log.warning("queue %s: %s; trying again in 5 s", self.queue, e)
                 time.sleep(5)
                 continue
-            for entry_id, fields in (resp[0][1] if resp else []):
+            for entry_id, fields in resp[0][1] if resp else []:
                 try:
                     self.work(fields[b"preview_id"].decode())
                 except (ApiError, OSError) as e:
@@ -608,11 +694,20 @@ class Cleanup(threading.Thread):
             if done.lfs_error:
                 log.warning("project %s: LFS objects not checked: %s", project_id, done.lfs_error)
             if done.refs:
-                log.info("project %s: dropped %d commits older than %d days, %d LFS objects", project_id,
-                         done.refs, plan.get("retention_days", 0), done.lfs)
+                log.info(
+                    "project %s: dropped %d commits older than %d days, %d LFS objects",
+                    project_id,
+                    done.refs,
+                    plan.get("retention_days", 0),
+                    done.lfs,
+                )
                 if source:
-                    w.v.xadd(f"{w.prefix}:synced", {"project_id": project_id, "source": source, "revision": ""},
-                             maxlen=SYNCED_MAXLEN, approximate=True)
+                    w.v.xadd(
+                        f"{w.prefix}:synced",
+                        {"project_id": project_id, "source": source, "revision": ""},
+                        maxlen=SYNCED_MAXLEN,
+                        approximate=True,
+                    )
 
     def stop(self) -> None:
         self.stopping.set()
@@ -634,15 +729,18 @@ def main() -> None:
     # The worker's figures for the API's metrics store go through Valkey (metricpoints.py, the API's metrics_store.py).
     metrics_stream = f"{prefix}:metrics"
     telemetry.watch_disk(projects.cache_root())
-    metricpoints.set_sink(lambda batch: worker.v.xadd(metrics_stream, {"batch": json.dumps(batch)},
-                                                      maxlen=200_000, approximate=True))
+    metricpoints.set_sink(
+        lambda batch: worker.v.xadd(metrics_stream, {"batch": json.dumps(batch)}, maxlen=200_000, approximate=True)
+    )
     copier = None
     if worker.role == "playbooks":
         copier = Copier(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"]), prefix)
         copier.request_all()  # everything, at start
     inspector = Inspector(worker) if worker.role in images_roles() else None
     # Variable previews run in a template's EE, so on the workers that run playbooks.
-    previewer = Previewer(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"])) if worker.role in images_roles() else None
+    previewer = (
+        Previewer(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"])) if worker.role in images_roles() else None
+    )
     heartbeat = Heartbeat(worker, copier, inspector)
     try:
         heartbeat.beat()  # registered before copying and taking jobs

@@ -53,11 +53,17 @@ class Heartbeat(threading.Thread):
 
     def beat(self) -> None:
         key = self.keys.api(self.instance)
-        self.v.hset(key, mapping={
-            "instance": self.instance, "host": socket.gethostname(), "version": version(), "started_at": self.started,
-            "seen_at": datetime.now(UTC).isoformat(),
-            "threads": json.dumps({t.name: t.is_alive() for t in self.threads}),
-        })
+        self.v.hset(
+            key,
+            mapping={
+                "instance": self.instance,
+                "host": socket.gethostname(),
+                "version": version(),
+                "started_at": self.started,
+                "seen_at": datetime.now(UTC).isoformat(),
+                "threads": json.dumps({t.name: t.is_alive() for t in self.threads}),
+            },
+        )
         self.v.expire(key, HEARTBEAT_SECONDS * 4)
 
     def run(self) -> None:
@@ -84,25 +90,40 @@ def _api(v, keys: queue.Keys) -> list[s.ComponentOut]:
             continue
         threads = json.loads(h.get("threads", "{}"))
         dead = sorted(n for n, alive in threads.items() if not alive)
-        out.append(s.ComponentOut(name=h.get("instance", key.decode()), status="warning" if dead else "ok",
-                                  details={"host": h.get("host"), "version": h.get("version"),
-                                           "started_at": h.get("started_at"), "seen_at": h.get("seen_at"),
-                                           "threads": threads, "stopped_threads": dead}))
+        out.append(
+            s.ComponentOut(
+                name=h.get("instance", key.decode()),
+                status="warning" if dead else "ok",
+                details={
+                    "host": h.get("host"),
+                    "version": h.get("version"),
+                    "started_at": h.get("started_at"),
+                    "seen_at": h.get("seen_at"),
+                    "threads": threads,
+                    "stopped_threads": dead,
+                },
+            )
+        )
     return out
 
 
 def _database(session) -> s.ComponentOut:
     try:
-        row = session.execute(text(
-            "SELECT current_setting('server_version'), pg_database_size(current_database()), "
-            "(SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()), "
-            "current_setting('max_connections')::int")).one()
+        row = session.execute(
+            text(
+                "SELECT current_setting('server_version'), pg_database_size(current_database()), "
+                "(SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()), "
+                "current_setting('max_connections')::int"
+            )
+        ).one()
     except Exception as e:  # noqa: BLE001 - shown in the view
         return s.ComponentOut(name="PostgreSQL", status="down", details={"error": str(e)[:300]})
     ver, size, conns, max_conns = row
-    return s.ComponentOut(name="PostgreSQL", status="warning" if conns > 0.8 * max_conns else "ok",
-                          details={"version": ver, "size_bytes": size, "connections": conns,
-                                   "max_connections": max_conns})
+    return s.ComponentOut(
+        name="PostgreSQL",
+        status="warning" if conns > 0.8 * max_conns else "ok",
+        details={"version": ver, "size_bytes": size, "connections": conns, "max_connections": max_conns},
+    )
 
 
 def _valkey(v, keys: queue.Keys, workers: list[m.Worker]) -> s.ComponentOut:
@@ -112,10 +133,18 @@ def _valkey(v, keys: queue.Keys, workers: list[m.Worker]) -> s.ComponentOut:
         events = v.xlen(keys.events)
     except Exception as e:  # noqa: BLE001 - shown in the view
         return s.ComponentOut(name="Valkey", status="down", details={"error": str(e)[:300]})
-    return s.ComponentOut(name="Valkey", status="ok", details={
-        "version": info.get("valkey_version") or info.get("redis_version"),
-        "used_memory": info.get("used_memory"), "maxmemory": info.get("maxmemory"),
-        "connected_clients": info.get("connected_clients"), "worker_queues": queues, "events": events})
+    return s.ComponentOut(
+        name="Valkey",
+        status="ok",
+        details={
+            "version": info.get("valkey_version") or info.get("redis_version"),
+            "used_memory": info.get("used_memory"),
+            "maxmemory": info.get("maxmemory"),
+            "connected_clients": info.get("connected_clients"),
+            "worker_queues": queues,
+            "events": events,
+        },
+    )
 
 
 def workers(session, offline_seconds: float, now: datetime | None = None) -> list[s.WorkerOut]:
@@ -126,8 +155,13 @@ def workers(session, offline_seconds: float, now: datetime | None = None) -> lis
         o = s.WorkerOut.model_validate(w)
         o.online = w.last_seen_at >= now - timedelta(seconds=offline_seconds)
         copies = session.scalars(select(m.WorkerCopy).where(m.WorkerCopy.worker_id == w.id)).all()
-        o.copies = sorted((s.CopyOut.model_validate(c).model_copy(update={"project_name": names.get(c.project_id, "")})
-                           for c in copies), key=lambda c: c.project_name.casefold())
+        o.copies = sorted(
+            (
+                s.CopyOut.model_validate(c).model_copy(update={"project_name": names.get(c.project_id, "")})
+                for c in copies
+            ),
+            key=lambda c: c.project_name.casefold(),
+        )
         out.append(o)
     return out
 
@@ -140,6 +174,7 @@ def _connections(metrics_engine) -> dict[str, dict]:
     if metrics_engine is None:
         return {}
     from .metrics_store import Store
+
     try:
         return Store(metrics_engine).connections(datetime.now(UTC) - GATEWAY_WINDOW)
     except Exception:  # noqa: BLE001 - the store not there (yet): the jobs' results judge
@@ -148,10 +183,15 @@ def _connections(metrics_engine) -> dict[str, dict]:
 
 
 def brokers(session) -> list[s.BrokerOut]:
-    jobs = session.scalars(select(m.Job).where(m.Job.status == "running", m.Job.kind == "playbook")
-                           .order_by(m.Job.started_at)).all()
-    return [s.BrokerOut(job_id=j.id, number=j.number, template_name=j.template_name, worker=j.worker,
-                        started_at=j.started_at) for j in jobs]
+    jobs = session.scalars(
+        select(m.Job).where(m.Job.status == "running", m.Job.kind == "playbook").order_by(m.Job.started_at)
+    ).all()
+    return [
+        s.BrokerOut(
+            job_id=j.id, number=j.number, template_name=j.template_name, worker=j.worker, started_at=j.started_at
+        )
+        for j in jobs
+    ]
 
 
 def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tuple[uuid.UUID, str]]]:
@@ -177,15 +217,18 @@ def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tup
                 continue
             seen.add(gid)
             todo += children.get(gid, [])
-        rows = session.execute(select(m.Host.id, m.Host.inventory_id, m.Host.name, m.Host.gateway_id)
-                               .join(m.group_hosts, m.group_hosts.c.host_id == m.Host.id)
-                               .where(m.group_hosts.c.group_id.in_(seen))).all()
+        rows = session.execute(
+            select(m.Host.id, m.Host.inventory_id, m.Host.name, m.Host.gateway_id)
+            .join(m.group_hosts, m.group_hosts.c.host_id == m.Host.id)
+            .where(m.group_hosts.c.group_id.in_(seen))
+        ).all()
         out[g.gateway_id].update((inv, name) for _hid, inv, name, gw in rows if gw is None)
     return out
 
 
-def gateways(session, now: datetime | None = None, connections: dict[str, dict] | None = None
-             ) -> list[s.GatewayStateOut]:
+def gateways(
+    session, now: datetime | None = None, connections: dict[str, dict] | None = None
+) -> list[s.GatewayStateOut]:
     """connections: the brokers' connections per gateway in the last day (metrics_store.Store.connections); a
     gateway they went through is judged by them, the others by their hosts' job results."""
     now = now or datetime.now(UTC)
@@ -200,13 +243,17 @@ def gateways(session, now: datetime | None = None, connections: dict[str, dict] 
     results: dict[tuple[uuid.UUID, str], tuple[int, int, datetime | None]] = {}
     if wanted:
         rows = session.execute(
-            select(m.Job.inventory_id, m.JobHostSummary.host,
-                   func.count().filter(m.JobHostSummary.unreachable == 0),
-                   func.count().filter(m.JobHostSummary.unreachable > 0), func.max(m.Job.finished_at))
+            select(
+                m.Job.inventory_id,
+                m.JobHostSummary.host,
+                func.count().filter(m.JobHostSummary.unreachable == 0),
+                func.count().filter(m.JobHostSummary.unreachable > 0),
+                func.max(m.Job.finished_at),
+            )
             .join(m.Job, m.Job.id == m.JobHostSummary.job_id)
-            .where(m.Job.finished_at >= now - GATEWAY_WINDOW,
-                   m.Job.inventory_id.in_({inv for inv, _ in wanted}))
-            .group_by(m.Job.inventory_id, m.JobHostSummary.host)).all()
+            .where(m.Job.finished_at >= now - GATEWAY_WINDOW, m.Job.inventory_id.in_({inv for inv, _ in wanted}))
+            .group_by(m.Job.inventory_id, m.JobHostSummary.host)
+        ).all()
         results = {(inv, host): (ok, bad, last) for inv, host, ok, bad, last in rows}
     out = []
     for g in gws:
@@ -217,14 +264,39 @@ def gateways(session, now: datetime | None = None, connections: dict[str, dict] 
         measured = "jobs"
         if (c := connections.get(str(g.id))) is not None:
             # A refused login still went through the gateway; a host not reached may be the gateway's fault.
-            reached, unreachable = c.get("ok", 0) + c.get("auth_failed", 0), c.get("unreachable", 0) + c.get("failed", 0)
+            reached, unreachable = (
+                c.get("ok", 0) + c.get("auth_failed", 0),
+                c.get("unreachable", 0) + c.get("failed", 0),
+            )
             last, measured = c["last"], "connections"
-        status = ("off" if not pairs and measured == "jobs" else "idle" if not reached + unreachable else
-                  "down" if not reached else "warning" if unreachable else "ok")
+        status = (
+            "off"
+            if not pairs and measured == "jobs"
+            else "idle"
+            if not reached + unreachable
+            else "down"
+            if not reached
+            else "warning"
+            if unreachable
+            else "ok"
+        )
         owner = teams.get(g.team_id, "?") if g.team_id else orgs.get(g.organization_id, "?")
-        out.append(s.GatewayStateOut(id=g.id, name=g.name, address=g.address, port=g.port, via_id=g.via_id,
-                                     owner=owner, hosts=len(pairs), reached=reached, unreachable=unreachable,
-                                     last_used_at=last, status=status, measured=measured))
+        out.append(
+            s.GatewayStateOut(
+                id=g.id,
+                name=g.name,
+                address=g.address,
+                port=g.port,
+                via_id=g.via_id,
+                owner=owner,
+                hosts=len(pairs),
+                reached=reached,
+                unreachable=unreachable,
+                last_used_at=last,
+                status=status,
+                measured=measured,
+            )
+        )
     return out
 
 
@@ -240,7 +312,14 @@ def topology(session, v, keys: queue.Keys, settings, metrics_engine=None) -> s.T
         fronts = frontends.listing(v, keys)
     except Exception:  # noqa: BLE001 - as above
         fronts = []
-    out = s.TopologyOut(api=api, frontends=fronts, database=_database(session), valkey=_valkey(v, keys, rows), workers=ws,
-                        brokers=brokers(session), gateways=gateways(session, connections=_connections(metrics_engine)))
+    out = s.TopologyOut(
+        api=api,
+        frontends=fronts,
+        database=_database(session),
+        valkey=_valkey(v, keys, rows),
+        workers=ws,
+        brokers=brokers(session),
+        gateways=gateways(session, connections=_connections(metrics_engine)),
+    )
     log.debug("topology in %.3f s", time.monotonic() - started)
     return out

@@ -65,6 +65,7 @@ def test_group_priority_wins_at_same_depth():
     def mutate(d):
         d["inventory"]["groups"]["zzz"] = {"hosts": ["a"], "credential": "group-cred"}
         d["inventory"]["groups"]["child"].pop("credential")
+
     cred, _ = resolve(spec(mutate), "a")
     # parent and zzz have the default priority 1, aaa_prio has 10 and wins despite sorting first by name.
     assert cred.name == "prio-cred"
@@ -78,6 +79,7 @@ def test_group_priority_zero_loses_to_default():
         groups["mmm"] = {"hosts": ["a"], "credential": "group-cred"}
         groups.pop("aaa_prio")
         groups["child"].pop("credential")
+
     cred, _ = resolve(spec(mutate), "a")
     assert cred.name == "group-cred"
 
@@ -90,10 +92,12 @@ def test_host_settings_win():
 
 def test_default_credential_only_for_hosts_without_one():
     """The template's (or a default) credential is below the host's and its groups' (unlike AAP)."""
+
     def mutate(d):
         d["credentials"]["tpl-cred"] = {"kind": "ssh", "username": "t", "ssh_private_key": KEY}
         d["default_credential"], d["default_credential_from"] = "tpl-cred", "template"
         d["inventory"]["hosts"]["c"] = {"address": "10.2.0.3"}  # no groups, no credential
+
     s = spec(mutate)
     assert resolve(s, "c")[0].name == "tpl-cred"
     assert resolve(s, "b")[0].name == "host-cred"
@@ -101,15 +105,25 @@ def test_default_credential_only_for_hosts_without_one():
     assert s.default_credential_from == "template"
 
 
-@pytest.mark.parametrize("default, source", [("nope", "template"), ("host-cred", None), (None, "team"),
-                                             ("host-cred", "host")])
+@pytest.mark.parametrize(
+    "default, source", [("nope", "template"), ("host-cred", None), (None, "team"), ("host-cred", "host")]
+)
 def test_bad_default_credential_rejected(default, source):
     with pytest.raises(SpecError):
         spec(lambda d: d.update(default_credential=default, default_credential_from=source))
 
 
-@pytest.mark.parametrize("var", ["ansible_host", "ansible_user", "ansible_ssh_common_args",
-                                 "ansible_password", "ansible_connection", "ansible_group_priority"])
+@pytest.mark.parametrize(
+    "var",
+    [
+        "ansible_host",
+        "ansible_user",
+        "ansible_ssh_common_args",
+        "ansible_password",
+        "ansible_connection",
+        "ansible_group_priority",
+    ],
+)
 def test_reserved_vars_rejected(var):
     with pytest.raises(SpecError, match=var):
         spec(lambda d: d["inventory"]["hosts"]["a"].update(vars={var: "x"}))
@@ -159,6 +173,7 @@ def test_delegate_patterns():
     like a play's hosts and without the limit."""
     from glodrik_worker import scope
     from glodrik_worker.runner import delegates_cmd
+
     assert scope.delegate_pattern(spec()) is None
     assert delegates_cmd(spec(), Path("/x")) is None
     s = spec(lambda d: d.update(delegate_hosts=["child", "b*", "~^a$", "!c", "all:&child"], limit="a"))
@@ -169,6 +184,7 @@ def test_delegate_patterns():
 
 def test_delegates_resolved_by_ansible(tmp_path):
     from glodrik_worker import scope
+
     s = spec(lambda d: d.update(delegate_hosts=["b*"]))
     plays = tmp_path / "plays.sh"
     plays.write_text("#!/bin/sh\nprintf '  play #1 (a): x\\n    pattern: [a]\\n    hosts (1):\\n      a\\n'\n")
@@ -225,10 +241,12 @@ def test_gateway_destinations():
 def test_ee_inventory_has_no_ssh_secrets():
     s = spec()
     inv = jobdir.inventory(s)["all"]
-    assert inv["vars"] == {"ansible_ssh_common_args": "-F /runner/ssh/config",
-                           # connections on demand: Glodrik's ssh, told the host's groups
-                           "ansible_ssh_executable": "/runner/bin/glodrik-ssh",
-                           "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}"}
+    assert inv["vars"] == {
+        "ansible_ssh_common_args": "-F /runner/ssh/config",
+        # connections on demand: Glodrik's ssh, told the host's groups
+        "ansible_ssh_executable": "/runner/bin/glodrik-ssh",
+        "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}",
+    }
     assert inv["hosts"]["a"] == {}
     assert inv["hosts"]["b"] == {}  # its become password comes from the broker, through the become plugins
     assert "pw" not in json.dumps(inv)
@@ -277,8 +295,9 @@ def test_render_broker(tmp_path):
     for p in ["ssh/config", "broker.json", "pw/host-cred"]:
         assert stat.S_IMODE((out / p).stat().st_mode) == 0o600, p
     cfg = json.loads((out / "broker.json").read_text())
-    assert cfg["hosts"] == {"b": {"gateway": "outer", "password_file": "/broker/pw/host-cred",
-                                  "become_file": "/broker/pw/host-cred.become"}}  # the gateway for the figures
+    assert cfg["hosts"] == {
+        "b": {"gateway": "outer", "password_file": "/broker/pw/host-cred", "become_file": "/broker/pw/host-cred.become"}
+    }  # the gateway for the figures
     assert (out / "pw/host-cred.become").read_text() == "bpw"
     assert cfg["scope"] == "strict" and cfg["runtime"] is None and cfg["prewarm"] == ["b"]
 
@@ -286,27 +305,36 @@ def test_render_broker(tmp_path):
 def test_render_broker_for_hosts_added_at_run_time(tmp_path):
     """Inventory scope: the groups' credentials and the default go to the broker too, with what it needs to
     resolve a runtime host as the worker would; only the planned hosts open at once."""
+
     def mutate(d):
         d["credentials"]["tpl-cred"] = {"kind": "ssh", "username": "t", "password": "tpw"}
         d["default_credential"], d["default_credential_from"] = "tpl-cred", "template"
+
     s = spec(mutate)
     out = tmp_path / "broker"
     jobdir.render_broker(s, out, set(s.hosts), prewarm={"a"})
     cfg = json.loads((out / "broker.json").read_text())
     assert cfg["scope"] == "inventory" and cfg["prewarm"] == ["a"] and set(cfg["hosts"]) == {"a", "b"}
     rt = cfg["runtime"]
-    assert rt["groups"]["child"] == {"order": [2, 1, "child"], "ancestors": ["parent"], "credential": "child-cred",
-                                     "gateway": None}
+    assert rt["groups"]["child"] == {
+        "order": [2, 1, "child"],
+        "ancestors": ["parent"],
+        "credential": "child-cred",
+        "gateway": None,
+    }
     assert rt["groups"]["aaa_prio"]["order"] == [1, 10, "aaa_prio"]
     assert rt["default_credential"] == "tpl-cred"
-    assert rt["credentials"]["tpl-cred"] == {"options": ["User=t", "PreferredAuthentications=password,keyboard-interactive"],
-                                             "password_file": "/broker/pw/tpl-cred"}
+    assert rt["credentials"]["tpl-cred"] == {
+        "options": ["User=t", "PreferredAuthentications=password,keyboard-interactive"],
+        "password_file": "/broker/pw/tpl-cred",
+    }
     assert "IdentityFile=/broker/ssh/keys/group-cred" in rt["credentials"]["group-cred"]["options"]
     assert (out / "pw/tpl-cred").read_text() == "tpw" and (out / "ssh/keys/group-cred").exists()
 
 
 def test_scope_modes():
     from glodrik_worker.scope import allowed
+
     assert allowed(spec(), {"a"}) == {"a", "b"}  # every inventory host
     assert allowed(spec(lambda d: d.update(scope="strict")), {"a"}) == {"a"}
     with pytest.raises(SpecError):
@@ -319,6 +347,7 @@ def test_ssh_wrapper_compiles():
 
 def test_parse_list_hosts():
     from glodrik_worker.scope import parse_list_hosts
+
     out = """
 playbook: site.yml
 
@@ -338,6 +367,7 @@ playbook: site.yml
 
 def test_key_id():
     from glodrik_worker.issuer import key_id
+
     assert key_id("j1", ["10.0.0.1:22", "10.0.0.2:22"]) == "glodrik-job=j1;open=10.0.0.1:22,10.0.0.2:22"
 
 
@@ -352,6 +382,7 @@ def test_gateways_of_groups_for_hosts_added_at_run_time():
 
 def test_certifier_signs_one_destination_per_request(tmp_path):
     from glodrik_worker.runner import Certifier
+
     broker = tmp_path / "broker"
     for d in ("certreq", "ssh/runtime"):
         (broker / d).mkdir(parents=True)
@@ -379,8 +410,11 @@ def test_certifier_signs_one_destination_per_request(tmp_path):
 
 def test_secret_survey_answers(tmp_path):
     """Extra variables in the EE like the others, and masked in the output like credentials' secrets."""
-    s = spec(lambda d: d.update(project_dir=str(project(tmp_path)), extra_vars={"name": "web"},
-                                secret_vars={"root_password": "s3cret-pw"}))
+    s = spec(
+        lambda d: d.update(
+            project_dir=str(project(tmp_path)), extra_vars={"name": "web"}, secret_vars={"root_password": "s3cret-pw"}
+        )
+    )
     assert "s3cret-pw" in s.secrets()
     out = tmp_path / "ee"
     jobdir.render_ee(s, out)
@@ -392,24 +426,36 @@ def test_secret_survey_answers(tmp_path):
 
 def test_api_errors_show_the_apis_reason():
     from glodrik_worker.serve import ApiError
-    assert str(ApiError(409, '{"detail": "credential lab-deploy: its secrets don\'t decrypt"}')) == \
-        "the backend answered 409: credential lab-deploy: its secrets don't decrypt"
+
+    assert (
+        str(ApiError(409, '{"detail": "credential lab-deploy: its secrets don\'t decrypt"}'))
+        == "the backend answered 409: credential lab-deploy: its secrets don't decrypt"
+    )
     assert str(ApiError(500, "Internal Server Error")) == "the backend answered 500: Internal Server Error"
-    assert str(ApiError(422, '{"detail": [{"loc": ["x"]}]}')) == 'the backend answered 422: {"detail": [{"loc": ["x"]}]}'
+    assert (
+        str(ApiError(422, '{"detail": [{"loc": ["x"]}]}')) == 'the backend answered 422: {"detail": [{"loc": ["x"]}]}'
+    )
 
 
-@pytest.mark.parametrize("cfg, enabled", [
-    (None, None),  # no ansible.cfg
-    ("[defaults]\nforks = 5\n", None),
-    ("[defaults]\ncallbacks_enabled = ansible.posix.profile_tasks\n", None),  # nothing of Glodrik's: as it is
-    ("[defaults]\ncallbacks_enabled = ansible.posix.profile_tasks, glodrik.report.report ; ours\n",
-     "ansible.posix.profile_tasks"),
-    ("[defaults]\ncallbacks_enabled =\n    glodrik.report.report,\n    community.general.timestamp\n",
-     "community.general.timestamp"),
-    ("[defaults]\ncallback_whitelist = glodrik.report.report\n", jobdir.NO_CALLBACKS),  # before 2.15's name
-    ("[defaults]\ncallbacks_enabled = glodrik.report.report\n", jobdir.NO_CALLBACKS),  # never an empty list
-    ("not an ini file [", None),
-])
+@pytest.mark.parametrize(
+    "cfg, enabled",
+    [
+        (None, None),  # no ansible.cfg
+        ("[defaults]\nforks = 5\n", None),
+        ("[defaults]\ncallbacks_enabled = ansible.posix.profile_tasks\n", None),  # nothing of Glodrik's: as it is
+        (
+            "[defaults]\ncallbacks_enabled = ansible.posix.profile_tasks, glodrik.report.report ; ours\n",
+            "ansible.posix.profile_tasks",
+        ),
+        (
+            "[defaults]\ncallbacks_enabled =\n    glodrik.report.report,\n    community.general.timestamp\n",
+            "community.general.timestamp",
+        ),
+        ("[defaults]\ncallback_whitelist = glodrik.report.report\n", jobdir.NO_CALLBACKS),  # before 2.15's name
+        ("[defaults]\ncallbacks_enabled = glodrik.report.report\n", jobdir.NO_CALLBACKS),  # never an empty list
+        ("not an ini file [", None),
+    ],
+)
 def test_report_callback_left_out_of_jobs(tmp_path, cfg, enabled):
     """A project's ansible.cfg may enable glodrik.report for runs elsewhere; Glodrik's own jobs leave it out."""
     if cfg is not None:
@@ -422,8 +468,13 @@ def test_report_callback_left_out_of_jobs(tmp_path, cfg, enabled):
 def test_application_credentials_in_the_ee(tmp_path):
     """A template's application credentials: variables in the playbook's environment, files in secrets/ with
     a variable naming their path; all of it masked."""
-    s = spec(lambda d: d.update(project_dir=str(project(tmp_path)), environment={"SATELLITE_TOKEN": "s3cret"},
-                                files={"IPA_KEYTAB": "keytab-content"}))
+    s = spec(
+        lambda d: d.update(
+            project_dir=str(project(tmp_path)),
+            environment={"SATELLITE_TOKEN": "s3cret"},
+            files={"IPA_KEYTAB": "keytab-content"},
+        )
+    )
     out = tmp_path / "ee"
     jobdir.render_ee(s, out)
     env = json.loads((out / "env/envvars").read_text())
@@ -435,8 +486,9 @@ def test_application_credentials_in_the_ee(tmp_path):
     assert {"s3cret", "keytab-content"} <= set(s.secrets())
 
 
-@pytest.mark.parametrize("environment", [{"ANSIBLE_SSH_ARGS": "x"}, {"GLODRIK_JOB": "0"}, {"PATH": "/x"},
-                                         {"1BAD": "x"}, {"OK": 1}])
+@pytest.mark.parametrize(
+    "environment", [{"ANSIBLE_SSH_ARGS": "x"}, {"GLODRIK_JOB": "0"}, {"PATH": "/x"}, {"1BAD": "x"}, {"OK": 1}]
+)
 def test_application_credentials_cant_set_glodriks_variables(environment):
     with pytest.raises(SpecError):
         spec(lambda d: d.update(environment=environment))

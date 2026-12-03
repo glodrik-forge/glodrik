@@ -48,14 +48,22 @@ def record(v, keys, prefix: str, instance: str, report: s.FrontendReportIn, now:
     now = now or datetime.now(UTC)
     found = points(report)
     if found:
-        metrics_store.push(v, prefix)({"component": "frontend", "instance": instance, "at": now.timestamp(),
-                                      "points": found})
+        metrics_store.push(v, prefix)(
+            {"component": "frontend", "instance": instance, "at": now.timestamp(), "points": found}
+        )
     by = {(p["n"], p["l"].get("state")): p["v"] for p in found}
     key = keys.frontend(instance)
-    details = {"instance": instance, "version": report.version, "seen_at": now.isoformat(),
-               "connections": str(int(sum(v for (n, _), v in by.items() if n == "nginx.connections")))}
-    for name, field in (("container.cpu.utilization", "cpu"), ("container.memory.usage", "memory"),
-                        ("nginx.requests", "requests")):
+    details = {
+        "instance": instance,
+        "version": report.version,
+        "seen_at": now.isoformat(),
+        "connections": str(int(sum(v for (n, _), v in by.items() if n == "nginx.connections"))),
+    }
+    for name, field in (
+        ("container.cpu.utilization", "cpu"),
+        ("container.memory.usage", "memory"),
+        ("nginx.requests", "requests"),
+    ):
         if (name, None) in by:
             details[field] = str(by[(name, None)])
     pipe = v.pipeline()

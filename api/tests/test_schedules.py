@@ -15,11 +15,13 @@ from test_inventory_sources import inv, add_source  # noqa: F401 - fixtures
 from test_resources import api, setup  # noqa: F401 - fixtures
 
 DAILY = {"frequency": "days", "start": "2030-01-01T03:00"}
-SURVEY = {"questions": [
-    {"variable": "env", "type": "choice", "required": True, "choices": ["dev", "prod"]},
-    {"variable": "token", "type": "password", "required": True},
-    {"variable": "note", "type": "password", "when": 'env == "prod"'},
-]}
+SURVEY = {
+    "questions": [
+        {"variable": "env", "type": "choice", "required": True, "choices": ["dev", "prod"]},
+        {"variable": "token", "type": "password", "required": True},
+        {"variable": "note", "type": "password", "when": 'env == "prod"'},
+    ]
+}
 
 
 def at(iso: str) -> datetime:
@@ -38,14 +40,27 @@ def template(api, setup):
 
 
 def schedule(api, template, **kw):
-    body = {"name": "Nightly", "template_id": template["id"], "timezone": "UTC", "rule": DAILY,
-            "survey": {"env": "dev", "token": "s3cret-token", "note": "hidden-secret"}, **kw}
+    body = {
+        "name": "Nightly",
+        "template_id": template["id"],
+        "timezone": "UTC",
+        "rule": DAILY,
+        "survey": {"env": "dev", "token": "s3cret-token", "note": "hidden-secret"},
+        **kw,
+    }
     return api.post("/schedules", body)
 
 
 def test_preview(api):
-    out = api.post("/schedules/preview", {"timezone": "Europe/Vienna", "count": 3,
-                                          "rule": {"frequency": "weeks", "start": "2030-01-07T03:00", "weekdays": ["mon"]}}, expect=200)
+    out = api.post(
+        "/schedules/preview",
+        {
+            "timezone": "Europe/Vienna",
+            "count": 3,
+            "rule": {"frequency": "weeks", "start": "2030-01-07T03:00", "weekdays": ["mon"]},
+        },
+        expect=200,
+    )
     assert out["text"] == "every week on Monday at 03:00" and out["error"] is None
     assert out["runs"][:2] == ["2030-01-07T02:00:00Z", "2030-01-14T02:00:00Z"]
     bad = api.post("/schedules/preview", {"timezone": "Europe/Vienna", "rule": {"frequency": "days"}}, expect=200)
@@ -58,8 +73,13 @@ def test_planned_runs(api, template):
     sch = schedule(api, template)
     q = f"template={template['id']}&start=2030-01-01T00:00:00Z&end=2030-01-04T00:00:00Z"
     out = api.get(f"/schedules/planned?{q}")
-    assert out == [{"schedule_id": sch["id"], "more": False,
-                    "runs": ["2030-01-01T03:00:00Z", "2030-01-02T03:00:00Z", "2030-01-03T03:00:00Z"]}]
+    assert out == [
+        {
+            "schedule_id": sch["id"],
+            "more": False,
+            "runs": ["2030-01-01T03:00:00Z", "2030-01-02T03:00:00Z", "2030-01-03T03:00:00Z"],
+        }
+    ]
     api.patch(f"/schedules/{sch['id']}", {"enabled": False})
     assert api.get(f"/schedules/planned?{q}") == []  # paused: nothing planned
     api.get("/schedules/planned?start=2030-01-01T00:00:00Z&end=2030-02-01T00:00:00Z", expect=422)  # at most 14 days
@@ -75,10 +95,27 @@ def test_saved_with_answers_and_secrets_apart(api, template):
     assert "s3cret" not in str(sch) and "hidden-secret" not in str(api.get("/schedules"))
     assert sch["id"] in {x["id"] for x in api.get(f"/schedules?template={template['id']}")}
     # The answers are checked as a launch checks them.
-    api.post("/schedules", {"name": "x", "template_id": template["id"], "timezone": "UTC", "rule": DAILY,
-                            "survey": {"env": "test", "token": "t"}}, expect=422)
-    api.post("/schedules", {"name": "x", "template_id": template["id"], "timezone": "UTC",
-                            "rule": {"frequency": "minutes", "interval": 1, "start": "2030-01-01T03:00"}}, expect=422)
+    api.post(
+        "/schedules",
+        {
+            "name": "x",
+            "template_id": template["id"],
+            "timezone": "UTC",
+            "rule": DAILY,
+            "survey": {"env": "test", "token": "t"},
+        },
+        expect=422,
+    )
+    api.post(
+        "/schedules",
+        {
+            "name": "x",
+            "template_id": template["id"],
+            "timezone": "UTC",
+            "rule": {"frequency": "minutes", "interval": 1, "start": "2030-01-01T03:00"},
+        },
+        expect=422,
+    )
     # Changing it keeps secret answers that aren't sent again.
     out = api.patch(f"/schedules/{sch['id']}", {"survey": {"env": "prod"}})
     assert out["survey"] == {"env": "prod"} and out["secret_var_names"] == ["note", "token"]
@@ -98,7 +135,9 @@ def test_scheduler_launches_and_moves_on(api, template, state, client, worker):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["secret_vars"] == {"token": "s3cret-token"}
     assert job["launched_by"] == out["owner"]
-    entries = api.get(f"/audit?limit=500&object={template['id']}&action=template.launched")["items"]  # runs: the audit log, not the history
+    entries = api.get(f"/audit?limit=500&object={template['id']}&action=template.launched")[
+        "items"
+    ]  # runs: the audit log, not the history
     assert any(e["action"] == "template.launched" and e["actor_name"] == "schedule Nightly" for e in entries)
 
     # The job hasn't finished: the next run is skipped (overlap "skip"), and noted.
@@ -131,10 +170,16 @@ def test_a_single_run_ends(api, template, state):
 def test_runs_with_its_owners_rights(world, api, state):
     """An operator schedules a launch; once they lose run on the template, it stops launching."""
     op = world["as"]["op"]
-    code, sch = op("POST", "/schedules", {"name": "Op", "template_id": world["t_top"], "timezone": "UTC", "rule": DAILY})
+    code, sch = op(
+        "POST", "/schedules", {"name": "Op", "template_id": world["t_top"], "timezone": "UTC", "rule": DAILY}
+    )
     assert code == 201 and sch["owner"] == op.username
-    assert world["as"]["ro"]("POST", "/schedules", {"name": "Ro", "template_id": world["t_top"], "timezone": "UTC",
-                                                     "rule": DAILY})[0] == 403
+    assert (
+        world["as"]["ro"](
+            "POST", "/schedules", {"name": "Ro", "template_id": world["t_top"], "timezone": "UTC", "rule": DAILY}
+        )[0]
+        == 403
+    )
     assert world["as"]["ro"]("GET", f"/schedules/{sch['id']}")[0] == 200  # viewers see it
     assert world["as"]["netrw"]("GET", f"/schedules/{sch['id']}")[0] == 404
     group = world["groups"]["linux-op"]
@@ -148,20 +193,32 @@ def test_runs_with_its_owners_rights(world, api, state):
 def test_syncs(api, inv, state):
     """An inventory source's sync; a local project has no syncs to schedule."""
     src = add_source(api, inv, "hosts")
-    sch = api.post("/schedules", {"name": "Hourly", "inventory_source_id": src["id"], "timezone": "UTC",
-                                  "rule": {"frequency": "hours", "start": "2030-01-01T00:00"}})
+    sch = api.post(
+        "/schedules",
+        {
+            "name": "Hourly",
+            "inventory_source_id": src["id"],
+            "timezone": "UTC",
+            "rule": {"frequency": "hours", "start": "2030-01-01T00:00"},
+        },
+    )
     assert sch["target_type"] == "inventory_source" and sch["inventory_id"] == inv["id"]
     assert sch["id"] in {x["id"] for x in api.get(f"/schedules?inventory={inv['id']}")}
     # On the inventory's Schedules tab's Recent changes, as its sources' schedules are on the tab.
     assert sch["id"] in {e["object_id"] for e in api.get(f"/inventories/{inv['id']}/history?topic=schedules")["items"]}
     run_due(state, at("2030-01-01T00:00:05"))
-    job = api.get(f"/jobs/{api.get(f'/schedules/{sch['id']}')['last_job']['id']}")
+    job = api.get(f"/jobs/{api.get(f'/schedules/{sch["id"]}')['last_job']['id']}")
     assert (job["kind"], job["trigger"]) == ("inventory_sync", "schedule")
     run_due(state, at("2030-01-01T01:00:05"))  # the sync is still pending
     assert "hadn't finished" in api.get(f"/schedules/{sch['id']}")["last_error"]
     api.patch(f"/schedules/{sch['id']}", {"overlap": "run"})  # a second sync of one source never starts
     run_due(state, at("2030-01-01T02:00:05"))
     assert "already running" in api.get(f"/schedules/{sch['id']}")["last_error"]
-    api.post("/schedules", {"name": "x", "project_id": inv["project"]["id"], "timezone": "UTC", "rule": DAILY}, expect=422)
-    api.post("/schedules", {"name": "x", "inventory_source_id": src["id"], "timezone": "UTC", "rule": DAILY,
-                            "limit": "web"}, expect=422)
+    api.post(
+        "/schedules", {"name": "x", "project_id": inv["project"]["id"], "timezone": "UTC", "rule": DAILY}, expect=422
+    )
+    api.post(
+        "/schedules",
+        {"name": "x", "inventory_source_id": src["id"], "timezone": "UTC", "rule": DAILY, "limit": "web"},
+        expect=422,
+    )

@@ -63,8 +63,14 @@ ALL = ROLES["admin"]
 NONE: frozenset[str] = frozenset()
 MEMBER = frozenset({VIEW, USE})  # on objects owned by the organization
 
-OWNED_KINDS = {"credential": m.Credential, "gateway": m.Gateway, "inventory": m.Inventory, "project": m.Project,
-               "notifier": m.Notifier, "execution_environment": m.ExecutionEnvironment}
+OWNED_KINDS = {
+    "credential": m.Credential,
+    "gateway": m.Gateway,
+    "inventory": m.Inventory,
+    "project": m.Project,
+    "notifier": m.Notifier,
+    "execution_environment": m.ExecutionEnvironment,
+}
 
 
 class Access:
@@ -73,10 +79,16 @@ class Access:
     def __init__(self, session: Session, user: m.User) -> None:
         self.session, self.user = session, user
         self.system = user.is_admin
-        group_ids = set(session.scalars(select(m.user_group_members.c.user_group_id)
-                                        .where(m.user_group_members.c.user_id == user.id)))
-        self.group_orgs = set(session.scalars(select(m.UserGroup.organization_id)
-                                              .where(m.UserGroup.id.in_(group_ids)))) if group_ids else set()
+        group_ids = set(
+            session.scalars(
+                select(m.user_group_members.c.user_group_id).where(m.user_group_members.c.user_id == user.id)
+            )
+        )
+        self.group_orgs = (
+            set(session.scalars(select(m.UserGroup.organization_id).where(m.UserGroup.id.in_(group_ids))))
+            if group_ids
+            else set()
+        )
         conditions = [m.Grant.user_id == user.id]
         if group_ids:
             conditions.append(m.Grant.group_id.in_(group_ids))
@@ -153,11 +165,17 @@ class Access:
         caps = self.team(job.team_id) if job.team_id else self.org(job.organization_id)
         if job.template_id is not None and (t := self.session.get(m.Template, job.template_id)) is not None:
             caps |= self.template(t)
-        if (job.kind == "project_sync" and job.project_id is not None
-                and (p := self.session.get(m.Project, job.project_id)) is not None):
+        if (
+            job.kind == "project_sync"
+            and job.project_id is not None
+            and (p := self.session.get(m.Project, job.project_id)) is not None
+        ):
             caps |= self.owned("project", p)
-        if (job.kind == "inventory_sync" and job.inventory_id is not None
-                and (inv := self.session.get(m.Inventory, job.inventory_id)) is not None):
+        if (
+            job.kind == "inventory_sync"
+            and job.inventory_id is not None
+            and (inv := self.session.get(m.Inventory, job.inventory_id)) is not None
+        ):
             caps |= self.owned("inventory", inv)
         return caps
 
@@ -204,20 +222,42 @@ class Access:
             if k == "folder" and VIEW in c:
                 folders |= subtree(self.folders, f)
         templates = [t for (k, t), c in self.by_scope.items() if k == "template" and VIEW in c]
-        conditions = [m.Job.organization_id.in_(orgs), m.Job.team_id.in_(teams), m.Job.template_id.in_(templates),
-                      m.Job.template_id.in_(select(m.Template.id).where(m.Template.team_id.in_(teams)))]
+        conditions = [
+            m.Job.organization_id.in_(orgs),
+            m.Job.team_id.in_(teams),
+            m.Job.template_id.in_(templates),
+            m.Job.template_id.in_(select(m.Template.id).where(m.Template.team_id.in_(teams))),
+        ]
         # Syncs of projects the user can see: granted directly, or owned by an organization they're in.
         projects = [p for (k, p), c in self.by_scope.items() if k == "project" and VIEW in c]
-        conditions.append(and_(m.Job.kind == "project_sync", m.Job.project_id.in_(
-            select(m.Project.id).where(or_(m.Project.id.in_(projects),
-                                           and_(m.Project.team_id.is_(None),
-                                                m.Project.organization_id.in_(self.member_orgs)))))))
+        conditions.append(
+            and_(
+                m.Job.kind == "project_sync",
+                m.Job.project_id.in_(
+                    select(m.Project.id).where(
+                        or_(
+                            m.Project.id.in_(projects),
+                            and_(m.Project.team_id.is_(None), m.Project.organization_id.in_(self.member_orgs)),
+                        )
+                    )
+                ),
+            )
+        )
         # Syncs of inventories the user can see, likewise.
         inventories = [i for (k, i), c in self.by_scope.items() if k == "inventory" and VIEW in c]
-        conditions.append(and_(m.Job.kind == "inventory_sync", m.Job.inventory_id.in_(
-            select(m.Inventory.id).where(or_(m.Inventory.id.in_(inventories),
-                                             and_(m.Inventory.team_id.is_(None),
-                                                  m.Inventory.organization_id.in_(self.member_orgs)))))))
+        conditions.append(
+            and_(
+                m.Job.kind == "inventory_sync",
+                m.Job.inventory_id.in_(
+                    select(m.Inventory.id).where(
+                        or_(
+                            m.Inventory.id.in_(inventories),
+                            and_(m.Inventory.team_id.is_(None), m.Inventory.organization_id.in_(self.member_orgs)),
+                        )
+                    )
+                ),
+            )
+        )
         if folders:
             conditions.append(m.Job.template_id.in_(select(m.Template.id).where(m.Template.folder_id.in_(folders))))
         return or_(*conditions)

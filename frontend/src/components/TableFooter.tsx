@@ -10,18 +10,40 @@ import { useEffect, useMemo, useState } from "react";
 export const PER_PAGE = [10, 20, 50, 100];
 export const DEFAULT_PER_PAGE = 20;
 
-export function TableFooter({ total, page, perPage, onPage, onPerPage, notes }: {
-  total: number; page: number; perPage: number; onPage: (page: number) => void; onPerPage: (perPage: number) => void;
+export function TableFooter({
+  total,
+  page,
+  perPage,
+  onPage,
+  onPerPage,
+  notes,
+}: {
+  total: number;
+  page: number;
+  perPage: number;
+  onPage: (page: number) => void;
+  onPerPage: (perPage: number) => void;
   notes?: React.ReactNode;
 }) {
   return (
-    <Flex className="glodrik-table-footer" justifyContent={{ default: "justifyContentSpaceBetween" }}
-      alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+    <Flex
+      className="glodrik-table-footer"
+      justifyContent={{ default: "justifyContentSpaceBetween" }}
+      alignItems={{ default: "alignItemsCenter" }}
+      flexWrap={{ default: "wrap" }}
+      gap={{ default: "gapMd" }}
+    >
       <div className="glodrik-muted glodrik-small">{notes}</div>
       {total > 0 && (
-        <Pagination itemCount={total} perPage={perPage} page={page} isCompact
+        <Pagination
+          itemCount={total}
+          perPage={perPage}
+          page={page}
+          isCompact
           perPageOptions={PER_PAGE.map((n) => ({ title: String(n), value: n }))}
-          onSetPage={(_e, n) => onPage(n)} onPerPageSelect={(_e, n) => onPerPage(n)} />
+          onSetPage={(_e, n) => onPage(n)}
+          onPerPageSelect={(_e, n) => onPerPage(n)}
+        />
       )}
     </Flex>
   );
@@ -35,10 +57,21 @@ export function usePaging<T>(rows: T[], reset?: string) {
   useEffect(() => setPage(1), [rows.length, reset]);
   const last = Math.max(1, Math.ceil(rows.length / perPage));
   const current = Math.min(page, last);
-  const shown = useMemo(() => rows.slice((current - 1) * perPage, current * perPage), [rows, current, perPage]);
+  const shown = useMemo(
+    () => rows.slice((current - 1) * perPage, current * perPage),
+    [rows, current, perPage],
+  );
   return {
     shown,
-    footer: { total: rows.length, page: current, perPage, onPage: setPage,
-      onPerPage: (n: number) => { setPerPage(n); setPage(1); } },
+    footer: {
+      total: rows.length,
+      page: current,
+      perPage,
+      onPage: setPage,
+      onPerPage: (n: number) => {
+        setPerPage(n);
+        setPage(1);
+      },
+    },
   };
 }

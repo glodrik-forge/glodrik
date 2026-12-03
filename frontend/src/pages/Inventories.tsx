@@ -7,7 +7,17 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText,
+  Alert,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  Flex,
+  MenuToggle,
+  PageSection,
+  Tab,
+  Tabs,
+  TabTitleText,
 } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
@@ -36,8 +46,18 @@ import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import { DetailsActivity } from "./DetailsActivity";
 
-const TABS = ["details", "hosts", "groups", "variables", "sources", "jobs", "schedules", "notifications", "permissions",
-  "stats"] as const;
+const TABS = [
+  "details",
+  "hosts",
+  "groups",
+  "variables",
+  "sources",
+  "jobs",
+  "schedules",
+  "notifications",
+  "permissions",
+  "stats",
+] as const;
 type TabKey = (typeof TABS)[number];
 
 export function InventoryPage() {
@@ -52,19 +72,25 @@ export function InventoryPage() {
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${id}/groups`, s), [id]);
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const [params, setParams] = useSearchParams();
-  const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? params.get("tab") as TabKey : "details";
+  const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "")
+    ? (params.get("tab") as TabKey)
+    : "details";
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   // A sync or a removed source changes the hosts, groups and variables.
   const { reload: reloadHosts } = hosts;
   const { reload: reloadGroups } = groups;
   const { reload: reloadInventory } = inventory;
-  const onChange = useCallback(() => { reloadHosts(); reloadGroups(); reloadInventory(); },
-    [reloadHosts, reloadGroups, reloadInventory]);
+  const onChange = useCallback(() => {
+    reloadHosts();
+    reloadGroups();
+    reloadInventory();
+  }, [reloadHosts, reloadGroups, reloadInventory]);
   const inv = inventory.data;
   const state = inv ? inventorySyncState(inv) : "none";
   const interval = state === "syncing" ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
   // Live on Details (its counts and charts), Sources and Jobs (its own); the tabs load their hosts and groups.
-  const showLive = tab === "jobs" || tab === "details" || (tab === "sources" && !!inv?.sources.length);
+  const showLive =
+    tab === "jobs" || tab === "details" || (tab === "sources" && !!inv?.sources.length);
   const [now, setNow] = useState(Date.now);
   useLiveRefresh(live && showLive && tab !== "jobs", interval, () => {
     reloadInventory();
@@ -82,36 +108,88 @@ export function InventoryPage() {
     <>
       <PageSection className="glodrik-project-detail-head">
         {inv && (
-          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <KindTitle kind="inventory">{inv.name}</KindTitle>
-                <SyncStatus state={state === "none" ? "local" : state} label={INVENTORY_STATE_LABELS[state]} />
+                <SyncStatus
+                  state={state === "none" ? "local" : state}
+                  label={INVENTORY_STATE_LABELS[state]}
+                />
               </Flex>
               {inv.description && <p className="glodrik-project-description">{inv.description}</p>}
-              <div className="glodrik-muted glodrik-project-path">Owner: {owners.ownerLabel(inv)}</div>
+              <div className="glodrik-muted glodrik-project-path">
+                Owner: {owners.ownerLabel(inv)}
+              </div>
             </div>
             {(can(inv, "edit") || showLive) && (
-              <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }} flexWrap={{ default: "wrap" }}>
-                {showLive && <LiveUpdates active={live} interval={tab === "jobs" ? JOBS_LIVE_MS : interval} onToggle={() => setLive((v) => !v)} />}
-                {can(inv, "edit") && <>
-                <Button icon={<PencilAltIcon />} onClick={() => navigate(`/inventories/${inv.id}/edit`)}>Edit inventory</Button>
-                <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
-                  toggle={(ref) => (
-                    <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                      onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
-                  )}>
-                  <DropdownList>
-                    <DropdownItem isDanger onClick={() => { setMenu(false); setDeleting(true); }}>Delete inventory</DropdownItem>
-                  </DropdownList>
-                </Dropdown>
-                </>}
+              <Flex
+                gap={{ default: "gapSm" }}
+                alignItems={{ default: "alignItemsCenter" }}
+                flexWrap={{ default: "wrap" }}
+              >
+                {showLive && (
+                  <LiveUpdates
+                    active={live}
+                    interval={tab === "jobs" ? JOBS_LIVE_MS : interval}
+                    onToggle={() => setLive((v) => !v)}
+                  />
+                )}
+                {can(inv, "edit") && (
+                  <>
+                    <Button
+                      icon={<PencilAltIcon />}
+                      onClick={() => navigate(`/inventories/${inv.id}/edit`)}
+                    >
+                      Edit inventory
+                    </Button>
+                    <Dropdown
+                      isOpen={menu}
+                      onOpenChange={setMenu}
+                      popperProps={{ position: "end" }}
+                      toggle={(ref) => (
+                        <MenuToggle
+                          ref={ref}
+                          variant="plain"
+                          className="glodrik-kebab"
+                          aria-label="More actions"
+                          isExpanded={menu}
+                          onClick={() => setMenu((o) => !o)}
+                        >
+                          <EllipsisVIcon />
+                        </MenuToggle>
+                      )}
+                    >
+                      <DropdownList>
+                        <DropdownItem
+                          isDanger
+                          onClick={() => {
+                            setMenu(false);
+                            setDeleting(true);
+                          }}
+                        >
+                          Delete inventory
+                        </DropdownItem>
+                      </DropdownList>
+                    </Dropdown>
+                  </>
+                )}
               </Flex>
             )}
           </Flex>
         )}
-        {deleting && inv && <DeleteInventoryModal inventory={inv} onClose={() => setDeleting(false)} onDone={() => navigate("/inventories")} />}
+        {deleting && inv && (
+          <DeleteInventoryModal
+            inventory={inv}
+            onClose={() => setDeleting(false)}
+            onDone={() => navigate("/inventories")}
+          />
+        )}
         {notice && <Alert variant="warning" isInline title={notice} className="pf-v6-u-my-sm" />}
         {inv && (
           <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Inventory">
@@ -121,36 +199,78 @@ export function InventoryPage() {
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
             <Tab eventKey="sources" title={<TabTitleText>Sources</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
-            {inv.sources.length > 0 && <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />}
-            {inv.sources.length > 0 && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
+            {inv.sources.length > 0 && (
+              <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
+            )}
+            {inv.sources.length > 0 && (
+              <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />
+            )}
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
       </PageSection>
-      <ChartTone tone="infra"><PageSection isFilled>
-        {error && <Alert variant="danger" isInline title={error} className="pf-v6-u-mb-sm" />}
-        {inv && tab === "details" && <InventoryDetails inventory={inv} auditLink={auditLink} now={now} />}
-        {inv && tab === "hosts" && <HostsTab inventory={inv} hosts={hosts.data} onChange={onChange} />}
-        {inv && tab === "groups" && <GroupsTab inventory={inv} groups={groups.data} onChange={onChange} />}
-        {inv && tab === "variables" && <VariablesTab inventory={inv} />}
-        {inv && tab === "sources" && <SourcesTab inventory={inv} onSynced={onChange} live={live} />}
-        {inv && tab === "jobs" && <JobRunsTab scope={{ kind: "inventory", inventory: inv }} live={live} />}
-        {inv && tab === "stats" && <StatsTab scope={{ kind: "inventory", inventory: inv }} />}
-        {inv && tab === "schedules" && <SchedulesList scope={{ kind: "inventory", id: inv.id }} mayCreate={can(inv, "use")}
-          history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }} />}
-        {inv && tab === "notifications"
-          && <NotificationsTab scope={{ type: "inventory", id: inv.id }} organizationId={inv.organization_id} ownerTeam={inv.team_id} canEdit={can(inv, "edit")}
-            history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }} />}
-        {inv && tab === "permissions" && (
-          <>
-            <PermissionsView organizationName={owners.organizations.find((o) => o.id === inv.organization_id)?.name}
-              scope={{ type: "inventory", id: inv.id, name: inv.name, organizationId: inv.organization_id, ownerTeam: inv.team_id,
-                canAdmin: can(inv, "admin") }} />
-            <History title="Recent changes" owner="inventory" path={`/inventories/${inv.id}/history?topic=access`} auditLink={auditLink} />
-          </>
-        )}
-      </PageSection></ChartTone>
+      <ChartTone tone="infra">
+        <PageSection isFilled>
+          {error && <Alert variant="danger" isInline title={error} className="pf-v6-u-mb-sm" />}
+          {inv && tab === "details" && (
+            <InventoryDetails inventory={inv} auditLink={auditLink} now={now} />
+          )}
+          {inv && tab === "hosts" && (
+            <HostsTab inventory={inv} hosts={hosts.data} onChange={onChange} />
+          )}
+          {inv && tab === "groups" && (
+            <GroupsTab inventory={inv} groups={groups.data} onChange={onChange} />
+          )}
+          {inv && tab === "variables" && <VariablesTab inventory={inv} />}
+          {inv && tab === "sources" && (
+            <SourcesTab inventory={inv} onSynced={onChange} live={live} />
+          )}
+          {inv && tab === "jobs" && (
+            <JobRunsTab scope={{ kind: "inventory", inventory: inv }} live={live} />
+          )}
+          {inv && tab === "stats" && <StatsTab scope={{ kind: "inventory", inventory: inv }} />}
+          {inv && tab === "schedules" && (
+            <SchedulesList
+              scope={{ kind: "inventory", id: inv.id }}
+              mayCreate={can(inv, "use")}
+              history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }}
+            />
+          )}
+          {inv && tab === "notifications" && (
+            <NotificationsTab
+              scope={{ type: "inventory", id: inv.id }}
+              organizationId={inv.organization_id}
+              ownerTeam={inv.team_id}
+              canEdit={can(inv, "edit")}
+              history={{ path: `/inventories/${inv.id}/history`, owner: "inventory", auditLink }}
+            />
+          )}
+          {inv && tab === "permissions" && (
+            <>
+              <PermissionsView
+                organizationName={
+                  owners.organizations.find((o) => o.id === inv.organization_id)?.name
+                }
+                scope={{
+                  type: "inventory",
+                  id: inv.id,
+                  name: inv.name,
+                  organizationId: inv.organization_id,
+                  ownerTeam: inv.team_id,
+                  canAdmin: can(inv, "admin"),
+                }}
+              />
+              <History
+                title="Recent changes"
+                owner="inventory"
+                path={`/inventories/${inv.id}/history?topic=access`}
+                auditLink={auditLink}
+              />
+            </>
+          )}
+        </PageSection>
+      </ChartTone>
     </>
   );
 }
@@ -159,7 +279,15 @@ export function InventoryPage() {
  * what the inventory holds (each count opening its tab) beside the templates using it, then its recent changes (its
  * own, its hosts', groups' and sources', and its access). Name, owner and description are in the header: the form's
  * only fields. */
-function InventoryDetails({ inventory: inv, auditLink, now }: { inventory: Inventory; auditLink: string | null; now: number }) {
+function InventoryDetails({
+  inventory: inv,
+  auditLink,
+  now,
+}: {
+  inventory: Inventory;
+  auditLink: string | null;
+  now: number;
+}) {
   const vars = Object.keys(inv.vars).length;
   const sourced = inv.host_count - inv.manual_host_count;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -170,16 +298,31 @@ function InventoryDetails({ inventory: inv, auditLink, now }: { inventory: Inven
         <Card title="Contents">
           <Row term="Hosts">
             <Link to="?tab=hosts">{plural(inv.host_count, "host", "hosts")}</Link>
-            {sourced > 0 && <span className="glodrik-muted">({inv.manual_host_count} direct, {sourced} from sources)</span>}
+            {sourced > 0 && (
+              <span className="glodrik-muted">
+                ({inv.manual_host_count} direct, {sourced} from sources)
+              </span>
+            )}
           </Row>
-          <Row term="Groups"><Link to="?tab=groups">{plural(inv.group_count, "group", "groups")}</Link></Row>
-          <Row term="Variables"><Link to="?tab=variables">{plural(vars, "variable", "variables")}</Link></Row>
-          <Row term="Sources"><Link to="?tab=sources">{plural(inv.sources.length, "source", "sources")}</Link></Row>
+          <Row term="Groups">
+            <Link to="?tab=groups">{plural(inv.group_count, "group", "groups")}</Link>
+          </Row>
+          <Row term="Variables">
+            <Link to="?tab=variables">{plural(vars, "variable", "variables")}</Link>
+          </Row>
+          <Row term="Sources">
+            <Link to="?tab=sources">{plural(inv.sources.length, "source", "sources")}</Link>
+          </Row>
         </Card>
         <UsedBy inventory={inv} now={now} />
       </div>
-      <History title="Recent changes" owner="inventory" path={`/inventories/${inv.id}/history`} auditLink={auditLink}
-        refresh={now} />
+      <History
+        title="Recent changes"
+        owner="inventory"
+        path={`/inventories/${inv.id}/history`}
+        auditLink={auditLink}
+        refresh={now}
+      />
     </div>
   );
 }
@@ -187,29 +330,57 @@ function InventoryDetails({ inventory: inv, auditLink, now }: { inventory: Inven
 /** The templates using the inventory (GET /inventories/{id}/usage), as an environment's Used by: while any does, it
  * can't be deleted. */
 function UsedBy({ inventory: inv, now }: { inventory: Inventory; now: number }) {
-  const usage = useLoad((s) => api.get<InventoryUsage>(`/inventories/${inv.id}/usage`, s), [inv.id, now]);
+  const usage = useLoad(
+    (s) => api.get<InventoryUsage>(`/inventories/${inv.id}/usage`, s),
+    [inv.id, now],
+  );
   const uses = usage.data?.uses ?? [];
   const { sorted, th } = useSort(uses, { template: (u) => u.name, playbook: (u) => u.playbook });
   const hidden = usage.data?.hidden ?? 0;
   return (
-    <Card title="Used by" subtitle={hidden ? `and ${hidden} template${hidden === 1 ? "" : "s"} you can't see` : undefined}
-      after={uses.length > 0 && (
-        <Table aria-label="Used by" variant="compact">
-          <Thead><Tr><Th sort={th("template")}>Template</Th><Th sort={th("playbook")}>Playbook</Th></Tr></Thead>
-          <Tbody>
-            {sorted.map((u) => (
-              <Tr key={u.id}>
-                <Td dataLabel="Template"><KindLink kind="template" to={`/templates/${u.id}`}>{u.name}</KindLink></Td>
-                <Td dataLabel="Playbook" className="glodrik-mono">{u.playbook}</Td>
+    <Card
+      title="Used by"
+      subtitle={
+        hidden ? `and ${hidden} template${hidden === 1 ? "" : "s"} you can't see` : undefined
+      }
+      after={
+        uses.length > 0 && (
+          <Table aria-label="Used by" variant="compact">
+            <Thead>
+              <Tr>
+                <Th sort={th("template")}>Template</Th>
+                <Th sort={th("playbook")}>Playbook</Th>
               </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      )}>
-      {usage.error ? <Row term="Templates"><span className="glodrik-danger-text">{usage.error}</span></Row>
-        : usage.data && !uses.length
-          ? <Row term="Templates"><span className="glodrik-muted">{hidden ? "None you can see" : "No template uses it yet"}</span></Row>
-          : undefined}
+            </Thead>
+            <Tbody>
+              {sorted.map((u) => (
+                <Tr key={u.id}>
+                  <Td dataLabel="Template">
+                    <KindLink kind="template" to={`/templates/${u.id}`}>
+                      {u.name}
+                    </KindLink>
+                  </Td>
+                  <Td dataLabel="Playbook" className="glodrik-mono">
+                    {u.playbook}
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )
+      }
+    >
+      {usage.error ? (
+        <Row term="Templates">
+          <span className="glodrik-danger-text">{usage.error}</span>
+        </Row>
+      ) : usage.data && !uses.length ? (
+        <Row term="Templates">
+          <span className="glodrik-muted">
+            {hidden ? "None you can see" : "No template uses it yet"}
+          </span>
+        </Row>
+      ) : undefined}
     </Card>
   );
 }

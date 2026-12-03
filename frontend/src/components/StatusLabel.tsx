@@ -27,11 +27,27 @@ const WORDS: Partial<Record<JobStatus, string>> = { pending: "queued" };
 
 /** A job's status as a compact badge (app.css .glodrik-badge), everywhere a job's status shows; with onClick a
  * button. label: another word for it (a running job being canceled: "canceling"). */
-export function StatusLabel({ status, label, onClick }: { status: JobStatus; label?: string; onClick?: () => void }) {
+export function StatusLabel({
+  status,
+  label,
+  onClick,
+}: {
+  status: JobStatus;
+  label?: string;
+  onClick?: () => void;
+}) {
   const look = LOOK[status] ?? LOOK.pending;
   const word = label ?? WORDS[status] ?? status;
   const className = `glodrik-badge glodrik-badge-compact glodrik-badge-${look.tone} glodrik-job-status`;
-  return onClick
-    ? <button type="button" className={className} onClick={onClick}>{look.icon}{word}</button>
-    : <span className={className}>{look.icon}{word}</span>;
+  return onClick ? (
+    <button type="button" className={className} onClick={onClick}>
+      {look.icon}
+      {word}
+    </button>
+  ) : (
+    <span className={className}>
+      {look.icon}
+      {word}
+    </span>
+  );
 }

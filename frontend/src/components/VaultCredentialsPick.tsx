@@ -10,16 +10,37 @@ import { CredentialIcon, CredentialLink } from "./CredentialIcon";
 import { Helper } from "./FormCard";
 import { PickList } from "./PickList";
 
-export function VaultCredentialsPick({ id, creds, value, onChange, owners, ownerTeam, disabled, help, defaults }: {
-  id: string; creds?: Credential[]; value: string[]; onChange: (ids: string[]) => void; owners: Owners;
+export function VaultCredentialsPick({
+  id,
+  creds,
+  value,
+  onChange,
+  owners,
+  ownerTeam,
+  disabled,
+  help,
+  defaults,
+}: {
+  id: string;
+  creds?: Credential[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  owners: Owners;
   /** The owner's team (null: the organization's own), as usableBy takes it. */
   ownerTeam: string | null | undefined;
-  disabled?: boolean; help: React.ReactNode; defaults?: ReturnType<typeof vaultDefaults>;
+  disabled?: boolean;
+  help: React.ReactNode;
+  defaults?: ReturnType<typeof vaultDefaults>;
 }) {
   const vaults = (creds ?? []).filter((c) => c.kind === "vault");
   const byId = new Map(vaults.map((c) => [c.id, c]));
   const inherited = defaults ? inheritedVaults(value, defaults, byId) : [];
-  const taken = new Set(value.map((x) => byId.get(x)).filter((c): c is Credential => !!c).map(vaultIdOf));
+  const taken = new Set(
+    value
+      .map((x) => byId.get(x))
+      .filter((c): c is Credential => !!c)
+      .map(vaultIdOf),
+  );
   const label = (c: Credential) => `${c.name}: ${vaultIdOf(c)}`;
   const also = inherited.map((v) => {
     const c = byId.get(v.id);
@@ -27,17 +48,37 @@ export function VaultCredentialsPick({ id, creds, value, onChange, owners, owner
   });
   return (
     <>
-      <PickList id={id} label="Vault credentials" columns={["Credential", "Vault ID"]}
+      <PickList
+        id={id}
+        label="Vault credentials"
+        columns={["Credential", "Vault ID"]}
         items={value.map((x) => {
           const c = byId.get(x);
-          return { id: x, label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
-            detail: c ? vaultIdOf(c) : undefined, icon: c && <CredentialIcon kind={c.kind} /> };
+          return {
+            id: x,
+            label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+            detail: c ? vaultIdOf(c) : undefined,
+            icon: c && <CredentialIcon kind={c.kind} />,
+          };
         })}
-        options={vaults.filter((c) => !value.includes(c.id) && can(c, "use") && usableBy(c, ownerTeam) && !taken.has(vaultIdOf(c)))
-          .map((c) => ({ id: c.id, label: `${label(c)} (${owners.ownerLabel(c)})`, icon: <CredentialIcon kind={c.kind} /> }))}
+        options={vaults
+          .filter(
+            (c) =>
+              !value.includes(c.id) &&
+              can(c, "use") &&
+              usableBy(c, ownerTeam) &&
+              !taken.has(vaultIdOf(c)),
+          )
+          .map((c) => ({
+            id: c.id,
+            label: `${label(c)} (${owners.ownerLabel(c)})`,
+            icon: <CredentialIcon kind={c.kind} />,
+          }))}
         onAdd={(x) => onChange([...value, x])}
         onRemove={(x) => onChange(value.filter((y) => y !== x))}
-        disabled={disabled} help={help} />
+        disabled={disabled}
+        help={help}
+      />
       {also.length > 0 && <Helper>Defaults jobs also get: {also.join(", ")}</Helper>}
     </>
   );
@@ -45,20 +86,38 @@ export function VaultCredentialsPick({ id, creds, value, onChange, owners, owner
 
 /** Vault credentials as a page shows them: the own ones, then the defaults the jobs also get (inheritedVaults),
  * each saying whose default it is. */
-export function VaultCredentialList({ own, defaults, creds, none = "None" }: {
-  own: string[]; defaults?: ReturnType<typeof vaultDefaults>; creds?: Credential[]; none?: string;
+export function VaultCredentialList({
+  own,
+  defaults,
+  creds,
+  none = "None",
+}: {
+  own: string[];
+  defaults?: ReturnType<typeof vaultDefaults>;
+  creds?: Credential[];
+  none?: string;
 }) {
   const byId = new Map((creds ?? []).filter((c) => c.kind === "vault").map((c) => [c.id, c]));
   const inherited = defaults ? inheritedVaults(own, defaults, byId) : [];
   if (!own.length && !inherited.length) return <span className="glodrik-muted">{none}</span>;
   const link = (id: string) => {
     const c = byId.get(id);
-    return c ? <CredentialLink c={c} /> : <span className="glodrik-muted">{creds ? "One you can't see" : "…"}</span>;
+    return c ? (
+      <CredentialLink c={c} />
+    ) : (
+      <span className="glodrik-muted">{creds ? "One you can't see" : "…"}</span>
+    );
   };
   return (
     <div className="glodrik-card-list">
-      {own.map((id) => <span key={id}>{link(id)}</span>)}
-      {inherited.map((v) => <span key={v.id}>{link(v.id)} <span className="glodrik-muted">(the {v.from}'s)</span></span>)}
+      {own.map((id) => (
+        <span key={id}>{link(id)}</span>
+      ))}
+      {inherited.map((v) => (
+        <span key={v.id}>
+          {link(v.id)} <span className="glodrik-muted">(the {v.from}'s)</span>
+        </span>
+      ))}
     </div>
   );
 }

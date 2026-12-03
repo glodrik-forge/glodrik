@@ -21,26 +21,61 @@ def add_jobs(client, git) -> dict[str, str]:
     p, t = git["project"], git["template"]
     ids = {}
     with client.app.state.sessions() as session:
-        def job(name, status, ago, took=60.0, kind="playbook", trigger="manual", by="alice", hosts=(), scope=(),
-                summarized=True):
+
+        def job(
+            name,
+            status,
+            ago,
+            took=60.0,
+            kind="playbook",
+            trigger="manual",
+            by="alice",
+            hosts=(),
+            scope=(),
+            summarized=True,
+        ):
             at = NOW - ago
-            j = m.Job(id=uuid.uuid4(), kind=kind, project_id=p["id"], organization_id=p["organization_id"],
-                      team_id=p["team_id"], template_id=t["id"] if kind == "playbook" else None,
-                      template_name=t["name"] if kind == "playbook" else p["name"],
-                      inventory_id=t["inventory_id"] if kind == "playbook" else None, status=status,
-                      playbook="site.yml" if kind == "playbook" else None, trigger=trigger, launched_by=by,
-                      scope=list(scope), created_at=at, started_at=at if status != "pending" else None,
-                      finished_at=at + timedelta(seconds=took) if status not in ("pending", "running") else None,
-                      summarized_at=at if summarized and status != "running" else None)
+            j = m.Job(
+                id=uuid.uuid4(),
+                kind=kind,
+                project_id=p["id"],
+                organization_id=p["organization_id"],
+                team_id=p["team_id"],
+                template_id=t["id"] if kind == "playbook" else None,
+                template_name=t["name"] if kind == "playbook" else p["name"],
+                inventory_id=t["inventory_id"] if kind == "playbook" else None,
+                status=status,
+                playbook="site.yml" if kind == "playbook" else None,
+                trigger=trigger,
+                launched_by=by,
+                scope=list(scope),
+                created_at=at,
+                started_at=at if status != "pending" else None,
+                finished_at=at + timedelta(seconds=took) if status not in ("pending", "running") else None,
+                summarized_at=at if summarized and status != "running" else None,
+            )
             session.add(j)
             session.flush()
             for host, counts in hosts:
                 session.add(m.JobHostSummary(job_id=j.id, host=host, **counts))
             ids[name] = str(j.id)
-        job("ok", "successful", timedelta(hours=5), 30, hosts=[("web1", {"ok": 3}), ("web2", {"ok": 3, "changed": 1})],
-            scope=("web1", "web2"))
-        job("bad", "failed", timedelta(hours=4), 300, by="bob",
-            hosts=[("web1", {"ok": 2, "failed": 1}), ("web2", {"unreachable": 1}), ("web3", {"ok": 1, "changed": 1})])
+
+        job(
+            "ok",
+            "successful",
+            timedelta(hours=5),
+            30,
+            hosts=[("web1", {"ok": 3}), ("web2", {"ok": 3, "changed": 1})],
+            scope=("web1", "web2"),
+        )
+        job(
+            "bad",
+            "failed",
+            timedelta(hours=4),
+            300,
+            by="bob",
+            hosts=[("web1", {"ok": 2, "failed": 1}), ("web2", {"unreachable": 1}), ("web3", {"ok": 1, "changed": 1})],
+        )
         job("again", "canceled", timedelta(hours=3), 10, trigger="relaunch")
         job("queued", "pending", timedelta(minutes=5))
         job("push", "successful", timedelta(hours=2), 5, kind="project_sync", trigger="webhook", by="push (gitea)")
@@ -61,8 +96,7 @@ def test_job_runs(api, git, client):
     r = runs(api, p, start=start)
     assert r["total"] == 5
     assert [j["id"] for j in r["items"]] == [ids[k] for k in ("queued", "push", "again", "bad", "ok")]  # newest first
-    assert r["statuses"] == {"successful": 2, "failed": 1, "error": 0, "canceled": 1, "running": 0,
-                            "queued": 1}
+    assert r["statuses"] == {"successful": 2, "failed": 1, "error": 0, "canceled": 1, "running": 0, "queued": 1}
     assert [t["id"] for t in r["templates"]] == [git["template"]["id"]]
     assert [i["id"] for i in r["inventories"]] == [git["template"]["inventory_id"]]
     by = {j["id"]: j for j in r["items"]}
@@ -116,8 +150,16 @@ def test_job_runs_export(api, git, client, admin):
 def test_running_job_reports_its_scope(api, git, client, worker):
     p, t = git["project"], git["template"]
     with client.app.state.sessions() as session:
-        j = m.Job(id=uuid.uuid4(), project_id=p["id"], organization_id=p["organization_id"], team_id=p["team_id"],
-                  template_id=t["id"], template_name=t["name"], status="running", started_at=NOW)
+        j = m.Job(
+            id=uuid.uuid4(),
+            project_id=p["id"],
+            organization_id=p["organization_id"],
+            team_id=p["team_id"],
+            template_id=t["id"],
+            template_name=t["name"],
+            status="running",
+            started_at=NOW,
+        )
         session.add(j)
         session.commit()
         job_id = str(j.id)
@@ -156,7 +198,9 @@ def test_job_runs_by_place(api, git, client):
 
     # The charts: per day, with durations of the finished ones.
     start, end = (NOW - timedelta(days=1)).isoformat(), (NOW + timedelta(minutes=1)).isoformat()
-    days = api.get(f"/job-runs/activity?project={p['id']}&folder={sub['id']}&start={start.replace('+', '%2B')}"
-                   f"&end={end.replace('+', '%2B')}")
+    days = api.get(
+        f"/job-runs/activity?project={p['id']}&folder={sub['id']}&start={start.replace('+', '%2B')}"
+        f"&end={end.replace('+', '%2B')}"
+    )
     assert sum(d["runs"] for d in days) == 4 and sum(d["failed"] for d in days) == 1
     assert any(d["median_duration"] for d in days)

@@ -39,8 +39,9 @@ SCRIPT = textwrap.dedent("""
 
 def run(env: dict) -> subprocess.CompletedProcess:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
-    return subprocess.run([sys.executable, "-c", SCRIPT], env={**clean, **env}, capture_output=True, text=True,
-                          timeout=60)
+    return subprocess.run(
+        [sys.executable, "-c", SCRIPT], env={**clean, **env}, capture_output=True, text=True, timeout=60
+    )
 
 
 def test_off_without_an_endpoint():
@@ -72,8 +73,13 @@ def test_sends_over_otlp():
         assert job["attributes"]["glodrik.job.status"].string_value == "failed"
         assert job["resource"]["service.name"] == "glodrik-worker" and job["resource"]["service.instance.id"] == "w1"
         names = {m["name"] for m in rx.metrics}
-        assert {"glodrik.worker.jobs.running", "glodrik.worker.job.duration", "glodrik.worker.image.pulls",
-                "system.cpu.utilization", "system.memory.utilization"} <= names
+        assert {
+            "glodrik.worker.jobs.running",
+            "glodrik.worker.job.duration",
+            "glodrik.worker.image.pulls",
+            "system.cpu.utilization",
+            "system.memory.utilization",
+        } <= names
         log = next(lg for lg in rx.logs if lg["body"] == "job j-1: failed")
         assert log["trace"] == job["trace"]  # logs carry the job's trace
         assert all(h.get("x-glodrik-token") == "s3cret" for h in rx.headers)
@@ -84,6 +90,7 @@ def test_sends_over_otlp():
 def test_connection_log(tmp_path, monkeypatch):
     """The broker's connections.jsonl becomes figures as it grows, whole lines only."""
     from glodrik_worker import telemetry
+
     counted, timed = [], []
     monkeypatch.setattr(telemetry.BROKER_CONNECTIONS, "add", lambda n, labels: counted.append(labels))
     monkeypatch.setattr(telemetry.BROKER_CONNECT, "record", lambda v, labels: timed.append((v, labels)))

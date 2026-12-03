@@ -21,9 +21,18 @@ def template(api):
     proj = api.call("POST", "/projects", {"name": f"sys-{n}", "path": str(HERE / "project")})
 
     def make(playbook):
-        return api.call("POST", "/templates", {"name": f"sys-{n}-{uuid.uuid4().hex[:4]}-{playbook}",
-                                               "project_id": proj["id"],
-                                               "playbook": playbook, "inventory_id": inv["id"], "execution_environment_id": api.ee(EE)})
+        return api.call(
+            "POST",
+            "/templates",
+            {
+                "name": f"sys-{n}-{uuid.uuid4().hex[:4]}-{playbook}",
+                "project_id": proj["id"],
+                "playbook": playbook,
+                "inventory_id": inv["id"],
+                "execution_environment_id": api.ee(EE),
+            },
+        )
+
     return make
 
 
@@ -68,10 +77,16 @@ def test_application_credentials(api, template):
     """A template's application credentials reach the playbook's environment, a file by its path; the values
     are masked in the output."""
     token, key = f"app-tok3n-{uuid.uuid4().hex[:8]}", f"app-key-{uuid.uuid4().hex[:8]}"
-    cred = api.call("POST", "/credentials", {"name": f"app-{uuid.uuid4().hex[:6]}", "kind": "environment",
-                                             "team_id": api.team["id"], "environment": [
-                                                 {"name": "APP_TOKEN", "value": token},
-                                                 {"name": "APP_KEYFILE", "file": True, "value": key}]})
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {
+            "name": f"app-{uuid.uuid4().hex[:6]}",
+            "kind": "environment",
+            "team_id": api.team["id"],
+            "environment": [{"name": "APP_TOKEN", "value": token}, {"name": "APP_KEYFILE", "file": True, "value": key}],
+        },
+    )
     t = template("application.yml")
     api.call("PATCH", f"/templates/{t['id']}", {"application_credential_ids": [cred["id"]]})
     done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])

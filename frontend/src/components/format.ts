@@ -12,7 +12,13 @@ export function recentDays(days: number, now: number) {
   return { start: first.getTime(), end };
 }
 /** The browser's IANA time zones, for choosing one (schedules, notifiers). */
-export const ZONES = (() => { try { return Intl.supportedValuesOf("timeZone"); } catch { return [TIME_ZONE]; } })();
+export const ZONES = (() => {
+  try {
+    return Intl.supportedValuesOf("timeZone");
+  } catch {
+    return [TIME_ZONE];
+  }
+})();
 
 /** How dates and times read everywhere (GLODRIK_DATE_FORMAT, from /me; later the user's own choice):
  * iso 2026-11-28 15:00, eu 28.11.2026 15:00, uk 28/11/2026 15:00, us 11/28/2026 3:00 PM. Every date in the UI goes
@@ -26,25 +32,51 @@ export function setDateFormat(name: string | undefined) {
 export const dateFormat = () => FORMAT;
 
 type When = Date | number | string;
-interface Parts { year: string; month: string; day: string; hour: string; minute: string; second: string; weekday: string }
+interface Parts {
+  year: string;
+  month: string;
+  day: string;
+  hour: string;
+  minute: string;
+  second: string;
+  weekday: string;
+}
 const partsFormats = new Map<string, Intl.DateTimeFormat>();
 /** The parts of a moment in a time zone (the browser's by default), as two-digit numbers and a short weekday. */
 function parts(when: When, zone?: string): Parts {
   const key = zone ?? "";
   let f = partsFormats.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", weekday: "short" });
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+      weekday: "short",
+    });
     partsFormats.set(key, f);
   }
-  return Object.fromEntries(f.formatToParts(new Date(when)).map((p) => [p.type, p.value])) as unknown as Parts;
+  return Object.fromEntries(
+    f.formatToParts(new Date(when)).map((p) => [p.type, p.value]),
+  ) as unknown as Parts;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-interface DateOptions { zone?: string; weekday?: boolean; year?: boolean }
+interface DateOptions {
+  zone?: string;
+  weekday?: boolean;
+  year?: boolean;
+}
 /** "2026-11-28"; without the year "Nov-28"; with the weekday "Sat 2026-11-28". */
-export function formatDate(when: When, { zone, weekday = false, year = true }: DateOptions = {}): string {
+export function formatDate(
+  when: When,
+  { zone, weekday = false, year = true }: DateOptions = {},
+): string {
   const p = parts(when, zone);
   const text = {
     iso: year ? `${p.year}-${p.month}-${p.day}` : `${MONTHS[Number(p.month) - 1]}-${p.day}`, // "11-28" reads oddly
@@ -56,7 +88,10 @@ export function formatDate(when: When, { zone, weekday = false, year = true }: D
 }
 
 /** "15:00" ("3:00 PM" in us), with seconds "15:00:07". */
-export function formatClock(when: When, { zone, seconds = false }: { zone?: string; seconds?: boolean } = {}): string {
+export function formatClock(
+  when: When,
+  { zone, seconds = false }: { zone?: string; seconds?: boolean } = {},
+): string {
   const p = parts(when, zone);
   const tail = seconds ? `:${p.second}` : "";
   if (FORMAT !== "us") return `${p.hour}:${p.minute}${tail}`;
@@ -78,7 +113,8 @@ export function formatDateTime(when: When, opts: DateOptions & { seconds?: boole
 
 /** "2026-11-22 – 2026-11-28", one date if both are the same day. */
 export function formatDateRange(from: When, to: When): string {
-  const a = formatDate(from), b = formatDate(to);
+  const a = formatDate(from),
+    b = formatDate(to);
   return a === b ? a : `${a} – ${b}`;
 }
 

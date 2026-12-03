@@ -14,8 +14,8 @@ the end, as CREATE OR REPLACE VIEW requires.
 from alembic import op
 
 
-revision = '5d8a2c7e1b94'
-down_revision = '7e3b9d1f5a82'
+revision = "5d8a2c7e1b94"
+down_revision = "7e3b9d1f5a82"
 branch_labels = None
 depends_on = None
 
@@ -70,6 +70,11 @@ def upgrade() -> None:
 def downgrade() -> None:
     # Columns can't be dropped from a view in place.
     op.execute("DROP VIEW stats.jobs")
-    op.execute(views("").replace(""",
-       j.kind, j.project_id, j.project_branch""", ""))
+    op.execute(
+        views("").replace(
+            """,
+       j.kind, j.project_id, j.project_branch""",
+            "",
+        )
+    )
     op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats")

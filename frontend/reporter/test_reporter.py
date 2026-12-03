@@ -31,8 +31,12 @@ def test_memory_leaves_out_inactive_cache():
 
 def test_points_rates_from_the_second_report():
     rep = r.Reporter()
-    cgroup = {"cpu.stat": "usage_usec 1000000\n", "cpu.max": "200000 100000\n", "memory.current": "5000\n",
-              "memory.stat": ""}
+    cgroup = {
+        "cpu.stat": "usage_usec 1000000\n",
+        "cpu.max": "200000 100000\n",
+        "memory.current": "5000\n",
+        "memory.stat": "",
+    }
     first = {p["n"] for p in rep.points(100.0, STATUS, cgroup)}
     assert first == {"container.memory.usage", "nginx.connections"}  # nothing to compare the counters with yet
     cgroup["cpu.stat"] = "usage_usec 4000000\n"  # 3 s of CPU in 15 s, on 2 CPUs
@@ -40,5 +44,8 @@ def test_points_rates_from_the_second_report():
     got = {p["n"]: p["v"] for p in later if not p["l"]}
     assert got["container.cpu.utilization"] == pytest.approx(0.1)
     assert got["nginx.requests"] == pytest.approx(20.0)
-    assert {p["l"]["state"]: p["v"] for p in later if p["n"] == "nginx.connections"} == \
-        {"reading": 1, "writing": 2, "waiting": 4}
+    assert {p["l"]["state"]: p["v"] for p in later if p["n"] == "nginx.connections"} == {
+        "reading": 1,
+        "writing": 2,
+        "waiting": 4,
+    }

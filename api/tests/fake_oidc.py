@@ -50,9 +50,16 @@ class FakeOidc:
                 outer.requests.append(self.path)
                 if self.path == "/.well-known/openid-configuration":
                     b = outer.base
-                    return self._answer(200, {"issuer": b, "authorization_endpoint": f"{b}/auth",
-                                              "token_endpoint": f"{b}/token", "jwks_uri": f"{b}/keys",
-                                              "userinfo_endpoint": f"{b}/userinfo"})
+                    return self._answer(
+                        200,
+                        {
+                            "issuer": b,
+                            "authorization_endpoint": f"{b}/auth",
+                            "token_endpoint": f"{b}/token",
+                            "jwks_uri": f"{b}/keys",
+                            "userinfo_endpoint": f"{b}/userinfo",
+                        },
+                    )
                 if self.path == "/keys":
                     return self._answer(200, {"keys": [outer.jwk()]})
                 if self.path == "/userinfo":
@@ -63,18 +70,30 @@ class FakeOidc:
 
             def do_POST(self) -> None:  # noqa: N802
                 outer.requests.append(self.path)
-                form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()))
+                form = dict(
+                    urllib.parse.parse_qsl(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+                )
                 basic = base64.b64encode(f"{CLIENT_ID}:{CLIENT_SECRET}".encode()).decode()
                 if self.headers.get("Authorization") != f"Basic {basic}":
-                    return self._answer(401, {"error": "invalid_client", "error_description": "Invalid client credentials"})
+                    return self._answer(
+                        401, {"error": "invalid_client", "error_description": "Invalid client credentials"}
+                    )
                 grant = outer.codes.pop(form.get("code", ""), None)
                 if grant is None:
                     return self._answer(400, {"error": "invalid_grant", "error_description": "Code not valid"})
                 challenge = b64(hashlib.sha256(form.get("code_verifier", "").encode()).digest())
                 if challenge != grant["challenge"]:
-                    return self._answer(400, {"error": "invalid_grant", "error_description": "PKCE verification failed"})
-                self._answer(200, {"access_token": "access-token", "token_type": "Bearer",
-                                   "id_token": outer.id_token(grant["claims"])})
+                    return self._answer(
+                        400, {"error": "invalid_grant", "error_description": "PKCE verification failed"}
+                    )
+                self._answer(
+                    200,
+                    {
+                        "access_token": "access-token",
+                        "token_type": "Bearer",
+                        "id_token": outer.id_token(grant["claims"]),
+                    },
+                )
 
             def _answer(self, code: int, body: dict) -> None:
                 data = json.dumps(body).encode()
@@ -93,17 +112,33 @@ class FakeOidc:
 
     def jwk(self) -> dict:
         n = self.key.public_key().public_numbers()
-        return {"kty": "RSA", "kid": self.kid, "use": "sig", "alg": "RS256",
-                "n": b64(n.n.to_bytes((n.n.bit_length() + 7) // 8, "big")), "e": b64(n.e.to_bytes(3, "big"))}
+        return {
+            "kty": "RSA",
+            "kid": self.kid,
+            "use": "sig",
+            "alg": "RS256",
+            "n": b64(n.n.to_bytes((n.n.bit_length() + 7) // 8, "big")),
+            "e": b64(n.e.to_bytes(3, "big")),
+        }
 
     def sign(self, claims: dict, alg: str = "RS256") -> str:
-        return jwt({"alg": alg, "kid": self.kid, "typ": "JWT"}, claims,
-                   lambda data: self.key.sign(data, padding.PKCS1v15(), hashes.SHA256()))
+        return jwt(
+            {"alg": alg, "kid": self.kid, "typ": "JWT"},
+            claims,
+            lambda data: self.key.sign(data, padding.PKCS1v15(), hashes.SHA256()),
+        )
 
     def claims(self, nonce: str, **extra) -> dict:
         now = int(time.time())
-        return {"iss": self.base, "aud": CLIENT_ID, "azp": CLIENT_ID, "iat": now, "exp": now + 300, "nonce": nonce,
-                **extra}
+        return {
+            "iss": self.base,
+            "aud": CLIENT_ID,
+            "azp": CLIENT_ID,
+            "iat": now,
+            "exp": now + 300,
+            "nonce": nonce,
+            **extra,
+        }
 
     def grant(self, code: str, challenge: str, claims: dict) -> None:
         self.codes[code] = {"claims": claims, "challenge": challenge}

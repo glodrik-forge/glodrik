@@ -26,23 +26,39 @@ def image() -> str:
 
 
 def run(image: str, script: str, *args: str) -> str:
-    r = subprocess.run(["podman", "run", "--rm", "--network", "none", *args, image, "bash", "-c", script],
-                       capture_output=True, text=True, timeout=120)
+    r = subprocess.run(
+        ["podman", "run", "--rm", "--network", "none", *args, image, "bash", "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
 
 
 def test_layout_as_aap_ees(image):
-    assert run(image, 'echo "$(id -u):$(id -g) $(id -un) $PWD $HOME $ANSIBLE_COLLECTIONS_PATH"') == \
-        "1000:1000 runner /runner /home/runner /usr/share/ansible/collections"
+    assert (
+        run(image, 'echo "$(id -u):$(id -g) $(id -un) $PWD $HOME $ANSIBLE_COLLECTIONS_PATH"')
+        == "1000:1000 runner /runner /home/runner /usr/share/ansible/collections"
+    )
     assert run(image, "stat -c '%a %U' /runner /home/runner/.ansible") == "2775 runner\n775 runner"
 
 
 def test_configured_as_ansible_builder_does(image):
-    out = subprocess.run(["podman", "image", "inspect", image, "--format",
-                          "{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{json .Config.Volumes}} "
-                          "{{index .Config.Labels \"ansible-execution-environment\"}}"],
-                         capture_output=True, text=True, check=True).stdout.strip()
+    out = subprocess.run(
+        [
+            "podman",
+            "image",
+            "inspect",
+            image,
+            "--format",
+            "{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{json .Config.Volumes}} "
+            '{{index .Config.Labels "ansible-execution-environment"}}',
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
     assert out == '["entrypoint"] ["ansible-runner","run","/runner"] {"/runner":{}} true'
 
 
@@ -60,10 +76,20 @@ def test_runs_as_the_worker_maps_it(image):
     assert run(image, "id -un", "--userns", "keep-id:uid=1000,gid=1000") == "runner"
 
 
-@pytest.mark.parametrize("command", [
-    "python3 --version", "ansible --version", "ansible-runner --version", "ansible-galaxy --version",
-    "ansible-inventory --version", "git --version", "git lfs version", "ssh -V", "command -v ssh-keygen",
-])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 --version",
+        "ansible --version",
+        "ansible-runner --version",
+        "ansible-galaxy --version",
+        "ansible-inventory --version",
+        "git --version",
+        "git lfs version",
+        "ssh -V",
+        "command -v ssh-keygen",
+    ],
+)
 def test_tools(image, command):
     run(image, command)
 
@@ -73,8 +99,11 @@ def test_git_lfs_is_a_system_filter(image):
 
 
 def test_ca_file_where_openssl_and_python_look(image):
-    out = run(image, 'f=$(python3 -c "import ssl; print(ssl.get_default_verify_paths().openssl_cafile)"); '
-                     'echo "$f"; grep -c "BEGIN CERTIFICATE" "$f"; test -s /etc/pki/tls/certs/ca-bundle.crt')
+    out = run(
+        image,
+        'f=$(python3 -c "import ssl; print(ssl.get_default_verify_paths().openssl_cafile)"); '
+        'echo "$f"; grep -c "BEGIN CERTIFICATE" "$f"; test -s /etc/pki/tls/certs/ca-bundle.crt',
+    )
     path, count = out.splitlines()
     assert path == "/etc/pki/tls/cert.pem" and int(count) > 50
 

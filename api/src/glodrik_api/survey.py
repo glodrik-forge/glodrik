@@ -29,8 +29,7 @@ TYPES = ("text", "textarea", "password", "integer", "float", "boolean", "choice"
 MAX_PAGES, MAX_QUESTIONS, MAX_CHOICES, MAX_WHEN, MAX_TEXT = 50, 200, 500, 500, 10_000
 VARIABLE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 PAGE_KEYS = {"title", "description", "when", "questions"}
-QUESTION_KEYS = {"variable", "label", "help", "type", "required", "default", "min", "max", "pattern",
-                 "choices", "when"}
+QUESTION_KEYS = {"variable", "label", "help", "type", "required", "default", "min", "max", "pattern", "choices", "when"}
 CHOICE_KEYS = {"value", "label", "when"}
 
 
@@ -44,6 +43,7 @@ class SurveyError(ValueError):
 
 # --- Conditions ---------------------------------------------------------------------------------------
 
+
 class Undefined:
     """A variable of a hidden or unanswered question."""
 
@@ -53,13 +53,16 @@ class Undefined:
 
 UNDEFINED = Undefined()
 KEYWORDS = {"and", "or", "not", "in", "is", "defined", "true", "false", "True", "False", "none", "None"}
-_TOKEN = re.compile(r"""
+_TOKEN = re.compile(
+    r"""
     \s*(?:
       (?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')
     | (?P<num>\d+(?:\.\d+)?)
     | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
     | (?P<op>==|!=|<=|>=|<|>|\(|\)|\[|\]|,|-)
-    )""", re.VERBOSE)
+    )""",
+    re.VERBOSE,
+)
 
 
 class ConditionError(ValueError):
@@ -268,6 +271,7 @@ def holds(when: str | None, values: dict[str, Any]) -> bool:
 
 # --- Definitions --------------------------------------------------------------------------------------
 
+
 @dataclass
 class _Check:
     problems: list[tuple[str, str]]
@@ -296,10 +300,10 @@ def _when(c: _Check, path: str, v: Any, known: set[str]) -> str | None:
     if v is None:
         return None
     if isinstance(v, bool):
-        c.add(path, "a condition such as platform == \"aws\", not true or false")
+        c.add(path, 'a condition such as platform == "aws", not true or false')
         return None
     if not isinstance(v, str):
-        c.add(path, "must be a condition such as platform == \"aws\"")
+        c.add(path, 'must be a condition such as platform == "aws"')
         return None
     try:
         node = parse_condition(v)
@@ -308,8 +312,11 @@ def _when(c: _Check, path: str, v: Any, known: set[str]) -> str | None:
         return None
     unknown = sorted(names(node) - known)
     if unknown:
-        c.add(path, f"unknown variable{'s' if len(unknown) > 1 else ''} {', '.join(unknown)}: "
-                    "conditions can only use the answers of earlier questions")
+        c.add(
+            path,
+            f"unknown variable{'s' if len(unknown) > 1 else ''} {', '.join(unknown)}: "
+            "conditions can only use the answers of earlier questions",
+        )
     return v.strip()
 
 
@@ -385,7 +392,11 @@ def _question(c: _Check, path: str, raw: Any, known: set[str]) -> dict | None:
         "type": qtype,
         "required": required and qtype != "boolean",
         "when": _when(c, f"{path}.when", raw.get("when"), known),
-        "default": None, "min": None, "max": None, "pattern": None, "choices": None,
+        "default": None,
+        "min": None,
+        "max": None,
+        "pattern": None,
+        "choices": None,
     }
     numeric = qtype in ("integer", "float")
     if qtype != "boolean":
@@ -450,9 +461,12 @@ def check(raw: Any) -> dict:
             continue
         for k in sorted(set(rp) - PAGE_KEYS):
             c.add(f"{pp}.{k}" if pp else k, "unknown key")
-        page = {"title": _text(c, f"{pp}.title", rp.get("title"), limit=200) or f"Page {pi + 1}",
-                "description": _text(c, f"{pp}.description", rp.get("description")),
-                "when": _when(c, f"{pp}.when", rp.get("when"), known), "questions": []}
+        page = {
+            "title": _text(c, f"{pp}.title", rp.get("title"), limit=200) or f"Page {pi + 1}",
+            "description": _text(c, f"{pp}.description", rp.get("description")),
+            "when": _when(c, f"{pp}.when", rp.get("when"), known),
+            "questions": [],
+        }
         rq = rp.get("questions")
         qp = f"{pp}.questions" if pp else "questions"
         if not isinstance(rq, list) or not rq:
@@ -474,6 +488,7 @@ def check(raw: Any) -> dict:
 
 
 # --- Answers ------------------------------------------------------------------------------------------
+
 
 def _value(q: dict, v: Any, visible_choices: list[dict] | None) -> tuple[str | None, Any]:
     """(problem, the value in its type). Empty answers are handled by the caller."""
@@ -556,8 +571,13 @@ def answer(spec: dict, answers: dict[str, Any]) -> tuple[dict[str, Any], dict[st
             v = answers[var] if var in answers else q["default"]
             if q["type"] == "boolean" and v is None:
                 v = False
-            if q["type"] == "choice" and v is not None and q["default"] is not None and var not in answers \
-                    and not any(_eq(v, ch["value"]) for ch in choices or []):
+            if (
+                q["type"] == "choice"
+                and v is not None
+                and q["default"] is not None
+                and var not in answers
+                and not any(_eq(v, ch["value"]) for ch in choices or [])
+            ):
                 v = None  # a default that isn't among the choices shown
             if _empty(v):
                 if q["required"]:

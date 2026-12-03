@@ -46,13 +46,21 @@ def cli(api, tmp_path_factory):
     env = {**os.environ, "XDG_CONFIG_HOME": str(d / "config")}
     env.pop("GLODRIK_URL", None)
     env.pop("GLODRIK_TOKEN", None)
-    r = subprocess.run([sys.executable, str(path), "login", "--url", api.url, "--token-stdin"], input=token["token"],
-                       env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        [sys.executable, str(path), "login", "--url", api.url, "--token-stdin"],
+        input=token["token"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert r.returncode == 0, r.stderr
 
     def run(*args, cwd=None, timeout=300, **kw):
-        return subprocess.run([sys.executable, str(path), *args], cwd=cwd, env=env, capture_output=True, text=True,
-                              timeout=timeout, **kw)
+        return subprocess.run(
+            [sys.executable, str(path), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, **kw
+        )
+
     run.path, run.env, run.token = path, env, token
     yield run
     api.call("DELETE", f"/me/tokens/{token['id']}")
@@ -98,7 +106,12 @@ def test_a_test_run(cli, api, working_copy, inventory):
     assert "test run #" in r.stderr and "successful:" in r.stderr
     job_id = r.stderr.strip().rsplit("/jobs/", 1)[1]
     job = api.call("GET", f"/jobs/{job_id}")
-    assert (job["trigger"], job["status"], job["inventory_id"], job["template_id"]) == ("cli", "successful", inventory["id"], None)
+    assert (job["trigger"], job["status"], job["inventory_id"], job["template_id"]) == (
+        "cli",
+        "successful",
+        inventory["id"],
+        None,
+    )
     x = job["external"]
     assert x["cwd"] == str(working_copy) and x["git"]["dirty"] is True and x["upload"]["files"] == 4
     out = api.call("GET", f"/jobs/{job_id}/events")
@@ -107,18 +120,28 @@ def test_a_test_run(cli, api, working_copy, inventory):
 
 
 def test_a_failed_run(cli, working_copy):
-    (working_copy / "fail.yml").write_text("- hosts: localhost\n  gather_facts: false\n  tasks:\n"
-                                           "    - ansible.builtin.fail:\n        msg: broken on purpose\n")
+    (working_copy / "fail.yml").write_text(
+        "- hosts: localhost\n  gather_facts: false\n  tasks:\n"
+        "    - ansible.builtin.fail:\n        msg: broken on purpose\n"
+    )
     r = cli("run", "fail.yml", cwd=working_copy)
     assert r.returncode == 2, r.stdout + r.stderr
     assert "broken on purpose" in r.stdout and "failed:" in r.stderr
 
 
 def test_ctrl_c_cancels(cli, api, working_copy):
-    (working_copy / "slow.yml").write_text("- hosts: localhost\n  gather_facts: false\n  tasks:\n"
-                                           "    - name: Wait\n      ansible.builtin.command: sleep 120\n")
-    p = subprocess.Popen([sys.executable, str(cli.path), "run", "slow.yml"], cwd=working_copy, env=cli.env,
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    (working_copy / "slow.yml").write_text(
+        "- hosts: localhost\n  gather_facts: false\n  tasks:\n"
+        "    - name: Wait\n      ansible.builtin.command: sleep 120\n"
+    )
+    p = subprocess.Popen(
+        [sys.executable, str(cli.path), "run", "slow.yml"],
+        cwd=working_copy,
+        env=cli.env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
     deadline = time.monotonic() + 120
     out = ""
     while "TASK [Wait]" not in out and time.monotonic() < deadline:
@@ -133,18 +156,31 @@ def test_ctrl_c_cancels(cli, api, working_copy):
 
 def test_no_tester_role(cli, api, working_copy, tmp_path):
     user = api.call("POST", "/users", {"username": f"dev-{uuid.uuid4().hex[:6]}", "password": "a password for dev!"})
-    api.call("POST", "/grants", {"user_id": user["id"], "role": "editor", "scope_type": "team",
-                                 "scope_id": api.team["id"]})
+    api.call(
+        "POST", "/grants", {"user_id": user["id"], "role": "editor", "scope_type": "team", "scope_id": api.team["id"]}
+    )
     from conftest import sign_in
+
     session = sign_in(api.url, user["username"], "a password for dev!")
-    req = urllib.request.Request(f"{api.url}/api/me/tokens", method="POST", data=b'{"name": "dev"}',
-                                 headers={"Authorization": f"Bearer {session}", "Content-Type": "application/json"})
+    req = urllib.request.Request(
+        f"{api.url}/api/me/tokens",
+        method="POST",
+        data=b'{"name": "dev"}',
+        headers={"Authorization": f"Bearer {session}", "Content-Type": "application/json"},
+    )
     import json
+
     with urllib.request.urlopen(req) as r:
         token = json.loads(r.read())["token"]
     env = {**cli.env, "GLODRIK_URL": api.url, "GLODRIK_TOKEN": token}
-    r = subprocess.run([sys.executable, str(cli.path), "run", "playbooks/site.yml"], cwd=working_copy, env=env,
-                       capture_output=True, text=True, timeout=120)
+    r = subprocess.run(
+        [sys.executable, str(cli.path), "run", "playbooks/site.yml"],
+        cwd=working_copy,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert r.returncode == 1 and "Tester role" in r.stderr, r.stderr
     api.call("DELETE", f"/users/{user['id']}")
 
@@ -157,7 +193,8 @@ def test_requirements_files(cli, api, working_copy, git, tmp_path):  # noqa: F81
     (working_copy / "reqs.yml").write_text(REQS_PLAYBOOK)
     (working_copy / "collections").mkdir()
     (working_copy / "collections/requirements.yml").write_text(
-        f"collections:\n  - name: {files_url}/test-demo-latest.tar.gz\n    type: url\n")
+        f"collections:\n  - name: {files_url}/test-demo-latest.tar.gz\n    type: url\n"
+    )
     (working_copy / "roles").mkdir()
     (working_copy / "roles/requirements.yml").write_text(f"- src: {files_url}/myrole.tar.gz\n  name: myrole\n")
     r = cli("run", "reqs.yml", cwd=working_copy)

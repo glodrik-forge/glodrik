@@ -68,6 +68,7 @@ def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> 
     project = session.get(m.Project, job.project_id) if job.project_id else None
     if project is None or project.kind != "git":
         raise SpecError("the project no longer exists or isn't a git project")
+
     def decrypted(c: m.Credential | None) -> dict | None:
         if c is None:
             return None
@@ -86,12 +87,20 @@ def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> 
         "kind": "project_sync",
         "job_id": str(job.id),
         "timeout": job.timeout_seconds,
-        "project": {"id": str(project.id), "url": project.url, "branch": job.project_branch,
-                    "credential": decrypted(project.credential), "track_submodules": project.track_submodules,
-                    "lfs": project.lfs, "proxy": proxy, "ca_certificates": ca,
-                    "skip_tls_verify": project.skip_tls_verify,
-                    "proxy_direct": project.proxy_direct and project.proxy_credential is None,
-                    "install_requirements": project.install_requirements, "galaxy": galaxy},
+        "project": {
+            "id": str(project.id),
+            "url": project.url,
+            "branch": job.project_branch,
+            "credential": decrypted(project.credential),
+            "track_submodules": project.track_submodules,
+            "lfs": project.lfs,
+            "proxy": proxy,
+            "ca_certificates": ca,
+            "skip_tls_verify": project.skip_tls_verify,
+            "proxy_direct": project.proxy_direct and project.proxy_credential is None,
+            "install_requirements": project.install_requirements,
+            "galaxy": galaxy,
+        },
     }
 
 
@@ -100,7 +109,7 @@ def galaxy_servers(session, organization_id, secret_key: bytes, used: set[uuid.U
     test run's requirements files."""
     out = []
     org = session.get(m.Organization, organization_id)
-    for cid in (org.galaxy_credential_ids if org else []):
+    for cid in org.galaxy_credential_ids if org else []:
         c = session.get(m.Credential, uuid.UUID(str(cid)))
         if c is not None and c.kind == "galaxy":
             _note(used, c)
@@ -113,13 +122,25 @@ def _commit(session, job: m.Job) -> dict:
     from: the latest sync that fetched it."""
     recorded = session.get(m.Project, job.project_id) if job.project_id else None
     source = session.scalars(
-        select(m.Job.project_source).where(m.Job.kind == "project_sync", m.Job.project_id == job.project_id,
-                                           m.Job.project_revision == job.project_revision,
-                                           m.Job.status == "successful", m.Job.project_source.is_not(None))
-        .order_by(m.Job.finished_at.desc()).limit(1)).first()
-    return {"project_id": str(job.project_id), "project_revision": job.project_revision,
-            "project_submodules": job.project_submodules, "project_lfs": bool(recorded is not None and recorded.lfs),
-            "project_source": source, "project_content_revision": job.project_content_revision}
+        select(m.Job.project_source)
+        .where(
+            m.Job.kind == "project_sync",
+            m.Job.project_id == job.project_id,
+            m.Job.project_revision == job.project_revision,
+            m.Job.status == "successful",
+            m.Job.project_source.is_not(None),
+        )
+        .order_by(m.Job.finished_at.desc())
+        .limit(1)
+    ).first()
+    return {
+        "project_id": str(job.project_id),
+        "project_revision": job.project_revision,
+        "project_submodules": job.project_submodules,
+        "project_lfs": bool(recorded is not None and recorded.lfs),
+        "project_source": source,
+        "project_content_revision": job.project_content_revision,
+    }
 
 
 def credential_environment(creds: list[m.Credential], secret_key: bytes, what: str) -> tuple[dict, dict]:
@@ -159,8 +180,11 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
     environment, files = credential_environment(source.credentials, secret_key, "the inventory source")
     # The inventory's owner's defaults: its team's (none for one the organization owns), its organization's.
     inv = source.inventory
-    vaults = effective_vaults(source.vault_credentials, session.get(m.Team, inv.team_id) if inv.team_id else None,
-                              session.get(m.Organization, inv.organization_id))
+    vaults = effective_vaults(
+        source.vault_credentials,
+        session.get(m.Team, inv.team_id) if inv.team_id else None,
+        session.get(m.Organization, inv.organization_id),
+    )
     _note(used, *source.credentials, *vaults, source.proxy_credential, source.ca_credential)
     proxy = None
     if (pc := source.proxy_credential) is not None:
@@ -199,6 +223,7 @@ def _environment(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID], r
 @dataclass
 class Plan:
     """What a playbook job runs: its template's settings, or a test run's (testruns.py), which has none."""
+
     inventory_id: uuid.UUID
     inventory: m.Inventory
     team: m.Team
@@ -221,33 +246,48 @@ def plan(session, job: m.Job) -> Plan:
         vaults = [session.get(m.Credential, uuid.UUID(cid)) for cid in rs.get("vault_credential_ids") or []]
         if None in vaults:
             raise SpecError("a vault credential of the test run no longer exists")
-        return Plan(inv.id, inv, team, cred, vaults, [], list(rs.get("delegate_hosts") or []), job.ee_image,
-                    job.playbook)
+        return Plan(
+            inv.id, inv, team, cred, vaults, [], list(rs.get("delegate_hosts") or []), job.ee_image, job.playbook
+        )
     t = job.template
     if t is None:
         raise SpecError("the job's template no longer exists")
-    return Plan(t.inventory_id, t.inventory, t.team, t.credential, list(t.vault_credentials),
-                list(t.application_credentials), list(t.delegate_hosts),
-                t.ee_image, t.playbook)
+    return Plan(
+        t.inventory_id,
+        t.inventory,
+        t.team,
+        t.credential,
+        list(t.vault_credentials),
+        list(t.application_credentials),
+        list(t.delegate_hosts),
+        t.ee_image,
+        t.playbook,
+    )
 
 
 def default_credential(t: m.Template | Plan) -> tuple[m.Credential | None, str | None]:
     """The credential for a template's hosts that get none from their host or groups, and where it comes
     from: "template", "team" or "organization"."""
     team = t.team
-    for cred, where in ((t.credential, "template"), (team.default_credential, "team"),
-                        (team.organization.default_credential, "organization")):
+    for cred, where in (
+        (t.credential, "template"),
+        (team.default_credential, "team"),
+        (team.organization.default_credential, "organization"),
+    ):
         if cred is not None:
             return cred, where
     return None, None
 
 
-def effective_vaults(own: list[m.Credential], team: m.Team | None,
-                     organization: m.Organization) -> list[m.Credential]:
+def effective_vaults(own: list[m.Credential], team: m.Team | None, organization: m.Organization) -> list[m.Credential]:
     """The vault credentials a job gets (docs: design/vault.md): its own (a template's, a test run's, a source's),
     then its team's defaults, then its organization's; for each vault ID the first."""
     out: dict[str, m.Credential] = {}
-    for creds in (own, team.default_vault_credentials if team is not None else [], organization.default_vault_credentials):
+    for creds in (
+        own,
+        team.default_vault_credentials if team is not None else [],
+        organization.default_vault_credentials,
+    ):
         for c in creds:
             out.setdefault(c.username or "default", c)
     return list(out.values())
@@ -307,15 +347,24 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
     hosts_in_effect = inventories.effective_hosts(session, list(hosts))
     groups_in_effect = inventories.effective_groups(session, list(groups))
     spec_hosts = {
-        h.name: {"address": hosts_in_effect[h.id].address, "port": hosts_in_effect[h.id].port,
-                 "vars": hosts_in_effect[h.id].vars,
-                 "credential": use_cred(h.credential), "gateway": use_gateway(h.gateway)}
+        h.name: {
+            "address": hosts_in_effect[h.id].address,
+            "port": hosts_in_effect[h.id].port,
+            "vars": hosts_in_effect[h.id].vars,
+            "credential": use_cred(h.credential),
+            "gateway": use_gateway(h.gateway),
+        }
         for h in hosts
     }
     spec_groups = {
-        g.name: {"hosts": sorted(h.name for h in g.hosts), "children": sorted(c.name for c in g.children),
-                 "vars": groups_in_effect[g.id].vars, "priority": groups_in_effect[g.id].priority,
-                 "credential": use_cred(g.credential), "gateway": use_gateway(g.gateway)}
+        g.name: {
+            "hosts": sorted(h.name for h in g.hosts),
+            "children": sorted(c.name for c in g.children),
+            "vars": groups_in_effect[g.id].vars,
+            "priority": groups_in_effect[g.id].priority,
+            "credential": use_cred(g.credential),
+            "gateway": use_gateway(g.gateway),
+        }
         for g in groups
     }
 
@@ -325,8 +374,10 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         project = {"upload": {"sha256": up.get("sha256"), "size": up.get("size")}}
         # Its requirements files, installed before it runs (a template's job has them in the content commit).
         if (job.external or {}).get("install_requirements"):
-            project |= {"install_requirements": True,
-                        "galaxy": galaxy_servers(session, job.organization_id, secret_key, used)}
+            project |= {
+                "install_requirements": True,
+                "galaxy": galaxy_servers(session, job.organization_id, secret_key, used),
+            }
     elif job.project_revision is not None:
         project = _commit(session, job)
     elif job.template.project.kind == "local":
@@ -389,12 +440,26 @@ def build_preview(session, preview: m.VariablePreview, secret_key: bytes) -> dic
     t = session.get(m.Template, preview.template_id)
     if t is None:
         raise SpecError("the template no longer exists")
-    job = m.Job(id=preview.id, kind="playbook", trigger="manual", template_id=t.id, template_name=t.name,
-                inventory_id=t.inventory_id, project_id=t.project_id, project_revision=preview.project_revision,
-                project_branch=preview.project_branch, project_submodules=list(preview.project_submodules or []),
-                project_content_revision=preview.project_content_revision, timeout_seconds=t.timeout_seconds,
-                limit=t.limit, extra_vars=dict(t.extra_vars), playbook=t.playbook, ee_image=t.ee_image,
-                execution_environment_id=t.execution_environment_id, strict_scope=t.strict_scope)
+    job = m.Job(
+        id=preview.id,
+        kind="playbook",
+        trigger="manual",
+        template_id=t.id,
+        template_name=t.name,
+        inventory_id=t.inventory_id,
+        project_id=t.project_id,
+        project_revision=preview.project_revision,
+        project_branch=preview.project_branch,
+        project_submodules=list(preview.project_submodules or []),
+        project_content_revision=preview.project_content_revision,
+        timeout_seconds=t.timeout_seconds,
+        limit=t.limit,
+        extra_vars=dict(t.extra_vars),
+        playbook=t.playbook,
+        ee_image=t.ee_image,
+        execution_environment_id=t.execution_environment_id,
+        strict_scope=t.strict_scope,
+    )
     set_committed_value(job, "template", t)
     try:
         return build(session, job, secret_key)

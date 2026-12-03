@@ -3,32 +3,91 @@
 /* The project page (ProjectDetail.tsx): header, cards and the automation content. Frame, panels and colours
    are shared (app.css, theme.css). */
 
-.pf-v6-c-page.glodrik-page .glodrik-project-detail-head { --pf-v6-c-page__main-section--PaddingBlockEnd: 0; }
-.glodrik-project-title { min-width: 0; overflow-wrap: anywhere; }
-.glodrik-project-description { margin-block-start: 0.25rem; font-size: var(--pf-t--global--font--size--body--lg); }
-.glodrik-project-path { margin-block-start: 0.35rem; font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-project-error { margin-block-start: 0.35rem; color: var(--glodrik-danger); }
-.glodrik-project-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.6rem; }
-.glodrik-project-actions .glodrik-sync-progress { padding-inline-start: 0; width: 16rem; }
-.glodrik-project-actions .glodrik-project-status-note { padding-inline-start: 0; }
-.glodrik-project-last { font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-project-tabs { margin-block-start: 1rem; }
-.glodrik-project-tabs, .glodrik-card .pf-v6-c-tabs { --pf-v6-c-tabs--before--BorderColor: var(--glodrik-border); }
+.pf-v6-c-page.glodrik-page .glodrik-project-detail-head {
+  --pf-v6-c-page__main-section--PaddingBlockEnd: 0;
+}
+.glodrik-project-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.glodrik-project-description {
+  margin-block-start: 0.25rem;
+  font-size: var(--pf-t--global--font--size--body--lg);
+}
+.glodrik-project-path {
+  margin-block-start: 0.35rem;
+  font-size: var(--pf-t--global--font--size--body--default);
+}
+.glodrik-project-error {
+  margin-block-start: 0.35rem;
+  color: var(--glodrik-danger);
+}
+.glodrik-project-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+.glodrik-project-actions .glodrik-sync-progress {
+  padding-inline-start: 0;
+  width: 16rem;
+}
+.glodrik-project-actions .glodrik-project-status-note {
+  padding-inline-start: 0;
+}
+.glodrik-project-last {
+  font-size: var(--pf-t--global--font--size--body--default);
+}
+.glodrik-project-tabs {
+  margin-block-start: 1rem;
+}
+.glodrik-project-tabs,
+.glodrik-card .pf-v6-c-tabs {
+  --pf-v6-c-tabs--before--BorderColor: var(--glodrik-border);
+}
 
-.glodrik-project-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.glodrik-project-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
 .glodrik-project-details > .glodrik-card-grid,
-.glodrik-project-details > .glodrik-history-wrap { margin-block: 0; }
+.glodrik-project-details > .glodrik-history-wrap {
+  margin-block: 0;
+}
 /* The Content tab (ProjectContentCard.tsx): count tiles choosing the kind beside the directory chart, then the list. */
-.glodrik-content { display: grid; gap: 1rem; }
-.glodrik-repository-address { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
-.glodrik-repository-address > .pf-v6-l-flex { flex: none; }
-.glodrik-file-icon { flex: none; }
+.glodrik-content {
+  display: grid;
+  gap: 1rem;
+}
+.glodrik-repository-address {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.glodrik-repository-address > .pf-v6-l-flex {
+  flex: none;
+}
+.glodrik-file-icon {
+  flex: none;
+}
 /* A playbook's icon and name: a long name wraps beside its icon, not below it. */
-.glodrik-content-name { display: inline-flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
-.glodrik-content-name > .glodrik-row-button { min-width: 0; overflow-wrap: anywhere; }
+.glodrik-content-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.glodrik-content-name > .glodrik-row-button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 @media (max-width: 767px) {
-  .glodrik-project-actions { align-items: flex-start; }
+  .glodrik-project-actions {
+    align-items: flex-start;
+  }
 }
 
 /* An object page's "…" beside its bordered buttons (Edit, Sync); a row's "…" (RowMenu) stays plain like its icons. */
@@ -38,17 +97,37 @@
 }
 
 /* Permissions tab: roles, then webhook secrets */
-.glodrik-card-body-top { padding-block-start: 1rem; }
-.glodrik-webhooks { margin-block-start: 1.25rem; }
-.glodrik-card-rows-flat { padding: 0 0 1rem; }
-.glodrik-warning-text { color: var(--pf-t--global--text--color--status--warning--default); }
-.glodrik-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) { margin-block-end: 1rem; }
-.glodrik-webhooks .pf-v6-c-table__td { vertical-align: middle; }
+.glodrik-card-body-top {
+  padding-block-start: 1rem;
+}
+.glodrik-webhooks {
+  margin-block-start: 1.25rem;
+}
+.glodrik-card-rows-flat {
+  padding: 0 0 1rem;
+}
+.glodrik-warning-text {
+  color: var(--pf-t--global--text--color--status--warning--default);
+}
+.glodrik-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) {
+  margin-block-end: 1rem;
+}
+.glodrik-webhooks .pf-v6-c-table__td {
+  vertical-align: middle;
+}
 /* A description in the content list: one line of at most 60 characters, the rest in its tooltip and the
    details; version, source and directory are never cut (fitContent, nowrap). */
 .glodrik-content-description {
-  display: block; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: block;
+  max-width: 60ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.glodrik-content-count { display: inline-flex; align-items: center; gap: 0.35rem; }
+.glodrik-content-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
 
 /* The template's Survey tab: its buttons, then a card per page. */

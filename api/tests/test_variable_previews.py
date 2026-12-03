@@ -29,39 +29,75 @@ def test_variable_preview_round_trip(api, setup, client, worker):
     spec = got["spec"]
     assert spec["job_id"] == p["id"] and spec["playbook"] == "site.yml" and spec["extra_vars"] == {"a": 1}
     assert spec["limit"] == "targets" and "target9" in spec["inventory"]["hosts"]
-    assert client.post(f"/api/internal/variable-previews/{p['id']}/start", json={"worker": "w"},
-                       headers=worker).status_code == 409
+    assert (
+        client.post(
+            f"/api/internal/variable-previews/{p['id']}/start", json={"worker": "w"}, headers=worker
+        ).status_code
+        == 409
+    )
     assert api.get(f"/templates/{t['id']}/variable-previews/{p['id']}")["status"] == "running"
 
     # Its answer, with the names of what it refers to.
-    result = {"ansible": "2.22.0", "error": None, "warnings": [],
-              "plays": [{"name": "all", "hosts": "all", "applies": True, "error": None,
-                         "vars": {"location": {"value": "vienna", "templated": False, "replaced": [],
-                                               "from": {"layer": "inventory: host target9", "path": None, "line": None}}}}],
-              "connection": {"credential": {"id": setup["deploy"]["id"], "from": "group targets"},
-                             "gateway": {"id": setup["dmz"]["id"], "from": "group backend"}}}
-    r = client.post(f"/api/internal/variable-previews/{p['id']}/finish", json={"status": "done", "result": result},
-                    headers=worker)
+    result = {
+        "ansible": "2.22.0",
+        "error": None,
+        "warnings": [],
+        "plays": [
+            {
+                "name": "all",
+                "hosts": "all",
+                "applies": True,
+                "error": None,
+                "vars": {
+                    "location": {
+                        "value": "vienna",
+                        "templated": False,
+                        "replaced": [],
+                        "from": {"layer": "inventory: host target9", "path": None, "line": None},
+                    }
+                },
+            }
+        ],
+        "connection": {
+            "credential": {"id": setup["deploy"]["id"], "from": "group targets"},
+            "gateway": {"id": setup["dmz"]["id"], "from": "group backend"},
+        },
+    }
+    r = client.post(
+        f"/api/internal/variable-previews/{p['id']}/finish", json={"status": "done", "result": result}, headers=worker
+    )
     assert r.status_code == 204, r.text
     done = api.get(f"/templates/{t['id']}/variable-previews/{p['id']}")
     assert done["status"] == "done" and done["result"]["plays"][0]["vars"]["location"]["value"] == "vienna"
-    assert done["refs"] == {setup["deploy"]["id"]: {"name": setup["deploy"]["name"], "kind": "ssh"},
-                            setup["dmz"]["id"]: {"name": setup["dmz"]["name"], "kind": "gateway"}}
-    assert client.post(f"/api/internal/variable-previews/{p['id']}/finish", json={"status": "failed"},
-                       headers=worker).status_code == 409
+    assert done["refs"] == {
+        setup["deploy"]["id"]: {"name": setup["deploy"]["name"], "kind": "ssh"},
+        setup["dmz"]["id"]: {"name": setup["dmz"]["name"], "kind": "gateway"},
+    }
+    assert (
+        client.post(
+            f"/api/internal/variable-previews/{p['id']}/finish", json={"status": "failed"}, headers=worker
+        ).status_code
+        == 409
+    )
 
 
 def test_variable_preview_vaults_and_failure(api, setup, client, worker):
     t = setup["template"]
-    vault = api.post("/credentials", {"name": f"vault-{t['id'][:6]}", "kind": "vault", "username": "prod",
-                                      "password": "vault-pw"})
+    vault = api.post(
+        "/credentials", {"name": f"vault-{t['id'][:6]}", "kind": "vault", "username": "prod", "password": "vault-pw"}
+    )
     api.patch(f"/templates/{t['id']}", {"vault_credential_ids": [vault["id"]]})
     p = api.post(f"/templates/{t['id']}/variable-previews", {"host": "target8"})
-    assert [(v["vault_id"], v["name"], v["kind"], v["source"]) for v in p["vaults"]] == [("prod", vault["name"], "vault", "template")]
+    assert [(v["vault_id"], v["name"], v["kind"], v["source"]) for v in p["vaults"]] == [
+        ("prod", vault["name"], "vault", "template")
+    ]
     r = client.post(f"/api/internal/variable-previews/{p['id']}/start", json={"worker": "w"}, headers=worker)
     assert [v["id"] for v in r.json()["spec"]["vaults"]] == ["prod"]
-    client.post(f"/api/internal/variable-previews/{p['id']}/finish",
-                json={"status": "failed", "error": "Ansible couldn't load the playbook"}, headers=worker)
+    client.post(
+        f"/api/internal/variable-previews/{p['id']}/finish",
+        json={"status": "failed", "error": "Ansible couldn't load the playbook"},
+        headers=worker,
+    )
     failed = api.get(f"/templates/{t['id']}/variable-previews/{p['id']}")
     assert failed["status"] == "failed" and "couldn't load" in failed["error"]
     api.patch(f"/templates/{t['id']}", {"vault_credential_ids": []})

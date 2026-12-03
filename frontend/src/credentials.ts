@@ -2,14 +2,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Credential kinds: what each holds and is for, its secrets' labels, and where one is used (docs:
 // design/credentials-and-jump-hosts.md). Shared by the credentials list, form and page.
-import { CREDENTIAL_KINDS, type Credential, type CredentialKind, type CredentialUse, type Organization, type Team } from "./api";
+import {
+  CREDENTIAL_KINDS,
+  type Credential,
+  type CredentialKind,
+  type CredentialUse,
+  type Organization,
+  type Team,
+} from "./api";
 
 /** The credential kinds whose variables and files go into a job's environment: an inventory source's
  * credentials, a template's application credentials. */
 export const ENVIRONMENT_KINDS: CredentialKind[] = ["netbox", "environment"];
 
 /** The kinds as menu options, by name: the form's Type and the list's Type filter. */
-export const KIND_OPTIONS = Object.entries(CREDENTIAL_KINDS).map(([value, label]) => ({ value, label }))
+export const KIND_OPTIONS = Object.entries(CREDENTIAL_KINDS)
+  .map(([value, label]) => ({ value, label }))
   .sort((a, b) => a.label.localeCompare(b.label));
 
 export const SECRETS = {
@@ -39,21 +47,36 @@ export const SECRET_FIELDS: Record<CredentialKind, SecretField[]> = {
 export const KIND_HELP: Record<CredentialKind, string> = {
   ssh: "Logs in to hosts; set on hosts and groups, a template or as a default.",
   scm: "Fetches git projects: a token or password for HTTPS, or an SSH key.",
-  proxy: "An HTTP(S) proxy, with a login if it needs one. Projects and inventory sources choose it.",
+  proxy:
+    "An HTTP(S) proxy, with a login if it needs one. Projects and inventory sources choose it.",
   ca: "Certificate authorities for servers with a private CA, added to the EE's. Not secret: everyone who can see the credential sees them.",
-  galaxy: "A Galaxy or Automation Hub server for projects' requirements files. Organizations list theirs, in order.",
-  netbox: "A NetBox server for inventory sources and templates, given to the job as NETBOX_API and NETBOX_TOKEN.",
-  environment: "Variables and files for inventory sources and templates, such as API tokens, cloud keys or a kubeconfig.",
+  galaxy:
+    "A Galaxy or Automation Hub server for projects' requirements files. Organizations list theirs, in order.",
+  netbox:
+    "A NetBox server for inventory sources and templates, given to the job as NETBOX_API and NETBOX_TOKEN.",
+  environment:
+    "Variables and files for inventory sources and templates, such as API tokens, cloud keys or a kubeconfig.",
   smtp: "A mail server notifications are sent through, with a login if it needs one.",
-  entra: "An app registered in Microsoft Entra ID: Teams notifiers send its token to Workflows that only accept your tenant.",
-  vault: "An Ansible Vault password for templates and test runs. What it decrypts in the project is masked in the jobs' output.",
+  entra:
+    "An app registered in Microsoft Entra ID: Teams notifiers send its token to Workflows that only accept your tenant.",
+  vault:
+    "An Ansible Vault password for templates and test runs. What it decrypts in the project is masked in the jobs' output.",
   registry: "A container registry's login: workers pull execution environments' images with it.",
 };
 
 /** The title of the card with a kind's settings, in the form and on the page. */
 export const KIND_CARD: Record<CredentialKind, string> = {
-  ssh: "Login", scm: "Login", proxy: "Proxy", ca: "Certificates", galaxy: "Server", netbox: "Server",
-  environment: "Variables and files", smtp: "Mail server", entra: "App registration", vault: "Vault", registry: "Registry",
+  ssh: "Login",
+  scm: "Login",
+  proxy: "Proxy",
+  ca: "Certificates",
+  galaxy: "Server",
+  netbox: "Server",
+  environment: "Variables and files",
+  smtp: "Mail server",
+  entra: "App registration",
+  vault: "Vault",
+  registry: "Registry",
 };
 
 /** Kinds whose password is a token. */
@@ -72,8 +95,12 @@ export const secretRequired = (kind: CredentialKind, f: SecretField) =>
   f === "password" && ["netbox", "entra", "vault", "registry"].includes(kind);
 
 export function isSet(c: Credential, f: SecretField): boolean {
-  return { ssh_private_key: c.has_ssh_private_key, password: c.has_password, become_password: c.has_become_password,
-    ssh_key_passphrase: c.has_ssh_key_passphrase }[f];
+  return {
+    ssh_private_key: c.has_ssh_private_key,
+    password: c.has_password,
+    become_password: c.has_become_password,
+    ssh_key_passphrase: c.has_ssh_key_passphrase,
+  }[f];
 }
 
 /** What a list row says about a credential besides its name and type. */
@@ -89,24 +116,40 @@ export function credentialSummary(c: Credential, certificates: number): string {
 }
 
 export const USE_KINDS: Record<string, string> = {
-  organization: "Organization", team: "Team", project: "Project", template: "Template",
-  inventory_source: "Inventory source", host: "Host", group: "Group", execution_environment: "Execution environment",
+  organization: "Organization",
+  team: "Team",
+  project: "Project",
+  template: "Template",
+  inventory_source: "Inventory source",
+  host: "Host",
+  group: "Group",
+  execution_environment: "Execution environment",
   notifier: "Notifier",
 };
 
 /** Where a place that uses a credential opens. */
 export function placeLink(u: CredentialUse): string {
   switch (u.kind) {
-    case "organization": return "/organization";
-    case "team": return `/templates?team=${u.id}`;
-    case "project": return `/projects/${u.id}`;
-    case "template": return `/templates/${u.id}`;
-    case "inventory_source": return `/inventories/${u.inventory_id}?tab=sources`;
-    case "host": return `/inventories/${u.inventory_id}/hosts/${u.id}`;
-    case "group": return `/inventories/${u.inventory_id}?tab=groups`;
-    case "execution_environment": return `/environments/${u.id}`;
-    case "notifier": return `/notifications/${u.id}`;
-    default: return "/notifications";
+    case "organization":
+      return "/organization";
+    case "team":
+      return `/templates?team=${u.id}`;
+    case "project":
+      return `/projects/${u.id}`;
+    case "template":
+      return `/templates/${u.id}`;
+    case "inventory_source":
+      return `/inventories/${u.inventory_id}?tab=sources`;
+    case "host":
+      return `/inventories/${u.inventory_id}/hosts/${u.id}`;
+    case "group":
+      return `/inventories/${u.inventory_id}?tab=groups`;
+    case "execution_environment":
+      return `/environments/${u.id}`;
+    case "notifier":
+      return `/notifications/${u.id}`;
+    default:
+      return "/notifications";
   }
 }
 
@@ -114,12 +157,18 @@ export function placeLink(u: CredentialUse): string {
 export const vaultIdOf = (c: Pick<Credential, "username">) => c.username || "default";
 
 /** A default vault credential a job also gets, and whose default it is. */
-export interface InheritedVault { id: string; from: "team" | "organization" }
+export interface InheritedVault {
+  id: string;
+  from: "team" | "organization";
+}
 
 /** The defaults a job gets besides its own vault credentials (docs: design/vault.md): its team's, then its
  * organization's, each for a vault ID nothing before it has. One the user can't see counts as its own vault ID. */
-export function inheritedVaults(own: string[], defaults: { from: InheritedVault["from"]; ids: string[] }[],
-  byId: Map<string, Credential>): InheritedVault[] {
+export function inheritedVaults(
+  own: string[],
+  defaults: { from: InheritedVault["from"]; ids: string[] }[],
+  byId: Map<string, Credential>,
+): InheritedVault[] {
   const taken = new Set(own.map((id) => (byId.get(id) ? vaultIdOf(byId.get(id)!) : id)));
   const out: InheritedVault[] = [];
   for (const { from, ids } of defaults) {
@@ -134,8 +183,12 @@ export function inheritedVaults(own: string[], defaults: { from: InheritedVault[
 }
 
 /** A team's and its organization's default vault credentials, in the order they apply (inheritedVaults). */
-export function vaultDefaults(team: Pick<Team, "default_vault_credential_ids"> | null | undefined,
-  org: Pick<Organization, "default_vault_credential_ids"> | null | undefined): { from: InheritedVault["from"]; ids: string[] }[] {
-  return [{ from: "team", ids: team?.default_vault_credential_ids ?? [] },
-    { from: "organization", ids: org?.default_vault_credential_ids ?? [] }];
+export function vaultDefaults(
+  team: Pick<Team, "default_vault_credential_ids"> | null | undefined,
+  org: Pick<Organization, "default_vault_credential_ids"> | null | undefined,
+): { from: InheritedVault["from"]; ids: string[] }[] {
+  return [
+    { from: "team", ids: team?.default_vault_credential_ids ?? [] },
+    { from: "organization", ids: org?.default_vault_credential_ids ?? [] },
+  ];
 }

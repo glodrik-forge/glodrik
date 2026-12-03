@@ -62,34 +62,57 @@ def variants(secret: str) -> set[str]:
     for enc in (base64.b64encode(raw).decode(), base64.urlsafe_b64encode(raw).decode()):
         forms |= {enc, enc.rstrip("=")}
     if "\n" in secret:
-        forms |= {line.strip() for line in secret.splitlines()
-                  if len(line.strip()) >= MIN_LINE and not line.startswith("-----")}
+        forms |= {
+            line.strip()
+            for line in secret.splitlines()
+            if len(line.strip()) >= MIN_LINE and not line.startswith("-----")
+        }
     return {f for f in forms if f}
 
 
 # Values under a secret's name that aren't secrets: Ansible's own placeholders (no_log, debug's undefined), the user
 # module's update_password choices, and what's already masked.
-NOT_SECRET = frozenset({MASK.lower(), "value_specified_in_no_log_parameter", "variable is not defined!", "null",
-                        "none", "true", "false", "always", "on_create", "omit", "", "********"})
+NOT_SECRET = frozenset(
+    {
+        MASK.lower(),
+        "value_specified_in_no_log_parameter",
+        "variable is not defined!",
+        "null",
+        "none",
+        "true",
+        "false",
+        "always",
+        "on_create",
+        "omit",
+        "",
+        "********",
+    }
+)
 _WORD = r"(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)"
 _NAME = rf"[\w.-]{{0,64}}?{_WORD}"
 SECRET_NAME = re.compile(rf"(?i)^{_NAME}$")
 _GITLAB = "glpat|gldt|glrt|glptt|glft|glsoat|glcbt|glimt|glagent"
 
 # The built-in detectors: (name, pattern). Bounded repetitions keep them linear on long base64 output.
-DETECTORS: tuple[tuple[str, re.Pattern], ...] = tuple((n, re.compile(p)) for n, p in (
-    ("private key", r"(?s)-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----(.+?)-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----"),
-    ("AWS access key", r"\b((?:AKIA|ASIA)[A-Z0-9]{16})\b"),
-    ("GitHub token", r"\b(gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{50,255})\b"),
-    ("GitLab token", rf"\b((?:{_GITLAB})-[A-Za-z0-9_-]{{20,255}})"),
-    ("JWT", r"\b(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})"),
-    ("bearer", r"\bBearer\s+([A-Za-z0-9._~+/-]{8,}=*)"),
-    ("basic authorization", r"(?i)\bauthorization\\?[\"']?\s*[:=]\s*\\?[\"']?basic\s+([A-Za-z0-9+/]{8,}=*)"),
-    ("password in a URL", r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s/@:\"'\\]{0,255}:([^\s/@\"'\\]+)@"),
-    ("quoted secret", rf"(?i)\\?[\"']{_NAME}\\?[\"']\s*:\s*\\?[\"']([^\"'\\\s][^\"'\\]*)\\?[\"']"),
-    ("secret assignment", rf"(?i){_WORD}=([^\s\"'&;,]+)"),
-    ("secret YAML line", rf"(?im)^[ \t-]*{_NAME}:[ \t]+([^\s\"'#][^\n]*?)[ \t]*$"),
-))
+DETECTORS: tuple[tuple[str, re.Pattern], ...] = tuple(
+    (n, re.compile(p))
+    for n, p in (
+        ("private key", r"(?s)-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----(.+?)-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----"),
+        ("AWS access key", r"\b((?:AKIA|ASIA)[A-Z0-9]{16})\b"),
+        ("GitHub token", r"\b(gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{50,255})\b"),
+        ("GitLab token", rf"\b((?:{_GITLAB})-[A-Za-z0-9_-]{{20,255}})"),
+        ("JWT", r"\b(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})"),
+        ("bearer", r"\bBearer\s+([A-Za-z0-9._~+/-]{8,}=*)"),
+        ("basic authorization", r"(?i)\bauthorization\\?[\"']?\s*[:=]\s*\\?[\"']?basic\s+([A-Za-z0-9+/]{8,}=*)"),
+        (
+            "password in a URL",
+            r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s/@:\"'\\]{0,255}:([^\s/@\"'\\]+)@",
+        ),
+        ("quoted secret", rf"(?i)\\?[\"']{_NAME}\\?[\"']\s*:\s*\\?[\"']([^\"'\\\s][^\"'\\]*)\\?[\"']"),
+        ("secret assignment", rf"(?i){_WORD}=([^\s\"'&;,]+)"),
+        ("secret YAML line", rf"(?im)^[ \t-]*{_NAME}:[ \t]+([^\s\"'#][^\n]*?)[ \t]*$"),
+    )
+)
 
 
 def check_pattern(pattern: str) -> re.Pattern:
@@ -113,7 +136,7 @@ def _masked(m: re.Match) -> str:
     start, end = m.span(1)
     base = m.start(0)
     whole = m.group(0)
-    return whole[:start - base] + MASK + whole[end - base:]
+    return whole[: start - base] + MASK + whole[end - base :]
 
 
 class Masker:
@@ -143,8 +166,10 @@ class Masker:
         if isinstance(v, list):
             return [self.value(x) for x in v]
         if isinstance(v, dict):
-            return {self.text(k) if isinstance(k, str) else k: self.value(x, k if isinstance(k, str) else None)
-                    for k, x in v.items()}
+            return {
+                self.text(k) if isinstance(k, str) else k: self.value(x, k if isinstance(k, str) else None)
+                for k, x in v.items()
+            }
         return v
 
     def event(self, ev: dict) -> dict:

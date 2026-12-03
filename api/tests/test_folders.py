@@ -10,9 +10,17 @@ from test_resources import api, setup, uid  # noqa: F401 - fixtures
 
 
 def tmpl(api, setup, name, folder=None, playbook="site.yml"):
-    return api.post("/templates", {"name": name, "folder_id": folder, "playbook": playbook,
-                                   "project_id": setup["project"]["id"], "inventory_id": setup["inv"]["id"],
-                                   "execution_environment_id": setup["template"]["execution_environment_id"]})
+    return api.post(
+        "/templates",
+        {
+            "name": name,
+            "folder_id": folder,
+            "playbook": playbook,
+            "project_id": setup["project"]["id"],
+            "inventory_id": setup["inv"]["id"],
+            "execution_environment_id": setup["template"]["execution_environment_id"],
+        },
+    )
 
 
 def test_tree_and_paths(api):
@@ -74,8 +82,16 @@ def test_templates_in_folders(api, setup):
     ta = tmpl(api, setup, "deploy", a["id"])
     tb = tmpl(api, setup, "deploy", b["id"])  # same name, other folder
     assert tb["folder_path"] == [a["name"], "B"] and tb["last_job"] is None
-    api.post("/templates", {**{k: tb[k] for k in ("name", "folder_id", "playbook", "project_id",
-                                                 "inventory_id", "execution_environment_id")}}, expect=409)
+    api.post(
+        "/templates",
+        {
+            **{
+                k: tb[k]
+                for k in ("name", "folder_id", "playbook", "project_id", "inventory_id", "execution_environment_id")
+            }
+        },
+        expect=409,
+    )
 
     ids = lambda ts: {t["id"] for t in ts}  # noqa: E731
     assert ids(api.get(f"/templates?folder={a['id']}")) == {ta["id"]}
@@ -123,9 +139,20 @@ def test_activity_of_a_folder_and_its_subfolders(api, setup, client):
     day = datetime(2026, 11, 20, 12, tzinfo=UTC)
     with client.app.state.sessions() as session:
         for t, status in ((a, "successful"), (b, "failed"), (b, "successful"), (other, "successful")):
-            session.add(m.Job(id=_uuid.uuid4(), kind="playbook", project_id=t["project_id"], organization_id=setup["project"]["organization_id"],
-                              team_id=t["team_id"], template_id=t["id"], template_name=t["name"], status=status,
-                              created_at=day, finished_at=day + timedelta(seconds=5)))
+            session.add(
+                m.Job(
+                    id=_uuid.uuid4(),
+                    kind="playbook",
+                    project_id=t["project_id"],
+                    organization_id=setup["project"]["organization_id"],
+                    team_id=t["team_id"],
+                    template_id=t["id"],
+                    template_name=t["name"],
+                    status=status,
+                    created_at=day,
+                    finished_at=day + timedelta(seconds=5),
+                )
+            )
         session.commit()
     q = "start=2026-11-19T00:00:00%2B00:00&end=2026-11-22T00:00:00%2B00:00"
     deep = api.get(f"/templates/activity?{q}&folder={top['id']}&recursive=true")

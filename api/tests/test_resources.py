@@ -47,6 +47,7 @@ def api(client, admin, default_team):
         def delete(self, path, expect=204):
             r = client.delete(f"/api{path}", headers=admin)
             assert r.status_code == expect, r.text
+
     return Api()
 
 
@@ -59,8 +60,9 @@ def ee_for(api, inventory_id: str, image: str = "ee:latest") -> str:
     templates."""
     org = api.get(f"/inventories/{inventory_id}")["organization_id"]
     if (org, image) not in _EES or api.get(f"/execution-environments/{_EES[org, image]}", expect=None) is None:
-        _EES[org, image] = api.post("/execution-environments", {"name": f"ee-{uid()}", "organization_id": org,
-                                                                "image": image})["id"]
+        _EES[org, image] = api.post(
+            "/execution-environments", {"name": f"ee-{uid()}", "organization_id": org, "image": image}
+        )["id"]
     return _EES[org, image]
 
 
@@ -68,8 +70,11 @@ def with_owner(path: str, body, team_id: str):
     """Tests create objects in the "Default" team unless they say otherwise."""
     if not isinstance(body, dict) or "team_id" in body or "organization_id" in body:
         return body
-    if path in OWNED or (path == "/folders" and not body.get("parent_id")) or \
-            (path == "/templates" and not body.get("folder_id")):
+    if (
+        path in OWNED
+        or (path == "/folders" and not body.get("parent_id"))
+        or (path == "/templates" and not body.get("folder_id"))
+    ):
         return {**body, "team_id": team_id}
     return body
 
@@ -78,8 +83,10 @@ def with_owner(path: str, body, team_id: str):
 def setup(api, tmp_path):
     """A small inventory like the lab's: two targets behind a gateway, a delegate with a password."""
     deploy = api.post("/credentials", {"name": f"deploy-{uid()}", "username": "deploy", "ssh_private_key": KEY})
-    ops = api.post("/credentials", {"name": f"ops-{uid()}", "username": "ops",
-                                    "password": "s3cret-pw", "become_password": "s3cret-pw"})
+    ops = api.post(
+        "/credentials",
+        {"name": f"ops-{uid()}", "username": "ops", "password": "s3cret-pw", "become_password": "s3cret-pw"},
+    )
     outer = api.post("/gateways", {"name": f"outer-{uid()}", "address": "10.0.0.1"})
     dmz = api.post("/gateways", {"name": f"DMZ jump host [{uid()}]", "address": "10.1.0.1", "via_id": outer["id"]})
     inv = api.post("/inventories", {"name": f"inv-{uid()}"})
@@ -87,20 +94,31 @@ def setup(api, tmp_path):
     api.post(f"/inventories/{i}/hosts", {"name": "target9", "address": "10.2.0.21", "vars": {"location": "vienna"}})
     api.post(f"/inventories/{i}/hosts", {"name": "target8", "address": "10.2.0.22"})
     api.post(f"/inventories/{i}/hosts", {"name": "delegate", "address": "10.2.0.30", "credential_id": ops["id"]})
-    api.post(f"/inventories/{i}/groups", {"name": "targets", "hosts": ["target9", "target8"],
-                                          "credential_id": deploy["id"]})
-    backend = api.post(f"/inventories/{i}/groups", {"name": "backend", "hosts": ["delegate"],
-                                                    "children": ["targets"], "gateway_id": dmz["id"],
-                                                    "priority": 5})
+    api.post(
+        f"/inventories/{i}/groups", {"name": "targets", "hosts": ["target9", "target8"], "credential_id": deploy["id"]}
+    )
+    backend = api.post(
+        f"/inventories/{i}/groups",
+        {"name": "backend", "hosts": ["delegate"], "children": ["targets"], "gateway_id": dmz["id"], "priority": 5},
+    )
     (tmp_path / "site.yml").write_text("- hosts: all\n")
     project = api.post("/projects", {"name": f"proj-{uid()}", "path": str(tmp_path)})
-    template = api.post("/templates", {"name": f"tmpl-{uid()}", "project_id": project["id"],
-                                       "playbook": "site.yml", "inventory_id": i,
-                                       "execution_environment_id": ee_for(api, i),
-                                       "limit": "targets", "delegate_hosts": ["delegate"],
-                                       "extra_vars": {"a": 1}})
-    return dict(deploy=deploy, ops=ops, outer=outer, dmz=dmz, inv=inv, backend=backend,
-                project=project, template=template)
+    template = api.post(
+        "/templates",
+        {
+            "name": f"tmpl-{uid()}",
+            "project_id": project["id"],
+            "playbook": "site.yml",
+            "inventory_id": i,
+            "execution_environment_id": ee_for(api, i),
+            "limit": "targets",
+            "delegate_hosts": ["delegate"],
+            "extra_vars": {"a": 1},
+        },
+    )
+    return dict(
+        deploy=deploy, ops=ops, outer=outer, dmz=dmz, inv=inv, backend=backend, project=project, template=template
+    )
 
 
 # --- credentials -----------------------------------------------------------------
@@ -116,7 +134,9 @@ def test_credential_usage_and_history(api, setup):
     assert ("template", setup["template"]["name"], "machine credential") in found and usage["hidden"] == 0
     host = next(u for u in usage["uses"] if u["kind"] == "host")
     assert host["inventory_id"] == setup["inv"]["id"]
-    assert {(u["kind"], u["name"]) for u in api.get(f"/credentials/{deploy['id']}/usage")["uses"]} == {("group", "targets")}
+    assert {(u["kind"], u["name"]) for u in api.get(f"/credentials/{deploy['id']}/usage")["uses"]} == {
+        ("group", "targets")
+    }
     api.delete(f"/credentials/{ops['id']}", expect=409)  # still set
     listed = {c["id"]: c["use_count"] for c in api.get("/credentials")}
     assert listed[ops["id"]] == 2 and listed[deploy["id"]] == 1
@@ -129,16 +149,19 @@ def test_credential_usage_and_history(api, setup):
 def test_credential_secrets_never_returned(api, setup, client, admin):
     cred = setup["ops"]
     assert cred["has_password"] and cred["has_become_password"] and not cred["has_ssh_private_key"]
-    for r in (client.get("/api/credentials", headers=admin), client.get(f"/api/credentials/{cred['id']}", headers=admin)):
+    for r in (
+        client.get("/api/credentials", headers=admin),
+        client.get(f"/api/credentials/{cred['id']}", headers=admin),
+    ):
         assert "s3cret-pw" not in r.text and "PRIVATE KEY" not in r.text
 
 
 def test_credential_stored_encrypted(setup, settings):
     from sqlalchemy import create_engine, text
+
     engine = create_engine(settings.database_url)
     with engine.connect() as c:
-        blob = c.execute(text("select secret from credentials where id = :id"),
-                         {"id": setup["ops"]["id"]}).scalar_one()
+        blob = c.execute(text("select secret from credentials where id = :id"), {"id": setup["ops"]["id"]}).scalar_one()
     engine.dispose()
     assert b"s3cret-pw" not in blob and blob[:1] == b"\x01"
 
@@ -173,8 +196,11 @@ def test_reserved_vars_rejected(api, setup, var):
 def test_free_names(api, path, tmp_path):
     """Names as people write them, as in AAP; trimmed, without control characters."""
     name = f"[AAP] Controller: Configure AAP Controller [@main] - localhost / {uid()}"
-    body = {"/projects": {"path": str(tmp_path)}, "/credentials": {"username": "u", "password": "p"},
-            "/gateways": {"address": "10.0.0.9"}}.get(path, {})
+    body = {
+        "/projects": {"path": str(tmp_path)},
+        "/credentials": {"username": "u", "password": "p"},
+        "/gateways": {"address": "10.0.0.9"},
+    }.get(path, {})
     assert api.post(path, {**body, "name": f"  {name} "})["name"] == name
     api.post(path, {**body, "name": "a\tb"}, expect=422)
     api.post(path, {**body, "name": " "}, expect=422)
@@ -188,8 +214,11 @@ def test_bad_host_names_rejected(api, setup, name):
 
 def test_unknown_references_rejected(api, setup):
     i = setup["inv"]["id"]
-    api.post(f"/inventories/{i}/hosts", {"name": f"h{uid()}", "address": "10.9.9.9",
-                                         "credential_id": str(uuid.uuid4())}, expect=422)
+    api.post(
+        f"/inventories/{i}/hosts",
+        {"name": f"h{uid()}", "address": "10.9.9.9", "credential_id": str(uuid.uuid4())},
+        expect=422,
+    )
     api.post(f"/inventories/{i}/groups", {"name": f"g{uid()}", "hosts": ["nope"]}, expect=422)
     api.patch(f"/templates/{setup['template']['id']}", {"delegate_hosts": ["nope"]}, expect=422)
 
@@ -304,8 +333,9 @@ def test_default_credentials(api, setup, client, worker):
     mk = lambda name: api.post("/credentials", {"name": f"{name}-{uid()}", "username": name, "ssh_private_key": KEY})  # noqa: E731
     tpl, team_cred = mk("tpl"), mk("team")
     # The organization's default is every team's: one the organization owns.
-    org_cred = api.post("/credentials", {"name": f"org-{uid()}", "username": "org", "ssh_private_key": KEY,
-                                         "organization_id": org_id})
+    org_cred = api.post(
+        "/credentials", {"name": f"org-{uid()}", "username": "org", "ssh_private_key": KEY, "organization_id": org_id}
+    )
     api.patch(f"/organizations/{org_id}", {"default_credential_id": team_cred["id"]}, expect=422)
 
     def spec():
@@ -330,8 +360,11 @@ def test_default_credentials(api, setup, client, worker):
 
         # Only machine credentials, and one in use can't be deleted.
         scm = api.post("/credentials", {"name": f"git-{uid()}", "kind": "scm", "password": "t0ken"})
-        for path, field in ((f"/templates/{t['id']}", "credential_id"), (f"/teams/{team['id']}", "default_credential_id"),
-                            (f"/organizations/{org_id}", "default_credential_id")):
+        for path, field in (
+            (f"/templates/{t['id']}", "credential_id"),
+            (f"/teams/{team['id']}", "default_credential_id"),
+            (f"/organizations/{org_id}", "default_credential_id"),
+        ):
             assert "machine credential" in api.patch(path, {field: scm["id"]}, expect=422)["detail"]
         api.delete(f"/credentials/{tpl['id']}", expect=409)
     finally:
@@ -364,23 +397,29 @@ def test_project_usage(api, setup):
     src = api.post(f"/inventories/{inv['id']}/sources", {"name": "git", "project_id": p["id"], "path": "hosts.yml"})
     usage = api.get(f"/projects/{p['id']}/usage")
     assert [(u["kind"], u["id"], u["path"]) for u in usage["uses"]] == [
-        ("template", setup["template"]["id"], "site.yml"), ("inventory_source", src["id"], "hosts.yml")]
+        ("template", setup["template"]["id"], "site.yml"),
+        ("inventory_source", src["id"], "hosts.yml"),
+    ]
     assert usage["uses"][1]["name"] == f"{inv['name']}: git" and usage["uses"][1]["inventory_id"] == inv["id"]
     assert usage["hidden"] == 0
     api.delete(f"/projects/{p['id']}", expect=409)
-
 
 
 def test_inventory_usage(api, setup, client, admin, make_user):  # noqa: F811
     """The templates using an inventory, as far as the user sees them; the others counted."""
     inv, t = setup["inv"], setup["template"]
     assert api.get(f"/inventories/{inv['id']}/usage") == {
-        "uses": [{"id": t["id"], "name": t["name"], "playbook": "site.yml"}], "hidden": 0}
+        "uses": [{"id": t["id"], "name": t["name"], "playbook": "site.yml"}],
+        "hidden": 0,
+    }
     other = api.post("/inventories", {"name": f"unused-{uid()}"})
     assert api.get(f"/inventories/{other['id']}/usage") == {"uses": [], "hidden": 0}
     user = make_user()
-    client.post("/api/grants", headers=admin, json={"user_id": user["id"], "role": "viewer", "scope_type": "inventory",
-                                                    "scope_id": inv["id"]})
+    client.post(
+        "/api/grants",
+        headers=admin,
+        json={"user_id": user["id"], "role": "viewer", "scope_type": "inventory", "scope_id": inv["id"]},
+    )
     headers = sign_in(client, user["username"], PASSWORD)
     assert client.get(f"/api/inventories/{inv['id']}/usage", headers=headers).json() == {"uses": [], "hidden": 1}
     assert client.get(f"/api/inventories/{other['id']}/usage", headers=headers).status_code == 404

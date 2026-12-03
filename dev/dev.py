@@ -58,8 +58,11 @@ KEYCLOAK_PORT = 8180
 KEYCLOAK_URL = f"http://127.0.0.1:{KEYCLOAK_PORT}"
 REALM = "glodrik"
 # username -> (first name, last name, Keycloak group)
-KEYCLOAK_USERS = {"kim": ("Kim", "Admin", "glodrik-admins"), "lee": ("Lee", "Ops", "linux-ops"),
-                  "noa": ("Noa", "Dev", "developers")}
+KEYCLOAK_USERS = {
+    "kim": ("Kim", "Admin", "glodrik-admins"),
+    "lee": ("Lee", "Ops", "linux-ops"),
+    "noa": ("Noa", "Dev", "developers"),
+}
 PG_PORT = 55432
 VALKEY_PORT = 56379
 PG_VOLUME = "glodrik-dev-postgres"
@@ -152,28 +155,58 @@ def env(s: dict) -> dict[str, str]:
 def keycloak_realm(s: dict) -> dict:
     """The realm "glodrik" as Keycloak imports it, set up as guides/keycloak.md describes."""
     return {
-        "realm": REALM, "enabled": True, "displayName": "Glodrik (dev)",
+        "realm": REALM,
+        "enabled": True,
+        "displayName": "Glodrik (dev)",
         "sslRequired": "none",  # http on 127.0.0.1 only; never in production
         "groups": [{"name": g} for g in sorted({u[2] for u in KEYCLOAK_USERS.values()})],
-        "users": [{"username": name, "enabled": True, "firstName": first, "lastName": last,
-                   "email": f"{name}@example.com", "emailVerified": True, "groups": [f"/{group}"],
-                   "credentials": [{"type": "password", "value": s["demo_password"], "temporary": False}]}
-                  for name, (first, last, group) in KEYCLOAK_USERS.items()],
-        "clients": [{
-            "clientId": "glodrik", "name": "Glodrik", "enabled": True, "protocol": "openid-connect",
-            "publicClient": False, "clientAuthenticatorType": "client-secret", "secret": s["oidc_client_secret"],
-            "standardFlowEnabled": True, "implicitFlowEnabled": False, "directAccessGrantsEnabled": False,
-            "serviceAccountsEnabled": False,
-            # The dev UI, and the system tests' UI on any port of 127.0.0.1.
-            "redirectUris": [f"{UI_URL}api/oidc/callback", "http://127.0.0.1*"],
-            "webOrigins": [], "attributes": {"pkce.code.challenge.method": "S256"},
-            "protocolMappers": [{
-                "name": "groups", "protocol": "openid-connect", "protocolMapper": "oidc-group-membership-mapper",
-                "config": {"claim.name": "groups", "full.path": "false", "id.token.claim": "true",
-                           "access.token.claim": "false", "userinfo.token.claim": "true",
-                           "introspection.token.claim": "false"},
-            }],
-        }],
+        "users": [
+            {
+                "username": name,
+                "enabled": True,
+                "firstName": first,
+                "lastName": last,
+                "email": f"{name}@example.com",
+                "emailVerified": True,
+                "groups": [f"/{group}"],
+                "credentials": [{"type": "password", "value": s["demo_password"], "temporary": False}],
+            }
+            for name, (first, last, group) in KEYCLOAK_USERS.items()
+        ],
+        "clients": [
+            {
+                "clientId": "glodrik",
+                "name": "Glodrik",
+                "enabled": True,
+                "protocol": "openid-connect",
+                "publicClient": False,
+                "clientAuthenticatorType": "client-secret",
+                "secret": s["oidc_client_secret"],
+                "standardFlowEnabled": True,
+                "implicitFlowEnabled": False,
+                "directAccessGrantsEnabled": False,
+                "serviceAccountsEnabled": False,
+                # The dev UI, and the system tests' UI on any port of 127.0.0.1.
+                "redirectUris": [f"{UI_URL}api/oidc/callback", "http://127.0.0.1*"],
+                "webOrigins": [],
+                "attributes": {"pkce.code.challenge.method": "S256"},
+                "protocolMappers": [
+                    {
+                        "name": "groups",
+                        "protocol": "openid-connect",
+                        "protocolMapper": "oidc-group-membership-mapper",
+                        "config": {
+                            "claim.name": "groups",
+                            "full.path": "false",
+                            "id.token.claim": "true",
+                            "access.token.claim": "false",
+                            "userinfo.token.claim": "true",
+                            "introspection.token.claim": "false",
+                        },
+                    }
+                ],
+            }
+        ],
     }
 
 
@@ -187,11 +220,25 @@ def start_keycloak(s: dict) -> None:
     realm.write_text(json.dumps(keycloak_realm(s), indent=2) + "\n")
     realm.chmod(0o644)  # Keycloak runs as another user in the container; the directory keeps others out
     log("starting Keycloak")
-    podman("run", "-d", "--name", "glodrik-dev-keycloak", "-p", f"127.0.0.1:{KEYCLOAK_PORT}:8080",
-           "-v", f"{realm}:/opt/keycloak/data/import/{REALM}-realm.json:ro,Z",
-           "-e", "KC_BOOTSTRAP_ADMIN_USERNAME=admin", "-e", f"KC_BOOTSTRAP_ADMIN_PASSWORD={s['keycloak_admin_password']}",
-           "-e", f"KC_HOSTNAME={KEYCLOAK_URL}",
-           KEYCLOAK_IMAGE, "start-dev", "--import-realm")
+    podman(
+        "run",
+        "-d",
+        "--name",
+        "glodrik-dev-keycloak",
+        "-p",
+        f"127.0.0.1:{KEYCLOAK_PORT}:8080",
+        "-v",
+        f"{realm}:/opt/keycloak/data/import/{REALM}-realm.json:ro,Z",
+        "-e",
+        "KC_BOOTSTRAP_ADMIN_USERNAME=admin",
+        "-e",
+        f"KC_BOOTSTRAP_ADMIN_PASSWORD={s['keycloak_admin_password']}",
+        "-e",
+        f"KC_HOSTNAME={KEYCLOAK_URL}",
+        KEYCLOAK_IMAGE,
+        "start-dev",
+        "--import-realm",
+    )
 
 
 def write_env_file(s: dict) -> Path:
@@ -208,18 +255,43 @@ def cmd_up(_args) -> None:
     if not (running("glodrik-dev-postgres") and on_network("glodrik-dev-postgres")):
         podman("rm", "-f", "-t", "5", "glodrik-dev-postgres", check=False)
         log("starting PostgreSQL")
-        podman("run", "-d", "--name", "glodrik-dev-postgres", "--network", NETWORK,
-               "-p", f"127.0.0.1:{PG_PORT}:5432",
-               "-v", f"{PG_VOLUME}:/var/lib/postgresql/data:Z",
-               "-e", "POSTGRES_USER=glodrik", "-e", f"POSTGRES_PASSWORD={s['postgres_password']}",
-               "-e", "POSTGRES_DB=glodrik",
-               POSTGRES_IMAGE)
+        podman(
+            "run",
+            "-d",
+            "--name",
+            "glodrik-dev-postgres",
+            "--network",
+            NETWORK,
+            "-p",
+            f"127.0.0.1:{PG_PORT}:5432",
+            "-v",
+            f"{PG_VOLUME}:/var/lib/postgresql/data:Z",
+            "-e",
+            "POSTGRES_USER=glodrik",
+            "-e",
+            f"POSTGRES_PASSWORD={s['postgres_password']}",
+            "-e",
+            "POSTGRES_DB=glodrik",
+            POSTGRES_IMAGE,
+        )
     if not running("glodrik-dev-valkey"):
         podman("rm", "-f", "glodrik-dev-valkey", check=False)
         log("starting Valkey")
-        podman("run", "-d", "--name", "glodrik-dev-valkey",
-               "-p", f"127.0.0.1:{VALKEY_PORT}:6379",
-               VALKEY_IMAGE, "--requirepass", s["valkey_password"], "--save", "", "--appendonly", "no")
+        podman(
+            "run",
+            "-d",
+            "--name",
+            "glodrik-dev-valkey",
+            "-p",
+            f"127.0.0.1:{VALKEY_PORT}:6379",
+            VALKEY_IMAGE,
+            "--requirepass",
+            s["valkey_password"],
+            "--save",
+            "",
+            "--appendonly",
+            "no",
+        )
     start_keycloak(s)
 
     deadline = time.monotonic() + 60
@@ -278,8 +350,9 @@ def start_app() -> None:
     LOGS.mkdir(parents=True, exist_ok=True)
     if environ["GLODRIK_MANAGEMENT_EE"] == MANAGEMENT_EE:
         log(f"building {MANAGEMENT_EE}")
-        r = subprocess.run(["podman", "build", "-q", "-t", MANAGEMENT_EE, str(REPOS / "management-ee")],
-                           text=True, capture_output=True)
+        r = subprocess.run(
+            ["podman", "build", "-q", "-t", MANAGEMENT_EE, str(REPOS / "management-ee")], text=True, capture_output=True
+        )
         if r.returncode != 0:
             sys.exit(f"dev: building the management EE failed:\n{r.stdout}{r.stderr}")
     for name, repo, argv, marks in APP:
@@ -289,15 +362,24 @@ def start_app() -> None:
         cwd = REPOS / repo
         if name == "api":
             log("migrating the database")
-            for step in ([".venv/bin/alembic", "upgrade", "head"],
-                         [".venv/bin/python", "-m", "glodrik_api", "ensure-admin", "admin"]):
+            for step in (
+                [".venv/bin/alembic", "upgrade", "head"],
+                [".venv/bin/python", "-m", "glodrik_api", "ensure-admin", "admin"],
+            ):
                 r = subprocess.run(step, cwd=cwd, env=environ, text=True, capture_output=True)
                 if r.returncode != 0:
                     sys.exit(f"dev: {' '.join(step)} failed:\n{r.stdout}{r.stderr}")
         log(f"starting {name} (log: {LOGS / (name + '.log')})")
         with open(LOGS / f"{name}.log", "a") as out:
-            subprocess.Popen(argv, cwd=cwd, env=environ, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                             start_new_session=True)
+            subprocess.Popen(
+                argv,
+                cwd=cwd,
+                env=environ,
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
         if name == "api":
             wait_for(API_HEALTH, "the API")  # the worker registers with it right away
     wait_for(UI_URL, "the UI's dev server")

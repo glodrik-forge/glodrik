@@ -12,23 +12,21 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '5e8a3c1f7b42'
-down_revision = '2b7d4f9a6c13'
+revision = "5e8a3c1f7b42"
+down_revision = "2b7d4f9a6c13"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
     op.create_table(
-        'job_inventory_syncs',
-        sa.Column('job_id', sa.Uuid(), sa.ForeignKey('jobs.id', ondelete='CASCADE'), primary_key=True),
-        sa.Column('sync_job_id', sa.Uuid(), sa.ForeignKey('jobs.id', ondelete='CASCADE'), primary_key=True,
-                  index=True),
+        "job_inventory_syncs",
+        sa.Column("job_id", sa.Uuid(), sa.ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("sync_job_id", sa.Uuid(), sa.ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True, index=True),
     )
-    op.add_column('inventory_sources',
-                  sa.Column('sync_again', sa.Boolean(), nullable=False, server_default=sa.false()))
+    op.add_column("inventory_sources", sa.Column("sync_again", sa.Boolean(), nullable=False, server_default=sa.false()))
 
 
 def downgrade() -> None:
-    op.drop_column('inventory_sources', 'sync_again')
-    op.drop_table('job_inventory_syncs')
+    op.drop_column("inventory_sources", "sync_again")
+    op.drop_table("job_inventory_syncs")

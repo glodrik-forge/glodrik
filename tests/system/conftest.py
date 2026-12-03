@@ -30,6 +30,7 @@ REPOS = HERE.parents[1]
 API = REPOS / "api"
 sys.path.insert(0, str(API / "tests"))
 from otlp import Receiver  # noqa: E402 - the API's tests' OTLP receiver
+
 WORKER = REPOS / "worker"
 BROKER = REPOS / "broker"
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
@@ -71,9 +72,12 @@ def user_ca(tmp_path_factory) -> Path:
 
 def sign_in(url: str, username: str, password: str) -> str:
     """A new session's token."""
-    req = urllib.request.Request(f"{url}/api/session", method="POST",
-                                 data=json.dumps({"username": username, "password": password}).encode(),
-                                 headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        f"{url}/api/session",
+        method="POST",
+        data=json.dumps({"username": username, "password": password}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read())["token"]
 
@@ -86,42 +90,60 @@ def stack(tmp_path_factory):
     subprocess.run([*psql, f'CREATE DATABASE "{db}"'], check=True, capture_output=True)
     port, rsync_port, ui_port = free_port(), free_port(), free_port()
     otlp = Receiver()  # test_telemetry.py sets it as the settings page's OpenTelemetry endpoint
-    env.update({
-        "OTEL_METRIC_EXPORT_INTERVAL": "2000",
-        "GLODRIK_METRICS_INTERVAL": "2",  # the metrics store's points every 2 s instead of 15
-        "OTEL_BSP_SCHEDULE_DELAY": "500",
-        "OTEL_BLRP_SCHEDULE_DELAY": "500",
-        "GLODRIK_DATABASE_URL": env["GLODRIK_DATABASE_URL"].rsplit("/", 1)[0] + f"/{db}",
-        "GLODRIK_VALKEY_PREFIX": f"glodrik-sys-{uuid.uuid4().hex[:8]}",
-        "GLODRIK_API_URL": f"http://127.0.0.1:{port}",
-        # Where test_ui.py serves the UI: single sign-on sends the browser back there.
-        "GLODRIK_URL": f"http://127.0.0.1:{ui_port}",
-        # The backend signs gateway certificates; the worker gets no CA.
-        "GLODRIK_CA_KEY": str(user_ca(tmp_path_factory)),
-        "GLODRIK_BROKER_IMAGE": "localhost/glodrik-broker:latest",
-        "GLODRIK_WORKER_NAME": "system-test",
-        # Git projects: syncs run in the management EE; the worker's clones go to a throwaway directory.
-        "GLODRIK_MANAGEMENT_EE": MANAGEMENT_EE,
-        "GLODRIK_PROJECT_CACHE": str(tmp_path_factory.mktemp("project-cache")),
-        # Where other workers copy those clones from: test_projects.py serves them over SSH on this port.
-        "GLODRIK_PROJECT_SOURCE": f"ssh://glodrik@127.0.0.1:{rsync_port}/",
-    })
+    env.update(
+        {
+            "OTEL_METRIC_EXPORT_INTERVAL": "2000",
+            "GLODRIK_METRICS_INTERVAL": "2",  # the metrics store's points every 2 s instead of 15
+            "OTEL_BSP_SCHEDULE_DELAY": "500",
+            "OTEL_BLRP_SCHEDULE_DELAY": "500",
+            "GLODRIK_DATABASE_URL": env["GLODRIK_DATABASE_URL"].rsplit("/", 1)[0] + f"/{db}",
+            "GLODRIK_VALKEY_PREFIX": f"glodrik-sys-{uuid.uuid4().hex[:8]}",
+            "GLODRIK_API_URL": f"http://127.0.0.1:{port}",
+            # Where test_ui.py serves the UI: single sign-on sends the browser back there.
+            "GLODRIK_URL": f"http://127.0.0.1:{ui_port}",
+            # The backend signs gateway certificates; the worker gets no CA.
+            "GLODRIK_CA_KEY": str(user_ca(tmp_path_factory)),
+            "GLODRIK_BROKER_IMAGE": "localhost/glodrik-broker:latest",
+            "GLODRIK_WORKER_NAME": "system-test",
+            # Git projects: syncs run in the management EE; the worker's clones go to a throwaway directory.
+            "GLODRIK_MANAGEMENT_EE": MANAGEMENT_EE,
+            "GLODRIK_PROJECT_CACHE": str(tmp_path_factory.mktemp("project-cache")),
+            # Where other workers copy those clones from: test_projects.py serves them over SSH on this port.
+            "GLODRIK_PROJECT_SOURCE": f"ssh://glodrik@127.0.0.1:{rsync_port}/",
+        }
+    )
     full_env = {**os.environ, **env}
-    subprocess.run(["podman", "build", "-q", "-t", MANAGEMENT_EE, str(REPOS / "management-ee")], check=True, capture_output=True)
-    subprocess.run(["podman", "build", "-q", "-t", "localhost/glodrik-broker:latest", str(BROKER)],
-                   check=True, capture_output=True)
-    subprocess.run([str(API / ".venv/bin/alembic"), "upgrade", "head"], cwd=API, env=full_env,
-                   check=True, capture_output=True)
+    subprocess.run(
+        ["podman", "build", "-q", "-t", MANAGEMENT_EE, str(REPOS / "management-ee")], check=True, capture_output=True
+    )
+    subprocess.run(
+        ["podman", "build", "-q", "-t", "localhost/glodrik-broker:latest", str(BROKER)], check=True, capture_output=True
+    )
+    subprocess.run(
+        [str(API / ".venv/bin/alembic"), "upgrade", "head"], cwd=API, env=full_env, check=True, capture_output=True
+    )
     # The first admin, as in a deployment; GLODRIK_ADMIN_PASSWORD comes from the dev env file.
-    subprocess.run([str(API / ".venv/bin/python"), "-m", "glodrik_api", "ensure-admin", ADMIN], env=full_env,
-                   check=True, capture_output=True)
+    subprocess.run(
+        [str(API / ".venv/bin/python"), "-m", "glodrik_api", "ensure-admin", ADMIN],
+        env=full_env,
+        check=True,
+        capture_output=True,
+    )
 
     logs = tmp_path_factory.mktemp("logs")
     api_log, worker_log = (logs / "api.log").open("w"), (logs / "worker.log").open("w")
-    api = subprocess.Popen([str(API / ".venv/bin/python"), "-m", "glodrik_api", "--port", str(port)],
-                           env=full_env, stdout=api_log, stderr=subprocess.STDOUT)
-    worker = subprocess.Popen([str(WORKER / ".venv/bin/python"), "-m", "glodrik_worker", "serve"],
-                              env=full_env, stdout=worker_log, stderr=subprocess.STDOUT)
+    api = subprocess.Popen(
+        [str(API / ".venv/bin/python"), "-m", "glodrik_api", "--port", str(port)],
+        env=full_env,
+        stdout=api_log,
+        stderr=subprocess.STDOUT,
+    )
+    worker = subprocess.Popen(
+        [str(WORKER / ".venv/bin/python"), "-m", "glodrik_worker", "serve"],
+        env=full_env,
+        stdout=worker_log,
+        stderr=subprocess.STDOUT,
+    )
     try:
         deadline = time.monotonic() + 30
         while True:
@@ -133,9 +155,19 @@ def stack(tmp_path_factory):
                     raise RuntimeError(f"API did not start:\n{(logs / 'api.log').read_text()}")
                 time.sleep(0.3)
         token = sign_in(env["GLODRIK_API_URL"], ADMIN, env["GLODRIK_ADMIN_PASSWORD"])
-        yield {"url": env["GLODRIK_API_URL"], "token": token, "password": env["GLODRIK_ADMIN_PASSWORD"],
-               "logs": logs, "db": db, "project_cache": Path(env["GLODRIK_PROJECT_CACHE"]),
-               "worker": worker, "env": full_env, "rsync_port": rsync_port, "ui_port": ui_port, "otlp": otlp}
+        yield {
+            "url": env["GLODRIK_API_URL"],
+            "token": token,
+            "password": env["GLODRIK_ADMIN_PASSWORD"],
+            "logs": logs,
+            "db": db,
+            "project_cache": Path(env["GLODRIK_PROJECT_CACHE"]),
+            "worker": worker,
+            "env": full_env,
+            "rsync_port": rsync_port,
+            "ui_port": ui_port,
+            "otlp": otlp,
+        }
     finally:
         otlp.close()
         for proc in (worker, api):
@@ -146,10 +178,23 @@ def stack(tmp_path_factory):
                 proc.kill()
         subprocess.run([*psql, f'DROP DATABASE "{db}" WITH (FORCE)'], capture_output=True)
         prefix = env["GLODRIK_VALKEY_PREFIX"]
-        subprocess.run(["podman", "exec", "glodrik-dev-valkey", "valkey-cli", "--no-auth-warning",
-                        "-a", env["GLODRIK_VALKEY_URL"].split(":")[2].split("@")[0],
-                        "del", f"{prefix}:jobs", f"{prefix}:syncs", f"{prefix}:synced", f"{prefix}:events"],
-                       capture_output=True)
+        subprocess.run(
+            [
+                "podman",
+                "exec",
+                "glodrik-dev-valkey",
+                "valkey-cli",
+                "--no-auth-warning",
+                "-a",
+                env["GLODRIK_VALKEY_URL"].split(":")[2].split("@")[0],
+                "del",
+                f"{prefix}:jobs",
+                f"{prefix}:syncs",
+                f"{prefix}:synced",
+                f"{prefix}:events",
+            ],
+            capture_output=True,
+        )
 
 
 OWNED = ("/credentials", "/gateways", "/inventories", "/projects", "/execution-environments")
@@ -174,26 +219,42 @@ class Client:
         """An execution environment of the organization "Default" with the image (one per image, so the CLI can
         name it by its image): every member may use it. Pulled if a worker lacks it."""
         org = self.team["organization_id"]
-        found = [e for e in self._raw("GET", f"/execution-environments?organization={org}")
-                 if e["image"] == image and e["team_id"] is None]
+        found = [
+            e
+            for e in self._raw("GET", f"/execution-environments?organization={org}")
+            if e["image"] == image and e["team_id"] is None
+        ]
         if found:
             return found[0]["id"]
-        return self._raw("POST", "/execution-environments", {
-            "name": f"ee-{uuid.uuid4().hex[:6]}", "image": image, "organization_id": org})["id"]
+        return self._raw(
+            "POST",
+            "/execution-environments",
+            {"name": f"ee-{uuid.uuid4().hex[:6]}", "image": image, "organization_id": org},
+        )["id"]
 
     def call(self, method, path, body=None):
         """Objects are created in the team "Default" unless the body names an owner."""
-        if method == "POST" and isinstance(body, dict) and "team_id" not in body and "organization_id" not in body \
-                and (path in OWNED or (path == "/folders" and not body.get("parent_id"))
-                     or (path == "/templates" and not body.get("folder_id"))):
+        if (
+            method == "POST"
+            and isinstance(body, dict)
+            and "team_id" not in body
+            and "organization_id" not in body
+            and (
+                path in OWNED
+                or (path == "/folders" and not body.get("parent_id"))
+                or (path == "/templates" and not body.get("folder_id"))
+            )
+        ):
             body = {**body, "team_id": self.team["id"]}
         return self._raw(method, path, body)
 
     def _raw(self, method, path, body=None):
-        req = urllib.request.Request(f"{self.url}/api{path}", method=method,
-                                     data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Authorization": f"Bearer {self.token}",
-                                              "Content-Type": "application/json"})
+        req = urllib.request.Request(
+            f"{self.url}/api{path}",
+            method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+        )
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read() or b"null")
@@ -212,7 +273,9 @@ class Client:
             if job["status"] in ("successful", "failed", "error", "canceled"):
                 return job
             time.sleep(1)
-        raise AssertionError(f"job {job_id} not finished; worker log:\n{(self.logs / 'worker.log').read_text()[-3000:]}")
+        raise AssertionError(
+            f"job {job_id} not finished; worker log:\n{(self.logs / 'worker.log').read_text()[-3000:]}"
+        )
 
 
 @pytest.fixture(scope="session")

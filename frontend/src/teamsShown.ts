@@ -9,19 +9,29 @@ const STORE = "glodrik.teams.hidden";
 const listeners = new Set<() => void>();
 
 function read(): boolean {
-  try { return localStorage.getItem(STORE) !== "1"; } catch { return true; }
+  try {
+    return localStorage.getItem(STORE) !== "1";
+  } catch {
+    return true;
+  }
 }
 
 let shown = read();
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function setTeamsShown(show: boolean) {
   shown = show;
-  try { localStorage.setItem(STORE, show ? "0" : "1"); } catch { /* the choice just isn't remembered */ }
+  try {
+    localStorage.setItem(STORE, show ? "0" : "1");
+  } catch {
+    /* the choice just isn't remembered */
+  }
   listeners.forEach((l) => l());
 }
 

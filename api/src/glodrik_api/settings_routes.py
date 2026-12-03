@@ -33,6 +33,7 @@ class SettingsOut(BaseModel):
 
 class SsoCheckIn(BaseModel):
     """The provider to check: the form's issuer and CA (None: the CA as saved)."""
+
     issuer: str = Field(max_length=1024)
     ca: str | None = Field(default=None, max_length=200_000)
 
@@ -66,8 +67,14 @@ def check_sso(body: SsoCheckIn, request: Request, _: AdminUser):
     """Whether the provider answers at the issuer with a usable configuration, before it's saved."""
     try:
         issuer = BY_KEY["oidc_issuer"].check(body.issuer)
-        ca = BY_KEY["oidc_ca"].check(body.ca) if body.ca is not None else (
-            env_values().get("oidc_ca") or (request.app.state.settings.oidc.ca if request.app.state.settings.oidc else None))
+        ca = (
+            BY_KEY["oidc_ca"].check(body.ca)
+            if body.ca is not None
+            else (
+                env_values().get("oidc_ca")
+                or (request.app.state.settings.oidc.ca if request.app.state.settings.oidc else None)
+            )
+        )
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     if not issuer:
@@ -77,8 +84,11 @@ def check_sso(body: SsoCheckIn, request: Request, _: AdminUser):
         meta = provider.metadata()
     except oidc.OidcError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
-    return {"issuer": issuer, "authorization_endpoint": meta["authorization_endpoint"],
-            "token_endpoint": meta["token_endpoint"]}
+    return {
+        "issuer": issuer,
+        "authorization_endpoint": meta["authorization_endpoint"],
+        "token_endpoint": meta["token_endpoint"],
+    }
 
 
 router.include_router(admin)

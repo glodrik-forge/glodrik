@@ -79,8 +79,9 @@ def test_session_cookie(client, make_user):
     client.cookies.set("glodrik_session", r.json()["token"], path="/api")
     assert client.get("/api/me").status_code == 401  # the session ended
     # Behind HTTPS (a proxy saying so) the cookie is Secure.
-    https = client.post("/api/session", json={"username": "tabby", "password": PASSWORD},
-                        headers={"X-Forwarded-Proto": "https"})
+    https = client.post(
+        "/api/session", json={"username": "tabby", "password": PASSWORD}, headers={"X-Forwarded-Proto": "https"}
+    )
     assert "Secure" in https.headers["set-cookie"]
 
 
@@ -140,8 +141,11 @@ def test_sign_out_ends_the_session(client, make_user):
 def test_expired_sessions(client, make_user, db):
     user = make_user()
     headers = sign_in(client, user["username"], PASSWORD)
-    db.execute(update(m.UserSession).where(m.UserSession.user_id == uuid.UUID(user["id"]))
-               .values(expires_at=datetime.now(UTC) - timedelta(seconds=1)))
+    db.execute(
+        update(m.UserSession)
+        .where(m.UserSession.user_id == uuid.UUID(user["id"]))
+        .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
     db.commit()
     assert client.get("/api/me", headers=headers).status_code == 401
     assert auth.delete_expired_sessions(db) >= 1
@@ -150,20 +154,32 @@ def test_expired_sessions(client, make_user, db):
 
 # --- what users without grants may do ------------------------------------------------
 
-PUBLIC = {("GET", "/api/health"), ("POST", "/api/session"), ("DELETE", "/api/session"),
-          ("GET", "/api/me"), ("PUT", "/api/me/password"),
-          ("GET", "/api/me/sign-ins"),  # the user's own (test_audit.py)
-          # Signing in through the OIDC provider (test_oidc.py)
-          ("GET", "/api/oidc"), ("GET", "/api/oidc/login"), ("GET", "/api/oidc/callback"), ("POST", "/api/oidc/exchange"),
-          # External runs: a reporting token's, and the collection (test_external.py)
-          ("POST", "/api/external/runs"), ("POST", "/api/external/runs/{id}/events"),
-          ("POST", "/api/external/runs/{id}/finish"), ("GET", "/api/external/collection"),
-          # The user's own API tokens, and the CLI's download (test_testruns.py)
-          ("GET", "/api/me/tokens"), ("POST", "/api/me/tokens"), ("GET", "/api/cli/glodrik.pyz"),
-          # Glodrik's version, the same for everyone signed in (test_settings.py)
-          ("GET", "/api/about"),
-          # What every signed-in browser saw (test_metrics_store.py)
-          ("POST", "/api/browser")}
+PUBLIC = {
+    ("GET", "/api/health"),
+    ("POST", "/api/session"),
+    ("DELETE", "/api/session"),
+    ("GET", "/api/me"),
+    ("PUT", "/api/me/password"),
+    ("GET", "/api/me/sign-ins"),  # the user's own (test_audit.py)
+    # Signing in through the OIDC provider (test_oidc.py)
+    ("GET", "/api/oidc"),
+    ("GET", "/api/oidc/login"),
+    ("GET", "/api/oidc/callback"),
+    ("POST", "/api/oidc/exchange"),
+    # External runs: a reporting token's, and the collection (test_external.py)
+    ("POST", "/api/external/runs"),
+    ("POST", "/api/external/runs/{id}/events"),
+    ("POST", "/api/external/runs/{id}/finish"),
+    ("GET", "/api/external/collection"),
+    # The user's own API tokens, and the CLI's download (test_testruns.py)
+    ("GET", "/api/me/tokens"),
+    ("POST", "/api/me/tokens"),
+    ("GET", "/api/cli/glodrik.pyz"),
+    # Glodrik's version, the same for everyone signed in (test_settings.py)
+    ("GET", "/api/about"),
+    # What every signed-in browser saw (test_metrics_store.py)
+    ("POST", "/api/browser"),
+}
 
 
 def test_users_without_grants_get_nothing(client, make_user, admin, default_team):
@@ -180,12 +196,17 @@ def test_users_without_grants_get_nothing(client, make_user, admin, default_team
             if (method.upper(), template) in PUBLIC:
                 continue
             for ids in (real, None):
-                path = re.sub(r"\{(\w+)\}", lambda x: str(uuid.uuid4()) if ids is None else ids.get(x[1], str(uuid.uuid4())),
-                              template)
+                path = re.sub(
+                    r"\{(\w+)\}",
+                    lambda x: str(uuid.uuid4()) if ids is None else ids.get(x[1], str(uuid.uuid4())),
+                    template,
+                )
                 r = client.request(method.upper(), path, headers=headers, json={})
                 if r.status_code == 200 and method == "get" and template == "/api/job-runs":
                     body = r.json()
-                    assert body["total"] == 0 and body["items"] == body["templates"] == body["inventories"] == [], r.text
+                    assert body["total"] == 0 and body["items"] == body["templates"] == body["inventories"] == [], (
+                        r.text
+                    )
                 elif r.status_code == 200 and method == "get" and template == "/api/job-runs/export":
                     assert len(r.text.strip().splitlines()) == 1, r.text  # the header only
                 elif r.status_code == 200 and method == "get" and template == "/api/variables/reserved":
@@ -205,14 +226,26 @@ def test_change_own_password(client, make_user):
     current = sign_in(client, user["username"], PASSWORD)
     other = sign_in(client, user["username"], PASSWORD)
     url = "/api/me/password"
-    assert client.put(url, json={"current_password": "wrong", "new_password": "x" * 12},
-                      headers=current).status_code == 422
-    assert client.put(url, json={"current_password": PASSWORD, "new_password": "short"},
-                      headers=current).status_code == 422
-    assert client.put(url, json={"current_password": PASSWORD, "new_password": "LEONARDO.LONG"},
-                      headers=current).status_code == 422
-    assert client.put(url, json={"current_password": PASSWORD, "new_password": "a new password!"},
-                      headers=current).status_code == 204
+    assert (
+        client.put(url, json={"current_password": "wrong", "new_password": "x" * 12}, headers=current).status_code
+        == 422
+    )
+    assert (
+        client.put(url, json={"current_password": PASSWORD, "new_password": "short"}, headers=current).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            url, json={"current_password": PASSWORD, "new_password": "LEONARDO.LONG"}, headers=current
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            url, json={"current_password": PASSWORD, "new_password": "a new password!"}, headers=current
+        ).status_code
+        == 204
+    )
     assert client.get("/api/me", headers=current).status_code == 200  # this session stays
     assert client.get("/api/me", headers=other).status_code == 401  # others end
     sign_in(client, user["username"], "a new password!")
@@ -231,16 +264,19 @@ def test_create_and_list(client, admin, make_user):
     assert r.status_code == 409 and r.json()["detail"] == "username already exists"
 
 
-@pytest.mark.parametrize("body", [
-    {"username": "a b", "password": PASSWORD},  # see schemas.USERNAME_RE (e-mail addresses are fine)
-    {"username": "a!b", "password": PASSWORD},
-    {"username": "-x", "password": PASSWORD},
-    {"username": "", "password": PASSWORD},
-    {"username": "ok", "password": "too short"},
-    {"username": "longpassword", "password": "LongPassword"},  # the username
-    {"username": "ok", "password": PASSWORD, "email": "not-an-email"},
-    {"username": "ok", "password": PASSWORD, "password_hash": "x"},
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"username": "a b", "password": PASSWORD},  # see schemas.USERNAME_RE (e-mail addresses are fine)
+        {"username": "a!b", "password": PASSWORD},
+        {"username": "-x", "password": PASSWORD},
+        {"username": "", "password": PASSWORD},
+        {"username": "ok", "password": "too short"},
+        {"username": "longpassword", "password": "LongPassword"},  # the username
+        {"username": "ok", "password": PASSWORD, "email": "not-an-email"},
+        {"username": "ok", "password": PASSWORD, "password_hash": "x"},
+    ],
+)
 def test_create_rejects(client, admin, body):
     assert client.post("/api/users", json=body, headers=admin).status_code == 422
 
@@ -257,8 +293,9 @@ def test_update(client, admin, make_user):
 def test_password_reset_ends_sessions(client, admin, make_user):
     user = make_user()
     headers = sign_in(client, user["username"], PASSWORD)
-    assert client.patch(f"/api/users/{user['id']}", json={"password": "reset by admin"},
-                        headers=admin).status_code == 200
+    assert (
+        client.patch(f"/api/users/{user['id']}", json={"password": "reset by admin"}, headers=admin).status_code == 200
+    )
     assert client.get("/api/me", headers=headers).status_code == 401
     sign_in(client, user["username"], "reset by admin")
 
@@ -305,6 +342,7 @@ def test_another_admin_can_demote(client, make_user):
 
 def test_ensure_admin(client, admin, monkeypatch, capsys):
     from glodrik_api.__main__ import ensure_admin
+
     monkeypatch.setenv("GLODRIK_ADMIN_PASSWORD", "first admin pass")
     ensure_admin("Judy")
     assert "created admin judy" in capsys.readouterr().out

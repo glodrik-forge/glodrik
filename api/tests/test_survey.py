@@ -45,16 +45,30 @@ def problems(raw) -> dict[str, str]:
 
 
 def test_definition_problems_have_paths():
-    p = problems({"pages": [
-        {"title": "One", "questions": [
-            {"variable": "platform", "type": "choice", "choices": ["aws", "aws"]},
-            {"variable": "pw", "type": "password", "default": "x"},
-            {"variable": "ansible_user"},
-            {"variable": "n", "type": "integer", "min": 5, "max": 1, "colour": "teal"}]},
-        {"when": "platfrom == \"aws\"", "questions": [{"variable": "x", "when": "pw == \"a\""}]},
-        {"questions": [{"variable": "y", "type": "choice", "choices": ["a"], "default": "b"},
-                       {"variable": "z", "pattern": "("}, {"variable": "1x"}, {"variable": "t", "type": "list"}]},
-    ]})
+    p = problems(
+        {
+            "pages": [
+                {
+                    "title": "One",
+                    "questions": [
+                        {"variable": "platform", "type": "choice", "choices": ["aws", "aws"]},
+                        {"variable": "pw", "type": "password", "default": "x"},
+                        {"variable": "ansible_user"},
+                        {"variable": "n", "type": "integer", "min": 5, "max": 1, "colour": "teal"},
+                    ],
+                },
+                {"when": 'platfrom == "aws"', "questions": [{"variable": "x", "when": 'pw == "a"'}]},
+                {
+                    "questions": [
+                        {"variable": "y", "type": "choice", "choices": ["a"], "default": "b"},
+                        {"variable": "z", "pattern": "("},
+                        {"variable": "1x"},
+                        {"variable": "t", "type": "list"},
+                    ]
+                },
+            ]
+        }
+    )
     assert "twice" in p["pages[0].questions[0].choices[1].value"]
     assert "default" in p["pages[0].questions[1].default"]
     assert "managed" in p["pages[0].questions[2].variable"]
@@ -74,8 +88,17 @@ def test_conditions_only_use_earlier_answers():
 
 
 def test_single_page_and_normal_form():
-    spec = survey.check({"questions": [{"variable": "env", "type": "choice", "choices": ["dev", {"value": "prod", "label": "Production"}]}]})
+    spec = survey.check(
+        {
+            "questions": [
+                {"variable": "env", "type": "choice", "choices": ["dev", {"value": "prod", "label": "Production"}]}
+            ]
+        }
+    )
     q = spec["pages"][0]["questions"][0]
     assert spec["pages"][0]["title"] == "Page 1" and q["label"] == "env" and q["required"] is False
-    assert q["choices"] == [{"value": "dev", "label": "dev", "when": None}, {"value": "prod", "label": "Production", "when": None}]
+    assert q["choices"] == [
+        {"value": "dev", "label": "dev", "when": None},
+        {"value": "prod", "label": "Production", "when": None},
+    ]
     assert survey.check(spec) == spec  # normalizing twice changes nothing

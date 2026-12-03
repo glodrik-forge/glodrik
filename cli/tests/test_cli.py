@@ -17,8 +17,11 @@ from glodrik_cli.pack import pack
 
 
 def git(d, *args):
-    subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                   check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        check=True,
+        capture_output=True,
+    )
 
 
 @pytest.fixture
@@ -107,8 +110,10 @@ def test_not_signed_in(tmp_path, monkeypatch, capsys):
 
 def test_picking_credentials():
     """By kind: a vault credential and a machine credential may share a name."""
-    creds = [{"id": "1", "name": "prod", "kind": "ssh", "team_id": "t"},
-             {"id": "2", "name": "prod", "kind": "vault", "team_id": "t"}]
+    creds = [
+        {"id": "1", "name": "prod", "kind": "ssh", "team_id": "t"},
+        {"id": "2", "name": "prod", "kind": "vault", "team_id": "t"},
+    ]
     vaults = [x for x in creds if x["kind"] == "vault"]
     assert cli._pick("vault credential", vaults, "prod", {})["id"] == "2"
     with pytest.raises(cli.Fail, match="no vault credential 'dev'"):
@@ -118,15 +123,19 @@ def test_picking_credentials():
 
 def test_picking_an_environment():
     """By name, or by image for settings files that name the image; only those you may use."""
-    ees = [{"id": "1", "name": "minimal", "image": "quay.io/x/ee:1", "team_id": "t", "access": ["view", "use"]},
-           {"id": "2", "name": "secret", "image": "quay.io/x/other:1", "team_id": "t", "access": ["view"]}]
+    ees = [
+        {"id": "1", "name": "minimal", "image": "quay.io/x/ee:1", "team_id": "t", "access": ["view", "use"]},
+        {"id": "2", "name": "secret", "image": "quay.io/x/other:1", "team_id": "t", "access": ["view"]},
+    ]
     assert cli._environment(ees, "minimal", {}, None)["id"] == "1"
     assert cli._environment(ees, "quay.io/x/ee:1", {}, None)["id"] == "1"
     with pytest.raises(cli.Fail, match="no execution environment 'secret'"):
         cli._environment(ees, "secret", {}, None)
     # Several with the image: the run's team's, else the organization's.
-    same = [{"id": "3", "name": "org", "image": "quay.io/x/ee:2", "team_id": None, "access": ["use"]},
-            {"id": "4", "name": "ops", "image": "quay.io/x/ee:2", "team_id": "ops", "access": ["use"]}]
+    same = [
+        {"id": "3", "name": "org", "image": "quay.io/x/ee:2", "team_id": None, "access": ["use"]},
+        {"id": "4", "name": "ops", "image": "quay.io/x/ee:2", "team_id": "ops", "access": ["use"]},
+    ]
     assert cli._environment(same, "quay.io/x/ee:2", {}, "ops")["id"] == "4"
     assert cli._environment(same, "quay.io/x/ee:2", {}, "dev")["id"] == "3"
     assert cli._environment(same, "quay.io/x/ee:2", {}, None)["id"] == "3"

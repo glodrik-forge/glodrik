@@ -16,12 +16,12 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '8c2e5f0a91d7'
-down_revision = '3f1c9a7d2b40'
+revision = "8c2e5f0a91d7"
+down_revision = "3f1c9a7d2b40"
 branch_labels = None
 depends_on = None
 
-COUNTS = ['ok', 'changed', 'failed', 'ignored', 'unreachable', 'skipped']
+COUNTS = ["ok", "changed", "failed", "ignored", "unreachable", "skipped"]
 
 
 def _counts():
@@ -113,60 +113,64 @@ UPDATE jobs SET inventory_id = t.inventory_id FROM templates t WHERE jobs.templa
 
 
 def upgrade() -> None:
-    op.add_column('jobs', sa.Column('inventory_id', sa.Uuid(), nullable=True))
-    op.create_index(op.f('ix_jobs_inventory_id'), 'jobs', ['inventory_id'], unique=False)
-    op.create_foreign_key('jobs_inventory_id_fkey', 'jobs', 'inventories', ['inventory_id'], ['id'],
-                          ondelete='SET NULL')
-    op.add_column('jobs', sa.Column('summarized_at', sa.DateTime(timezone=True), nullable=True))
-    op.add_column('jobs', sa.Column('output_deleted_at', sa.DateTime(timezone=True), nullable=True))
+    op.add_column("jobs", sa.Column("inventory_id", sa.Uuid(), nullable=True))
+    op.create_index(op.f("ix_jobs_inventory_id"), "jobs", ["inventory_id"], unique=False)
+    op.create_foreign_key(
+        "jobs_inventory_id_fkey", "jobs", "inventories", ["inventory_id"], ["id"], ondelete="SET NULL"
+    )
+    op.add_column("jobs", sa.Column("summarized_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column("jobs", sa.Column("output_deleted_at", sa.DateTime(timezone=True), nullable=True))
 
-    op.add_column('job_events', sa.Column('status', sa.String(length=20), nullable=True))
-    op.add_column('job_events', sa.Column('task_uuid', sa.String(length=64), nullable=True))
-    op.add_column('job_events', sa.Column('action', sa.String(length=255), nullable=True))
-    op.add_column('job_events', sa.Column('started', sa.DateTime(timezone=True), nullable=True))
-    op.add_column('job_events', sa.Column('ended', sa.DateTime(timezone=True), nullable=True))
-    op.add_column('job_events', sa.Column('duration', sa.Float(), nullable=True))
-    op.create_index('ix_job_events_job_id_host', 'job_events', ['job_id', 'host'], unique=False)
+    op.add_column("job_events", sa.Column("status", sa.String(length=20), nullable=True))
+    op.add_column("job_events", sa.Column("task_uuid", sa.String(length=64), nullable=True))
+    op.add_column("job_events", sa.Column("action", sa.String(length=255), nullable=True))
+    op.add_column("job_events", sa.Column("started", sa.DateTime(timezone=True), nullable=True))
+    op.add_column("job_events", sa.Column("ended", sa.DateTime(timezone=True), nullable=True))
+    op.add_column("job_events", sa.Column("duration", sa.Float(), nullable=True))
+    op.create_index("ix_job_events_job_id_host", "job_events", ["job_id", "host"], unique=False)
 
-    op.create_table('job_host_summaries',
-    sa.Column('job_id', sa.Uuid(), nullable=False),
-    sa.Column('host', sa.String(length=253), nullable=False),
-    *_counts(),
-    sa.Column('rescued', sa.Integer(), nullable=False),
-    sa.Column('started_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('finished_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('duration', sa.Float(), nullable=True),
-    sa.ForeignKeyConstraint(['job_id'], ['jobs.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('job_id', 'host')
+    op.create_table(
+        "job_host_summaries",
+        sa.Column("job_id", sa.Uuid(), nullable=False),
+        sa.Column("host", sa.String(length=253), nullable=False),
+        *_counts(),
+        sa.Column("rescued", sa.Integer(), nullable=False),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("duration", sa.Float(), nullable=True),
+        sa.ForeignKeyConstraint(["job_id"], ["jobs.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("job_id", "host"),
     )
-    op.create_index(op.f('ix_job_host_summaries_host'), 'job_host_summaries', ['host'], unique=False)
-    op.create_table('job_task_stats',
-    sa.Column('id', sa.BigInteger(), autoincrement=True, nullable=False),
-    sa.Column('job_id', sa.Uuid(), nullable=False),
-    sa.Column('play', sa.Text(), nullable=True),
-    sa.Column('task', sa.Text(), nullable=True),
-    sa.Column('task_path', sa.Text(), nullable=True),
-    sa.Column('action', sa.String(length=255), nullable=True),
-    sa.Column('hosts', sa.Integer(), nullable=False),
-    sa.Column('duration_total', sa.Float(), nullable=False),
-    sa.Column('duration_max', sa.Float(), nullable=False),
-    sa.Column('started_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('finished_at', sa.DateTime(timezone=True), nullable=True),
-    *_counts(),
-    sa.ForeignKeyConstraint(['job_id'], ['jobs.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id')
+    op.create_index(op.f("ix_job_host_summaries_host"), "job_host_summaries", ["host"], unique=False)
+    op.create_table(
+        "job_task_stats",
+        sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
+        sa.Column("job_id", sa.Uuid(), nullable=False),
+        sa.Column("play", sa.Text(), nullable=True),
+        sa.Column("task", sa.Text(), nullable=True),
+        sa.Column("task_path", sa.Text(), nullable=True),
+        sa.Column("action", sa.String(length=255), nullable=True),
+        sa.Column("hosts", sa.Integer(), nullable=False),
+        sa.Column("duration_total", sa.Float(), nullable=False),
+        sa.Column("duration_max", sa.Float(), nullable=False),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        *_counts(),
+        sa.ForeignKeyConstraint(["job_id"], ["jobs.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(op.f('ix_job_task_stats_job_id'), 'job_task_stats', ['job_id'], unique=False)
-    op.create_table('job_module_stats',
-    sa.Column('job_id', sa.Uuid(), nullable=False),
-    sa.Column('action', sa.String(length=255), nullable=False),
-    sa.Column('count', sa.Integer(), nullable=False),
-    sa.Column('duration_total', sa.Float(), nullable=False),
-    *_counts(),
-    sa.ForeignKeyConstraint(['job_id'], ['jobs.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('job_id', 'action')
+    op.create_index(op.f("ix_job_task_stats_job_id"), "job_task_stats", ["job_id"], unique=False)
+    op.create_table(
+        "job_module_stats",
+        sa.Column("job_id", sa.Uuid(), nullable=False),
+        sa.Column("action", sa.String(length=255), nullable=False),
+        sa.Column("count", sa.Integer(), nullable=False),
+        sa.Column("duration_total", sa.Float(), nullable=False),
+        *_counts(),
+        sa.ForeignKeyConstraint(["job_id"], ["jobs.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("job_id", "action"),
     )
-    op.create_index(op.f('ix_job_module_stats_action'), 'job_module_stats', ['action'], unique=False)
+    op.create_index(op.f("ix_job_module_stats_action"), "job_module_stats", ["action"], unique=False)
 
     op.execute(BACKFILL)
     op.execute(VIEWS)
@@ -174,17 +178,17 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP SCHEMA stats CASCADE")  # the role stays: other databases may use it
-    op.drop_index(op.f('ix_job_module_stats_action'), table_name='job_module_stats')
-    op.drop_table('job_module_stats')
-    op.drop_index(op.f('ix_job_task_stats_job_id'), table_name='job_task_stats')
-    op.drop_table('job_task_stats')
-    op.drop_index(op.f('ix_job_host_summaries_host'), table_name='job_host_summaries')
-    op.drop_table('job_host_summaries')
-    op.drop_index('ix_job_events_job_id_host', table_name='job_events')
-    for c in ('duration', 'ended', 'started', 'action', 'task_uuid', 'status'):
-        op.drop_column('job_events', c)
-    op.drop_column('jobs', 'output_deleted_at')
-    op.drop_column('jobs', 'summarized_at')
-    op.drop_constraint('jobs_inventory_id_fkey', 'jobs', type_='foreignkey')
-    op.drop_index(op.f('ix_jobs_inventory_id'), table_name='jobs')
-    op.drop_column('jobs', 'inventory_id')
+    op.drop_index(op.f("ix_job_module_stats_action"), table_name="job_module_stats")
+    op.drop_table("job_module_stats")
+    op.drop_index(op.f("ix_job_task_stats_job_id"), table_name="job_task_stats")
+    op.drop_table("job_task_stats")
+    op.drop_index(op.f("ix_job_host_summaries_host"), table_name="job_host_summaries")
+    op.drop_table("job_host_summaries")
+    op.drop_index("ix_job_events_job_id_host", table_name="job_events")
+    for c in ("duration", "ended", "started", "action", "task_uuid", "status"):
+        op.drop_column("job_events", c)
+    op.drop_column("jobs", "output_deleted_at")
+    op.drop_column("jobs", "summarized_at")
+    op.drop_constraint("jobs_inventory_id_fkey", "jobs", type_="foreignkey")
+    op.drop_index(op.f("ix_jobs_inventory_id"), table_name="jobs")
+    op.drop_column("jobs", "inventory_id")

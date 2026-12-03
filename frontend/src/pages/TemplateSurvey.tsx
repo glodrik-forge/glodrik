@@ -4,7 +4,15 @@
 import { useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router";
 import { stringify } from "yaml";
-import { Alert, Button, Form, FormGroup, PageSection, ToggleGroup, ToggleGroupItem } from "@patternfly/react-core";
+import {
+  Alert,
+  Button,
+  Form,
+  FormGroup,
+  PageSection,
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@patternfly/react-core";
 import { api, can, type Template } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { Section } from "../components/FormCard";
@@ -34,8 +42,18 @@ export function templateSurveySource(template: Template | undefined) {
 export function TemplateSurveyDraftPage() {
   const { name, source, back, apply } = useOutletContext<DraftEditorContext>();
   const navigate = useNavigate();
-  return <SurveyEditor name={name} source={source} submitLabel="Apply survey" onCancel={() => navigate(back)}
-    onSubmit={(draft) => { apply(draft); navigate(back); }} />;
+  return (
+    <SurveyEditor
+      name={name}
+      source={source}
+      submitLabel="Apply survey"
+      onCancel={() => navigate(back)}
+      onSubmit={(draft) => {
+        apply(draft);
+        navigate(back);
+      }}
+    />
+  );
 }
 
 export function TemplateSurveyEditPage() {
@@ -46,20 +64,46 @@ export function TemplateSurveyEditPage() {
   const back = `/templates/${id}?tab=survey`;
   useBreadcrumb([{ label: current?.name ?? "…", to: back }, { label: "Edit survey" }]);
   if (!current) {
-    return <PageSection>{template.error ? <Alert variant="danger" isInline title={template.error} /> : "Loading…"}</PageSection>;
+    return (
+      <PageSection>
+        {template.error ? <Alert variant="danger" isInline title={template.error} /> : "Loading…"}
+      </PageSection>
+    );
   }
   if (!can(current, "edit")) {
-    return <PageSection><Alert variant="danger" isInline title="You don’t have permission to edit this survey." /></PageSection>;
+    return (
+      <PageSection>
+        <Alert variant="danger" isInline title="You don’t have permission to edit this survey." />
+      </PageSection>
+    );
   }
-  return <SurveyEditor key={current.id} name={current.name} source={templateSurveySource(current)}
-    submitLabel="Save changes" onCancel={() => navigate(back)} onSubmit={async ({ payload }) => {
-      await api.patch<Template>(`/templates/${current.id}`, payload);
-      navigate(back);
-    }} />;
+  return (
+    <SurveyEditor
+      key={current.id}
+      name={current.name}
+      source={templateSurveySource(current)}
+      submitLabel="Save changes"
+      onCancel={() => navigate(back)}
+      onSubmit={async ({ payload }) => {
+        await api.patch<Template>(`/templates/${current.id}`, payload);
+        navigate(back);
+      }}
+    />
+  );
 }
 
-function SurveyEditor({ name, source, onSubmit, onCancel, submitLabel }: {
-  name: string; source: string; onSubmit: (draft: SurveyDraft) => void | Promise<void>; onCancel: () => void; submitLabel: string;
+function SurveyEditor({
+  name,
+  source,
+  onSubmit,
+  onCancel,
+  submitLabel,
+}: {
+  name: string;
+  source: string;
+  onSubmit: (draft: SurveyDraft) => void | Promise<void>;
+  onCancel: () => void;
+  submitLabel: string;
 }) {
   const [text, setText] = useState(source);
   const [view, setView] = useState<"visual" | "yaml">("visual");
@@ -75,44 +119,85 @@ function SurveyEditor({ name, source, onSubmit, onCancel, submitLabel }: {
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ survey: check.survey, payload: { survey: check.data, survey_source: check.survey ? text : null } });
+      await onSubmit({
+        survey: check.survey,
+        payload: { survey: check.data, survey_source: check.survey ? text : null },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
     }
   }
 
-  return <>
-    <PageSection className="glodrik-form-page-head">
-      <KindTitle kind="template">Edit survey</KindTitle>
-    </PageSection>
-    <PageSection isFilled hasBodyWrapper={false} className="glodrik-survey-editor-page">
-      <Form onSubmit={save} className="glodrik-form-main glodrik-form-full">
-        {error && <Alert variant="danger" isInline title={error} />}
-        <div className="glodrik-survey-editor-toolbar">
-          <ToggleGroup aria-label="Editor mode" isCompact>
-            <ToggleGroupItem text="Visual" isSelected={view === "visual"} onChange={() => setView("visual")} />
-            <ToggleGroupItem text="YAML" isSelected={view === "yaml"} onChange={() => setView("yaml")} />
-          </ToggleGroup>
-          {!text.trim()
-            ? <Button variant="secondary" size="sm" onClick={() => setText(EXAMPLE)}>Insert an example</Button>
-            : <Button variant="secondary" size="sm" isDisabled={check.state !== "ok"} onClick={() => setPreview(true)}>Preview launch</Button>}
-        </div>
-        <div className="glodrik-survey-editor-workspace">
-          {view === "visual" ? <SurveyEditorVisual source={text} onChange={setText} />
-            : <Section title="Questions at launch">
-              <FormGroup label="Survey YAML" fieldId="t-survey">
-                <SurveyField id="t-survey" value={text} onChange={setText} check={check} />
-              </FormGroup>
-            </Section>}
-        </div>
-        {check.state !== "ok" && <div className="glodrik-survey-editor-feedback"><SurveyFeedback check={check} /></div>}
-        <div className="glodrik-form-actions">
-          <Button variant="secondary" onClick={onCancel} isDisabled={busy}>Cancel</Button>
-          <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>{submitLabel}</Button>
-        </div>
-      </Form>
-    </PageSection>
-    {preview && check.survey && <SurveyWizard survey={check.survey} title={name || "New template"} onClose={() => setPreview(false)} />}
-  </>;
+  return (
+    <>
+      <PageSection className="glodrik-form-page-head">
+        <KindTitle kind="template">Edit survey</KindTitle>
+      </PageSection>
+      <PageSection isFilled hasBodyWrapper={false} className="glodrik-survey-editor-page">
+        <Form onSubmit={save} className="glodrik-form-main glodrik-form-full">
+          {error && <Alert variant="danger" isInline title={error} />}
+          <div className="glodrik-survey-editor-toolbar">
+            <ToggleGroup aria-label="Editor mode" isCompact>
+              <ToggleGroupItem
+                text="Visual"
+                isSelected={view === "visual"}
+                onChange={() => setView("visual")}
+              />
+              <ToggleGroupItem
+                text="YAML"
+                isSelected={view === "yaml"}
+                onChange={() => setView("yaml")}
+              />
+            </ToggleGroup>
+            {!text.trim() ? (
+              <Button variant="secondary" size="sm" onClick={() => setText(EXAMPLE)}>
+                Insert an example
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                isDisabled={check.state !== "ok"}
+                onClick={() => setPreview(true)}
+              >
+                Preview launch
+              </Button>
+            )}
+          </div>
+          <div className="glodrik-survey-editor-workspace">
+            {view === "visual" ? (
+              <SurveyEditorVisual source={text} onChange={setText} />
+            ) : (
+              <Section title="Questions at launch">
+                <FormGroup label="Survey YAML" fieldId="t-survey">
+                  <SurveyField id="t-survey" value={text} onChange={setText} check={check} />
+                </FormGroup>
+              </Section>
+            )}
+          </div>
+          {check.state !== "ok" && (
+            <div className="glodrik-survey-editor-feedback">
+              <SurveyFeedback check={check} />
+            </div>
+          )}
+          <div className="glodrik-form-actions">
+            <Button variant="secondary" onClick={onCancel} isDisabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {submitLabel}
+            </Button>
+          </div>
+        </Form>
+      </PageSection>
+      {preview && check.survey && (
+        <SurveyWizard
+          survey={check.survey}
+          title={name || "New template"}
+          onClose={() => setPreview(false)}
+        />
+      )}
+    </>
+  );
 }

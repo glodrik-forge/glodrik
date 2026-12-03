@@ -55,16 +55,18 @@ def rows_from_entries(entries) -> list[dict]:
             job_id = uuid.UUID(fields[b"job_id"].decode())
             ev = _no_nul(json.loads(fields[b"event"]))
             data = ev.get("event_data") or {}
-            rows.append({
-                "job_id": job_id,
-                "counter": int(ev["counter"]),
-                "event": str(ev.get("event", ""))[:63],
-                "host": data.get("host"),
-                "task": data.get("task"),
-                "stdout": ev.get("stdout") or "",
-                "data": ev,
-                **derive(ev),
-            })
+            rows.append(
+                {
+                    "job_id": job_id,
+                    "counter": int(ev["counter"]),
+                    "event": str(ev.get("event", ""))[:63],
+                    "host": data.get("host"),
+                    "task": data.get("task"),
+                    "stdout": ev.get("stdout") or "",
+                    "data": ev,
+                    **derive(ev),
+                }
+            )
         except (KeyError, ValueError, TypeError) as e:
             log.warning("dropping malformed event entry: %s", e)
     return rows
@@ -78,8 +80,9 @@ def store(sessions, entries) -> int:
         existing = set(session.scalars(select(m.Job.id).where(m.Job.id.in_({r["job_id"] for r in rows}))))
         rows = [r for r in rows if r["job_id"] in existing]
         if rows:
-            session.execute(insert(m.JobEvent).values(rows).on_conflict_do_nothing(
-                index_elements=["job_id", "counter"]))
+            session.execute(
+                insert(m.JobEvent).values(rows).on_conflict_do_nothing(index_elements=["job_id", "counter"])
+            )
             session.commit()
             telemetry.EVENTS_STORED.add(len(rows))
     return len(rows)
@@ -97,11 +100,11 @@ class EventStore(threading.Thread):
         while not self.stopping.is_set():
             try:
                 # Take over entries another instance read but never acknowledged.
-                _, claimed, _ = self.v.xautoclaim(self.keys.events, EVENT_GROUP, self.consumer,
-                                                   min_idle_time=60_000, count=500)
+                _, claimed, _ = self.v.xautoclaim(
+                    self.keys.events, EVENT_GROUP, self.consumer, min_idle_time=60_000, count=500
+                )
                 batches = [claimed] if claimed else []
-                resp = self.v.xreadgroup(EVENT_GROUP, self.consumer, {self.keys.events: ">"},
-                                         count=500, block=500)
+                resp = self.v.xreadgroup(EVENT_GROUP, self.consumer, {self.keys.events: ">"}, count=500, block=500)
                 batches += [entries for _stream, entries in resp or []]
                 for entries in batches:
                     store(self.sessions, entries)

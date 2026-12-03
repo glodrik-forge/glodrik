@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tries TCP connections and prints {"host:port": "open" | error name} as JSON.
 
-    probe.py HOST:PORT ...    "gateway" as host means the default route's gateway.
+probe.py HOST:PORT ...    "gateway" as host means the default route's gateway.
 """
+
 import json
 import socket
 import sys

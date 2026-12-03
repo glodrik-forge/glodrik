@@ -52,6 +52,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("GLODRIK_BROKER_LOGS", str(logs))
     import importlib
     import glodrik_broker.__main__ as broker_mod
+
     importlib.reload(broker_mod)
     (tmp_path / "pw").write_text("secret")
     return broker_mod, tmp_path, shared
@@ -76,7 +77,7 @@ def wait_for(cond, timeout=10):
 def status(shared):
     try:
         return json.loads((shared / "status.json").read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
 
 
@@ -102,8 +103,9 @@ def test_reconnects_after_socket_removed(env):
         assert wait_for(lambda: status(shared).get("hosts", {}).get("good") == "up")
         first = b.masters["good"].proc.pid
         (shared / "m" / "good").unlink()  # what ssh -O stop does
-        assert wait_for(lambda: b.masters["good"].proc and b.masters["good"].proc.pid != first
-                        and (shared / "m" / "good").exists())
+        assert wait_for(
+            lambda: b.masters["good"].proc and b.masters["good"].proc.pid != first and (shared / "m" / "good").exists()
+        )
     finally:
         b.stopping = True
         t.join(10)
@@ -137,8 +139,10 @@ RUNTIME = {
         "web": {"order": [2, 1, "web"], "ancestors": ["new_linux"], "credential": None},
         "dmz": {"order": [1, 1, "dmz"], "ancestors": [], "gateway": "outer"},
     },
-    "credentials": {"deploy": {"options": ["User=deploy", "IdentityFile=/broker/ssh/keys/deploy"]},
-                    "fallback": {"options": ["User=fallback"]}},
+    "credentials": {
+        "deploy": {"options": ["User=deploy", "IdentityFile=/broker/ssh/keys/deploy"]},
+        "fallback": {"options": ["User=fallback"]},
+    },
     "default_credential": "fallback",
     "reserved_prefixes": ["glodrik-gw-"],
 }
@@ -184,7 +188,9 @@ def test_strict_scope_refuses_others(env):
     b, t = start(mod, tmp, {"good": {}}, scope="strict", runtime=RUNTIME)
     try:
         assert ask(shared, "good") == {"ok": True}
-        assert ask(shared, "fresh", address="10.9.9.9", groups=["web"]) == {"error": "not in this job's scope (strict scope)"}
+        assert ask(shared, "fresh", address="10.9.9.9", groups=["web"]) == {
+            "error": "not in this job's scope (strict scope)"
+        }
     finally:
         b.stopping = True
         t.join(10)
@@ -195,15 +201,22 @@ def test_become_password_only_with_a_connection(env):
     whose credential has none gets null, a host outside the scope nothing."""
     mod, tmp, shared = env
     (tmp / "bpw").write_text("sudo-secret")
-    runtime = {**RUNTIME, "credentials": {**RUNTIME["credentials"],
-                                         "deploy": {**RUNTIME["credentials"]["deploy"], "become_file": str(tmp / "bpw")}}}
+    runtime = {
+        **RUNTIME,
+        "credentials": {
+            **RUNTIME["credentials"],
+            "deploy": {**RUNTIME["credentials"]["deploy"], "become_file": str(tmp / "bpw")},
+        },
+    }
     b, t = start(mod, tmp, {"good": {"become_file": str(tmp / "bpw")}, "nobecome": {}}, prewarm=[], runtime=runtime)
     try:
         assert ask(shared, "good", become=True) == {"ok": True, "become_password": "sudo-secret"}
         assert ask(shared, "good") == {"ok": True}  # the ssh wrapper's request: no password
         assert ask(shared, "nobecome", become=True) == {"ok": True, "become_password": None}
         assert ask(shared, "fresh", address="10.9.9.9", groups=["web"], become=True) == {
-            "ok": True, "become_password": "sudo-secret"}  # its group's credential
+            "ok": True,
+            "become_password": "sudo-secret",
+        }  # its group's credential
         assert "error" in ask(shared, "bad", become=True)
     finally:
         b.stopping = True
@@ -216,8 +229,12 @@ def test_runtime_host_behind_a_gateway_waits_for_its_certificate(env):
     mod, tmp, shared = env
     (tmp / "certreq").mkdir()
     (tmp / "runtime").mkdir()
-    runtime = {**RUNTIME, "gateways": {"outer": "glodrik-gw-outer"}, "cert_requests": str(tmp / "certreq"),
-               "certificates": str(tmp / "runtime")}
+    runtime = {
+        **RUNTIME,
+        "gateways": {"outer": "glodrik-gw-outer"},
+        "cert_requests": str(tmp / "certreq"),
+        "certificates": str(tmp / "runtime"),
+    }
     b, t = start(mod, tmp, {}, prewarm=[], runtime=runtime)
 
     def worker():  # what the worker's Certifier does
@@ -231,13 +248,15 @@ def test_runtime_host_behind_a_gateway_waits_for_its_certificate(env):
                     (tmp / "certreq" / f"{req.stem}.error").write_text("strict scope: no hosts added at run time")
                 req.rename(req.with_suffix(".done"))
             time.sleep(0.05)
+
     threading.Thread(target=worker, daemon=True).start()
     try:
         assert ask(shared, "behind", address="10.9.9.7", groups=["dmz"]) == {"ok": True}
         proxy = next(o for o in b.masters["behind"].options if o.startswith("ProxyCommand="))
         assert f"CertificateFile={tmp}/runtime/1-cert.pub" in proxy and proxy.endswith("glodrik-gw-outer")
         assert ask(shared, "refused", address="10.9.9.6", groups=["dmz"]) == {
-            "error": "strict scope: no hosts added at run time"}
+            "error": "strict scope: no hosts added at run time"
+        }
     finally:
         b.stopping = True
         t.join(10)
@@ -249,8 +268,9 @@ def test_connection_attempts_recorded(env, tmp_path):
     (tmp / "wrong").write_text("nope")
     b, t = start(mod, tmp, {"good": {"gateway": "gw-1"}, "bad": {}, "pw": {"password_file": str(tmp / "wrong")}})
     try:
-        assert wait_for(lambda: len(status(shared).get("hosts", {})) == 3
-                        and "connecting" not in status(shared)["hosts"].values())
+        assert wait_for(
+            lambda: len(status(shared).get("hosts", {})) == 3 and "connecting" not in status(shared)["hosts"].values()
+        )
     finally:
         b.stopping = True
         t.join(10)
@@ -262,6 +282,7 @@ def test_connection_attempts_recorded(env, tmp_path):
 
 def test_outcomes():
     import glodrik_broker.__main__ as mod
+
     o = mod.Broker.outcome
     assert o("Permission denied (publickey,password).") == "auth_failed"
     assert o("ssh: connect to host 10.0.0.9 port 22: Connection timed out") == "unreachable"

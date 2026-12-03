@@ -32,7 +32,10 @@ function sessionTheme(): Theme | null {
 }
 
 function systemTheme(): Theme {
-  return typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  return typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-color-scheme: light)").matches
+    ? "light"
+    : "dark";
 }
 
 export function resolve(choice: ThemeChoice): Theme {
@@ -45,7 +48,10 @@ export function applyTheme(theme: Theme): void {
 }
 
 const ThemeContext = createContext<{
-  theme: Theme; choice: ThemeChoice; choose: (c: ThemeChoice) => void; toggle: () => void;
+  theme: Theme;
+  choice: ThemeChoice;
+  choose: (c: ThemeChoice) => void;
+  toggle: () => void;
 }>({ theme: "dark", choice: "dark", choose: () => {}, toggle: () => {} });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -85,7 +91,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
     setSession(next);
   }, [theme]);
-  return <ThemeContext.Provider value={{ theme, choice, choose, toggle }}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={{ theme, choice, choose, toggle }}>
+      {children}
+    </ThemeContext.Provider>
+  );
 }
 
 export const useTheme = () => useContext(ThemeContext);

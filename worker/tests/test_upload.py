@@ -51,8 +51,9 @@ def test_absolute_paths_land_inside(tmp_path):
     assert (tmp_path / "p/abs").read_bytes() == b"x"
 
 
-@pytest.mark.parametrize("files, links", [({"../evil": b"x"}, {}),
-                                          ({}, {"link": "../../etc/passwd"}), ({}, {"link": "/etc/passwd"})])
+@pytest.mark.parametrize(
+    "files, links", [({"../evil": b"x"}, {}), ({}, {"link": "../../etc/passwd"}), ({}, {"link": "/etc/passwd"})]
+)
 def test_never_writes_outside(tmp_path, files, links):
     data = tarball(files, links)
     with pytest.raises(upload.UploadError):
@@ -61,9 +62,16 @@ def test_never_writes_outside(tmp_path, files, links):
 
 
 def test_spec_with_an_upload():
-    data = {"version": 1, "job_id": "00000000-0000-0000-0000-000000000001", "ee_image": "ee", "playbook": "site.yml",
-            "credentials": {}, "gateways": {}, "inventory": {"hosts": {}, "groups": {}},
-            "upload": {"sha256": "a" * 64, "size": 10}}
+    data = {
+        "version": 1,
+        "job_id": "00000000-0000-0000-0000-000000000001",
+        "ee_image": "ee",
+        "playbook": "site.yml",
+        "credentials": {},
+        "gateways": {},
+        "inventory": {"hosts": {}, "groups": {}},
+        "upload": {"sha256": "a" * 64, "size": 10},
+    }
     spec = parse(data)
     assert spec.upload_sha256 == "a" * 64 and spec.project_dir is None and spec.project_id is None
     for bad in ({"sha256": "nope", "size": 10}, {"sha256": "a" * 64}):

@@ -12,20 +12,40 @@ import "./detail-card.css";
 
 /** A card: a title with an optional Edit, rows of term and value, and optionally something across the card's
  * width after them (after: e.g. a table). */
-export function Card({ title, subtitle, onEdit, action, children, className = "", after }: {
-  title: string; subtitle?: React.ReactNode; onEdit?: () => void; children?: React.ReactNode;
+export function Card({
+  title,
+  subtitle,
+  onEdit,
+  action,
+  children,
+  className = "",
+  after,
+}: {
+  title: string;
+  subtitle?: React.ReactNode;
+  onEdit?: () => void;
+  children?: React.ReactNode;
   /** At the heading's end instead of Edit: an OpenListLink. */
   action?: React.ReactNode;
-  className?: string; after?: React.ReactNode;
+  className?: string;
+  after?: React.ReactNode;
 }) {
   return (
     <section className={`glodrik-panel glodrik-card ${className}`} aria-label={title}>
-      <header className={`glodrik-card-head${children === undefined ? " glodrik-card-head-tall" : ""}`}>
+      <header
+        className={`glodrik-card-head${children === undefined ? " glodrik-card-head-tall" : ""}`}
+      >
         <div>
-          <Title headingLevel="h2" size="lg">{title}</Title>
+          <Title headingLevel="h2" size="lg">
+            {title}
+          </Title>
           {subtitle && <div className="glodrik-muted glodrik-small">{subtitle}</div>}
         </div>
-        {onEdit && <Button variant="link" size="sm" icon={<PencilAltIcon />} onClick={onEdit}>Edit</Button>}
+        {onEdit && (
+          <Button variant="link" size="sm" icon={<PencilAltIcon />} onClick={onEdit}>
+            Edit
+          </Button>
+        )}
         {action}
       </header>
       {children !== undefined && <dl className="glodrik-card-rows">{children}</dl>}
@@ -35,21 +55,43 @@ export function Card({ title, subtitle, onEdit, action, children, className = ""
 }
 
 export function Row({ term, children }: { term: string; children: React.ReactNode }) {
-  return <><dt>{term}</dt><dd>{children}</dd></>;
+  return (
+    <>
+      <dt>{term}</dt>
+      <dd>{children}</dd>
+    </>
+  );
 }
 
-export function SettingStatus({ enabled, children }: { enabled: boolean; children?: React.ReactNode }) {
+export function SettingStatus({
+  enabled,
+  children,
+}: {
+  enabled: boolean;
+  children?: React.ReactNode;
+}) {
   return (
-    <span className={`glodrik-badge glodrik-badge-compact glodrik-badge-${enabled ? "success" : "neutral"}`}>
-      {enabled ? <CheckCircleIcon /> : <MinusCircleIcon />}{children ?? (enabled ? "Enabled" : "Disabled")}
+    <span
+      className={`glodrik-badge glodrik-badge-compact glodrik-badge-${enabled ? "success" : "neutral"}`}
+    >
+      {enabled ? <CheckCircleIcon /> : <MinusCircleIcon />}
+      {children ?? (enabled ? "Enabled" : "Disabled")}
     </span>
   );
 }
 
-
 /** A link to another object in a card's row, after its kind's icon (as in the navigation). */
-export function KindLink({ kind, to, className = "", icon, children }: {
-  kind: IconKind; to: string; className?: string; children: React.ReactNode;
+export function KindLink({
+  kind,
+  to,
+  className = "",
+  icon,
+  children,
+}: {
+  kind: IconKind;
+  to: string;
+  className?: string;
+  children: React.ReactNode;
   /** A subtype's icon (a credential's type, credentialIcon), in the kind's tone. */
   icon?: (typeof KIND_ICONS)[IconKind];
 }) {
@@ -57,7 +99,9 @@ export function KindLink({ kind, to, className = "", icon, children }: {
   return (
     <span className="glodrik-kind-link">
       <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />
-      <Link to={to} className={className}>{children}</Link>
+      <Link to={to} className={className}>
+        {children}
+      </Link>
     </span>
   );
 }

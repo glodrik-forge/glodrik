@@ -15,9 +15,11 @@ down_revision = "3f7b2d9c4e18"
 branch_labels = None
 depends_on = None
 
-TABLES = (("inventory_source_vault_credentials", "source_id", "inventory_sources"),
-          ("team_vault_credentials", "team_id", "teams"),
-          ("organization_vault_credentials", "organization_id", "organizations"))
+TABLES = (
+    ("inventory_source_vault_credentials", "source_id", "inventory_sources"),
+    ("team_vault_credentials", "team_id", "teams"),
+    ("organization_vault_credentials", "organization_id", "organizations"),
+)
 
 
 def upgrade() -> None:
@@ -25,8 +27,13 @@ def upgrade() -> None:
         op.create_table(
             table,
             sa.Column(column, sa.Uuid(), sa.ForeignKey(f"{owner}.id", ondelete="CASCADE"), primary_key=True),
-            sa.Column("credential_id", sa.Uuid(), sa.ForeignKey("credentials.id", ondelete="RESTRICT"),
-                      primary_key=True, index=True),
+            sa.Column(
+                "credential_id",
+                sa.Uuid(),
+                sa.ForeignKey("credentials.id", ondelete="RESTRICT"),
+                primary_key=True,
+                index=True,
+            ),
         )
 
 

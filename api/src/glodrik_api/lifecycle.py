@@ -42,12 +42,26 @@ class Finished:
     sync_again: uuid.UUID | None = None  # a project pushed to while it synced: the caller syncs it again
 
 
-def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest: str | None = None,
-           scope: list | None = None, error: str | None = None, event_count: int | None = None,
-           revision: str | None = None, playbooks: list | None = None, submodules: list | None = None,
-           source: str | None = None, content: str | None = None, warnings: list | None = None,
-           catalog: dict | None = None, synced_branch: str | None = None,
-           inventory: dict | None = None) -> Finished:
+def finish(
+    session,
+    job: m.Job,
+    status: str,
+    *,
+    rc: int | None = None,
+    ee_digest: str | None = None,
+    scope: list | None = None,
+    error: str | None = None,
+    event_count: int | None = None,
+    revision: str | None = None,
+    playbooks: list | None = None,
+    submodules: list | None = None,
+    source: str | None = None,
+    content: str | None = None,
+    warnings: list | None = None,
+    catalog: dict | None = None,
+    synced_branch: str | None = None,
+    inventory: dict | None = None,
+) -> Finished:
     """job is locked by the caller and still pending or running."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
@@ -88,8 +102,12 @@ def finish(session, job: m.Job, status: str, *, rc: int | None = None, ee_digest
             if new_commit:
                 _sync_sources_after(session, project, job, done)
     # After the project's lock (above): a launch waiting for this sync has committed by now.
-    waiting = session.scalars(select(m.Job).where(m.Job.sync_job_id == job.id, m.Job.status == "waiting")
-                              .order_by(m.Job.created_at).with_for_update()).all()
+    waiting = session.scalars(
+        select(m.Job)
+        .where(m.Job.sync_job_id == job.id, m.Job.status == "waiting")
+        .order_by(m.Job.created_at)
+        .with_for_update()
+    ).all()
     for w in waiting:
         if ok:
             w.project_revision, w.project_submodules = revision, submodules
@@ -117,20 +135,31 @@ def _settle(session, w: m.Job, sync: m.Job, ok: bool, what: str, done: Finished,
             w.status, w.finished_at = "error", sync.finished_at
             w.error = f"{what} before this job ended {sync.status} (job {sync.id}){reason}"[:10000]
         return
-    others = [i for i in session.scalars(select(m.job_inventory_syncs.c.sync_job_id).where(
-        m.job_inventory_syncs.c.job_id == w.id))]
+    others = [
+        i
+        for i in session.scalars(
+            select(m.job_inventory_syncs.c.sync_job_id).where(m.job_inventory_syncs.c.job_id == w.id)
+        )
+    ]
     if w.sync_job_id is not None:
         others.append(w.sync_job_id)
     others = [i for i in others if i != sync.id]
-    if others and session.scalar(select(func.count()).select_from(m.Job).where(
-            m.Job.id.in_(others), m.Job.status != "successful")):
+    if others and session.scalar(
+        select(func.count()).select_from(m.Job).where(m.Job.id.in_(others), m.Job.status != "successful")
+    ):
         return
     w.status = "pending"
     done.released.append(w.id)
 
 
-def inventory_sync_job(session, src: m.InventorySource, user: m.User | None, launched_by: str | None = None,
-                       trigger: str = "manual", launched_by_id: uuid.UUID | None = None) -> m.Job:
+def inventory_sync_job(
+    session,
+    src: m.InventorySource,
+    user: m.User | None,
+    launched_by: str | None = None,
+    trigger: str = "manual",
+    launched_by_id: uuid.UUID | None = None,
+) -> m.Job:
     """A pending sync of the source, not queued yet: it reads the project's last synced commit (a local
     project: its directory; the caller refuses a git project that was never synced). The source's row is
     locked by the caller."""
@@ -140,15 +169,26 @@ def inventory_sync_job(session, src: m.InventorySource, user: m.User | None, lau
     if project.kind == "git":
         revision, submodules, content = project.revision, project.submodules, project.content_revision
         branch = project.synced_branch or project.branch
-    job = m.Job(id=uuid.uuid4(), kind="inventory_sync", inventory_source_id=src.id, inventory_id=inv.id,
-                project_id=project.id, project_revision=revision, project_branch=branch,
-                project_submodules=list(submodules), project_content_revision=content,
-                template_name=f"{inv.name} / {src.name}"[:127], organization_id=inv.organization_id,
-                team_id=inv.team_id, timeout_seconds=src.timeout_seconds,
-                ee_image=src.execution_environment.image if src.execution_environment else None,
-                execution_environment_id=src.execution_environment_id,
-                launched_by_id=user.id if user else launched_by_id,
-                launched_by=user.username if user else launched_by, trigger=trigger)
+    job = m.Job(
+        id=uuid.uuid4(),
+        kind="inventory_sync",
+        inventory_source_id=src.id,
+        inventory_id=inv.id,
+        project_id=project.id,
+        project_revision=revision,
+        project_branch=branch,
+        project_submodules=list(submodules),
+        project_content_revision=content,
+        template_name=f"{inv.name} / {src.name}"[:127],
+        organization_id=inv.organization_id,
+        team_id=inv.team_id,
+        timeout_seconds=src.timeout_seconds,
+        ee_image=src.execution_environment.image if src.execution_environment else None,
+        execution_environment_id=src.execution_environment_id,
+        launched_by_id=user.id if user else launched_by_id,
+        launched_by=user.username if user else launched_by,
+        trigger=trigger,
+    )
     session.add(job)
     session.flush()
     src.sync_job_id, src.sync_status, src.sync_again = job.id, "pending", False
@@ -158,15 +198,19 @@ def inventory_sync_job(session, src: m.InventorySource, user: m.User | None, lau
 def _sync_sources_after(session, project: m.Project, sync: m.Job, done: Finished) -> None:
     """The project's sync brought a new commit: its sources with sync after the project sync now, or once
     their running sync ends (sync_again)."""
-    sources = session.scalars(select(m.InventorySource).where(
-        m.InventorySource.project_id == project.id, m.InventorySource.sync_after_project)
-        .order_by(m.InventorySource.id).with_for_update()).all()
+    sources = session.scalars(
+        select(m.InventorySource)
+        .where(m.InventorySource.project_id == project.id, m.InventorySource.sync_after_project)
+        .order_by(m.InventorySource.id)
+        .with_for_update()
+    ).all()
     for src in sources:
         if src.sync_status in ("pending", "running") and src.sync_job_id is not None:
             src.sync_again = True
         else:
-            job = inventory_sync_job(session, src, None, launched_by=sync.launched_by, trigger="project",
-                                     launched_by_id=sync.launched_by_id)
+            job = inventory_sync_job(
+                session, src, None, launched_by=sync.launched_by, trigger="project", launched_by_id=sync.launched_by_id
+            )
             done.released.append(job.id)
 
 
@@ -174,8 +218,11 @@ def _finish_inventory_sync(session, job: m.Job, inventory: dict | None, done: Fi
     """A successful sync's inventory is applied to its source's claims in a savepoint: a result that can't be
     applied fails the sync and changes nothing. The source shows its last sync, as projects do, and the
     launches waiting for the sync go on (or fail)."""
-    source = (session.get(m.InventorySource, job.inventory_source_id, with_for_update=True)
-              if job.inventory_source_id else None)
+    source = (
+        session.get(m.InventorySource, job.inventory_source_id, with_for_update=True)
+        if job.inventory_source_id
+        else None
+    )
     if job.status == "successful":
         if source is None:
             job.status, job.error = "failed", "the inventory source was removed while it synced"
@@ -201,14 +248,18 @@ def _finish_inventory_sync(session, job: m.Job, inventory: dict | None, done: Fi
         if ok:
             source.revision, source.synced_at = job.project_revision, job.finished_at
         if source.sync_again:
-            again = inventory_sync_job(session, source, None, launched_by=job.launched_by, trigger="project",
-                                       launched_by_id=job.launched_by_id)
+            again = inventory_sync_job(
+                session, source, None, launched_by=job.launched_by, trigger="project", launched_by_id=job.launched_by_id
+            )
             done.released.append(again.id)
     # After the source's lock (above): a launch waiting for this sync has committed by now.
     waiting = session.scalars(
-        select(m.Job).join(m.job_inventory_syncs, m.job_inventory_syncs.c.job_id == m.Job.id)
+        select(m.Job)
+        .join(m.job_inventory_syncs, m.job_inventory_syncs.c.job_id == m.Job.id)
         .where(m.job_inventory_syncs.c.sync_job_id == job.id, m.Job.status == "waiting")
-        .order_by(m.Job.created_at).with_for_update(of=m.Job)).all()
+        .order_by(m.Job.created_at)
+        .with_for_update(of=m.Job)
+    ).all()
     name = source.name if source is not None else job.template_name
     for w in waiting:
         _settle(session, w, job, ok, f"the sync of inventory source {name}", done, reason=True)
@@ -247,34 +298,54 @@ def reap(sessions, v, keys: queue.Keys, now: datetime | None = None) -> int:
     with sessions() as session:
         timeout = func.make_interval(0, 0, 0, 0, 0, 0, m.Job.timeout_seconds)
         overdue = session.scalars(
-            select(m.Job).where(m.Job.status == "running", m.Job.timeout_seconds > 0,
-                                m.Job.started_at + timeout < now - GRACE)
-            .with_for_update(skip_locked=True)).all()
+            select(m.Job)
+            .where(m.Job.status == "running", m.Job.timeout_seconds > 0, m.Job.started_at + timeout < now - GRACE)
+            .with_for_update(skip_locked=True)
+        ).all()
         results = []
         for job in overdue:
-            results.append(finish(session, job, "error",
-                                  error=f"timed out: no result from worker {job.worker} within "
-                                        f"{job.timeout_seconds} s"))
+            results.append(
+                finish(
+                    session,
+                    job,
+                    "error",
+                    error=f"timed out: no result from worker {job.worker} within {job.timeout_seconds} s",
+                )
+            )
             count += 1
         unconfirmed = session.scalars(
-            select(m.Job).where(m.Job.status == "running", m.Job.cancel_requested_at < now - CANCEL_GRACE)
-            .with_for_update(skip_locked=True)).all()
+            select(m.Job)
+            .where(m.Job.status == "running", m.Job.cancel_requested_at < now - CANCEL_GRACE)
+            .with_for_update(skip_locked=True)
+        ).all()
         for job in unconfirmed:
-            results.append(finish(session, job, "canceled",
-                                  error=f"worker {job.worker} didn't confirm the cancel within "
-                                        f"{int(CANCEL_GRACE.total_seconds())} s; its containers may still run"))
+            results.append(
+                finish(
+                    session,
+                    job,
+                    "canceled",
+                    error=f"worker {job.worker} didn't confirm the cancel within "
+                    f"{int(CANCEL_GRACE.total_seconds())} s; its containers may still run",
+                )
+            )
             count += 1
         from .testruns import UPLOAD_WAIT
+
         never = session.scalars(
-            select(m.Job).where(m.Job.trigger == "cli", m.Job.status == "waiting", m.Job.created_at < now - UPLOAD_WAIT)
-            .with_for_update(skip_locked=True)).all()
+            select(m.Job)
+            .where(m.Job.trigger == "cli", m.Job.status == "waiting", m.Job.created_at < now - UPLOAD_WAIT)
+            .with_for_update(skip_locked=True)
+        ).all()
         for job in never:  # a test run whose CLI never sent the working copy
             results.append(finish(session, job, "error", error="the working copy never came from the CLI"))
             count += 1
         from .external import STALE, stale_error
+
         stale = session.scalars(
-            select(m.Job).where(m.Job.kind == "external", m.Job.status == "running", m.Job.reported_at < now - STALE)
-            .with_for_update(skip_locked=True)).all()
+            select(m.Job)
+            .where(m.Job.kind == "external", m.Job.status == "running", m.Job.reported_at < now - STALE)
+            .with_for_update(skip_locked=True)
+        ).all()
         for job in stale:  # an external run whose controller went quiet (external.py)
             results.append(finish(session, job, "error", error=stale_error(job)))
             count += 1

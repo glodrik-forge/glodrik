@@ -42,6 +42,7 @@ def test_convert():
 
     def cpu(_options):
         from opentelemetry.metrics import Observation
+
         yield Observation(0.2, {"cpu": "0", "cpu.mode": "user"})
         yield Observation(0.4, {"cpu": "1", "cpu.mode": "user"})
 
@@ -65,8 +66,12 @@ def store(client):
 
 
 def batch(component, at: datetime, value, name="cpu"):
-    return {"component": component, "instance": "i1", "at": at.timestamp(),
-            "points": [{"n": name, "u": "1", "l": {"state": "user"}, "v": value}]}
+    return {
+        "component": component,
+        "instance": "i1",
+        "at": at.timestamp(),
+        "points": [{"n": name, "u": "1", "l": {"state": "user"}, "v": value}],
+    }
 
 
 def test_write_roll_up_query_and_expire(store):
@@ -103,8 +108,9 @@ def test_write_roll_up_query_and_expire(store):
 def test_keeper_samples_postgresql_and_valkey(store, client, settings, valkey_client):
     """The lock holder samples PostgreSQL and Valkey into the stream; a second instance doesn't hold the lock."""
     prefix = settings.valkey_prefix
-    keeper = metrics_store.Keeper(store, valkey_client, prefix, "test-a", lambda: {"s15": 3, "m1": 7, "h1": 90},
-                                  client.app.state.engine)
+    keeper = metrics_store.Keeper(
+        store, valkey_client, prefix, "test-a", lambda: {"s15": 3, "m1": 7, "h1": 90}, client.app.state.engine
+    )
     other = metrics_store.Keeper(store, valkey_client, prefix, "test-b", lambda: {}, client.app.state.engine)
     valkey_client.delete(f"{prefix}:metrics:lock")
     assert keeper.holds_lock() and not other.holds_lock() and keeper.holds_lock()
@@ -129,28 +135,41 @@ def test_writer_and_endpoints(api, store, client, settings, valkey_client, admin
     push(batch(c, now - timedelta(seconds=30), 0.5))
     push(batch(c, now - timedelta(seconds=15), 0.7))
     import time
+
     deadline = time.monotonic() + 15
-    while not store.query(c, "i1", "cpu", now - timedelta(minutes=5), now)[:1] or \
-            len(store.query(c, "i1", "cpu", now - timedelta(minutes=5), now)[0]["points"]) < 2:
+    while (
+        not store.query(c, "i1", "cpu", now - timedelta(minutes=5), now)[:1]
+        or len(store.query(c, "i1", "cpu", now - timedelta(minutes=5), now)[0]["points"]) < 2
+    ):
         assert time.monotonic() < deadline, "not written"
         time.sleep(0.3)
     series = client.get(f"/api/metrics/series?component={c}", headers=admin).json()
     assert [(s["instance"], s["name"], s["labels"]) for s in series] == [("i1", "cpu", {"state": "user"})]
-    got = client.get("/api/metrics", params={"component": c, "instance": "i1", "name": "cpu", "period": "1h"},
-                     headers=admin).json()
+    got = client.get(
+        "/api/metrics", params={"component": c, "instance": "i1", "name": "cpu", "period": "1h"}, headers=admin
+    ).json()
     assert [p[1] for p in got[0]["points"]][-2:] == [0.5, 0.7]
-    assert client.get("/api/metrics", params={"component": c, "instance": "i1", "name": "cpu", "period": "2y"},
-                      headers=admin).status_code == 422
+    assert (
+        client.get(
+            "/api/metrics", params={"component": c, "instance": "i1", "name": "cpu", "period": "2y"}, headers=admin
+        ).status_code
+        == 422
+    )
     # Every instance's, narrowed by a label.
-    got = client.get("/api/metrics", params={"component": c, "name": "cpu", "label": "state=user"}, headers=admin).json()
+    got = client.get(
+        "/api/metrics", params={"component": c, "name": "cpu", "label": "state=user"}, headers=admin
+    ).json()
     assert [s["instance"] for s in got] == ["i1"]
-    assert client.get("/api/metrics", params={"component": c, "name": "cpu", "label": "state=idle"},
-                      headers=admin).json() == []
+    assert (
+        client.get("/api/metrics", params={"component": c, "name": "cpu", "label": "state=idle"}, headers=admin).json()
+        == []
+    )
 
 
 def test_metricpoints_kept_the_same_in_the_worker():
     """metricpoints.py exists twice, once per package; they must not drift apart."""
     from pathlib import Path
+
     here = Path(metricpoints.__file__)
     worker = here.parents[3] / "worker" / "src" / "glodrik_worker" / "metricpoints.py"
     assert worker.read_text() == here.read_text()
@@ -160,26 +179,35 @@ def test_frontend_reports(store, client, admin, valkey_client, settings):
     """A frontend's reporter sends through its nginx, which names it; only known figures are taken, and the
     frontend shows on the topology."""
     name = f"web-{uuid.uuid4().hex[:6]}"
-    report = {"version": "1.2.3", "points": [
-        {"n": "container.cpu.utilization", "u": "1", "l": {}, "v": 0.25},
-        {"n": "container.memory.usage", "u": "By", "l": {}, "v": 4_000_000},
-        {"n": "nginx.connections", "l": {"state": "writing"}, "v": 3},
-        {"n": "nginx.connections", "l": {"state": "waiting"}, "v": 5},
-        {"n": "nginx.requests", "l": {}, "v": 12.5},
-        {"n": "made.up", "l": {}, "v": 1},  # not a frontend's figure
-        {"n": "nginx.connections", "l": {"state": "other"}, "v": 1},  # not one of its labels
-    ]}
+    report = {
+        "version": "1.2.3",
+        "points": [
+            {"n": "container.cpu.utilization", "u": "1", "l": {}, "v": 0.25},
+            {"n": "container.memory.usage", "u": "By", "l": {}, "v": 4_000_000},
+            {"n": "nginx.connections", "l": {"state": "writing"}, "v": 3},
+            {"n": "nginx.connections", "l": {"state": "waiting"}, "v": 5},
+            {"n": "nginx.requests", "l": {}, "v": 12.5},
+            {"n": "made.up", "l": {}, "v": 1},  # not a frontend's figure
+            {"n": "nginx.connections", "l": {"state": "other"}, "v": 1},  # not one of its labels
+        ],
+    }
     assert client.post("/api/frontends/report", json=report).status_code == 403  # not through a frontend's nginx
     assert client.post("/api/frontends/report", json=report, headers={"X-Glodrik-Frontend": "../x"}).status_code == 403
     assert client.post("/api/frontends/report", json=report, headers={"X-Glodrik-Frontend": name}).status_code == 204
     import time
+
     deadline = time.monotonic() + 15
     while len([x for x in store.list_series("frontend") if x["instance"] == name]) < 5:
         assert time.monotonic() < deadline, "not written"
         time.sleep(0.3)
     got = {(x["name"], json.dumps(x["labels"])) for x in store.list_series("frontend") if x["instance"] == name}
-    assert got == {("container.cpu.utilization", "{}"), ("container.memory.usage", "{}"), ("nginx.requests", "{}"),
-                   ("nginx.connections", '{"state": "writing"}'), ("nginx.connections", '{"state": "waiting"}')}
+    assert got == {
+        ("container.cpu.utilization", "{}"),
+        ("container.memory.usage", "{}"),
+        ("nginx.requests", "{}"),
+        ("nginx.connections", '{"state": "writing"}'),
+        ("nginx.connections", '{"state": "waiting"}'),
+    }
     front = next(f for f in client.get("/api/topology", headers=admin).json()["frontends"] if f["name"] == name)
     assert front["details"]["version"] == "1.2.3" and front["details"]["connections"] == 8
     assert front["details"]["cpu"] == 0.25 and front["details"]["requests"] == 12.5

@@ -8,13 +8,32 @@ import { Card } from "./DetailCard";
 import { CopyButton } from "./CopyButton";
 import { varsText } from "./VarsField";
 
-export function VarsBlock({ title, subtitle, vars, empty = "None" }: {
-  title: string; subtitle?: React.ReactNode; vars: Record<string, unknown>; empty?: string;
+export function VarsBlock({
+  title,
+  subtitle,
+  vars,
+  empty = "None",
+}: {
+  title: string;
+  subtitle?: React.ReactNode;
+  vars: Record<string, unknown>;
+  empty?: string;
 }) {
   const text = varsText(vars).trimEnd();
   return (
-    <Card title={title} subtitle={subtitle} action={text && <CopyButton text={text} label={title} />}
-      after={text ? <CodeBlock><CodeBlockCode>{text}</CodeBlockCode></CodeBlock>
-        : <span className="glodrik-muted">{empty}</span>} />
+    <Card
+      title={title}
+      subtitle={subtitle}
+      action={text && <CopyButton text={text} label={title} />}
+      after={
+        text ? (
+          <CodeBlock>
+            <CodeBlockCode>{text}</CodeBlockCode>
+          </CodeBlock>
+        ) : (
+          <span className="glodrik-muted">{empty}</span>
+        )
+      }
+    />
   );
 }

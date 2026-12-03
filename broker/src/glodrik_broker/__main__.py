@@ -159,8 +159,13 @@ class Runtime:
         if cred is None:
             raise RequestError("no credential: none of its groups has one, and the job has no default")
         c = self.credentials[cred]
-        m = Master(host, c.get("password_file"), c.get("become_file"),
-                   [f"HostName={address}", f"Port={port}", *c["options"]], gateway=gateway)
+        m = Master(
+            host,
+            c.get("password_file"),
+            c.get("become_file"),
+            [f"HostName={address}", f"Port={port}", *c["options"]],
+            gateway=gateway,
+        )
         if gateway is not None:
             if gateway not in self.gateways:
                 raise RequestError(f"unknown gateway {gateway}")
@@ -168,8 +173,10 @@ class Runtime:
             cert = str(self.certificates / f"{self.count}-cert.pub")
             m.cert = (self.count, f"{address}:{port}", cert)
             # Its own certificate first: the gateway allows what the first one it accepts names.
-            m.options.append(f"ProxyCommand=setsid ssh -F {self.ssh_config} -o CertificateFile={cert} "
-                             f"-W '[%h]:%p' {self.gateways[gateway]}")
+            m.options.append(
+                f"ProxyCommand=setsid ssh -F {self.ssh_config} -o CertificateFile={cert} "
+                f"-W '[%h]:%p' {self.gateways[gateway]}"
+            )
         return m
 
     def ask_certificate(self, m: Master) -> None:
@@ -190,14 +197,18 @@ class Broker:
         self.ssh_config = config["ssh_config"]
         self.strict = config.get("scope") == "strict"
         self.allowed: dict[str, dict] = {h: (opts or {}) for h, opts in config["hosts"].items()}
-        self.runtime = (Runtime(config["runtime"], self.ssh_config)
-                        if config.get("runtime") and not self.strict else None)
+        self.runtime = (
+            Runtime(config["runtime"], self.ssh_config) if config.get("runtime") and not self.strict else None
+        )
         self.masters: dict[str, Master] = {}
         for host in config.get("prewarm", list(self.allowed)):
             if host in self.allowed:
-                self.masters[host] = Master(host, self.allowed[host].get("password_file"),
-                                            self.allowed[host].get("become_file"),
-                                            gateway=self.allowed[host].get("gateway"))
+                self.masters[host] = Master(
+                    host,
+                    self.allowed[host].get("password_file"),
+                    self.allowed[host].get("become_file"),
+                    gateway=self.allowed[host].get("gateway"),
+                )
         self.stopping = False
         self._last_status: dict | None = None
         self.selector = selectors.DefaultSelector()
@@ -252,7 +263,7 @@ class Broker:
                 continue
             try:
                 data = sock.recv(4096)
-            except (BlockingIOError, InterruptedError):
+            except BlockingIOError, InterruptedError:
                 continue
             except OSError:
                 data = b""
@@ -271,7 +282,7 @@ class Broker:
         self.buffers.pop(sock, None)
         try:
             self.selector.unregister(sock)
-        except (KeyError, ValueError):
+        except KeyError, ValueError:
             pass
         sock.close()
 
@@ -295,7 +306,7 @@ class Broker:
         except RequestError as e:
             self.reply(sock, {"error": str(e)})
             return
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             self.reply(sock, {"error": "malformed request"})
             return
         if m.up and m.socket.exists():
@@ -326,8 +337,12 @@ class Broker:
         if host in self.masters:
             return self.masters[host]
         if host in self.allowed:
-            m = Master(host, self.allowed[host].get("password_file"), self.allowed[host].get("become_file"),
-                       gateway=self.allowed[host].get("gateway"))
+            m = Master(
+                host,
+                self.allowed[host].get("password_file"),
+                self.allowed[host].get("become_file"),
+                gateway=self.allowed[host].get("gateway"),
+            )
         elif self.runtime is None:
             raise RequestError("not in this job's scope" + (" (strict scope)" if self.strict else ""))
         else:
@@ -358,21 +373,30 @@ class Broker:
         m.socket.unlink(missing_ok=True)
         env = dict(os.environ)
         if m.password_file:
-            env.update(SSH_ASKPASS=ASKPASS, SSH_ASKPASS_REQUIRE="force",
-                       GLODRIK_PASSWORD_FILE=m.password_file)
+            env.update(SSH_ASKPASS=ASKPASS, SSH_ASKPASS_REQUIRE="force", GLODRIK_PASSWORD_FILE=m.password_file)
         cmd = [
-            SSH, "-F", self.ssh_config, "-N",
-            "-o", "ControlMaster=yes",
-            "-o", f"ControlPath={SHARED}/m/%n",
-            "-o", "ControlPersist=no",
-            "-o", "ServerAliveInterval=30",
-            "-o", "LogLevel=ERROR",
+            SSH,
+            "-F",
+            self.ssh_config,
+            "-N",
+            "-o",
+            "ControlMaster=yes",
+            "-o",
+            f"ControlPath={SHARED}/m/%n",
+            "-o",
+            "ControlPersist=no",
+            "-o",
+            "ServerAliveInterval=30",
+            "-o",
+            "LogLevel=ERROR",
             *[x for opt in m.options for x in ("-o", opt)],
-            "--", m.host,
+            "--",
+            m.host,
         ]
         with m.log_file.open("w") as err:
-            m.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                      stderr=err, env=env, start_new_session=True)
+            m.proc = subprocess.Popen(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, env=env, start_new_session=True
+            )
         m.started = time.monotonic()
         m.up = False
         m.state = "connecting"
@@ -390,8 +414,13 @@ class Broker:
     @staticmethod
     def record(m: Master, result: str) -> None:
         """A connection attempt for the worker's figures (connections.jsonl): no host names, no reasons."""
-        line = json.dumps({"gateway": m.gateway, "result": result,
-                           "seconds": round(max(time.monotonic() - m.started, 0.0), 3) if m.started else 0.0})
+        line = json.dumps(
+            {
+                "gateway": m.gateway,
+                "result": result,
+                "seconds": round(max(time.monotonic() - m.started, 0.0), 3) if m.started else 0.0,
+            }
+        )
         try:
             with (LOGS / "connections.jsonl").open("a") as f:
                 f.write(line + "\n")
@@ -404,9 +433,21 @@ class Broker:
         r = reason.lower()
         if "permission denied" in r or "authentication" in r or "too many authentication failures" in r:
             return "auth_failed"
-        if any(w in r for w in ("timed out", "no route", "connection refused", "could not resolve",
-                                "name or service not known", "no connection after", "network is unreachable",
-                                "connection closed", "kex_exchange_identification", "broken pipe")):
+        if any(
+            w in r
+            for w in (
+                "timed out",
+                "no route",
+                "connection refused",
+                "could not resolve",
+                "name or service not known",
+                "no connection after",
+                "network is unreachable",
+                "connection closed",
+                "kex_exchange_identification",
+                "broken pipe",
+            )
+        ):
             return "unreachable"
         return "failed"
 
@@ -487,8 +528,10 @@ class Broker:
 
     def run(self) -> None:
         self.prepare_shared()
-        log(f"{len(self.allowed)} inventory hosts allowed, {len(self.masters)} opened at once"
-            + (", strict scope" if self.strict else ", hosts added at run time allowed" if self.runtime else ""))
+        log(
+            f"{len(self.allowed)} inventory hosts allowed, {len(self.masters)} opened at once"
+            + (", strict scope" if self.strict else ", hosts added at run time allowed" if self.runtime else "")
+        )
         while not self.stopping:
             self.serve(POLL)
             for m in list(self.masters.values()):

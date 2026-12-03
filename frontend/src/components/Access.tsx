@@ -4,7 +4,12 @@
 import { type Grant, type Role, type ScopeType } from "../api";
 
 export const ROLE_LABELS: Record<Role, string> = {
-  viewer: "Viewer", use: "Use", operator: "Operator", tester: "Tester", editor: "Editor", admin: "Admin",
+  viewer: "Viewer",
+  use: "Use",
+  operator: "Operator",
+  tester: "Tester",
+  editor: "Editor",
+  admin: "Admin",
 };
 
 export interface Scope {
@@ -19,8 +24,15 @@ export interface Scope {
   ownerTeam?: string | null;
 }
 
-const SHAREABLE: ScopeType[] = ["credential", "gateway", "inventory", "project", "execution_environment"];
+const SHAREABLE: ScopeType[] = [
+  "credential",
+  "gateway",
+  "inventory",
+  "project",
+  "execution_environment",
+];
 /** Can the scope be shared with another team? Only a team's credential, gateway, inventory, project or environment. */
 export const shareable = (scope: Scope) => SHAREABLE.includes(scope.type) && !!scope.ownerTeam;
 /** A grant's principal for people: the team, group or user. */
-export const principalName = (g: Grant) => g.grantee_team_name ?? g.group_name ?? g.user_display_name ?? g.username ?? "?";
+export const principalName = (g: Grant) =>
+  g.grantee_team_name ?? g.group_name ?? g.user_display_name ?? g.username ?? "?";

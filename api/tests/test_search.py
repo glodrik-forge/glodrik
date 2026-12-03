@@ -87,8 +87,9 @@ def test_only_what_the_user_may_see(api, setup, client, make_user):  # noqa: F81
     tok = uid()
     other = api.post("/teams", {"organization_id": api.team["organization_id"], "name": f"other-{uid()}"})
     api.post("/inventories", {"name": f"theirs-{tok}", "team_id": other["id"]})
-    api.post("/credentials", {"name": f"theirs-{tok}", "username": "x", "password": "pw-123456",
-                              "team_id": other["id"]})
+    api.post(
+        "/credentials", {"name": f"theirs-{tok}", "username": "x", "password": "pw-123456", "team_id": other["id"]}
+    )
     api.patch(f"/templates/{setup['template']['id']}", {"name": f"ours-{tok}"})
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})
     user = make_user()
@@ -101,8 +102,10 @@ def test_only_what_the_user_may_see(api, setup, client, make_user):  # noqa: F81
 
     assert search(tok) == {}  # no grants: nothing
     # Viewer on the template: the template and its jobs, not the other team's things or the inventory behind it.
-    api.post("/grants", {"user_id": user["id"], "role": "viewer", "scope_type": "template",
-                         "scope_id": setup["template"]["id"]})
+    api.post(
+        "/grants",
+        {"user_id": user["id"], "role": "viewer", "scope_type": "template", "scope_id": setup["template"]["id"]},
+    )
     found = search(tok)
     assert set(found) == {"template", "job"} and found["job"]["hits"][0]["id"] == job["id"]
     assert "inventory" not in search(setup["inv"]["name"]) and "host" not in search("target9")

@@ -17,8 +17,12 @@ KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY--
 
 
 def sync(**project):
-    return {"version": 1, "kind": "project_sync", "job_id": "j1",
-            "project": {"id": PID, "url": "https://git.example.com/infra.git", "branch": "main", **project}}
+    return {
+        "version": 1,
+        "kind": "project_sync",
+        "job_id": "j1",
+        "project": {"id": PID, "url": "https://git.example.com/infra.git", "branch": "main", **project},
+    }
 
 
 def test_parse_sync():
@@ -34,15 +38,25 @@ def test_bad_urls_rejected(url):
 
 
 def test_bad_sync_specs_rejected():
-    for bad in (sync(branch="-x"), sync(id="../x"), sync(credential={"kind": "ssh", "username": "u"}),
-                sync(credential={"kind": "scm", "ssh_private_key": "nope"})):
+    for bad in (
+        sync(branch="-x"),
+        sync(id="../x"),
+        sync(credential={"kind": "ssh", "username": "u"}),
+        sync(credential={"kind": "scm", "ssh_private_key": "nope"}),
+    ):
         with pytest.raises(SpecError):
             parse_any(bad)
 
 
 def test_git_job_spec():
-    data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml",
-            "project_id": PID, "project_revision": "a" * 40}
+    data = {
+        "version": 1,
+        "job_id": "j2",
+        "ee_image": "ee",
+        "playbook": "site.yml",
+        "project_id": PID,
+        "project_revision": "a" * 40,
+    }
     spec = parse_any(data)
     assert isinstance(spec, JobSpec) and spec.project_dir is None and spec.project_revision == "a" * 40
     for bad in ({"project_revision": "HEAD"}, {"project_revision": None}, {"project_id": "x"}):
@@ -51,14 +65,23 @@ def test_git_job_spec():
 
 
 def test_render_sync(tmp_path):
-    spec = parse_any(sync(credential={"kind": "scm", "username": "bot", "ssh_private_key": KEY,
-                                      "ssh_key_passphrase": "pp"}))
+    spec = parse_any(
+        sync(credential={"kind": "scm", "username": "bot", "ssh_private_key": KEY, "ssh_key_passphrase": "pp"})
+    )
     d = tmp_path / "ee"
     projects.render_sync(spec, d)
     extra = json.loads((d / "env" / "extravars").read_text())
-    assert extra == {"glodrik_url": spec.url, "glodrik_branch": "main", "glodrik_key_file": "/runner/secrets/key",
-                     "glodrik_key_passphrase": True, "glodrik_track_submodules": False, "glodrik_lfs": False,
-                     "glodrik_ca": False, "glodrik_job_id": "j1", "glodrik_install_requirements": False}
+    assert extra == {
+        "glodrik_url": spec.url,
+        "glodrik_branch": "main",
+        "glodrik_key_file": "/runner/secrets/key",
+        "glodrik_key_passphrase": True,
+        "glodrik_track_submodules": False,
+        "glodrik_lfs": False,
+        "glodrik_ca": False,
+        "glodrik_job_id": "j1",
+        "glodrik_install_requirements": False,
+    }
     env = json.loads((d / "env" / "envvars").read_text())
     assert env["GIT_LFS_SKIP_SMUDGE"] == "1" and "GIT_CONFIG_COUNT" not in env
     assert (d / "secrets" / "key").read_text().endswith("KEY-----\n")
@@ -98,6 +121,7 @@ def test_syncs_lock_the_project(tmp_path, monkeypatch):
     import os
 
     from glodrik_worker import projects
+
     monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path))
     pid = "0" * 8 + "-0000-0000-0000-" + "0" * 12
 
@@ -150,53 +174,85 @@ def test_proxy_direct(tmp_path):
 
 
 def test_proxy_and_cas(tmp_path):
-    spec = parse_any(sync(proxy={"url": "http://proxy.corp:3128", "username": "CORP\\svc", "password": "p@ss w"},
-                          ca_certificates=CA, lfs=True, track_submodules=True))
+    spec = parse_any(
+        sync(
+            proxy={"url": "http://proxy.corp:3128", "username": "CORP\\svc", "password": "p@ss w"},
+            ca_certificates=CA,
+            lfs=True,
+            track_submodules=True,
+        )
+    )
     assert spec.secrets() == ["p@ss w"]
     d = tmp_path / "ee"
     projects.render_sync(spec, d)
     env = json.loads((d / "env" / "envvars").read_text())
     assert env["GIT_CONFIG_COUNT"] == "2"
-    assert (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) == ("http.proxy", "http://CORP%5Csvc:p%40ss%20w@proxy.corp:3128")
+    assert (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) == (
+        "http.proxy",
+        "http://CORP%5Csvc:p%40ss%20w@proxy.corp:3128",
+    )
     assert (env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]) == ("http.sslCAInfo", "/runner/files/ca-bundle.pem")
     assert (d / "files" / "project-ca.pem").read_text() == CA
     extra = json.loads((d / "env" / "extravars").read_text())
     assert extra["glodrik_ca"] and extra["glodrik_lfs"] and extra["glodrik_track_submodules"]
-    for bad in ({"proxy": {"url": "http://u:p@proxy:3128"}}, {"proxy": {"url": "socks5://p:1"}},
-                {"proxy": {"url": "http://p:3128", "username": "u"}}, {"ca_certificates": "nope"},
-                {"lfs": "yes"}):
+    for bad in (
+        {"proxy": {"url": "http://u:p@proxy:3128"}},
+        {"proxy": {"url": "socks5://p:1"}},
+        {"proxy": {"url": "http://p:3128", "username": "u"}},
+        {"ca_certificates": "nope"},
+        {"lfs": "yes"},
+    ):
         with pytest.raises(SpecError):
             parse_any(sync(**bad))
 
 
 def test_submodule_report():
     c1, c2 = "a" * 40, "b" * 40
-    lines = [f"{c1} /cache/repo/.git/modules/roles/common roles/common",
-             f"{c2} /cache/repo/.git/modules/roles/common/modules/lib roles/common/lib dir"]
+    lines = [
+        f"{c1} /cache/repo/.git/modules/roles/common roles/common",
+        f"{c2} /cache/repo/.git/modules/roles/common/modules/lib roles/common/lib dir",
+    ]
     subs = projects.parse_submodule_report(lines)
     assert [(s.path, s.commit, s.module) for s in subs] == [
-        ("roles/common", c1, "modules/roles/common"), ("roles/common/lib dir", c2, "modules/roles/common/modules/lib")]
+        ("roles/common", c1, "modules/roles/common"),
+        ("roles/common/lib dir", c2, "modules/roles/common/modules/lib"),
+    ]
     assert projects.parse_submodule_report([]) == []
-    for bad in ([f"{c1} /etc/x roles/x"], [f"{c1} /cache/repo/.git/modules/x ../x"], ["HEAD /cache/repo/.git/modules/x x"],
-                [f"{c1} /cache/repo/.git/modules/../../x x"], None):
+    for bad in (
+        [f"{c1} /etc/x roles/x"],
+        [f"{c1} /cache/repo/.git/modules/x ../x"],
+        ["HEAD /cache/repo/.git/modules/x x"],
+        [f"{c1} /cache/repo/.git/modules/../../x x"],
+        None,
+    ):
         assert projects.parse_submodule_report(bad) is None
 
 
 def test_job_spec_submodules():
-    data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
-            "project_revision": "a" * 40, "project_lfs": True,
-            "project_submodules": [{"path": "roles/common", "commit": "b" * 40, "module": "modules/roles/common"}]}
+    data = {
+        "version": 1,
+        "job_id": "j2",
+        "ee_image": "ee",
+        "playbook": "site.yml",
+        "project_id": PID,
+        "project_revision": "a" * 40,
+        "project_lfs": True,
+        "project_submodules": [{"path": "roles/common", "commit": "b" * 40, "module": "modules/roles/common"}],
+    }
     spec = parse_any(data)
     assert spec.project_lfs and spec.project_submodules[0].path == "roles/common"
-    for sm in ({"path": "../x", "commit": "b" * 40, "module": "modules/x"},
-               {"path": "x", "commit": "b" * 40, "module": "../../etc"},
-               {"path": "x", "commit": "HEAD", "module": "modules/x"}):
+    for sm in (
+        {"path": "../x", "commit": "b" * 40, "module": "modules/x"},
+        {"path": "x", "commit": "b" * 40, "module": "../../etc"},
+        {"path": "x", "commit": "HEAD", "module": "modules/x"},
+    ):
         with pytest.raises(SpecError):
             parse_any({**data, "project_submodules": [sm]})
 
 
 def test_fill_lfs(tmp_path):
     import hashlib
+
     objects, dest = tmp_path / "objects", tmp_path / "dest"
     content = b"big binary\0" * 100
     oid = hashlib.sha256(content).hexdigest()
@@ -231,6 +287,7 @@ def test_fill_lfs(tmp_path):
 
 def test_lfs_warning():
     from glodrik_worker.runner import lfs_warning
+
     assert lfs_warning(["a.bin"]) == "1 LFS file isn't on the worker and stays a pointer file: a.bin"
     many = lfs_warning([f"f{i}.bin" for i in range(12)])
     assert many.startswith("12 LFS files aren't on the worker and stay pointer files: f0.bin, ")
@@ -265,19 +322,35 @@ def test_pull_copies_and_mirrors(monkeypatch, tmp_path):
 
 
 def test_timeout_and_source_specs():
-    data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
-            "project_revision": "a" * 40, "timeout": 36000, "project_source": "ssh://glodrik@infra01:2222/"}
+    data = {
+        "version": 1,
+        "job_id": "j2",
+        "ee_image": "ee",
+        "playbook": "site.yml",
+        "project_id": PID,
+        "project_revision": "a" * 40,
+        "timeout": 36000,
+        "project_source": "ssh://glodrik@infra01:2222/",
+    }
     spec = parse_any(data)
     assert spec.timeout == 36000 and spec.project_source == "ssh://glodrik@infra01:2222/"
     assert parse_any(sync(credential=None) | {"timeout": 300}).timeout == 300
-    for bad in ({"timeout": -1}, {"timeout": "5"}, {"timeout": True}, {"project_source": "rsync://x/y"},
-                {"project_source": "relative"}, {"project_source": "/srv/../etc"}, {"project_source": "ssh://h/a b"}):
+    for bad in (
+        {"timeout": -1},
+        {"timeout": "5"},
+        {"timeout": True},
+        {"project_source": "rsync://x/y"},
+        {"project_source": "relative"},
+        {"project_source": "/srv/../etc"},
+        {"project_source": "ssh://h/a b"},
+    ):
         with pytest.raises(SpecError):
             parse_any({**data, **bad})
 
 
 def test_worker_queue_and_roles():
     from glodrik_worker.serve import Worker
+
     for role in ("all", "syncs", "playbooks"):
         assert Worker(None, None, "p", "infra01", role).queue == "p:worker:infra01"  # the API assigns its jobs
     with pytest.raises(ValueError):
@@ -301,6 +374,7 @@ class FakeApi:
 
 def test_heartbeat_resync_and_self_heal(monkeypatch):
     from glodrik_worker.serve import Copier, Heartbeat, Worker
+
     api = FakeApi({"state": "online", "resync": True, "self_heal": False, "self_heal_minutes": 5})
     worker = Worker(api, None, "p", "w2", "playbooks")
     copier = Copier(worker, None, "p")
@@ -319,6 +393,7 @@ def test_heartbeat_resync_and_self_heal(monkeypatch):
 
 def test_copier_reports(monkeypatch, tmp_path):
     from glodrik_worker.serve import Copier, Worker
+
     monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(projects, "PULL_ATTEMPTS", 1)
     monkeypatch.setattr(projects.time, "sleep", lambda s: None)
@@ -344,17 +419,27 @@ def test_pull_source_missing(monkeypatch, tmp_path):
 
 
 def test_galaxy_servers_in_the_sync_environment(tmp_path):
-    spec = parse_any(sync(install_requirements=True, galaxy=[
-        {"url": "https://hub.corp/api/galaxy/", "auth_url": "https://sso.corp/token", "token": "hub-t0ken"},
-        {"url": "https://galaxy.ansible.com/"}], proxy={"url": "http://proxy:3128"}, ca_certificates=CA))
+    spec = parse_any(
+        sync(
+            install_requirements=True,
+            galaxy=[
+                {"url": "https://hub.corp/api/galaxy/", "auth_url": "https://sso.corp/token", "token": "hub-t0ken"},
+                {"url": "https://galaxy.ansible.com/"},
+            ],
+            proxy={"url": "http://proxy:3128"},
+            ca_certificates=CA,
+        )
+    )
     assert "hub-t0ken" in spec.secrets()
     d = tmp_path / "ee"
     projects.render_sync(spec, d)
     env = json.loads((d / "env" / "envvars").read_text())
     assert env["ANSIBLE_GALAXY_SERVER_LIST"] == "glodrik0,glodrik1"
-    assert (env["ANSIBLE_GALAXY_SERVER_GLODRIK0_URL"], env["ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN"],
-            env["ANSIBLE_GALAXY_SERVER_GLODRIK0_AUTH_URL"]) == ("https://hub.corp/api/galaxy/", "hub-t0ken",
-                                                              "https://sso.corp/token")
+    assert (
+        env["ANSIBLE_GALAXY_SERVER_GLODRIK0_URL"],
+        env["ANSIBLE_GALAXY_SERVER_GLODRIK0_TOKEN"],
+        env["ANSIBLE_GALAXY_SERVER_GLODRIK0_AUTH_URL"],
+    ) == ("https://hub.corp/api/galaxy/", "hub-t0ken", "https://sso.corp/token")
     assert "ANSIBLE_GALAXY_SERVER_GLODRIK1_TOKEN" not in env
     assert env["https_proxy"] == "http://proxy:3128" and env["SSL_CERT_FILE"] == "/runner/files/ca-bundle.pem"
     assert json.loads((d / "env" / "extravars").read_text())["glodrik_install_requirements"] is True
@@ -365,8 +450,16 @@ def test_galaxy_servers_in_the_sync_environment(tmp_path):
 
 def test_content_commit_and_paths(tmp_path):
     from glodrik_worker.jobdir import content_paths
-    data = {"version": 1, "job_id": "j2", "ee_image": "ee", "playbook": "site.yml", "project_id": PID,
-            "project_revision": "a" * 40, "project_content_revision": "b" * 40}
+
+    data = {
+        "version": 1,
+        "job_id": "j2",
+        "ee_image": "ee",
+        "playbook": "site.yml",
+        "project_id": PID,
+        "project_revision": "a" * 40,
+        "project_content_revision": "b" * 40,
+    }
     assert parse_any(data).project_content_revision == "b" * 40
     with pytest.raises(SpecError):
         parse_any({**data, "project_content_revision": "main"})
@@ -381,18 +474,28 @@ def test_content_commit_and_paths(tmp_path):
 
 def _git(cwd, *args, **kw) -> str:
     import subprocess
-    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@x", "HOME": str(cwd), "PATH": "/usr/bin:/bin"}
-    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True,
-                          **kw).stdout.strip()
+
+    env = {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@x",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@x",
+        "HOME": str(cwd),
+        "PATH": "/usr/bin:/bin",
+    }
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True, **kw
+    ).stdout.strip()
 
 
 def _local_ee(monkeypatch, cache_dir, lfs_out=""):
     """Runs the management EE's commands on this machine, with /cache being the project's directory."""
+
     def fake(cache, ee_uid, argv):
         if "lfs" in argv:
             return ["printf", "%s", lfs_out]
         return [a.replace(projects.CACHE_MOUNT, str(cache)) if a == projects.CACHE_MOUNT else a for a in argv]
+
     monkeypatch.setattr(projects, "ee_command", fake)
 
 
@@ -429,6 +532,7 @@ def test_prune_drops_old_refs_and_gcs(monkeypatch, tmp_path):
     assert projects.glodrik_refs(repo / ".git") == {tip, content, fresh}
     assert projects.glodrik_refs(sub) == set()
     import subprocess
+
     gone = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", old]).returncode
     assert gone != 0  # git gc removed it
     assert _git(repo, "cat-file", "-t", content) == "commit"
@@ -457,6 +561,7 @@ def test_prune_lfs_objects(monkeypatch, tmp_path):
 
 def test_cleanup_removes_deleted_projects_and_prunes(monkeypatch, tmp_path):
     from glodrik_worker.serve import Cleanup, Worker
+
     monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path))
     gone = "99999999-2222-3333-4444-555555555555"
     for pid in (PID, gone):
@@ -468,8 +573,11 @@ def test_cleanup_removes_deleted_projects_and_prunes(monkeypatch, tmp_path):
         syncing = False
 
         def retention(self, name, project_id=None):
-            return {"prune": True, "retention_days": 90,
-                    "projects": [{"project_id": PID, "keep": ["c" * 40], "syncing": self.syncing}]}
+            return {
+                "prune": True,
+                "retention_days": 90,
+                "projects": [{"project_id": PID, "keep": ["c" * 40], "syncing": self.syncing}],
+            }
 
     class V:
         added = []
@@ -478,8 +586,7 @@ def test_cleanup_removes_deleted_projects_and_prunes(monkeypatch, tmp_path):
             self.added.append((stream, fields))
 
     pruned = []
-    monkeypatch.setattr(projects, "prune",
-                        lambda pid, ask, uid: pruned.append((pid, ask())) or projects.Pruned(refs=3))
+    monkeypatch.setattr(projects, "prune", lambda pid, ask, uid: pruned.append((pid, ask())) or projects.Pruned(refs=3))
     monkeypatch.setenv("GLODRIK_PROJECT_SOURCE", "ssh://glodrik@infra01/")
     api = Api()
     Cleanup(Worker(api, V(), "p", "infra01", "all"), 3600).clean()
@@ -502,9 +609,10 @@ def test_stopper_cancel_and_timeout(monkeypatch, tmp_path):
     import time
 
     from glodrik_worker import runner
+
     calls = tmp_path / "calls"
     fake = tmp_path / "podman"
-    fake.write_text(f"#!/bin/sh\necho \"$@\" >> {calls}\n")
+    fake.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n')
     fake.chmod(0o755)
     monkeypatch.setenv("GLODRIK_PODMAN", str(fake))
     asked = []
@@ -533,36 +641,49 @@ def test_stopper_cancel_and_timeout(monkeypatch, tmp_path):
 
     def broken():
         raise ConnectionError("valkey away")
+
     assert runner.Stopper("c", None, broken).asked() is False
 
 
-@pytest.mark.parametrize("text, reason", [
-    ("git@host: Permission denied (publickey).\nfatal: Could not read from remote repository.",
-     "Authentication failed (publickey)"),
-    ("fatal: Authentication failed for 'https://git.example.com/x.git/'", "Authentication failed"),
-    ("fatal: could not read Username for 'https://git.example.com': terminal prompts disabled",
-     "Authentication failed"),
-    ("CONNECT tunnel failed, response 407", "Proxy authentication failed"),
-    ("SSL certificate problem: unable to get local issuer certificate", "Certificate not trusted"),
-    ("fatal: unable to access '...': Could not resolve host: git.example.com", "Host not found"),
-    ("ssh: connect to host git port 22: Connection refused", "Connection failed"),
-    ("remote: Repository not found.", "Repository not found"),
-    ("fatal: couldn't find remote ref feature", "Branch not found"),
-    ("Git LFS is on for this project, but the management EE (GLODRIK_MANAGEMENT_EE) has no git-lfs.", "The management EE has no git-lfs"),
-])
+@pytest.mark.parametrize(
+    "text, reason",
+    [
+        (
+            "git@host: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+            "Authentication failed (publickey)",
+        ),
+        ("fatal: Authentication failed for 'https://git.example.com/x.git/'", "Authentication failed"),
+        (
+            "fatal: could not read Username for 'https://git.example.com': terminal prompts disabled",
+            "Authentication failed",
+        ),
+        ("CONNECT tunnel failed, response 407", "Proxy authentication failed"),
+        ("SSL certificate problem: unable to get local issuer certificate", "Certificate not trusted"),
+        ("fatal: unable to access '...': Could not resolve host: git.example.com", "Host not found"),
+        ("ssh: connect to host git port 22: Connection refused", "Connection failed"),
+        ("remote: Repository not found.", "Repository not found"),
+        ("fatal: couldn't find remote ref feature", "Branch not found"),
+        (
+            "Git LFS is on for this project, but the management EE (GLODRIK_MANAGEMENT_EE) has no git-lfs.",
+            "The management EE has no git-lfs",
+        ),
+    ],
+)
 def test_sync_failure_reasons(text, reason):
-    events = [{"event": "runner_on_ok", "event_data": {"task": "Fine", "res": {"msg": "Connection refused"}}},
-              {"event": "runner_on_failed", "event_data": {"task": "Ignored", "ignore_errors": True,
-                                                           "res": {"msg": "404"}}},
-              {"event": "runner_on_failed", "event_data": {"task": "Fetch the repository at main",
-                                                           "res": {"msg": text}}}]
+    events = [
+        {"event": "runner_on_ok", "event_data": {"task": "Fine", "res": {"msg": "Connection refused"}}},
+        {"event": "runner_on_failed", "event_data": {"task": "Ignored", "ignore_errors": True, "res": {"msg": "404"}}},
+        {"event": "runner_on_failed", "event_data": {"task": "Fetch the repository at main", "res": {"msg": text}}},
+    ]
     assert projects.sync_failure_reason(events) == reason
 
 
 def test_sync_failure_reason_by_task():
     ev = lambda task, msg: [{"event": "runner_on_failed", "event_data": {"task": task, "res": {"msg": msg}}}]  # noqa: E731
-    assert projects.sync_failure_reason(ev("Install collections", "ERROR! no such collection")) == \
-        "Installing collections failed"
+    assert (
+        projects.sync_failure_reason(ev("Install collections", "ERROR! no such collection"))
+        == "Installing collections failed"
+    )
     assert projects.sync_failure_reason(ev("Find the default branch", "odd")) == "Failed at: Find the default branch"
     assert projects.sync_failure_reason([]) is None
 

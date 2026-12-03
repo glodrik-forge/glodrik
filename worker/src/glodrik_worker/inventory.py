@@ -44,21 +44,50 @@ OUTPUT = f"{EE_ROOT}/out/inventory.json"
 # Messages of ansible-inventory and the plugins, first match wins: the reason a failed sync shows in lists.
 # Only these fixed phrases are reported, never output text.
 FAILURE_REASONS = [
-    (re.compile(r"Failed to load inventory plugin|Invalid plugin name|couldn't resolve module|"
-                r"No module named|unknown plugin", re.I), "Plugin or Python library missing in the EE"),
-    (re.compile(r"\b401\b|\b403\b|Unauthorized|Forbidden|Invalid token|Authentication failed", re.I),
-     "Authentication failed"),
+    (
+        re.compile(
+            r"Failed to load inventory plugin|Invalid plugin name|couldn't resolve module|"
+            r"No module named|unknown plugin",
+            re.I,
+        ),
+        "Plugin or Python library missing in the EE",
+    ),
+    (
+        re.compile(r"\b401\b|\b403\b|Unauthorized|Forbidden|Invalid token|Authentication failed", re.I),
+        "Authentication failed",
+    ),
     (re.compile(r"Proxy Authentication Required|\b407\b"), "Proxy authentication failed"),
-    (re.compile(r"SSL certificate problem|certificate verify failed|CERTIFICATE_VERIFY_FAILED|"
-                r"unable to get local issuer certificate", re.I), "Certificate not trusted"),
-    (re.compile(r"Could not resolve|Name or service not known|Temporary failure in name resolution|"
-                r"nodename nor servname"), "Host not found"),
-    (re.compile(r"Connection refused|Connection timed out|Failed to connect|No route to host|"
-                r"Network is unreachable|Connection reset|Max retries exceeded", re.I), "Connection failed"),
-    (re.compile(r"No setting was provided for required configuration"),
-     "A required plugin setting is missing (a credential?)"),
-    (re.compile(r"failed to parse|Unable to parse|declined parsing|Completely failed", re.I),
-     "The inventory didn't parse"),
+    (
+        re.compile(
+            r"SSL certificate problem|certificate verify failed|CERTIFICATE_VERIFY_FAILED|"
+            r"unable to get local issuer certificate",
+            re.I,
+        ),
+        "Certificate not trusted",
+    ),
+    (
+        re.compile(
+            r"Could not resolve|Name or service not known|Temporary failure in name resolution|"
+            r"nodename nor servname"
+        ),
+        "Host not found",
+    ),
+    (
+        re.compile(
+            r"Connection refused|Connection timed out|Failed to connect|No route to host|"
+            r"Network is unreachable|Connection reset|Max retries exceeded",
+            re.I,
+        ),
+        "Connection failed",
+    ),
+    (
+        re.compile(r"No setting was provided for required configuration"),
+        "A required plugin setting is missing (a credential?)",
+    ),
+    (
+        re.compile(r"failed to parse|Unable to parse|declined parsing|Completely failed", re.I),
+        "The inventory didn't parse",
+    ),
 ]
 
 
@@ -128,24 +157,65 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
     _write(eedir / "secrets" / "environment.json", json.dumps(environment(spec, eedir / "project")))
     write_vaults(eedir, spec.vaults)
     argv = ["ansible-inventory", "-i", spec.path, "--list", "--export", "--output", OUTPUT, *vault_args(spec.vaults)]
-    _write(eedir / "env" / "extravars", json.dumps(
-        {"glodrik_inventory_argv": argv, "glodrik_ca": spec.ca_certificates is not None, "glodrik_job_id": spec.job_id}))
-    _write(eedir / "env" / "envvars", json.dumps({"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False",
-                                                  **callbacks_env(eedir / "project")}))
+    _write(
+        eedir / "env" / "extravars",
+        json.dumps(
+            {
+                "glodrik_inventory_argv": argv,
+                "glodrik_ca": spec.ca_certificates is not None,
+                "glodrik_job_id": spec.job_id,
+            }
+        ),
+    )
+    _write(
+        eedir / "env" / "envvars",
+        json.dumps(
+            {"ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_LOCALHOST_WARNING": "False", **callbacks_env(eedir / "project")}
+        ),
+    )
 
 
 def command(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
-    return [projects.podman(), "run", "--rm", "--name", f"glodrik-job-{spec.job_id}-inventory", "--pull=never",
-            "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}", "-v", f"{eedir}:{EE_ROOT}:Z",
-            ee_image(spec), "ansible-runner", "run", EE_ROOT, "--ident", spec.job_id,
-            "--playbook", f"{EE_ROOT}/bin/{PLAYBOOK_NAME}"]
+    return [
+        projects.podman(),
+        "run",
+        "--rm",
+        "--name",
+        f"glodrik-job-{spec.job_id}-inventory",
+        "--pull=never",
+        "--userns",
+        f"keep-id:uid={ee_uid},gid={ee_uid}",
+        "-v",
+        f"{eedir}:{EE_ROOT}:Z",
+        ee_image(spec),
+        "ansible-runner",
+        "run",
+        EE_ROOT,
+        "--ident",
+        spec.job_id,
+        "--playbook",
+        f"{EE_ROOT}/bin/{PLAYBOOK_NAME}",
+    ]
 
 
 def ee_cmd(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
     """A short run in the source's EE, as vault.scan_cmd needs it: no network, the project as the working directory."""
-    return [projects.podman(), "run", "--rm", "-i", "--network", "none", "--pull=never",
-            "--userns", f"keep-id:uid={ee_uid},gid={ee_uid}", "-v", f"{eedir}:{EE_ROOT}:Z", "-w", f"{EE_ROOT}/project",
-            ee_image(spec)]
+    return [
+        projects.podman(),
+        "run",
+        "--rm",
+        "-i",
+        "--network",
+        "none",
+        "--pull=never",
+        "--userns",
+        f"keep-id:uid={ee_uid},gid={ee_uid}",
+        "-v",
+        f"{eedir}:{EE_ROOT}:Z",
+        "-w",
+        f"{EE_ROOT}/project",
+        ee_image(spec),
+    ]
 
 
 def read_result(path: Path) -> tuple[dict | None, str | None]:
@@ -165,9 +235,15 @@ def read_result(path: Path) -> tuple[dict | None, str | None]:
     return data, None
 
 
-def run(spec: InventorySyncSpec, jobdir: Path, ee_uid: int, fill_project: Callable[[Path], None],
-        stream=None, on_event: Callable[[dict], None] | None = None,
-        canceled: Callable[[], bool] | None = None) -> InventorySyncResult:
+def run(
+    spec: InventorySyncSpec,
+    jobdir: Path,
+    ee_uid: int,
+    fill_project: Callable[[Path], None],
+    stream=None,
+    on_event: Callable[[dict], None] | None = None,
+    canceled: Callable[[], bool] | None = None,
+) -> InventorySyncResult:
     from .runner import EventFollower, Stopper, _copy_masked, image_digest
 
     eedir = jobdir / "ee"
@@ -175,16 +251,21 @@ def run(spec: InventorySyncSpec, jobdir: Path, ee_uid: int, fill_project: Callab
     vaulted = vault_mod.scan(spec, eedir, ee_cmd(spec, eedir, ee_uid))
     warnings = []
     if vaulted.failed and spec.vaults:
-        warnings.append(f"{vaulted.failed} vaulted value(s) in the project don't open with the sync's vault "
-                        "credentials: Ansible can't decrypt them either")
+        warnings.append(
+            f"{vaulted.failed} vaulted value(s) in the project don't open with the sync's vault "
+            "credentials: Ansible can't decrypt them either"
+        )
     masker = Masker(spec.secrets() + vaulted.values, spec.mask_patterns)
     follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
     stopper = Stopper(f"glodrik-job-{spec.job_id}-inventory", spec.timeout, canceled, grace=5)
     if stopper.asked():
         return InventorySyncResult(rc=1, status="canceled", ee_digest=None)
-    proc = subprocess.Popen(command(spec, eedir, ee_uid),
-                            stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
-                            stderr=subprocess.STDOUT, text=stream is not None)
+    proc = subprocess.Popen(
+        command(spec, eedir, ee_uid),
+        stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+        text=stream is not None,
+    )
     copier = None
     if stream is not None:
         copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
@@ -210,8 +291,9 @@ def run(spec: InventorySyncSpec, jobdir: Path, ee_uid: int, fill_project: Callab
         status, rc = stopper.status(status, rc)
         return InventorySyncResult(rc=rc, status=status, ee_digest=digest, error=stopper.error(spec.timeout))
     if status != "successful":
-        return InventorySyncResult(rc=rc, status=status, ee_digest=digest,
-                                   error=failure_reason(follower.events), warnings=warnings)
+        return InventorySyncResult(
+            rc=rc, status=status, ee_digest=digest, error=failure_reason(follower.events), warnings=warnings
+        )
     if (eedir / "out" / "inventory.json").exists():
         vault_mod.seal(spec, eedir, ee_cmd(spec, eedir, ee_uid), OUTPUT)
     data, error = read_result(eedir / "out" / "inventory.json")
@@ -219,5 +301,4 @@ def run(spec: InventorySyncSpec, jobdir: Path, ee_uid: int, fill_project: Callab
         return InventorySyncResult(rc=rc or 1, status="failed", ee_digest=digest, error=error, warnings=warnings)
     # Variables from the source may hold secrets of the credentials (a plugin echoing its token), or values derived
     # from vaulted ones; sealed values are ciphertext.
-    return InventorySyncResult(rc=rc, status=status, ee_digest=digest, inventory=masker.value(data),
-                               warnings=warnings)
+    return InventorySyncResult(rc=rc, status=status, ee_digest=digest, inventory=masker.value(data), warnings=warnings)

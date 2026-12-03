@@ -8,11 +8,23 @@
  * The field checks as it's typed, for people new to YAML: where it's wrong in plain words, values that don't mean
  * what Ansible's YAML 1.1 would make of them (yes, 1.10, 0755), and variables Glodrik sets itself. */
 import { useEffect, useState } from "react";
-import { CodeBlock, CodeBlockCode, FormHelperText, HelperText, HelperTextItem, TextArea } from "@patternfly/react-core";
+import {
+  CodeBlock,
+  CodeBlockCode,
+  FormHelperText,
+  HelperText,
+  HelperTextItem,
+  TextArea,
+} from "@patternfly/react-core";
 import { isMap, isScalar, LineCounter, parseDocument, Scalar, stringify, visit } from "yaml";
 import { api } from "../api";
 
-export interface VarsProblem { line: number; col?: number; message: string; text?: string }
+export interface VarsProblem {
+  line: number;
+  col?: number;
+  message: string;
+  text?: string;
+}
 export interface VarsCheck {
   /** The mapping, or null when it can't be saved (a syntax error, not a mapping, a reserved variable). */
   vars: Record<string, unknown> | null;
@@ -24,10 +36,10 @@ export interface VarsCheck {
 const HINTS: Record<string, string> = {
   TAB_AS_INDENT: "Indent with spaces, not tabs.",
   MULTILINE_IMPLICIT_KEY: "Put a space after the colon: name: value.",
-  BAD_INDENT: "Keys at the same level start in the same column; list items start with \"- \".",
+  BAD_INDENT: 'Keys at the same level start in the same column; list items start with "- ".',
   DUPLICATE_KEY: "This name is set above already: set each variable once.",
   MISSING_CHAR: "A quote or bracket isn't closed.",
-  BLOCK_AS_IMPLICIT_KEY: "A value with \": \" in it needs quotes, e.g. url: \"http://host:80/x\".",
+  BLOCK_AS_IMPLICIT_KEY: 'A value with ": " in it needs quotes, e.g. url: "http://host:80/x".',
 };
 
 // The variables Glodrik sets itself (GET /api/variables/reserved), loaded once per page load.
@@ -38,10 +50,21 @@ let loading: Promise<void> | null = null;
 function useReserved(): Set<string> {
   const [names, setNames] = useState(reserved);
   useEffect(() => {
-    loading ??= api.get<string[]>("/variables/reserved").then((xs) => { reserved = new Set(xs); }, () => { loading = null; });
+    loading ??= api.get<string[]>("/variables/reserved").then(
+      (xs) => {
+        reserved = new Set(xs);
+      },
+      () => {
+        loading = null;
+      },
+    );
     let live = true;
-    void loading.then(() => { if (live) setNames(reserved); });
-    return () => { live = false; };
+    void loading.then(() => {
+      if (live) setNames(reserved);
+    });
+    return () => {
+      live = false;
+    };
   }, []);
   return names;
 }
@@ -74,28 +97,51 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function checkVars(text: string, names: Set<string> = reserved): VarsCheck {
   if (!text.trim()) return { vars: {}, error: null, warnings: [] };
   const lines = text.split("\n");
-  const at = (line: number, col: number | undefined, message: string): VarsProblem =>
-    ({ line, col, message, text: lines[line - 1] });
+  const at = (line: number, col: number | undefined, message: string): VarsProblem => ({
+    line,
+    col,
+    message,
+    text: lines[line - 1],
+  });
   const counter = new LineCounter();
-  const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: true, lineCounter: counter, customTags: VAULT_TAGS });
+  const doc = parseDocument(text, {
+    uniqueKeys: true,
+    prettyErrors: true,
+    lineCounter: counter,
+    customTags: VAULT_TAGS,
+  });
   const err = doc.errors[0];
   if (err) {
     const pos = err.linePos?.[0];
-    const message = HINTS[err.code] ?? err.message.split("\n")[0]!.replace(/ at line \d+, column \d+:?$/, ".");
+    const message =
+      HINTS[err.code] ?? err.message.split("\n")[0]!.replace(/ at line \d+, column \d+:?$/, ".");
     return { vars: null, error: at(pos?.line ?? 1, pos?.col, message), warnings: [] };
   }
   const value: unknown = doc.toJS();
   if (value === null || value === undefined) return { vars: {}, error: null, warnings: [] };
   if (typeof value !== "object" || Array.isArray(value) || !isMap(doc.contents)) {
-    return { vars: null, error: at(1, 1, "Variables are a mapping: one name: value per line."), warnings: [] };
+    return {
+      vars: null,
+      error: at(1, 1, "Variables are a mapping: one name: value per line."),
+      warnings: [],
+    };
   }
-  const lineOf = (offset: number | undefined) => (offset === undefined ? 1 : counter.linePos(offset).line);
+  const lineOf = (offset: number | undefined) =>
+    offset === undefined ? 1 : counter.linePos(offset).line;
   for (const item of doc.contents.items) {
     const name = isScalar(item.key) ? String(item.key.value) : "";
     if (names.has(name)) {
-      return { vars: null, warnings: [], error: at(lineOf(item.key && isScalar(item.key) ? item.key.range?.[0] : undefined), undefined,
-        name === PRIORITY ? `${name} is a group's Priority field: set it there, not as a variable.`
-          : `${name} is set by Glodrik through credentials and gateways: remove it.`) };
+      return {
+        vars: null,
+        warnings: [],
+        error: at(
+          lineOf(item.key && isScalar(item.key) ? item.key.range?.[0] : undefined),
+          undefined,
+          name === PRIORITY
+            ? `${name} is a group's Priority field: set it there, not as a variable.`
+            : `${name} is set by Glodrik through credentials and gateways: remove it.`,
+        ),
+      };
     }
   }
   const warnings: VarsProblem[] = [];
@@ -105,11 +151,29 @@ export function checkVars(text: string, names: Set<string> = reserved): VarsChec
       const src = node.source ?? String(node.value);
       const line = lineOf(node.range?.[0]);
       if (typeof node.value === "string" && /^(yes|no|on|off|y|n)$/i.test(src)) {
-        warnings.push(at(line, undefined, `${src} is text here, not a boolean: write true or false, or quote it to keep the text.`));
+        warnings.push(
+          at(
+            line,
+            undefined,
+            `${src} is text here, not a boolean: write true or false, or quote it to keep the text.`,
+          ),
+        );
       } else if (typeof node.value === "number" && /^[-+]?\d+\.\d*0$/.test(src)) {
-        warnings.push(at(line, undefined, `${src} becomes the number ${node.value}: quote it ("${src}") to keep it as written.`));
+        warnings.push(
+          at(
+            line,
+            undefined,
+            `${src} becomes the number ${node.value}: quote it ("${src}") to keep it as written.`,
+          ),
+        );
       } else if (typeof node.value === "number" && /^0\d+$/.test(src)) {
-        warnings.push(at(line, undefined, `${src} becomes the number ${node.value}, not an octal mode: quote it ("${src}").`));
+        warnings.push(
+          at(
+            line,
+            undefined,
+            `${src} becomes the number ${node.value}, not an octal mode: quote it ("${src}").`,
+          ),
+        );
       }
     },
   });
@@ -122,25 +186,49 @@ export const parseVars = (text: string) => checkVars(text).vars;
 /** Variables as the field and views show them: YAML, empty for none. Strings YAML 1.1 (Ansible's own files) would
  * read differently, such as yes, on or 2026-11-24, are quoted, so what Glodrik writes means the same to everyone. */
 export const varsText = (vars: Record<string, unknown> | undefined | null) =>
-  vars && Object.keys(vars).length ? stringify(withVaultTags(vars), { lineWidth: 0, compat: "yaml-1.1" }) : "";
+  vars && Object.keys(vars).length
+    ? stringify(withVaultTags(vars), { lineWidth: 0, compat: "yaml-1.1" })
+    : "";
 
 /** One value as YAML, the way varsText writes it: a scalar on one line, lists and mappings as blocks. */
-export const yamlValue = (value: unknown) => stringify(withVaultTags(value), { lineWidth: 0, compat: "yaml-1.1" }).trimEnd();
+export const yamlValue = (value: unknown) =>
+  stringify(withVaultTags(value), { lineWidth: 0, compat: "yaml-1.1" }).trimEnd();
 
 /** "Line 3, column 1" and the line itself, tabs shown. */
 function Where({ p }: { p: VarsProblem }) {
   return (
     <>
-      <strong>Line {p.line}{p.col ? `, column ${p.col}` : ""}:</strong> {p.message}
+      <strong>
+        Line {p.line}
+        {p.col ? `, column ${p.col}` : ""}:
+      </strong>{" "}
+      {p.message}
       {p.text !== undefined && p.text.trim() && (
-        <span className="glodrik-vars-line glodrik-mono"> {p.line} │ {p.text.replace(/\t/g, "→   ")}</span>
+        <span className="glodrik-vars-line glodrik-mono">
+          {" "}
+          {p.line} │ {p.text.replace(/\t/g, "→   ")}
+        </span>
       )}
     </>
   );
 }
 
-export function VarsField({ id, value, onChange, disabled, rows = 6, help, placeholder = "", label = "Variables" }: {
-  id: string; value: string; onChange: (v: string) => void; disabled?: boolean; rows?: number; help?: React.ReactNode;
+export function VarsField({
+  id,
+  value,
+  onChange,
+  disabled,
+  rows = 6,
+  help,
+  placeholder = "",
+  label = "Variables",
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  rows?: number;
+  help?: React.ReactNode;
   placeholder?: string;
   /** The field's accessible name (it sits under a card's title, not a label). */
   label?: string;
@@ -150,17 +238,40 @@ export function VarsField({ id, value, onChange, disabled, rows = 6, help, place
   const count = check?.vars ? Object.keys(check.vars).length : 0;
   return (
     <>
-      <TextArea id={id} value={value} onChange={(_e, v) => onChange(v)} rows={rows} isDisabled={disabled}
-        className="glodrik-mono" placeholder={placeholder} validated={check?.error ? "error" : check?.warnings.length ? "warning" : "default"}
-        resizeOrientation="vertical" spellCheck={false} aria-label={label} aria-describedby={`${id}-check`} />
+      <TextArea
+        id={id}
+        value={value}
+        onChange={(_e, v) => onChange(v)}
+        rows={rows}
+        isDisabled={disabled}
+        className="glodrik-mono"
+        placeholder={placeholder}
+        validated={check?.error ? "error" : check?.warnings.length ? "warning" : "default"}
+        resizeOrientation="vertical"
+        spellCheck={false}
+        aria-label={label}
+        aria-describedby={`${id}-check`}
+      />
       <FormHelperText>
         <HelperText id={`${id}-check`} isLiveRegion>
-          {check?.error && <HelperTextItem variant="error"><Where p={check.error} /></HelperTextItem>}
-          {check?.warnings.map((w) => <HelperTextItem key={`${w.line}-${w.message}`} variant="warning"><Where p={w} /></HelperTextItem>)}
-          {check && !check.error && value.trim() && (
-            <HelperTextItem variant="success">Valid YAML · {plural(count, "variable", "variables")}</HelperTextItem>
+          {check?.error && (
+            <HelperTextItem variant="error">
+              <Where p={check.error} />
+            </HelperTextItem>
           )}
-          <HelperTextItem>{help ?? "YAML. Not secret: shown to everyone who can see it."}</HelperTextItem>
+          {check?.warnings.map((w) => (
+            <HelperTextItem key={`${w.line}-${w.message}`} variant="warning">
+              <Where p={w} />
+            </HelperTextItem>
+          ))}
+          {check && !check.error && value.trim() && (
+            <HelperTextItem variant="success">
+              Valid YAML · {plural(count, "variable", "variables")}
+            </HelperTextItem>
+          )}
+          <HelperTextItem>
+            {help ?? "YAML. Not secret: shown to everyone who can see it."}
+          </HelperTextItem>
         </HelperText>
       </FormHelperText>
     </>
@@ -169,5 +280,9 @@ export function VarsField({ id, value, onChange, disabled, rows = 6, help, place
 
 /** Variables shown read-only, as YAML. */
 export function VarsView({ vars }: { vars: Record<string, unknown> }) {
-  return <CodeBlock><CodeBlockCode>{varsText(vars).trimEnd()}</CodeBlockCode></CodeBlock>;
+  return (
+    <CodeBlock>
+      <CodeBlockCode>{varsText(vars).trimEnd()}</CodeBlockCode>
+    </CodeBlock>
+  );
 }

@@ -15,6 +15,8 @@ it("parses messages split across chunks", () => {
 
 it("formats FastAPI errors", () => {
   expect(errorMessage({ detail: "name already exists" }, 409)).toBe("name already exists");
-  expect(errorMessage({ detail: [{ loc: ["body", "name"], msg: "too long" }] }, 422)).toBe("name: too long");
+  expect(errorMessage({ detail: [{ loc: ["body", "name"], msg: "too long" }] }, 422)).toBe(
+    "name: too long",
+  );
   expect(errorMessage(null, 500)).toBe("request failed (500)");
 });

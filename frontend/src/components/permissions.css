@@ -2,19 +2,43 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The permissions view (Permissions.tsx): the overview, the list, then further sections; the grant access page. */
 
-.glodrik-permissions { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.glodrik-permissions {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
 /* The tiles take more room than the chart: four in a row. */
-.glodrik-access-overview { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
-@media (max-width: 1100px) { .glodrik-access-overview { grid-template-columns: minmax(0, 1fr); } }
-.glodrik-access-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.glodrik-access-tiles.glodrik-access-tiles-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } /* with Teams */
+.glodrik-access-overview {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+@media (max-width: 1100px) {
+  .glodrik-access-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.glodrik-access-tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.glodrik-access-tiles.glodrik-access-tiles-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+} /* with Teams */
 
-.glodrik-panel > .glodrik-permissions-table { border-radius: 0; }
-.glodrik-permissions-table .pf-v6-c-table__td { vertical-align: middle; }
+.glodrik-panel > .glodrik-permissions-table {
+  border-radius: 0;
+}
+.glodrik-permissions-table .pf-v6-c-table__td {
+  vertical-align: middle;
+}
 
-.glodrik-avatar, .glodrik-principal-icon {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 2rem; height: 2rem;
+.glodrik-avatar,
+.glodrik-principal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
 }
 .glodrik-avatar {
   border-radius: 50%;
@@ -23,7 +47,9 @@
   font-size: 0.8rem;
   font-weight: 600;
 }
-.glodrik-principal-icon { font-size: 1.2rem; } /* in the object's kind's colour, as the tiles (toneClass) */
+.glodrik-principal-icon {
+  font-size: 1.2rem;
+} /* in the object's kind's colour, as the tiles (toneClass) */
 
 /* A role: outlined in the brand colour. */
 .glodrik-role {
@@ -38,10 +64,30 @@
 }
 
 /* "About … roles": the roles from least to most, then how they're inherited. */
-.glodrik-roles-help { display: flex; flex-direction: column; gap: 0.75rem; }
-.glodrik-role-ladder { display: flex; flex-direction: column; gap: 1rem; margin: 0; padding: 0 0 0.75rem; list-style: none; border-block-end: 1px solid var(--glodrik-border); }
-.glodrik-role-ladder > li { position: relative; display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.75rem; align-items: start; }
-.glodrik-role-ladder > li > .glodrik-role { justify-self: center; }
+.glodrik-roles-help {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.glodrik-role-ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0 0 0.75rem;
+  list-style: none;
+  border-block-end: 1px solid var(--glodrik-border);
+}
+.glodrik-role-ladder > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+.glodrik-role-ladder > li > .glodrik-role {
+  justify-self: center;
+}
 /* The line between the roles: each adds to the one above. */
 .glodrik-role-ladder > li:not(:last-child)::after {
   content: "";
@@ -54,56 +100,143 @@
 
 /* The grant access dialog (GrantAccess.tsx), after the dialog blueprint: the chosen as a bordered list (app.css
    .glodrik-dialog-list) with their role menu and remove at the right. */
-.glodrik-grant { gap: 1.25rem; }
-.glodrik-grant-part { display: flex; flex-direction: column; gap: 0.5rem; }
-.glodrik-grant-summary { margin-inline-end: auto; }
-.glodrik-grant-list > li { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: 0.5rem; }
-.glodrik-grant-list { max-block-size: none; }
-@media (max-width: 36rem) {
-  .glodrik-grant-list > li { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .glodrik-grant-list > li > .glodrik-role-select, .glodrik-grant-list > li > .glodrik-role { grid-column: 2; justify-self: start; }
-  .glodrik-grant-list > li > .pf-v6-c-button:last-child { grid-row: 1; grid-column: 3; }
+.glodrik-grant {
+  gap: 1.25rem;
 }
-.glodrik-group-icon { border-radius: 6px; background: var(--glodrik-chip); }
-.glodrik-role-select { max-width: 14rem; }
+.glodrik-grant-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.glodrik-grant-summary {
+  margin-inline-end: auto;
+}
+.glodrik-grant-list > li {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding-block: 0.5rem;
+}
+.glodrik-grant-list {
+  max-block-size: none;
+}
+@media (max-width: 36rem) {
+  .glodrik-grant-list > li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .glodrik-grant-list > li > .glodrik-role-select,
+  .glodrik-grant-list > li > .glodrik-role {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .glodrik-grant-list > li > .pf-v6-c-button:last-child {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+.glodrik-group-icon {
+  border-radius: 6px;
+  background: var(--glodrik-chip);
+}
+.glodrik-role-select {
+  max-width: 14rem;
+}
 /* Taller search fields, as the forms' fields. */
 .glodrik-grant .glodrik-picker .pf-v6-c-text-input-group__text-input {
   padding-block: var(--pf-t--global--spacer--sm);
 }
 
 /* A search field with its matches in a list below. */
-.glodrik-picker { position: relative; }
-.glodrik-picker-row { display: flex; gap: 0.5rem; }
-.glodrik-picker-row > .pf-v6-c-text-input-group { flex: 1; }
+.glodrik-picker {
+  position: relative;
+}
+.glodrik-picker-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.glodrik-picker-row > .pf-v6-c-text-input-group {
+  flex: 1;
+}
 .glodrik-picker-menu {
-  position: absolute; inset-inline: 0; top: calc(100% + 2px); z-index: 20;
-  max-height: 18rem; overflow-y: auto; padding-block: 0.25rem;
-  border: 1px solid var(--glodrik-border); border-radius: 6px; background: var(--glodrik-surface);
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 2px);
+  z-index: 20;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding-block: 0.25rem;
+  border: 1px solid var(--glodrik-border);
+  border-radius: 6px;
+  background: var(--glodrik-surface);
   box-shadow: var(--pf-t--global--box-shadow--md);
 }
 .glodrik-picker-menu button {
-  display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.4rem 0.75rem;
-  border: 0; background: transparent; color: var(--glodrik-text); font: inherit; text-align: start; cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--glodrik-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
-.glodrik-picker-menu button.glodrik-picker-active { background: var(--glodrik-hover); }
+.glodrik-picker-menu button.glodrik-picker-active {
+  background: var(--glodrik-hover);
+}
 /* One that has a role here already: shown with it, not chosen. */
-.glodrik-picker-menu button:disabled { cursor: default; }
-.glodrik-picker-menu button:disabled > :not(.glodrik-picker-note) { opacity: 0.6; }
-.glodrik-picker-menu button.glodrik-picker-active:disabled { background: transparent; }
-.glodrik-picker-note { margin-inline-start: auto; }
-.glodrik-picker-none { padding: 0.4rem 0.75rem; }
+.glodrik-picker-menu button:disabled {
+  cursor: default;
+}
+.glodrik-picker-menu button:disabled > :not(.glodrik-picker-note) {
+  opacity: 0.6;
+}
+.glodrik-picker-menu button.glodrik-picker-active:disabled {
+  background: transparent;
+}
+.glodrik-picker-note {
+  margin-inline-start: auto;
+}
+.glodrik-picker-none {
+  padding: 0.4rem 0.75rem;
+}
 /* In the grant dialog the matches open in the flow, below the field: the dialog's body would cut a floating list off
    at its end (the last part, Teams). */
-.glodrik-grant .glodrik-picker-menu { position: static; margin-block-start: 2px; box-shadow: none; }
-.glodrik-permissions > .glodrik-webhooks { margin-block-start: 0; }
-.glodrik-roles-help .glodrik-role { font-size: inherit; }
-.glodrik-roles-help .glodrik-open-list { align-self: flex-start; }
+.glodrik-grant .glodrik-picker-menu {
+  position: static;
+  margin-block-start: 2px;
+  box-shadow: none;
+}
+.glodrik-permissions > .glodrik-webhooks {
+  margin-block-start: 0;
+}
+.glodrik-roles-help .glodrik-role {
+  font-size: inherit;
+}
+.glodrik-roles-help .glodrik-open-list {
+  align-self: flex-start;
+}
 
 /* Edit role (Permissions.tsx RoleModal): the roles as rows of the bordered list, the whole row choosing, the chosen
    one marked. */
-.glodrik-role-choices { max-block-size: none; } /* a few roles: all of them, no scrolling */
-.glodrik-role-choices > li { display: block; padding: 0; }
-.glodrik-role-choices .pf-v6-c-radio { padding: 0.75rem 1rem; cursor: pointer; }
-.glodrik-role-choices .pf-v6-c-radio__label { font-weight: 600; }
-.glodrik-role-choices > li.glodrik-role-chosen { background: var(--glodrik-row-hover); box-shadow: inset 3px 0 var(--glodrik-accent); }
-.glodrik-role-choices .pf-v6-c-radio__description { font-size: inherit; } /* one size in the list */
+.glodrik-role-choices {
+  max-block-size: none;
+} /* a few roles: all of them, no scrolling */
+.glodrik-role-choices > li {
+  display: block;
+  padding: 0;
+}
+.glodrik-role-choices .pf-v6-c-radio {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+}
+.glodrik-role-choices .pf-v6-c-radio__label {
+  font-weight: 600;
+}
+.glodrik-role-choices > li.glodrik-role-chosen {
+  background: var(--glodrik-row-hover);
+  box-shadow: inset 3px 0 var(--glodrik-accent);
+}
+.glodrik-role-choices .pf-v6-c-radio__description {
+  font-size: inherit;
+} /* one size in the list */

@@ -26,17 +26,25 @@ METER = metrics.get_meter("glodrik.worker")
 TRACER = trace.get_tracer("glodrik.worker")
 log = logging.getLogger("glodrik.telemetry")
 
-JOBS_RUNNING = METER.create_up_down_counter("glodrik.worker.jobs.running", unit="{job}",
-                                            description="Jobs this worker runs now")
-JOB_DURATION = METER.create_histogram("glodrik.worker.job.duration", unit="s",
-                                      description="How long the worker ran a job, by kind and status")
+JOBS_RUNNING = METER.create_up_down_counter(
+    "glodrik.worker.jobs.running", unit="{job}", description="Jobs this worker runs now"
+)
+JOB_DURATION = METER.create_histogram(
+    "glodrik.worker.job.duration", unit="s", description="How long the worker ran a job, by kind and status"
+)
 BROKER_CONNECTIONS = METER.create_counter(
-    "glodrik.broker.connections", unit="{connection}",
-    description="Connections the job's brokers opened, by gateway (its id; direct: none) and result")
-BROKER_CONNECT = METER.create_histogram("glodrik.broker.connect.duration", unit="s",
-                                        description="How long the brokers' connections took to open, by gateway")
-IMAGE_PULLS = METER.create_counter("glodrik.worker.image.pulls", unit="{pull}",
-                                   description="Execution environment images pulled, by result")
+    "glodrik.broker.connections",
+    unit="{connection}",
+    description="Connections the job's brokers opened, by gateway (its id; direct: none) and result",
+)
+BROKER_CONNECT = METER.create_histogram(
+    "glodrik.broker.connect.duration",
+    unit="s",
+    description="How long the brokers' connections took to open, by gateway",
+)
+IMAGE_PULLS = METER.create_counter(
+    "glodrik.worker.image.pulls", unit="{pull}", description="Execution environment images pulled, by result"
+)
 SIGNALS = ("traces", "metrics", "logs")
 
 # The worker's process and its host, which it mostly has to itself: CPU, memory and disk (the project cache).
@@ -62,6 +70,7 @@ def parse_headers(text: str | None) -> dict[str, str] | None:
     if not text:
         return None
     from opentelemetry.util.re import parse_env_headers
+
     return parse_env_headers(text, liberal=True)
 
 
@@ -105,8 +114,11 @@ def _switches():
 
         def export(self, metrics_data, timeout_millis: float = 10_000, **kwargs):
             inner = self.inner
-            return inner.export(metrics_data, timeout_millis=timeout_millis) if inner is not None \
+            return (
+                inner.export(metrics_data, timeout_millis=timeout_millis)
+                if inner is not None
                 else MetricExportResult.SUCCESS
+            )
 
     class Logs(Switch, LogRecordExporter):
         def export(self, batch):
@@ -178,9 +190,16 @@ def setup(service: str, version: str, instance: str) -> bool:
     tracer_provider.add_span_processor(BatchSpanProcessor(_State.switches["traces"]))
     trace.set_tracer_provider(tracer_provider)
     from . import metricpoints
-    metrics.set_meter_provider(MeterProvider(resource=res, metric_readers=[
-        PeriodicExportingMetricReader(_State.switches["metrics"]),
-        metricpoints.reader("worker", instance)]))  # the API's metrics store
+
+    metrics.set_meter_provider(
+        MeterProvider(
+            resource=res,
+            metric_readers=[
+                PeriodicExportingMetricReader(_State.switches["metrics"]),
+                metricpoints.reader("worker", instance),
+            ],
+        )
+    )  # the API's metrics store
     SystemMetricsInstrumentor(config=SYSTEM_METRICS).instrument()
     logger_provider = LoggerProvider(resource=res)
     logger_provider.add_log_record_processor(BatchLogRecordProcessor(_State.switches["logs"]))
@@ -234,8 +253,12 @@ def watch_disk(path) -> None:
             return
         yield Observation(u.used / u.total if u.total else 0.0)
 
-    METER.create_observable_gauge("glodrik.worker.disk.utilization", [used], unit="1",
-                                  description="How full the file system of the project cache is")
+    METER.create_observable_gauge(
+        "glodrik.worker.disk.utilization",
+        [used],
+        unit="1",
+        description="How full the file system of the project cache is",
+    )
 
 
 class ConnectionLog:

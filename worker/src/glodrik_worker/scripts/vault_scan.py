@@ -44,8 +44,8 @@ def vault_secrets(ids):
         if C.DEFAULT_VAULT_IDENTITY_LIST or files:
             from ansible.cli import CLI
             from ansible.parsing.dataloader import DataLoader
-            out += CLI.setup_vault_secrets(DataLoader(), list(C.DEFAULT_VAULT_IDENTITY_LIST), files,
-                                           auto_prompt=False)
+
+            out += CLI.setup_vault_secrets(DataLoader(), list(C.DEFAULT_VAULT_IDENTITY_LIST), files, auto_prompt=False)
     except Exception as e:  # noqa: BLE001 - a missing password file of the project: Ansible's error, later
         print(f"the project's own vault passwords: {e}", file=sys.stderr)
     return out
@@ -55,8 +55,9 @@ class _Loader(yaml.SafeLoader):
     """YAML with Ansible's tags (!unsafe, !vault) read as plain values."""
 
 
-_Loader.add_multi_constructor("!", lambda loader, suffix, node: (
-    loader.construct_scalar(node) if isinstance(node, yaml.ScalarNode) else None))
+_Loader.add_multi_constructor(
+    "!", lambda loader, suffix, node: loader.construct_scalar(node) if isinstance(node, yaml.ScalarNode) else None
+)
 
 
 def leaves(text):

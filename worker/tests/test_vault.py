@@ -32,14 +32,17 @@ def test_spec_vaults(tmp_path):
     assert spec().vaults == []
 
 
-@pytest.mark.parametrize("vaults", [
-    {"id": "x"},
-    [{"id": "prod"}],
-    [{"id": "prod", "password": ""}],
-    [{"id": "a@b", "password": "x"}],  # would split --vault-id
-    [{"id": "a b", "password": "x"}],
-    [{"id": "prod", "password": "x"}, {"id": "prod", "password": "y"}],
-])
+@pytest.mark.parametrize(
+    "vaults",
+    [
+        {"id": "x"},
+        [{"id": "prod"}],
+        [{"id": "prod", "password": ""}],
+        [{"id": "a@b", "password": "x"}],  # would split --vault-id
+        [{"id": "a b", "password": "x"}],
+        [{"id": "prod", "password": "x"}, {"id": "prod", "password": "y"}],
+    ],
+)
 def test_bad_vaults(tmp_path, vaults):
     with pytest.raises(SpecError, match="vault"):
         with_vaults(tmp_path, vaults)
@@ -53,8 +56,7 @@ def test_vault_passwords_in_the_ee_directory(tmp_path):
     assert stat.S_IMODE((out / "vault/0").stat().st_mode) == 0o600
     assert stat.S_IMODE((out / "vault").stat().st_mode) == 0o700
     # ansible-runner passes env/cmdline to ansible-playbook; the scope's --list-hosts gets them too.
-    assert (out / "env/cmdline").read_text() == \
-        "--vault-id prod@/runner/vault/0 --vault-id default@/runner/vault/1"
+    assert (out / "env/cmdline").read_text() == "--vault-id prod@/runner/vault/0 --vault-id default@/runner/vault/1"
     cmd = runner.list_hosts_cmd(s, out)
     assert cmd[cmd.index("--vault-id") + 1] == "prod@/runner/vault/0"
     assert "pw-prod-123" not in json.dumps(cmd)
@@ -86,6 +88,7 @@ def fake_scan(monkeypatch, stdout="", rc=0, stderr=""):
     def run(cmd, **kw):
         calls.append((cmd, json.loads(kw["input"])))
         return subprocess.CompletedProcess(cmd, rc, stdout, stderr)
+
     monkeypatch.setattr(vault.subprocess, "run", run)
     return calls
 
@@ -150,18 +153,26 @@ def test_scan_script_compiles():
 def sync_spec(tmp_path, vaults=VAULTS):
     from glodrik_worker.spec import parse_any
     from test_inventory import spec as inventory_spec
+
     return parse_any(inventory_spec(vaults=vaults))
 
 
 def test_sync_vault_passwords(tmp_path, monkeypatch):
     """A sync gets its vault passwords as files, and ansible-inventory a --vault-id each; nothing else sees them."""
     from glodrik_worker import inventory
+
     monkeypatch.setenv("GLODRIK_MANAGEMENT_EE", "localhost/sync-ee:latest")
     s = sync_spec(tmp_path)
     assert {"pw-prod-123", "pw-default-456"} <= set(s.secrets())
     eedir = tmp_path / "ee"
-    inventory.render(s, eedir, lambda dest: (dest / "inventory").mkdir(parents=True)
-                     or (dest / "inventory/netbox_inventory.yml").write_text("plugin: x\n"))
+    inventory.render(
+        s,
+        eedir,
+        lambda dest: (
+            (dest / "inventory").mkdir(parents=True)
+            or (dest / "inventory/netbox_inventory.yml").write_text("plugin: x\n")
+        ),
+    )
     assert (eedir / "vault/0").read_text() == "pw-prod-123"
     assert stat.S_IMODE((eedir / "vault/0").stat().st_mode) == 0o600
     argv = json.loads((eedir / "env/extravars").read_text())["glodrik_inventory_argv"]
@@ -176,6 +187,7 @@ def test_sync_vault_passwords(tmp_path, monkeypatch):
 def test_seal_request(tmp_path, monkeypatch):
     """After ansible-inventory, the same script in the source's EE, told to seal what it wrote."""
     from glodrik_worker import inventory
+
     s = sync_spec(tmp_path)
     eedir = tmp_path / "ee"
     (eedir / "bin").mkdir(parents=True)
@@ -186,8 +198,11 @@ def test_seal_request(tmp_path, monkeypatch):
     cmd = inventory.ee_cmd(s, eedir, 1000)
     assert "--network" in cmd and cmd[cmd.index("--network") + 1] == "none"
     assert vault.seal(s, eedir, cmd, inventory.OUTPUT) == 3
-    assert calls[0][1] == {"ids": [["prod", "/runner/vault/0"], ["default", "/runner/vault/1"]],
-                           "files": ["vault.yml"], "seal": "/runner/out/inventory.json"}
+    assert calls[0][1] == {
+        "ids": [["prod", "/runner/vault/0"], ["default", "/runner/vault/1"]],
+        "files": ["vault.yml"],
+        "seal": "/runner/out/inventory.json",
+    }
 
 
 ANSIBLE_PYTHON = None
@@ -197,9 +212,18 @@ if (_playbook := shutil.which("ansible-playbook")) is not None:
 
 def in_ansible(code: str, *args: str) -> str:
     """Python run with Ansible's interpreter (the worker's has no Ansible)."""
-    return subprocess.run([ANSIBLE_PYTHON, "-c", "from ansible.parsing.vault import VaultLib, VaultSecret\n"
-                           "import sys\ns = VaultSecret(b'pw-prod-123'); lib = VaultLib([('prod', s)])\n" + code, *args],
-                          capture_output=True, text=True, check=True).stdout
+    return subprocess.run(
+        [
+            ANSIBLE_PYTHON,
+            "-c",
+            "from ansible.parsing.vault import VaultLib, VaultSecret\n"
+            "import sys\ns = VaultSecret(b'pw-prod-123'); lib = VaultLib([('prod', s)])\n" + code,
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
 
 
 ENCRYPT = "print(lib.encrypt(sys.argv[1], s, vault_id='prod').decode(), end='')"
@@ -212,18 +236,29 @@ def test_seal_with_ansible(tmp_path):
     inventory (strings at any depth, with the vault ID that opened it, the same at every run), inline values stay
     as they are, and the result opens with the password."""
     (tmp_path / "pw").write_text("pw-prod-123")
-    (tmp_path / "vars.yml").write_text(in_ansible(
-        ENCRYPT, "db_password: s3cr3t-db-pass\nport: 5432\nnested:\n  token: tok-abcdef-1\n"))
+    (tmp_path / "vars.yml").write_text(
+        in_ansible(ENCRYPT, "db_password: s3cr3t-db-pass\nport: 5432\nnested:\n  token: tok-abcdef-1\n")
+    )
     inline = {"__ansible_vault": in_ansible(ENCRYPT, "inline-secret-1")}
-    exported = {"_meta": {"hostvars": {"w1": {"db_password": "s3cr3t-db-pass", "inline": inline, "other": "x"}}},
-                "web": {"hosts": ["w1"], "vars": {"nested": {"token": "tok-abcdef-1"}, "port": 5432,
-                                                  "db_password": "something-else"}}}
+    exported = {
+        "_meta": {"hostvars": {"w1": {"db_password": "s3cr3t-db-pass", "inline": inline, "other": "x"}}},
+        "web": {
+            "hosts": ["w1"],
+            "vars": {"nested": {"token": "tok-abcdef-1"}, "port": 5432, "db_password": "something-else"},
+        },
+    }
 
     def run(name):
         (tmp_path / name).write_text(json.dumps(exported))
         req = {"ids": [["prod", str(tmp_path / "pw")]], "files": ["vars.yml"], "seal": str(tmp_path / name)}
-        r = subprocess.run([ANSIBLE_PYTHON, str(vault.SCAN)], input=json.dumps(req), capture_output=True, text=True,
-                           cwd=tmp_path, check=True)
+        r = subprocess.run(
+            [ANSIBLE_PYTHON, str(vault.SCAN)],
+            input=json.dumps(req),
+            capture_output=True,
+            text=True,
+            cwd=tmp_path,
+            check=True,
+        )
         return json.loads(r.stdout), json.loads((tmp_path / name).read_text())
 
     out, got = run("a.json")

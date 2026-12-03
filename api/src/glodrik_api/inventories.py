@@ -80,8 +80,13 @@ def credential_variables(cred: m.Credential) -> list[str]:
 
 
 def ordered_sources(session: Session, inventory_id: uuid.UUID) -> list[m.InventorySource]:
-    return list(session.scalars(select(m.InventorySource).where(m.InventorySource.inventory_id == inventory_id)
-                                .order_by(m.InventorySource.position, m.InventorySource.name)))
+    return list(
+        session.scalars(
+            select(m.InventorySource)
+            .where(m.InventorySource.inventory_id == inventory_id)
+            .order_by(m.InventorySource.position, m.InventorySource.name)
+        )
+    )
 
 
 def _order(session: Session, inventory_id: uuid.UUID) -> dict[uuid.UUID, int]:
@@ -142,10 +147,12 @@ def inventory_vars(session: Session, inventory_id: uuid.UUID) -> dict[str, Any]:
 
 def sourced_members(session: Session, group_id: uuid.UUID) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
     """The hosts and child groups sources put into a group."""
-    hosts = set(session.scalars(select(m.group_host_sources.c.host_id)
-                                .where(m.group_host_sources.c.group_id == group_id)))
-    children = set(session.scalars(select(m.group_child_sources.c.child_id)
-                                   .where(m.group_child_sources.c.parent_id == group_id)))
+    hosts = set(
+        session.scalars(select(m.group_host_sources.c.host_id).where(m.group_host_sources.c.group_id == group_id))
+    )
+    children = set(
+        session.scalars(select(m.group_child_sources.c.child_id).where(m.group_child_sources.c.parent_id == group_id))
+    )
     return hosts, children
 
 
@@ -166,15 +173,16 @@ def _clean_vars(raw: Any, where: str, changes: Changes) -> dict:
         return {}
     dropped = sorted(RESERVED_VARS & raw.keys() - {*ADDRESS_VARS, *PORT_VARS, PRIORITY_VAR})
     if dropped:
-        changes.warn(f"{where}: ignored {', '.join(dropped)}; Glodrik sets connections through credentials "
-                     "and gateways")
+        changes.warn(
+            f"{where}: ignored {', '.join(dropped)}; Glodrik sets connections through credentials and gateways"
+        )
     return {k: v for k, v in raw.items() if k not in RESERVED_VARS}
 
 
 def _port(value: Any, where: str, changes: Changes) -> int | None:
     try:
         port = int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         port = 0
     if not 1 <= port <= 65535:
         changes.warn(f"{where}: ignored port {value!r}")
@@ -236,7 +244,7 @@ def parse(data: Any, changes: Changes) -> _Reported:
         if PRIORITY_VAR in raw:
             try:
                 priority = int(raw[PRIORITY_VAR])
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 changes.warn(f"group {name}: ignored {PRIORITY_VAR} {raw[PRIORITY_VAR]!r}")
         groups[name] = (_clean_vars(raw, f"group {name}", changes), priority)
         members.update((name, h) for h in g.get("hosts") or [] if h in hosts)
@@ -269,13 +277,25 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
     session.flush()
 
     # Hosts.
-    existing = {name: (hid, manual) for hid, name, manual in session.execute(
-        select(m.Host.id, m.Host.name, m.Host.manual).where(m.Host.inventory_id == inv_id))}
-    claimed = {hid: (vars_, address, port) for hid, vars_, address, port in session.execute(
-        select(m.HostSource.host_id, m.HostSource.vars, m.HostSource.address, m.HostSource.port)
-        .where(m.HostSource.source_id == src_id))}
-    new_hosts = [{"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "address": n,
-                  "port": 22, "vars": {}} for n in rep.hosts if n not in existing]
+    existing = {
+        name: (hid, manual)
+        for hid, name, manual in session.execute(
+            select(m.Host.id, m.Host.name, m.Host.manual).where(m.Host.inventory_id == inv_id)
+        )
+    }
+    claimed = {
+        hid: (vars_, address, port)
+        for hid, vars_, address, port in session.execute(
+            select(m.HostSource.host_id, m.HostSource.vars, m.HostSource.address, m.HostSource.port).where(
+                m.HostSource.source_id == src_id
+            )
+        )
+    }
+    new_hosts = [
+        {"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "address": n, "port": 22, "vars": {}}
+        for n in rep.hosts
+        if n not in existing
+    ]
     if new_hosts:
         session.execute(insert(m.Host), new_hosts)
         existing.update({h["name"]: (h["id"], False) for h in new_hosts})
@@ -293,23 +313,35 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
         upserts.append({"host_id": hid, "source_id": src_id, "vars": vars_, "address": address, "port": port})
     if upserts:
         stmt = pg_insert(m.HostSource).values(upserts)
-        session.execute(stmt.on_conflict_do_update(
-            index_elements=["host_id", "source_id"],
-            set_={"vars": stmt.excluded.vars, "address": stmt.excluded.address, "port": stmt.excluded.port}))
+        session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["host_id", "source_id"],
+                set_={"vars": stmt.excluded.vars, "address": stmt.excluded.address, "port": stmt.excluded.port},
+            )
+        )
     gone = set(claimed) - set(host_ids.values())
     if gone:
         changes.hosts_removed = len(gone)
-        session.execute(delete(m.HostSource).where(m.HostSource.source_id == src_id,
-                                                   m.HostSource.host_id.in_(gone)))
+        session.execute(delete(m.HostSource).where(m.HostSource.source_id == src_id, m.HostSource.host_id.in_(gone)))
 
     # Groups.
-    gexisting = {name: gid for gid, name in session.execute(
-        select(m.Group.id, m.Group.name).where(m.Group.inventory_id == inv_id))}
-    gclaimed = {gid: (vars_, prio) for gid, vars_, prio in session.execute(
-        select(m.GroupSource.group_id, m.GroupSource.vars, m.GroupSource.priority)
-        .where(m.GroupSource.source_id == src_id))}
-    new_groups = [{"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "vars": {}}
-                  for n in rep.groups if n not in gexisting]
+    gexisting = {
+        name: gid
+        for gid, name in session.execute(select(m.Group.id, m.Group.name).where(m.Group.inventory_id == inv_id))
+    }
+    gclaimed = {
+        gid: (vars_, prio)
+        for gid, vars_, prio in session.execute(
+            select(m.GroupSource.group_id, m.GroupSource.vars, m.GroupSource.priority).where(
+                m.GroupSource.source_id == src_id
+            )
+        )
+    }
+    new_groups = [
+        {"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "vars": {}}
+        for n in rep.groups
+        if n not in gexisting
+    ]
     if new_groups:
         session.execute(insert(m.Group), new_groups)
         gexisting.update({g["name"]: g["id"] for g in new_groups})
@@ -327,38 +359,60 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
         gupserts.append({"group_id": gid, "source_id": src_id, "vars": vars_, "priority": prio})
     if gupserts:
         stmt = pg_insert(m.GroupSource).values(gupserts)
-        session.execute(stmt.on_conflict_do_update(
-            index_elements=["group_id", "source_id"],
-            set_={"vars": stmt.excluded.vars, "priority": stmt.excluded.priority}))
+        session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["group_id", "source_id"],
+                set_={"vars": stmt.excluded.vars, "priority": stmt.excluded.priority},
+            )
+        )
     ggone = set(gclaimed) - set(group_ids.values())
     if ggone:
         changes.groups_removed = len(ggone)
-        session.execute(delete(m.GroupSource).where(m.GroupSource.source_id == src_id,
-                                                    m.GroupSource.group_id.in_(ggone)))
+        session.execute(
+            delete(m.GroupSource).where(m.GroupSource.source_id == src_id, m.GroupSource.group_id.in_(ggone))
+        )
 
     # Memberships and nestings: the source's claims, then the rows in effect.
-    _replace_links(session, src_id, m.group_host_sources, "group_id", "host_id",
-                   {(group_ids[g], host_ids[h]) for g, h in rep.members})
-    _replace_links(session, src_id, m.group_child_sources, "parent_id", "child_id",
-                   {(group_ids[p], group_ids[c]) for p, c in rep.children})
+    _replace_links(
+        session,
+        src_id,
+        m.group_host_sources,
+        "group_id",
+        "host_id",
+        {(group_ids[g], host_ids[h]) for g, h in rep.members},
+    )
+    _replace_links(
+        session,
+        src_id,
+        m.group_child_sources,
+        "parent_id",
+        "child_id",
+        {(group_ids[p], group_ids[c]) for p, c in rep.children},
+    )
     _sync_links(session, inv_id, m.group_hosts, m.group_host_sources, "group_id", "host_id")
     _sync_links(session, inv_id, m.group_children, m.group_child_sources, "parent_id", "child_id")
 
     # What no claim holds any more goes.
-    session.execute(delete(m.Host).where(
-        m.Host.inventory_id == inv_id, m.Host.manual.is_(False),
-        ~exists().where(m.HostSource.host_id == m.Host.id)))
-    session.execute(delete(m.Group).where(
-        m.Group.inventory_id == inv_id, m.Group.manual.is_(False),
-        ~exists().where(m.GroupSource.group_id == m.Group.id)))
+    session.execute(
+        delete(m.Host).where(
+            m.Host.inventory_id == inv_id, m.Host.manual.is_(False), ~exists().where(m.HostSource.host_id == m.Host.id)
+        )
+    )
+    session.execute(
+        delete(m.Group).where(
+            m.Group.inventory_id == inv_id,
+            m.Group.manual.is_(False),
+            ~exists().where(m.GroupSource.group_id == m.Group.id),
+        )
+    )
     _check_cycles(session, inv_id)
     session.expire_all()
 
 
-def _replace_links(session: Session, src_id: uuid.UUID, table, a: str, b: str,
-                   wanted: set[tuple[uuid.UUID, uuid.UUID]]) -> None:
-    have = {(x, y) for x, y in session.execute(
-        select(table.c[a], table.c[b]).where(table.c.source_id == src_id))}
+def _replace_links(
+    session: Session, src_id: uuid.UUID, table, a: str, b: str, wanted: set[tuple[uuid.UUID, uuid.UUID]]
+) -> None:
+    have = {(x, y) for x, y in session.execute(select(table.c[a], table.c[b]).where(table.c.source_id == src_id))}
     for x, y in have - wanted:
         session.execute(delete(table).where(table.c.source_id == src_id, table.c[a] == x, table.c[b] == y))
     add = wanted - have
@@ -372,17 +426,24 @@ def _sync_links(session: Session, inv_id: uuid.UUID, table, claims, a: str, b: s
     claimed = select(claims.c[a], claims.c[b]).where(claims.c[a].in_(in_inventory)).distinct()
     stmt = pg_insert(table).from_select([a, b, "manual"], select(claimed.subquery(), false()))
     session.execute(stmt.on_conflict_do_nothing())
-    session.execute(delete(table).where(
-        table.c[a].in_(in_inventory), table.c.manual.is_(False),
-        ~exists().where(and_(claims.c[a] == table.c[a], claims.c[b] == table.c[b]))))
+    session.execute(
+        delete(table).where(
+            table.c[a].in_(in_inventory),
+            table.c.manual.is_(False),
+            ~exists().where(and_(claims.c[a] == table.c[a], claims.c[b] == table.c[b])),
+        )
+    )
 
 
 def _check_cycles(session: Session, inv_id: uuid.UUID) -> None:
     """Sources and hand-made nestings together must not form a cycle (Ansible would refuse it)."""
     edges: dict[uuid.UUID, list[uuid.UUID]] = {}
     names = dict(session.execute(select(m.Group.id, m.Group.name).where(m.Group.inventory_id == inv_id)).all())
-    for p, c in session.execute(select(m.group_children.c.parent_id, m.group_children.c.child_id)
-                                .where(m.group_children.c.parent_id.in_(list(names)))):
+    for p, c in session.execute(
+        select(m.group_children.c.parent_id, m.group_children.c.child_id).where(
+            m.group_children.c.parent_id.in_(list(names))
+        )
+    ):
         edges.setdefault(p, []).append(c)
     state: dict[uuid.UUID, int] = {}
 
@@ -404,10 +465,26 @@ def exclusive_hosts(session: Session, source_id: uuid.UUID) -> int:
     """Hosts that only this source holds: what removing it deletes."""
     other = m.HostSource.__table__.alias()
     return session.scalar(
-        select(func.count()).select_from(m.HostSource).join(m.Host, m.Host.id == m.HostSource.host_id)
-        .where(m.HostSource.source_id == source_id, m.Host.manual.is_(False),
-               ~exists().where(and_(other.c.host_id == m.HostSource.host_id, other.c.source_id != source_id))))
+        select(func.count())
+        .select_from(m.HostSource)
+        .join(m.Host, m.Host.id == m.HostSource.host_id)
+        .where(
+            m.HostSource.source_id == source_id,
+            m.Host.manual.is_(False),
+            ~exists().where(and_(other.c.host_id == m.HostSource.host_id, other.c.source_id != source_id)),
+        )
+    )
 
 
-__all__ = ["Changes", "SyncError", "apply", "remove", "effective_hosts", "effective_groups", "inventory_vars",
-           "ordered_sources", "sourced_members", "exclusive_hosts"]
+__all__ = [
+    "Changes",
+    "SyncError",
+    "apply",
+    "remove",
+    "effective_hosts",
+    "effective_groups",
+    "inventory_vars",
+    "ordered_sources",
+    "sourced_members",
+    "exclusive_hosts",
+]

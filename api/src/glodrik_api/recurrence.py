@@ -41,7 +41,7 @@ def zone(name: str) -> ZoneInfo:
         if not name or "/" not in name and name != "UTC":
             raise ZoneInfoNotFoundError(name)
         return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         raise RuleError(f"unknown time zone {name!r}: an IANA name such as Europe/Vienna or UTC") from None
 
 
@@ -66,10 +66,18 @@ def check(rule: object) -> dict:
         raise RuleError("interval: a whole number from 1 to 1000")
     try:
         start = datetime.strptime(rule.get("start") or "", "%Y-%m-%dT%H:%M")
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise RuleError("start: a local date and time such as 2026-12-01T03:00") from None
-    out: dict = {"frequency": freq, "interval": 1 if freq == "once" else interval, "start": start.strftime("%Y-%m-%dT%H:%M"),
-                 "times": [], "weekdays": [], "monthdays": [], "weekdays_of_month": [], "end": None}
+    out: dict = {
+        "frequency": freq,
+        "interval": 1 if freq == "once" else interval,
+        "start": start.strftime("%Y-%m-%dT%H:%M"),
+        "times": [],
+        "weekdays": [],
+        "monthdays": [],
+        "weekdays_of_month": [],
+        "end": None,
+    }
     if rule.get("end") is not None:
         if freq == "once":
             raise RuleError("end: not for a single run")
@@ -84,8 +92,12 @@ def check(rule: object) -> dict:
         out["end"] = end.isoformat()
     daily = freq in ("days", "weeks", "months")
     for key in ("times", "weekdays", "monthdays", "weekdays_of_month"):
-        if rule.get(key) and not daily or (key == "weekdays" and rule.get(key) and freq != "weeks") \
-                or (key in ("monthdays", "weekdays_of_month") and rule.get(key) and freq != "months"):
+        if (
+            rule.get(key)
+            and not daily
+            or (key == "weekdays" and rule.get(key) and freq != "weeks")
+            or (key in ("monthdays", "weekdays_of_month") and rule.get(key) and freq != "months")
+        ):
             raise RuleError(f"{key}: not for frequency {freq}")
     if daily:
         times = rule.get("times") or [start.strftime("%H:%M")]
@@ -99,21 +111,29 @@ def check(rule: object) -> dict:
         out["weekdays"] = sorted(set(days), key=WEEKDAYS.index)
     if freq == "months":
         mdays, nths = rule.get("monthdays") or [], rule.get("weekdays_of_month") or []
-        if not isinstance(mdays, list) or any(isinstance(d, bool) or not isinstance(d, int) or not (1 <= d <= 31 or d == -1)
-                                               for d in mdays):
+        if not isinstance(mdays, list) or any(
+            isinstance(d, bool) or not isinstance(d, int) or not (1 <= d <= 31 or d == -1) for d in mdays
+        ):
             raise RuleError("monthdays: days 1 to 31, or -1 for the last day")
         if not isinstance(nths, list):
             raise RuleError("weekdays_of_month: a list such as [{nth: 1, weekday: mon}]")
         clean = []
         for n in nths:
-            if not isinstance(n, dict) or set(n) != {"nth", "weekday"} or n["weekday"] not in WEEKDAYS \
-                    or isinstance(n["nth"], bool) or n["nth"] not in (1, 2, 3, 4, 5, -1):
+            if (
+                not isinstance(n, dict)
+                or set(n) != {"nth", "weekday"}
+                or n["weekday"] not in WEEKDAYS
+                or isinstance(n["nth"], bool)
+                or n["nth"] not in (1, 2, 3, 4, 5, -1)
+            ):
                 raise RuleError("weekdays_of_month: {nth: 1 to 5 or -1 (the last), weekday: mon to sun}")
             clean.append({"nth": n["nth"], "weekday": n["weekday"]})
         if not mdays and not clean:
             mdays = [start.day]
         out["monthdays"] = sorted(set(mdays), key=lambda d: d if d > 0 else 99)
-        out["weekdays_of_month"] = sorted({(c["nth"], c["weekday"]) for c in clean}, key=lambda c: (c[0] % 99, WEEKDAYS.index(c[1])))
+        out["weekdays_of_month"] = sorted(
+            {(c["nth"], c["weekday"]) for c in clean}, key=lambda c: (c[0] % 99, WEEKDAYS.index(c[1]))
+        )
         out["weekdays_of_month"] = [{"nth": a, "weekday": b} for a, b in out["weekdays_of_month"]]
     return out
 

@@ -23,22 +23,41 @@ export function GroupFormPage() {
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
   const group = groups.data?.find((g) => g.id === id);
   if (!inventory.data || !groups.data || (id && !group)) {
-    const error = inventory.error ?? groups.error ?? (id && groups.data && !group ? "group not found" : null);
+    const error =
+      inventory.error ?? groups.error ?? (id && groups.data && !group ? "group not found" : null);
     return (
       <PageSection>
-        {error ? <Alert variant="danger" isInline title={error} /> : <span className="glodrik-muted">Loading…</span>}
+        {error ? (
+          <Alert variant="danger" isInline title={error} />
+        ) : (
+          <span className="glodrik-muted">Loading…</span>
+        )}
       </PageSection>
     );
   }
-  return <GroupForm key={group?.id ?? "new"} inventory={inventory.data} group={group} owners={owners} />;
+  return (
+    <GroupForm key={group?.id ?? "new"} inventory={inventory.data} group={group} owners={owners} />
+  );
 }
 
-function GroupForm({ inventory, group, owners }: { inventory: Inventory; group?: Group; owners: Owners }) {
+function GroupForm({
+  inventory,
+  group,
+  owners,
+}: {
+  inventory: Inventory;
+  group?: Group;
+  owners: Owners;
+}) {
   const navigate = useNavigate();
   const sourced = !!group?.sources.length;
   const [form, setForm] = useState({
-    name: group?.name ?? "", priority: group?.priority === null || group?.priority === undefined ? "" : String(group.priority),
-    vars: varsText(group?.vars), credential_id: group?.credential_id ?? "", gateway_id: group?.gateway_id ?? "",
+    name: group?.name ?? "",
+    priority:
+      group?.priority === null || group?.priority === undefined ? "" : String(group.priority),
+    vars: varsText(group?.vars),
+    credential_id: group?.credential_id ?? "",
+    gateway_id: group?.gateway_id ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,24 +66,38 @@ function GroupForm({ inventory, group, owners }: { inventory: Inventory; group?:
   const vars = parseVars(form.vars);
   const priorityOk = form.priority.trim() === "" || /^-?\d+$/.test(form.priority.trim());
   const valid = !!form.name.trim() && vars !== null && priorityOk;
-  const set = (field: keyof typeof form) => (_e: unknown, v: string) => setForm((f) => ({ ...f, [field]: v }));
-  const back = group ? `/inventories/${inventory.id}/groups/${group.id}` : `/inventories/${inventory.id}?tab=groups`;
-  useBreadcrumb([{ label: inventory.name, to: `/inventories/${inventory.id}?tab=groups` },
-    ...(group ? [{ label: group.name, to: back }, { label: "Edit" }] : [{ label: "New group" }])]);
+  const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
+    setForm((f) => ({ ...f, [field]: v }));
+  const back = group
+    ? `/inventories/${inventory.id}/groups/${group.id}`
+    : `/inventories/${inventory.id}?tab=groups`;
+  useBreadcrumb([
+    { label: inventory.name, to: `/inventories/${inventory.id}?tab=groups` },
+    ...(group ? [{ label: group.name, to: back }, { label: "Edit" }] : [{ label: "New group" }]),
+  ]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || busy) return;
-    const connection = { credential_id: form.credential_id || null, gateway_id: form.gateway_id || null };
-    const body = sourced ? connection : {
-      name: form.name.trim(), priority: form.priority.trim() === "" ? null : Number(form.priority), vars: vars!,
-      ...connection,
+    const connection = {
+      credential_id: form.credential_id || null,
+      gateway_id: form.gateway_id || null,
     };
+    const body = sourced
+      ? connection
+      : {
+          name: form.name.trim(),
+          priority: form.priority.trim() === "" ? null : Number(form.priority),
+          vars: vars!,
+          ...connection,
+        };
     setBusy(true);
     setError(null);
     try {
       const base = `/inventories/${inventory.id}/groups`;
-      const saved = group ? await api.patch<Group>(`${base}/${group.id}`, body) : await api.post<Group>(base, body);
+      const saved = group
+        ? await api.patch<Group>(`${base}/${group.id}`, body)
+        : await api.post<Group>(base, body);
       navigate(`${base}/${saved.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -78,44 +111,98 @@ function GroupForm({ inventory, group, owners }: { inventory: Inventory; group?:
         <div className="glodrik-form-narrow glodrik-form-head">
           {/* A group is part of its inventory: the inventory's icon. */}
           <KindTitle kind="inventory">{group ? "Edit group" : "New group"}</KindTitle>
-          <span className="glodrik-muted"><span className="glodrik-required">*</span> Required</span>
+          <span className="glodrik-muted">
+            <span className="glodrik-required">*</span> Required
+          </span>
         </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
         <Form id="group-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
-          {(error || choices.error) && <Alert variant="danger" isInline title={error ?? choices.error} />}
-          {group && sourced && <SourcedNote fromGit="name, priority and variables"
-            here="credential and gateway" sources={group.sources} />}
+          {(error || choices.error) && (
+            <Alert variant="danger" isInline title={error ?? choices.error} />
+          )}
+          {group && sourced && (
+            <SourcedNote
+              fromGit="name, priority and variables"
+              here="credential and gateway"
+              sources={group.sources}
+            />
+          )}
           <Section title="General">
             <div className="glodrik-form-grid">
-              <FormGroup label="Name" isRequired fieldId="g-name" labelHelp={<FieldHelp label="Name">
-                As templates, playbooks and limits name it: letters, digits, _ and -.</FieldHelp>}>
-                <TextInput id="g-name" value={form.name} onChange={set("name")} isRequired maxLength={255}
-                  isDisabled={sourced} autoFocus={!group} className="glodrik-mono" />
+              <FormGroup
+                label="Name"
+                isRequired
+                fieldId="g-name"
+                labelHelp={
+                  <FieldHelp label="Name">
+                    As templates, playbooks and limits name it: letters, digits, _ and -.
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="g-name"
+                  value={form.name}
+                  onChange={set("name")}
+                  isRequired
+                  maxLength={255}
+                  isDisabled={sourced}
+                  autoFocus={!group}
+                  className="glodrik-mono"
+                />
               </FormGroup>
-              <FormGroup label="Priority" fieldId="g-priority" labelHelp={<FieldHelp label="Priority">
-                ansible_group_priority. A host gets the variables of every group it's in: the inventory's first, then
-                parents before children, groups of one level by priority (the higher wins), then the host's own.
-                Empty: 1, Ansible's default.</FieldHelp>}>
-                <TextInput id="g-priority" type="number" value={form.priority} onChange={set("priority")}
-                  isDisabled={sourced} validated={priorityOk ? "default" : "error"} />
+              <FormGroup
+                label="Priority"
+                fieldId="g-priority"
+                labelHelp={
+                  <FieldHelp label="Priority">
+                    ansible_group_priority. A host gets the variables of every group it's in: the
+                    inventory's first, then parents before children, groups of one level by priority
+                    (the higher wins), then the host's own. Empty: 1, Ansible's default.
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="g-priority"
+                  type="number"
+                  value={form.priority}
+                  onChange={set("priority")}
+                  isDisabled={sourced}
+                  validated={priorityOk ? "default" : "error"}
+                />
               </FormGroup>
             </div>
           </Section>
 
           <Section title="Connection">
-            <ConnectionFields prefix="g" credentialId={form.credential_id} gatewayId={form.gateway_id}
+            <ConnectionFields
+              prefix="g"
+              credentialId={form.credential_id}
+              gatewayId={form.gateway_id}
               onCredential={(v) => setForm((f) => ({ ...f, credential_id: v }))}
               onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
-              choices={choices} owners={owners} owner={inventory.team_id} current={group} />
+              choices={choices}
+              owners={owners}
+              owner={inventory.team_id}
+              current={group}
+            />
           </Section>
 
           <Section title="Variables">
-            <VarsField id="g-vars" value={form.vars} onChange={(v) => setForm((f) => ({ ...f, vars: v }))} disabled={sourced} />
+            <VarsField
+              id="g-vars"
+              value={form.vars}
+              onChange={(v) => setForm((f) => ({ ...f, vars: v }))}
+              disabled={sourced}
+            />
           </Section>
           <div className="glodrik-form-actions">
-            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>Cancel</Button>
-            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>{group ? "Save changes" : "Add group"}</Button>
+            <Button variant="secondary" onClick={() => navigate(back)} isDisabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={busy} isDisabled={busy || !valid}>
+              {group ? "Save changes" : "Add group"}
+            </Button>
           </div>
         </Form>
       </PageSection>

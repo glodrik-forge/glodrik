@@ -2,25 +2,71 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The project's statistics tab (ProjectStats.tsx): Glodrik's figures and charts (src/charts). */
 
-.glodrik-stats { display: flex; flex-direction: column; gap: 0.75rem; }
+.glodrik-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
 /* The filters and the period: no panel of their own, as they set the whole tab. */
-.glodrik-stats-toolbar { padding: 0; }
+.glodrik-stats-toolbar {
+  padding: 0;
+}
 
-.glodrik-chart { overflow: hidden; }
+.glodrik-chart {
+  overflow: hidden;
+}
 
 .glodrik-sync-health {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
   padding: 0.9rem 1.25rem;
 }
-.glodrik-sync-health > span + span:not(.glodrik-sync-ticks) { padding-inline-start: 1.25rem; border-inline-start: 1px solid var(--glodrik-border); }
-.glodrik-sync-health-title { display: inline-flex; align-items: center; gap: 0.5rem; font-size: var(--pf-t--global--font--size--body--lg); font-weight: 600; }
-.glodrik-sync-ticks { display: inline-flex; gap: 3px; flex: 1; min-width: 8rem; }
-.glodrik-tick { display: inline-block; width: 4px; height: 1.2rem; border-radius: 1px; background: var(--glodrik-neutral); }
-.glodrik-tick-successful { background: var(--glodrik-success); }
-.glodrik-tick-failed, .glodrik-tick-error { background: var(--glodrik-danger); }
-.glodrik-tick-running, .glodrik-tick-pending, .glodrik-tick-waiting { background: var(--glodrik-progress); }
-.glodrik-tick:hover { outline: 2px solid var(--glodrik-accent); }
-.glodrik-sync-health-link { margin-inline-start: auto; }
+.glodrik-sync-health > span + span:not(.glodrik-sync-ticks) {
+  padding-inline-start: 1.25rem;
+  border-inline-start: 1px solid var(--glodrik-border);
+}
+.glodrik-sync-health-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--pf-t--global--font--size--body--lg);
+  font-weight: 600;
+}
+.glodrik-sync-ticks {
+  display: inline-flex;
+  gap: 3px;
+  flex: 1;
+  min-width: 8rem;
+}
+.glodrik-tick {
+  display: inline-block;
+  width: 4px;
+  height: 1.2rem;
+  border-radius: 1px;
+  background: var(--glodrik-neutral);
+}
+.glodrik-tick-successful {
+  background: var(--glodrik-success);
+}
+.glodrik-tick-failed,
+.glodrik-tick-error {
+  background: var(--glodrik-danger);
+}
+.glodrik-tick-running,
+.glodrik-tick-pending,
+.glodrik-tick-waiting {
+  background: var(--glodrik-progress);
+}
+.glodrik-tick:hover {
+  outline: 2px solid var(--glodrik-accent);
+}
+.glodrik-sync-health-link {
+  margin-inline-start: auto;
+}
 
-.pf-v6-c-form-control.glodrik-date { width: 10.5rem; flex: none; }
-
+.pf-v6-c-form-control.glodrik-date {
+  width: 10.5rem;
+  flex: none;
+}

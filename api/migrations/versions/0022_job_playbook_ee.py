@@ -14,8 +14,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '3f8a6d2b9c41'
-down_revision = '9e4b1c7d2f36'
+revision = "3f8a6d2b9c41"
+down_revision = "9e4b1c7d2f36"
 branch_labels = None
 depends_on = None
 
@@ -37,10 +37,12 @@ FROM jobs j WHERE {VISIBLE};
 
 
 def upgrade() -> None:
-    op.add_column('jobs', sa.Column('playbook', sa.Text(), nullable=True))
-    op.add_column('jobs', sa.Column('ee_image', sa.Text(), nullable=True))
-    op.execute("UPDATE jobs j SET playbook = t.playbook, ee_image = t.ee_image FROM templates t "
-               "WHERE j.template_id = t.id AND j.kind = 'playbook'")
+    op.add_column("jobs", sa.Column("playbook", sa.Text(), nullable=True))
+    op.add_column("jobs", sa.Column("ee_image", sa.Text(), nullable=True))
+    op.execute(
+        "UPDATE jobs j SET playbook = t.playbook, ee_image = t.ee_image FROM templates t "
+        "WHERE j.template_id = t.id AND j.kind = 'playbook'"
+    )
     op.execute(VIEW.format(extra=",\n       j.playbook, j.ee_image"))
     op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats")
 
@@ -49,5 +51,5 @@ def downgrade() -> None:
     op.execute("DROP VIEW stats.jobs")
     op.execute(VIEW.format(extra=""))
     op.execute("GRANT SELECT ON ALL TABLES IN SCHEMA stats TO glodrik_stats")
-    op.drop_column('jobs', 'ee_image')
-    op.drop_column('jobs', 'playbook')
+    op.drop_column("jobs", "ee_image")
+    op.drop_column("jobs", "playbook")

@@ -19,27 +19,42 @@ def env_cred(api, entries):
 
 
 def test_template_application_credentials(api, setup, client, admin, worker):
-    satellite = env_cred(api, [{"name": "SATELLITE_TOKEN", "value": "sat-s3cret"},
-                               {"name": "IPA_KEYTAB", "file": True, "value": "keytab-bytes"}])
-    nb = api.post("/credentials", {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com",
-                                   "password": "nb-tok3n"})
+    satellite = env_cred(
+        api,
+        [
+            {"name": "SATELLITE_TOKEN", "value": "sat-s3cret"},
+            {"name": "IPA_KEYTAB", "file": True, "value": "keytab-bytes"},
+        ],
+    )
+    nb = api.post(
+        "/credentials",
+        {"name": f"nb-{uid()}", "kind": "netbox", "url": "https://netbox.example.com", "password": "nb-tok3n"},
+    )
     t = setup["template"]
     assert t["application_credential_ids"] == []
     t = api.patch(f"/templates/{t['id']}", {"application_credential_ids": [satellite["id"], nb["id"]]})
     assert set(t["application_credential_ids"]) == {satellite["id"], nb["id"]}
     # Other changes keep them.
     assert set(api.patch(f"/templates/{t['id']}", {"limit": "targets"})["application_credential_ids"]) == {
-        satellite["id"], nb["id"]}
+        satellite["id"],
+        nb["id"],
+    }
     # The job's spec: the variables, and the files by their variable.
     job = api.post(f"/templates/{t['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
-    assert spec["environment"] == {"SATELLITE_TOKEN": "sat-s3cret", "NETBOX_API": "https://netbox.example.com",
-                                   "NETBOX_TOKEN": "nb-tok3n"}
+    assert spec["environment"] == {
+        "SATELLITE_TOKEN": "sat-s3cret",
+        "NETBOX_API": "https://netbox.example.com",
+        "NETBOX_TOKEN": "nb-tok3n",
+    }
     assert spec["files"] == {"IPA_KEYTAB": "keytab-bytes"}
     # In the audit log by name.
     entries = client.get("/api/audit", params={"action": "template.updated", "object": t["id"]}, headers=admin).json()
-    assert any(sorted(e["changes"].get("application_credentials", {}).get("added") or [])
-               == sorted([satellite["name"], nb["name"]]) for e in entries["items"])
+    assert any(
+        sorted(e["changes"].get("application_credentials", {}).get("added") or [])
+        == sorted([satellite["name"], nb["name"]])
+        for e in entries["items"]
+    )
     # In use: not deleted.
     assert client.delete(f"/api/credentials/{nb['id']}", headers=admin).status_code == 409
     t = api.patch(f"/templates/{t['id']}", {"application_credential_ids": []})
@@ -59,10 +74,20 @@ def test_bad_template_application_credentials(api, setup):
     api.patch(path, {"application_credential_ids": [str(uuid.uuid4())]}, expect=422)
     api.patch(path, {"application_credential_ids": None}, expect=422)
     # Glodrik's own variables can't be part of a credential.
-    api.post("/credentials", {"name": f"app-{uid()}", "kind": "environment",
-                              "environment": [{"name": "GLODRIK_JOB", "value": "0"}]}, expect=422)
-    t2 = api.post("/templates", {"name": f"t-{uid()}", "project_id": setup["project"]["id"], "playbook": "site.yml",
-                                 "inventory_id": setup["inv"]["id"],
-                                 "execution_environment_id": setup["template"]["execution_environment_id"],
-                                 "application_credential_ids": [a["id"]]})
+    api.post(
+        "/credentials",
+        {"name": f"app-{uid()}", "kind": "environment", "environment": [{"name": "GLODRIK_JOB", "value": "0"}]},
+        expect=422,
+    )
+    t2 = api.post(
+        "/templates",
+        {
+            "name": f"t-{uid()}",
+            "project_id": setup["project"]["id"],
+            "playbook": "site.yml",
+            "inventory_id": setup["inv"]["id"],
+            "execution_environment_id": setup["template"]["execution_environment_id"],
+            "application_credential_ids": [a["id"]],
+        },
+    )
     assert t2["application_credential_ids"] == [a["id"]]

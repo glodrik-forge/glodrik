@@ -40,22 +40,71 @@ from ansible import release  # noqa: E402
 # Glodrik's own connection settings in the EE's inventory: not the project's, shown as references by the API.
 GLODRIK_VARS = {"ansible_ssh_common_args", "ansible_ssh_executable", "ansible_ssh_extra_args"}
 # Variables Ansible sets itself for every play (magic variables), left out.
-MAGIC = {"hostvars", "vars", "environment", "omit", "playbook_dir", "play_hosts", "groups", "group_names",
-         "inventory_hostname", "inventory_hostname_short", "inventory_dir", "inventory_file", "ansible_play_hosts",
-         "ansible_play_hosts_all", "ansible_play_batch", "ansible_play_role_names", "ansible_role_names", "role_names",
-         "ansible_play_name", "ansible_version", "ansible_check_mode", "ansible_diff_mode", "ansible_forks",
-         "ansible_inventory_sources", "ansible_skip_tags", "ansible_run_tags", "ansible_verbosity",
-         "ansible_config_file", "ansible_playbook_python", "ansible_search_path", "ansible_collection_name",
-         "ansible_dependent_role_names", "ansible_parent_role_names", "ansible_parent_role_paths",
-         "ansible_role_name", "ansible_loop_var", "ansible_index_var", "ansible_facts", "ansible_local",
-         "ansible_config_version", "ansible_limit"}
+MAGIC = {
+    "hostvars",
+    "vars",
+    "environment",
+    "omit",
+    "playbook_dir",
+    "play_hosts",
+    "groups",
+    "group_names",
+    "inventory_hostname",
+    "inventory_hostname_short",
+    "inventory_dir",
+    "inventory_file",
+    "ansible_play_hosts",
+    "ansible_play_hosts_all",
+    "ansible_play_batch",
+    "ansible_play_role_names",
+    "ansible_role_names",
+    "role_names",
+    "ansible_play_name",
+    "ansible_version",
+    "ansible_check_mode",
+    "ansible_diff_mode",
+    "ansible_forks",
+    "ansible_inventory_sources",
+    "ansible_skip_tags",
+    "ansible_run_tags",
+    "ansible_verbosity",
+    "ansible_config_file",
+    "ansible_playbook_python",
+    "ansible_search_path",
+    "ansible_collection_name",
+    "ansible_dependent_role_names",
+    "ansible_parent_role_names",
+    "ansible_parent_role_paths",
+    "ansible_role_name",
+    "ansible_loop_var",
+    "ansible_index_var",
+    "ansible_facts",
+    "ansible_local",
+    "ansible_config_version",
+    "ansible_limit",
+}
 MAX_TEXT = 64 * 1024
 
-context._init_global_context(Namespace(
-    extra_vars=[f"@{os.path.join(ROOT, 'env', 'extravars')}"], tags=["all"], skip_tags=[], check=False, diff=False,
-    forks=5, inventory=[os.path.join(ROOT, "inventory", "hosts.json")], subset=request.get("limit"), verbosity=0,
-    become=False, flush_cache=False, start_at_task=None, listhosts=False, listtasks=False, listtags=False,
-    syntax=False))
+context._init_global_context(
+    Namespace(
+        extra_vars=[f"@{os.path.join(ROOT, 'env', 'extravars')}"],
+        tags=["all"],
+        skip_tags=[],
+        check=False,
+        diff=False,
+        forks=5,
+        inventory=[os.path.join(ROOT, "inventory", "hosts.json")],
+        subset=request.get("limit"),
+        verbosity=0,
+        become=False,
+        flush_cache=False,
+        start_at_task=None,
+        listhosts=False,
+        listtasks=False,
+        listtags=False,
+        syntax=False,
+    )
+)
 
 # As ansible-playbook does first: the plugin loader with the configured collection paths (resolves FQCN modules).
 try:
@@ -186,8 +235,13 @@ def layers(vm, loader, play, host, templar):
     basedir = loader.get_basedir()
     out = []
     for role in play.roles:
-        out.append((f"role {role.get_name()}: defaults", role.get_default_vars(),
-                    relative(os.path.join(role_path(role), "defaults", "main.yml"))))
+        out.append(
+            (
+                f"role {role.get_name()}: defaults",
+                role.get_default_vars(),
+                relative(os.path.join(role_path(role), "defaults", "main.yml")),
+            )
+        )
     groups = sorted(host.get_groups(), key=lambda g: (g.depth, g.priority, g.name))
     for g in groups:
         out.append(("inventory: all" if g.name == "all" else f"inventory: group {g.name}", g.get_vars(), None))
@@ -208,14 +262,21 @@ def layers(vm, loader, play, host, templar):
                 out.append((f"play vars_files: {templar.template(name)}", data, relative(path)))
                 break
     for role in play.roles:
-        out.append((f"role {role.get_name()}: vars", role.get_vars(include_params=False, only_exports=True),
-                    relative(os.path.join(role_path(role), "vars", "main.yml"))))
+        out.append(
+            (
+                f"role {role.get_name()}: vars",
+                role.get_vars(include_params=False, only_exports=True),
+                relative(os.path.join(role_path(role), "vars", "main.yml")),
+            )
+        )
     out.append(("extra vars", vm.extra_vars, None))
     return out
 
 
 def same(a, b):
-    return json.dumps(plain(a, {}), sort_keys=True, default=str) == json.dumps(plain(b, {}), sort_keys=True, default=str)
+    return json.dumps(plain(a, {}), sort_keys=True, default=str) == json.dumps(
+        plain(b, {}), sort_keys=True, default=str
+    )
 
 
 def explain(final, stack):
@@ -227,9 +288,11 @@ def explain(final, stack):
         if same(stack[i][1], final):
             winner = i
             break
+
     def origin(label, v, default):
         path, line = first_origin(v, default)
         return {"layer": label, "path": path, "line": line}
+
     frm = origin(*stack[winner]) if winner is not None else {"layer": "Ansible", "path": None, "line": None}
     below = stack[:winner] if winner is not None else stack
     replaced = [{"value": plain(v, {}), "from": origin(label, v, default)} for label, v, default in reversed(below)]
@@ -270,7 +333,9 @@ def main():
             for name in sorted(final):
                 if name in MAGIC or name in GLODRIK_VARS or name.startswith("ansible_facts"):
                     continue
-                entry["vars"][name] = explain(final[name], [(label, v[name], path) for label, v, path in stack if name in v])
+                entry["vars"][name] = explain(
+                    final[name], [(label, v[name], path) for label, v, path in stack if name in v]
+                )
         except Exception as e:  # noqa: BLE001 - this play only
             entry["error"] = str(e)
     return out

@@ -2,10 +2,28 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* A playbook in full (PlaybookDetails.tsx), on the panel of EventDetails (event-details.css). Ansible's keywords
    are wider than the event's terms; YAML in the panel's one text size (event-details.css). */
-.glodrik-playbook .glodrik-event-facts > div { grid-template-columns: 8.5rem minmax(0, 1fr); }
-.glodrik-playbook-yaml { font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-playbook-yaml { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.glodrik-playbook .glodrik-event-facts > div {
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+}
+.glodrik-playbook-yaml {
+  font-size: var(--pf-t--global--font--size--body--default);
+}
+.glodrik-playbook-yaml {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 /* The playbook's icon and file name as the panel's title. */
-.glodrik-playbook-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0; overflow-wrap: anywhere; }
+.glodrik-playbook-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 /* A play's tags (Tags): chips that wrap. */
-.glodrik-playbook-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.glodrik-playbook-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}

@@ -49,8 +49,13 @@ def _tasks(session, job: m.Job) -> tuple[list[tuple], dict[tuple, dict], dict[tu
             if r.task_uuid:
                 key_of[r.task_uuid] = key
             order.append(key)
-            info[key] = {"play": r.play, "task": r.task, "task_path": summaries.task_path(r.task_path),
-                         "action": r.action, "uuid": r.task_uuid}
+            info[key] = {
+                "play": r.play,
+                "task": r.task,
+                "task_path": summaries.task_path(r.task_path),
+                "action": r.action,
+                "uuid": r.task_uuid,
+            }
         if r.host:
             results[key][r.host] = (r.status, r.duration)
     return order, info, results
@@ -85,6 +90,7 @@ def _short(value: Any) -> str | None:
 
 def differences(session, a: m.Job, b: m.Job) -> list[dict]:
     """How the runs were launched differently: [{field, label, a, b}], extra variables one by one."""
+
     def inventory(j: m.Job) -> str | None:
         inv = session.get(m.Inventory, j.inventory_id) if j.inventory_id else None
         return inv.name if inv else None
@@ -99,7 +105,11 @@ def differences(session, a: m.Job, b: m.Job) -> list[dict]:
         ("content", "Content commit", lambda j: j.project_content_revision),
         ("ee_image", "Execution environment", lambda j: j.ee_image),
         ("ee_digest", "Image digest", lambda j: j.ee_digest),
-        ("strict_scope", "Strict scope", lambda j: None if j.strict_scope is None else ("on" if j.strict_scope else "off")),
+        (
+            "strict_scope",
+            "Strict scope",
+            lambda j: None if j.strict_scope is None else ("on" if j.strict_scope else "off"),
+        ),
         ("timeout", "Timeout", lambda j: f"{j.timeout_seconds} s" if j.timeout_seconds else None),
         ("secret_vars", "Secret survey answers", lambda j: ", ".join(sorted(j.secret_var_names or [])) or None),
         ("launched_by", "Launched by", lambda j: j.launched_by),
@@ -114,8 +124,14 @@ def differences(session, a: m.Job, b: m.Job) -> list[dict]:
     ea, eb = a.extra_vars or {}, b.extra_vars or {}
     for key in sorted(set(ea) | set(eb)):
         if ea.get(key) != eb.get(key) or (key in ea) != (key in eb):
-            out.append({"field": f"extra_vars.{key}", "label": key,
-                        "a": _short(ea.get(key)) if key in ea else None, "b": _short(eb.get(key)) if key in eb else None})
+            out.append(
+                {
+                    "field": f"extra_vars.{key}",
+                    "label": key,
+                    "a": _short(ea.get(key)) if key in ea else None,
+                    "b": _short(eb.get(key)) if key in eb else None,
+                }
+            )
     return out
 
 
@@ -132,8 +148,16 @@ def compare(session, a: m.Job, b: m.Job) -> dict:
     for i, key in enumerate(order):
         ia, ib = info_a.get(key), info_b.get(key)
         first = ia or ib
-        tasks.append({"play": first["play"], "task": first["task"], "action": first["action"],
-                      "task_path": first["task_path"], "a": ia["uuid"] if ia else None, "b": ib["uuid"] if ib else None})
+        tasks.append(
+            {
+                "play": first["play"],
+                "task": first["task"],
+                "action": first["action"],
+                "task_path": first["task_path"],
+                "a": ia["uuid"] if ia else None,
+                "b": ib["uuid"] if ib else None,
+            }
+        )
         ra, rb = res_a.get(key, {}), res_b.get(key, {})
         for host in sorted(set(ra) | set(rb), key=host_index.__getitem__):
             sa, sb = ra.get(host, (None, None)), rb.get(host, (None, None))

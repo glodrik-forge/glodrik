@@ -15,16 +15,25 @@ def _reset():
     dates.configure(dates.DEFAULT)
 
 
-RULE = {"frequency": "weeks", "interval": 1, "start": "2026-11-28T15:00", "weekdays": ["mon"], "times": ["03:00", "15:30"],
-        "end": "2026-12-31"}
+RULE = {
+    "frequency": "weeks",
+    "interval": 1,
+    "start": "2026-11-28T15:00",
+    "weekdays": ["mon"],
+    "times": ["03:00", "15:30"],
+    "end": "2026-12-31",
+}
 
 
-@pytest.mark.parametrize("name,stamp,text", [
-    ("iso", "2026-11-28 15:04", "every week on Monday at 03:00 and 15:30 until 2026-12-31"),
-    ("eu", "28.11.2026 15:04", "every week on Monday at 03:00 and 15:30 until 31.12.2026"),
-    ("uk", "28/11/2026 15:04", "every week on Monday at 03:00 and 15:30 until 31/12/2026"),
-    ("us", "11/28/2026 3:04 PM", "every week on Monday at 3:00 AM and 3:30 PM until 12/31/2026"),
-])
+@pytest.mark.parametrize(
+    "name,stamp,text",
+    [
+        ("iso", "2026-11-28 15:04", "every week on Monday at 03:00 and 15:30 until 2026-12-31"),
+        ("eu", "28.11.2026 15:04", "every week on Monday at 03:00 and 15:30 until 31.12.2026"),
+        ("uk", "28/11/2026 15:04", "every week on Monday at 03:00 and 15:30 until 31/12/2026"),
+        ("us", "11/28/2026 3:04 PM", "every week on Monday at 3:00 AM and 3:30 PM until 12/31/2026"),
+    ],
+)
 def test_formats(name, stamp, text):
     dates.configure(name)
     assert dates.stamp(datetime(2026, 11, 28, 15, 4, 7)) == stamp

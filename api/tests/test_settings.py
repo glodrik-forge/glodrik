@@ -12,8 +12,14 @@ from test_oidc import fake  # noqa: F401 - fixture
 from test_resources import api, setup  # noqa: F401 - fixtures
 from test_users import PASSWORD, make_user  # noqa: F401 - fixture
 
-SSO_ENV = ("GLODRIK_OIDC_ISSUER", "GLODRIK_OIDC_CLIENT_ID", "GLODRIK_OIDC_CLIENT_SECRET", "GLODRIK_OIDC_NAME",
-           "GLODRIK_OIDC_ADMIN_GROUPS", "GLODRIK_OIDC_CA_FILE")
+SSO_ENV = (
+    "GLODRIK_OIDC_ISSUER",
+    "GLODRIK_OIDC_CLIENT_ID",
+    "GLODRIK_OIDC_CLIENT_SECRET",
+    "GLODRIK_OIDC_NAME",
+    "GLODRIK_OIDC_ADMIN_GROUPS",
+    "GLODRIK_OIDC_CA_FILE",
+)
 
 
 @pytest.fixture
@@ -34,8 +40,14 @@ def by_key(r) -> dict:
 def test_who_and_what(api, client, make_user, clean):
     """System admins see every setting with where it comes from; others don't see them at all."""
     got = by_key(api.get("/settings"))
-    assert got["event_retention_days"] == {"key": "event_retention_days", "env": "GLODRIK_EVENT_RETENTION_DAYS",
-                                           "source": "default", "value": 90, "set": True, "default": 90}
+    assert got["event_retention_days"] == {
+        "key": "event_retention_days",
+        "env": "GLODRIK_EVENT_RETENTION_DAYS",
+        "source": "default",
+        "value": 90,
+        "set": True,
+        "default": 90,
+    }
     # The tests' environment sets this one: shown, locked.
     assert got["worker_offline_seconds"]["source"] == "environment" and got["worker_offline_seconds"]["value"] == 86400
     user = make_user()
@@ -56,11 +68,13 @@ def test_saved_applied_audited_and_reset(api, client, clean):
     got = by_key(api.patch("/settings", {"date_format": ""}))
     assert (got["date_format"]["value"], got["date_format"]["source"]) == ("iso", "default")
     assert api.get("/me")["date_format"] == "iso"
-    for body, why in (({"worker_offline_seconds": 120}, "GLODRIK_WORKER_OFFLINE_SECONDS"),
-                      ({"event_retention_days": -1}, "between 0 and 3650"),
-                      ({"event_retention_days": 1.5}, "whole number"),
-                      ({"date_format": "de"}, "one of iso"),
-                      ({"nonsense": 1}, "no such setting")):
+    for body, why in (
+        ({"worker_offline_seconds": 120}, "GLODRIK_WORKER_OFFLINE_SECONDS"),
+        ({"event_retention_days": -1}, "between 0 and 3650"),
+        ({"event_retention_days": 1.5}, "whole number"),
+        ({"date_format": "de"}, "one of iso"),
+        ({"nonsense": 1}, "no such setting"),
+    ):
         r = api.patch("/settings", body, expect=422)
         assert why in r["detail"], (body, r)
 
@@ -90,9 +104,18 @@ def test_single_sign_on(api, client, fake, monkeypatch, clean):  # noqa: F811
     assert "can't be reached" in api.post("/settings/sso-check", {"issuer": "http://127.0.0.1:9"}, expect=422)["detail"]
     r = api.patch("/settings", {"oidc_issuer": fake.base}, expect=422)
     assert "client ID and the client secret" in r["detail"]
-    got = by_key(api.patch("/settings", {"oidc_issuer": fake.base, "oidc_client_id": "glodrik",
-                                         "oidc_client_secret": "s3cret", "oidc_name": "Keycloak",
-                                         "oidc_admin_groups": ["ops", "admins"]}))
+    got = by_key(
+        api.patch(
+            "/settings",
+            {
+                "oidc_issuer": fake.base,
+                "oidc_client_id": "glodrik",
+                "oidc_client_secret": "s3cret",
+                "oidc_name": "Keycloak",
+                "oidc_admin_groups": ["ops", "admins"],
+            },
+        )
+    )
     assert got["oidc_client_secret"]["value"] is None and got["oidc_client_secret"]["set"] is True
     assert got["oidc_admin_groups"]["value"] == ["admins", "ops"]
     p = client.app.state.oidc
@@ -118,6 +141,7 @@ def test_mask_patterns(api, setup, client, worker, clean):
     assert "matches empty text" in api.patch("/settings", {"mask_patterns": ["x*"]}, expect=422)["detail"]
     assert "mask_patterns" in api.patch("/settings", {"mask_patterns": ["("]}, expect=422)["detail"]
     from glodrik_api.settings import BY_KEY
+
     assert BY_KEY["mask_patterns"].parse_env("a,b\nc") == ["a,b", "c"]
 
 
@@ -125,8 +149,11 @@ def test_otlp_endpoint(api, client, settings, clean):
     """The OpenTelemetry endpoint and headers: headers checked and never returned; workers get both with their
     heartbeat answer."""
     assert "key=value" in api.patch("/settings", {"otlp_headers": "no-equals-sign"}, expect=422)["detail"]
-    got = by_key(api.patch("/settings", {"otlp_endpoint": "http://collector:4318",
-                                         "otlp_headers": "Authorization=Bearer%20t0ken"}))
+    got = by_key(
+        api.patch(
+            "/settings", {"otlp_endpoint": "http://collector:4318", "otlp_headers": "Authorization=Bearer%20t0ken"}
+        )
+    )
     assert got["otlp_endpoint"]["value"] == "http://collector:4318"
     assert got["otlp_headers"]["value"] is None and got["otlp_headers"]["set"] is True
     worker = {"Authorization": f"Bearer {settings.worker_token}"}

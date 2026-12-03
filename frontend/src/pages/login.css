@@ -18,12 +18,27 @@
   padding: clamp(2rem, 6vh, 4rem) clamp(2rem, 4.8vw, 5rem);
 }
 
-.glodrik-logo { width: fit-content; max-width: 100%; }
-.glodrik-logo-name { display: block; width: clamp(17rem, 24vw, 24rem); max-width: 100%; height: auto; }
-.glodrik-logo-tagline { display: block; text-align: center; }
+.glodrik-logo {
+  width: fit-content;
+  max-width: 100%;
+}
+.glodrik-logo-name {
+  display: block;
+  width: clamp(17rem, 24vw, 24rem);
+  max-width: 100%;
+  height: auto;
+}
+.glodrik-logo-tagline {
+  display: block;
+  text-align: center;
+}
 
-.glodrik-login-claim p { margin-block-start: 0.85rem; }
-.glodrik-login-hero-foot { margin-block-start: auto; }
+.glodrik-login-claim p {
+  margin-block-start: 0.85rem;
+}
+.glodrik-login-hero-foot {
+  margin-block-start: auto;
+}
 
 .forge-art {
   position: relative;
@@ -32,42 +47,105 @@
   margin-inline: calc(-1 * clamp(2rem, 4.8vw, 5rem));
   z-index: -1;
 }
-.forge-art img { position: absolute; inset: -8% 0; width: 100%; height: 116%; object-fit: cover; object-position: center; }
-.forge-art svg { position: absolute; inset: 0 7% auto auto; width: 42%; height: 88%; }
+.forge-art img {
+  position: absolute;
+  inset: -8% 0;
+  width: 100%;
+  height: 116%;
+  object-fit: cover;
+  object-position: center;
+}
+.forge-art svg {
+  position: absolute;
+  inset: 0 7% auto auto;
+  width: 42%;
+  height: 88%;
+}
 
 .glodrik-login-panel {
   display: flex;
   flex-direction: column;
   padding: clamp(2rem, 5vh, 4rem) clamp(1.5rem, 3.2vw, 3.5rem);
 }
-.glodrik-login-form { width: 100%; max-width: 29rem; margin: auto; padding-block: 1.5rem; }
+.glodrik-login-form {
+  width: 100%;
+  max-width: 29rem;
+  margin: auto;
+  padding-block: 1.5rem;
+}
 .glodrik-login-form .pf-v6-c-form-control {
   --pf-v6-c-form-control--PaddingBlockStart--base: 0.75rem;
   --pf-v6-c-form-control--PaddingBlockEnd--base: 0.75rem;
 }
-.glodrik-login-form .pf-v6-c-button.pf-m-control { padding-block: 0.75rem; }
-.glodrik-login-form .pf-v6-c-button.pf-m-primary { min-height: 3.5rem; margin-block-start: 0.5rem; }
-.glodrik-login-subtitle { margin-block: 0.25rem 2rem; }
-.glodrik-login-divider { margin-block: 2.25rem 1.15rem; }
-.glodrik-login-help { text-align: center; }
-.glodrik-login-compact-brand { display: none; }
+.glodrik-login-form .pf-v6-c-button.pf-m-control {
+  padding-block: 0.75rem;
+}
+.glodrik-login-form .pf-v6-c-button.pf-m-primary {
+  min-height: 3.5rem;
+  margin-block-start: 0.5rem;
+}
+.glodrik-login-subtitle {
+  margin-block: 0.25rem 2rem;
+}
+.glodrik-login-divider {
+  margin-block: 2.25rem 1.15rem;
+}
+.glodrik-login-help {
+  text-align: center;
+}
+.glodrik-login-compact-brand {
+  display: none;
+}
 
-.glodrik-login-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
-.glodrik-login-links { display: flex; flex-wrap: wrap; gap: 1.5rem; }
-.glodrik-login-links a { display: inline-flex; align-items: center; gap: 0.4rem; }
+.glodrik-login-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.glodrik-login-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+.glodrik-login-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 
 @media (max-width: 960px) {
-  .glodrik-login { grid-template-columns: 1fr; }
-  .glodrik-login-hero { display: none; }
-  .glodrik-login-panel { padding: 1.5rem 1.25rem; gap: 1.5rem; }
-  .glodrik-login-compact-brand { display: block; margin-block-end: 2rem; }
-  .glodrik-login-compact-brand .glodrik-logo-name { width: 14rem; }
-  .glodrik-login-foot { width: 100%; max-width: 29rem; margin-inline: auto; }
+  .glodrik-login {
+    grid-template-columns: 1fr;
+  }
+  .glodrik-login-hero {
+    display: none;
+  }
+  .glodrik-login-panel {
+    padding: 1.5rem 1.25rem;
+    gap: 1.5rem;
+  }
+  .glodrik-login-compact-brand {
+    display: block;
+    margin-block-end: 2rem;
+  }
+  .glodrik-login-compact-brand .glodrik-logo-name {
+    width: 14rem;
+  }
+  .glodrik-login-foot {
+    width: 100%;
+    max-width: 29rem;
+    margin-inline: auto;
+  }
 }
 
 /* Single sign-on: its button first, the local account's form after "or". */
-.glodrik-login-error { margin-block-end: 1rem; }
-.glodrik-login-form .pf-v6-c-button.glodrik-login-sso { min-height: 3.5rem; }
+.glodrik-login-error {
+  margin-block-end: 1rem;
+}
+.glodrik-login-form .pf-v6-c-button.glodrik-login-sso {
+  min-height: 3.5rem;
+}
 .glodrik-login-or {
   display: flex;
   align-items: center;
@@ -76,19 +154,53 @@
   color: var(--pf-t--global--text--color--subtle);
   font-size: var(--pf-t--global--font--size--sm);
 }
-.glodrik-login-or::before, .glodrik-login-or::after {
+.glodrik-login-or::before,
+.glodrik-login-or::after {
   content: "";
   flex: 1;
-  border-block-start: var(--pf-t--global--border--width--divider--default) solid var(--pf-t--global--border--color--default);
+  border-block-start: var(--pf-t--global--border--width--divider--default) solid
+    var(--pf-t--global--border--color--default);
 }
-.glodrik-login-form .pf-v6-c-button.pf-m-secondary { min-height: 3.5rem; margin-block-start: 0.5rem; }
-.glodrik-login-sso-wait { display: flex; align-items: center; gap: 0.75rem; padding-block: 2rem; }
+.glodrik-login-form .pf-v6-c-button.pf-m-secondary {
+  min-height: 3.5rem;
+  margin-block-start: 0.5rem;
+}
+.glodrik-login-sso-wait {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 2rem;
+}
 
 /* The sign-in page's own type: a branded page, sized with the window. */
-.glodrik-logo-tagline { margin-block-start: 0.4rem; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.23em; text-transform: uppercase; }
-.glodrik-login-claim h1 { font-size: clamp(2.6rem, 5.1vw, 5.3rem); font-weight: 800; line-height: 1.06; letter-spacing: -0.045em; }
-.glodrik-login-claim p { font-size: clamp(1.1rem, 1.75vw, 1.75rem); }
-.glodrik-login-hero-foot { font-size: clamp(0.95rem, 1.25vw, 1.25rem); }
-.glodrik-login-form h2 { font-size: clamp(1.75rem, 2.8vw, 2.75rem); font-weight: 750; line-height: 1.15; letter-spacing: -0.025em; }
-.glodrik-login-subtitle { font-size: clamp(1.05rem, 1.5vw, 1.5rem); }
-.glodrik-login-compact-brand .glodrik-logo-tagline { font-size: 0.7rem; }
+.glodrik-logo-tagline {
+  margin-block-start: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.23em;
+  text-transform: uppercase;
+}
+.glodrik-login-claim h1 {
+  font-size: clamp(2.6rem, 5.1vw, 5.3rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+}
+.glodrik-login-claim p {
+  font-size: clamp(1.1rem, 1.75vw, 1.75rem);
+}
+.glodrik-login-hero-foot {
+  font-size: clamp(0.95rem, 1.25vw, 1.25rem);
+}
+.glodrik-login-form h2 {
+  font-size: clamp(1.75rem, 2.8vw, 2.75rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.glodrik-login-subtitle {
+  font-size: clamp(1.05rem, 1.5vw, 1.5rem);
+}
+.glodrik-login-compact-brand .glodrik-logo-tagline {
+  font-size: 0.7rem;
+}

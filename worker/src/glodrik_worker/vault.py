@@ -90,8 +90,13 @@ def seal(spec: InventorySyncSpec, eedir: Path, ee: list[str], inventory: str) ->
     files = vaulted_files(eedir / "project")
     if not files:
         return 0
-    out = _run(spec, eedir, ee, {"files": files, "seal": inventory},
-               "the vaulted variables couldn't be encrypted again in the EE")
+    out = _run(
+        spec,
+        eedir,
+        ee,
+        {"files": files, "seal": inventory},
+        "the vaulted variables couldn't be encrypted again in the EE",
+    )
     return int(out.get("sealed") or 0)
 
 
@@ -99,13 +104,12 @@ def _run(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str], request:
     (eedir / "bin" / "glodrik-vault-scan").write_bytes(SCAN.read_bytes())
     request = {"ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)], **request}
     try:
-        r = subprocess.run(scan_cmd(ee), input=json.dumps(request), capture_output=True, text=True,
-                           timeout=TIMEOUT)
+        r = subprocess.run(scan_cmd(ee), input=json.dumps(request), capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         raise VaultScanError(f"reading the vaulted content took longer than {TIMEOUT} seconds") from None
     try:
         out = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else None
-    except (ValueError, IndexError):
+    except ValueError, IndexError:
         out = None
     if not isinstance(out, dict) or not isinstance(out.get("values"), list):
         tail = (r.stderr or r.stdout).strip().splitlines()[-3:]

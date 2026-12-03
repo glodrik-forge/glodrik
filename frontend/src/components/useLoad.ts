@@ -12,8 +12,13 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkn
   useEffect(() => {
     const ctl = new AbortController();
     run(ctl.signal).then(
-      (d) => { setData(d); setError(null); },
-      (e) => { if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e)); },
+      (d) => {
+        setData(d);
+        setError(null);
+      },
+      (e) => {
+        if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      },
     );
     return () => ctl.abort();
   }, [run, tick]);

@@ -19,7 +19,9 @@
   --pf-v6-c-nav__link--Color: var(--pf-t--global--text--color--regular);
   --pf-v6-c-nav__link--m-current--Color: var(--glodrik-nav-current-text);
   --pf-v6-c-nav__link--m-current--BackgroundColor: var(--glodrik-nav-current-bg);
-  --pf-v6-c-nav__link--hover--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+  --pf-v6-c-nav__link--hover--BackgroundColor: var(
+    --pf-t--global--background--color--action--plain--hover
+  );
   --pf-v6-c-nav__section-title--Color: var(--pf-t--global--text--color--subtle);
   --pf-v6-c-nav__section-title--FontWeight: var(--pf-t--global--font--weight--body--bold);
 }
@@ -41,33 +43,82 @@
     grid-template-areas: "sidebar header" "sidebar main" "sidebar footer";
     grid-template-columns: 18rem minmax(0, 1fr);
   }
-  .pf-v6-c-page.glodrik-page > .glodrik-sidebar { grid-row: 1 / -1; width: 100%; }
+  .pf-v6-c-page.glodrik-page > .glodrik-sidebar {
+    grid-row: 1 / -1;
+    width: 100%;
+  }
   .pf-v6-c-page.glodrik-page:has(> .glodrik-sidebar.pf-m-collapsed) {
     grid-template-columns: 0 minmax(0, 1fr);
   }
 }
 
-.glodrik-sidebar-top { display: flex; flex-direction: column; gap: 1.5rem; padding-block-start: 0.65rem; }
-.glodrik-sidebar-org { display: grid; gap: 0.5rem; }
-.glodrik-brand { display: inline-flex; align-items: center; width: fit-content; margin-inline-start: 0.5rem; }
-.glodrik-brand img { display: block; width: 13.5rem; max-width: 100%; height: auto; }
-.glodrik-org-toggle { justify-content: space-between; min-height: 2.75rem; }
-.glodrik-sidebar .pf-v6-c-nav__subnav { --pf-v6-c-nav__subnav--PaddingInlineStart: 0; --pf-v6-c-nav__subnav--PaddingBlockStart: 0; }
-.glodrik-sidebar .pf-v6-c-nav__link { min-height: 2.55rem; gap: 1rem; }
-.glodrik-sidebar .pf-v6-c-nav__link-icon { display: inline-grid; place-items: center; width: 1.25rem; }
+.glodrik-sidebar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-block-start: 0.65rem;
+}
+.glodrik-sidebar-org {
+  display: grid;
+  gap: 0.5rem;
+}
+.glodrik-brand {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-inline-start: 0.5rem;
+}
+.glodrik-brand img {
+  display: block;
+  width: 13.5rem;
+  max-width: 100%;
+  height: auto;
+}
+.glodrik-org-toggle {
+  justify-content: space-between;
+  min-height: 2.75rem;
+}
+.glodrik-sidebar .pf-v6-c-nav__subnav {
+  --pf-v6-c-nav__subnav--PaddingInlineStart: 0;
+  --pf-v6-c-nav__subnav--PaddingBlockStart: 0;
+}
+.glodrik-sidebar .pf-v6-c-nav__link {
+  min-height: 2.55rem;
+  gap: 1rem;
+}
+.glodrik-sidebar .pf-v6-c-nav__link-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+}
 .glodrik-sidebar .pf-v6-c-page__sidebar-body.glodrik-sidebar-bottom {
   flex: none;
   display: grid;
   padding-block: 0.65rem 1rem;
 }
-.glodrik-sidebar-bottom > .pf-v6-c-button { display: flex; justify-content: flex-start; gap: 0.9rem; }
+.glodrik-sidebar-bottom > .pf-v6-c-button {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.9rem;
+}
 /* Settings while it's open: marked as the navigation marks the current page. */
-.glodrik-sidebar-bottom > .pf-v6-c-button.glodrik-current { background: var(--glodrik-nav-current-bg); color: var(--glodrik-nav-current-text); }
+.glodrik-sidebar-bottom > .pf-v6-c-button.glodrik-current {
+  background: var(--glodrik-nav-current-bg);
+  color: var(--glodrik-nav-current-text);
+}
 /* The shell's separators, in the theme's colour. */
-.pf-v6-c-masthead.glodrik-masthead { border-block-end: 1px solid var(--glodrik-sidebar-border); }
-.glodrik-shell-footer { border-block-start: 1px solid var(--glodrik-sidebar-border); }
-.glodrik-masthead-actions { border-inline-start: 1px solid var(--glodrik-sidebar-border); }
-.glodrik-sidebar-bottom { border-block-start: 1px solid var(--glodrik-sidebar-border); }
+.pf-v6-c-masthead.glodrik-masthead {
+  border-block-end: 1px solid var(--glodrik-sidebar-border);
+}
+.glodrik-shell-footer {
+  border-block-start: 1px solid var(--glodrik-sidebar-border);
+}
+.glodrik-masthead-actions {
+  border-inline-start: 1px solid var(--glodrik-sidebar-border);
+}
+.glodrik-sidebar-bottom {
+  border-block-start: 1px solid var(--glodrik-sidebar-border);
+}
 
 .pf-v6-c-masthead.glodrik-masthead {
   display: flex;
@@ -76,59 +127,161 @@
   min-height: 4.125rem;
   padding: 0.5rem 1.5rem 0.5rem 0.7rem;
 }
-.glodrik-shell-crumb { min-width: 0; overflow: hidden; }
-.glodrik-shell-crumb .pf-v6-c-breadcrumb__item { white-space: nowrap; }
-/* An object page's steps (breadcrumb.ts): links cut to fit, the current page taking what's left. */
-.glodrik-shell-crumb .pf-v6-c-breadcrumb__list { flex-wrap: nowrap; min-width: 0; }
-.glodrik-shell-crumb .pf-v6-c-breadcrumb__item { min-width: 0; }
-.glodrik-shell-crumb :is(.pf-v6-c-breadcrumb__link, .glodrik-shell-crumb-current > span:last-child) {
-  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.glodrik-shell-crumb {
+  min-width: 0;
+  overflow: hidden;
 }
-.glodrik-shell-crumb .pf-v6-c-breadcrumb__link { max-width: 14rem; }
-.glodrik-shell-crumb-current { flex: none; max-width: 16rem; }
-.glodrik-masthead-tools, .glodrik-masthead-actions { display: flex; align-items: center; gap: 0.5rem; }
-.glodrik-masthead-tools { flex: none; margin-inline-start: auto; gap: 1rem; }
-.glodrik-org-compact { flex: none; max-width: 9rem; }
-.glodrik-masthead-actions { padding-inline-start: 0.75rem; }
-.glodrik-shell-search { display: flex; align-items: center; width: clamp(12rem, 22vw, 19rem); }
-.glodrik-shell-search .pf-v6-c-button__text { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex: 1; }
-.glodrik-shell-search kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--glodrik-sidebar-border); }
-.glodrik-user .pf-v6-c-menu-toggle__text { display: flex; align-items: center; gap: 0.65rem; }
-.glodrik-avatar { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; font-weight: 600; }
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__item {
+  white-space: nowrap;
+}
+/* An object page's steps (breadcrumb.ts): links cut to fit, the current page taking what's left. */
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__list {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__item {
+  min-width: 0;
+}
+.glodrik-shell-crumb
+  :is(.pf-v6-c-breadcrumb__link, .glodrik-shell-crumb-current > span:last-child) {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__link {
+  max-width: 14rem;
+}
+.glodrik-shell-crumb-current {
+  flex: none;
+  max-width: 16rem;
+}
+.glodrik-masthead-tools,
+.glodrik-masthead-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.glodrik-masthead-tools {
+  flex: none;
+  margin-inline-start: auto;
+  gap: 1rem;
+}
+.glodrik-org-compact {
+  flex: none;
+  max-width: 9rem;
+}
+.glodrik-masthead-actions {
+  padding-inline-start: 0.75rem;
+}
+.glodrik-shell-search {
+  display: flex;
+  align-items: center;
+  width: clamp(12rem, 22vw, 19rem);
+}
+.glodrik-shell-search .pf-v6-c-button__text {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+}
+.glodrik-shell-search kbd {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--glodrik-sidebar-border);
+}
+.glodrik-user .pf-v6-c-menu-toggle__text {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.glodrik-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  font-weight: 600;
+}
 
-.glodrik-shell-footer, .glodrik-footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 1.75rem; }
-.glodrik-shell-footer { justify-content: space-between; padding: 0.65rem 1.75rem; min-height: 2.875rem; }
+.glodrik-shell-footer,
+.glodrik-footer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.75rem;
+}
+.glodrik-shell-footer {
+  justify-content: space-between;
+  padding: 0.65rem 1.75rem;
+  min-height: 2.875rem;
+}
 
 @media (max-width: 70rem) {
-  .glodrik-shell-search { width: auto; }
+  .glodrik-shell-search {
+    width: auto;
+  }
   .glodrik-shell-search .pf-v6-c-button__text,
-  .glodrik-user-name { display: none; }
+  .glodrik-user-name {
+    display: none;
+  }
 }
 @media (max-width: 55rem) {
-  .pf-v6-c-masthead.glodrik-masthead { gap: 0.5rem; padding-inline: 0.5rem; }
-  .glodrik-masthead-tools, .glodrik-masthead-actions { gap: 0.1rem; }
-  .glodrik-masthead-actions { padding-inline-start: 0; }
-  .glodrik-shell-footer { padding-inline: 1rem; }
+  .pf-v6-c-masthead.glodrik-masthead {
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+  .glodrik-masthead-tools,
+  .glodrik-masthead-actions {
+    gap: 0.1rem;
+  }
+  .glodrik-masthead-actions {
+    padding-inline-start: 0;
+  }
+  .glodrik-shell-footer {
+    padding-inline: 1rem;
+  }
 }
 @media (max-width: 44rem) {
   .glodrik-org-compact .pf-v6-c-menu-toggle__text,
-  .glodrik-org-compact .pf-v6-c-menu-toggle__controls { display: none; }
+  .glodrik-org-compact .pf-v6-c-menu-toggle__controls {
+    display: none;
+  }
 }
 @media (max-width: 36rem) {
-  .glodrik-masthead .pf-v6-c-masthead__main { margin-inline-end: 0; }
+  .glodrik-masthead .pf-v6-c-masthead__main {
+    margin-inline-end: 0;
+  }
   /* Narrow: the current section, or on an object page only the way back, marked as such. */
   .glodrik-shell-crumb:not(.glodrik-shell-crumb-trail) .pf-v6-c-breadcrumb__item:not(:last-child),
   .glodrik-shell-crumb-trail .pf-v6-c-breadcrumb__item:not(.glodrik-shell-crumb-back),
   .glodrik-shell-crumb .pf-v6-c-breadcrumb__item-divider,
-  .glodrik-user-chevron { display: none; }
-  .glodrik-shell-crumb-back .pf-v6-c-breadcrumb__link::before { content: "‹ "; }
-  .glodrik-masthead-tools .pf-v6-c-button, .glodrik-user, .glodrik-masthead .glodrik-org-compact { padding-inline: 0.4rem; }
-  .glodrik-footer-links { gap: 0.5rem 1rem; }
+  .glodrik-user-chevron {
+    display: none;
+  }
+  .glodrik-shell-crumb-back .pf-v6-c-breadcrumb__link::before {
+    content: "‹ ";
+  }
+  .glodrik-masthead-tools .pf-v6-c-button,
+  .glodrik-user,
+  .glodrik-masthead .glodrik-org-compact {
+    padding-inline: 0.4rem;
+  }
+  .glodrik-footer-links {
+    gap: 0.5rem 1rem;
+  }
 }
 
 @media (max-width: 28rem) {
-  .pf-v6-c-masthead.glodrik-masthead { gap: 0.25rem; padding-inline: 0.25rem; }
-  .glodrik-shell-crumb:not(.glodrik-shell-crumb-trail) { display: none; }
+  .pf-v6-c-masthead.glodrik-masthead {
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
+  }
+  .glodrik-shell-crumb:not(.glodrik-shell-crumb-trail) {
+    display: none;
+  }
 }
 
 /* --- the page frame, on every page: the content on the page backdrop, without PatternFly's rounded sheet;
@@ -154,8 +307,12 @@
   --pf-v6-c-page__main-section--PaddingInlineStart: 2rem;
   --pf-v6-c-page__main-section--PaddingInlineEnd: 2rem;
 }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:first-child { --pf-v6-c-page__main-section--PaddingBlockStart: 1.75rem; }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:last-child { --pf-v6-c-page__main-section--PaddingBlockEnd: 1.75rem; }
+.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:first-child {
+  --pf-v6-c-page__main-section--PaddingBlockStart: 1.75rem;
+}
+.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:last-child {
+  --pf-v6-c-page__main-section--PaddingBlockEnd: 1.75rem;
+}
 /* The type scale (AGENTS.md): 12, 14 and 16 px, and 36 px for page headings (below). PatternFly's own size tokens
    go onto it, so its titles, modals and empty states don't bring 18, 20 or 24 px; xs/sm/md keep their 12/14/16. */
 :root {
@@ -170,13 +327,18 @@
   font-weight: 650;
   letter-spacing: -0.025em;
 }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section h1.pf-v6-c-title + p { margin-block-start: 0.25rem; font-size: var(--pf-t--global--font--size--body--lg); }
+.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section h1.pf-v6-c-title + p {
+  margin-block-start: 0.25rem;
+  font-size: var(--pf-t--global--font--size--body--lg);
+}
 @media (max-width: 767px) {
   .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section {
     --pf-v6-c-page__main-section--PaddingInlineStart: 1rem;
     --pf-v6-c-page__main-section--PaddingInlineEnd: 1rem;
   }
-  .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:first-child { --pf-v6-c-page__main-section--PaddingBlockStart: 1rem; }
+  .pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:first-child {
+    --pf-v6-c-page__main-section--PaddingBlockStart: 1rem;
+  }
 }
 
 /* A table with its toolbar on one bordered surface. */
@@ -190,16 +352,25 @@
   border-radius: 6px 6px 0 0;
   background: transparent;
 }
-.glodrik-panel .pf-v6-c-pagination { background: transparent; }
+.glodrik-panel .pf-v6-c-pagination {
+  background: transparent;
+}
 .glodrik-panel > .pf-v6-c-table {
   --pf-v6-c-table--BackgroundColor: transparent;
   --pf-v6-c-table--BorderColor: var(--glodrik-border);
   border-radius: 6px;
   background: transparent;
 }
-.glodrik-panel > .pf-v6-c-toolbar + .pf-v6-c-table { border-block-start: 1px solid var(--glodrik-border); border-radius: 0 0 6px 6px; }
-.glodrik-panel > .pf-v6-c-table > tbody > tr:last-child { border-block-end: 0; }
-.glodrik-panel > .pf-v6-c-table > tbody > tr:not(.pf-v6-c-table__expandable-row):hover { background: var(--glodrik-row-hover); }
+.glodrik-panel > .pf-v6-c-toolbar + .pf-v6-c-table {
+  border-block-start: 1px solid var(--glodrik-border);
+  border-radius: 0 0 6px 6px;
+}
+.glodrik-panel > .pf-v6-c-table > tbody > tr:last-child {
+  border-block-end: 0;
+}
+.glodrik-panel > .pf-v6-c-table > tbody > tr:not(.pf-v6-c-table__expandable-row):hover {
+  background: var(--glodrik-row-hover);
+}
 .pf-v6-c-page.glodrik-page .pf-v6-c-table > thead th {
   color: var(--glodrik-muted);
   font-size: var(--pf-t--global--font--size--body--sm);
@@ -209,16 +380,32 @@
 }
 /* Sortable headers too (their text is in a button). */
 .pf-v6-c-page.glodrik-page .pf-v6-c-table > thead th .pf-v6-c-table__button {
-  color: inherit; font-size: inherit; font-weight: inherit; letter-spacing: inherit; text-transform: inherit;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
 }
-.glodrik-panel > .pf-v6-c-table > thead th { padding-block: 0.65rem; }
+.glodrik-panel > .pf-v6-c-table > thead th {
+  padding-block: 0.65rem;
+}
 /* A row that failed (a sync, a job run): tinted, with a red edge. */
-.glodrik-panel .glodrik-row-failed { background: var(--glodrik-failed-bg); }
-.glodrik-panel .glodrik-row-failed > td:first-child { box-shadow: inset 2px 0 var(--glodrik-danger); }
-.glodrik-panel > .pf-v6-c-table > tbody > tr.glodrik-row-failed:hover { background: var(--glodrik-row-hover); }
+.glodrik-panel .glodrik-row-failed {
+  background: var(--glodrik-failed-bg);
+}
+.glodrik-panel .glodrik-row-failed > td:first-child {
+  box-shadow: inset 2px 0 var(--glodrik-danger);
+}
+.glodrik-panel > .pf-v6-c-table > tbody > tr.glodrik-row-failed:hover {
+  background: var(--glodrik-row-hover);
+}
 @media (max-width: 767px) {
-  .glodrik-panel .glodrik-row-failed > td:first-child { box-shadow: none; }
-  .glodrik-panel .glodrik-row-failed { border-inline-start: 2px solid var(--glodrik-danger); }
+  .glodrik-panel .glodrik-row-failed > td:first-child {
+    box-shadow: none;
+  }
+  .glodrik-panel .glodrik-row-failed {
+    border-inline-start: 2px solid var(--glodrik-danger);
+  }
 }
 
 /* Tags: a kind or a name (an inventory's type, its sources), outlined; not a state (badges) nor a role. */
@@ -231,8 +418,17 @@
   font-size: var(--pf-t--global--font--size--body--default);
   white-space: nowrap;
 }
-.glodrik-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.glodrik-tag-count { display: inline-flex; align-items: center; gap: 0.3rem; margin-inline-end: 0.5rem; }
+.glodrik-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.glodrik-tag-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-inline-end: 0.5rem;
+}
 
 /* A variable's value in a table (host page): YAML as written, blocks kept; the values it replaced beneath. */
 
@@ -250,14 +446,35 @@
   line-height: 1.4;
   white-space: nowrap;
 }
-.glodrik-badge > svg { flex: none; font-size: 1em; }
-.glodrik-badge-compact { gap: 0.35rem; padding: 0.125rem 0.5rem; } /* in tables: the table's text size, less padding */
-.glodrik-job-status { text-transform: capitalize; }
+.glodrik-badge > svg {
+  flex: none;
+  font-size: 1em;
+}
+.glodrik-badge-compact {
+  gap: 0.35rem;
+  padding: 0.125rem 0.5rem;
+} /* in tables: the table's text size, less padding */
+.glodrik-job-status {
+  text-transform: capitalize;
+}
 /* Ansible's results of a host or task (Results.tsx), side by side. */
-.glodrik-result-badges { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
-button.glodrik-badge { cursor: pointer; }
-button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underline; text-underline-offset: 2px; }
-.glodrik-badge:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
+.glodrik-result-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+button.glodrik-badge {
+  cursor: pointer;
+}
+button.glodrik-badge:hover,
+a:hover > .glodrik-badge {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.glodrik-badge:focus-visible {
+  outline: 2px solid var(--glodrik-accent);
+  outline-offset: 2px;
+}
 
 /* --- shared --- */
 
@@ -281,8 +498,13 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   color: var(--pf-t--global--text--color--link--default);
   cursor: pointer;
 }
-.glodrik-link-label { text-decoration: underline solid var(--glodrik-link-underline); text-underline-offset: var(--glodrik-link-offset); }
-.glodrik-link-label:hover { text-decoration-color: currentColor; }
+.glodrik-link-label {
+  text-decoration: underline solid var(--glodrik-link-underline);
+  text-underline-offset: var(--glodrik-link-offset);
+}
+.glodrik-link-label:hover {
+  text-decoration-color: currentColor;
+}
 
 /* The results chart (components/ResultsChart.tsx): the chart library writes its texts' colours inline for a
    light background; in both themes they follow the page's text colour. */
@@ -293,17 +515,32 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 
 /* --- lists: helpers (the projects list's own look: pages/project-list.css) --- */
 
-.glodrik-small { font-size: var(--pf-t--global--font--size--body--sm); }
-.glodrik-strong { font-weight: var(--pf-t--global--font--weight--body--bold); }
-.glodrik-ellipsis { max-width: 32rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glodrik-small {
+  font-size: var(--pf-t--global--font--size--body--sm);
+}
+.glodrik-strong {
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+}
+.glodrik-ellipsis {
+  max-width: 32rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .glodrik-live-dot {
   display: inline-block;
-  width: 0.5rem; height: 0.5rem; border-radius: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
   background: var(--glodrik-success);
   animation: glodrik-pulse 1.6s ease-in-out infinite;
 }
-@keyframes glodrik-pulse { 50% { opacity: 0.3; } }
+@keyframes glodrik-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
 
 .glodrik-filter-count {
   padding-inline: 0.4em;
@@ -313,26 +550,50 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
   font-size: var(--pf-t--global--font--size--xs);
 }
 
-.glodrik-projects .pf-v6-svg { vertical-align: -0.125em; }
-.glodrik-row-action { text-align: end; white-space: nowrap; }
-.glodrik-row-action > .pf-v6-l-flex { justify-content: flex-end; }
+.glodrik-projects .pf-v6-svg {
+  vertical-align: -0.125em;
+}
+.glodrik-row-action {
+  text-align: end;
+  white-space: nowrap;
+}
+.glodrik-row-action > .pf-v6-l-flex {
+  justify-content: flex-end;
+}
 
 /* The templates of a folder: names and values on one line, shortened, so the actions stay in the panel. */
 /* The templates list: fixed columns sharing the width, every value on one line, shortened, so the actions
    stay in the panel even beside the tree. */
 /* Tables in narrow places (beside a tree): fixed columns, values cut to one line. */
-.glodrik-fixed-table { table-layout: fixed; }
-.glodrik-fixed-table .glodrik-col-select { width: 3rem; }
-/* PatternFly sizes an action header by its cell variables (fit content), so they set the width. */
-.glodrik-fixed-table .glodrik-col-actions { --glodrik-col: 7.5rem; } /* RowActions: the main action, Edit and "⋮" as icons */
-.glodrik-fixed-table .glodrik-col-actions, .glodrik-fixed-table .glodrik-col-run-status, .glodrik-fixed-table .glodrik-col-hosts {
-  width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
+.glodrik-fixed-table {
+  table-layout: fixed;
 }
-.glodrik-fixed-table .glodrik-ellipsis { display: block; max-width: 100%; }
-.glodrik-fixed-table td[data-label]:not([data-label="Actions"]) { overflow: hidden; }
+.glodrik-fixed-table .glodrik-col-select {
+  width: 3rem;
+}
+/* PatternFly sizes an action header by its cell variables (fit content), so they set the width. */
+.glodrik-fixed-table .glodrik-col-actions {
+  --glodrik-col: 7.5rem;
+} /* RowActions: the main action, Edit and "⋮" as icons */
+.glodrik-fixed-table .glodrik-col-actions,
+.glodrik-fixed-table .glodrik-col-run-status,
+.glodrik-fixed-table .glodrik-col-hosts {
+  width: var(--glodrik-col);
+  --pf-v6-c-table--cell--MinWidth: var(--glodrik-col);
+  --pf-v6-c-table--cell--MaxWidth: none;
+}
+.glodrik-fixed-table .glodrik-ellipsis {
+  display: block;
+  max-width: 100%;
+}
+.glodrik-fixed-table td[data-label]:not([data-label="Actions"]) {
+  overflow: hidden;
+}
 /* Keep selection and actions in the stacked row on phones, giving the identity the full width. */
 @container pf-v6-contain-table (max-width: calc(48rem - 1px)) {
-  .glodrik-stacked-actions > tbody > tr { grid-template-columns: minmax(0, 1fr); }
+  .glodrik-stacked-actions > tbody > tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .glodrik-stacked-actions > tbody > tr > :is(.pf-v6-c-table__check, .pf-v6-c-table__action) {
     grid-column: 1;
     grid-row: auto;
@@ -344,113 +605,291 @@ button.glodrik-badge:hover, a:hover > .glodrik-badge { text-decoration: underlin
 
 /* A list beside the tree of teams and folders (FolderTree): the tree can be hidden, giving the list the width;
    on narrow screens the tree goes above the list. */
-.glodrik-browse { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: var(--pf-t--global--spacer--md); align-items: start; }
-.glodrik-browse-wide { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 62rem) { .glodrik-browse { grid-template-columns: minmax(0, 1fr); } }
-.glodrik-browse-main { min-width: 0; }
-.glodrik-browse-head { padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--md) 0; display: grid; gap: var(--pf-t--global--spacer--xs); justify-items: start; }
+.glodrik-browse {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  gap: var(--pf-t--global--spacer--md);
+  align-items: start;
+}
+.glodrik-browse-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 62rem) {
+  .glodrik-browse {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.glodrik-browse-main {
+  min-width: 0;
+}
+.glodrik-browse-head {
+  padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--md) 0;
+  display: grid;
+  gap: var(--pf-t--global--spacer--xs);
+  justify-items: start;
+}
 /* The folder tree (FolderTree.tsx): a head with Hide, the filter, rows of about 38px with the count
    at the right; the chosen place neutral with the silver edge. */
-.glodrik-folder-tree { padding: var(--pf-t--global--spacer--md); display: flex; flex-direction: column; gap: var(--pf-t--global--spacer--sm); min-width: 0; }
+.glodrik-folder-tree {
+  padding: var(--pf-t--global--spacer--md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pf-t--global--spacer--sm);
+  min-width: 0;
+}
 /* Show teams at the pane's bottom left, below a line. */
 .glodrik-folder-tree-foot {
-  margin-block-start: auto; padding-block-start: var(--pf-t--global--spacer--sm);
+  margin-block-start: auto;
+  padding-block-start: var(--pf-t--global--spacer--sm);
   border-block-start: 1px solid var(--glodrik-border);
 }
-.glodrik-folder-tree > * { min-width: 0; }
-.glodrik-folder-tree-head { display: flex; align-items: center; gap: var(--pf-t--global--spacer--xs); min-height: 2.25rem; }
-.glodrik-folder-tree-title { display: inline-flex; align-items: center; gap: var(--pf-t--global--spacer--sm); margin-inline-end: auto; }
-.glodrik-tree { --pf-v6-c-tree-view--PaddingBlockStart: 0; --pf-v6-c-tree-view--PaddingBlockEnd: 0; }
-.glodrik-tree .pf-v6-c-tree-view__content { border-radius: var(--pf-t--global--border--radius--small); align-items: center; }
-.glodrik-tree .pf-v6-c-tree-view__node { min-height: 2.375rem; }
-.glodrik-tree .pf-v6-c-tree-view__content:has(> .pf-v6-c-tree-view__node.pf-m-current) {
-  background: var(--glodrik-row-hover); box-shadow: inset 3px 0 var(--glodrik-kind-admin);
+.glodrik-folder-tree > * {
+  min-width: 0;
 }
-.glodrik-tree .pf-v6-c-tree-view__node.pf-m-current { --pf-v6-c-tree-view__node--m-current--BackgroundColor: transparent; }
-.glodrik-tree .pf-v6-c-tree-view__node-container, .glodrik-tree .pf-v6-c-tree-view__node-content { min-width: 0; }
-.glodrik-tree .pf-v6-c-tree-view__node-text { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.glodrik-tree .pf-m-current .pf-v6-c-tree-view__node-text { font-weight: 600; }
-.glodrik-tree .pf-v6-c-tree-view__action { padding-inline-end: var(--pf-t--global--spacer--sm); }
-.glodrik-tree-count { color: var(--glodrik-muted); font-variant-numeric: tabular-nums; }
-.glodrik-tree-team { color: var(--glodrik-muted); }
+.glodrik-folder-tree-head {
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--xs);
+  min-height: 2.25rem;
+}
+.glodrik-folder-tree-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+  margin-inline-end: auto;
+}
+.glodrik-tree {
+  --pf-v6-c-tree-view--PaddingBlockStart: 0;
+  --pf-v6-c-tree-view--PaddingBlockEnd: 0;
+}
+.glodrik-tree .pf-v6-c-tree-view__content {
+  border-radius: var(--pf-t--global--border--radius--small);
+  align-items: center;
+}
+.glodrik-tree .pf-v6-c-tree-view__node {
+  min-height: 2.375rem;
+}
+.glodrik-tree .pf-v6-c-tree-view__content:has(> .pf-v6-c-tree-view__node.pf-m-current) {
+  background: var(--glodrik-row-hover);
+  box-shadow: inset 3px 0 var(--glodrik-kind-admin);
+}
+.glodrik-tree .pf-v6-c-tree-view__node.pf-m-current {
+  --pf-v6-c-tree-view__node--m-current--BackgroundColor: transparent;
+}
+.glodrik-tree .pf-v6-c-tree-view__node-container,
+.glodrik-tree .pf-v6-c-tree-view__node-content {
+  min-width: 0;
+}
+.glodrik-tree .pf-v6-c-tree-view__node-text {
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.glodrik-tree .pf-m-current .pf-v6-c-tree-view__node-text {
+  font-weight: 600;
+}
+.glodrik-tree .pf-v6-c-tree-view__action {
+  padding-inline-end: var(--pf-t--global--spacer--sm);
+}
+.glodrik-tree-count {
+  color: var(--glodrik-muted);
+  font-variant-numeric: tabular-nums;
+}
+.glodrik-tree-team {
+  color: var(--glodrik-muted);
+}
 
 /* The explorer (Templates): the folders and the list in one panel, a divider between them that sets the folders'
    width (--glodrik-tree-width, FolderTree.tsx useTreeWidth). Stacked on narrow screens. */
-.glodrik-explorer { display: grid; grid-template-columns: var(--glodrik-tree-width, 260px) auto minmax(0, 1fr); align-items: stretch; }
-.glodrik-explorer-wide { grid-template-columns: minmax(0, 1fr); }
-.glodrik-explorer-divider { position: relative; width: 9px; cursor: col-resize; touch-action: none; }
-.glodrik-explorer-divider::before {
-  content: ""; position: absolute; inset-block: 0; inset-inline-start: 4px; width: 1px; background: var(--glodrik-border);
+.glodrik-explorer {
+  display: grid;
+  grid-template-columns: var(--glodrik-tree-width, 260px) auto minmax(0, 1fr);
+  align-items: stretch;
 }
-.glodrik-explorer-divider:is(:hover, :focus-visible)::before { inset-inline-start: 3px; width: 3px; background: var(--glodrik-kind-admin); }
-.glodrik-explorer-divider:focus-visible { outline: none; }
-body.glodrik-resizing { cursor: col-resize; user-select: none; }
-.glodrik-explorer-main { min-width: 0; }
+.glodrik-explorer-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.glodrik-explorer-divider {
+  position: relative;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.glodrik-explorer-divider::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 1px;
+  background: var(--glodrik-border);
+}
+.glodrik-explorer-divider:is(:hover, :focus-visible)::before {
+  inset-inline-start: 3px;
+  width: 3px;
+  background: var(--glodrik-kind-admin);
+}
+.glodrik-explorer-divider:focus-visible {
+  outline: none;
+}
+body.glodrik-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.glodrik-explorer-main {
+  min-width: 0;
+}
 .glodrik-explorer-head {
-  display: flex; align-items: center; gap: var(--pf-t--global--spacer--sm);
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
   padding: var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--md) 0;
 }
 /* As the projects list: a line between the toolbar and the table, rows tinted on hover. */
-.glodrik-explorer-main > .pf-v6-c-toolbar + .glodrik-scroll-x { border-block-start: 1px solid var(--glodrik-border); }
-.glodrik-explorer-main .pf-v6-c-table > thead th { padding-block: 0.65rem; }
-.glodrik-explorer-main .pf-v6-c-table > tbody > tr:last-child { border-block-end: 0; }
-.glodrik-explorer-main .pf-v6-c-table > tbody > tr:hover { background: var(--glodrik-row-hover); }
+.glodrik-explorer-main > .pf-v6-c-toolbar + .glodrik-scroll-x {
+  border-block-start: 1px solid var(--glodrik-border);
+}
+.glodrik-explorer-main .pf-v6-c-table > thead th {
+  padding-block: 0.65rem;
+}
+.glodrik-explorer-main .pf-v6-c-table > tbody > tr:last-child {
+  border-block-end: 0;
+}
+.glodrik-explorer-main .pf-v6-c-table > tbody > tr:hover {
+  background: var(--glodrik-row-hover);
+}
 @media (max-width: 62rem) {
-  .glodrik-explorer { grid-template-columns: minmax(0, 1fr); }
-  .glodrik-explorer-divider { display: none; }
-  .glodrik-explorer > .glodrik-folder-tree { border-block-end: 1px solid var(--glodrik-border); }
+  .glodrik-explorer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .glodrik-explorer-divider {
+    display: none;
+  }
+  .glodrik-explorer > .glodrik-folder-tree {
+    border-block-end: 1px solid var(--glodrik-border);
+  }
 }
 /* The templates table as the projects list (project-list.css): its row height, middle-aligned, fixed columns but the
    template's, which takes the rest. */
-.glodrik-templates { --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem; --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem; }
-.glodrik-templates .pf-v6-c-table__td { vertical-align: middle; }
-.glodrik-templates .glodrik-col-folder { --glodrik-col: 10rem; }
-.glodrik-templates .glodrik-col-playbook { --glodrik-col: 9.75rem; }
-.glodrik-templates .glodrik-col-last-run { --glodrik-col: 9rem; } /* the status badge, its time below */
+.glodrik-templates {
+  --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem;
+  --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem;
+}
+.glodrik-templates .pf-v6-c-table__td {
+  vertical-align: middle;
+}
+.glodrik-templates .glodrik-col-folder {
+  --glodrik-col: 10rem;
+}
+.glodrik-templates .glodrik-col-playbook {
+  --glodrik-col: 9.75rem;
+}
+.glodrik-templates .glodrik-col-last-run {
+  --glodrik-col: 9rem;
+} /* the status badge, its time below */
 .glodrik-templates :is(.glodrik-col-folder, .glodrik-col-playbook, .glodrik-col-last-run) {
-  width: var(--glodrik-col); --pf-v6-c-table--cell--MinWidth: var(--glodrik-col); --pf-v6-c-table--cell--MaxWidth: none;
+  width: var(--glodrik-col);
+  --pf-v6-c-table--cell--MinWidth: var(--glodrik-col);
+  --pf-v6-c-table--cell--MaxWidth: none;
 }
-.glodrik-explorer-main > .pf-v6-c-toolbar { padding: 0.875rem 1rem; background: transparent; }
-.glodrik-explorer-main > .pf-v6-c-toolbar .pf-v6-c-toolbar__content-section { align-items: center; }
+.glodrik-explorer-main > .pf-v6-c-toolbar {
+  padding: 0.875rem 1rem;
+  background: transparent;
+}
+.glodrik-explorer-main > .pf-v6-c-toolbar .pf-v6-c-toolbar__content-section {
+  align-items: center;
+}
 /* The templates table: the kind's icon before the name, the folder as a plain (not green) link. */
-.glodrik-template-name { display: flex; align-items: center; gap: var(--pf-t--global--spacer--sm); min-width: 0; }
-.glodrik-template-name > svg { flex: none; }
-.glodrik-folder-link {
-  display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start;
-  cursor: pointer; text-decoration: underline solid var(--glodrik-link-underline); text-underline-offset: var(--glodrik-link-offset);
+.glodrik-template-name {
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+  min-width: 0;
 }
-.glodrik-folder-link:hover { text-decoration-color: currentColor; }
-.glodrik-folder-link.glodrik-inline { display: inline; }
-.glodrik-scroll-x { overflow-x: auto; }
+.glodrik-template-name > svg {
+  flex: none;
+}
+.glodrik-folder-link {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  text-decoration: underline solid var(--glodrik-link-underline);
+  text-underline-offset: var(--glodrik-link-offset);
+}
+.glodrik-folder-link:hover {
+  text-decoration-color: currentColor;
+}
+.glodrik-folder-link.glodrik-inline {
+  display: inline;
+}
+.glodrik-scroll-x {
+  overflow-x: auto;
+}
 
 /* A running sync: its step of the sync playbook, or a moving bar when there's no number. */
-.glodrik-sync-progress { margin-top: var(--pf-t--global--spacer--xs); padding-inline-start: 1.85rem; max-width: 15rem; }
+.glodrik-sync-progress {
+  margin-top: var(--pf-t--global--spacer--xs);
+  padding-inline-start: 1.85rem;
+  max-width: 15rem;
+}
 .glodrik-bar {
-  position: relative; height: 4px; overflow: hidden; margin-block: var(--pf-t--global--spacer--xs);
-  border-radius: 2px; background: var(--glodrik-control-border);
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  margin-block: var(--pf-t--global--spacer--xs);
+  border-radius: 2px;
+  background: var(--glodrik-control-border);
 }
 .glodrik-bar > span {
-  position: absolute; inset-block: 0; inset-inline-start: 0;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
   background: var(--glodrik-progress);
   transition: width 0.4s ease;
 }
-.glodrik-bar-indeterminate > span { width: 30%; animation: glodrik-slide 1.4s ease-in-out infinite; }
-@keyframes glodrik-slide { from { inset-inline-start: -30%; } to { inset-inline-start: 100%; } }
-@media (prefers-reduced-motion: reduce) {
-  .glodrik-bar-indeterminate > span { animation: none; width: 100%; opacity: 0.5; }
-  .glodrik-live-dot { animation: none; }
+.glodrik-bar-indeterminate > span {
+  width: 30%;
+  animation: glodrik-slide 1.4s ease-in-out infinite;
 }
-
+@keyframes glodrik-slide {
+  from {
+    inset-inline-start: -30%;
+  }
+  to {
+    inset-inline-start: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glodrik-bar-indeterminate > span {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+  .glodrik-live-dot {
+    animation: none;
+  }
+}
 
 /* Object and form page headers (the way back is in the breadcrumb) stay compact across tabs. */
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) {
+.pf-v6-c-page.glodrik-page
+  .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) {
   --pf-v6-c-page__main-section--PaddingBlockStart: 1rem;
 }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) h1.pf-v6-c-title {
+.pf-v6-c-page.glodrik-page
+  .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head)
+  h1.pf-v6-c-title {
   font-size: 2.25rem; /* 36 px like every page's */
 }
 
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head) .pf-v6-c-tabs {
+.pf-v6-c-page.glodrik-page
+  .pf-v6-c-page__main-section:is(.glodrik-project-detail-head, .glodrik-form-page-head)
+  .pf-v6-c-tabs {
   margin-block-start: 0.5rem;
   --pf-v6-c-tabs__link--PaddingBlockStart: 0.5rem;
   --pf-v6-c-tabs__link--PaddingBlockEnd: 0.5rem;
@@ -479,11 +918,17 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
-.glodrik-input-unit > .pf-v6-c-input-group__item:first-child:focus-within { position: relative; z-index: 1; }
+.glodrik-input-unit > .pf-v6-c-input-group__item:first-child:focus-within {
+  position: relative;
+  z-index: 1;
+}
 
-
-.glodrik-break { overflow-wrap: anywhere; }
-.glodrik-empty-row { padding: 1rem; }
+.glodrik-break {
+  overflow-wrap: anywhere;
+}
+.glodrik-empty-row {
+  padding: 1rem;
+}
 .glodrik-chip {
   padding: 0.1rem 0.5rem;
   border-radius: var(--pf-t--global--border--radius--small);
@@ -491,16 +936,35 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
 
 /* A count beside a title (Job runs 248, Users 2). */
 .glodrik-count-chip {
-  padding: 0.05rem 0.55rem; border-radius: 999px; background: var(--glodrik-chip);
-  font-weight: 600; font-variant-numeric: tabular-nums;
+  padding: 0.05rem 0.55rem;
+  border-radius: 999px;
+  background: var(--glodrik-chip);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Dialogs (blueprint: SyncAllModal, ConfirmModal): the body as a column, what it's about as a bordered list
    (icon, name, an optional chip at the right) that scrolls when long, the buttons at the right. */
-.glodrik-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; }
-.glodrik-dialog-body > p { margin: 0; }
-.glodrik-dialog-head { display: inline-flex; align-items: center; gap: 0.5rem; }
-.glodrik-dialog-list { margin: 0; padding: 0; list-style: none; max-block-size: min(18rem, 40dvh); overflow-y: auto; }
+.glodrik-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.glodrik-dialog-body > p {
+  margin: 0;
+}
+.glodrik-dialog-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.glodrik-dialog-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-block-size: min(18rem, 40dvh);
+  overflow-y: auto;
+}
 .glodrik-dialog-list > li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) fit-content(40%);
@@ -508,34 +972,77 @@ body.glodrik-resizing { cursor: col-resize; user-select: none; }
   gap: 0.75rem;
   padding: 0.75rem 1rem;
 }
-.glodrik-dialog-list > li + li { border-block-start: 1px solid var(--glodrik-border); }
+.glodrik-dialog-list > li + li {
+  border-block-start: 1px solid var(--glodrik-border);
+}
 /* Labelled values with a copy button (a new webhook secret): the label, the value, the button. */
-.glodrik-dialog-list.glodrik-secret-values > li { grid-template-columns: 7.5rem minmax(0, 1fr) auto; padding-block: 0.5rem; }
-.glodrik-dialog-chip { justify-self: end; min-width: 0; font-size: inherit; } /* one size in the list */
-.glodrik-dialog-footer { justify-content: flex-end; }
+.glodrik-dialog-list.glodrik-secret-values > li {
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  padding-block: 0.5rem;
+}
+.glodrik-dialog-chip {
+  justify-self: end;
+  min-width: 0;
+  font-size: inherit;
+} /* one size in the list */
+.glodrik-dialog-footer {
+  justify-content: flex-end;
+}
 @media (max-width: 36rem) {
-  .glodrik-dialog-list > li { grid-template-columns: auto minmax(0, 1fr); gap: 0.375rem 0.75rem; }
-  .glodrik-dialog-chip { grid-column: 2; justify-self: start; max-inline-size: 100%; }
+  .glodrik-dialog-list > li {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.375rem 0.75rem;
+  }
+  .glodrik-dialog-chip {
+    grid-column: 2;
+    justify-self: start;
+    max-inline-size: 100%;
+  }
 }
 
 /* Things a confirmation is about, as plain bullets (Templates). */
 
 /* Keyboard navigation (useListKeys, keys.tsx): the row holding the focus stands out, with the brand edge. */
-.glodrik-panel > .pf-v6-c-table > tbody > tr:focus-within { background: var(--glodrik-row-hover); }
-.glodrik-panel > .pf-v6-c-table > tbody > tr:focus-within > td:first-child { box-shadow: inset 3px 0 var(--glodrik-accent); }
+.glodrik-panel > .pf-v6-c-table > tbody > tr:focus-within {
+  background: var(--glodrik-row-hover);
+}
+.glodrik-panel > .pf-v6-c-table > tbody > tr:focus-within > td:first-child {
+  box-shadow: inset 3px 0 var(--glodrik-accent);
+}
 /* A failed row keeps its red edge when focused or chosen, so the failure stays visible; the focused element inside
    it has its focus ring (.glodrik-row-button), the chosen row its outline and tint. */
-.glodrik-panel > .pf-v6-c-table > tbody > tr.glodrik-row-failed:focus-within > td:first-child { box-shadow: inset 3px 0 var(--glodrik-danger); }
-.glodrik-keys { display: grid; gap: 0.5rem; margin-block-end: 1rem; }
-.glodrik-keys > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: center; }
-.glodrik-keys dd { margin: 0; }
+.glodrik-panel > .pf-v6-c-table > tbody > tr.glodrik-row-failed:focus-within > td:first-child {
+  box-shadow: inset 3px 0 var(--glodrik-danger);
+}
+.glodrik-keys {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+.glodrik-keys > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+}
+.glodrik-keys dd {
+  margin: 0;
+}
 kbd {
-  display: inline-block; min-width: 1.6em; padding: 0.05rem 0.4rem; text-align: center;
-  border: 1px solid var(--glodrik-control-border); border-block-end-width: 2px; border-radius: 4px;
-  background: var(--glodrik-chip); color: var(--glodrik-text); font: 600 var(--pf-t--global--font--size--body--sm)/1.4 var(--pf-t--global--font--family--mono);
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0.05rem 0.4rem;
+  text-align: center;
+  border: 1px solid var(--glodrik-control-border);
+  border-block-end-width: 2px;
+  border-radius: 4px;
+  background: var(--glodrik-chip);
+  color: var(--glodrik-text);
+  font: 600 var(--pf-t--global--font--size--body--sm) / 1.4 var(--pf-t--global--font--family--mono);
 }
 /* The keyboard help's groups (keys.tsx): "On this page", "Everywhere"; their look is the sidebar label's. */
-.glodrik-keys-group { margin-block-end: 0.5rem; }
+.glodrik-keys-group {
+  margin-block-end: 0.5rem;
+}
 
 /* Discrete options that can wrap on separate lines without sharing outlines. */
 .glodrik-toggle-group-spaced.pf-v6-c-toggle-group {
@@ -549,24 +1056,53 @@ kbd {
 
 /* Links. A whole list from a card's or a search group's heading: OpenListLink, "Open list →", never underlined.
    An object's name that opens it (Overview, lists): .glodrik-name-link, underlined like every link. Colours in theme.css. */
-.glodrik-open-list { display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
-.glodrik-open-list, .glodrik-open-list:hover { text-decoration: none; }
+.glodrik-open-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+.glodrik-open-list,
+.glodrik-open-list:hover {
+  text-decoration: none;
+}
 /* A list row's object: its kind's or type's icon (a project's, a credential's), large, beside its name and details. */
-.glodrik-row-identity { display: flex; align-items: center; gap: 1rem; }
-.glodrik-row-icon { flex: none; font-size: 1.5rem; }
-@media (max-width: 767px) { .glodrik-row-identity { gap: 0.5rem; } }
-.glodrik-name-link { font-weight: 600; }
+.glodrik-row-identity {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.glodrik-row-icon {
+  flex: none;
+  font-size: 1.5rem;
+}
+@media (max-width: 767px) {
+  .glodrik-row-identity {
+    gap: 0.5rem;
+  }
+}
+.glodrik-name-link {
+  font-weight: 600;
+}
 
 /* The footer under every list table (components/TableFooter.tsx). */
-.glodrik-table-footer { padding: 0.25rem 0; }
-.glodrik-table-footer .pf-v6-c-pagination { background: transparent; padding: 0; }
+.glodrik-table-footer {
+  padding: 0.25rem 0;
+}
+.glodrik-table-footer .pf-v6-c-pagination {
+  background: transparent;
+  padding: 0;
+}
 
 .glodrik-input-unit > .pf-v6-c-input-group__item:last-child > .pf-v6-c-button {
   margin-inline-start: -1px;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
-.glodrik-narrow-field { max-width: 32rem; margin-block-end: var(--pf-t--global--spacer--md); }
+.glodrik-narrow-field {
+  max-width: 32rem;
+  margin-block-end: var(--pf-t--global--spacer--md);
+}
 
 /* Actions under a form field. */
 .glodrik-field-actions {
@@ -574,28 +1110,70 @@ kbd {
 }
 
 /* The chevron ending a row that opens something (AGENTS.md, "Tables"). */
-.glodrik-row-chevron { color: var(--glodrik-muted); flex: none; }
-tr:hover .glodrik-row-chevron, tr:focus-within .glodrik-row-chevron { color: var(--glodrik-accent); }
+.glodrik-row-chevron {
+  color: var(--glodrik-muted);
+  flex: none;
+}
+tr:hover .glodrik-row-chevron,
+tr:focus-within .glodrik-row-chevron {
+  color: var(--glodrik-accent);
+}
 
 /* Details beside the list (AGENTS.md): the list and the chosen row's details side by side, below each other on
    narrow screens. The chosen row is tinted (theme.css) and outlined; its first cell opens it as a button. */
-.glodrik-details-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 28rem); gap: 1rem; align-items: start; }
-.glodrik-details-split > * { min-width: 0; }
+.glodrik-details-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(22rem, 28rem);
+  gap: 1rem;
+  align-items: start;
+}
+.glodrik-details-split > * {
+  min-width: 0;
+}
 /* Columns a list can do without while details are open beside it (.glodrik-split-hide: the history's user, IP
    address and date, a playbook's description): hidden on smaller displays, so the main column keeps
    its room. Below 1151px the details go under the list, so everything stays. */
 @media (min-width: 1151px) and (max-width: 1599px) {
-  .glodrik-details-split .glodrik-split-hide { display: none; }
+  .glodrik-details-split .glodrik-split-hide {
+    display: none;
+  }
 }
-@media (max-width: 1150px) { .glodrik-details-split { grid-template-columns: minmax(0, 1fr); } }
-tr.pf-m-clickable { cursor: pointer; }
-tr.glodrik-row-chosen { box-shadow: inset 0 0 0 1px var(--glodrik-accent); }
-tr.glodrik-row-chosen .glodrik-row-chevron { color: var(--glodrik-accent); }
-.glodrik-row-button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
-.glodrik-row-button:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
+@media (max-width: 1150px) {
+  .glodrik-details-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+tr.pf-m-clickable {
+  cursor: pointer;
+}
+tr.glodrik-row-chosen {
+  box-shadow: inset 0 0 0 1px var(--glodrik-accent);
+}
+tr.glodrik-row-chosen .glodrik-row-chevron {
+  color: var(--glodrik-accent);
+}
+.glodrik-row-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.glodrik-row-button:focus-visible {
+  outline: 2px solid var(--glodrik-accent);
+  outline-offset: 2px;
+}
 
 /* A schedule's next runs beside its form. */
-.glodrik-schedule-runs { list-style: none; padding: 0; margin: var(--pf-t--global--spacer--sm) 0 0; display: grid; gap: var(--pf-t--global--spacer--xs); }
+.glodrik-schedule-runs {
+  list-style: none;
+  padding: 0;
+  margin: var(--pf-t--global--spacer--sm) 0 0;
+  display: grid;
+  gap: var(--pf-t--global--spacer--xs);
+}
 
 /* A notifier's mail preview (Notifications page): the HTML mail in a sandboxed frame, or its plain text. */
 .glodrik-mail-preview {
@@ -619,15 +1197,37 @@ pre.glodrik-mail-preview {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--pf-t--global--spacer--md);
 }
-.glodrik-kpi { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.4rem 1rem; min-width: 0; }
-.glodrik-kpi-main { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
-.glodrik-kpi-main > :not(.glodrik-kpi-value) { min-width: 0; max-width: 55%; }
+.glodrik-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.4rem 1rem;
+  min-width: 0;
+}
+.glodrik-kpi-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+.glodrik-kpi-main > :not(.glodrik-kpi-value) {
+  min-width: 0;
+  max-width: 55%;
+}
 .glodrik-summary-table.pf-v6-c-table.pf-m-compact {
   --pf-v6-c-table--m-compact--cell--PaddingBlockStart: 0.375rem;
   --pf-v6-c-table--m-compact--cell--PaddingBlockEnd: 0.375rem;
 }
-@media (max-width: 70rem) { .glodrik-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 32rem) { .glodrik-kpis { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 70rem) {
+  .glodrik-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 32rem) {
+  .glodrik-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 /* Form spacing, for every form. */
 :root .pf-v6-c-form-control {
@@ -642,17 +1242,39 @@ pre.glodrik-mail-preview {
   --pf-v6-c-check__label--FontWeight: 600;
   --pf-v6-c-check--GridGap: 0.15rem 0.65rem;
 }
-:root .pf-v6-c-form .pf-v6-c-check__input { width: 1.125rem; height: 1.125rem; }
-:root .pf-v6-c-tabs__item.pf-m-current .pf-v6-c-tabs__link { font-weight: 600; }
+:root .pf-v6-c-form .pf-v6-c-check__input {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+:root .pf-v6-c-tabs__item.pf-m-current .pf-v6-c-tabs__link {
+  font-weight: 600;
+}
 
 /* The shell's type scale (AGENTS.md, "Type scale"): 12, 14 and 16 px; icons apart. */
-.glodrik-masthead-actions :is(.pf-v6-c-button, .pf-v6-c-menu-toggle.pf-m-plain) { font-size: 1.2rem; }
-.glodrik-sidebar .pf-v6-c-nav__link-icon { font-size: 1.1rem; }
-.glodrik-sidebar .pf-v6-c-nav__link-text, .glodrik-shell-crumb, .glodrik-user-name { font-size: var(--pf-t--global--font--size--body--lg); }
-.glodrik-shell-crumb .pf-v6-c-breadcrumb__item:last-child { font-weight: 650; }
-.glodrik-shell-search kbd { border-radius: var(--pf-t--global--border--radius--small); font: inherit; }
-.glodrik-shell-footer { font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { font: inherit; }
+.glodrik-masthead-actions :is(.pf-v6-c-button, .pf-v6-c-menu-toggle.pf-m-plain) {
+  font-size: 1.2rem;
+}
+.glodrik-sidebar .pf-v6-c-nav__link-icon {
+  font-size: 1.1rem;
+}
+.glodrik-sidebar .pf-v6-c-nav__link-text,
+.glodrik-shell-crumb,
+.glodrik-user-name {
+  font-size: var(--pf-t--global--font--size--body--lg);
+}
+.glodrik-shell-crumb .pf-v6-c-breadcrumb__item:last-child {
+  font-weight: 650;
+}
+.glodrik-shell-search kbd {
+  border-radius: var(--pf-t--global--border--radius--small);
+  font: inherit;
+}
+.glodrik-shell-footer {
+  font-size: var(--pf-t--global--font--size--body--default);
+}
+.glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) {
+  font: inherit;
+}
 :root .pf-v6-c-breadcrumb {
   --pf-v6-c-breadcrumb__link--TextDecorationLine: none;
   --pf-v6-c-breadcrumb__link--hover--TextDecorationLine: underline;
@@ -673,7 +1295,9 @@ pre.glodrik-mail-preview {
   --pf-v6-c-button--m-link--m-inline--m-clicked--TextDecorationColor: currentColor;
   --pf-v6-c-button--m-link--m-inline--m-clicked--TextUnderlineOffset: var(--glodrik-link-offset);
 }
-.glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) { text-decoration: none; }
+.glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link) {
+  text-decoration: none;
+}
 .glodrik-footer-links :is(a, .pf-v6-c-button.pf-m-link):is(:hover, :focus-visible) {
   text-decoration: underline solid currentColor;
   text-underline-offset: auto;
@@ -685,11 +1309,18 @@ pre.glodrik-mail-preview {
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
-.glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link .pf-v6-c-nav__link-text { font-size: inherit; }
-.glodrik-sidebar .pf-v6-c-nav__link.pf-m-current { font-weight: 650; }
+.glodrik-sidebar .glodrik-nav-group > .pf-v6-c-nav__link .pf-v6-c-nav__link-text {
+  font-size: inherit;
+}
+.glodrik-sidebar .pf-v6-c-nav__link.pf-m-current {
+  font-weight: 650;
+}
 
 /* Dashboard figures (MetricCard). */
-.glodrik-kpi-title { font-weight: 600; line-height: 1.3; }
+.glodrik-kpi-title {
+  font-weight: 600;
+  line-height: 1.3;
+}
 .glodrik-kpi-value {
   white-space: nowrap;
   font-size: var(--pf-t--global--font--size--body--lg);
@@ -697,48 +1328,117 @@ pre.glodrik-mail-preview {
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.glodrik-kpi-note { font-size: var(--pf-t--global--font--size--body--default); line-height: 1.3; }
+.glodrik-kpi-note {
+  font-size: var(--pf-t--global--font--size--body--default);
+  line-height: 1.3;
+}
 
 /* Overview: the shell's scale, except its page heading (36 px like every page's). */
-.glodrik-overview { font-size: var(--pf-t--global--font--size--body--default); }
-.glodrik-overview :is(.pf-v6-c-title:not(h1), .glodrik-kpi-value) { font-size: var(--pf-t--global--font--size--body--lg); }
-.pf-v6-c-page.glodrik-page .glodrik-overview.pf-v6-c-page__main-section h1.pf-v6-c-title + p,
-.glodrik-overview :is(.glodrik-legend, .glodrik-chart-card-link, .pf-v6-c-button, .pf-v6-c-toggle-group__button, .pf-v6-c-table__td) {
+.glodrik-overview {
   font-size: var(--pf-t--global--font--size--body--default);
 }
-.glodrik-overview .glodrik-small { font-size: var(--pf-t--global--font--size--body--sm); }
+.glodrik-overview :is(.pf-v6-c-title:not(h1), .glodrik-kpi-value) {
+  font-size: var(--pf-t--global--font--size--body--lg);
+}
+.pf-v6-c-page.glodrik-page .glodrik-overview.pf-v6-c-page__main-section h1.pf-v6-c-title + p,
+.glodrik-overview
+  :is(
+    .glodrik-legend,
+    .glodrik-chart-card-link,
+    .pf-v6-c-button,
+    .pf-v6-c-toggle-group__button,
+    .pf-v6-c-table__td
+  ) {
+  font-size: var(--pf-t--global--font--size--body--default);
+}
+.glodrik-overview .glodrik-small {
+  font-size: var(--pf-t--global--font--size--body--sm);
+}
 
 /* A details page's kind icon before its name (components/KindTitle.tsx). */
-.glodrik-kind-title-icon { width: 0.7em; height: 0.7em; margin-inline-end: 0.6rem; vertical-align: -0.02em; }
+.glodrik-kind-title-icon {
+  width: 0.7em;
+  height: 0.7em;
+  margin-inline-end: 0.6rem;
+  vertical-align: -0.02em;
+}
 
 /* Count tiles that choose what the list below shows (the Content tab's kinds, the Notifications tab's events):
    an icon, the count (36 px) and a word; the chosen one has the automation edge and tint (theme.css). */
 /* A tab's overview: tiles beside a chart, one above the other when narrow. */
-.glodrik-tab-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; align-items: stretch; }
-@media (max-width: 1100px) { .glodrik-tab-overview { grid-template-columns: minmax(0, 1fr); } }
-.glodrik-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; padding: 1rem; }
-.glodrik-tile {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem;
-  padding: 1.25rem 0.75rem; border-width: 1px; border-style: solid; border-radius: var(--pf-t--global--border--radius--small);
-  font: inherit; font-size: var(--pf-t--global--font--size--body--lg); cursor: pointer;
+.glodrik-tab-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1rem;
+  align-items: stretch;
 }
-.glodrik-tile[aria-pressed="true"] { border-width: 2px; padding: calc(1.25rem - 1px) calc(0.75rem - 1px); }
-.glodrik-tile:focus-visible { outline: 2px solid var(--glodrik-accent); outline-offset: 2px; }
-.glodrik-tile > svg { width: 2rem; height: 2rem; }
-.glodrik-tile-count { font-size: 2.25rem; font-weight: 650; line-height: 1.1; } /* 36 px: AGENTS.md type scale */
+@media (max-width: 1100px) {
+  .glodrik-tab-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.glodrik-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.glodrik-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 1.25rem 0.75rem;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--pf-t--global--border--radius--small);
+  font: inherit;
+  font-size: var(--pf-t--global--font--size--body--lg);
+  cursor: pointer;
+}
+.glodrik-tile[aria-pressed="true"] {
+  border-width: 2px;
+  padding: calc(1.25rem - 1px) calc(0.75rem - 1px);
+}
+.glodrik-tile:focus-visible {
+  outline: 2px solid var(--glodrik-accent);
+  outline-offset: 2px;
+}
+.glodrik-tile > svg {
+  width: 2rem;
+  height: 2rem;
+}
+.glodrik-tile-count {
+  font-size: 2.25rem;
+  font-weight: 650;
+  line-height: 1.1;
+} /* 36 px: AGENTS.md type scale */
 
 /* Dialogs: the body starts below the close button, which is taller than the title's line. */
-.pf-v6-c-modal-box__body { --pf-v6-c-modal-box__header--body--PaddingBlockStart: var(--pf-t--global--spacer--lg); }
+.pf-v6-c-modal-box__body {
+  --pf-v6-c-modal-box__header--body--PaddingBlockStart: var(--pf-t--global--spacer--lg);
+}
 
 /* The API's errors may list their reasons a line each ("Can't save …, because:" then "- …"): alerts keep the lines. */
-.pf-v6-c-alert__title { white-space: pre-line; }
+.pf-v6-c-alert__title {
+  white-space: pre-line;
+}
 
 /* A row menu's cautionary item (Disable): orange, as danger items are red. */
-.glodrik-menu-warning .pf-v6-c-menu__item-main { color: var(--glodrik-warning); }
+.glodrik-menu-warning .pf-v6-c-menu__item-main {
+  color: var(--glodrik-warning);
+}
 
 /* Links' underline (theme.css): its distance from the text, a size, so here. */
-:root { --glodrik-link-offset: 3px; }
-:where(a:not([class*="pf-v6-c-"])) { text-underline-offset: var(--glodrik-link-offset); }
+:root {
+  --glodrik-link-offset: 3px;
+}
+:where(a:not([class*="pf-v6-c-"])) {
+  text-underline-offset: var(--glodrik-link-offset);
+}
 
 /* A MenuSelect in a toolbar: a steady width, whatever is chosen (its menu grows to the longest option). */
-.pf-v6-c-toolbar__item.glodrik-toolbar-select { min-width: 16rem; }
+.pf-v6-c-toolbar__item.glodrik-toolbar-select {
+  min-width: 16rem;
+}

@@ -33,8 +33,11 @@ def key_id(job_id: str, destinations: list[str]) -> str:
 
 
 def new_key_pair(private_key: Path) -> Path:
-    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", private_key.name,
-                    "-f", str(private_key)], check=True, capture_output=True)
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", private_key.name, "-f", str(private_key)],
+        check=True,
+        capture_output=True,
+    )
     return private_key.with_name(private_key.name + ".pub")
 
 
@@ -44,9 +47,23 @@ class DevCAIssuer:
         self.validity = validity
 
     def sign(self, public_key: Path, job_id: str, destinations: list[str], runtime_host: str | None = None) -> Path:
-        subprocess.run(["ssh-keygen", "-q", "-s", str(self.ca_key), "-I", key_id(job_id, destinations),
-                        "-n", PRINCIPAL, "-V", self.validity, str(public_key)],
-                       check=True, capture_output=True)
+        subprocess.run(
+            [
+                "ssh-keygen",
+                "-q",
+                "-s",
+                str(self.ca_key),
+                "-I",
+                key_id(job_id, destinations),
+                "-n",
+                PRINCIPAL,
+                "-V",
+                self.validity,
+                str(public_key),
+            ],
+            check=True,
+            capture_output=True,
+        )
         return public_key.with_name(public_key.name.removesuffix(".pub") + "-cert.pub")
 
 

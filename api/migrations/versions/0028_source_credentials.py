@@ -13,17 +13,17 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '9d2f5b7e3a61'
-down_revision = '6c3e1a9d4b28'
+revision = "9d2f5b7e3a61"
+down_revision = "6c3e1a9d4b28"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('credentials', sa.Column('environment', sa.dialects.postgresql.JSONB(), nullable=True))
+    op.add_column("credentials", sa.Column("environment", sa.dialects.postgresql.JSONB(), nullable=True))
 
 
 def downgrade() -> None:
     op.execute("DELETE FROM inventory_source_credentials")
     op.execute("DELETE FROM credentials WHERE kind IN ('netbox', 'environment')")
-    op.drop_column('credentials', 'environment')
+    op.drop_column("credentials", "environment")

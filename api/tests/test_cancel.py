@@ -20,6 +20,7 @@ def start(client, worker, job_id, expect=200):
 
 def test_cancel_pending_and_running(api, client, worker, setup, settings, valkey_client):
     from glodrik_api.queue import Keys
+
     keys = Keys(settings.valkey_prefix)
     t = setup["template"]
     pending = api.post(f"/templates/{t['id']}/launch", {})
@@ -35,8 +36,11 @@ def test_cancel_pending_and_running(api, client, worker, setup, settings, valkey
     assert (asked["status"], asked["canceled_by"]) == ("running", "admin") and asked["cancel_requested_at"]
     assert valkey_client.get(keys.cancel(running["id"])) == b"1"  # the worker's signal
     api.post(f"/jobs/{running['id']}/cancel", {}, expect=200)  # again: nothing changes
-    r = client.post(f"/api/internal/jobs/{running['id']}/finish", headers=worker,
-                    json={"status": "canceled", "rc": 1, "event_count": 3})
+    r = client.post(
+        f"/api/internal/jobs/{running['id']}/finish",
+        headers=worker,
+        json={"status": "canceled", "rc": 1, "event_count": 3},
+    )
     assert r.status_code == 200, r.text
     job = api.get(f"/jobs/{running['id']}")
     assert (job["status"], job["canceled_by"], job["rc"]) == ("canceled", "admin", 1)
@@ -71,6 +75,7 @@ def test_cancelled_sync_cancels_waiting_jobs(api, client, worker, git):
 def test_unconfirmed_cancel_is_reaped(api, client, worker, setup, settings, valkey_client):
     from glodrik_api import lifecycle
     from glodrik_api.queue import Keys
+
     job = api.post(f"/templates/{setup['template']['id']}/launch", {})
     start(client, worker, job["id"])
     api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)

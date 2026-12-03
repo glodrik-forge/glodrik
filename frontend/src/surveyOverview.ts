@@ -1,10 +1,26 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ConditionError, conditionVariables, parseCondition, SECRET, type ConditionNode, type QuestionType, type Survey, type SurveyPage, type SurveyQuestion } from "./survey";
+import {
+  ConditionError,
+  conditionVariables,
+  parseCondition,
+  SECRET,
+  type ConditionNode,
+  type QuestionType,
+  type Survey,
+  type SurveyPage,
+  type SurveyQuestion,
+} from "./survey";
 
 export const QUESTION_TYPES: Record<QuestionType, string> = {
-  text: "Text", textarea: "Multiline text", password: "Password", integer: "Integer", float: "Number",
-  boolean: "Boolean", choice: "Choice", multichoice: "Multiple choice",
+  text: "Text",
+  textarea: "Multiline text",
+  password: "Password",
+  integer: "Integer",
+  float: "Number",
+  boolean: "Boolean",
+  choice: "Choice",
+  multichoice: "Multiple choice",
 };
 
 export interface SurveyRule {
@@ -21,7 +37,11 @@ type Branch = { variable: string; values: unknown[] };
 
 function branchOf(condition: string): Branch | undefined {
   let node: ConditionNode;
-  try { node = parseCondition(condition); } catch { return undefined; }
+  try {
+    node = parseCondition(condition);
+  } catch {
+    return undefined;
+  }
   if (node[0] !== "cmp" || node[2][0] !== "var") return undefined;
   const [, op, [, variable], right] = node;
   if (op === "==" && right[0] === "lit") return { variable, values: [right[1]] };
@@ -32,14 +52,23 @@ function branchOf(condition: string): Branch | undefined {
 }
 
 const sameSources = (a: SurveyRule, b: SurveyRule) =>
-  a.sources.length === b.sources.length && a.sources.every(({ id }, index) => id === b.sources[index]?.id);
+  a.sources.length === b.sources.length &&
+  a.sources.every(({ id }, index) => id === b.sources[index]?.id);
 
 /** Whether a section joins the row before it: side by side only when no two of them can be shown together, that
  * is, each allows other values of the same answer. */
 function exclusive(row: SectionEntry[] | undefined, rule: SurveyRule | undefined) {
   const branch = rule?.branch;
-  return !!branch && !!row && row.every(({ rule: other }) => other?.branch?.variable === branch.variable
-    && sameSources(other, rule) && other.branch.values.every((value) => !branch.values.includes(value)));
+  return (
+    !!branch &&
+    !!row &&
+    row.every(
+      ({ rule: other }) =>
+        other?.branch?.variable === branch.variable &&
+        sameSources(other, rule) &&
+        other.branch.values.every((value) => !branch.values.includes(value)),
+    )
+  );
 }
 
 /** Whether a row of branches always shows one of them: they read one always-shown required choice without
@@ -48,8 +77,14 @@ export function surveyExhaustive(row: SectionEntry[]) {
   const source = row[0]?.rule?.sources;
   if (!row.every(({ rule }) => rule?.branch) || source?.length !== 1) return false;
   const { question, visibility } = source[0]!;
-  if (question.type !== "choice" || !question.required || visibility.length || !question.choices?.length
-    || question.choices.some(({ when }) => when)) return false;
+  if (
+    question.type !== "choice" ||
+    !question.required ||
+    visibility.length ||
+    !question.choices?.length ||
+    question.choices.some(({ when }) => when)
+  )
+    return false;
   const allowed = new Set(row.flatMap(({ rule }) => rule!.branch!.values));
   return question.choices.every(({ value }) => allowed.has(value));
 }
@@ -78,7 +113,12 @@ export function surveyOverview(survey: Survey) {
   const sections: SectionEntry[] = [];
   const rows: SectionEntry[][] = [];
 
-  function rule(kind: SurveyRule["kind"], condition: string, label: string, target: string | undefined): SurveyRule {
+  function rule(
+    kind: SurveyRule["kind"],
+    condition: string,
+    label: string,
+    target: string | undefined,
+  ): SurveyRule {
     let sources: QuestionEntry[] = [];
     try {
       sources = conditionVariables(condition).flatMap((variable) => known.get(variable) ?? []);
@@ -86,7 +126,14 @@ export function surveyOverview(survey: Survey) {
       // Keep the stored expression visible even if it came from an older server with different syntax.
       if (!(error instanceof ConditionError)) throw error;
     }
-    const result: SurveyRule = { kind, condition, label, target, sources, branch: branchOf(condition) };
+    const result: SurveyRule = {
+      kind,
+      condition,
+      label,
+      target,
+      sources,
+      branch: branchOf(condition),
+    };
     for (const source of sources) {
       const previous = controls.get(source.id) ?? [];
       previous.push(result);
@@ -97,8 +144,16 @@ export function surveyOverview(survey: Survey) {
 
   for (const [sectionIndex, page] of survey.pages.entries()) {
     const title = page.title || `Page ${sectionIndex + 1}`;
-    const sectionRule = page.when ? rule("section", page.when, title, page.questions.length ? `${sectionIndex}.0` : undefined) : undefined;
-    const section: SectionEntry = { index: sectionIndex, title, page, questions: [], rule: sectionRule };
+    const sectionRule = page.when
+      ? rule("section", page.when, title, page.questions.length ? `${sectionIndex}.0` : undefined)
+      : undefined;
+    const section: SectionEntry = {
+      index: sectionIndex,
+      title,
+      page,
+      questions: [],
+      rule: sectionRule,
+    };
     if (exclusive(rows.at(-1), sectionRule)) rows.at(-1)!.push(section);
     else rows.push([section]);
     sections.push(section);
@@ -157,7 +212,10 @@ function orthogonal(from: Point, to: Point): Point[] {
 }
 
 /** Orthogonal connectors in map-local coordinates. Use a side lane when a direct fork would cross another card. */
-export function surveyConnections(sections: SectionEntry[], bounds: Map<number, NodeBounds>): Point[][] {
+export function surveyConnections(
+  sections: SectionEntry[],
+  bounds: Map<number, NodeBounds>,
+): Point[][] {
   return sections.flatMap((section) => {
     const target = bounds.get(section.index);
     if (!target) return [];
@@ -167,28 +225,48 @@ export function surveyConnections(sections: SectionEntry[], bounds: Map<number, 
       const source = bounds.get(index);
       if (!source || source.bottom >= to.y) return [];
       const from = { x: center(source), y: source.bottom };
-      const obstructed = [...bounds].some(([id, node]) => id !== index && id !== section.index
-        && node.bottom > from.y + 1 && node.top < to.y);
+      const obstructed = [...bounds].some(
+        ([id, node]) =>
+          id !== index && id !== section.index && node.bottom > from.y + 1 && node.top < to.y,
+      );
       if (!obstructed) return [orthogonal(from, to)];
       const lane = 7 + (index % 4) * 4;
-      return [[from, { x: from.x, y: from.y + 6 }, { x: lane, y: from.y + 6 },
-        { x: lane, y: to.y - 6 }, { x: to.x, y: to.y - 6 }, to]];
+      return [
+        [
+          from,
+          { x: from.x, y: from.y + 6 },
+          { x: lane, y: from.y + 6 },
+          { x: lane, y: to.y - 6 },
+          { x: to.x, y: to.y - 6 },
+          to,
+        ],
+      ];
     });
   });
 }
 
 /** Show the flow into the next always-visible section, including where branches rejoin. */
-export function surveyContinuations(rows: SectionEntry[][], bounds: Map<number, NodeBounds>): Continuation[] {
+export function surveyContinuations(
+  rows: SectionEntry[][],
+  bounds: Map<number, NodeBounds>,
+): Continuation[] {
   return rows.flatMap((row, index) => {
     const next = rows[index + 1];
     if (next?.length !== 1 || next[0]!.rule) return [];
     const target = bounds.get(next[0]!.index);
     if (!target) return [];
-    const sources = row.map((section) => bounds.get(section.index)).filter((source) => source !== undefined);
+    const sources = row
+      .map((section) => bounds.get(section.index))
+      .filter((source) => source !== undefined);
     const bottom = sources[0]?.bottom;
     const arrow = { x: center(target), y: target.top - 8 };
-    if (sources.length !== row.length || bottom === undefined || bottom >= arrow.y
-      || sources.some((source) => Math.abs(source.bottom - bottom) > 1)) return [];
+    if (
+      sources.length !== row.length ||
+      bottom === undefined ||
+      bottom >= arrow.y ||
+      sources.some((source) => Math.abs(source.bottom - bottom) > 1)
+    )
+      return [];
     if (sources.length === 1) {
       return [{ paths: [orthogonal({ x: center(sources[0]!), y: bottom }, arrow)], arrow }];
     }
@@ -196,9 +274,18 @@ export function surveyContinuations(rows: SectionEntry[][], bounds: Map<number, 
     const centers = [arrow.x, ...sources.map(center)];
     const paths = sources.map((source) => {
       const x = center(source);
-      return [{ x, y: source.bottom }, { x, y: rail }];
+      return [
+        { x, y: source.bottom },
+        { x, y: rail },
+      ];
     });
-    paths.push([{ x: Math.min(...centers), y: rail }, { x: Math.max(...centers), y: rail }], [{ x: arrow.x, y: rail }, arrow]);
+    paths.push(
+      [
+        { x: Math.min(...centers), y: rail },
+        { x: Math.max(...centers), y: rail },
+      ],
+      [{ x: arrow.x, y: rail }, arrow],
+    );
     return [{ paths, arrow }];
   });
 }
@@ -207,21 +294,34 @@ export type Otherwise = { path: Point[]; arrow: Point; label: Point };
 
 /** The way past a row of conditional sections that may all stay hidden: from the section before them, along the
  * map's right edge, into the next always-visible section's side. */
-export function surveyOtherwise(rows: SectionEntry[][], bounds: Map<number, NodeBounds>, width: number): Otherwise[] {
+export function surveyOtherwise(
+  rows: SectionEntry[][],
+  bounds: Map<number, NodeBounds>,
+  width: number,
+): Otherwise[] {
   return rows.flatMap((row, index) => {
     const before = rows[index - 1];
     const after = rows[index + 1];
-    if (!row[0]?.rule || surveyExhaustive(row) || before?.length !== 1 || after?.length !== 1 || after[0]!.rule) return [];
+    if (
+      !row[0]?.rule ||
+      surveyExhaustive(row) ||
+      before?.length !== 1 ||
+      after?.length !== 1 ||
+      after[0]!.rule
+    )
+      return [];
     const from = bounds.get(before[0]!.index);
     const to = bounds.get(after[0]!.index);
     if (!from || !to || to.top <= from.bottom) return [];
     const lane = width - 12;
     const start = { x: from.right, y: from.bottom - 20 };
     const end = { x: to.right + 8, y: to.top + 20 };
-    return [{
-      path: [start, { x: lane, y: start.y }, { x: lane, y: end.y }, { x: to.right, y: end.y }],
-      arrow: end,
-      label: { x: (from.right + lane) / 2, y: start.y },
-    }];
+    return [
+      {
+        path: [start, { x: lane, y: start.y }, { x: lane, y: end.y }, { x: to.right, y: end.y }],
+        arrow: end,
+        label: { x: (from.right + lane) / 2, y: start.y },
+      },
+    ];
   });
 }

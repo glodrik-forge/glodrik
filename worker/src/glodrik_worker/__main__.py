@@ -33,8 +33,9 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="run a job spec in its EE")
     r.add_argument("spec", type=Path)
     r.add_argument("--events", type=Path, help="write job events here as JSON lines")
-    r.add_argument("--keep-jobdir", action="store_true",
-                   help="keep the job directory for debugging (it contains secrets)")
+    r.add_argument(
+        "--keep-jobdir", action="store_true", help="keep the job directory for debugging (it contains secrets)"
+    )
     sub.add_parser("serve", help="take jobs from the queue (needs the backend and Valkey)")
     d = sub.add_parser("render", help="only render the EE directory (no secrets, no scope)")
     d.add_argument("spec", type=Path)
@@ -43,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "serve":
         from .serve import main as serve
+
         serve()
         return 0
 
@@ -57,8 +59,10 @@ def main(argv: list[str] | None = None) -> int:
             print("glodrik_worker: render is for playbook jobs", file=sys.stderr)
             return 2
         synced = runner.run_sync(spec, keep_jobdir=args.keep_jobdir, stream=sys.stdout)
-        print(f"glodrik_worker: sync {spec.job_id} {synced.status} commit={synced.revision} "
-              f"playbooks={synced.playbooks}", file=sys.stderr)
+        print(
+            f"glodrik_worker: sync {spec.job_id} {synced.status} commit={synced.revision} playbooks={synced.playbooks}",
+            file=sys.stderr,
+        )
         return synced.rc
 
     if args.cmd == "render":
@@ -73,9 +77,11 @@ def main(argv: list[str] | None = None) -> int:
         with args.events.open("w") as f:
             for ev in result.events:
                 f.write(json.dumps(ev) + "\n")
-    print(f"glodrik_worker: job {spec.job_id} {result.status} rc={result.rc} ee={result.ee_digest}\n"
-          f"glodrik_worker: scope {result.scope}, connections {result.broker_status.get('hosts')}",
-          file=sys.stderr)
+    print(
+        f"glodrik_worker: job {spec.job_id} {result.status} rc={result.rc} ee={result.ee_digest}\n"
+        f"glodrik_worker: scope {result.scope}, connections {result.broker_status.get('hosts')}",
+        file=sys.stderr,
+    )
     return result.rc
 
 

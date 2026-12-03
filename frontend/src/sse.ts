@@ -24,7 +24,11 @@ export class SseParser {
       this.buffer = this.buffer.slice(nl + sep);
       if (line === "") {
         if (this.msg.data.length || this.msg.event) {
-          out.push({ id: this.msg.id, event: this.msg.event ?? "message", data: this.msg.data.join("\n") });
+          out.push({
+            id: this.msg.id,
+            event: this.msg.event ?? "message",
+            data: this.msg.data.join("\n"),
+          });
         }
         this.msg = { data: [] };
         continue;
@@ -82,6 +86,7 @@ export async function streamEvents(
       if (signal.aborted) return;
       if (e instanceof StreamRefused) throw e; // retrying won't help
     }
-    if (!ended && !signal.aborted) await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 10000)));
+    if (!ended && !signal.aborted)
+      await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 10000)));
   }
 }

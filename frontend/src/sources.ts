@@ -14,20 +14,30 @@ export function sourceState(src: Pick<InventorySource, "sync_status" | "synced_a
 }
 
 /** What syncs it besides a user, as phrases after "Syncs …"; empty: only users. */
-export function sourceTriggers(src: Pick<InventorySource, "sync_after_project" | "update_on_launch" | "update_cache_seconds">): string[] {
+export function sourceTriggers(
+  src: Pick<InventorySource, "sync_after_project" | "update_on_launch" | "update_cache_seconds">,
+): string[] {
   const out: string[] = [];
   if (src.sync_after_project) out.push("after the project");
   if (src.update_on_launch) {
-    out.push(src.update_cache_seconds ? `on launch (${src.update_cache_seconds} s cache)` : "on launch");
+    out.push(
+      src.update_cache_seconds ? `on launch (${src.update_cache_seconds} s cache)` : "on launch",
+    );
   }
   return out;
 }
 
 /** manual: no sources (labelled "Direct"); sourced: hosts from sources only; mixed: sources and direct hosts. */
 export type InventoryType = "manual" | "sourced" | "mixed";
-export const TYPE_LABELS: Record<InventoryType, string> = { manual: "Direct", sourced: "Sourced", mixed: "Mixed" };
+export const TYPE_LABELS: Record<InventoryType, string> = {
+  manual: "Direct",
+  sourced: "Sourced",
+  mixed: "Mixed",
+};
 
-export function inventoryType(inv: Pick<Inventory, "sources" | "manual_host_count">): InventoryType {
+export function inventoryType(
+  inv: Pick<Inventory, "sources" | "manual_host_count">,
+): InventoryType {
   if (!inv.sources.length) return "manual";
   return inv.manual_host_count ? "mixed" : "sourced";
 }
@@ -36,7 +46,11 @@ export function inventoryType(inv: Pick<Inventory, "sources" | "manual_host_coun
  * "none" without sources. */
 export type InventorySyncState = SourceState | "none";
 export const INVENTORY_STATE_LABELS: Record<InventorySyncState, string> = {
-  synced: "Synced", syncing: "Syncing", failed: "Sync failed", never: "Never synced", none: "No sources",
+  synced: "Synced",
+  syncing: "Syncing",
+  failed: "Sync failed",
+  never: "Never synced",
+  none: "No sources",
 };
 
 export function inventorySyncState(inv: Pick<Inventory, "sources">): InventorySyncState {
@@ -48,14 +62,20 @@ export function inventorySyncState(inv: Pick<Inventory, "sources">): InventorySy
 
 /** When the latest sync of any of its sources started, or null. */
 export function lastSyncStarted(inv: Pick<Inventory, "sources">): string | null {
-  const times = inv.sources.map((x) => x.sync_started_at ?? x.synced_at).filter((t): t is string => !!t);
+  const times = inv.sources
+    .map((x) => x.sync_started_at ?? x.synced_at)
+    .filter((t): t is string => !!t);
   return times.length ? times.reduce((a, b) => (a > b ? a : b)) : null;
 }
 
 /** Where a host or group comes from (the Hosts and Groups tabs' Origin chart and filter): set directly in Glodrik (the
  * UI or the API), reported by sources, or both. */
 export type EntryOrigin = "direct" | "sourced" | "both";
-export const ORIGIN_LABELS: Record<EntryOrigin, string> = { direct: "Direct", sourced: "From sources", both: "Both" };
+export const ORIGIN_LABELS: Record<EntryOrigin, string> = {
+  direct: "Direct",
+  sourced: "From sources",
+  both: "Both",
+};
 
 export function originOf(x: { manual: boolean; sources: unknown[] }): EntryOrigin {
   if (!x.sources.length) return "direct";
@@ -65,5 +85,9 @@ export function originOf(x: { manual: boolean; sources: unknown[] }): EntryOrigi
 /** A host's latest result on the inventory (GET /inventories/{id}/host-results), "none" before any job ran on it. */
 export type LastResult = "failed" | "unreachable" | "changed" | "ok" | "none";
 export const LAST_RESULT_LABELS: Record<LastResult, string> = {
-  failed: "failed", unreachable: "unreachable", changed: "changed", ok: "ok", none: "not run yet",
+  failed: "failed",
+  unreachable: "unreachable",
+  changed: "changed",
+  ok: "ok",
+  none: "not run yet",
 };

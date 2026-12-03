@@ -8,11 +8,29 @@ import { MeContext } from "../me";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { KindLink } from "./DetailCard";
 
-export function GatewayLink({ g, children }: { g: { id: string; name: string }; children?: React.ReactNode }) {
+export function GatewayLink({
+  g,
+  children,
+}: {
+  g: { id: string; name: string };
+  children?: React.ReactNode;
+}) {
   const me = useContext(MeContext);
   if (me?.is_admin) {
-    return <KindLink kind="gateway" to={`/topology?${new URLSearchParams({ tab: "gateways", component: `gateway:${g.id}` })}`}>{children ?? g.name}</KindLink>;
+    return (
+      <KindLink
+        kind="gateway"
+        to={`/topology?${new URLSearchParams({ tab: "gateways", component: `gateway:${g.id}` })}`}
+      >
+        {children ?? g.name}
+      </KindLink>
+    );
   }
   const Icon = KIND_ICONS.gateway;
-  return <span className="glodrik-kind-link"><Icon className={toneClass(KIND_TONES.gateway)} aria-hidden /><span>{children ?? g.name}</span></span>;
+  return (
+    <span className="glodrik-kind-link">
+      <Icon className={toneClass(KIND_TONES.gateway)} aria-hidden />
+      <span>{children ?? g.name}</span>
+    </span>
+  );
 }

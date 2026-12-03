@@ -30,11 +30,15 @@ MAX_CHANGES = 5
 EMOJI = {"success": ":white_check_mark:", "danger": ":x:", "warning": ":warning:", "info": ":information_source:"}
 SHORT = {"View full job output": "Full job output", "View host results": "Host results"}
 # What Slack's errors mean, for the notifier's history.
-HINTS = {"invalid_token": "the app was removed, or the webhook revoked: add a new webhook",
-         "no_service": "the webhook was removed: add a new one", "channel_not_found": "the channel is gone",
-         "channel_is_archived": "the channel is archived", "action_prohibited": "a workspace admin blocks the app",
-         "posting_to_general_channel_denied": "only admins may post in this channel",
-         "invalid_blocks": "Slack refused the message's layout"}
+HINTS = {
+    "invalid_token": "the app was removed, or the webhook revoked: add a new webhook",
+    "no_service": "the webhook was removed: add a new one",
+    "channel_not_found": "the channel is gone",
+    "channel_is_archived": "the channel is archived",
+    "action_prohibited": "a workspace admin blocks the app",
+    "posting_to_general_channel_denied": "only admins may post in this channel",
+    "invalid_blocks": "Slack refused the message's layout",
+}
 
 
 class SlackError(Exception):
@@ -63,25 +67,32 @@ def webhook_host(url: str) -> str:
 
 # --- the message --------------------------------------------------------------------------------------
 
+
 def _t(text: str, **style) -> dict:
     return {"type": "text", "text": text, **({"style": style} if style else {})}
 
 
 def _rich(*parts: dict) -> dict:
-    return {"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": [p for p in parts if p["text"]]}]}
+    return {
+        "type": "rich_text",
+        "elements": [{"type": "rich_text_section", "elements": [p for p in parts if p["text"]]}],
+    }
 
 
 def _pre(lines: list[str]) -> dict:
     text = "\n".join(x for x in lines)
     if len(text) > MAX_OUTPUT_CHARS:
-        text = "…" + text[-(MAX_OUTPUT_CHARS - 1):]
+        text = "…" + text[-(MAX_OUTPUT_CHARS - 1) :]
     return {"type": "rich_text", "elements": [{"type": "rich_text_preformatted", "elements": [_t(text or " ")]}]}
 
 
 def _facts(pairs: list[tuple[str, str]], code: set[str] = frozenset()) -> dict:
     parts: list[dict] = []
     for i, (label, value) in enumerate(pairs):
-        parts += [_t(("\n" if i else "") + f"{label}: ", bold=True), _t(value, **({"code": True} if label in code else {}))]
+        parts += [
+            _t(("\n" if i else "") + f"{label}: ", bold=True),
+            _t(value, **({"code": True} if label in code else {})),
+        ]
     return _rich(*parts)
 
 
@@ -92,8 +103,10 @@ def _link(label: str, url: str) -> str:
 
 def blocks(r: Report) -> list[dict]:
     out: list[dict] = [
-        {"type": "header", "text": {"type": "plain_text", "emoji": True,
-                                    "text": f"{EMOJI[r.tone]} {r.headline}: {r.title}"[:150]}},
+        {
+            "type": "header",
+            "text": {"type": "plain_text", "emoji": True, "text": f"{EMOJI[r.tone]} {r.headline}: {r.title}"[:150]},
+        },
     ]
     if r.subtitle:
         out.append({"type": "context", "elements": [{"type": "plain_text", "text": r.subtitle, "emoji": False}]})
@@ -111,8 +124,11 @@ def blocks(r: Report) -> list[dict]:
             facts.append(("Location", f.path))
         out.append(_facts(facts, code={"Location"}))
         if f.output:
-            lines = f.output if len(f.output) <= MAX_OUTPUT else [
-                f"… {_plural(len(f.output) - MAX_OUTPUT + 1, 'line')} above", *f.output[-(MAX_OUTPUT - 1):]]
+            lines = (
+                f.output
+                if len(f.output) <= MAX_OUTPUT
+                else [f"… {_plural(len(f.output) - MAX_OUTPUT + 1, 'line')} above", *f.output[-(MAX_OUTPUT - 1) :]]
+            )
             out.append(_pre(lines))
     more = len(r.failures) - len(shown) + r.more_failures
     notes = []
@@ -126,10 +142,18 @@ def blocks(r: Report) -> list[dict]:
     details = {label: value for label, value, _ in r.details}
     duration = next((v for v, label in r.tiles if label == "Duration"), None)
     if "Template" in details:
-        facts = [(k, v) for k, v in (("Duration", duration), ("Project", details.get("Project")),
-                                      ("Playbook", details.get("Playbook")), ("Revision", details.get("Revision")),
-                                      ("Started by", details.get("Triggered by")), ("Limit", details.get("Limit")))
-                 if v]
+        facts = [
+            (k, v)
+            for k, v in (
+                ("Duration", duration),
+                ("Project", details.get("Project")),
+                ("Playbook", details.get("Playbook")),
+                ("Revision", details.get("Revision")),
+                ("Started by", details.get("Triggered by")),
+                ("Limit", details.get("Limit")),
+            )
+            if v
+        ]
     else:
         facts = [(k, v) for k, v, _ in r.details] + ([("Duration", duration)] if duration else [])
     if facts:
@@ -138,20 +162,36 @@ def blocks(r: Report) -> list[dict]:
     if r.hosts:
         c = r.hosts
         parts = []
-        for key, mark in (("unchanged", ""), ("changed", ":large_blue_circle: "), ("failed", ":red_circle: "),
-                          ("unreachable", ":large_orange_circle: ")):
+        for key, mark in (
+            ("unchanged", ""),
+            ("changed", ":large_blue_circle: "),
+            ("failed", ":red_circle: "),
+            ("unreachable", ":large_orange_circle: "),
+        ):
             parts.append(f"{mark if c[key] else ''}{c[key]} {key}")
         out.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Hosts:* " + "  ·  ".join(parts)}})
     if r.changes:
         changes = r.changes[:MAX_CHANGES]
         rest = len(r.changes) - len(changes) + r.more_changes
-        text = "; ".join(f"{task} ({_plural(k, 'host')})" for task, k in changes) + (f"; and {_plural(rest, 'more task')}" if rest else "")
+        text = "; ".join(f"{task} ({_plural(k, 'host')})" for task, k in changes) + (
+            f"; and {_plural(rest, 'more task')}" if rest else ""
+        )
         out.append(_rich(_t("Changed: ", bold=True), _t(text)))
     if r.buttons:
-        out.append({"type": "section", "text": {"type": "mrkdwn", "text": "  ·  ".join(
-            f"*{_link(SHORT.get(label, label), url)}*" for label, url in r.buttons[:3])}})
+        out.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": "  ·  ".join(f"*{_link(SHORT.get(label, label), url)}*" for label, url in r.buttons[:3]),
+                },
+            }
+        )
     if r.why:
-        out += [{"type": "divider"}, {"type": "context", "elements": [{"type": "plain_text", "text": r.why, "emoji": False}]}]
+        out += [
+            {"type": "divider"},
+            {"type": "context", "elements": [{"type": "plain_text", "text": r.why, "emoji": False}]},
+        ]
     return out
 
 
@@ -162,11 +202,13 @@ def message(r: Report) -> dict:
 
 # --- sending ------------------------------------------------------------------------------------------
 
+
 def post(url: str, payload: dict) -> None:
     if (why := check_webhook_url(url)) is not None:
         raise SlackError(f"the webhook URL isn't {why}")
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
-                                 headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode(), method="POST", headers={"Content-Type": "application/json"}
+    )
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             r.read()

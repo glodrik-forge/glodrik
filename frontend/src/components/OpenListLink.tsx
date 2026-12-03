@@ -6,10 +6,19 @@
 import { Link, type LinkProps } from "react-router";
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 
-export function OpenListLink({ list, className = "", ...props }: Omit<LinkProps, "children"> & { list: string }) {
+export function OpenListLink({
+  list,
+  className = "",
+  ...props
+}: Omit<LinkProps, "children"> & { list: string }) {
   return (
-    <Link {...props} aria-label={`Open the ${list} list`} className={`glodrik-open-list ${className}`.trim()}>
-      Open list<ArrowRightIcon aria-hidden="true" />
+    <Link
+      {...props}
+      aria-label={`Open the ${list} list`}
+      className={`glodrik-open-list ${className}`.trim()}
+    >
+      Open list
+      <ArrowRightIcon aria-hidden="true" />
     </Link>
   );
 }

@@ -6,13 +6,32 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  Alert, Button, Dropdown, DropdownItem, DropdownList, Flex, MenuToggle, PageSection, Tab, Tabs, TabTitleText,
+  Alert,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  Flex,
+  MenuToggle,
+  PageSection,
+  Tab,
+  Tabs,
+  TabTitleText,
   Tooltip,
 } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
-import { api, can, FINISHED, type Folder, type Named, type Project, type ProjectStats, type Template } from "../api";
+import {
+  api,
+  can,
+  FINISHED,
+  type Folder,
+  type Named,
+  type Project,
+  type ProjectStats,
+  type Template,
+} from "../api";
 import { CredentialsCard } from "../components/CredentialsCard";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
@@ -40,44 +59,119 @@ import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { KindTitle } from "../components/KindTitle";
 
-const TABS = ["details", "survey", "variables", "jobs", "schedules", "notifications", "permissions", "stats"] as const; // the project's order, the survey and variables
+const TABS = [
+  "details",
+  "survey",
+  "variables",
+  "jobs",
+  "schedules",
+  "notifications",
+  "permissions",
+  "stats",
+] as const; // the project's order, the survey and variables
 type TabKey = (typeof TABS)[number];
 const REFRESH_MS = 2000;
 
 /** A place in the templates' tree, as its URL: a folder, a team's top level, or with teams hidden
  * (src/teamsShown.ts) the root without subfolders. */
-export const placeUrl = (t: { team_id: string; folder_id: string | null }, showTeams: boolean) => (t.folder_id
-  ? `/templates?folder=${t.folder_id}` : showTeams ? `/templates?team=${t.team_id}` : "/templates?sub=0");
+export const placeUrl = (t: { team_id: string; folder_id: string | null }, showTeams: boolean) =>
+  t.folder_id
+    ? `/templates?folder=${t.folder_id}`
+    : showTeams
+      ? `/templates?team=${t.team_id}`
+      : "/templates?sub=0";
 
-function JobCard({ t, project, inventory, onEdit }: {
-  t: Template; project: Project | null | undefined; inventory: Named | null | undefined; onEdit?: () => void;
+function JobCard({
+  t,
+  project,
+  inventory,
+  onEdit,
+}: {
+  t: Template;
+  project: Project | null | undefined;
+  inventory: Named | null | undefined;
+  onEdit?: () => void;
 }) {
   const none = (text: string) => <span className="glodrik-muted">{text}</span>;
   return (
     <Card title="Job" onEdit={onEdit}>
       <Row term="Project">
-        {project ? <KindLink kind="project" to={`/projects/${project.id}`}>{project.name}</KindLink> : project === null ? none("not visible to you") : "…"}
+        {project ? (
+          <KindLink kind="project" to={`/projects/${project.id}`}>
+            {project.name}
+          </KindLink>
+        ) : project === null ? (
+          none("not visible to you")
+        ) : (
+          "…"
+        )}
       </Row>
-      <Row term="Playbook"><span className="glodrik-mono">{t.playbook}</span></Row>
+      <Row term="Playbook">
+        <span className="glodrik-mono">{t.playbook}</span>
+      </Row>
       <Row term="Branch">
-        {t.branch ? <><span className="glodrik-chip glodrik-mono">{t.branch}</span> <span className="glodrik-muted">its own: every launch syncs it first</span></>
-          : project?.kind === "git" ? <><span className="glodrik-mono">{branchLabel(project)}</span> <span className="glodrik-muted">(the project's)</span></>
-            : project ? none("none: a local directory") : none("the project's")}
+        {t.branch ? (
+          <>
+            <span className="glodrik-chip glodrik-mono">{t.branch}</span>{" "}
+            <span className="glodrik-muted">its own: every launch syncs it first</span>
+          </>
+        ) : project?.kind === "git" ? (
+          <>
+            <span className="glodrik-mono">{branchLabel(project)}</span>{" "}
+            <span className="glodrik-muted">(the project's)</span>
+          </>
+        ) : project ? (
+          none("none: a local directory")
+        ) : (
+          none("the project's")
+        )}
       </Row>
       <Row term="Inventory">
-        {inventory ? <KindLink kind="inventory" to={`/inventories/${inventory.id}`}>{inventory.name}</KindLink> : inventory === null ? none("not visible to you") : "…"}
+        {inventory ? (
+          <KindLink kind="inventory" to={`/inventories/${inventory.id}`}>
+            {inventory.name}
+          </KindLink>
+        ) : inventory === null ? (
+          none("not visible to you")
+        ) : (
+          "…"
+        )}
       </Row>
-      <Row term="Limit">{t.limit ? <span className="glodrik-mono">{t.limit}</span> : none("all hosts of the inventory")}</Row>
-      <Row term="Strict scope"><SettingStatus enabled={t.strict_scope} /></Row>
+      <Row term="Limit">
+        {t.limit ? (
+          <span className="glodrik-mono">{t.limit}</span>
+        ) : (
+          none("all hosts of the inventory")
+        )}
+      </Row>
+      <Row term="Strict scope">
+        <SettingStatus enabled={t.strict_scope} />
+      </Row>
       <Row term="Delegate hosts">
-        {t.delegate_hosts.length
-          ? <span className="glodrik-tags">{t.delegate_hosts.map((h) => <span key={h} className="glodrik-tag glodrik-mono">{h}</span>)}</span>
-          : none("none")}
+        {t.delegate_hosts.length ? (
+          <span className="glodrik-tags">
+            {t.delegate_hosts.map((h) => (
+              <span key={h} className="glodrik-tag glodrik-mono">
+                {h}
+              </span>
+            ))}
+          </span>
+        ) : (
+          none("none")
+        )}
       </Row>
       <Row term="Execution environment">
-        <KindLink kind="execution_environment" to={`/environments/${t.execution_environment_id}`} className="glodrik-mono glodrik-break">{t.ee_image}</KindLink>
+        <KindLink
+          kind="execution_environment"
+          to={`/environments/${t.execution_environment_id}`}
+          className="glodrik-mono glodrik-break"
+        >
+          {t.ee_image}
+        </KindLink>
       </Row>
-      <Row term="Timeout">{t.timeout_seconds ? formatSeconds(t.timeout_seconds) : none("no limit")}</Row>
+      <Row term="Timeout">
+        {t.timeout_seconds ? formatSeconds(t.timeout_seconds) : none("no limit")}
+      </Row>
     </Card>
   );
 }
@@ -87,9 +181,16 @@ function JobCard({ t, project, inventory, onEdit }: {
 function TemplateActivity({ t, now }: { t: Template; now: number }) {
   const navigate = useNavigate();
   const span = recentDays(30, now);
-  const query = new URLSearchParams({ template: t.id, tz: TIME_ZONE,
-    start: new Date(span.start).toISOString(), end: new Date(span.end).toISOString() });
-  const jobs = useLoad((signal) => api.get<ProjectStats["days"]>(`/job-runs/activity?${query}`, signal), [query.toString()]);
+  const query = new URLSearchParams({
+    template: t.id,
+    tz: TIME_ZONE,
+    start: new Date(span.start).toISOString(),
+    end: new Date(span.end).toISOString(),
+  });
+  const jobs = useLoad(
+    (signal) => api.get<ProjectStats["days"]>(`/job-runs/activity?${query}`, signal),
+    [query.toString()],
+  );
   const days = dayList(jobs.data, span.start, span.end);
   const jobsTab = (period: { start: number; end: number }, status?: string | null) =>
     `/templates/${t.id}?${new URLSearchParams({ tab: "jobs", from: String(period.start), to: String(period.end), ...(status ? { status } : {}) })}`;
@@ -98,10 +199,23 @@ function TemplateActivity({ t, now }: { t: Template; now: number }) {
     <>
       {jobs.error && <Alert variant="danger" isInline title={jobs.error} />}
       <div className="glodrik-stats-row glodrik-stats-row-two">
-        <OutcomeCard title="Job outcomes" subtitle="Last 30 days" label="Job outcomes per day" days={days} link={link}
-          height={136} onDay={(day, status) => navigate(jobsTab(day, status))} />
-        <DurationCard title="Job duration" subtitle="Last 30 days" label="Typical job duration per day" days={days} link={link}
-          height={136} />
+        <OutcomeCard
+          title="Job outcomes"
+          subtitle="Last 30 days"
+          label="Job outcomes per day"
+          days={days}
+          link={link}
+          height={136}
+          onDay={(day, status) => navigate(jobsTab(day, status))}
+        />
+        <DurationCard
+          title="Job duration"
+          subtitle="Last 30 days"
+          label="Typical job duration per day"
+          days={days}
+          link={link}
+          height={136}
+        />
       </div>
     </>
   );
@@ -113,23 +227,45 @@ export function TemplatePage() {
   const owners = useOwners();
   const showTeams = useTeamsShown();
   const [params, setParams] = useSearchParams();
-  const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? params.get("tab") as TabKey : "details";
+  const tab: TabKey = (TABS as readonly string[]).includes(params.get("tab") ?? "")
+    ? (params.get("tab") as TabKey)
+    : "details";
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const template = useLoad((s) => api.get<Template>(`/templates/${id}`, s), [id]);
   const t = template.data;
-  useBreadcrumb([{ label: t?.name ?? "…" }], t ? { label: "Templates", to: placeUrl(t, showTeams) } : undefined);
-  const project = useLoad((s) => (t ? api.get<Project>(`/projects/${t.project_id}`, s).catch(() => null) : Promise.resolve(undefined)),
-    [t?.project_id]);
-  const inventory = useLoad((s) => (t ? api.get<Named>(`/inventories/${t.inventory_id}`, s).catch(() => null) : Promise.resolve(undefined)),
-    [t?.inventory_id]);
+  useBreadcrumb(
+    [{ label: t?.name ?? "…" }],
+    t ? { label: "Templates", to: placeUrl(t, showTeams) } : undefined,
+  );
+  const project = useLoad(
+    (s) =>
+      t
+        ? api.get<Project>(`/projects/${t.project_id}`, s).catch(() => null)
+        : Promise.resolve(undefined),
+    [t?.project_id],
+  );
+  const inventory = useLoad(
+    (s) =>
+      t
+        ? api.get<Named>(`/inventories/${t.inventory_id}`, s).catch(() => null)
+        : Promise.resolve(undefined),
+    [t?.inventory_id],
+  );
   const organizationId = t ? owners.team(t.team_id)?.organization_id : undefined;
-  const folders = useLoad((s) => (organizationId ? api.get<Folder[]>(`/folders?organization=${organizationId}`, s)
-    : Promise.resolve([])), [organizationId]);
+  const folders = useLoad(
+    (s) =>
+      organizationId
+        ? api.get<Folder[]>(`/folders?organization=${organizationId}`, s)
+        : Promise.resolve([]),
+    [organizationId],
+  );
   const [dialog, setDialog] = useState<"move" | "delete" | null>(null);
   const [live, setLive] = useState(true);
   const [menu, setMenu] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const auditLink = useAuditLink(t && organizationId ? { id: t.id, name: t.name, organization_id: organizationId } : null);
+  const auditLink = useAuditLink(
+    t && organizationId ? { id: t.id, name: t.name, organization_id: organizationId } : null,
+  );
   const edit = t && can(t, "edit") ? () => navigate(`/templates/${t.id}/edit`) : undefined;
   // As the project's page: live on Details, where the toggle is (Jobs has its own); on other tabs only while its
   // last job runs, for the header.
@@ -142,65 +278,145 @@ export function TemplatePage() {
   });
 
   const launcher = useLaunch((_t, message) => setLaunchError(message));
-  const launch = () => { if (t) { setLaunchError(null); launcher.launch(t); } };
+  const launch = () => {
+    if (t) {
+      setLaunchError(null);
+      launcher.launch(t);
+    }
+  };
 
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
         {(template.error || launchError) && (
-          <Alert variant="danger" isInline title={template.error ?? `Launch failed: ${launchError}`} className="pf-v6-u-my-sm" />
+          <Alert
+            variant="danger"
+            isInline
+            title={template.error ?? `Launch failed: ${launchError}`}
+            className="pf-v6-u-my-sm"
+          />
         )}
         {t && (
-          <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-            flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <KindTitle kind="template">{t.name}</KindTitle>
-                {t.last_job && <StatusLabel status={t.last_job.status} onClick={() => navigate(`/jobs/${t.last_job!.id}`)} />}
+                {t.last_job && (
+                  <StatusLabel
+                    status={t.last_job.status}
+                    onClick={() => navigate(`/jobs/${t.last_job!.id}`)}
+                  />
+                )}
               </Flex>
               {t.description && <p className="glodrik-project-description">{t.description}</p>}
               <div className="glodrik-muted glodrik-project-path">
-                Folder: <Link to={placeUrl(t, showTeams)} className="glodrik-folder-link glodrik-inline">
-                  {placeLabel(owners.teamLabel(t.team_id), t.folder_path, showTeams)}</Link>
+                Folder:{" "}
+                <Link to={placeUrl(t, showTeams)} className="glodrik-folder-link glodrik-inline">
+                  {placeLabel(owners.teamLabel(t.team_id), t.folder_path, showTeams)}
+                </Link>
               </div>
             </div>
             <div className="glodrik-project-actions">
-              <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+              <Flex
+                gap={{ default: "gapSm" }}
+                justifyContent={{ default: "justifyContentFlexEnd" }}
+              >
                 {(tab === "details" || tab === "jobs") && (
-                  <LiveUpdates active={live} interval={tab === "jobs" ? JOBS_LIVE_MS : interval} onToggle={() => setLive((value) => !value)} />
+                  <LiveUpdates
+                    active={live}
+                    interval={tab === "jobs" ? JOBS_LIVE_MS : interval}
+                    onToggle={() => setLive((value) => !value)}
+                  />
                 )}
-                {can(t, "run") && <Button icon={<PlayIcon />} onClick={launch}>Launch</Button>}
-                {edit && <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>Edit template</Button>}
+                {can(t, "run") && (
+                  <Button icon={<PlayIcon />} onClick={launch}>
+                    Launch
+                  </Button>
+                )}
+                {edit && (
+                  <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
+                    Edit template
+                  </Button>
+                )}
                 {can(t, "edit") && (
-                  <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+                  <Dropdown
+                    isOpen={menu}
+                    onOpenChange={setMenu}
+                    popperProps={{ position: "end" }}
                     toggle={(ref) => (
-                      <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                        onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
-                    )}>
+                      <MenuToggle
+                        ref={ref}
+                        variant="plain"
+                        className="glodrik-kebab"
+                        aria-label="More actions"
+                        isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}
+                      >
+                        <EllipsisVIcon />
+                      </MenuToggle>
+                    )}
+                  >
                     <DropdownList>
-                      <DropdownItem onClick={() => { setMenu(false); setDialog("move"); }}>Move template</DropdownItem>
-                      <DropdownItem isDanger onClick={() => { setMenu(false); setDialog("delete"); }}>Delete template</DropdownItem>
+                      <DropdownItem
+                        onClick={() => {
+                          setMenu(false);
+                          setDialog("move");
+                        }}
+                      >
+                        Move template
+                      </DropdownItem>
+                      <DropdownItem
+                        isDanger
+                        onClick={() => {
+                          setMenu(false);
+                          setDialog("delete");
+                        }}
+                      >
+                        Delete template
+                      </DropdownItem>
                     </DropdownList>
                   </Dropdown>
                 )}
               </Flex>
               <div className="glodrik-muted glodrik-project-last">
                 {t.last_job ? (
-                  <>Last launched <Tooltip content={formatTime(t.last_job.created_at)}><span tabIndex={0}>{formatAgo(t.last_job.created_at)}</span></Tooltip>
-                    {" · "}<span className="glodrik-mono">{t.playbook}</span></>
-                ) : <>Not launched yet · <span className="glodrik-mono">{t.playbook}</span></>}
+                  <>
+                    Last launched{" "}
+                    <Tooltip content={formatTime(t.last_job.created_at)}>
+                      <span tabIndex={0}>{formatAgo(t.last_job.created_at)}</span>
+                    </Tooltip>
+                    {" · "}
+                    <span className="glodrik-mono">{t.playbook}</span>
+                  </>
+                ) : (
+                  <>
+                    Not launched yet · <span className="glodrik-mono">{t.playbook}</span>
+                  </>
+                )}
               </div>
             </div>
           </Flex>
         )}
         {t && (
-          <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k as TabKey)} aria-label="Template" className="glodrik-project-tabs">
+          <Tabs
+            activeKey={tab}
+            onSelect={(_e, k) => setTab(k as TabKey)}
+            aria-label="Template"
+            className="glodrik-project-tabs"
+          >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="survey" title={<TabTitleText>Survey</TabTitleText>} />
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
-            {!!organizationId && <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />}
+            {!!organizationId && (
+              <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />
+            )}
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
@@ -214,42 +430,108 @@ export function TemplatePage() {
               <div className="glodrik-card-grid">
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
                 <div className="glodrik-card-column">
-                  {organizationId && <CredentialsCard t={t} organizationId={organizationId} onEdit={edit} />}
-                  <Card title="Extra variables" onEdit={edit} after={Object.keys(t.extra_vars).length
-                    ? <VarsView vars={t.extra_vars} /> : <span className="glodrik-muted">None</span>} />
+                  {organizationId && (
+                    <CredentialsCard t={t} organizationId={organizationId} onEdit={edit} />
+                  )}
+                  <Card
+                    title="Extra variables"
+                    onEdit={edit}
+                    after={
+                      Object.keys(t.extra_vars).length ? (
+                        <VarsView vars={t.extra_vars} />
+                      ) : (
+                        <span className="glodrik-muted">None</span>
+                      )
+                    }
+                  />
                 </div>
               </div>
-              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history`} auditLink={auditLink} refresh={now} />
+              <History
+                title="Recent changes"
+                owner="template"
+                path={`/templates/${t.id}/history`}
+                auditLink={auditLink}
+                refresh={now}
+              />
             </div>
           )}
-          {tab === "survey" && <SurveyOverview key={t.id} survey={t.survey} name={t.name}
-            onEdit={edit && (() => navigate(`/templates/${t.id}/survey/edit`))} />}
+          {tab === "survey" && (
+            <SurveyOverview
+              key={t.id}
+              survey={t.survey}
+              name={t.name}
+              onEdit={edit && (() => navigate(`/templates/${t.id}/survey/edit`))}
+            />
+          )}
           {tab === "variables" && <TemplateVariables key={t.id} t={t} />}
           {tab === "permissions" && organizationId && (
             <>
-              <PermissionsView organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}
-                scope={{ type: "template", id: t.id, name: t.name, organizationId, canAdmin: can(t, "admin") }} />
-              <History title="Recent changes" owner="template" path={`/templates/${t.id}/history?topic=access`}
-                auditLink={auditLink} />
+              <PermissionsView
+                organizationName={owners.organizations.find((o) => o.id === organizationId)?.name}
+                scope={{
+                  type: "template",
+                  id: t.id,
+                  name: t.name,
+                  organizationId,
+                  canAdmin: can(t, "admin"),
+                }}
+              />
+              <History
+                title="Recent changes"
+                owner="template"
+                path={`/templates/${t.id}/history?topic=access`}
+                auditLink={auditLink}
+              />
             </>
           )}
-          {tab === "jobs" && <JobRunsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} live={live} />}
-          {tab === "schedules" && <SchedulesList scope={{ kind: "template", id: t.id }} mayCreate={can(t, "run")}
-            history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }} />}
-          {tab === "notifications" && organizationId
-            && <NotificationsTab scope={{ type: "template", id: t.id }} organizationId={organizationId} ownerTeam={t.team_id} canEdit={can(t, "edit")}
-              history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }} />}
-          {tab === "stats" && <StatsTab scope={{ kind: "template", template: t, project: project.data ?? undefined }} />}
+          {tab === "jobs" && (
+            <JobRunsTab
+              scope={{ kind: "template", template: t, project: project.data ?? undefined }}
+              live={live}
+            />
+          )}
+          {tab === "schedules" && (
+            <SchedulesList
+              scope={{ kind: "template", id: t.id }}
+              mayCreate={can(t, "run")}
+              history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }}
+            />
+          )}
+          {tab === "notifications" && organizationId && (
+            <NotificationsTab
+              scope={{ type: "template", id: t.id }}
+              organizationId={organizationId}
+              ownerTeam={t.team_id}
+              canEdit={can(t, "edit")}
+              history={{ path: `/templates/${t.id}/history`, owner: "template", auditLink }}
+            />
+          )}
+          {tab === "stats" && (
+            <StatsTab
+              scope={{ kind: "template", template: t, project: project.data ?? undefined }}
+            />
+          )}
         </PageSection>
       )}
       {launcher.dialog}
       {dialog === "move" && t && (
-        <MoveModal what={{ templates: [t] }} folders={folders.data ?? []} owners={owners} onClose={() => setDialog(null)}
-          onDone={() => { setDialog(null); template.reload(); }} />
+        <MoveModal
+          what={{ templates: [t] }}
+          folders={folders.data ?? []}
+          owners={owners}
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            template.reload();
+          }}
+        />
       )}
       {dialog === "delete" && t && (
-        <DeleteModal templates={[t]} onClose={() => setDialog(null)}
-          onDone={() => navigate(placeUrl(t, showTeams))} />
+        <DeleteModal
+          templates={[t]}
+          onClose={() => setDialog(null)}
+          onDone={() => navigate(placeUrl(t, showTeams))}
+        />
       )}
     </>
   );

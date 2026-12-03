@@ -32,8 +32,23 @@ from sqlalchemy.orm import object_session, selectinload
 
 from . import dates, environments, mail, notifications, oidc, recurrence, slack, teams
 from . import survey as survey_mod
-from . import (audit, auth, certs, compare, crypto, dispatch, inventories, jobspec, lifecycle, metrics_store, retention,
-               summaries, telemetry, topology, webhooks)
+from . import (
+    audit,
+    auth,
+    certs,
+    compare,
+    crypto,
+    dispatch,
+    inventories,
+    jobspec,
+    lifecycle,
+    metrics_store,
+    retention,
+    summaries,
+    telemetry,
+    topology,
+    webhooks,
+)
 from . import frontends
 from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
 from .access import ALL as ALL_CAPS
@@ -150,8 +165,15 @@ def oidc_info(request: Request):
 
 
 def _oidc_failed(request: Request, session, reason: str, name: str = "oidc") -> RedirectResponse:
-    audit.record(session, "session.failed", "user", None, name[:63], {"reason": reason, "via": "oidc"},
-                 actor={"type": "anonymous", "id": None, "name": name[:63]})
+    audit.record(
+        session,
+        "session.failed",
+        "user",
+        None,
+        name[:63],
+        {"reason": reason, "via": "oidc"},
+        actor={"type": "anonymous", "id": None, "name": name[:63]},
+    )
     session.commit()
     out = RedirectResponse(f"{request.app.state.settings.public_url}/login?{urlencode({'sso_error': reason})}", 302)
     out.delete_cookie(OIDC_COOKIE, path="/api/oidc")
@@ -170,11 +192,21 @@ def oidc_login(request: Request, session: SessionDep, next: str = "/"):
         url = p.authorize_url(state, nonce, challenge)
     except oidc.OidcError as e:
         return _oidc_failed(request, session, str(e))
-    request.app.state.valkey.set(request.app.state.keys.oidc_state(state), json.dumps(
-        {"nonce": nonce, "verifier": verifier, "binding": _sha(binding), "next": _back(next)}), ex=oidc.STATE_SECONDS)
+    request.app.state.valkey.set(
+        request.app.state.keys.oidc_state(state),
+        json.dumps({"nonce": nonce, "verifier": verifier, "binding": _sha(binding), "next": _back(next)}),
+        ex=oidc.STATE_SECONDS,
+    )
     out = RedirectResponse(url, 302)
-    out.set_cookie(OIDC_COOKIE, binding, max_age=oidc.STATE_SECONDS, path="/api/oidc", httponly=True, samesite="lax",
-                   secure=request.app.state.settings.public_url.startswith("https://"))
+    out.set_cookie(
+        OIDC_COOKIE,
+        binding,
+        max_age=oidc.STATE_SECONDS,
+        path="/api/oidc",
+        httponly=True,
+        samesite="lax",
+        secure=request.app.state.settings.public_url.startswith("https://"),
+    )
     return out
 
 
@@ -182,8 +214,9 @@ def _oidc_user(session, cfg, claims: dict) -> m.User:
     """The user the provider signed in: found by issuer and subject, else created, or linked by name if allowed;
     their name, e-mail, admin right and directory groups updated."""
     sub = str(claims["sub"])
-    ident = session.scalar(select(m.UserIdentity).where(m.UserIdentity.issuer == cfg.issuer,
-                                                        m.UserIdentity.subject == sub))
+    ident = session.scalar(
+        select(m.UserIdentity).where(m.UserIdentity.issuer == cfg.issuer, m.UserIdentity.subject == sub)
+    )
     groups = oidc.claim_list(claims, cfg.groups_claim)
     if ident is not None:
         user = session.get(m.User, ident.user_id)
@@ -191,8 +224,10 @@ def _oidc_user(session, cfg, claims: dict) -> m.User:
         raw = claims.get(cfg.username_claim)
         username = str(raw or "").strip().lower()
         if not re.match(s.USERNAME_RE, username):
-            raise oidc.OidcError(f"the provider's {cfg.username_claim} ({raw!r}) isn't a usable Glodrik username "
-                                 "(letters, digits, '.', '_', '-' and '@', up to 63)")
+            raise oidc.OidcError(
+                f"the provider's {cfg.username_claim} ({raw!r}) isn't a usable Glodrik username "
+                "(letters, digits, '.', '_', '-' and '@', up to 63)"
+            )
         user = session.scalar(select(m.User).where(m.User.username == username))
         if user is not None:
             if user.identities:
@@ -200,8 +235,10 @@ def _oidc_user(session, cfg, claims: dict) -> m.User:
             if user.is_admin:
                 raise oidc.OidcError(f"{username} is a local system admin, and those are never linked to the provider")
             if not cfg.link_by_name:
-                raise oidc.OidcError(f"a Glodrik user {username} exists already; an admin can rename it, or allow "
-                                     "linking by name (GLODRIK_OIDC_LINK_BY_NAME)")
+                raise oidc.OidcError(
+                    f"a Glodrik user {username} exists already; an admin can rename it, or allow "
+                    "linking by name (GLODRIK_OIDC_LINK_BY_NAME)"
+                )
             audit.record(session, "user.linked", "user", user.id, user.username, {"issuer": cfg.issuer, "subject": sub})
             user.password_hash = ""  # from now on only through the provider (it may disable the account there)
         else:
@@ -217,7 +254,12 @@ def _oidc_user(session, cfg, claims: dict) -> m.User:
     if isinstance(name, str) and name and user.name != name[:127]:
         user.name = name[:127]
     email = claims.get("email")
-    if isinstance(email, str) and len(email) <= 254 and claims.get("email_verified", True) is not False and user.email != email:
+    if (
+        isinstance(email, str)
+        and len(email) <= 254
+        and claims.get("email_verified", True) is not False
+        and user.email != email
+    ):
         user.email = email
     if cfg.admin_groups:
         admin = any(oidc.matches(g, groups) for g in cfg.admin_groups)
@@ -232,18 +274,33 @@ def _oidc_user(session, cfg, claims: dict) -> m.User:
         want = any(oidc.matches(d, groups) for d in g.directory_groups)
         if want and g.id not in have:
             session.execute(m.user_group_members.insert().values(user_group_id=g.id, user_id=user.id, source="oidc"))
-            audit.record(session, "user_group.member_added", "user_group", g.id, g.name,
-                         {"user": user.username, "source": "oidc"}, organization_id=g.organization_id)
+            audit.record(
+                session,
+                "user_group.member_added",
+                "user_group",
+                g.id,
+                g.name,
+                {"user": user.username, "source": "oidc"},
+                organization_id=g.organization_id,
+            )
         elif not want and have.get(g.id) == "oidc":
             session.execute(m.user_group_members.delete().where(G.user_group_id == g.id, G.user_id == user.id))
-            audit.record(session, "user_group.member_removed", "user_group", g.id, g.name,
-                         {"user": user.username, "source": "oidc"}, organization_id=g.organization_id)
+            audit.record(
+                session,
+                "user_group.member_removed",
+                "user_group",
+                g.id,
+                g.name,
+                {"user": user.username, "source": "oidc"},
+                organization_id=g.organization_id,
+            )
     return user
 
 
 @router.get("/oidc/callback")
-def oidc_callback(request: Request, session: SessionDep, state: str = "", code: str = "", error: str = "",
-                  error_description: str = ""):
+def oidc_callback(
+    request: Request, session: SessionDep, state: str = "", code: str = "", error: str = "", error_description: str = ""
+):
     """The provider sends the browser back here: the sign-in is checked and finished, and the browser goes on to
     the UI with a one-time code for the session."""
     p = request.app.state.oidc
@@ -271,8 +328,9 @@ def oidc_callback(request: Request, session: SessionDep, state: str = "", code: 
     session.commit()
     one = secrets.token_urlsafe(32)
     v.set(keys.oidc_code(_sha(one)), token, ex=oidc.CODE_SECONDS)
-    out = RedirectResponse(f"{request.app.state.settings.public_url}/login/sso?"
-                           f"{urlencode({'code': one, 'next': started['next']})}", 302)
+    out = RedirectResponse(
+        f"{request.app.state.settings.public_url}/login/sso?{urlencode({'code': one, 'next': started['next']})}", 302
+    )
     out.delete_cookie(OIDC_COOKIE, path="/api/oidc")
     return out
 
@@ -300,14 +358,24 @@ def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Re
 
     def failed(reason: str) -> None:
         # Recorded on its own: nothing else is committed. The name as typed, cut short (it may be a password).
-        audit.record(session, "session.failed", "user", user.id if user else None, body.username[:63],
-                     {"reason": reason}, actor={"type": "anonymous", "id": None, "name": body.username[:63]})
+        audit.record(
+            session,
+            "session.failed",
+            "user",
+            user.id if user else None,
+            body.username[:63],
+            {"reason": reason},
+            actor={"type": "anonymous", "id": None, "name": body.username[:63]},
+        )
         session.commit()
 
     if wait := throttle.blocked_for(body.username):
         failed("too many failed sign-ins")
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many failed sign-ins, try again later",
-                            headers={"Retry-After": str(wait)})
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too many failed sign-ins, try again later",
+            headers={"Retry-After": str(wait)},
+        )
     right = auth.check_password(user, body.password)
     if not right or user.disabled:
         throttle.failed(body.username)
@@ -323,16 +391,18 @@ def sign_in(body: s.LoginIn, session: SessionDep, request: Request, response: Re
 
 
 @router.delete("/session", status_code=204)
-def sign_out(session: SessionDep, request: Request,
-             authorization: Annotated[str | None, Header()] = None) -> Response:
+def sign_out(session: SessionDep, request: Request, authorization: Annotated[str | None, Header()] = None) -> Response:
     """Ends the session of the bearer token or the session cookie, and clears the cookie. Needs neither: without a
     valid one, nothing happens."""
     token = _token(authorization)
-    if token is None and (token := request.cookies.get(auth.SESSION_COOKIE)) and not request.headers.get(auth.CSRF_HEADER):
+    if (
+        token is None
+        and (token := request.cookies.get(auth.SESSION_COOKIE))
+        and not request.headers.get(auth.CSRF_HEADER)
+    ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"missing the {auth.CSRF_HEADER} header")
     if (found := auth.find_session(session, token)) is not None:
-        audit.record(session, "session.ended", "user", found.user.id, found.user.username,
-                     actor=audit.user(found.user))
+        audit.record(session, "session.ended", "user", found.user.id, found.user.username, actor=audit.user(found.user))
     auth.end_session(session, token)
     session.commit()
     out = Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -369,8 +439,10 @@ def change_own_password(body: s.PasswordChange, found: CurrentSession, session: 
 
 def _set_password(session, user: m.User, password: str, keep: uuid.UUID | None = None) -> None:
     if user.sso:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "password: the user signs in through the single sign-on provider, without one")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "password: the user signs in through the single sign-on provider, without one",
+        )
     if password.lower() == user.username:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "password: must not be the username")
     user.password_hash = auth.hash_password(password)
@@ -390,8 +462,10 @@ def list_users(session: SessionDep, _: AdminUser):
     for org in session.scalars(select(m.Organization)):
         for uid in session.scalars(_member_ids(org.id)):
             orgs.setdefault(uid, set()).add(org.name)
-    return [s.UserOut.model_validate(u).model_copy(update={"organizations": sorted(orgs.get(u.id, ()))})
-            for u in session.scalars(select(m.User).order_by(m.User.username))]
+    return [
+        s.UserOut.model_validate(u).model_copy(update={"organizations": sorted(orgs.get(u.id, ()))})
+        for u in session.scalars(select(m.User).order_by(m.User.username))
+    ]
 
 
 @admin.post("/users", response_model=s.UserOut, status_code=201)
@@ -474,34 +548,45 @@ def list_organizations(session: SessionDep, acc: AccessDep):
 # --- workers and topology (docs: design/workers.md) --------------------------------------
 
 
-METRIC_PERIODS = {"1h": timedelta(hours=1), "24h": timedelta(days=1), "7d": timedelta(days=7),
-                  "90d": timedelta(days=90)}
+METRIC_PERIODS = {
+    "1h": timedelta(hours=1),
+    "24h": timedelta(days=1),
+    "7d": timedelta(days=7),
+    "90d": timedelta(days=90),
+}
 
 
 @admin.get("/metrics/series")
-def metric_series(request: Request, _: AdminUser,
-                  component: Annotated[str | None, Query(max_length=63)] = None) -> list[dict]:
+def metric_series(
+    request: Request, _: AdminUser, component: Annotated[str | None, Query(max_length=63)] = None
+) -> list[dict]:
     """The metrics store's series (metrics_store.py): component, instance, name, labels, unit, last seen."""
     return metrics_store.Store(request.app.state.metrics_engine).list_series(component)
 
 
 @admin.get("/metrics")
-def metric_points(request: Request, _: AdminUser, component: Annotated[str, Query(max_length=63)],
-                  name: Annotated[list[str], Query(max_length=30)],
-                  instance: Annotated[str | None, Query(max_length=255)] = None,
-                  label: Annotated[list[str], Query(max_length=5)] = [],
-                  period: Annotated[str, Query(pattern="^(1h|24h|7d|90d)$")] = "1h") -> list[dict]:
+def metric_points(
+    request: Request,
+    _: AdminUser,
+    component: Annotated[str, Query(max_length=63)],
+    name: Annotated[list[str], Query(max_length=30)],
+    instance: Annotated[str | None, Query(max_length=255)] = None,
+    label: Annotated[list[str], Query(max_length=5)] = [],
+    period: Annotated[str, Query(pattern="^(1h|24h|7d|90d)$")] = "1h",
+) -> list[dict]:
     """Figures' series (name repeatable) over the last hour, day, week or 90 days, at the period's resolution: of
     an instance, or of all (a gateway's from every worker); label key=value narrows them."""
     labels = dict(x.split("=", 1) for x in label if "=" in x)
     end = datetime.now(UTC)
-    return metrics_store.Store(request.app.state.metrics_engine).query(component, instance, name,
-                                                                        end - METRIC_PERIODS[period], end, labels)
+    return metrics_store.Store(request.app.state.metrics_engine).query(
+        component, instance, name, end - METRIC_PERIODS[period], end, labels
+    )
 
 
 @router.post("/frontends/report", status_code=204)
-def frontend_report(request: Request, body: s.FrontendReportIn,
-                    frontend: Annotated[str | None, Header(alias=frontends.HEADER)] = None) -> None:
+def frontend_report(
+    request: Request, body: s.FrontendReportIn, frontend: Annotated[str | None, Header(alias=frontends.HEADER)] = None
+) -> None:
     """A frontend's figures from its reporter, through its nginx, which names it (frontends.py)."""
     if not frontend or not frontends.INSTANCE.match(frontend):
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"only through a frontend's nginx ({frontends.HEADER})")
@@ -533,8 +618,7 @@ def list_workers(session: SessionDep, request: Request, _: AdminUser):
 
 
 def _worker(session, request: Request, id: uuid.UUID) -> s.WorkerOut:
-    return next(w for w in topology.workers(session, request.app.state.settings.worker_offline_seconds)
-                if w.id == id)
+    return next(w for w in topology.workers(session, request.app.state.settings.worker_offline_seconds) if w.id == id)
 
 
 @admin.patch("/workers/{id}", response_model=s.WorkerOut)
@@ -546,8 +630,11 @@ def update_worker(id: uuid.UUID, body: s.WorkerPatch, session: SessionDep, reque
     if body.enabled is False:
         worker.state = "disabled"
     elif body.enabled is True and worker.state == "disabled":
-        failed = session.scalars(select(func.count()).select_from(m.WorkerCopy).where(
-            m.WorkerCopy.worker_id == worker.id, m.WorkerCopy.status == "failed")).one()
+        failed = session.scalars(
+            select(func.count())
+            .select_from(m.WorkerCopy)
+            .where(m.WorkerCopy.worker_id == worker.id, m.WorkerCopy.status == "failed")
+        ).one()
         worker.state = "down" if failed else "online"
     if body.self_heal is not None:
         worker.self_heal = body.self_heal
@@ -596,9 +683,14 @@ def get_organization(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/organizations/{id}/history", response_model=s.AuditOut)
-def organization_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                         topic: Literal["notifications", "access"] | None = None,
-                         limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def organization_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: Literal["notifications", "access"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The organization's own changes and its roles (its Details), newest first; topic: only its roles (its
     Permissions tab) or its own notification subscriptions (its Notifications tab), not those of its teams,
     folders, templates, projects and inventories. For everyone who sees the organization."""
@@ -606,15 +698,22 @@ def organization_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
     _need_org(acc, id, VIEW)
     A = m.AuditEntry
     if topic == "notifications":
-        return _history(session, and_(A.object_type == "notification_subscription", A.parent_id.is_(None),
-                                      A.organization_id == id), limit, offset)
+        return _history(
+            session,
+            and_(A.object_type == "notification_subscription", A.parent_id.is_(None), A.organization_id == id),
+            limit,
+            offset,
+        )
     return _history(session, _own_and_grants("organization", id, topic), limit, offset)
 
 
 def _member_ids(org_id: uuid.UUID):
     """The organization's members: in one of its groups, or with a role of their own in it."""
-    in_groups = select(m.user_group_members.c.user_id).join(
-        m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id).where(m.UserGroup.organization_id == org_id)
+    in_groups = (
+        select(m.user_group_members.c.user_id)
+        .join(m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id)
+        .where(m.UserGroup.organization_id == org_id)
+    )
     with_roles = select(m.Grant.user_id).where(m.Grant.organization_id == org_id, m.Grant.user_id.is_not(None))
     return in_groups.union(with_roles)
 
@@ -629,9 +728,11 @@ def organization_members(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     users = session.scalars(select(m.User).where(m.User.id.in_(_member_ids(id))).order_by(m.User.username)).all()
     groups: dict[uuid.UUID, list[s.OrgMemberGroup]] = {}
     for uid, gid, name, source in session.execute(
-            select(m.user_group_members.c.user_id, m.UserGroup.id, m.UserGroup.name, m.user_group_members.c.source)
-            .join(m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id)
-            .where(m.UserGroup.organization_id == id).order_by(m.UserGroup.name)):
+        select(m.user_group_members.c.user_id, m.UserGroup.id, m.UserGroup.name, m.user_group_members.c.source)
+        .join(m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id)
+        .where(m.UserGroup.organization_id == id)
+        .order_by(m.UserGroup.name)
+    ):
         groups.setdefault(uid, []).append(s.OrgMemberGroup(id=gid, name=name, source=source))
     roles: dict[uuid.UUID, list[s.GrantOut]] = {}
     seen: dict[tuple[str, uuid.UUID], bool] = {}
@@ -645,9 +746,18 @@ def organization_members(id: uuid.UUID, session: SessionDep, acc: AccessDep):
         if seen[g.scope]:
             roles.setdefault(g.user_id, []).append(_grant_out(g))
     order = lambda x: (x.scope_type != "organization", x.scope_type, x.scope_name or "")  # noqa: E731
-    return [s.OrgMemberOut(user_id=u.id, username=u.username, name=u.name, disabled=u.disabled,
-                           last_login_at=u.last_login_at if admin_ else None, groups=groups.get(u.id, []),
-                           roles=sorted(roles.get(u.id, []), key=order)) for u in users]
+    return [
+        s.OrgMemberOut(
+            user_id=u.id,
+            username=u.username,
+            name=u.name,
+            disabled=u.disabled,
+            last_login_at=u.last_login_at if admin_ else None,
+            groups=groups.get(u.id, []),
+            roles=sorted(roles.get(u.id, []), key=order),
+        )
+        for u in users
+    ]
 
 
 @admin.delete("/organizations/{id}/members/{user_id}", status_code=204)
@@ -662,16 +772,28 @@ def remove_organization_member(id: uuid.UUID, user_id: uuid.UUID, session: Sessi
     memberships = session.execute(
         select(m.UserGroup, m.user_group_members.c.source)
         .join(m.user_group_members, m.user_group_members.c.user_group_id == m.UserGroup.id)
-        .where(m.UserGroup.organization_id == id, m.user_group_members.c.user_id == user_id)).all()
+        .where(m.UserGroup.organization_id == id, m.user_group_members.c.user_id == user_id)
+    ).all()
     directory = sorted(g.name for g, source in memberships if source == "oidc")
     if directory:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            f"a member through the directory ({', '.join(directory)}); change it there")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"a member through the directory ({', '.join(directory)}); change it there"
+        )
     for g, _ in memberships:
-        session.execute(m.user_group_members.delete().where(m.user_group_members.c.user_group_id == g.id,
-                                                            m.user_group_members.c.user_id == user_id))
-        audit.record(session, "user_group.member_removed", "user_group", g.id, g.name, {"user": user.username},
-                     organization_id=org.id)
+        session.execute(
+            m.user_group_members.delete().where(
+                m.user_group_members.c.user_group_id == g.id, m.user_group_members.c.user_id == user_id
+            )
+        )
+        audit.record(
+            session,
+            "user_group.member_removed",
+            "user_group",
+            g.id,
+            g.name,
+            {"user": user.username},
+            organization_id=org.id,
+        )
     for grant in session.scalars(select(m.Grant).where(m.Grant.organization_id == id, m.Grant.user_id == user_id)):
         session.delete(grant)
     commit(session)
@@ -691,16 +813,33 @@ def organization_summary(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 def _place_summary(session, acc, organization: uuid.UUID, team: uuid.UUID | None, **extra) -> s.PlaceSummary:
     """The templates, folders and owned objects of an organization (with its teams) or a team the user sees."""
     T = m.Template
-    stmt = select(T).where(T.team_id == team) if team else select(T).join(m.Team).where(m.Team.organization_id == organization)
+    stmt = (
+        select(T).where(T.team_id == team)
+        if team
+        else select(T).join(m.Team).where(m.Team.organization_id == organization)
+    )
     templates = sum(1 for t in session.scalars(stmt) if VIEW in acc.template(t))
     F = m.Folder
-    fstmt = select(F.id).where(F.team_id == team) if team else select(F.id).join(m.Team).where(m.Team.organization_id == organization)
+    fstmt = (
+        select(F.id).where(F.team_id == team)
+        if team
+        else select(F.id).join(m.Team).where(m.Team.organization_id == organization)
+    )
     folders = sum(1 for fid in session.scalars(fstmt) if VIEW in acc.folder(fid))
-    owned = {kind: len(_list_owned(session, acc, kind, None if team else organization, team))
-             for kind in ("project", "inventory", "credential", "execution_environment", "notifier")}
-    return s.PlaceSummary(templates=templates, folders=folders, projects=owned["project"], inventories=owned["inventory"],
-                          credentials=owned["credential"], environments=owned["execution_environment"],
-                          notifiers=owned["notifier"], **extra)
+    owned = {
+        kind: len(_list_owned(session, acc, kind, None if team else organization, team))
+        for kind in ("project", "inventory", "credential", "execution_environment", "notifier")
+    }
+    return s.PlaceSummary(
+        templates=templates,
+        folders=folders,
+        projects=owned["project"],
+        inventories=owned["inventory"],
+        credentials=owned["credential"],
+        environments=owned["execution_environment"],
+        notifiers=owned["notifier"],
+        **extra,
+    )
 
 
 @admin.patch("/organizations/{id}", response_model=s.OrganizationOut)
@@ -714,19 +853,27 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "galaxy_credential_ids: listed twice")
         current = {uuid.UUID(str(x)) for x in org.galaxy_credential_ids}
         for cid in ids:
-            cred = use_ref(session, acc, "credential", cid, "galaxy_credential_ids", id,
-                           current=cid if cid in current else None)
+            cred = use_ref(
+                session, acc, "credential", cid, "galaxy_credential_ids", id, current=cid if cid in current else None
+            )
             if cred.kind != "galaxy":
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                    "galaxy_credential_ids: not a Galaxy credential")
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, "galaxy_credential_ids: not a Galaxy credential"
+                )
         org.galaxy_credential_ids = [str(x) for x in ids]
     if "default_credential_id" in body.model_fields_set:
-        _machine_credential(session, acc, body.default_credential_id, "default_credential_id", id,
-                            org.default_credential_id)
+        _machine_credential(
+            session, acc, body.default_credential_id, "default_credential_id", id, org.default_credential_id
+        )
     if body.default_vault_credential_ids is not None:
         org.default_vault_credentials = vault_credentials(
-            session, acc, body.default_vault_credential_ids, id, set(org.default_vault_credential_ids),
-            "default_vault_credential_ids")
+            session,
+            acc,
+            body.default_vault_credential_ids,
+            id,
+            set(org.default_vault_credential_ids),
+            "default_vault_credential_ids",
+        )
     apply(org, body, skip=("galaxy_credential_ids", "default_vault_credential_ids"))
     commit(session)
     return with_access(org, acc.org(id))
@@ -767,8 +914,14 @@ def get_team(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/teams/{id}/history", response_model=s.AuditOut)
-def team_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
-                 limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def team_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: HistoryTopic | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The team's own changes and its roles, newest first; topic: only its roles or its notification
     subscriptions. For everyone who sees the team."""
     get_or_404(session, m.Team, id)
@@ -790,12 +943,23 @@ def update_team(id: uuid.UUID, body: s.TeamPatch, session: SessionDep, acc: Acce
     _need_team(acc, id, ADMIN)
     _no_nulls(body, "name", "description", "default_vault_credential_ids")
     if "default_credential_id" in body.model_fields_set:
-        _machine_credential(session, acc, body.default_credential_id, "default_credential_id",
-                            team.organization_id, team.default_credential_id)
+        _machine_credential(
+            session,
+            acc,
+            body.default_credential_id,
+            "default_credential_id",
+            team.organization_id,
+            team.default_credential_id,
+        )
     if body.default_vault_credential_ids is not None:
         team.default_vault_credentials = vault_credentials(
-            session, acc, body.default_vault_credential_ids, team.organization_id,
-            set(team.default_vault_credential_ids), "default_vault_credential_ids")
+            session,
+            acc,
+            body.default_vault_credential_ids,
+            team.organization_id,
+            set(team.default_vault_credential_ids),
+            "default_vault_credential_ids",
+        )
     apply(team, body, skip=("default_vault_credential_ids",))
     commit(session)
     return with_access(team, acc.team(id))
@@ -822,8 +986,17 @@ def list_user_groups(session: SessionDep, acc: AccessDep, organization: uuid.UUI
         stmt = stmt.where(m.UserGroup.organization_id == organization)
     groups = [g for g in session.scalars(stmt) if acc.sees_org(g.organization_id)]
     G = m.user_group_members.c
-    counts = dict(session.execute(select(G.user_group_id, func.count()).where(
-        G.user_group_id.in_([g.id for g in groups])).group_by(G.user_group_id)).all()) if groups else {}
+    counts = (
+        dict(
+            session.execute(
+                select(G.user_group_id, func.count())
+                .where(G.user_group_id.in_([g.id for g in groups]))
+                .group_by(G.user_group_id)
+            ).all()
+        )
+        if groups
+        else {}
+    )
     for g in groups:
         g.member_count = counts.get(g.id, 0)
     return [with_access(g, acc.org(g.organization_id) & {VIEW, ADMIN} | {VIEW}) for g in groups]
@@ -854,8 +1027,13 @@ def get_user_group(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/groups/{id}/history", response_model=s.AuditOut)
-def user_group_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                       limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def user_group_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The group's own changes, its members added and removed, newest first. For everyone who sees the group."""
     _user_group(session, acc, id, VIEW)
     return _history(session, _own_and_grants("user_group", id), limit, offset)
@@ -892,9 +1070,12 @@ def delete_user_group(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 def _members(session, group_id: uuid.UUID) -> list[s.MemberOut]:
-    rows = session.execute(select(m.User, m.user_group_members.c.source)
-                           .join(m.user_group_members, m.user_group_members.c.user_id == m.User.id)
-                           .where(m.user_group_members.c.user_group_id == group_id).order_by(m.User.username))
+    rows = session.execute(
+        select(m.User, m.user_group_members.c.source)
+        .join(m.user_group_members, m.user_group_members.c.user_id == m.User.id)
+        .where(m.user_group_members.c.user_group_id == group_id)
+        .order_by(m.User.username)
+    )
     return [s.MemberOut(user_id=u.id, username=u.username, name=u.name, source=source) for u, source in rows]
 
 
@@ -911,12 +1092,22 @@ def add_member(id: uuid.UUID, body: s.MemberIn, session: SessionDep, acc: Access
     user = session.scalar(select(m.User).where(m.User.username == body.username))
     if user is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "username: no such user")
-    exists = session.execute(select(m.user_group_members).where(
-        m.user_group_members.c.user_group_id == id, m.user_group_members.c.user_id == user.id)).first()
+    exists = session.execute(
+        select(m.user_group_members).where(
+            m.user_group_members.c.user_group_id == id, m.user_group_members.c.user_id == user.id
+        )
+    ).first()
     if not exists:
         session.execute(m.user_group_members.insert().values(user_group_id=id, user_id=user.id, source="local"))
-        audit.record(session, "user_group.member_added", "user_group", g.id, g.name, {"user": user.username},
-                     organization_id=g.organization_id)
+        audit.record(
+            session,
+            "user_group.member_added",
+            "user_group",
+            g.id,
+            g.name,
+            {"user": user.username},
+            organization_id=g.organization_id,
+        )
         commit(session)
     return _members(session, id)
 
@@ -924,18 +1115,33 @@ def add_member(id: uuid.UUID, body: s.MemberIn, session: SessionDep, acc: Access
 @admin.delete("/groups/{id}/members/{user_id}", status_code=204)
 def remove_member(id: uuid.UUID, user_id: uuid.UUID, session: SessionDep, acc: AccessDep) -> Response:
     g = _user_group(session, acc, id, ADMIN)
-    removed = session.execute(m.user_group_members.delete().where(m.user_group_members.c.user_group_id == id,
-                                                                  m.user_group_members.c.user_id == user_id))
+    removed = session.execute(
+        m.user_group_members.delete().where(
+            m.user_group_members.c.user_group_id == id, m.user_group_members.c.user_id == user_id
+        )
+    )
     if removed.rowcount:
         who = session.get(m.User, user_id)
-        audit.record(session, "user_group.member_removed", "user_group", g.id, g.name,
-                     {"user": who.username if who else str(user_id)}, organization_id=g.organization_id)
+        audit.record(
+            session,
+            "user_group.member_removed",
+            "user_group",
+            g.id,
+            g.name,
+            {"user": who.username if who else str(user_id)},
+            organization_id=g.organization_id,
+        )
     commit(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-SCOPE_MODELS = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
-                **OWNED_KINDS}
+SCOPE_MODELS = {
+    "organization": m.Organization,
+    "team": m.Team,
+    "folder": m.Folder,
+    "template": m.Template,
+    **OWNED_KINDS,
+}
 
 
 def _scope(session, acc, kind: str, id: uuid.UUID, cap: str):
@@ -981,38 +1187,57 @@ def _ancestors(session, kind: str, obj) -> list[tuple[str, uuid.UUID]]:
     return out
 
 
-SCOPE_MODELS = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
-                **OWNED_KINDS}
+SCOPE_MODELS = {
+    "organization": m.Organization,
+    "team": m.Team,
+    "folder": m.Folder,
+    "template": m.Template,
+    **OWNED_KINDS,
+}
 
 
 def _grant_out(g: m.Grant, inherited: bool = False) -> s.GrantOut:
     kind, id = g.scope
     session = object_session(g)
     scope = session.get(SCOPE_MODELS[kind], id) if session is not None else None
-    return s.GrantOut(id=g.id, organization_id=g.organization_id, role=g.role, scope_type=kind, scope_id=id,
-                      user_id=g.user_id, username=g.user.username if g.user else None, group_id=g.group_id,
-                      group_name=g.group.name if g.group else None, inherited=inherited,
-                      grantee_team_id=g.grantee_team_id,
-                      grantee_team_name=g.grantee_team.name if g.grantee_team else None,
-                      user_display_name=(g.user.name or None) if g.user else None,
-                      group_member_count=len(g.group.members) if g.group else None,
-                      scope_name=getattr(scope, "name", None))
+    return s.GrantOut(
+        id=g.id,
+        organization_id=g.organization_id,
+        role=g.role,
+        scope_type=kind,
+        scope_id=id,
+        user_id=g.user_id,
+        username=g.user.username if g.user else None,
+        group_id=g.group_id,
+        group_name=g.group.name if g.group else None,
+        inherited=inherited,
+        grantee_team_id=g.grantee_team_id,
+        grantee_team_name=g.grantee_team.name if g.grantee_team else None,
+        user_display_name=(g.user.name or None) if g.user else None,
+        group_member_count=len(g.group.members) if g.group else None,
+        scope_name=getattr(scope, "name", None),
+    )
 
 
 def _grants_on(session, kind: str, id: uuid.UUID):
     stmt = select(m.Grant)
     if kind == "organization":
-        stmt = stmt.where(m.Grant.organization_id == id,
-                          *[getattr(m.Grant, f"{x}_id").is_(None) for x in m.GRANT_SCOPES])
+        stmt = stmt.where(
+            m.Grant.organization_id == id, *[getattr(m.Grant, f"{x}_id").is_(None) for x in m.GRANT_SCOPES]
+        )
     else:
         stmt = stmt.where(getattr(m.Grant, f"{kind}_id") == id)
     return session.scalars(stmt.order_by(m.Grant.created_at)).all()
 
 
 @admin.get("/grants", response_model=list[s.GrantOut])
-def list_grants(session: SessionDep, acc: AccessDep,
-                scope_type: Annotated[str, Query(pattern=s.SCOPE_PATTERN)],
-                scope_id: uuid.UUID, inherited: bool = False):
+def list_grants(
+    session: SessionDep,
+    acc: AccessDep,
+    scope_type: Annotated[str, Query(pattern=s.SCOPE_PATTERN)],
+    scope_id: uuid.UUID,
+    inherited: bool = False,
+):
     """Who has which role on a scope; inherited: also those from the scopes above it (organization, team,
     folders), and the system admins (scope_type "system"), marked as inherited. Visible to whoever can see the
     scope."""
@@ -1021,24 +1246,39 @@ def list_grants(session: SessionDep, acc: AccessDep,
     if inherited:
         for kind, id in _ancestors(session, scope_type, obj):
             out += [_grant_out(g, inherited=True) for g in _grants_on(session, kind, id)]
-        out += [_system_admin_out(u, org_id) for u in session.scalars(
-            select(m.User).where(m.User.is_admin, m.User.disabled.is_(False)).order_by(m.User.username))]
+        out += [
+            _system_admin_out(u, org_id)
+            for u in session.scalars(
+                select(m.User).where(m.User.is_admin, m.User.disabled.is_(False)).order_by(m.User.username)
+            )
+        ]
     return out
 
 
 def _system_admin_out(u: m.User, org_id: uuid.UUID) -> s.GrantOut:
     """A system admin as an inherited admin role: not a grant, so not changed or removed here."""
-    return s.GrantOut(id=u.id, organization_id=org_id, role="admin", scope_type="system", scope_id=uuid.UUID(int=0),
-                      user_id=u.id, username=u.username, group_id=None, group_name=None, inherited=True,
-                      user_display_name=u.name or None)
+    return s.GrantOut(
+        id=u.id,
+        organization_id=org_id,
+        role="admin",
+        scope_type="system",
+        scope_id=uuid.UUID(int=0),
+        user_id=u.id,
+        username=u.username,
+        group_id=None,
+        group_name=None,
+        inherited=True,
+        user_display_name=u.name or None,
+    )
 
 
 def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID, body) -> m.Grant:
     """A grant for body's principal (user_id, username or group_id) and role, added to the session."""
     principals = [x for x in (body.user_id, body.username, body.group_id, body.grantee_team_id) if x is not None]
     if len(principals) != 1:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "one of user_id, username, group_id or grantee_team_id")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "one of user_id, username, group_id or grantee_team_id"
+        )
     grant = m.Grant(id=uuid.uuid4(), organization_id=org_id, role=body.role)
     if body.grantee_team_id is not None:
         _share_check(session, org_id, scope_type, scope_id, body.grantee_team_id, body.role)
@@ -1046,15 +1286,19 @@ def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID,
     elif body.group_id is not None:
         group = session.get(m.UserGroup, body.group_id)
         if group is None or group.organization_id != org_id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                "group_id: no such group in the organization")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "group_id: no such group in the organization")
         grant.group_id = group.id
     else:
-        user = (session.get(m.User, body.user_id) if body.user_id is not None
-                else session.scalar(select(m.User).where(m.User.username == body.username)))
+        user = (
+            session.get(m.User, body.user_id)
+            if body.user_id is not None
+            else session.scalar(select(m.User).where(m.User.username == body.username))
+        )
         if user is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                f"user: no such user{f' {body.username}' if body.username else ''}")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"user: no such user{f' {body.username}' if body.username else ''}",
+            )
         grant.user_id = user.id
     if scope_type != "organization":
         setattr(grant, f"{scope_type}_id", scope_id)
@@ -1066,14 +1310,17 @@ DUPLICATE_GRANT = "this user, group or team already has a role here; change that
 SHAREABLE = ("credential", "gateway", "inventory", "project", "execution_environment")
 
 
-def _share_check(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID, team_id: uuid.UUID,
-                 role: str) -> None:
+def _share_check(
+    session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID, team_id: uuid.UUID, role: str
+) -> None:
     """Sharing with a team: a team's credential, gateway, inventory, project or execution environment, with another
     team of its organization, for use."""
     if scope_type not in SHAREABLE:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "grantee_team_id: only credentials, gateways, inventories, projects and execution "
-                            "environments are shared with teams")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "grantee_team_id: only credentials, gateways, inventories, projects and execution "
+            "environments are shared with teams",
+        )
     if role != "use":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: a team gets use, nothing else")
     team = session.get(m.Team, team_id)
@@ -1081,8 +1328,10 @@ def _share_check(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUI
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: no such team in the organization")
     owner = session.get(SCOPE_MODELS[scope_type], scope_id).team_id
     if owner is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "grantee_team_id: the organization's objects are every team's already")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "grantee_team_id: the organization's objects are every team's already",
+        )
     if owner == team_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: the team owns it")
 
@@ -1119,22 +1368,35 @@ MAX_CANDIDATES = 10
 
 
 @admin.get("/grants/candidates", response_model=list[s.UserBrief])
-def grant_candidates(session: SessionDep, acc: AccessDep, scope_type: Annotated[str, Query(pattern=s.SCOPE_PATTERN)],
-                     scope_id: uuid.UUID, q: Annotated[str, Query(max_length=63)] = ""):
+def grant_candidates(
+    session: SessionDep,
+    acc: AccessDep,
+    scope_type: Annotated[str, Query(pattern=s.SCOPE_PATTERN)],
+    scope_id: uuid.UUID,
+    q: Annotated[str, Query(max_length=63)] = "",
+):
     """Users to grant a role on the scope to, for admins of it: members of its organization (a role or a
     group there) whose username or name contains q (without q: the first ones by username), and anyone
     whose username is q. Granting by username already reaches anyone, so the exact match tells nothing
     more; other users aren't listed."""
     _, org_id = _scope(session, acc, scope_type, scope_id, ADMIN)
     U = m.User
-    in_groups = select(m.user_group_members.c.user_id).join(
-        m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id).where(m.UserGroup.organization_id == org_id)
+    in_groups = (
+        select(m.user_group_members.c.user_id)
+        .join(m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id)
+        .where(m.UserGroup.organization_id == org_id)
+    )
     with_roles = select(m.Grant.user_id).where(m.Grant.organization_id == org_id, m.Grant.user_id.is_not(None))
     like = contains(q.strip())
-    members = session.scalars(select(U).where(
-        U.id.in_(in_groups) | U.id.in_(with_roles),
-        U.username.ilike(like, escape="\\") | U.name.ilike(like, escape="\\"))
-        .order_by(U.username).limit(MAX_CANDIDATES)).all()
+    members = session.scalars(
+        select(U)
+        .where(
+            U.id.in_(in_groups) | U.id.in_(with_roles),
+            U.username.ilike(like, escape="\\") | U.name.ilike(like, escape="\\"),
+        )
+        .order_by(U.username)
+        .limit(MAX_CANDIDATES)
+    ).all()
     exact = session.scalar(select(U).where(U.username == q.strip().lower())) if q.strip() else None
     if exact is not None and exact not in members:
         members = [exact, *members][:MAX_CANDIDATES]
@@ -1179,8 +1441,9 @@ def _owner(session, acc, body: s.OwnerIn) -> dict:
     if body.team_id is not None:
         team = ref(session, m.Team, body.team_id, "team_id")
         if body.organization_id is not None and body.organization_id != team.organization_id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                "organization_id: the team is in another organization")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "organization_id: the team is in another organization"
+            )
         _need_team(acc, team.id, EDIT)
         return {"organization_id": team.organization_id, "team_id": team.id}
     if body.organization_id is not None:
@@ -1212,8 +1475,15 @@ def ref_in(session, model: type[T], id: uuid.UUID | None, field: str, organizati
     return obj
 
 
-def use_ref(session, acc, kind: str, id: uuid.UUID | None, field: str, organization_id: uuid.UUID,
-            current: uuid.UUID | None = None):
+def use_ref(
+    session,
+    acc,
+    kind: str,
+    id: uuid.UUID | None,
+    field: str,
+    organization_id: uuid.UUID,
+    current: uuid.UUID | None = None,
+):
     """A reference to an owned object: in the organization, and with use on it. Keeping a reference
     that's already there (current) needs no use, so editing other fields stays possible."""
     obj = ref_in(session, OWNED_KINDS[kind], id, field, organization_id)
@@ -1314,8 +1584,10 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("NetBox credentials have a URL and a token (password), nothing else")
     elif cred.kind == "smtp":
         if not cred.url or not notifications.check_smtp_url(cred.url):
-            refuse("url: an SMTP server such as smtps://mail.example.com, smtp://mail.example.com:587 (STARTTLS) "
-                   "or smtp+insecure://relay:25 (no TLS)")
+            refuse(
+                "url: an SMTP server such as smtps://mail.example.com, smtp://mail.example.com:587 (STARTTLS) "
+                "or smtp+insecure://relay:25 (no TLS)"
+            )
         if set(secrets) - {"password"} or bool(cred.username) != bool(secrets):
             refuse("SMTP credentials have a URL and optionally a username with a password, nothing else")
         if cred.certificates:
@@ -1326,8 +1598,10 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
         if not teams.GUID_RE.match(cred.username or ""):
             refuse("username: the app's client (application) ID")
         if set(secrets) != {"password"}:
-            refuse("Entra app credentials have a tenant (url), a client ID (username) and a client secret (password), "
-                   "nothing else")
+            refuse(
+                "Entra app credentials have a tenant (url), a client ID (username) and a client secret (password), "
+                "nothing else"
+            )
     elif cred.kind == "environment":
         if not cred.environment:
             refuse("environment: at least one entry")
@@ -1375,8 +1649,9 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
 
 
 @admin.get("/credentials", response_model=list[s.CredentialOut])
-def list_credentials(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-                     team: uuid.UUID | None = None):
+def list_credentials(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
     """With use_count: how many places each is set (the list's Usage chart; unused ones can be deleted)."""
     creds = _list_owned(session, acc, "credential", organization, team)
     counts = _credential_use_counts(session, [c.id for c in creds])
@@ -1390,13 +1665,26 @@ def _credential_use_counts(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int
     counts: dict[uuid.UUID, int] = {}
     if not ids:
         return counts
-    columns = [m.Team.default_credential_id, m.Organization.default_credential_id, m.Project.credential_id,
-               m.Project.proxy_credential_id, m.Project.ca_credential_id, m.Template.credential_id,
-               m.InventorySource.proxy_credential_id, m.InventorySource.ca_credential_id, m.Host.credential_id,
-               m.Group.credential_id, m.ExecutionEnvironment.registry_credential_id, m.Notifier.credential_id,
-               m.template_vault_credentials.c.credential_id, m.template_application_credentials.c.credential_id,
-               m.inventory_source_credentials.c.credential_id, m.inventory_source_vault_credentials.c.credential_id,
-               m.team_vault_credentials.c.credential_id, m.organization_vault_credentials.c.credential_id]
+    columns = [
+        m.Team.default_credential_id,
+        m.Organization.default_credential_id,
+        m.Project.credential_id,
+        m.Project.proxy_credential_id,
+        m.Project.ca_credential_id,
+        m.Template.credential_id,
+        m.InventorySource.proxy_credential_id,
+        m.InventorySource.ca_credential_id,
+        m.Host.credential_id,
+        m.Group.credential_id,
+        m.ExecutionEnvironment.registry_credential_id,
+        m.Notifier.credential_id,
+        m.template_vault_credentials.c.credential_id,
+        m.template_application_credentials.c.credential_id,
+        m.inventory_source_credentials.c.credential_id,
+        m.inventory_source_vault_credentials.c.credential_id,
+        m.team_vault_credentials.c.credential_id,
+        m.organization_vault_credentials.c.credential_id,
+    ]
     for col in columns:
         for cid, n in session.execute(select(col, func.count()).where(col.in_(ids)).group_by(col)):
             counts[cid] = counts.get(cid, 0) + n
@@ -1410,8 +1698,16 @@ def _credential_use_counts(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int
 
 @admin.post("/credentials", response_model=s.CredentialOut, status_code=201)
 def create_credential(body: s.CredentialIn, session: SessionDep, request: Request, acc: AccessDep):
-    cred = m.Credential(id=uuid.uuid4(), name=body.name, kind=body.kind, username=body.username, url=body.url,
-                        auth_url=body.auth_url, certificates=body.certificates, **_owner(session, acc, body))
+    cred = m.Credential(
+        id=uuid.uuid4(),
+        name=body.name,
+        kind=body.kind,
+        username=body.username,
+        url=body.url,
+        auth_url=body.auth_url,
+        certificates=body.certificates,
+        **_owner(session, acc, body),
+    )
     secrets = body.model_dump(include=set(crypto.SECRET_FIELDS))
     if body.environment is not None:
         secrets["environment"] = _environment(cred, body.environment, {})
@@ -1427,8 +1723,7 @@ def get_credential(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.patch("/credentials/{id}", response_model=s.CredentialOut)
-def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDep, request: Request,
-                      acc: AccessDep):
+def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDep, request: Request, acc: AccessDep):
     """Needs edit ("manage"); use only lets the credential be attached."""
     cred = _owned(session, acc, "credential", id, EDIT)
     _move_owner(session, acc, cred, body)
@@ -1442,8 +1737,9 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
             secrets = crypto.decrypt(key, cred.id, cred.secret)
         except crypto.DecryptError:
             if not changed and body.environment is None:
-                raise HTTPException(status.HTTP_409_CONFLICT,
-                                    f"its stored secrets {crypto.UNREADABLE}: set them again") from None
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, f"its stored secrets {crypto.UNREADABLE}: set them again"
+                ) from None
             secrets = {}  # unreadable: what's given now replaces them
         for field in changed:
             secrets[field] = getattr(body, field)  # None clears it
@@ -1485,19 +1781,28 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
         if cred.id in o.default_vault_credential_ids:
             add("organization", o, "default vault credential", acc.sees_org(o.id))
     teams = {t.id: (t, "default machine credential") for t in where(m.Team, m.Team.default_credential_id)}
-    for t in session.scalars(select(m.Team).join(m.team_vault_credentials, m.team_vault_credentials.c.team_id == m.Team.id)
-                             .where(m.team_vault_credentials.c.credential_id == cred.id)):
+    for t in session.scalars(
+        select(m.Team)
+        .join(m.team_vault_credentials, m.team_vault_credentials.c.team_id == m.Team.id)
+        .where(m.team_vault_credentials.c.credential_id == cred.id)
+    ):
         teams.setdefault(t.id, (t, "default vault credential"))
     for t, role in sorted(teams.values(), key=lambda x: x[0].name):
         add("team", t, role, acc.sees_team(t.id))
     for p in where(m.Project, m.Project.credential_id, m.Project.proxy_credential_id, m.Project.ca_credential_id):
-        role = ("source control" if p.credential_id == cred.id else "proxy" if p.proxy_credential_id == cred.id
-                else "certificate authorities")
+        role = (
+            "source control"
+            if p.credential_id == cred.id
+            else "proxy"
+            if p.proxy_credential_id == cred.id
+            else "certificate authorities"
+        )
         add("project", p, role, VIEW in acc.owned("project", p))
     templates = {t.id: (t, "machine credential") for t in where(m.Template, m.Template.credential_id)}
     for table, role in ((m.template_vault_credentials, "vault"), (m.template_application_credentials, "application")):
-        for t in session.scalars(select(m.Template).join(table, table.c.template_id == m.Template.id)
-                                 .where(table.c.credential_id == cred.id)):
+        for t in session.scalars(
+            select(m.Template).join(table, table.c.template_id == m.Template.id).where(table.c.credential_id == cred.id)
+        ):
             templates.setdefault(t.id, (t, role))
     for t, role in sorted(templates.values(), key=lambda x: x[0].name):
         add("template", t, role, VIEW in acc.template(t))
@@ -1508,13 +1813,19 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
             inventories[inv_id] = VIEW in acc.owned("inventory", session.get(m.Inventory, inv_id))
         return inventories[inv_id]
 
-    sources = {x.id: (x, "proxy" if x.proxy_credential_id == cred.id else "certificate authorities")
-               for x in where(m.InventorySource, m.InventorySource.proxy_credential_id,
-                              m.InventorySource.ca_credential_id)}
-    for table, role in ((m.inventory_source_credentials, "source credential"),
-                        (m.inventory_source_vault_credentials, "vault")):
-        for x in session.scalars(select(m.InventorySource).join(table, table.c.source_id == m.InventorySource.id)
-                                 .where(table.c.credential_id == cred.id)):
+    sources = {
+        x.id: (x, "proxy" if x.proxy_credential_id == cred.id else "certificate authorities")
+        for x in where(m.InventorySource, m.InventorySource.proxy_credential_id, m.InventorySource.ca_credential_id)
+    }
+    for table, role in (
+        (m.inventory_source_credentials, "source credential"),
+        (m.inventory_source_vault_credentials, "vault"),
+    ):
+        for x in session.scalars(
+            select(m.InventorySource)
+            .join(table, table.c.source_id == m.InventorySource.id)
+            .where(table.c.credential_id == cred.id)
+        ):
             sources.setdefault(x.id, (x, role))
     for x, role in sorted(sources.values(), key=lambda v: v[0].name):
         add("inventory_source", x, role, sees_inventory(x.inventory_id), x.inventory_id)
@@ -1529,9 +1840,14 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/credentials/{id}/history", response_model=s.AuditOut)
-def credential_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                       topic: Literal["access"] | None = None,
-                       limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def credential_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: Literal["access"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The credential's changes and its access (topic: only that), newest first. For everyone who sees it."""
     _owned(session, acc, "credential", id, VIEW)
     return _history(session, _own_and_grants("credential", id, topic), limit, offset)
@@ -1550,8 +1866,9 @@ def _check_gateway_chain(session, gw: m.Gateway) -> None:
 
 
 @admin.get("/gateways", response_model=list[s.GatewayOut])
-def list_gateways(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-                  team: uuid.UUID | None = None):
+def list_gateways(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
     return _list_owned(session, acc, "gateway", organization, team)
 
 
@@ -1596,25 +1913,56 @@ def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
     ids = [i.id for i in invs]
     hosts, manual, groups, sources, started = {}, {}, {}, {}, {}
     if ids:
-        hosts = dict(session.execute(select(m.Host.inventory_id, func.count()).where(m.Host.inventory_id.in_(ids))
-                                     .group_by(m.Host.inventory_id)).all())
-        manual = dict(session.execute(select(m.Host.inventory_id, func.count()).where(
-            m.Host.inventory_id.in_(ids), m.Host.manual).group_by(m.Host.inventory_id)).all())
-        groups = dict(session.execute(select(m.Group.inventory_id, func.count()).where(m.Group.inventory_id.in_(ids))
-                                      .group_by(m.Group.inventory_id)).all())
-        for src in session.scalars(select(m.InventorySource).where(m.InventorySource.inventory_id.in_(ids))
-                                   .order_by(m.InventorySource.position, m.InventorySource.name)):
+        hosts = dict(
+            session.execute(
+                select(m.Host.inventory_id, func.count())
+                .where(m.Host.inventory_id.in_(ids))
+                .group_by(m.Host.inventory_id)
+            ).all()
+        )
+        manual = dict(
+            session.execute(
+                select(m.Host.inventory_id, func.count())
+                .where(m.Host.inventory_id.in_(ids), m.Host.manual)
+                .group_by(m.Host.inventory_id)
+            ).all()
+        )
+        groups = dict(
+            session.execute(
+                select(m.Group.inventory_id, func.count())
+                .where(m.Group.inventory_id.in_(ids))
+                .group_by(m.Group.inventory_id)
+            ).all()
+        )
+        for src in session.scalars(
+            select(m.InventorySource)
+            .where(m.InventorySource.inventory_id.in_(ids))
+            .order_by(m.InventorySource.position, m.InventorySource.name)
+        ):
             sources.setdefault(src.inventory_id, []).append(src)
         jobs = [x.sync_job_id for xs in sources.values() for x in xs if x.sync_job_id]
         if jobs:
-            started = {j: st or created for j, st, created in session.execute(
-                select(m.Job.id, m.Job.started_at, m.Job.created_at).where(m.Job.id.in_(jobs)))}
+            started = {
+                j: st or created
+                for j, st, created in session.execute(
+                    select(m.Job.id, m.Job.started_at, m.Job.created_at).where(m.Job.id.in_(jobs))
+                )
+            }
     for i in invs:
         i.host_count, i.group_count = hosts.get(i.id, 0), groups.get(i.id, 0)
         i.manual_host_count = manual.get(i.id, 0)
-        i.sources = [s.SourceSummary(id=x.id, name=x.name, sync_status=x.sync_status, sync_error=x.sync_error,
-                                     sync_job_id=x.sync_job_id, synced_at=x.synced_at,
-                                     sync_started_at=started.get(x.sync_job_id)) for x in sources.get(i.id, [])]
+        i.sources = [
+            s.SourceSummary(
+                id=x.id,
+                name=x.name,
+                sync_status=x.sync_status,
+                sync_error=x.sync_error,
+                sync_job_id=x.sync_job_id,
+                synced_at=x.synced_at,
+                sync_started_at=started.get(x.sync_job_id),
+            )
+            for x in sources.get(i.id, [])
+        ]
     return invs
 
 
@@ -1626,21 +1974,36 @@ def reserved_variables(_: AccessDep):
 
 
 @admin.get("/inventories", response_model=list[s.InventoryOut])
-def list_inventories(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-                     team: uuid.UUID | None = None):
+def list_inventories(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
     """With each inventory's number of hosts and groups."""
     return _counted(session, _list_owned(session, acc, "inventory", organization, team))
 
 
 @admin.get("/inventories/sync-activity", response_model=list[s.DayFigures])
-def inventories_sync_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
-                              organization: uuid.UUID | None = None, team: uuid.UUID | None = None,
-                              by_inventory: bool = False):
+def inventories_sync_activity(
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    tz: str = "UTC",
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+    by_inventory: bool = False,
+):
     """The inventories list's source sync activity: as for projects, the syncs of the sources of the
     inventories the user can see."""
     ids = [i.id for i in _list_owned(session, acc, "inventory", organization, team)]
-    return _sync_activity(session, m.Job.kind == "inventory_sync", m.Job.inventory_id.in_(ids), start=start,
-                          end=end, tz=tz, by=m.Job.inventory_id if by_inventory else None)
+    return _sync_activity(
+        session,
+        m.Job.kind == "inventory_sync",
+        m.Job.inventory_id.in_(ids),
+        start=start,
+        end=end,
+        tz=tz,
+        by=m.Job.inventory_id if by_inventory else None,
+    )
 
 
 @admin.post("/inventories", response_model=s.InventoryOut, status_code=201)
@@ -1655,8 +2018,11 @@ def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
 def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     inv = _counted(session, [_owned(session, acc, "inventory", id, VIEW)])[0]
     inv.vars_in_effect = inventories.inventory_vars(session, inv.id)
-    inv.source_vars = [s.SourceVars(id=x.id, name=x.name, position=n, vars=x.all_vars)
-                       for n, x in enumerate(inventories.ordered_sources(session, inv.id), start=1) if x.all_vars]
+    inv.source_vars = [
+        s.SourceVars(id=x.id, name=x.name, position=n, vars=x.all_vars)
+        for n, x in enumerate(inventories.ordered_sources(session, inv.id), start=1)
+        if x.all_vars
+    ]
     return inv
 
 
@@ -1686,27 +2052,59 @@ def _in_inventory(session, acc, model: type[T], inv_id: uuid.UUID, id: uuid.UUID
 def _check_refs(session, acc, inv: m.Inventory, body, current=None) -> None:
     """A host's or group's credential and gateway: in the inventory's organization, with use on them."""
     if "credential_id" in body.model_fields_set or isinstance(body, s.In):
-        cred = use_ref(session, acc, "credential", body.credential_id, "credential_id", inv.organization_id,
-                       current=current.credential_id if current else None)
+        cred = use_ref(
+            session,
+            acc,
+            "credential",
+            body.credential_id,
+            "credential_id",
+            inv.organization_id,
+            current=current.credential_id if current else None,
+        )
         if cred is not None and cred.kind != "ssh":
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "credential_id: not a machine credential")
     if "gateway_id" in body.model_fields_set or isinstance(body, s.In):
-        use_ref(session, acc, "gateway", body.gateway_id, "gateway_id", inv.organization_id,
-                current=current.gateway_id if current else None)
+        use_ref(
+            session,
+            acc,
+            "gateway",
+            body.gateway_id,
+            "gateway_id",
+            inv.organization_id,
+            current=current.gateway_id if current else None,
+        )
 
 
 def _source_refs(session, ids: list[uuid.UUID]) -> list[s.SourceRef]:
-    names = dict(session.execute(select(m.InventorySource.id, m.InventorySource.name)
-                                 .where(m.InventorySource.id.in_(ids))).all()) if ids else {}
+    names = (
+        dict(
+            session.execute(
+                select(m.InventorySource.id, m.InventorySource.name).where(m.InventorySource.id.in_(ids))
+            ).all()
+        )
+        if ids
+        else {}
+    )
     return [s.SourceRef(id=i, name=names[i]) for i in ids if i in names]
 
 
 def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
     """As in effect, from every layer (inventories.effective_hosts)."""
     eff = inventories.effective_hosts(session, hosts)
-    return [s.HostOut(id=h.id, name=h.name, address=eff[h.id].address, port=eff[h.id].port, vars=eff[h.id].vars,
-                      credential_id=h.credential_id, gateway_id=h.gateway_id, manual=h.manual,
-                      sources=_source_refs(session, eff[h.id].sources)) for h in hosts]
+    return [
+        s.HostOut(
+            id=h.id,
+            name=h.name,
+            address=eff[h.id].address,
+            port=eff[h.id].port,
+            vars=eff[h.id].vars,
+            credential_id=h.credential_id,
+            gateway_id=h.gateway_id,
+            manual=h.manual,
+            sources=_source_refs(session, eff[h.id].sources),
+        )
+        for h in hosts
+    ]
 
 
 SOURCED_ONLY = "comes from an inventory source: only credential_id and gateway_id can change"
@@ -1715,8 +2113,9 @@ SOURCED_ONLY = "comes from an inventory source: only credential_id and gateway_i
 @admin.get("/inventories/{inv_id}/hosts", response_model=list[s.HostOut])
 def list_hosts(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
     _owned(session, acc, "inventory", inv_id, VIEW)
-    return _hosts_out(session, list(session.scalars(
-        select(m.Host).where(m.Host.inventory_id == inv_id).order_by(m.Host.name))))
+    return _hosts_out(
+        session, list(session.scalars(select(m.Host).where(m.Host.inventory_id == inv_id).order_by(m.Host.name)))
+    )
 
 
 @admin.get("/inventories/{inv_id}/host-results", response_model=list[s.HostResult])
@@ -1727,10 +2126,21 @@ def host_results(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
     S, J = m.JobHostSummary, m.Job
     rows = session.execute(
         select(S.host, S.failed, S.unreachable, S.changed, J.id, J.number, J.created_at)
-        .join(J, J.id == S.job_id).where(J.inventory_id == inv_id, acc.job_condition())
-        .ext(distinct_on(S.host)).order_by(S.host, J.created_at.desc()))
-    return [s.HostResult(host=h, result="failed" if f else "unreachable" if u else "changed" if c else "ok",
-                         job_id=jid, job_number=n, at=at) for h, f, u, c, jid, n, at in rows]
+        .join(J, J.id == S.job_id)
+        .where(J.inventory_id == inv_id, acc.job_condition())
+        .ext(distinct_on(S.host))
+        .order_by(S.host, J.created_at.desc())
+    )
+    return [
+        s.HostResult(
+            host=h,
+            result="failed" if f else "unreachable" if u else "changed" if c else "ok",
+            job_id=jid,
+            job_number=n,
+            at=at,
+        )
+        for h, f, u, c, jid, n, at in rows
+    ]
 
 
 @admin.post("/inventories/{inv_id}/hosts", response_model=s.HostOut, status_code=201)
@@ -1760,9 +2170,15 @@ def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: Se
 
 
 @admin.get("/inventories/{inv_id}/hosts/{id}/jobs", response_model=list[s.HostJobOut])
-def host_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
-              limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-              start: datetime | None = None, end: datetime | None = None):
+def host_jobs(
+    inv_id: uuid.UUID,
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    start: datetime | None = None,
+    end: datetime | None = None,
+):
     """Jobs this host took part in that the user can see, newest first, with its results in each; start and
     end: only jobs created in that period (the host page's charts).
 
@@ -1772,11 +2188,16 @@ def host_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Access
     host = _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
     period = [*([m.Job.created_at >= start] if start else []), *([m.Job.created_at < end] if end else [])]
     rows = session.execute(
-        select(m.JobHostSummary, m.Job).join(m.Job, m.Job.id == m.JobHostSummary.job_id)
+        select(m.JobHostSummary, m.Job)
+        .join(m.Job, m.Job.id == m.JobHostSummary.job_id)
         .where(m.Job.inventory_id == inv_id, m.JobHostSummary.host == host.name, acc.job_condition(), *period)
-        .order_by(m.Job.created_at.desc()).limit(limit)).all()
-    return [s.HostJobOut(**s.JobHostOut.model_validate(summary).model_dump(), job=s.JobOut.model_validate(job))
-            for summary, job in rows]
+        .order_by(m.Job.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [
+        s.HostJobOut(**s.JobHostOut.model_validate(summary).model_dump(), job=s.JobOut.model_validate(job))
+        for summary, job in rows
+    ]
 
 
 @admin.delete("/inventories/{inv_id}/hosts/{id}", status_code=204)
@@ -1793,12 +2214,22 @@ def _groups_out(session, groups: list[m.Group]) -> list[s.GroupOut]:
     out = []
     for g in groups:
         sourced_hosts, sourced_children = inventories.sourced_members(session, g.id)
-        out.append(s.GroupOut(
-            id=g.id, name=g.name, hosts=sorted(h.name for h in g.hosts), children=sorted(c.name for c in g.children),
-            vars=eff[g.id].vars, priority=eff[g.id].priority, credential_id=g.credential_id,
-            gateway_id=g.gateway_id, manual=g.manual, sources=_source_refs(session, eff[g.id].sources),
-            sourced_hosts=sorted(h.name for h in g.hosts if h.id in sourced_hosts),
-            sourced_children=sorted(c.name for c in g.children if c.id in sourced_children)))
+        out.append(
+            s.GroupOut(
+                id=g.id,
+                name=g.name,
+                hosts=sorted(h.name for h in g.hosts),
+                children=sorted(c.name for c in g.children),
+                vars=eff[g.id].vars,
+                priority=eff[g.id].priority,
+                credential_id=g.credential_id,
+                gateway_id=g.gateway_id,
+                manual=g.manual,
+                sources=_source_refs(session, eff[g.id].sources),
+                sourced_hosts=sorted(h.name for h in g.hosts if h.id in sourced_hosts),
+                sourced_children=sorted(c.name for c in g.children if c.id in sourced_children),
+            )
+        )
     return out
 
 
@@ -1807,8 +2238,7 @@ def _set_members(session, group: m.Group, body) -> None:
     inv_id = group.inventory_id
     sourced_hosts, sourced_children = inventories.sourced_members(session, group.id) if group.id else (set(), set())
     if body.hosts is not None and ("hosts" in body.model_fields_set or isinstance(body, s.In)):
-        hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv_id,
-                                                     m.Host.name.in_(body.hosts))).all()
+        hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv_id, m.Host.name.in_(body.hosts))).all()
         missing = set(body.hosts) - {h.name for h in hosts}
         if missing:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"hosts: unknown {sorted(missing)}")
@@ -1816,11 +2246,15 @@ def _set_members(session, group: m.Group, body) -> None:
         group.hosts = list(hosts) + keep
         session.flush()
         manual = [h.id for h in hosts]
-        session.execute(update(m.group_hosts).where(m.group_hosts.c.group_id == group.id)
-                        .values(manual=m.group_hosts.c.host_id.in_(manual) if manual else false()))
+        session.execute(
+            update(m.group_hosts)
+            .where(m.group_hosts.c.group_id == group.id)
+            .values(manual=m.group_hosts.c.host_id.in_(manual) if manual else false())
+        )
     if body.children is not None and ("children" in body.model_fields_set or isinstance(body, s.In)):
-        children = session.scalars(select(m.Group).where(m.Group.inventory_id == inv_id,
-                                                         m.Group.name.in_(body.children))).all()
+        children = session.scalars(
+            select(m.Group).where(m.Group.inventory_id == inv_id, m.Group.name.in_(body.children))
+        ).all()
         missing = set(body.children) - {c.name for c in children}
         if missing:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"children: unknown {sorted(missing)}")
@@ -1829,8 +2263,11 @@ def _set_members(session, group: m.Group, body) -> None:
         _check_group_cycles(group)
         session.flush()
         manual = [c.id for c in children]
-        session.execute(update(m.group_children).where(m.group_children.c.parent_id == group.id)
-                        .values(manual=m.group_children.c.child_id.in_(manual) if manual else false()))
+        session.execute(
+            update(m.group_children)
+            .where(m.group_children.c.parent_id == group.id)
+            .values(manual=m.group_children.c.child_id.in_(manual) if manual else false())
+        )
 
 
 def _check_group_cycles(group: m.Group) -> None:
@@ -1839,22 +2276,23 @@ def _check_group_cycles(group: m.Group) -> None:
             if c.id in path or c is group:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "children: group cycle")
             walk(c, path + (c.id,))
+
     walk(group, (group.id,))
 
 
 @admin.get("/inventories/{inv_id}/groups", response_model=list[s.GroupOut])
 def list_groups(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
     _owned(session, acc, "inventory", inv_id, VIEW)
-    return _groups_out(session, list(session.scalars(
-        select(m.Group).where(m.Group.inventory_id == inv_id).order_by(m.Group.name))))
+    return _groups_out(
+        session, list(session.scalars(select(m.Group).where(m.Group.inventory_id == inv_id).order_by(m.Group.name)))
+    )
 
 
 @admin.post("/inventories/{inv_id}/groups", response_model=s.GroupOut, status_code=201)
 def create_group(inv_id: uuid.UUID, body: s.GroupIn, session: SessionDep, acc: AccessDep):
     inv = _owned(session, acc, "inventory", inv_id, EDIT)
     _check_refs(session, acc, inv, body)
-    group = m.Group(id=uuid.uuid4(), inventory_id=inv_id,
-                    **body.model_dump(exclude={"hosts", "children"}))
+    group = m.Group(id=uuid.uuid4(), inventory_id=inv_id, **body.model_dump(exclude={"hosts", "children"}))
     session.add(group)
     _set_members(session, group, body)
     commit(session)
@@ -1871,9 +2309,11 @@ def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: 
     """On a group a source reports, the hand-made memberships, credential_id and gateway_id can change."""
     group = _in_inventory(session, acc, m.Group, inv_id, id, EDIT)
     if group.claims and body.model_fields_set - {"credential_id", "gateway_id", "hosts", "children"}:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "comes from an inventory source: only its hand-made hosts and children, "
-                            "credential_id and gateway_id can change")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "comes from an inventory source: only its hand-made hosts and children, "
+            "credential_id and gateway_id can change",
+        )
     _check_refs(session, acc, group.inventory, body, current=group)
     apply(group, body, skip=("hosts", "children"))
     _set_members(session, group, body)
@@ -1895,9 +2335,15 @@ def _group_host_names(group: m.Group) -> set[str]:
 
 
 @admin.get("/inventories/{inv_id}/groups/{id}/jobs", response_model=list[s.GroupJobOut])
-def group_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
-               limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-               start: datetime | None = None, end: datetime | None = None):
+def group_jobs(
+    inv_id: uuid.UUID,
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    start: datetime | None = None,
+    end: datetime | None = None,
+):
     """Jobs the group's hosts took part in that the user can see, newest first: per job, its hosts (those in the
     group now, also through child groups) by their worst result there; start and end: only jobs created in that
     period. As a host's, once the jobs are summarized."""
@@ -1911,22 +2357,49 @@ def group_jobs(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acces
     unreachable = and_(S.failed == 0, S.unreachable > 0)
     changed = and_(S.failed == 0, S.unreachable == 0, S.changed > 0)
     counted = lambda cond: func.count().filter(cond)  # noqa: E731
-    per_job = (select(S.job_id, func.count().label("hosts"), counted(failed).label("failed"),
-                      counted(unreachable).label("unreachable"), counted(changed).label("changed"),
-                      func.max(S.duration).label("duration"))
-               .where(S.host.in_(names)).group_by(S.job_id).subquery())
+    per_job = (
+        select(
+            S.job_id,
+            func.count().label("hosts"),
+            counted(failed).label("failed"),
+            counted(unreachable).label("unreachable"),
+            counted(changed).label("changed"),
+            func.max(S.duration).label("duration"),
+        )
+        .where(S.host.in_(names))
+        .group_by(S.job_id)
+        .subquery()
+    )
     rows = session.execute(
-        select(per_job, m.Job).join(m.Job, m.Job.id == per_job.c.job_id)
+        select(per_job, m.Job)
+        .join(m.Job, m.Job.id == per_job.c.job_id)
         .where(m.Job.inventory_id == inv_id, acc.job_condition(), *period)
-        .order_by(m.Job.created_at.desc()).limit(limit)).all()
-    return [s.GroupJobOut(job=s.JobOut.model_validate(r.Job), hosts=r.hosts, failed=r.failed, unreachable=r.unreachable,
-                          changed=r.changed, ok=r.hosts - r.failed - r.unreachable - r.changed, duration=r.duration)
-            for r in rows]
+        .order_by(m.Job.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [
+        s.GroupJobOut(
+            job=s.JobOut.model_validate(r.Job),
+            hosts=r.hosts,
+            failed=r.failed,
+            unreachable=r.unreachable,
+            changed=r.changed,
+            ok=r.hosts - r.failed - r.unreachable - r.changed,
+            duration=r.duration,
+        )
+        for r in rows
+    ]
 
 
 @admin.get("/inventories/{inv_id}/groups/{id}/history", response_model=s.AuditOut)
-def group_history(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                  limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def group_history(
+    inv_id: uuid.UUID,
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The group's changes, newest first. For everyone who sees its inventory."""
     _in_inventory(session, acc, m.Group, inv_id, id, VIEW)
     A = m.AuditEntry
@@ -1946,16 +2419,35 @@ def delete_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acc
 
 def _sources_out(session, sources: list[m.InventorySource]) -> list[s.InventorySourceOut]:
     ids = [x.id for x in sources]
-    counts = dict(session.execute(select(m.HostSource.source_id, func.count()).where(m.HostSource.source_id.in_(ids))
-                                  .group_by(m.HostSource.source_id)).all()) if ids else {}
-    return [s.InventorySourceOut(
-        **{f: getattr(x, f) for f in s.InventorySourceOut.model_fields
-           if f not in ("credential_ids", "host_count", "exclusive_host_count", "sync_step")},
-        credential_ids=[c.id for c in x.credentials], host_count=counts.get(x.id, 0),
-        exclusive_host_count=inventories.exclusive_hosts(session, x.id),
-        sync_step=_sync_step(session, x.sync_job_id, m.Job.kind == "inventory_sync",
-                             m.Job.inventory_source_id == x.id)
-        if x.sync_status == "running" and x.sync_job_id else None) for x in sources]
+    counts = (
+        dict(
+            session.execute(
+                select(m.HostSource.source_id, func.count())
+                .where(m.HostSource.source_id.in_(ids))
+                .group_by(m.HostSource.source_id)
+            ).all()
+        )
+        if ids
+        else {}
+    )
+    return [
+        s.InventorySourceOut(
+            **{
+                f: getattr(x, f)
+                for f in s.InventorySourceOut.model_fields
+                if f not in ("credential_ids", "host_count", "exclusive_host_count", "sync_step")
+            },
+            credential_ids=[c.id for c in x.credentials],
+            host_count=counts.get(x.id, 0),
+            exclusive_host_count=inventories.exclusive_hosts(session, x.id),
+            sync_step=_sync_step(
+                session, x.sync_job_id, m.Job.kind == "inventory_sync", m.Job.inventory_source_id == x.id
+            )
+            if x.sync_status == "running" and x.sync_job_id
+            else None,
+        )
+        for x in sources
+    ]
 
 
 def _source(session, acc, inv_id: uuid.UUID, id: uuid.UUID, cap: str) -> m.InventorySource:
@@ -1970,29 +2462,55 @@ def _source(session, acc, inv_id: uuid.UUID, id: uuid.UUID, cap: str) -> m.Inven
 def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, old: dict) -> None:
     """The project and credentials: in the inventory's organization, with use on them (keeping what's there
     needs none); credentials of the kinds a source takes."""
+
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
     with session.no_autoflush:
-        use_ref(session, acc, "project", src.project_id, "project_id", inv.organization_id,
-                current=old.get("project_id"))
-        proxy = use_ref(session, acc, "credential", src.proxy_credential_id, "proxy_credential_id",
-                        inv.organization_id, current=old.get("proxy_credential_id"))
-        ca = use_ref(session, acc, "credential", src.ca_credential_id, "ca_credential_id", inv.organization_id,
-                     current=old.get("ca_credential_id"))
-        use_ref(session, acc, "execution_environment", src.execution_environment_id, "execution_environment_id",
-                inv.organization_id, current=old.get("execution_environment_id"))
+        use_ref(
+            session, acc, "project", src.project_id, "project_id", inv.organization_id, current=old.get("project_id")
+        )
+        proxy = use_ref(
+            session,
+            acc,
+            "credential",
+            src.proxy_credential_id,
+            "proxy_credential_id",
+            inv.organization_id,
+            current=old.get("proxy_credential_id"),
+        )
+        ca = use_ref(
+            session,
+            acc,
+            "credential",
+            src.ca_credential_id,
+            "ca_credential_id",
+            inv.organization_id,
+            current=old.get("ca_credential_id"),
+        )
+        use_ref(
+            session,
+            acc,
+            "execution_environment",
+            src.execution_environment_id,
+            "execution_environment_id",
+            inv.organization_id,
+            current=old.get("execution_environment_id"),
+        )
     if proxy is not None and proxy.kind != "proxy":
         refuse("proxy_credential_id: not a proxy credential")
     if ca is not None and ca.kind != "ca":
         refuse("ca_credential_id: not a CA credential")
     if body.credential_ids is not None and ("credential_ids" in body.model_fields_set or isinstance(body, s.In)):
-        src.credentials = environment_credentials(session, acc, body.credential_ids, inv.organization_id,
-                                                  "credential_ids", set(old.get("credential_ids", ())))
-    if body.vault_credential_ids is not None and ("vault_credential_ids" in body.model_fields_set
-                                                  or isinstance(body, s.In)):
-        src.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, inv.organization_id,
-                                                  set(old.get("vault_credential_ids", ())))
+        src.credentials = environment_credentials(
+            session, acc, body.credential_ids, inv.organization_id, "credential_ids", set(old.get("credential_ids", ()))
+        )
+    if body.vault_credential_ids is not None and (
+        "vault_credential_ids" in body.model_fields_set or isinstance(body, s.In)
+    ):
+        src.vault_credentials = vault_credentials(
+            session, acc, body.vault_credential_ids, inv.organization_id, set(old.get("vault_credential_ids", ()))
+        )
 
 
 @admin.get("/inventories/{inv_id}/sources", response_model=list[s.InventorySourceOut])
@@ -2006,10 +2524,13 @@ def list_sources(inv_id: uuid.UUID, session: SessionDep, acc: AccessDep):
 def create_source(inv_id: uuid.UUID, body: s.InventorySourceIn, session: SessionDep, acc: AccessDep):
     """Added after the others. It holds nothing until it syncs."""
     inv = _owned(session, acc, "inventory", inv_id, EDIT)
-    last = session.scalar(select(func.max(m.InventorySource.position))
-                          .where(m.InventorySource.inventory_id == inv_id))
-    src = m.InventorySource(id=uuid.uuid4(), inventory_id=inv_id, position=(last or 0) + 1,
-                            **body.model_dump(exclude={"credential_ids", "vault_credential_ids"}))
+    last = session.scalar(select(func.max(m.InventorySource.position)).where(m.InventorySource.inventory_id == inv_id))
+    src = m.InventorySource(
+        id=uuid.uuid4(),
+        inventory_id=inv_id,
+        position=(last or 0) + 1,
+        **body.model_dump(exclude={"credential_ids", "vault_credential_ids"}),
+    )
     _check_source(session, acc, inv, src, body, {})
     session.add(src)
     commit(session)
@@ -2022,13 +2543,17 @@ def get_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acces
 
 
 @admin.patch("/inventories/{inv_id}/sources/{id}", response_model=s.InventorySourceOut)
-def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch, session: SessionDep,
-                  acc: AccessDep):
+def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch, session: SessionDep, acc: AccessDep):
     """A new project or path takes effect with the next sync; what it holds stays until then."""
     src = _source(session, acc, inv_id, id, EDIT)
-    old = {"project_id": src.project_id, "proxy_credential_id": src.proxy_credential_id,
-           "ca_credential_id": src.ca_credential_id, "credential_ids": {c.id for c in src.credentials},
-           "vault_credential_ids": set(src.vault_credential_ids), "execution_environment_id": src.execution_environment_id}
+    old = {
+        "project_id": src.project_id,
+        "proxy_credential_id": src.proxy_credential_id,
+        "ca_credential_id": src.ca_credential_id,
+        "credential_ids": {c.id for c in src.credentials},
+        "vault_credential_ids": set(src.vault_credential_ids),
+        "execution_environment_id": src.execution_environment_id,
+    }
     for f in ("name", "project_id", "path"):
         if f in body.model_fields_set and getattr(body, f) is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{f}: can't be empty")
@@ -2067,8 +2592,9 @@ def _inventory_sync_job(session, src: m.InventorySource, user: m.User | None, tr
     """lifecycle.inventory_sync_job, refused for a git project that was never synced."""
     project = session.get(m.Project, src.project_id)
     if project.kind == "git" and project.revision is None:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            f"project {project.name} of inventory source {src.name} has never been synced")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"project {project.name} of inventory source {src.name} has never been synced"
+        )
     return lifecycle.inventory_sync_job(session, src, user, trigger=trigger)
 
 
@@ -2078,21 +2604,29 @@ def _launch_inventory_syncs(session, inventory_id: uuid.UUID, user: m.User) -> l
     until commit, so concurrent launches agree and a sync finishing meanwhile sees the waiting job."""
     now = datetime.now(UTC)
     syncs = []
-    sources = session.scalars(select(m.InventorySource).where(
-        m.InventorySource.inventory_id == inventory_id, m.InventorySource.update_on_launch)
-        .order_by(m.InventorySource.id).with_for_update()).all()
+    sources = session.scalars(
+        select(m.InventorySource)
+        .where(m.InventorySource.inventory_id == inventory_id, m.InventorySource.update_on_launch)
+        .order_by(m.InventorySource.id)
+        .with_for_update()
+    ).all()
     for src in sorted(sources, key=lambda x: (x.position, x.name)):
         if src.sync_status in ("pending", "running") and src.sync_job_id is not None:
             syncs.append(session.get(m.Job, src.sync_job_id))
-        elif not (src.sync_status == "successful" and src.update_cache_seconds and src.synced_at
-                  and now - src.synced_at < timedelta(seconds=src.update_cache_seconds)):
+        elif not (
+            src.sync_status == "successful"
+            and src.update_cache_seconds
+            and src.synced_at
+            and now - src.synced_at < timedelta(seconds=src.update_cache_seconds)
+        ):
             syncs.append(_inventory_sync_job(session, src, user, trigger="launch"))
     return syncs
 
 
 @admin.post("/inventories/{inv_id}/sources/{id}/sync", response_model=s.JobOut, status_code=201)
-def sync_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession,
-                acc: AccessDep):
+def sync_source(
+    inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep
+):
     """Starts a sync job (kind inventory_sync). Needs use on the inventory; one sync of a source at a time."""
     src = _source(session, acc, inv_id, id, USE)
     session.refresh(src, with_for_update=True)
@@ -2112,8 +2646,14 @@ SYNC_KINDS = ("project_sync", "inventory_sync")
 
 
 def _task_starts(session, job_id: uuid.UUID) -> int:
-    return session.scalar(select(func.count()).select_from(m.JobEvent).where(
-        m.JobEvent.job_id == job_id, m.JobEvent.event == TASK_START)) or 0
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(m.JobEvent)
+            .where(m.JobEvent.job_id == job_id, m.JobEvent.event == TASK_START)
+        )
+        or 0
+    )
 
 
 def _sync_steps(session, projects: list[m.Project]) -> list[m.Project]:
@@ -2130,12 +2670,16 @@ def _sync_step(session, job_id: uuid.UUID, *earlier) -> s.SyncStep | None:
     """A running sync's step (see _sync_steps), out of the tasks of the latest successful job matching
     earlier; None before its first task."""
     current = session.execute(
-        select(m.JobEvent.task).where(m.JobEvent.job_id == job_id, m.JobEvent.event == TASK_START)
-        .order_by(m.JobEvent.counter.desc()).limit(1)).first()
+        select(m.JobEvent.task)
+        .where(m.JobEvent.job_id == job_id, m.JobEvent.event == TASK_START)
+        .order_by(m.JobEvent.counter.desc())
+        .limit(1)
+    ).first()
     if current is None:
         return None
-    before = session.scalar(select(m.Job.id).where(*earlier, m.Job.status == "successful")
-                            .order_by(m.Job.finished_at.desc()).limit(1))
+    before = session.scalar(
+        select(m.Job.id).where(*earlier, m.Job.status == "successful").order_by(m.Job.finished_at.desc()).limit(1)
+    )
     steps = _task_starts(session, before) if before else 0
     step = _task_starts(session, job_id)
     return s.SyncStep(step=min(step, steps) if steps else step, steps=steps or None, task=current.task)
@@ -2158,8 +2702,11 @@ def _history(session, cond, limit: int, offset: int) -> dict:
 
 HistoryTopic = Literal["access", "schedules", "notifications"]
 # A tab's Recent changes (topic): the parts of an object its entries are about.
-TOPICS: dict[str, tuple[str, ...]] = {"access": ("grant",), "schedules": ("schedule",),
-                                      "notifications": ("notification_subscription",)}
+TOPICS: dict[str, tuple[str, ...]] = {
+    "access": ("grant",),
+    "schedules": ("schedule",),
+    "notifications": ("notification_subscription",),
+}
 
 
 def _project_entries(ids: list[str], topic: HistoryTopic | None = None):
@@ -2173,64 +2720,114 @@ def _project_entries(ids: list[str], topic: HistoryTopic | None = None):
 def _sync_started(session, projects: list[m.Project]) -> list[m.Project]:
     """Sets sync_started_at: when each project's latest sync started (while it waits: was requested)."""
     ids = [p.sync_job_id for p in projects if p.sync_job_id]
-    times = {i: started or created for i, started, created in session.execute(
-        select(m.Job.id, m.Job.started_at, m.Job.created_at).where(m.Job.id.in_(ids)))} if ids else {}
+    times = (
+        {
+            i: started or created
+            for i, started, created in session.execute(
+                select(m.Job.id, m.Job.started_at, m.Job.created_at).where(m.Job.id.in_(ids))
+            )
+        }
+        if ids
+        else {}
+    )
     for p in projects:
         p.sync_started_at = times.get(p.sync_job_id)
     return projects
 
 
 @admin.get("/projects", response_model=list[s.ProjectOut])
-def list_projects(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-                  team: uuid.UUID | None = None):
+def list_projects(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
     return _sync_started(session, _sync_steps(session, _list_owned(session, acc, "project", organization, team)))
 
 
 @admin.get("/projects/sync-activity", response_model=list[s.DayFigures])
-def projects_sync_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
-                           organization: uuid.UUID | None = None, team: uuid.UUID | None = None,
-                           by_project: bool = False):
+def projects_sync_activity(
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    tz: str = "UTC",
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+    by_project: bool = False,
+):
     """The projects list's sync activity: the syncs of the projects the user can see (organization, team: as for
     the list) between start and end, per day in tz, by how they ended. Days without syncs are left out.
     by_project: per day and project (object_id), so the list can add up the projects its filters leave."""
     ids = [p.id for p in _list_owned(session, acc, "project", organization, team)]
-    return _sync_activity(session, m.Job.kind == "project_sync", m.Job.project_id.in_(ids), start=start, end=end,
-                          tz=tz, by=m.Job.project_id if by_project else None)
+    return _sync_activity(
+        session,
+        m.Job.kind == "project_sync",
+        m.Job.project_id.in_(ids),
+        start=start,
+        end=end,
+        tz=tz,
+        by=m.Job.project_id if by_project else None,
+    )
 
 
-def _sync_activity(session, *conds, start: datetime, end: datetime, tz: str,
-                   durations: bool = False, by=None) -> list[s.DayFigures]:
+def _sync_activity(
+    session, *conds, start: datetime, end: datetime, tz: str, durations: bool = False, by=None
+) -> list[s.DayFigures]:
     """The jobs matching conds created between start and end, per day in tz, by how they ended (and with
     durations, the median and 95th percentile of the finished ones). Days without any are left out. by: a
     column (a job's project) to count per day and its value too, as object_id."""
     try:
         ZoneInfo(tz)
-    except (ValueError, ZoneInfoNotFoundError):
+    except ValueError, ZoneInfoNotFoundError:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "tz: not a time zone") from None
     if start.tzinfo is None or end.tzinfo is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start and end: with a time zone")
     if not start < end or end - start > timedelta(days=MAX_STATS_DAYS):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"start before end, at most {MAX_STATS_DAYS} days apart")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"start before end, at most {MAX_STATS_DAYS} days apart"
+        )
     J = m.Job
     day = func.date(func.timezone(tz, J.created_at))
     took, done = func.extract("epoch", J.finished_at - J.started_at), J.finished_at.is_not(None)
-    timing = [func.percentile_cont(0.5).within_group(took).filter(done),
-              func.percentile_cont(0.95).within_group(took).filter(done)] if durations else []
+    timing = (
+        [
+            func.percentile_cont(0.5).within_group(took).filter(done),
+            func.percentile_cont(0.95).within_group(took).filter(done),
+        ]
+        if durations
+        else []
+    )
     per = [by] if by is not None else []
     rows = session.execute(
-        select(day, *per, func.count(), func.count().filter(J.status == "successful"),
-               func.count().filter(J.status == "failed"), func.count().filter(J.status == "error"),
-               func.count().filter(J.status == "canceled"), *timing)
+        select(
+            day,
+            *per,
+            func.count(),
+            func.count().filter(J.status == "successful"),
+            func.count().filter(J.status == "failed"),
+            func.count().filter(J.status == "error"),
+            func.count().filter(J.status == "canceled"),
+            *timing,
+        )
         .where(*conds, J.created_at >= start, J.created_at < end)
-        .group_by(day, *per).order_by(day, *per))
+        .group_by(day, *per)
+        .order_by(day, *per)
+    )
     out = []
     for d, *row in rows:
         of = row.pop(0) if per else None
         n, ok, bad, err, gone, *rest = row
-        out.append(s.DayFigures(day=d, runs=n, median_duration=(rest or [None])[0],
-                                p95_duration=rest[1] if rest else None, successful=ok, failed=bad, error=err,
-                                canceled=gone, object_id=of))
+        out.append(
+            s.DayFigures(
+                day=d,
+                runs=n,
+                median_duration=(rest or [None])[0],
+                p95_duration=rest[1] if rest else None,
+                successful=ok,
+                failed=bad,
+                error=err,
+                canceled=gone,
+                object_id=of,
+            )
+        )
     return out
 
 
@@ -2248,12 +2845,33 @@ def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
         if p.path is not None:
             refuse("path: only for local projects")
         with session.no_autoflush:
-            cred = use_ref(session, acc, "credential", p.credential_id, "credential_id", p.organization_id,
-                           current=old.get("credential_id"))
-            proxy_cred = use_ref(session, acc, "credential", p.proxy_credential_id, "proxy_credential_id",
-                                 p.organization_id, current=old.get("proxy_credential_id"))
-            ca_cred = use_ref(session, acc, "credential", p.ca_credential_id, "ca_credential_id",
-                              p.organization_id, current=old.get("ca_credential_id"))
+            cred = use_ref(
+                session,
+                acc,
+                "credential",
+                p.credential_id,
+                "credential_id",
+                p.organization_id,
+                current=old.get("credential_id"),
+            )
+            proxy_cred = use_ref(
+                session,
+                acc,
+                "credential",
+                p.proxy_credential_id,
+                "proxy_credential_id",
+                p.organization_id,
+                current=old.get("proxy_credential_id"),
+            )
+            ca_cred = use_ref(
+                session,
+                acc,
+                "credential",
+                p.ca_credential_id,
+                "ca_credential_id",
+                p.organization_id,
+                current=old.get("ca_credential_id"),
+            )
         if cred is not None and cred.kind != "scm":
             refuse("credential_id: not a source control credential")
         if proxy_cred is not None and proxy_cred.kind != "proxy":
@@ -2265,11 +2883,21 @@ def _check_project(session, acc, p: m.Project, old: dict | None = None) -> None:
             refuse("path: required for local projects")
         if p.url is not None or p.branch is not None or p.credential_id is not None:
             refuse("url, branch and credential_id: only for git projects")
-        if (p.update_on_launch or p.allow_branch_override or p.track_submodules or p.lfs
-                or p.proxy_credential_id or p.proxy_direct or p.ca_credential_id or p.skip_tls_verify
-                or p.sync_on_push):
-            refuse("update_on_launch, allow_branch_override, track_submodules, lfs, proxy_credential_id, proxy_direct, "
-                   "ca_credential_id, skip_tls_verify and sync_on_push: only for git projects")
+        if (
+            p.update_on_launch
+            or p.allow_branch_override
+            or p.track_submodules
+            or p.lfs
+            or p.proxy_credential_id
+            or p.proxy_direct
+            or p.ca_credential_id
+            or p.skip_tls_verify
+            or p.sync_on_push
+        ):
+            refuse(
+                "update_on_launch, allow_branch_override, track_submodules, lfs, proxy_credential_id, proxy_direct, "
+                "ca_credential_id, skip_tls_verify and sync_on_push: only for git projects"
+            )
     if p.proxy_direct and p.proxy_credential_id:
         refuse("proxy_direct and proxy_credential_id: one or the other")
 
@@ -2284,11 +2912,13 @@ def _pem_certificates(text: str, field: str) -> str | None:
     try:
         certs_ = x509.load_pem_x509_certificates(text.encode())
     except ValueError:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"{field}: not PEM certificates (-----BEGIN CERTIFICATE-----)") from None
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not PEM certificates (-----BEGIN CERTIFICATE-----)"
+        ) from None
     if len(certs_) > MAX_CA_CERTIFICATES:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"{field}: at most {MAX_CA_CERTIFICATES} certificates")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: at most {MAX_CA_CERTIFICATES} certificates"
+        )
     return "".join(c.public_bytes(serialization.Encoding.PEM).decode() for c in certs_)
 
 
@@ -2321,22 +2951,36 @@ def project_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
         else:
             hidden += 1
     inventories: dict[uuid.UUID, m.Inventory | None] = {}
-    for src in session.scalars(select(m.InventorySource).where(m.InventorySource.project_id == project.id)
-                               .order_by(m.InventorySource.name)):
+    for src in session.scalars(
+        select(m.InventorySource).where(m.InventorySource.project_id == project.id).order_by(m.InventorySource.name)
+    ):
         if src.inventory_id not in inventories:
             inv = session.get(m.Inventory, src.inventory_id)
             inventories[src.inventory_id] = inv if inv is not None and VIEW in acc.owned("inventory", inv) else None
         if inv := inventories[src.inventory_id]:
-            uses.append(s.ProjectUse(id=src.id, name=f"{inv.name}: {src.name}", kind="inventory_source", path=src.path,
-                                     inventory_id=inv.id))
+            uses.append(
+                s.ProjectUse(
+                    id=src.id,
+                    name=f"{inv.name}: {src.name}",
+                    kind="inventory_source",
+                    path=src.path,
+                    inventory_id=inv.id,
+                )
+            )
         else:
             hidden += 1
     return s.ProjectUsage(uses=uses, hidden=hidden)
 
 
 @admin.get("/projects/{id}/history", response_model=s.AuditOut)
-def project_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
-                    limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def project_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: HistoryTopic | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The project's entries in the audit log, newest first: its changes, access and webhook secrets; topic: only
     access and webhook secrets, its schedules or its notifications. Not its syncs (RUN_ACTIONS). For everyone who
     sees the project."""
@@ -2350,22 +2994,33 @@ def branch_playbooks(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch:
     it was never synced. For templates with a branch of their own."""
     project = _owned(session, acc, "project", id, VIEW)
     branch = branch or project.branch
-    sync = session.scalars(select(m.Job).where(
-        m.Job.kind == "project_sync", m.Job.project_id == project.id, m.Job.status == "successful",
-        func.jsonb_typeof(m.Job.project_playbooks) == "array",  # syncs from before playbooks were kept: none
-        m.Job.project_branch.is_(None) if branch is None else m.Job.project_branch == branch)
-        .order_by(m.Job.finished_at.desc()).limit(1)).first()
+    sync = session.scalars(
+        select(m.Job)
+        .where(
+            m.Job.kind == "project_sync",
+            m.Job.project_id == project.id,
+            m.Job.status == "successful",
+            func.jsonb_typeof(m.Job.project_playbooks) == "array",  # syncs from before playbooks were kept: none
+            m.Job.project_branch.is_(None) if branch is None else m.Job.project_branch == branch,
+        )
+        .order_by(m.Job.finished_at.desc())
+        .limit(1)
+    ).first()
     if sync is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"branch {branch or '(default)'} wasn't synced yet")
-    return s.BranchPlaybooks(branch=branch, revision=sync.project_revision, synced_at=sync.finished_at,
-                             playbooks=sync.project_playbooks)
+    return s.BranchPlaybooks(
+        branch=branch, revision=sync.project_revision, synced_at=sync.finished_at, playbooks=sync.project_playbooks
+    )
 
 
 @admin.patch("/projects/{id}", response_model=s.ProjectOut)
 def update_project(id: uuid.UUID, body: s.ProjectPatch, session: SessionDep, acc: AccessDep):
     project = _owned(session, acc, "project", id, EDIT)
-    old = {"credential_id": project.credential_id, "proxy_credential_id": project.proxy_credential_id,
-           "ca_credential_id": project.ca_credential_id}
+    old = {
+        "credential_id": project.credential_id,
+        "proxy_credential_id": project.proxy_credential_id,
+        "ca_credential_id": project.ca_credential_id,
+    }
     _no_nulls(body, "name", "path" if project.kind == "local" else "url")
     _move_owner(session, acc, project, body)
     apply(project, body, skip=("team_id",))
@@ -2398,30 +3053,70 @@ StatsFilter = Annotated[list[T_] | None, Query()]
 
 
 @admin.get("/projects/{id}/stats", response_model=s.ProjectStatsOut)
-def project_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
-                  template: StatsFilter[uuid.UUID] = None, inventory: StatsFilter[uuid.UUID] = None,
-                  branch: StatsFilter[str] = None, ee: StatsFilter[str] = None, tz: str = "UTC", syncs: bool = False):
+def project_stats(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    template: StatsFilter[uuid.UUID] = None,
+    inventory: StatsFilter[uuid.UUID] = None,
+    branch: StatsFilter[str] = None,
+    ee: StatsFilter[str] = None,
+    tz: str = "UTC",
+    syncs: bool = False,
+):
     """The project's statistics tab: the playbook jobs that ran the project between start and end, each
     figure against the period of the same length before; per day (in tz) by result and duration; by weekday
     and hour; the most run playbooks and the templates and inventories that fail most; new commits; and the
     health of its syncs. Each filter may be given several times (any of them); branch "default": jobs without a
     branch. syncs: its syncs count too (not in playbook usage), as on its Jobs tab."""
     project = _owned(session, acc, "project", id, VIEW)
-    return _stats(session, [m.Job.project_id == project.id], project, start, end, template, inventory, branch, ee, tz,
-                  kinds=("playbook", "project_sync") if syncs else ("playbook",))
+    return _stats(
+        session,
+        [m.Job.project_id == project.id],
+        project,
+        start,
+        end,
+        template,
+        inventory,
+        branch,
+        ee,
+        tz,
+        kinds=("playbook", "project_sync") if syncs else ("playbook",),
+    )
 
 
 @admin.get("/templates/{id}/stats", response_model=s.ProjectStatsOut)
-def template_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
-                   inventory: StatsFilter[uuid.UUID] = None, branch: StatsFilter[str] = None,
-                   ee: StatsFilter[str] = None, tz: str = "UTC"):
+def template_stats(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    inventory: StatsFilter[uuid.UUID] = None,
+    branch: StatsFilter[str] = None,
+    ee: StatsFilter[str] = None,
+    tz: str = "UTC",
+):
     """The template's statistics, as the project's: its jobs (with any project it used), and the new commits
     and sync health of its project now (of its own branch, if it has one, unless branch is given)."""
     t = _template(session, acc, id, VIEW)
     project = session.get(m.Project, t.project_id)
     syncs_branch = branch or ([t.branch] if t.branch else None)
-    return _stats(session, [m.Job.template_id == t.id], project, start, end, None, inventory, branch, ee, tz,
-                  syncs_branch=syncs_branch)
+    return _stats(
+        session,
+        [m.Job.template_id == t.id],
+        project,
+        start,
+        end,
+        None,
+        inventory,
+        branch,
+        ee,
+        tz,
+        syncs_branch=syncs_branch,
+    )
 
 
 @admin.get("/inventories/{id}/usage", response_model=s.InventoryUsage)
@@ -2440,15 +3135,35 @@ def inventory_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.get("/inventories/{id}/stats", response_model=s.ProjectStatsOut)
-def inventory_stats(id: uuid.UUID, session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
-                    template: StatsFilter[uuid.UUID] = None, ee: StatsFilter[str] = None, tz: str = "UTC",
-                    syncs: bool = False):
+def inventory_stats(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    template: StatsFilter[uuid.UUID] = None,
+    ee: StatsFilter[str] = None,
+    tz: str = "UTC",
+    syncs: bool = False,
+):
     """The inventory's statistics, as a project's: the playbook jobs that ran on it (syncs: its sources' syncs
     too, not in template usage), with the templates that used it most and its hosts that failed most, and the
     health of its sources' syncs."""
     inv = _owned(session, acc, "inventory", id, VIEW)
-    return _stats(session, [m.Job.inventory_id == inv.id], None, start, end, template, None, None, ee, tz,
-                  kinds=("playbook", "inventory_sync") if syncs else ("playbook",), inventory_of=inv)
+    return _stats(
+        session,
+        [m.Job.inventory_id == inv.id],
+        None,
+        start,
+        end,
+        template,
+        None,
+        None,
+        ee,
+        tz,
+        kinds=("playbook", "inventory_sync") if syncs else ("playbook",),
+        inventory_of=inv,
+    )
 
 
 def _branches(column, branches: list[str]):
@@ -2456,23 +3171,35 @@ def _branches(column, branches: list[str]):
     return or_(*[column.is_(None) if b == "default" else column == b for b in branches])
 
 
-def _stats(session, own: list, project: m.Project | None, start: datetime, end: datetime,
-           template: list[uuid.UUID] | None, inventory: list[uuid.UUID] | None, branch: list[str] | None,
-           ee: list[str] | None, tz: str, syncs_branch: list[str] | None = None, kinds: tuple[str, ...] = ("playbook",),
-           inventory_of: m.Inventory | None = None) -> s.ProjectStatsOut:
+def _stats(
+    session,
+    own: list,
+    project: m.Project | None,
+    start: datetime,
+    end: datetime,
+    template: list[uuid.UUID] | None,
+    inventory: list[uuid.UUID] | None,
+    branch: list[str] | None,
+    ee: list[str] | None,
+    tz: str,
+    syncs_branch: list[str] | None = None,
+    kinds: tuple[str, ...] = ("playbook",),
+    inventory_of: m.Inventory | None = None,
+) -> s.ProjectStatsOut:
     """Statistics of the jobs of kinds (playbook jobs, and syncs) matching own (and the filters), with project's
     commits and syncs; or, for an inventory (inventory_of), its templates and failing hosts and its sources'
     syncs."""
     syncs_branch = branch if syncs_branch is None else syncs_branch
     try:
         ZoneInfo(tz)
-    except (ValueError, ZoneInfoNotFoundError):
+    except ValueError, ZoneInfoNotFoundError:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "tz: not a time zone") from None
     if start.tzinfo is None or end.tzinfo is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start and end: with a time zone")
     if not start < end or end - start > timedelta(days=MAX_STATS_DAYS):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"start before end, at most {MAX_STATS_DAYS} days apart")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"start before end, at most {MAX_STATS_DAYS} days apart"
+        )
     J = m.Job
     duration = func.extract("epoch", J.finished_at - J.started_at)
     finished = J.status.in_(("successful", "failed", "error"))
@@ -2490,12 +3217,19 @@ def _stats(session, own: list, project: m.Project | None, start: datetime, end: 
         return conds
 
     def figures(lo: datetime, hi: datetime) -> tuple:
-        row = session.execute(select(
-            func.count(), func.count().filter(J.status == "successful"), func.count().filter(finished),
-            func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)))
-            .where(*jobs(lo, hi))).one()
-        hosts = session.scalar(select(func.count(func.distinct(m.JobHostSummary.host)))
-                               .join(J, J.id == m.JobHostSummary.job_id).where(*jobs(lo, hi)))
+        row = session.execute(
+            select(
+                func.count(),
+                func.count().filter(J.status == "successful"),
+                func.count().filter(finished),
+                func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)),
+            ).where(*jobs(lo, hi))
+        ).one()
+        hosts = session.scalar(
+            select(func.count(func.distinct(m.JobHostSummary.host)))
+            .join(J, J.id == m.JobHostSummary.job_id)
+            .where(*jobs(lo, hi))
+        )
         runs, ok, done, median = row
         return runs, (100.0 * ok / done) if done else None, median, hosts or 0
 
@@ -2504,89 +3238,185 @@ def _stats(session, own: list, project: m.Project | None, start: datetime, end: 
     local = func.timezone(tz, J.created_at)
     day = func.date(local)
     took = J.finished_at.is_not(None)
-    days = [s.DayFigures(day=d, runs=n, median_duration=med, p95_duration=p95, successful=ok, failed=bad, error=err,
-                         canceled=gone)
-            for d, n, med, p95, ok, bad, err, gone in session.execute(
-                select(day, func.count(), func.percentile_cont(0.5).within_group(duration).filter(took),
-                       func.percentile_cont(0.95).within_group(duration).filter(took),
-                       func.count().filter(J.status == "successful"), func.count().filter(J.status == "failed"),
-                       func.count().filter(J.status == "error"), func.count().filter(J.status == "canceled"))
-                .where(*jobs(start, end)).group_by(day).order_by(day))]
+    days = [
+        s.DayFigures(
+            day=d, runs=n, median_duration=med, p95_duration=p95, successful=ok, failed=bad, error=err, canceled=gone
+        )
+        for d, n, med, p95, ok, bad, err, gone in session.execute(
+            select(
+                day,
+                func.count(),
+                func.percentile_cont(0.5).within_group(duration).filter(took),
+                func.percentile_cont(0.95).within_group(duration).filter(took),
+                func.count().filter(J.status == "successful"),
+                func.count().filter(J.status == "failed"),
+                func.count().filter(J.status == "error"),
+                func.count().filter(J.status == "canceled"),
+            )
+            .where(*jobs(start, end))
+            .group_by(day)
+            .order_by(day)
+        )
+    ]
     bad = J.status.in_(("failed", "error"))
-    playbooks = [s.PlaybookUse(playbook=pb, runs=n, failed=f) for pb, n, f in session.execute(
-        select(J.playbook, func.count(), func.count().filter(bad)).where(*jobs(start, end), J.kind == "playbook")
-        .group_by(J.playbook).order_by(func.count().desc(), J.playbook).limit(8))]
+    playbooks = [
+        s.PlaybookUse(playbook=pb, runs=n, failed=f)
+        for pb, n, f in session.execute(
+            select(J.playbook, func.count(), func.count().filter(bad))
+            .where(*jobs(start, end), J.kind == "playbook")
+            .group_by(J.playbook)
+            .order_by(func.count().desc(), J.playbook)
+            .limit(8)
+        )
+    ]
     I = m.Inventory
-    hotspots = [s.Hotspot(template_id=t, template_name=tn, inventory_id=i, inventory_name=iname, failed=n)
-                for t, tn, i, iname, n in session.execute(
-                    select(J.template_id, J.template_name, J.inventory_id, I.name, func.count())
-                    .outerjoin(I, I.id == J.inventory_id).where(*jobs(start, end), bad)
-                    .group_by(J.template_id, J.template_name, J.inventory_id, I.name)
-                    .order_by(func.count().desc(), J.template_name).limit(8))]
+    hotspots = [
+        s.Hotspot(template_id=t, template_name=tn, inventory_id=i, inventory_name=iname, failed=n)
+        for t, tn, i, iname, n in session.execute(
+            select(J.template_id, J.template_name, J.inventory_id, I.name, func.count())
+            .outerjoin(I, I.id == J.inventory_id)
+            .where(*jobs(start, end), bad)
+            .group_by(J.template_id, J.template_name, J.inventory_id, I.name)
+            .order_by(func.count().desc(), J.template_name)
+            .limit(8)
+        )
+    ]
     # New commits: syncs whose commit differs from the sync before them on their branch, over all time.
     previous = func.lag(J.project_revision).over(partition_by=J.project_branch, order_by=J.created_at).label("previous")
-    synced = select(J.id, J.created_at, J.project_revision, J.project_branch, previous).where(
-        J.kind == "project_sync", J.project_id == (project.id if project is not None else None), J.status == "successful", J.project_revision.is_not(None),
-        *([_branches(J.project_branch, syncs_branch)] if syncs_branch else [])
-    ).subquery()
-    commits = [s.NewCommit(time=c, revision=r, branch=b, job_id=i) for i, c, r, b in session.execute(
-        select(synced.c.id, synced.c.created_at, synced.c.project_revision, synced.c.project_branch)
-        .where(synced.c.previous.is_distinct_from(synced.c.project_revision),
-               synced.c.created_at >= start, synced.c.created_at < end).order_by(synced.c.created_at))
-    ] if project is not None else []
+    synced = (
+        select(J.id, J.created_at, J.project_revision, J.project_branch, previous)
+        .where(
+            J.kind == "project_sync",
+            J.project_id == (project.id if project is not None else None),
+            J.status == "successful",
+            J.project_revision.is_not(None),
+            *([_branches(J.project_branch, syncs_branch)] if syncs_branch else []),
+        )
+        .subquery()
+    )
+    commits = (
+        [
+            s.NewCommit(time=c, revision=r, branch=b, job_id=i)
+            for i, c, r, b in session.execute(
+                select(synced.c.id, synced.c.created_at, synced.c.project_revision, synced.c.project_branch)
+                .where(
+                    synced.c.previous.is_distinct_from(synced.c.project_revision),
+                    synced.c.created_at >= start,
+                    synced.c.created_at < end,
+                )
+                .order_by(synced.c.created_at)
+            )
+        ]
+        if project is not None
+        else []
+    )
 
     heatmap = [[0] * 24 for _ in range(7)]
     dow_, hour_ = func.extract("isodow", local), func.extract("hour", local)
     for dow, hour, n in session.execute(
-            select(dow_, hour_, func.count()).where(*jobs(start, end)).group_by(dow_, hour_)):
+        select(dow_, hour_, func.count()).where(*jobs(start, end)).group_by(dow_, hour_)
+    ):
         heatmap[int(dow) - 1][int(hour)] = n
 
-    sync_conds = ([J.kind == "inventory_sync", J.inventory_id == inventory_of.id] if inventory_of is not None
-                  else [J.kind == "project_sync", J.project_id == project.id]) + [J.created_at >= start, J.created_at < end]
-    count, ok, done, median = session.execute(select(
-        func.count(), func.count().filter(J.status == "successful"), func.count().filter(finished),
-        func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)))
-        .where(*sync_conds)).one()
-    recent = list(reversed(session.execute(select(J.id, J.status, J.created_at).where(*sync_conds)
-                                           .order_by(J.created_at.desc()).limit(60)).all()))
-    failed = session.execute(select(J.id, J.error).where(*sync_conds, J.status.in_(("failed", "error")))
-                             .order_by(J.created_at.desc()).limit(1)).first()
+    sync_conds = (
+        [J.kind == "inventory_sync", J.inventory_id == inventory_of.id]
+        if inventory_of is not None
+        else [J.kind == "project_sync", J.project_id == project.id]
+    ) + [J.created_at >= start, J.created_at < end]
+    count, ok, done, median = session.execute(
+        select(
+            func.count(),
+            func.count().filter(J.status == "successful"),
+            func.count().filter(finished),
+            func.percentile_cont(0.5).within_group(duration).filter(J.finished_at.is_not(None)),
+        ).where(*sync_conds)
+    ).one()
+    recent = list(
+        reversed(
+            session.execute(
+                select(J.id, J.status, J.created_at).where(*sync_conds).order_by(J.created_at.desc()).limit(60)
+            ).all()
+        )
+    )
+    failed = session.execute(
+        select(J.id, J.error)
+        .where(*sync_conds, J.status.in_(("failed", "error")))
+        .order_by(J.created_at.desc())
+        .limit(1)
+    ).first()
 
     templates_used, failing_hosts = [], []
     if inventory_of is not None:
-        templates_used = [s.TemplateUse(template_id=t, template_name=tn, runs=n, failed=f) for t, tn, n, f in session.execute(
-            select(J.template_id, J.template_name, func.count(), func.count().filter(bad))
-            .where(*jobs(start, end), J.kind == "playbook").group_by(J.template_id, J.template_name)
-            .order_by(func.count().desc(), J.template_name).limit(8))]
+        templates_used = [
+            s.TemplateUse(template_id=t, template_name=tn, runs=n, failed=f)
+            for t, tn, n, f in session.execute(
+                select(J.template_id, J.template_name, func.count(), func.count().filter(bad))
+                .where(*jobs(start, end), J.kind == "playbook")
+                .group_by(J.template_id, J.template_name)
+                .order_by(func.count().desc(), J.template_name)
+                .limit(8)
+            )
+        ]
         H, Ho = m.JobHostSummary, m.Host
-        failing_hosts = [s.HostFailures(host=h, host_id=hid, failed=f, unreachable=u) for h, hid, f, u in session.execute(
-            select(H.host, Ho.id, func.count().filter(H.failed > 0, H.unreachable == 0),
-                   func.count().filter(H.unreachable > 0))
-            .join(J, J.id == H.job_id).outerjoin(Ho, and_(Ho.inventory_id == inventory_of.id, Ho.name == H.host))
-            .where(*jobs(start, end), or_(H.failed > 0, H.unreachable > 0)).group_by(H.host, Ho.id)
-            .order_by(func.count().desc(), H.host).limit(8))]
+        failing_hosts = [
+            s.HostFailures(host=h, host_id=hid, failed=f, unreachable=u)
+            for h, hid, f, u in session.execute(
+                select(
+                    H.host,
+                    Ho.id,
+                    func.count().filter(H.failed > 0, H.unreachable == 0),
+                    func.count().filter(H.unreachable > 0),
+                )
+                .join(J, J.id == H.job_id)
+                .outerjoin(Ho, and_(Ho.inventory_id == inventory_of.id, Ho.name == H.host))
+                .where(*jobs(start, end), or_(H.failed > 0, H.unreachable > 0))
+                .group_by(H.host, Ho.id)
+                .order_by(func.count().desc(), H.host)
+                .limit(8)
+            )
+        ]
 
     period = [J.kind == "playbook", *own, J.created_at >= start, J.created_at < end]
-    names = lambda model, col: [s.Named(id=i, name=n) for i, n in session.execute(  # noqa: E731
-        select(model.id, model.name).where(model.id.in_(select(col).where(*period).distinct())).order_by(model.name))]
+    names = lambda model, col: [
+        s.Named(id=i, name=n)
+        for i, n in session.execute(  # noqa: E731
+            select(model.id, model.name).where(model.id.in_(select(col).where(*period).distinct())).order_by(model.name)
+        )
+    ]
     return s.ProjectStatsOut(
-        start=start, end=end,
+        start=start,
+        end=end,
         runs=s.Compared(current=now[0], previous=prev[0]),
         successful_percent=s.Compared(current=now[1], previous=prev[1]),
         median_duration=s.Compared(current=now[2], previous=prev[2]),
         hosts=s.Compared(current=now[3], previous=prev[3]),
-        days=days, heatmap=heatmap, playbooks=playbooks, hotspots=hotspots, commits=commits,
-        templates=templates_used, failing_hosts=failing_hosts,
-        syncs=s.SyncHealth(count=count, successful_percent=(100.0 * ok / done) if done else None,
-                           median_duration=median,
-                           recent=[s.SyncTick(id=i, status=st, created_at=c) for i, st, c in recent],
-                           last_failure=(failed.error or "failed") if failed else None,
-                           last_failure_job_id=failed.id if failed else None),
+        days=days,
+        heatmap=heatmap,
+        playbooks=playbooks,
+        hotspots=hotspots,
+        commits=commits,
+        templates=templates_used,
+        failing_hosts=failing_hosts,
+        syncs=s.SyncHealth(
+            count=count,
+            successful_percent=(100.0 * ok / done) if done else None,
+            median_duration=median,
+            recent=[s.SyncTick(id=i, status=st, created_at=c) for i, st, c in recent],
+            last_failure=(failed.error or "failed") if failed else None,
+            last_failure_job_id=failed.id if failed else None,
+        ),
         filters=s.StatsFilters(
-            templates=names(m.Template, J.template_id), inventories=names(m.Inventory, J.inventory_id),
-            branches=sorted(set(session.scalars(select(J.project_branch).where(*period).distinct())),
-                            key=lambda b: (b is not None, b or "")) if project is not None else [],
-            ee_images=sorted(x for x in session.scalars(select(J.ee_image).where(*period).distinct()) if x)))
+            templates=names(m.Template, J.template_id),
+            inventories=names(m.Inventory, J.inventory_id),
+            branches=sorted(
+                set(session.scalars(select(J.project_branch).where(*period).distinct())),
+                key=lambda b: (b is not None, b or ""),
+            )
+            if project is not None
+            else [],
+            ee_images=sorted(x for x in session.scalars(select(J.ee_image).where(*period).distinct()) if x),
+        ),
+    )
 
 
 @admin.get("/projects/{id}/content", response_model=s.ContentOut)
@@ -2596,25 +3426,40 @@ def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: 
     reported it."""
     project = _owned(session, acc, "project", id, VIEW)
     branch = branch or project.branch
-    sync = session.scalars(select(m.Job).where(
-        m.Job.kind == "project_sync", m.Job.project_id == project.id, m.Job.status == "successful",
-        func.jsonb_typeof(m.Job.project_catalog) == "object",
-        m.Job.project_branch.is_(None) if branch is None else m.Job.project_branch == branch)
-        .order_by(m.Job.finished_at.desc()).limit(1)).first()
+    sync = session.scalars(
+        select(m.Job)
+        .where(
+            m.Job.kind == "project_sync",
+            m.Job.project_id == project.id,
+            m.Job.status == "successful",
+            func.jsonb_typeof(m.Job.project_catalog) == "object",
+            m.Job.project_branch.is_(None) if branch is None else m.Job.project_branch == branch,
+        )
+        .order_by(m.Job.finished_at.desc())
+        .limit(1)
+    ).first()
     if sync is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no content of branch {branch or '(default)'} yet: sync it")
     c = sync.project_catalog
-    return s.ContentOut(branch=branch, revision=sync.project_revision, content_revision=sync.project_content_revision,
-                        synced_at=sync.finished_at, job_id=sync.id, playbooks=c.get("playbooks", []),
-                        roles=c.get("roles", []), collections=c.get("collections", []))
+    return s.ContentOut(
+        branch=branch,
+        revision=sync.project_revision,
+        content_revision=sync.project_content_revision,
+        synced_at=sync.finished_at,
+        job_id=sync.id,
+        playbooks=c.get("playbooks", []),
+        roles=c.get("roles", []),
+        collections=c.get("collections", []),
+    )
 
 
 MAX_WEBHOOK_SECRETS = 10
 
 
 def _webhooks_out(project: m.Project) -> s.WebhooksOut:
-    return s.WebhooksOut(path=f"/api/webhooks/projects/{project.id}", sync_on_push=project.sync_on_push,
-                         secrets=project.webhook_secrets)
+    return s.WebhooksOut(
+        path=f"/api/webhooks/projects/{project.id}", sync_on_push=project.sync_on_push, secrets=project.webhook_secrets
+    )
 
 
 @admin.get("/projects/{id}/webhook-secrets", response_model=s.WebhooksOut)
@@ -2624,8 +3469,9 @@ def list_webhook_secrets(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.post("/projects/{id}/webhook-secrets", response_model=s.WebhookSecretMade, status_code=201)
-def create_webhook_secret(id: uuid.UUID, body: s.WebhookSecretIn, session: SessionDep, request: Request,
-                          found: CurrentSession, acc: AccessDep):
+def create_webhook_secret(
+    id: uuid.UUID, body: s.WebhookSecretIn, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep
+):
     """A new secret for sync on push, in this answer only. Needs admin: a secret lets a git server start
     syncs, as a role would."""
     project = _owned(session, acc, "project", id, ADMIN)
@@ -2637,18 +3483,30 @@ def create_webhook_secret(id: uuid.UUID, body: s.WebhookSecretIn, session: Sessi
     if len(project.webhook_secrets) >= MAX_WEBHOOK_SECRETS:
         raise HTTPException(status.HTTP_409_CONFLICT, f"at most {MAX_WEBHOOK_SECRETS} webhook secrets per project")
     secret = webhooks.new_secret()
-    made = m.WebhookSecret(id=uuid.uuid4(), project_id=project.id, name=body.name, created_by=found.user.username,
-                           secret=webhooks.encrypt(request.app.state.settings.secret_key, project.id, secret))
+    made = m.WebhookSecret(
+        id=uuid.uuid4(),
+        project_id=project.id,
+        name=body.name,
+        created_by=found.user.username,
+        secret=webhooks.encrypt(request.app.state.settings.secret_key, project.id, secret),
+    )
     session.add(made)
     commit(session)
     session.refresh(made)
-    return s.WebhookSecretMade(id=made.id, name=made.name, created_by=made.created_by, created_at=made.created_at,
-                               last_used_at=None, secret=secret)
+    return s.WebhookSecretMade(
+        id=made.id,
+        name=made.name,
+        created_by=made.created_by,
+        created_at=made.created_at,
+        last_used_at=None,
+        secret=secret,
+    )
 
 
 @admin.patch("/projects/{id}/webhook-secrets/{secret_id}", response_model=s.WebhookSecretOut)
-def rename_webhook_secret(id: uuid.UUID, secret_id: uuid.UUID, body: s.WebhookSecretIn, session: SessionDep,
-                          acc: AccessDep):
+def rename_webhook_secret(
+    id: uuid.UUID, secret_id: uuid.UUID, body: s.WebhookSecretIn, session: SessionDep, acc: AccessDep
+):
     """A new name; the secret stays as it is."""
     project = _owned(session, acc, "project", id, ADMIN)
     made = session.get(m.WebhookSecret, secret_id)
@@ -2713,8 +3571,10 @@ def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
         if event.kind != "push":
             return {"result": "ignored: not a push"}
         if not webhooks.matches(event, project.branch):
-            return {"result": f"ignored: {event.ref or 'no ref'} isn't {project.branch or 'the default branch'}"
-                    + (" (deleted)" if event.deleted else "")}
+            return {
+                "result": f"ignored: {event.ref or 'no ref'} isn't {project.branch or 'the default branch'}"
+                + (" (deleted)" if event.deleted else "")
+            }
         if project.sync_status == "pending":
             return {"result": "a sync is pending already", "job_id": str(project.sync_job_id)}
         if project.sync_status == "running":
@@ -2740,15 +3600,29 @@ def dispatch_now(s, session=None, job: m.Job | None = None) -> None:
         session.refresh(job)
 
 
-def _sync_job(session, project: m.Project, user: m.User | None, branch: str | None = None,
-              launched_by: str | None = None, trigger: str = "manual") -> m.Job:
+def _sync_job(
+    session,
+    project: m.Project,
+    user: m.User | None,
+    branch: str | None = None,
+    launched_by: str | None = None,
+    trigger: str = "manual",
+) -> m.Job:
     """A pending sync job, not queued yet. Without branch the project's own sync, which updates the
     project when it succeeds; with branch, a template's branch, which leaves the project alone."""
-    job = m.Job(id=uuid.uuid4(), kind="project_sync", project_id=project.id,
-                project_branch=project.branch if branch is None else branch, template_name=project.name,
-                organization_id=project.organization_id, team_id=project.team_id,
-                timeout_seconds=project.sync_timeout_seconds, launched_by_id=user.id if user else None,
-                launched_by=user.username if user else launched_by, trigger=trigger)
+    job = m.Job(
+        id=uuid.uuid4(),
+        kind="project_sync",
+        project_id=project.id,
+        project_branch=project.branch if branch is None else branch,
+        template_name=project.name,
+        organization_id=project.organization_id,
+        team_id=project.team_id,
+        timeout_seconds=project.sync_timeout_seconds,
+        launched_by_id=user.id if user else None,
+        launched_by=user.username if user else launched_by,
+        trigger=trigger,
+    )
     session.add(job)
     session.flush()
     if branch is None:
@@ -2756,8 +3630,9 @@ def _sync_job(session, project: m.Project, user: m.User | None, branch: str | No
     return job
 
 
-def _launch_sync(session, project: m.Project, user: m.User,
-                 branch: str | None) -> tuple[tuple[str, list] | None, m.Job | None, bool]:
+def _launch_sync(
+    session, project: m.Project, user: m.User, branch: str | None
+) -> tuple[tuple[str, list] | None, m.Job | None, bool]:
     """For a launch that syncs first (branch None: the project's own branch): ((commit, submodules), None,
     False) when a
     successful sync within the cache time has one, else (None, the sync to wait for, whether it's new).
@@ -2774,16 +3649,20 @@ def _launch_sync(session, project: m.Project, user: m.User,
         if fresh and project.revision and project.synced_at and now - project.synced_at < fresh:
             return (project.revision, project.submodules, project.content_revision), None, False
     else:
-        syncs = select(m.Job).where(m.Job.kind == "project_sync", m.Job.project_id == project.id,
-                                    m.Job.project_branch == branch)
-        running = session.scalars(syncs.where(m.Job.status.in_(("pending", "running")))
-                                  .order_by(m.Job.created_at.desc())).first()
+        syncs = select(m.Job).where(
+            m.Job.kind == "project_sync", m.Job.project_id == project.id, m.Job.project_branch == branch
+        )
+        running = session.scalars(
+            syncs.where(m.Job.status.in_(("pending", "running"))).order_by(m.Job.created_at.desc())
+        ).first()
         if running is not None:
             return None, running, False
         if fresh:
-            last = session.scalars(syncs.where(m.Job.status == "successful", m.Job.finished_at > now - fresh,
-                                               m.Job.project_revision.is_not(None))
-                                   .order_by(m.Job.finished_at.desc())).first()
+            last = session.scalars(
+                syncs.where(
+                    m.Job.status == "successful", m.Job.finished_at > now - fresh, m.Job.project_revision.is_not(None)
+                ).order_by(m.Job.finished_at.desc())
+            ).first()
             if last is not None:
                 return (last.project_revision, last.project_submodules, last.project_content_revision), None, False
     return None, _sync_job(session, project, user, branch, trigger="launch"), True
@@ -2826,8 +3705,15 @@ def _subtree(folders: dict[uuid.UUID, m.Folder], id: uuid.UUID) -> set[uuid.UUID
 def _folder_out(session, acc, f: m.Folder) -> s.FolderOut:
     acc.forget_folders()
     count = session.scalar(select(func.count()).select_from(m.Template).where(m.Template.folder_id == f.id))
-    return s.FolderOut(id=f.id, team_id=f.team_id, name=f.name, parent_id=f.parent_id,
-                       path=_path(_folders(session), f.id), template_count=count, access=sorted(acc.folder(f.id)))
+    return s.FolderOut(
+        id=f.id,
+        team_id=f.team_id,
+        name=f.name,
+        parent_id=f.parent_id,
+        path=_path(_folders(session), f.id),
+        template_count=count,
+        access=sorted(acc.folder(f.id)),
+    )
 
 
 def _need_place(acc, team_id: uuid.UUID, folder_id: uuid.UUID | None, cap: str) -> None:
@@ -2839,8 +3725,9 @@ def _need_place(acc, team_id: uuid.UUID, folder_id: uuid.UUID | None, cap: str) 
 
 
 @admin.get("/folders", response_model=list[s.FolderOut])
-def list_folders(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-                 team: uuid.UUID | None = None):
+def list_folders(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
     """The folders the user can see, flat, sorted by path; clients build the trees (one per team) from
     parent_id. A folder whose parent the user can't see has a parent_id that isn't in the list.
     organization, team: only those of the organization's teams or of the team."""
@@ -2851,10 +3738,19 @@ def list_folders(session: SessionDep, acc: AccessDep, organization: uuid.UUID | 
     if team is not None:
         teams = {team} & teams if teams is not None else {team}
     counts = dict(session.execute(select(m.Template.folder_id, func.count()).group_by(m.Template.folder_id)).all())
-    out = [s.FolderOut(id=f.id, team_id=f.team_id, name=f.name, parent_id=f.parent_id, path=_path(folders, f.id),
-                       template_count=counts.get(f.id, 0), access=sorted(caps))
-           for f in folders.values()
-           if (teams is None or f.team_id in teams) and VIEW in (caps := acc.folder(f.id))]
+    out = [
+        s.FolderOut(
+            id=f.id,
+            team_id=f.team_id,
+            name=f.name,
+            parent_id=f.parent_id,
+            path=_path(folders, f.id),
+            template_count=counts.get(f.id, 0),
+            access=sorted(caps),
+        )
+        for f in folders.values()
+        if (teams is None or f.team_id in teams) and VIEW in (caps := acc.folder(f.id))
+    ]
     return sorted(out, key=lambda f: [n.casefold() for n in f.path])
 
 
@@ -2902,12 +3798,15 @@ def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep, acc: 
         if "parent_id" in fields and body.parent_id is not None:
             parent = ref(session, m.Folder, body.parent_id, "parent_id")
             if body.parent_id in _subtree(_folders(session), f.id):
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                    "parent_id: a folder can't move into itself or its subfolders")
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    "parent_id: a folder can't move into itself or its subfolders",
+                )
         elif "parent_id" not in fields and body.team_id == f.team_id:
             parent = session.get(m.Folder, f.parent_id) if f.parent_id else None  # team unchanged: stays put
-        team_id = _place(session, body.team_id if "team_id" in fields else (None if parent else f.team_id),
-                         parent, "parent_id")
+        team_id = _place(
+            session, body.team_id if "team_id" in fields else (None if parent else f.team_id), parent, "parent_id"
+        )
         if (team_id, parent.id if parent else None) != (f.team_id, f.parent_id):
             _need_place(acc, team_id, parent.id if parent else None, EDIT)  # edit where it goes
         if team_id != f.team_id:
@@ -2930,8 +3829,9 @@ def delete_folder(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     """Only empty folders can be deleted, so no template disappears by accident."""
     f = get_or_404(session, m.Folder, id)
     need(acc.folder(id), EDIT, "folder")
-    if session.scalar(select(func.count()).select_from(m.Folder).where(m.Folder.parent_id == id)) or \
-            session.scalar(select(func.count()).select_from(m.Template).where(m.Template.folder_id == id)):
+    if session.scalar(select(func.count()).select_from(m.Folder).where(m.Folder.parent_id == id)) or session.scalar(
+        select(func.count()).select_from(m.Template).where(m.Template.folder_id == id)
+    ):
         raise HTTPException(status.HTTP_409_CONFLICT, "folder is not empty")
     return delete(session, f)
 
@@ -2945,9 +3845,12 @@ def _templates_out(session, acc, templates: list[m.Template]) -> list[s.Template
     ids = [t.id for t in templates]
     last = {}
     if ids:
-        rows = session.scalars(select(m.Job).where(m.Job.template_id.in_(ids))
-                               .order_by(m.Job.template_id, m.Job.created_at.desc())
-                               .ext(distinct_on(m.Job.template_id)))
+        rows = session.scalars(
+            select(m.Job)
+            .where(m.Job.template_id.in_(ids))
+            .order_by(m.Job.template_id, m.Job.created_at.desc())
+            .ext(distinct_on(m.Job.template_id))
+        )
         last = {j.template_id: j for j in rows}
     out = []
     for t in templates:
@@ -2967,22 +3870,36 @@ def _check_template(session, acc, t: m.Template, old: dict | None = None) -> Non
         org = session.get(m.Team, t.team_id).organization_id
         use_ref(session, acc, "project", t.project_id, "project_id", org, current=old.get("project_id"))
         use_ref(session, acc, "inventory", t.inventory_id, "inventory_id", org, current=old.get("inventory_id"))
-        use_ref(session, acc, "execution_environment", t.execution_environment_id, "execution_environment_id", org,
-                current=old.get("execution_environment_id"))
+        use_ref(
+            session,
+            acc,
+            "execution_environment",
+            t.execution_environment_id,
+            "execution_environment_id",
+            org,
+            current=old.get("execution_environment_id"),
+        )
         _machine_credential(session, acc, t.credential_id, "credential_id", org, old.get("credential_id"))
         _check_template_refs(session, t)
 
 
-def _machine_credential(session, acc, id: uuid.UUID | None, field: str, organization_id: uuid.UUID,
-                        current: uuid.UUID | None) -> None:
+def _machine_credential(
+    session, acc, id: uuid.UUID | None, field: str, organization_id: uuid.UUID, current: uuid.UUID | None
+) -> None:
     """A machine credential of the organization, with use on it unless it's already set (current)."""
     cred = use_ref(session, acc, "credential", id, field, organization_id, current=current)
     if cred is not None and cred.kind != "ssh":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not a machine credential")
 
 
-def vault_credentials(session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID,
-                      current: set[uuid.UUID] = frozenset(), field: str = "vault_credential_ids") -> list[m.Credential]:
+def vault_credentials(
+    session,
+    acc,
+    ids: list[uuid.UUID],
+    organization_id: uuid.UUID,
+    current: set[uuid.UUID] = frozenset(),
+    field: str = "vault_credential_ids",
+) -> list[m.Credential]:
     """Vault credentials of the organization, with use on those not already set (current), each vault ID
     once: Ansible gets one --vault-id per credential."""
     if len(set(ids)) != len(ids):
@@ -2990,22 +3907,27 @@ def vault_credentials(session, acc, ids: list[uuid.UUID], organization_id: uuid.
     creds, seen = [], {}
     with session.no_autoflush:
         for cid in ids:
-            cred = use_ref(session, acc, "credential", cid, field, organization_id,
-                           current=cid if cid in current else None)
+            cred = use_ref(
+                session, acc, "credential", cid, field, organization_id, current=cid if cid in current else None
+            )
             if cred.kind != "vault":
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                    f"{field}: {cred.name} isn't a vault credential")
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: {cred.name} isn't a vault credential"
+                )
             vault_id = cred.username or "default"
             if vault_id in seen:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                    f"{field}: {seen[vault_id]} and {cred.name} have the same vault ID ({vault_id})")
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    f"{field}: {seen[vault_id]} and {cred.name} have the same vault ID ({vault_id})",
+                )
             seen[vault_id] = cred.name
             creds.append(cred)
     return sorted(creds, key=lambda c: c.name)  # as the template lists them
 
 
-def environment_credentials(session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID, field: str,
-                            current: set[uuid.UUID] = frozenset()) -> list[m.Credential]:
+def environment_credentials(
+    session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID, field: str, current: set[uuid.UUID] = frozenset()
+) -> list[m.Credential]:
     """Credentials whose variables and files go into a job's environment (an inventory source's, a template's
     application credentials): environment or NetBox credentials of the organization, with use on those not
     already set (current), each once, no variable set by two of them."""
@@ -3014,15 +3936,19 @@ def environment_credentials(session, acc, ids: list[uuid.UUID], organization_id:
     creds, seen = [], {}
     with session.no_autoflush:
         for cid in ids:
-            c = use_ref(session, acc, "credential", cid, field, organization_id,
-                        current=cid if cid in current else None)
+            c = use_ref(
+                session, acc, "credential", cid, field, organization_id, current=cid if cid in current else None
+            )
             if c.kind not in s.SOURCE_CREDENTIAL_KINDS:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                    f"{field}: {c.name} isn't an {' or '.join(s.SOURCE_CREDENTIAL_KINDS)} credential")
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    f"{field}: {c.name} isn't an {' or '.join(s.SOURCE_CREDENTIAL_KINDS)} credential",
+                )
             for var in inventories.credential_variables(c):
                 if var in seen:
-                    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                        f"{field}: {seen[var]} and {c.name} both set {var}")
+                    raise HTTPException(
+                        status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: {seen[var]} and {c.name} both set {var}"
+                    )
                 seen[var] = c.name
             creds.append(c)
     return creds
@@ -3033,24 +3959,34 @@ def _check_template_refs(session, t: m.Template) -> None:
     the project must allow."""
     project = session.get(m.Project, t.project_id)
     if t.branch is not None and (project is None or not project.allow_branch_override):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "branch: the project doesn't allow a branch per template")
-    if (project is not None and project.kind == "git" and project.revision and t.branch is None
-            and t.playbook not in project.playbooks):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "playbook: not found in the project's last sync")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "branch: the project doesn't allow a branch per template"
+        )
+    if (
+        project is not None
+        and project.kind == "git"
+        and project.revision
+        and t.branch is None
+        and t.playbook not in project.playbooks
+    ):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "playbook: not found in the project's last sync")
     if missing := jobspec.unknown_delegates(session, t):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"delegate_hosts: no host or group of the inventory: {missing}")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"delegate_hosts: no host or group of the inventory: {missing}"
+        )
 
 
 @admin.get("/templates", response_model=list[s.TemplateOut])
-def list_templates(session: SessionDep, acc: AccessDep,
-                   folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
-                   recursive: bool = False,
-                   q: Annotated[str | None, Query(max_length=200)] = None,
-                   organization: uuid.UUID | None = None, team: uuid.UUID | None = None,
-                   project: uuid.UUID | None = None):
+def list_templates(
+    session: SessionDep,
+    acc: AccessDep,
+    folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
+    recursive: bool = False,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+    project: uuid.UUID | None = None,
+):
     """Templates, by name. Without filters, all of them.
 
     folder: only templates in this folder ("top": not in any folder, with
@@ -3064,17 +4000,33 @@ def list_templates(session: SessionDep, acc: AccessDep,
 
 
 @admin.get("/templates/activity", response_model=list[s.DayFigures])
-def templates_activity(session: SessionDep, acc: AccessDep, start: datetime, end: datetime, tz: str = "UTC",
-                       folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
-                       recursive: bool = False, organization: uuid.UUID | None = None, team: uuid.UUID | None = None):
+def templates_activity(
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    tz: str = "UTC",
+    folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
+    recursive: bool = False,
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+):
     """The templates page's run activity: the jobs of the templates the user can see (folder, recursive,
     organization, team: as for the list) between start and end, per day in tz, by how they ended."""
     ids = [t.id for t in _templates_in(session, acc, folder, recursive, None, organization, team, None)]
     return _sync_activity(session, m.Job.kind == "playbook", m.Job.template_id.in_(ids), start=start, end=end, tz=tz)
 
 
-def _templates_in(session, acc, folder: str | None, recursive: bool, q: str | None, organization: uuid.UUID | None,
-                  team: uuid.UUID | None, project: uuid.UUID | None) -> list[m.Template]:
+def _templates_in(
+    session,
+    acc,
+    folder: str | None,
+    recursive: bool,
+    q: str | None,
+    organization: uuid.UUID | None,
+    team: uuid.UUID | None,
+    project: uuid.UUID | None,
+) -> list[m.Template]:
     """The templates matching the list's filters that the user can see."""
     stmt = select(m.Template)
     if project is not None:
@@ -3106,17 +4058,23 @@ def _templates_in(session, acc, folder: str | None, recursive: bool, q: str | No
 def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
     """Needs edit on the folder (or the team at its top level) and use on the project and inventory."""
     folder = ref(session, m.Folder, body.folder_id, "folder_id")
-    t = m.Template(**{**body.model_dump(exclude={"survey", "survey_source", "vault_credential_ids",
-                                                 "application_credential_ids"}),
-                      "team_id": _place(session, body.team_id, folder, "folder_id")})
+    t = m.Template(
+        **{
+            **body.model_dump(
+                exclude={"survey", "survey_source", "vault_credential_ids", "application_credential_ids"}
+            ),
+            "team_id": _place(session, body.team_id, folder, "folder_id"),
+        }
+    )
     _set_survey(t, body, body.model_fields_set)
     _need_place(acc, t.team_id, t.folder_id, EDIT)
     _check_template(session, acc, t)
     with session.no_autoflush:
         org = session.get(m.Team, t.team_id).organization_id
         t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, org)
-        t.application_credentials = environment_credentials(session, acc, body.application_credential_ids, org,
-                                                            "application_credential_ids")
+        t.application_credentials = environment_credentials(
+            session, acc, body.application_credential_ids, org, "application_credential_ids"
+        )
     session.add(t)
     commit(session)
     return _templates_out(session, acc, [t])[0]
@@ -3150,11 +4108,21 @@ def _preview_commit(session, t: m.Template) -> tuple[str | None, str | None, lis
         if project.revision is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
         return project.revision, project.branch, list(project.submodules), project.content_revision
-    last = session.scalars(select(m.Job).where(
-        m.Job.kind == "project_sync", m.Job.project_id == project.id, m.Job.project_branch == t.branch,
-        m.Job.status == "successful", m.Job.project_revision.is_not(None)).order_by(m.Job.finished_at.desc())).first()
+    last = session.scalars(
+        select(m.Job)
+        .where(
+            m.Job.kind == "project_sync",
+            m.Job.project_id == project.id,
+            m.Job.project_branch == t.branch,
+            m.Job.status == "successful",
+            m.Job.project_revision.is_not(None),
+        )
+        .order_by(m.Job.finished_at.desc())
+    ).first()
     if last is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"the template's branch {t.branch} has never been synced: launch it once")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"the template's branch {t.branch} has never been synced: launch it once"
+        )
     return last.project_revision, t.branch, list(last.project_submodules), last.project_content_revision
 
 
@@ -3174,7 +4142,9 @@ def _preview_out(session, t: m.Template, p: m.VariablePreview) -> s.VariablePrev
             except ValueError:
                 found = None
             if found is not None:
-                out.refs[ref["id"]] = s.PreviewRef(name=found.name, kind=found.kind if kind == "credential" else "gateway")
+                out.refs[ref["id"]] = s.PreviewRef(
+                    name=found.name, kind=found.kind if kind == "credential" else "gateway"
+                )
     source = {}
     for c in t.vault_credentials:
         source.setdefault(c.id, "template")
@@ -3182,28 +4152,52 @@ def _preview_out(session, t: m.Template, p: m.VariablePreview) -> s.VariablePrev
         source.setdefault(c.id, "team")
     for c in t.team.organization.default_vault_credentials:
         source.setdefault(c.id, "organization")
-    out.vaults = [s.PreviewVault(vault_id=c.username or "default", credential_id=c.id, name=c.name, kind=c.kind,
-                                 source=source[c.id])
-                  for c in jobspec.effective_vaults(list(t.vault_credentials), t.team, t.team.organization)]
+    out.vaults = [
+        s.PreviewVault(
+            vault_id=c.username or "default", credential_id=c.id, name=c.name, kind=c.kind, source=source[c.id]
+        )
+        for c in jobspec.effective_vaults(list(t.vault_credentials), t.team, t.team.organization)
+    ]
     out.survey = t.survey is not None
     return out
 
 
 @admin.post("/templates/{id}/variable-previews", response_model=s.VariablePreviewOut, status_code=201)
-def create_variable_preview(id: uuid.UUID, body: s.VariablePreviewIn, session: SessionDep, request: Request,
-                            found: CurrentSession, acc: AccessDep):
+def create_variable_preview(
+    id: uuid.UUID,
+    body: s.VariablePreviewIn,
+    session: SessionDep,
+    request: Request,
+    found: CurrentSession,
+    acc: AccessDep,
+):
     """Has a worker work out what the template's playbook gives the host's plays, with Ansible in the template's
     EE and nothing run (scripts/vars_preview.py in the worker). Needs run on the template, as a launch. Poll it
     with GET; it fails at once when no worker can take it."""
     t = _template(session, acc, id, RUN)
-    if session.scalars(select(m.Host.id).where(m.Host.inventory_id == t.inventory_id, m.Host.name == body.host)).first() is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{body.host} isn't a host of the template's inventory")
+    if (
+        session.scalars(
+            select(m.Host.id).where(m.Host.inventory_id == t.inventory_id, m.Host.name == body.host)
+        ).first()
+        is None
+    ):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{body.host} isn't a host of the template's inventory"
+        )
     revision, branch, submodules, content = _preview_commit(session, t)
     now = datetime.now(UTC)
     session.execute(sa_delete(m.VariablePreview).where(m.VariablePreview.created_at < now - PREVIEW_KEEP))
-    p = m.VariablePreview(id=uuid.uuid4(), template_id=t.id, host=body.host, requested_by_id=found.user.id,
-                          status="pending", project_revision=revision, project_branch=branch,
-                          project_submodules=submodules, project_content_revision=content)
+    p = m.VariablePreview(
+        id=uuid.uuid4(),
+        template_id=t.id,
+        host=body.host,
+        requested_by_id=found.user.id,
+        status="pending",
+        project_revision=revision,
+        project_branch=branch,
+        project_submodules=submodules,
+        project_content_revision=content,
+    )
     session.add(p)
     commit(session)
     state = request.app.state
@@ -3224,8 +4218,14 @@ def get_variable_preview(id: uuid.UUID, preview_id: uuid.UUID, session: SessionD
 
 
 @admin.get("/templates/{id}/history", response_model=s.AuditOut)
-def template_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
-                     limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def template_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: HistoryTopic | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The template's entries in the audit log, newest first: its changes and its access (topic: only its access,
     schedules or notifications); not its launches (RUN_ACTIONS). For everyone who sees the template."""
     _template(session, acc, id, VIEW)
@@ -3240,24 +4240,43 @@ def _own_and_grants(kind: str, id: uuid.UUID, topic: HistoryTopic | None = None,
     grants = and_(child, A.object_type == "grant")
     if topic:
         return and_(child, A.object_type.in_(TOPICS[topic]))
-    return or_(and_(A.object_type == kind, A.object_id == str(id)), grants,
-               *([and_(child, A.object_type.in_(parts))] if parts else []))
+    return or_(
+        and_(A.object_type == kind, A.object_id == str(id)),
+        grants,
+        *([and_(child, A.object_type.in_(parts))] if parts else []),
+    )
 
 
 @admin.get("/inventories/{id}/history", response_model=s.AuditOut)
-def inventory_history(id: uuid.UUID, session: SessionDep, acc: AccessDep, topic: HistoryTopic | None = None,
-                      limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def inventory_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: HistoryTopic | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The inventory's configuration entries, newest first: its changes, its hosts', groups' and sources', and its
     access (topic: only its access, its sources' schedules or its notifications); not its sources' syncs. For
     everyone who sees the inventory."""
     _owned(session, acc, "inventory", id, VIEW)
-    return _history(session, _own_and_grants("inventory", id, topic,
-                                             parts=("host", "inventory_group", "inventory_source")), limit, offset)
+    return _history(
+        session,
+        _own_and_grants("inventory", id, topic, parts=("host", "inventory_group", "inventory_source")),
+        limit,
+        offset,
+    )
 
 
 @admin.get("/inventories/{inv_id}/hosts/{id}/history", response_model=s.AuditOut)
-def host_history(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                 limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def host_history(
+    inv_id: uuid.UUID,
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The host's changes, newest first. For everyone who sees its inventory."""
     _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
     A = m.AuditEntry
@@ -3265,9 +4284,14 @@ def host_history(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acc
 
 
 @admin.get("/execution-environments/{id}/history", response_model=s.AuditOut)
-def environment_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                        topic: Literal["access"] | None = None,
-                        limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def environment_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: Literal["access"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The execution environment's changes and its access (topic: only that), newest first. For everyone who
     sees it."""
     _owned(session, acc, "execution_environment", id, VIEW)
@@ -3279,8 +4303,12 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     """folder_id moves the template into that folder (and its team); folder_id null to its team's top
     level; team_id alone (or with folder_id null) to another team's top level."""
     t = _template(session, acc, id, EDIT)
-    old = {"project_id": t.project_id, "inventory_id": t.inventory_id, "credential_id": t.credential_id,
-           "execution_environment_id": t.execution_environment_id}
+    old = {
+        "project_id": t.project_id,
+        "inventory_id": t.inventory_id,
+        "credential_id": t.credential_id,
+        "execution_environment_id": t.execution_environment_id,
+    }
     old_vaults, old_apps = set(t.vault_credential_ids), set(t.application_credential_ids)
     fields = body.model_fields_set
     _no_nulls(body, "team_id", "vault_credential_ids", "application_credential_ids", "execution_environment_id")
@@ -3288,13 +4316,17 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         folder = ref(session, m.Folder, body.folder_id, "folder_id") if "folder_id" in fields else None
         if "folder_id" not in fields and body.team_id == t.team_id and t.folder_id:
             folder = session.get(m.Folder, t.folder_id)  # team unchanged: stays in its folder
-        team_id = _place(session, body.team_id if "team_id" in fields else (None if folder else t.team_id),
-                         folder, "folder_id")
+        team_id = _place(
+            session, body.team_id if "team_id" in fields else (None if folder else t.team_id), folder, "folder_id"
+        )
         if (team_id, folder.id if folder else None) != (t.team_id, t.folder_id):
             _need_place(acc, team_id, folder.id if folder else None, EDIT)  # edit where it goes
         t.team_id, t.folder_id = team_id, folder.id if folder else None
-    apply(t, body, skip=("folder_id", "team_id", "survey", "survey_source", "vault_credential_ids",
-                         "application_credential_ids"))
+    apply(
+        t,
+        body,
+        skip=("folder_id", "team_id", "survey", "survey_source", "vault_credential_ids", "application_credential_ids"),
+    )
     _set_survey(t, body, fields)
     _check_template(session, acc, t, old)
     with session.no_autoflush:  # a conflicting change reaches the database in commit(), as a 409
@@ -3302,14 +4334,18 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         if "vault_credential_ids" in fields:
             t.vault_credentials = vault_credentials(session, acc, body.vault_credential_ids, org, old_vaults)
         elif any(c.organization_id != org for c in t.vault_credentials):  # moved to another organization's team
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                "vault_credential_ids: not in the template's new organization")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "vault_credential_ids: not in the template's new organization"
+            )
         if "application_credential_ids" in fields:
-            t.application_credentials = environment_credentials(session, acc, body.application_credential_ids, org,
-                                                                "application_credential_ids", old_apps)
+            t.application_credentials = environment_credentials(
+                session, acc, body.application_credential_ids, org, "application_credential_ids", old_apps
+            )
         elif any(c.organization_id != org for c in t.application_credentials):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                "application_credential_ids: not in the template's new organization")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "application_credential_ids: not in the template's new organization",
+            )
     commit(session)
     return _templates_out(session, acc, [t])[0]
 
@@ -3351,14 +4387,22 @@ def delete_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 @admin.post("/templates/{id}/launch", response_model=s.JobOut, status_code=201)
-def launch(id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request, found: CurrentSession,
-           acc: AccessDep):
+def launch(
+    id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep
+):
     """Creates a pending job and dispatches it to a worker. Needs run on the template, nothing on the
     inventory, project and credentials behind it."""
     t = _template(session, acc, id, RUN)
     extra_vars, secrets = launch_vars(t, acc.template(t), body.extra_vars, body.survey)
-    return _start(session, request.app.state, found.user, t,
-                  limit=body.limit if body.limit is not None else t.limit, extra_vars=extra_vars, secrets=secrets)
+    return _start(
+        session,
+        request.app.state,
+        found.user,
+        t,
+        limit=body.limit if body.limit is not None else t.limit,
+        extra_vars=extra_vars,
+        secrets=secrets,
+    )
 
 
 def launch_vars(t: m.Template, caps: frozenset[str], extra_vars: dict, answers: dict) -> tuple[dict, dict]:
@@ -3368,8 +4412,10 @@ def launch_vars(t: m.Template, caps: frozenset[str], extra_vars: dict, answers: 
     if t.survey is not None:
         # The survey's checks would mean little if extra variables could override its answers.
         if extra_vars and EDIT not in caps:
-            raise HTTPException(status.HTTP_403_FORBIDDEN,
-                                "the template has a survey: extra variables at launch need edit on the template")
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "the template has a survey: extra variables at launch need edit on the template",
+            )
         try:
             values, secrets = survey_mod.answer(t.survey, answers)
         except survey_mod.SurveyError as e:
@@ -3379,10 +4425,21 @@ def launch_vars(t: m.Template, caps: frozenset[str], extra_vars: dict, answers: 
     return {k: v for k, v in {**t.extra_vars, **extra_vars, **values}.items() if k not in secrets}, secrets
 
 
-def _start(session, state, user: m.User, t: m.Template, limit: str | None, extra_vars: dict,
-           revision: str | None = None, branch: str | None = None, submodules: list | None = None,
-           content: str | None = None, trigger: str = "manual", secrets: dict[str, str] | None = None,
-           schedule: m.Schedule | None = None) -> m.Job:
+def _start(
+    session,
+    state,
+    user: m.User,
+    t: m.Template,
+    limit: str | None,
+    extra_vars: dict,
+    revision: str | None = None,
+    branch: str | None = None,
+    submodules: list | None = None,
+    content: str | None = None,
+    trigger: str = "manual",
+    secrets: dict[str, str] | None = None,
+    schedule: m.Schedule | None = None,
+) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
@@ -3398,8 +4455,9 @@ def _start(session, state, user: m.User, t: m.Template, limit: str | None, extra
     elif revision is None:
         branch = t.branch
         if branch is not None and not project.allow_branch_override:
-            raise HTTPException(status.HTTP_409_CONFLICT,
-                                "the project doesn't allow a branch per template any more: edit the template")
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "the project doesn't allow a branch per template any more: edit the template"
+            )
         if branch is not None or project.update_on_launch:
             cached, sync, _new = _launch_sync(session, project, user, branch)
             if cached is not None:
@@ -3412,15 +4470,31 @@ def _start(session, state, user: m.User, t: m.Template, limit: str | None, extra
             branch = project.branch
     inventory_syncs = [] if again else _launch_inventory_syncs(session, t.inventory_id, user)
     waits = sync is not None or bool(inventory_syncs)
-    job = m.Job(id=uuid.uuid4(), template_id=t.id, template_name=t.name, inventory_id=t.inventory_id,
-                organization_id=t.team.organization_id, team_id=t.team_id,
-                project_id=project.id, project_revision=revision, project_branch=branch,
-                project_submodules=list(submodules), project_content_revision=content,
-                sync_job_id=sync.id if sync else None,
-                status="waiting" if waits else "pending", timeout_seconds=t.timeout_seconds,
-                launched_by_id=user.id, launched_by=user.username, limit=limit, extra_vars=extra_vars,
-                playbook=t.playbook, ee_image=t.ee_image, execution_environment_id=t.execution_environment_id,
-                trigger=trigger, strict_scope=t.strict_scope)
+    job = m.Job(
+        id=uuid.uuid4(),
+        template_id=t.id,
+        template_name=t.name,
+        inventory_id=t.inventory_id,
+        organization_id=t.team.organization_id,
+        team_id=t.team_id,
+        project_id=project.id,
+        project_revision=revision,
+        project_branch=branch,
+        project_submodules=list(submodules),
+        project_content_revision=content,
+        sync_job_id=sync.id if sync else None,
+        status="waiting" if waits else "pending",
+        timeout_seconds=t.timeout_seconds,
+        launched_by_id=user.id,
+        launched_by=user.username,
+        limit=limit,
+        extra_vars=extra_vars,
+        playbook=t.playbook,
+        ee_image=t.ee_image,
+        execution_environment_id=t.execution_environment_id,
+        trigger=trigger,
+        strict_scope=t.strict_scope,
+    )
     if schedule is not None:
         job.schedule_id, job.schedule_name = schedule.id, schedule.name
     if secrets:
@@ -3429,16 +4503,23 @@ def _start(session, state, user: m.User, t: m.Template, limit: str | None, extra
     session.add(job)
     session.flush()
     if inventory_syncs:
-        session.execute(m.job_inventory_syncs.insert(), [{"job_id": job.id, "sync_job_id": i.id}
-                                                         for i in inventory_syncs])
+        session.execute(
+            m.job_inventory_syncs.insert(), [{"job_id": job.id, "sync_job_id": i.id} for i in inventory_syncs]
+        )
     commit(session)
     dispatch_now(state, session, job)
     return job
 
 
 @admin.post("/jobs/{id}/relaunch", response_model=s.JobOut, status_code=201)
-def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep,
-             body: s.RelaunchIn | None = None):
+def relaunch(
+    id: uuid.UUID,
+    session: SessionDep,
+    request: Request,
+    found: CurrentSession,
+    acc: AccessDep,
+    body: s.RelaunchIn | None = None,
+):
     """The job's template again, with the job's limit and extra variables, and its own commit (same)
     or what a launch runs now (latest). A sync job syncs the same branch again."""
     body = body or s.RelaunchIn()
@@ -3465,8 +4546,9 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
             commit(session)
             return again
         if not project.allow_branch_override:
-            raise HTTPException(status.HTTP_409_CONFLICT,
-                                "the project syncs another branch now and allows no other: sync the project")
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "the project syncs another branch now and allows no other: sync the project"
+            )
         _, sync, new = _launch_sync(session, project, found.user, job.project_branch)
         if sync is None:  # not reached: the cache time doesn't apply here
             raise HTTPException(status.HTTP_409_CONFLICT, "nothing to sync")
@@ -3481,18 +4563,34 @@ def relaunch(id: uuid.UUID, session: SessionDep, request: Request, found: Curren
     revision = None
     if body.revision == "same" and job.project_revision is not None:
         if t.project_id != job.project_id:
-            raise HTTPException(status.HTTP_409_CONFLICT,
-                                "the template uses another project now: launch again with the latest commit")
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "the template uses another project now: launch again with the latest commit"
+            )
         revision = job.project_revision
     try:
-        secrets = (crypto.decrypt_vars(request.app.state.settings.secret_key, job.id, job.secret_vars)
-                   if job.secret_vars else None)
+        secrets = (
+            crypto.decrypt_vars(request.app.state.settings.secret_key, job.id, job.secret_vars)
+            if job.secret_vars
+            else None
+        )
     except crypto.DecryptError as e:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"the job's secret survey answers {e}: launch the template anew") from None
-    return _start(session, request.app.state, found.user, t, limit=job.limit, extra_vars=dict(job.extra_vars),
-                  secrets=secrets, revision=revision, branch=job.project_branch if revision else None,
-                  submodules=job.project_submodules if revision else None,
-                  content=job.project_content_revision if revision else None, trigger="relaunch")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"the job's secret survey answers {e}: launch the template anew"
+        ) from None
+    return _start(
+        session,
+        request.app.state,
+        found.user,
+        t,
+        limit=job.limit,
+        extra_vars=dict(job.extra_vars),
+        secrets=secrets,
+        revision=revision,
+        branch=job.project_branch if revision else None,
+        submodules=job.project_submodules if revision else None,
+        content=job.project_content_revision if revision else None,
+        trigger="relaunch",
+    )
 
 
 @admin.post("/jobs/{id}/cancel", response_model=s.JobOut)
@@ -3519,20 +4617,32 @@ def cancel_job(id: uuid.UUID, session: SessionDep, request: Request, found: Curr
 
 
 @admin.get("/jobs", response_model=list[s.JobOut])
-def list_jobs(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-              team: uuid.UUID | None = None, project: uuid.UUID | None = None):
+def list_jobs(
+    session: SessionDep,
+    acc: AccessDep,
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+    project: uuid.UUID | None = None,
+):
     """The newest 200 the user can see; organization, team: only those of the organization or the team;
     project: the project's syncs and the jobs that ran it."""
     stmt = _owned_filter(select(m.Job), m.Job, organization, team).where(acc.job_condition())
     if project is not None:
         stmt = stmt.where(m.Job.project_id == project)
-    return session.scalars(stmt.options(selectinload(m.Job.inventory_syncs))
-                           .order_by(m.Job.created_at.desc()).limit(200)).all()
+    return session.scalars(
+        stmt.options(selectinload(m.Job.inventory_syncs)).order_by(m.Job.created_at.desc()).limit(200)
+    ).all()
 
 
 # The job runs list's status filter: its values and the job statuses they stand for.
-RUN_STATUSES = {"successful": ("successful",), "failed": ("failed",), "error": ("error",), "canceled": ("canceled",),
-                "running": ("running",), "queued": ("pending", "waiting")}
+RUN_STATUSES = {
+    "successful": ("successful",),
+    "failed": ("failed",),
+    "error": ("error",),
+    "canceled": ("canceled",),
+    "running": ("running",),
+    "queued": ("pending", "waiting"),
+}
 RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project", "schedule", "external", "cli")
 MAX_EXPORT = 10000
 
@@ -3544,23 +4654,30 @@ class RunFilter:
     launched it or #number), id (just those jobs). A job's place is its template's now; syncs and jobs whose
     template is gone are at their team's top level. resolve() before where() when there's a folder."""
 
-    def __init__(self, project: uuid.UUID | None = None, organization: uuid.UUID | None = None,
-                 credential: Annotated[uuid.UUID | None, Query(description="jobs given this credential")] = None,
-                 environment: Annotated[uuid.UUID | None, Query(description="jobs run in this execution environment")] = None,
-                 notifier: Annotated[uuid.UUID | None, Query(description="jobs that ran with this notifier attached")] = None,
-                 in_inventory: Annotated[uuid.UUID | None, Query(description="jobs on this inventory and its source syncs")] = None,
-                 team: uuid.UUID | None = None,
-                 folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
-                 recursive: bool = True,
-                 start: datetime | None = None, end: datetime | None = None,
-                 status: Annotated[list[str] | None, Query()] = None,
-                 template: Annotated[list[str] | None, Query()] = None,
-                 inventory: Annotated[list[uuid.UUID] | None, Query()] = None,
-                 trigger: Annotated[list[str] | None, Query()] = None,
-                 q: Annotated[str | None, Query(max_length=200)] = None,
-                 id: Annotated[list[uuid.UUID] | None, Query(max_length=1000)] = None,
-                 sort: Annotated[str, Query(pattern="^(job|status|inventory|started|duration|hosts|trigger)$")] = "started",
-                 dir: Annotated[str, Query(pattern="^(asc|desc)$")] = "desc") -> None:
+    def __init__(
+        self,
+        project: uuid.UUID | None = None,
+        organization: uuid.UUID | None = None,
+        credential: Annotated[uuid.UUID | None, Query(description="jobs given this credential")] = None,
+        environment: Annotated[uuid.UUID | None, Query(description="jobs run in this execution environment")] = None,
+        notifier: Annotated[uuid.UUID | None, Query(description="jobs that ran with this notifier attached")] = None,
+        in_inventory: Annotated[
+            uuid.UUID | None, Query(description="jobs on this inventory and its source syncs")
+        ] = None,
+        team: uuid.UUID | None = None,
+        folder: Annotated[str | None, Query(description='"top" or a folder id')] = None,
+        recursive: bool = True,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        status: Annotated[list[str] | None, Query()] = None,
+        template: Annotated[list[str] | None, Query()] = None,
+        inventory: Annotated[list[uuid.UUID] | None, Query()] = None,
+        trigger: Annotated[list[str] | None, Query()] = None,
+        q: Annotated[str | None, Query(max_length=200)] = None,
+        id: Annotated[list[uuid.UUID] | None, Query(max_length=1000)] = None,
+        sort: Annotated[str, Query(pattern="^(job|status|inventory|started|duration|hosts|trigger)$")] = "started",
+        dir: Annotated[str, Query(pattern="^(asc|desc)$")] = "desc",
+    ) -> None:
         for value, allowed, name in ((status, RUN_STATUSES, "status"), (trigger, RUN_TRIGGERS, "trigger")):
             if bad := [v for v in value or [] if v not in allowed]:
                 raise HTTPException(status_code=422, detail=f"{name}: one of {list(allowed)}, not {bad[0]!r}")
@@ -3570,7 +4687,9 @@ class RunFilter:
                 try:
                     templates.append(uuid.UUID(v))
                 except ValueError:
-                    raise HTTPException(status_code=422, detail=f"template: an id, sync, playbook or external, not {v!r}") from None
+                    raise HTTPException(
+                        status_code=422, detail=f"template: an id, sync, playbook or external, not {v!r}"
+                    ) from None
         self.project, self.organization, self.start, self.end = project, organization, start, end
         self.status, self.trigger, self.q, self.ids = status, trigger, (q or "").strip(), id
         self.sort, self.dir = sort, dir
@@ -3602,10 +4721,19 @@ class RunFilter:
 
     def place(self) -> RunFilter:
         """The same filter without the status, template, inventory, trigger and search: what the place holds."""
-        out = RunFilter(project=self.project, organization=self.organization, credential=self.credential,
-                        environment=self.environment, notifier=self.notifier, in_inventory=self.in_inventory,
-                        team=self.team, folder=self.folder,
-                        recursive=self.recursive, start=self.start, end=self.end)
+        out = RunFilter(
+            project=self.project,
+            organization=self.organization,
+            credential=self.credential,
+            environment=self.environment,
+            notifier=self.notifier,
+            in_inventory=self.in_inventory,
+            team=self.team,
+            folder=self.folder,
+            recursive=self.recursive,
+            start=self.start,
+            end=self.end,
+        )
         out.folder_ids = self.folder_ids
         return out
 
@@ -3624,8 +4752,12 @@ class RunFilter:
         if self.notifier is not None:
             # Attached while it ran; jobs from before job_notifiers: those it sent something about.
             attached, N = m.job_notifiers.c, m.Notification
-            conds.append(or_(J.id.in_(select(attached.job_id).where(attached.notifier_id == self.notifier)),
-                             J.id.in_(select(N.job_id).where(N.notifier_id == self.notifier, N.job_id.is_not(None)))))
+            conds.append(
+                or_(
+                    J.id.in_(select(attached.job_id).where(attached.notifier_id == self.notifier)),
+                    J.id.in_(select(N.job_id).where(N.notifier_id == self.notifier, N.job_id.is_not(None))),
+                )
+            )
         if with_place and self.team is not None:
             conds.append(func.coalesce(_job_template(m.Template.team_id), J.team_id) == self.team)
         if with_place and self.folder is not None:
@@ -3643,10 +4775,14 @@ class RunFilter:
         if with_status and self.status:
             conds.append(J.status.in_([x for v in self.status for x in RUN_STATUSES[v]]))
         if self.templates or self.syncs or self.external or self.playbooks:
-            conds.append(or_(J.template_id.in_(self.templates) if self.templates else false(),
-                             J.kind.in_(SYNC_KINDS) if self.syncs else false(),
-                             J.kind == "playbook" if self.playbooks else false(),
-                             J.kind == "external" if self.external else false()))
+            conds.append(
+                or_(
+                    J.template_id.in_(self.templates) if self.templates else false(),
+                    J.kind.in_(SYNC_KINDS) if self.syncs else false(),
+                    J.kind == "playbook" if self.playbooks else false(),
+                    J.kind == "external" if self.external else false(),
+                )
+            )
         if self.inventory:
             conds.append(J.inventory_id.in_(self.inventory))
         if self.trigger:
@@ -3655,8 +4791,11 @@ class RunFilter:
             conds.append(J.id.in_(self.ids))
         if self.q:
             like = contains(self.q)
-            match = [J.template_name.ilike(like, escape="\\"), J.playbook.ilike(like, escape="\\"),
-                     J.launched_by.ilike(like, escape="\\")]
+            match = [
+                J.template_name.ilike(like, escape="\\"),
+                J.playbook.ilike(like, escape="\\"),
+                J.launched_by.ilike(like, escape="\\"),
+            ]
             if (n := self.q.removeprefix("#")).isdigit() and len(n) < 19:
                 match.append(J.number == int(n))
             conds.append(or_(*match))
@@ -3670,16 +4809,24 @@ class RunFilter:
         column = {
             "job": func.lower(J.template_name),
             "status": case(*((J.status == x, i) for i, x in enumerate(statuses)), else_=len(statuses)),
-            "inventory": select(func.lower(m.Inventory.name)).where(m.Inventory.id == J.inventory_id)
-                         .correlate(J).scalar_subquery(),
+            "inventory": select(func.lower(m.Inventory.name))
+            .where(m.Inventory.id == J.inventory_id)
+            .correlate(J)
+            .scalar_subquery(),
             "started": J.created_at,
             "duration": func.coalesce(J.finished_at, func.now()) - J.started_at,
-            "hosts": select(func.count()).where(H.job_id == J.id, or_(H.failed > 0, H.unreachable > 0))
-                     .correlate(J).scalar_subquery(),
+            "hosts": select(func.count())
+            .where(H.job_id == J.id, or_(H.failed > 0, H.unreachable > 0))
+            .correlate(J)
+            .scalar_subquery(),
             "trigger": J.trigger,
         }[self.sort]
         first = (column.asc() if self.dir == "asc" else column.desc()).nulls_last()
-        return [first, J.created_at.desc(), J.number.desc()] if self.sort != "started" else [first, getattr(J.number, self.dir)()]
+        return (
+            [first, J.created_at.desc(), J.number.desc()]
+            if self.sort != "started"
+            else [first, getattr(J.number, self.dir)()]
+        )
 
 
 RunFilterDep = Annotated[RunFilter, Depends()]
@@ -3693,6 +4840,7 @@ def _job_template(column):
 def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes]:
     """Each playbook job's hosts by worst result: stored summaries, or computed from the events of jobs not
     summarized yet (running ones included)."""
+
     def outcome(failed, unreachable, changed) -> str:
         return "failed" if failed else "unreachable" if unreachable else "changed" if changed else "ok"
 
@@ -3702,10 +4850,12 @@ def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes
     stored = [j.id for j in jobs if j.summarized_at is not None]
     if stored:
         H = m.JobHostSummary
-        worst = case((H.failed > 0, "failed"), (H.unreachable > 0, "unreachable"), (H.changed > 0, "changed"),
-                     else_="ok")
+        worst = case(
+            (H.failed > 0, "failed"), (H.unreachable > 0, "unreachable"), (H.changed > 0, "changed"), else_="ok"
+        )
         for job_id, w, n in session.execute(
-                select(H.job_id, worst, func.count()).where(H.job_id.in_(stored)).group_by(H.job_id, worst)):
+            select(H.job_id, worst, func.count()).where(H.job_id.in_(stored)).group_by(H.job_id, worst)
+        ):
             counted.setdefault(job_id, dict.fromkeys(("ok", "changed", "failed", "unreachable"), 0))[w] += n
     for j in jobs:
         if j.summarized_at is None and j.kind in ("playbook", "external") and j.started_at is not None:
@@ -3723,32 +4873,63 @@ def _host_outcomes(session, jobs: list[m.Job]) -> dict[uuid.UUID, s.HostOutcomes
 
 
 def _runs(session, jobs: list[m.Job]) -> list[s.JobRunOut]:
-    inventories = dict(session.execute(select(m.Inventory.id, m.Inventory.name).where(
-        m.Inventory.id.in_({j.inventory_id for j in jobs if j.inventory_id}))).all()) if jobs else {}
+    inventories = (
+        dict(
+            session.execute(
+                select(m.Inventory.id, m.Inventory.name).where(
+                    m.Inventory.id.in_({j.inventory_id for j in jobs if j.inventory_id})
+                )
+            ).all()
+        )
+        if jobs
+        else {}
+    )
     hosts = _host_outcomes(session, jobs)
-    return [s.JobRunOut.model_validate({**s.JobOut.model_validate(j).model_dump(),
-                                        "inventory_name": inventories.get(j.inventory_id),
-                                        "hosts": hosts.get(j.id)}) for j in jobs]
+    return [
+        s.JobRunOut.model_validate(
+            {
+                **s.JobOut.model_validate(j).model_dump(),
+                "inventory_name": inventories.get(j.inventory_id),
+                "hosts": hosts.get(j.id),
+            }
+        )
+        for j in jobs
+    ]
 
 
 @admin.get("/job-runs", response_model=s.JobRunsOut)
-def job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep,
-             limit: Annotated[int, Query(ge=1, le=100)] = 20, offset: Annotated[int, Query(ge=0)] = 0):
+def job_runs(
+    session: SessionDep,
+    acc: AccessDep,
+    f: RunFilterDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """Job runs the user can see, filtered (RunFilter), a page at a time, with their host outcomes, how many
     match per status, and the templates and inventories to filter by."""
     J = m.Job
     conds = f.resolve(session, acc).where(acc)
     total = session.scalar(select(func.count()).select_from(J).where(*conds))
     jobs = session.scalars(select(J).where(*conds).order_by(*f.order()).limit(limit).offset(offset)).all()
-    by_status = dict(session.execute(select(J.status, func.count()).where(*f.where(acc, with_status=False))
-                                     .group_by(J.status)).all())
+    by_status = dict(
+        session.execute(select(J.status, func.count()).where(*f.where(acc, with_status=False)).group_by(J.status)).all()
+    )
     statuses = {k: sum(by_status.get(x, 0) for x in v) for k, v in RUN_STATUSES.items()}
     # Choices: what ran in the scope and period, whatever the other filters.
     scope = f.place().where(acc)
-    names = lambda model, col: [s.Named(id=i, name=n) for i, n in session.execute(  # noqa: E731
-        select(model.id, model.name).where(model.id.in_(select(col).where(*scope).distinct())).order_by(model.name))]
-    return s.JobRunsOut(total=total, items=_runs(session, jobs), statuses=statuses,
-                        templates=names(m.Template, J.template_id), inventories=names(m.Inventory, J.inventory_id))
+    names = lambda model, col: [
+        s.Named(id=i, name=n)
+        for i, n in session.execute(  # noqa: E731
+            select(model.id, model.name).where(model.id.in_(select(col).where(*scope).distinct())).order_by(model.name)
+        )
+    ]
+    return s.JobRunsOut(
+        total=total,
+        items=_runs(session, jobs),
+        statuses=statuses,
+        templates=names(m.Template, J.template_id),
+        inventories=names(m.Inventory, J.inventory_id),
+    )
 
 
 # --- overview -------------------------------------------------------------------------
@@ -3763,13 +4944,24 @@ def _overview_figures(session, conds, start: datetime, end: datetime) -> s.Overv
     J = m.Job
     took, done = func.extract("epoch", J.finished_at - J.started_at), J.finished_at.is_not(None)
     ok, bad, err, gone, median, p95 = session.execute(
-        select(func.count().filter(J.status == "successful"), func.count().filter(J.status == "failed"),
-               func.count().filter(J.status == "error"), func.count().filter(J.status == "canceled"),
-               func.percentile_cont(0.5).within_group(took).filter(done),
-               func.percentile_cont(0.95).within_group(took).filter(done))
-        .where(*conds, J.created_at >= start, J.created_at < end)).one()
-    return s.OverviewFigures(completed=ok + bad + err + gone, successful=ok, failed=bad, error=err, canceled=gone,
-                             median_duration=median, p95_duration=p95)
+        select(
+            func.count().filter(J.status == "successful"),
+            func.count().filter(J.status == "failed"),
+            func.count().filter(J.status == "error"),
+            func.count().filter(J.status == "canceled"),
+            func.percentile_cont(0.5).within_group(took).filter(done),
+            func.percentile_cont(0.95).within_group(took).filter(done),
+        ).where(*conds, J.created_at >= start, J.created_at < end)
+    ).one()
+    return s.OverviewFigures(
+        completed=ok + bad + err + gone,
+        successful=ok,
+        failed=bad,
+        error=err,
+        canceled=gone,
+        median_duration=median,
+        p95_duration=p95,
+    )
 
 
 def _sync_state(status: str | None, synced_at) -> str:
@@ -3782,8 +4974,12 @@ def _sync_state(status: str | None, synced_at) -> str:
 
 def _first_failure(session, job: m.Job) -> str:
     """The first failed task and on how many hosts, else the job's error."""
-    t = session.scalars(select(m.JobTaskStat).where(m.JobTaskStat.job_id == job.id, m.JobTaskStat.failed > 0)
-                        .order_by(m.JobTaskStat.started_at, m.JobTaskStat.id).limit(1)).first()
+    t = session.scalars(
+        select(m.JobTaskStat)
+        .where(m.JobTaskStat.job_id == job.id, m.JobTaskStat.failed > 0)
+        .order_by(m.JobTaskStat.started_at, m.JobTaskStat.id)
+        .limit(1)
+    ).first()
     if t is not None:
         return f"{t.task or t.action or 'A task'} failed on {t.failed} host{'' if t.failed == 1 else 's'}"
     if job.error:
@@ -3794,68 +4990,129 @@ def _first_failure(session, job: m.Job) -> str:
 def _attention(session, acc, organization: uuid.UUID, since: datetime) -> list[s.AttentionItem]:
     J, out = m.Job, []
     # Templates whose latest finished job (since the period's start) failed.
-    latest = (select(J.template_id, func.max(J.created_at).label("at"))
-              .where(J.organization_id == organization, J.kind == "playbook", J.template_id.is_not(None),
-                     J.status.in_(("successful", "failed", "error", "canceled")), J.created_at >= since)
-              .group_by(J.template_id).subquery())
-    jobs = session.scalars(select(J).join(latest, (J.template_id == latest.c.template_id) & (J.created_at == latest.c.at))
-                           .where(J.status.in_(("failed", "error")))).all()
+    latest = (
+        select(J.template_id, func.max(J.created_at).label("at"))
+        .where(
+            J.organization_id == organization,
+            J.kind == "playbook",
+            J.template_id.is_not(None),
+            J.status.in_(("successful", "failed", "error", "canceled")),
+            J.created_at >= since,
+        )
+        .group_by(J.template_id)
+        .subquery()
+    )
+    jobs = session.scalars(
+        select(J)
+        .join(latest, (J.template_id == latest.c.template_id) & (J.created_at == latest.c.at))
+        .where(J.status.in_(("failed", "error")))
+    ).all()
     for job in jobs:
         t = session.get(m.Template, job.template_id)
         if t is None or VIEW not in acc.template(t):
             continue
         inv = session.get(m.Inventory, job.inventory_id) if job.inventory_id else None
-        out.append(s.AttentionItem(kind="template", id=t.id, name=t.name, job_id=job.id, at=job.finished_at or job.created_at,
-                                   context=" · ".join(x for x in (f"Job #{job.number}", inv.name if inv else None) if x),
-                                   detail=_first_failure(session, job)))
-    for p in session.scalars(select(m.Project).where(m.Project.organization_id == organization,
-                                                     m.Project.sync_status.in_(("failed", "error")))):
+        out.append(
+            s.AttentionItem(
+                kind="template",
+                id=t.id,
+                name=t.name,
+                job_id=job.id,
+                at=job.finished_at or job.created_at,
+                context=" · ".join(x for x in (f"Job #{job.number}", inv.name if inv else None) if x),
+                detail=_first_failure(session, job),
+            )
+        )
+    for p in session.scalars(
+        select(m.Project).where(
+            m.Project.organization_id == organization, m.Project.sync_status.in_(("failed", "error"))
+        )
+    ):
         caps = acc.owned("project", p)
         if VIEW in caps:
             job = session.get(J, p.sync_job_id) if p.sync_job_id else None
-            out.append(s.AttentionItem(kind="project", id=p.id, name=p.name, context="Project sync", job_id=p.sync_job_id,
-                                       at=(job.finished_at or job.created_at) if job else p.created_at,
-                                       detail=(p.sync_error or "The last sync failed").splitlines()[0][:200],
-                                       can_retry=USE in caps))
-    for src, inv in session.execute(select(m.InventorySource, m.Inventory).join(m.Inventory)
-                                    .where(m.Inventory.organization_id == organization,
-                                           m.InventorySource.sync_status.in_(("failed", "error")))):
+            out.append(
+                s.AttentionItem(
+                    kind="project",
+                    id=p.id,
+                    name=p.name,
+                    context="Project sync",
+                    job_id=p.sync_job_id,
+                    at=(job.finished_at or job.created_at) if job else p.created_at,
+                    detail=(p.sync_error or "The last sync failed").splitlines()[0][:200],
+                    can_retry=USE in caps,
+                )
+            )
+    for src, inv in session.execute(
+        select(m.InventorySource, m.Inventory)
+        .join(m.Inventory)
+        .where(m.Inventory.organization_id == organization, m.InventorySource.sync_status.in_(("failed", "error")))
+    ):
         caps = acc.owned("inventory", inv)
         if VIEW in caps:
             job = session.get(J, src.sync_job_id) if src.sync_job_id else None
-            out.append(s.AttentionItem(kind="inventory_source", id=src.id, name=src.name, inventory_id=inv.id,
-                                       context=f"Inventory source · {inv.name}", job_id=src.sync_job_id,
-                                       at=(job.finished_at or job.created_at) if job else src.created_at,
-                                       detail=(src.sync_error or "The last sync failed").splitlines()[0][:200],
-                                       can_retry=USE in caps))
-    for sch in session.scalars(select(m.Schedule).where(m.Schedule.organization_id == organization,
-                                                        m.Schedule.enabled, m.Schedule.last_error.is_not(None))):
+            out.append(
+                s.AttentionItem(
+                    kind="inventory_source",
+                    id=src.id,
+                    name=src.name,
+                    inventory_id=inv.id,
+                    context=f"Inventory source · {inv.name}",
+                    job_id=src.sync_job_id,
+                    at=(job.finished_at or job.created_at) if job else src.created_at,
+                    detail=(src.sync_error or "The last sync failed").splitlines()[0][:200],
+                    can_retry=USE in caps,
+                )
+            )
+    for sch in session.scalars(
+        select(m.Schedule).where(
+            m.Schedule.organization_id == organization, m.Schedule.enabled, m.Schedule.last_error.is_not(None)
+        )
+    ):
         kind, obj = _schedule_target(session, sch)
         if obj is not None and VIEW in _target_caps(acc, session, kind, obj):
-            out.append(s.AttentionItem(kind="schedule", id=sch.id, name=sch.name, context=f"Schedule · {obj.name}",
-                                       at=sch.last_run_at or sch.created_at,
-                                       detail=sch.last_error.splitlines()[0][:200]))
+            out.append(
+                s.AttentionItem(
+                    kind="schedule",
+                    id=sch.id,
+                    name=sch.name,
+                    context=f"Schedule · {obj.name}",
+                    at=sch.last_run_at or sch.created_at,
+                    detail=sch.last_error.splitlines()[0][:200],
+                )
+            )
     return sorted(out, key=lambda x: x.at, reverse=True)
 
 
 @admin.get("/overview", response_model=s.OverviewOut)
-def overview(session: SessionDep, acc: AccessDep, organization: uuid.UUID, start: datetime, end: datetime,
-             tz: str = "UTC"):
+def overview(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID, start: datetime, end: datetime, tz: str = "UTC"
+):
     """The organization's automation between start and end, for the Overview page: its playbook jobs (and those
     of the period as long before), per day in tz; the jobs running and waiting now; what needs attention; the
     latest finished jobs; how its projects' and inventory sources' syncs stand. Only what the user sees."""
     J = m.Job
-    conds = [J.organization_id == organization, J.kind == "playbook", J.trigger != "cli", acc.job_condition()]  # not test runs
+    conds = [
+        J.organization_id == organization,
+        J.kind == "playbook",
+        J.trigger != "cli",
+        acc.job_condition(),
+    ]  # not test runs
     days = _sync_activity(session, *conds, start=start, end=end, tz=tz, durations=True)
     current = _overview_figures(session, conds, start, end)
     previous = _overview_figures(session, conds, start - (end - start), start)
     visible = [J.organization_id == organization, acc.job_condition()]
     active_q = select(J).where(*visible, J.status.in_(ACTIVE))
     active_total, active_running = session.execute(
-        select(func.count(), func.count().filter(J.status == "running")).where(*visible, J.status.in_(ACTIVE))).one()
+        select(func.count(), func.count().filter(J.status == "running")).where(*visible, J.status.in_(ACTIVE))
+    ).one()
     active = session.scalars(active_q.order_by(J.status != "running", J.created_at.desc()).limit(6)).all()
-    recent = session.scalars(select(J).where(*conds, J.status.in_(("successful", "failed", "error", "canceled")))
-                             .order_by(J.created_at.desc()).limit(6)).all()
+    recent = session.scalars(
+        select(J)
+        .where(*conds, J.status.in_(("successful", "failed", "error", "canceled")))
+        .order_by(J.created_at.desc())
+        .limit(6)
+    ).all()
     projects = dict.fromkeys(("synced", "syncing", "failed", "never", "local"), 0)
     for p in _list_owned(session, acc, "project", organization, None):
         projects["local" if p.kind == "local" else _sync_state(p.sync_status, p.synced_at)] += 1
@@ -3867,36 +5124,87 @@ def overview(session: SessionDep, acc: AccessDep, organization: uuid.UUID, start
         for src in srcs:
             sources[_sync_state(src.sync_status, src.synced_at)] += 1
     attention = _attention(session, acc, organization, start)
-    return s.OverviewOut(current=current, previous=previous, days=days, active=_runs(session, active),
-                         active_total=active_total, active_running=active_running, attention=attention[:OVERVIEW_ATTENTION],
-                         attention_total=len(attention), recent=_runs(session, recent), projects=projects,
-                         sources=sources)
+    return s.OverviewOut(
+        current=current,
+        previous=previous,
+        days=days,
+        active=_runs(session, active),
+        active_total=active_total,
+        active_running=active_running,
+        attention=attention[:OVERVIEW_ATTENTION],
+        attention_total=len(attention),
+        recent=_runs(session, recent),
+        projects=projects,
+        sources=sources,
+    )
 
 
 @admin.get("/job-runs/export")
 def export_job_runs(session: SessionDep, acc: AccessDep, f: RunFilterDep):
     """The matching job runs as CSV (at most MAX_EXPORT, in the list's order)."""
-    jobs = session.scalars(select(m.Job).where(*f.resolve(session, acc).where(acc)).order_by(*f.order()).limit(MAX_EXPORT)).all()
+    jobs = session.scalars(
+        select(m.Job).where(*f.resolve(session, acc).where(acc)).order_by(*f.order()).limit(MAX_EXPORT)
+    ).all()
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["number", "id", "kind", "template", "playbook", "status", "inventory", "trigger", "launched_by",
-                "branch", "commit", "created_at", "started_at", "finished_at", "duration_seconds",
-                "hosts", "hosts_ok", "hosts_changed", "hosts_failed", "hosts_unreachable"])
+    w.writerow(
+        [
+            "number",
+            "id",
+            "kind",
+            "template",
+            "playbook",
+            "status",
+            "inventory",
+            "trigger",
+            "launched_by",
+            "branch",
+            "commit",
+            "created_at",
+            "started_at",
+            "finished_at",
+            "duration_seconds",
+            "hosts",
+            "hosts_ok",
+            "hosts_changed",
+            "hosts_failed",
+            "hosts_unreachable",
+        ]
+    )
     for r in _runs(session, jobs):
         took = (r.finished_at - r.started_at).total_seconds() if r.started_at and r.finished_at else None
         h = r.hosts
-        w.writerow([r.number, r.id, r.kind, r.template_name, r.playbook or "", r.status, r.inventory_name or "",
-                    r.trigger, r.launched_by or "", r.project_branch or "", r.project_revision or "",
-                    r.created_at.isoformat(), r.started_at.isoformat() if r.started_at else "",
-                    r.finished_at.isoformat() if r.finished_at else "", f"{took:.1f}" if took is not None else "",
-                    *([h.total, h.ok, h.changed, h.failed, h.unreachable] if h else [""] * 5)])
-    return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="job-runs.csv"'})
+        w.writerow(
+            [
+                r.number,
+                r.id,
+                r.kind,
+                r.template_name,
+                r.playbook or "",
+                r.status,
+                r.inventory_name or "",
+                r.trigger,
+                r.launched_by or "",
+                r.project_branch or "",
+                r.project_revision or "",
+                r.created_at.isoformat(),
+                r.started_at.isoformat() if r.started_at else "",
+                r.finished_at.isoformat() if r.finished_at else "",
+                f"{took:.1f}" if took is not None else "",
+                *([h.total, h.ok, h.changed, h.failed, h.unreachable] if h else [""] * 5),
+            ]
+        )
+    return Response(
+        out.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="job-runs.csv"'},
+    )
 
 
 @admin.get("/job-runs/activity", response_model=list[s.DayFigures])
-def job_runs_activity(session: SessionDep, acc: AccessDep, f: RunFilterDep, start: datetime, end: datetime,
-                      tz: str = "UTC"):
+def job_runs_activity(
+    session: SessionDep, acc: AccessDep, f: RunFilterDep, start: datetime, end: datetime, tz: str = "UTC"
+):
     """The matching job runs (RunFilter, but the period) between start and end, per day in tz: how they ended
     and the durations of the finished ones."""
     conds = f.resolve(session, acc).where(acc)
@@ -3909,8 +5217,13 @@ def job_runs_places(session: SessionDep, acc: AccessDep, f: RunFilterDep):
     folder, by their templates' places now; jobs of no team (an organization's syncs) have none."""
     J, T = m.Job, m.Template
     team = func.coalesce(T.team_id, J.team_id)
-    rows = session.execute(select(team, T.folder_id, func.count()).select_from(J).outerjoin(T, T.id == J.template_id)
-                           .where(*f.resolve(session, acc).where(acc, with_place=False)).group_by(team, T.folder_id))
+    rows = session.execute(
+        select(team, T.folder_id, func.count())
+        .select_from(J)
+        .outerjoin(T, T.id == J.template_id)
+        .where(*f.resolve(session, acc).where(acc, with_place=False))
+        .group_by(team, T.folder_id)
+    )
     return [s.JobPlaceCount(team_id=t, folder_id=fo, count=n) for t, fo, n in rows]
 
 
@@ -3933,9 +5246,17 @@ def previous_job(id: uuid.UUID, session: SessionDep, acc: AccessDep) -> dict | N
     job = _job(session, acc, id)
     if job.template_id is None:
         return None
-    prev = session.scalars(select(m.Job).where(
-        m.Job.template_id == job.template_id, m.Job.kind == job.kind, m.Job.status.in_(FINISHED),
-        m.Job.created_at < job.created_at).order_by(m.Job.created_at.desc()).limit(1)).first()
+    prev = session.scalars(
+        select(m.Job)
+        .where(
+            m.Job.template_id == job.template_id,
+            m.Job.kind == job.kind,
+            m.Job.status.in_(FINISHED),
+            m.Job.created_at < job.created_at,
+        )
+        .order_by(m.Job.created_at.desc())
+        .limit(1)
+    ).first()
     return {"id": str(prev.id), "number": prev.number} if prev is not None and VIEW in acc.job(prev) else None
 
 
@@ -3958,10 +5279,13 @@ class EventFilter:
     belong to and the play headers and recap, so the output keeps its shape.
     """
 
-    def __init__(self, host: Annotated[str | None, Query(max_length=253)] = None,
-                 status: Annotated[list[s.EventStatus] | None, Query()] = None,
-                 task: Annotated[str | None, Query(max_length=200)] = None,
-                 task_uuid: Annotated[str | None, Query(max_length=64)] = None) -> None:
+    def __init__(
+        self,
+        host: Annotated[str | None, Query(max_length=253)] = None,
+        status: Annotated[list[s.EventStatus] | None, Query()] = None,
+        task: Annotated[str | None, Query(max_length=200)] = None,
+        task_uuid: Annotated[str | None, Query(max_length=64)] = None,
+    ) -> None:
         self.host, self.status, self.task, self.task_uuid = host, status, task, task_uuid
 
     def __bool__(self) -> bool:
@@ -3981,22 +5305,35 @@ class EventFilter:
         if self.task_uuid:  # one task, as compare names it
             match.append(e.task_uuid == self.task_uuid)
         matching_tasks = select(e.task_uuid).where(*match, e.task_uuid.is_not(None))
-        return and_(e.job_id == job_id, or_(
-            and_(*match),
-            and_(e.event == "playbook_on_task_start", e.task_uuid.in_(matching_tasks)),
-            e.event.in_(FRAME_EVENTS),
-        ))
+        return and_(
+            e.job_id == job_id,
+            or_(
+                and_(*match),
+                and_(e.event == "playbook_on_task_start", e.task_uuid.in_(matching_tasks)),
+                e.event.in_(FRAME_EVENTS),
+            ),
+        )
 
 
 EventFilterDep = Annotated[EventFilter, Depends()]
 
 
 @admin.get("/jobs/{id}/events", response_model=list[s.JobEventOut])
-def list_events(id: uuid.UUID, session: SessionDep, filters: EventFilterDep, acc: AccessDep,
-                after: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=1000)] = 500):
+def list_events(
+    id: uuid.UUID,
+    session: SessionDep,
+    filters: EventFilterDep,
+    acc: AccessDep,
+    after: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
+):
     _job(session, acc, id)
-    return session.scalars(select(m.JobEvent).where(filters.where(id), m.JobEvent.counter > after)
-                           .order_by(m.JobEvent.counter).limit(limit)).all()
+    return session.scalars(
+        select(m.JobEvent)
+        .where(filters.where(id), m.JobEvent.counter > after)
+        .order_by(m.JobEvent.counter)
+        .limit(limit)
+    ).all()
 
 
 def _summary(session, job: m.Job):
@@ -4012,8 +5349,9 @@ def job_hosts(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     job = _job(session, acc, id)
     if (live := _summary(session, job)) is not None:
         return [s.JobHostOut(host=host, **vars(h), duration=h.duration) for host, h in sorted(live.hosts.items())]
-    return session.scalars(select(m.JobHostSummary).where(m.JobHostSummary.job_id == id)
-                           .order_by(m.JobHostSummary.host)).all()
+    return session.scalars(
+        select(m.JobHostSummary).where(m.JobHostSummary.job_id == id).order_by(m.JobHostSummary.host)
+    ).all()
 
 
 @admin.get("/jobs/{id}/tasks", response_model=list[s.JobTaskOut])
@@ -4022,14 +5360,23 @@ def job_tasks(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     job = _job(session, acc, id)
     if (live := _summary(session, job)) is not None:
         return [s.JobTaskOut(**{**vars(t), "hosts": len(t.hosts)}) for t in live.tasks]
-    return session.scalars(select(m.JobTaskStat).where(m.JobTaskStat.job_id == id)
-                           .order_by(m.JobTaskStat.started_at.nulls_last(), m.JobTaskStat.id)).all()
+    return session.scalars(
+        select(m.JobTaskStat)
+        .where(m.JobTaskStat.job_id == id)
+        .order_by(m.JobTaskStat.started_at.nulls_last(), m.JobTaskStat.id)
+    ).all()
 
 
 @admin.get("/jobs/{id}/events/stream")
-def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters: EventFilterDep, acc: AccessDep,
-                  last_event_id: Annotated[int | None, Header()] = None,
-                  after: Annotated[int, Query(ge=0)] = 0):
+def stream_events(
+    id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    filters: EventFilterDep,
+    acc: AccessDep,
+    last_event_id: Annotated[int | None, Header()] = None,
+    after: Annotated[int, Query(ge=0)] = 0,
+):
     """Server-sent events: stored events as they arrive, then "end" with the job's status.
 
     Reads from PostgreSQL, so it works with any number of API instances.
@@ -4044,8 +5391,12 @@ def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters:
         last, idle, deadline = start, 0.0, None
         while True:
             with sessions() as db:
-                events = db.scalars(select(m.JobEvent).where(filters.where(id), m.JobEvent.counter > last)
-                                    .order_by(m.JobEvent.counter).limit(500)).all()
+                events = db.scalars(
+                    select(m.JobEvent)
+                    .where(filters.where(id), m.JobEvent.counter > last)
+                    .order_by(m.JobEvent.counter)
+                    .limit(500)
+                ).all()
                 job = db.get(m.Job, id)
                 stored = db.scalar(select(func.count()).select_from(m.JobEvent).where(m.JobEvent.job_id == id))
             for e in events:
@@ -4070,11 +5421,13 @@ def stream_events(id: uuid.UUID, request: Request, session: SessionDep, filters:
                     yield ": keepalive\n\n"
             time.sleep(0.5)
 
-    return StreamingResponse(generate(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        generate(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
 
 
 # --- audit log -----------------------------------------------------------------
+
 
 def _audit_condition(acc: Access):
     """System admins see every entry, organization admins their organizations' entries."""
@@ -4091,15 +5444,26 @@ MAX_AUDIT_EXPORT = 100_000
 
 # The audit activity chart's categories (and the export's): sign-ins, access (grants, group members, webhook secrets),
 # running things (launches, syncs, cancels, certificates), and every other change: configuration.
-RUN_ACTIONS = ("template.launched", "job.relaunched", "project.synced", "inventory_source.synced", "job.canceled",
-               "job.certificate_issued", "job.reported", "job.test_run")
+RUN_ACTIONS = (
+    "template.launched",
+    "job.relaunched",
+    "project.synced",
+    "inventory_source.synced",
+    "job.canceled",
+    "job.certificate_issued",
+    "job.reported",
+    "job.test_run",
+)
 
 
 def _audit_category():
     A = m.AuditEntry
-    return case((A.action.startswith("session."), "authentication"),
-                (or_(A.object_type.in_(("grant", "webhook_secret")), A.action.startswith("user_group.member_")), "access"),
-                (A.action.in_(RUN_ACTIONS), "runs"), else_="configuration")
+    return case(
+        (A.action.startswith("session."), "authentication"),
+        (or_(A.object_type.in_(("grant", "webhook_secret")), A.action.startswith("user_group.member_")), "access"),
+        (A.action.in_(RUN_ACTIONS), "runs"),
+        else_="configuration",
+    )
 
 
 class AuditFilter:
@@ -4110,14 +5474,18 @@ class AuditFilter:
     entries and those of its parts, an inventory's hosts, a project's grants); q (in the object's and the
     actor's name and the action)."""
 
-    def __init__(self, start: datetime | None = None, end: datetime | None = None,
-                 organization: Annotated[list[str] | None, Query()] = None,
-                 actor: Annotated[list[str] | None, Query()] = None,
-                 action: Annotated[list[str] | None, Query()] = None,
-                 object_type: Annotated[list[str] | None, Query()] = None,
-                 result: Annotated[list[str] | None, Query()] = None,
-                 object: Annotated[str | None, Query(max_length=63)] = None,
-                 q: Annotated[str | None, Query(max_length=200)] = None) -> None:
+    def __init__(
+        self,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        organization: Annotated[list[str] | None, Query()] = None,
+        actor: Annotated[list[str] | None, Query()] = None,
+        action: Annotated[list[str] | None, Query()] = None,
+        object_type: Annotated[list[str] | None, Query()] = None,
+        result: Annotated[list[str] | None, Query()] = None,
+        object: Annotated[str | None, Query(max_length=63)] = None,
+        q: Annotated[str | None, Query(max_length=200)] = None,
+    ) -> None:
         self.orgs, self.no_org = [], False
         for o in organization or []:
             if o == "none":
@@ -4126,8 +5494,9 @@ class AuditFilter:
             try:
                 self.orgs.append(uuid.UUID(o))
             except ValueError:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                    f"organization: an id or none, not {o!r}") from None
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, f"organization: an id or none, not {o!r}"
+                ) from None
         if bad := [r for r in result or [] if r not in ("success", "failed")]:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"result: success or failed, not {bad[0]!r}")
         self.start, self.end, self.object = start, end, object
@@ -4143,14 +5512,27 @@ class AuditFilter:
         if self.end is not None:
             conds.append(A.time < self.end)
         if self.orgs or self.no_org:
-            conds.append(or_(*([A.organization_id.in_(self.orgs)] if self.orgs else []),
-                             *([A.organization_id.is_(None)] if self.no_org else [])))
+            conds.append(
+                or_(
+                    *([A.organization_id.in_(self.orgs)] if self.orgs else []),
+                    *([A.organization_id.is_(None)] if self.no_org else []),
+                )
+            )
         if with_actor and self.actor:
             conds.append(A.actor_name.in_(self.actor))
         if self.action:
-            conds.append(or_(*(A.action.startswith(a, autoescape=True) if a.endswith(".")
-                               else A.action.endswith(a[1:], autoescape=True) if a.startswith("*.")
-                               else A.action == a for a in self.action)))
+            conds.append(
+                or_(
+                    *(
+                        A.action.startswith(a, autoescape=True)
+                        if a.endswith(".")
+                        else A.action.endswith(a[1:], autoescape=True)
+                        if a.startswith("*.")
+                        else A.action == a
+                        for a in self.action
+                    )
+                )
+            )
         if with_object_type and self.object_type:
             conds.append(A.object_type.in_(self.object_type))
         if len(self.result) == 1:
@@ -4160,8 +5542,13 @@ class AuditFilter:
             conds.append(or_(A.object_id == self.object, A.parent_id == self.object))
         if self.q:
             pattern = contains(self.q)
-            conds.append(or_(A.object_name.ilike(pattern, escape="\\"), A.actor_name.ilike(pattern, escape="\\"),
-                             A.action.ilike(pattern, escape="\\")))
+            conds.append(
+                or_(
+                    A.object_name.ilike(pattern, escape="\\"),
+                    A.actor_name.ilike(pattern, escape="\\"),
+                    A.action.ilike(pattern, escape="\\"),
+                )
+            )
         return conds
 
 
@@ -4169,84 +5556,160 @@ AuditFilterDep = Annotated[AuditFilter, Depends()]
 
 
 @admin.get("/audit", response_model=s.AuditOut)
-def list_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
-               limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
-               sort: Annotated[str, Query(pattern="^(time|actor|action|result)$")] = "time",
-               dir: Annotated[str, Query(pattern="^(asc|desc)$")] = "desc"):
+def list_audit(
+    session: SessionDep,
+    acc: AccessDep,
+    f: AuditFilterDep,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    sort: Annotated[str, Query(pattern="^(time|actor|action|result)$")] = "time",
+    dir: Annotated[str, Query(pattern="^(asc|desc)$")] = "desc",
+):
     """The audit log, newest first or sorted by a column (ties newest first), with the filters' choices: the
     object types and actors of the matching entries (each ignoring its own filter)."""
     A = m.AuditEntry
     conds = f.where(acc)
     total = session.scalar(select(func.count()).select_from(A).where(*conds))
-    column = {"time": A.id, "actor": func.lower(A.actor_name), "action": A.action,
-              "result": A.action.endswith(".failed", autoescape=True)}[sort]
+    column = {
+        "time": A.id,
+        "actor": func.lower(A.actor_name),
+        "action": A.action,
+        "result": A.action.endswith(".failed", autoescape=True),
+    }[sort]
     order = [column.asc() if dir == "asc" else column.desc()] + ([A.id.desc()] if sort != "time" else [])
     items = session.scalars(select(A).where(*conds).order_by(*order).limit(limit).offset(offset)).all()
-    types = session.scalars(select(A.object_type).where(*f.where(acc, with_object_type=False))
-                            .group_by(A.object_type).order_by(A.object_type)).all()
-    actors = session.scalars(select(A.actor_name).where(*f.where(acc, with_actor=False))
-                             .group_by(A.actor_name).order_by(func.count().desc(), A.actor_name).limit(50)).all()
+    types = session.scalars(
+        select(A.object_type)
+        .where(*f.where(acc, with_object_type=False))
+        .group_by(A.object_type)
+        .order_by(A.object_type)
+    ).all()
+    actors = session.scalars(
+        select(A.actor_name)
+        .where(*f.where(acc, with_actor=False))
+        .group_by(A.actor_name)
+        .order_by(func.count().desc(), A.actor_name)
+        .limit(50)
+    ).all()
     return {"total": total, "items": items, "object_types": types, "actors": sorted(actors, key=str.lower)}
 
 
 @admin.get("/audit/activity", response_model=s.AuditActivityOut)
-def audit_activity(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
-                   tz: Annotated[str, Query(max_length=64)] = "UTC"):
+def audit_activity(
+    session: SessionDep, acc: AccessDep, f: AuditFilterDep, tz: Annotated[str, Query(max_length=64)] = "UTC"
+):
     """The matching entries per day (in tz) and category, for the audit log's chart."""
     A = m.AuditEntry
     try:
         ZoneInfo(tz)
-    except (ValueError, ZoneInfoNotFoundError):
+    except ValueError, ZoneInfoNotFoundError:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "tz: not a time zone") from None
     day = func.date(func.timezone(tz, A.time)).label("day")
     category = _audit_category().label("category")
-    rows = session.execute(select(day, category, func.count()).where(*f.where(acc))
-                           .group_by(day, category).order_by(day)).all()
+    rows = session.execute(
+        select(day, category, func.count()).where(*f.where(acc)).group_by(day, category).order_by(day)
+    ).all()
     days: dict = {}
     for d, cat, n in rows:
         days.setdefault(d, {"day": d, "configuration": 0, "access": 0, "authentication": 0, "runs": 0})[cat] = n
     return {"days": list(days.values())}
 
 
-AUDIT_COLUMNS = ["id", "time", "actor_type", "actor_id", "actor_name", "source", "forwarded_for", "user_agent",
-                 "request_id", "action", "object_type", "object_id", "object_name", "parent_type", "parent_id",
-                 "organization_id", "team_id", "changes", "prev_hash", "hash"]
+AUDIT_COLUMNS = [
+    "id",
+    "time",
+    "actor_type",
+    "actor_id",
+    "actor_name",
+    "source",
+    "forwarded_for",
+    "user_agent",
+    "request_id",
+    "action",
+    "object_type",
+    "object_id",
+    "object_name",
+    "parent_type",
+    "parent_id",
+    "organization_id",
+    "team_id",
+    "changes",
+    "prev_hash",
+    "hash",
+]
 
 
 def _audit_row(e: m.AuditEntry) -> dict:
-    return {"id": e.id, "time": e.time.isoformat(), "actor_type": e.actor_type,
-            "actor_id": str(e.actor_id) if e.actor_id else None, "actor_name": e.actor_name, "source": e.source,
-            "forwarded_for": e.forwarded_for, "user_agent": e.user_agent, "request_id": e.request_id,
-            "action": e.action, "object_type": e.object_type, "object_id": e.object_id,
-            "object_name": e.object_name, "parent_type": e.parent_type, "parent_id": e.parent_id,
-            "organization_id": str(e.organization_id) if e.organization_id else None,
-            "team_id": str(e.team_id) if e.team_id else None, "changes": e.changes,
-            "prev_hash": e.prev_hash, "hash": e.hash}
+    return {
+        "id": e.id,
+        "time": e.time.isoformat(),
+        "actor_type": e.actor_type,
+        "actor_id": str(e.actor_id) if e.actor_id else None,
+        "actor_name": e.actor_name,
+        "source": e.source,
+        "forwarded_for": e.forwarded_for,
+        "user_agent": e.user_agent,
+        "request_id": e.request_id,
+        "action": e.action,
+        "object_type": e.object_type,
+        "object_id": e.object_id,
+        "object_name": e.object_name,
+        "parent_type": e.parent_type,
+        "parent_id": e.parent_id,
+        "organization_id": str(e.organization_id) if e.organization_id else None,
+        "team_id": str(e.team_id) if e.team_id else None,
+        "changes": e.changes,
+        "prev_hash": e.prev_hash,
+        "hash": e.hash,
+    }
 
 
 @admin.get("/audit/export")
-def export_audit(session: SessionDep, acc: AccessDep, f: AuditFilterDep,
-                 format: Annotated[str, Query(pattern="^(csv|jsonl)$")] = "csv"):
+def export_audit(
+    session: SessionDep,
+    acc: AccessDep,
+    f: AuditFilterDep,
+    format: Annotated[str, Query(pattern="^(csv|jsonl)$")] = "csv",
+):
     """The matching entries, newest first (at most MAX_AUDIT_EXPORT): JSON lines with every field, as
     SIEMs read them, or CSV with the changes as JSON in one column. Both keep the hashes, so a copy can be
     checked against the chain."""
     A = m.AuditEntry
-    rows = (_audit_row(e) for e in session.scalars(
-        select(A).where(*f.where(acc)).order_by(A.id.desc()).limit(MAX_AUDIT_EXPORT)
-        .execution_options(yield_per=1000)))
+    rows = (
+        _audit_row(e)
+        for e in session.scalars(
+            select(A)
+            .where(*f.where(acc))
+            .order_by(A.id.desc())
+            .limit(MAX_AUDIT_EXPORT)
+            .execution_options(yield_per=1000)
+        )
+    )
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     if format == "jsonl":
         body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows)
-        return Response(body, media_type="application/x-ndjson; charset=utf-8",
-                        headers={"Content-Disposition": f'attachment; filename="audit-{stamp}.jsonl"'})
+        return Response(
+            body,
+            media_type="application/x-ndjson; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="audit-{stamp}.jsonl"'},
+        )
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(AUDIT_COLUMNS)
     for r in rows:
-        w.writerow([json.dumps(r[k], ensure_ascii=False, sort_keys=True) if isinstance(r[k], dict) else
-                    ("" if r[k] is None else r[k]) for k in AUDIT_COLUMNS])
-    return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="audit-{stamp}.csv"'})
+        w.writerow(
+            [
+                json.dumps(r[k], ensure_ascii=False, sort_keys=True)
+                if isinstance(r[k], dict)
+                else ("" if r[k] is None else r[k])
+                for k in AUDIT_COLUMNS
+            ]
+        )
+    return Response(
+        out.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="audit-{stamp}.csv"'},
+    )
 
 
 @admin.get("/audit/verify", response_model=s.AuditCheckOut)
@@ -4303,12 +5766,16 @@ def _runtime_certificate(session, settings, job: m.Job, body: s.CertificateIn) -
     """A certificate for one host the playbook added at run time behind a gateway (job_certificate)."""
     if job.strict_scope is not False:
         raise HTTPException(status.HTTP_409_CONFLICT, "strict scope: no hosts added at run time")
-    if len(body.destinations) != 1 or not DESTINATION_RE.match(body.destinations[0]) \
-            or not 0 < int(body.destinations[0].rsplit(":", 1)[1]) < 65536:
+    if (
+        len(body.destinations) != 1
+        or not DESTINATION_RE.match(body.destinations[0])
+        or not 0 < int(body.destinations[0].rsplit(":", 1)[1]) < 65536
+    ):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "destinations: one address:port")
     if job.runtime_certificates >= MAX_RUNTIME_CERTIFICATES:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            f"at most {MAX_RUNTIME_CERTIFICATES} certificates for hosts added at run time")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"at most {MAX_RUNTIME_CERTIFICATES} certificates for hosts added at run time"
+        )
     validity = timedelta(hours=settings.cert_validity_hours)
     try:
         cert = certs.sign(certs.load_ca(settings.ca_key), body.public_key, str(job.id), body.destinations, validity)
@@ -4316,13 +5783,24 @@ def _runtime_certificate(session, settings, job: m.Job, body: s.CertificateIn) -
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     job.runtime_certificates += 1
     session.info["reason"] = f"worker {job.worker}"
-    audit.record(session, "job.certificate_issued", "job", job.id, f"#{job.number} {job.template_name}",
-                 {"destinations": body.destinations, "runtime_host": body.runtime_host,
-                  "valid_hours": settings.cert_validity_hours},
-                 organization_id=job.organization_id, team_id=job.team_id)
+    audit.record(
+        session,
+        "job.certificate_issued",
+        "job",
+        job.id,
+        f"#{job.number} {job.template_name}",
+        {
+            "destinations": body.destinations,
+            "runtime_host": body.runtime_host,
+            "valid_hours": settings.cert_validity_hours,
+        },
+        organization_id=job.organization_id,
+        team_id=job.team_id,
+    )
     commit(session)
-    return s.CertificateOut(certificate=cert, key_id=certs.key_id(str(job.id), body.destinations),
-                            valid_before=datetime.now(UTC) + validity)
+    return s.CertificateOut(
+        certificate=cert, key_id=certs.key_id(str(job.id), body.destinations), valid_before=datetime.now(UTC) + validity
+    )
 
 
 @internal.post("/jobs/{id}/certificate", response_model=s.CertificateOut)
@@ -4351,8 +5829,9 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     outside = sorted(set(body.destinations) - allowed)
     if outside:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"destinations not in the job's inventory: {outside}")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"destinations not in the job's inventory: {outside}"
+        )
     destinations = sorted(set(body.destinations))
     validity = timedelta(hours=settings.cert_validity_hours)
     try:
@@ -4361,12 +5840,22 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     job.certificate_issued_at = datetime.now(UTC)
     session.info["reason"] = f"worker {job.worker}"
-    audit.record(session, "job.certificate_issued", "job", job.id, f"#{job.number} {job.template_name}",
-                 {"destinations": destinations, "valid_hours": settings.cert_validity_hours},
-                 organization_id=job.organization_id, team_id=job.team_id)
+    audit.record(
+        session,
+        "job.certificate_issued",
+        "job",
+        job.id,
+        f"#{job.number} {job.template_name}",
+        {"destinations": destinations, "valid_hours": settings.cert_validity_hours},
+        organization_id=job.organization_id,
+        team_id=job.team_id,
+    )
     commit(session)
-    return s.CertificateOut(certificate=cert, key_id=certs.key_id(str(job.id), destinations),
-                            valid_before=job.certificate_issued_at + validity)
+    return s.CertificateOut(
+        certificate=cert,
+        key_id=certs.key_id(str(job.id), destinations),
+        valid_before=job.certificate_issued_at + validity,
+    )
 
 
 @internal.put("/jobs/{id}/scope", status_code=204)
@@ -4391,12 +5880,24 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
     if job.status not in ("pending", "running"):
         raise HTTPException(status.HTTP_409_CONFLICT, f"job is already {job.status}")
     done = lifecycle.finish(
-        session, job, body.status, rc=body.rc, ee_digest=body.ee_digest, scope=body.scope, error=body.error,
-        event_count=body.event_count, revision=body.project_revision, playbooks=body.playbooks,
-        submodules=[sm.model_dump() for sm in body.project_submodules], source=body.project_source,
-        content=body.project_content_revision, warnings=body.warnings,
-        catalog=body.catalog.model_dump() if body.catalog is not None else None, synced_branch=body.synced_branch,
-        inventory=body.inventory)
+        session,
+        job,
+        body.status,
+        rc=body.rc,
+        ee_digest=body.ee_digest,
+        scope=body.scope,
+        error=body.error,
+        event_count=body.event_count,
+        revision=body.project_revision,
+        playbooks=body.playbooks,
+        submodules=[sm.model_dump() for sm in body.project_submodules],
+        source=body.project_source,
+        content=body.project_content_revision,
+        warnings=body.warnings,
+        catalog=body.catalog.model_dump() if body.catalog is not None else None,
+        synced_branch=body.synced_branch,
+        inventory=body.inventory,
+    )
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)", trigger="webhook")
     commit(session)
@@ -4416,7 +5917,9 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     if new:
         worker = m.Worker(id=uuid.uuid4(), name=name, role=body.role, last_seen_at=now)
         session.add(worker)
-    came_back = not new and (now - worker.last_seen_at).total_seconds() > request.app.state.settings.worker_offline_seconds
+    came_back = (
+        not new and (now - worker.last_seen_at).total_seconds() > request.app.state.settings.worker_offline_seconds
+    )
     worker.role, worker.source, worker.version = body.role, body.source, body.version
     worker.running, worker.last_seen_at = body.running, now
     if body.images is not None:
@@ -4428,9 +5931,14 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     if new or came_back:
         request.app.state.dispatcher.wake()
     settings = request.app.state.settings
-    return s.HeartbeatOut(state=worker.state, resync=resync, self_heal=worker.self_heal,
-                          self_heal_minutes=worker.self_heal_minutes, inspect=inspect,
-                          telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers})
+    return s.HeartbeatOut(
+        state=worker.state,
+        resync=resync,
+        self_heal=worker.self_heal,
+        self_heal_minutes=worker.self_heal_minutes,
+        inspect=inspect,
+        telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers},
+    )
 
 
 @internal.get("/workers/{name}/projects", response_model=list[s.CopyTarget])
@@ -4438,9 +5946,15 @@ def worker_projects(name: s.WorkerName, session: SessionDep):
     """The git projects a copying worker should have, with where their latest successful sync is."""
     rows = session.execute(
         select(m.Job.project_id, m.Job.project_source)
-        .where(m.Job.kind == "project_sync", m.Job.status == "successful", m.Job.project_id.is_not(None),
-               m.Job.project_source.is_not(None))
-        .order_by(m.Job.project_id, m.Job.finished_at.desc()).distinct(m.Job.project_id)).all()
+        .where(
+            m.Job.kind == "project_sync",
+            m.Job.status == "successful",
+            m.Job.project_id.is_not(None),
+            m.Job.project_source.is_not(None),
+        )
+        .order_by(m.Job.project_id, m.Job.finished_at.desc())
+        .distinct(m.Job.project_id)
+    ).all()
     return [s.CopyTarget(project_id=pid, source=source) for pid, source in rows]
 
 
@@ -4452,9 +5966,14 @@ def worker_retention(name: s.WorkerName, session: SessionDep, request: Request, 
     days = request.app.state.settings.commit_retention_days
     keep = retention.keep_commits(session, days, project_id=project)
     busy = retention.syncing(session, keep.keys())
-    return s.RetentionOut(prune=days > 0, retention_days=days,
-                          projects=[s.RetainedProject(project_id=pid, keep=sorted(commits), syncing=pid in busy)
-                                    for pid, commits in keep.items()])
+    return s.RetentionOut(
+        prune=days > 0,
+        retention_days=days,
+        projects=[
+            s.RetainedProject(project_id=pid, keep=sorted(commits), syncing=pid in busy)
+            for pid, commits in keep.items()
+        ],
+    )
 
 
 @internal.put("/workers/{name}/copies/{project_id}", status_code=204)
@@ -4480,8 +5999,11 @@ def worker_copy(name: s.WorkerName, project_id: uuid.UUID, body: s.CopyIn, sessi
     if body.status == "failed" and worker.state == "online":
         worker.state, worker.down_reason = "down", f"copy of a project failed: {body.error}"
     elif body.status == "ok" and worker.state == "down":
-        failed = session.scalars(select(func.count()).select_from(m.WorkerCopy).where(
-            m.WorkerCopy.worker_id == worker.id, m.WorkerCopy.status == "failed")).one()
+        failed = session.scalars(
+            select(func.count())
+            .select_from(m.WorkerCopy)
+            .where(m.WorkerCopy.worker_id == worker.id, m.WorkerCopy.status == "failed")
+        ).one()
         if not failed:
             worker.state, worker.down_reason = "online", None
     commit(session)
@@ -4533,25 +6055,35 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     spec["mask_patterns"] = list(request.app.state.settings.mask_patterns)  # the worker masks with them too
     if used:
-        session.execute(pg_insert(m.job_credentials).values([{"job_id": job.id, "credential_id": c} for c in used])
-                        .on_conflict_do_nothing())
+        session.execute(
+            pg_insert(m.job_credentials)
+            .values([{"job_id": job.id, "credential_id": c} for c in used])
+            .on_conflict_do_nothing()
+        )
         commit(session)
     return spec
-
 
 
 # --- notifications -----------------------------------------------------------------
 # docs: design/notifications.md. Notifiers are owned like credentials; subscribing one to a place needs use on
 # it and edit on the place.
 
-SUBSCRIPTION_SCOPES = {"organization": m.Organization, "team": m.Team, "folder": m.Folder, "template": m.Template,
-                "project": m.Project, "inventory": m.Inventory}
+SUBSCRIPTION_SCOPES = {
+    "organization": m.Organization,
+    "team": m.Team,
+    "folder": m.Folder,
+    "template": m.Template,
+    "project": m.Project,
+    "inventory": m.Inventory,
+}
 
 
-def _check_notifier(session, acc, n: m.Notifier, key: bytes, webhook_url: str | None,
-                    current: uuid.UUID | None = None) -> None:
+def _check_notifier(
+    session, acc, n: m.Notifier, key: bytes, webhook_url: str | None, current: uuid.UUID | None = None
+) -> None:
     """An e-mail notifier's SMTP credential and sender; a Teams notifier's webhook URL (encrypted here) and its
     optional Entra app credential."""
+
     def refuse(detail: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
@@ -4580,20 +6112,30 @@ def _check_notifier(session, acc, n: m.Notifier, key: bytes, webhook_url: str | 
 
 
 @admin.get("/notifiers", response_model=list[s.NotifierOut])
-def list_notifiers(session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None,
-                   team: uuid.UUID | None = None):
+def list_notifiers(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
     """With use_count (where each is attached) and deliveries (its notifications of the last 30 days by status)."""
     found = _list_owned(session, acc, "notifier", organization, team)
     ids = [n.id for n in found]
     S, N = m.NotificationSubscription, m.Notification
-    uses = dict(session.execute(select(S.notifier_id, func.count()).where(S.notifier_id.in_(ids))
-                                .group_by(S.notifier_id)).all()) if ids else {}
+    uses = (
+        dict(
+            session.execute(
+                select(S.notifier_id, func.count()).where(S.notifier_id.in_(ids)).group_by(S.notifier_id)
+            ).all()
+        )
+        if ids
+        else {}
+    )
     since = datetime.now(UTC) - timedelta(days=30)
     sent: dict[uuid.UUID, dict[str, int]] = {}
     if ids:
-        for nid, st, count in session.execute(select(N.notifier_id, N.status, func.count())
-                                              .where(N.notifier_id.in_(ids), N.created_at >= since)
-                                              .group_by(N.notifier_id, N.status)):
+        for nid, st, count in session.execute(
+            select(N.notifier_id, N.status, func.count())
+            .where(N.notifier_id.in_(ids), N.created_at >= since)
+            .group_by(N.notifier_id, N.status)
+        ):
             sent.setdefault(nid, {})[st] = count
     for n in found:
         n.use_count = uses.get(n.id, 0)
@@ -4602,8 +6144,13 @@ def list_notifiers(session: SessionDep, acc: AccessDep, organization: uuid.UUID 
 
 
 @admin.get("/notifiers/{id}/history", response_model=s.AuditOut)
-def notifier_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                     limit: Annotated[int, Query(ge=1, le=100)] = 10, offset: Annotated[int, Query(ge=0)] = 0):
+def notifier_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     """The notifier's changes, newest first. For everyone who sees it. Where it's attached is in the places'
     history (their Notifications tab)."""
     _owned(session, acc, "notifier", id, VIEW)
@@ -4613,8 +6160,11 @@ def notifier_history(id: uuid.UUID, session: SessionDep, acc: AccessDep,
 @admin.post("/notifiers", response_model=s.NotifierOut, status_code=201)
 def create_notifier(body: s.NotifierIn, session: SessionDep, request: Request, acc: AccessDep):
     """Needs edit where it's owned and use on its credential (an SMTP server; a Teams notifier's Entra app)."""
-    n = m.Notifier(id=uuid.uuid4(), **body.model_dump(exclude={"organization_id", "team_id", "webhook_url"}),
-                   **_owner(session, acc, body))
+    n = m.Notifier(
+        id=uuid.uuid4(),
+        **body.model_dump(exclude={"organization_id", "team_id", "webhook_url"}),
+        **_owner(session, acc, body),
+    )
     n.sender = n.sender or ""
     _check_notifier(session, acc, n, request.app.state.settings.secret_key, body.webhook_url)
     session.add(n)
@@ -4632,8 +6182,14 @@ def update_notifier(id: uuid.UUID, body: s.NotifierPatch, session: SessionDep, r
     n = _owned(session, acc, "notifier", id, EDIT)
     old = n.credential_id
     _move_owner(session, acc, n, body)
-    _no_nulls(body, "name", "recipients", "notify_launcher", "webhook_url",
-              *(("credential_id", "sender") if n.kind == "email" else ()))
+    _no_nulls(
+        body,
+        "name",
+        "recipients",
+        "notify_launcher",
+        "webhook_url",
+        *(("credential_id", "sender") if n.kind == "email" else ()),
+    )
     apply(n, body, skip=("team_id", "webhook_url"))
     n.sender = n.sender or ""
     _check_notifier(session, acc, n, request.app.state.settings.secret_key, body.webhook_url, current=old)
@@ -4652,15 +6208,21 @@ def test_notifier(id: uuid.UUID, session: SessionDep, request: Request, found: C
     """Sends a test notification now, to the recipients and the user who asks (if notify_launcher), and
     returns how it went; it's kept with the notifier's notifications."""
     notifier = _owned(session, acc, "notifier", id, EDIT)
-    n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event="test", detail=f"sent by {found.user.username}",
-                       created_at=datetime.now(UTC))
+    n = m.Notification(
+        id=uuid.uuid4(),
+        notifier_id=notifier.id,
+        event="test",
+        detail=f"sent by {found.user.username}",
+        created_at=datetime.now(UTC),
+    )
     to = list(notifier.recipients)
     if notifier.notify_launcher and found.user.email and found.user.email not in to:
         to.append(found.user.email)
     n.attempts = 1
     try:
-        notifications.send(session, notifier, n, request.app.state.settings.secret_key,
-                           request.app.state.settings.public_url, to=to)
+        notifications.send(
+            session, notifier, n, request.app.state.settings.secret_key, request.app.state.settings.public_url, to=to
+        )
         n.status, n.sent_at = "sent", datetime.now(UTC)
     except notifications.SendError as e:
         n.status, n.last_error = "failed", str(e)[:2000]
@@ -4670,33 +6232,52 @@ def test_notifier(id: uuid.UUID, session: SessionDep, request: Request, found: C
 
 
 @admin.get("/notifiers/{id}/preview", response_model=s.MailPreview)
-def preview_notifier(id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep,
-                     job_id: uuid.UUID | None = None, event: Literal["started", "finished"] = "finished"):
+def preview_notifier(
+    id: uuid.UUID,
+    session: SessionDep,
+    request: Request,
+    acc: AccessDep,
+    job_id: uuid.UUID | None = None,
+    event: Literal["started", "finished"] = "finished",
+):
     """The mail the notifier would send about a job (one the user sees), or its test mail; nothing is sent.
     The logo is inlined, for showing the HTML in a page."""
     notifier = _owned(session, acc, "notifier", id, VIEW)
     if job_id is not None:
         job = _job(session, acc, job_id)
         ev = "started" if event == "started" else "succeeded" if job.status == "successful" else "failed"
-        n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event=ev, job_id=job.id, created_at=datetime.now(UTC))
+        n = m.Notification(
+            id=uuid.uuid4(), notifier_id=notifier.id, event=ev, job_id=job.id, created_at=datetime.now(UTC)
+        )
     else:
-        n = m.Notification(id=uuid.uuid4(), notifier_id=notifier.id, event="test", detail="a preview",
-                           created_at=datetime.now(UTC))
+        n = m.Notification(
+            id=uuid.uuid4(), notifier_id=notifier.id, event="test", detail="a preview", created_at=datetime.now(UTC)
+        )
     base = request.app.state.settings.public_url
     r = mail.report(session, n, notifier, base)
     out = mail.of(r, logo_src=mail.data_uri_logo())
-    return {"subject": out.subject, "text": out.text, "html": out.html, "links": bool(base),
-            "card": teams.card(r) if notifier.kind == "teams" else None,
-            "slack": slack.message(r) if notifier.kind == "slack" else None}
+    return {
+        "subject": out.subject,
+        "text": out.text,
+        "html": out.html,
+        "links": bool(base),
+        "card": teams.card(r) if notifier.kind == "teams" else None,
+        "slack": slack.message(r) if notifier.kind == "slack" else None,
+    }
 
 
 @admin.get("/notifiers/{id}/notifications", response_model=list[s.NotificationOut])
-def notifier_notifications(id: uuid.UUID, session: SessionDep, acc: AccessDep,
-                           limit: Annotated[int, Query(ge=1, le=200)] = 50):
+def notifier_notifications(
+    id: uuid.UUID, session: SessionDep, acc: AccessDep, limit: Annotated[int, Query(ge=1, le=200)] = 50
+):
     """Its latest notifications, newest first, with how sending them went."""
     _owned(session, acc, "notifier", id, VIEW)
-    return session.scalars(select(m.Notification).where(m.Notification.notifier_id == id)
-                           .order_by(m.Notification.created_at.desc()).limit(limit)).all()
+    return session.scalars(
+        select(m.Notification)
+        .where(m.Notification.notifier_id == id)
+        .order_by(m.Notification.created_at.desc())
+        .limit(limit)
+    ).all()
 
 
 def _scope_caps(session, acc, scope_type: str, obj) -> frozenset[str]:
@@ -4730,16 +6311,28 @@ def _subscription_out(session, acc, sub: m.NotificationSubscription) -> dict:
     kind, scope_id = _subscription_scope(sub)
     obj = session.get(SUBSCRIPTION_SCOPES[kind], scope_id)
     notifier = session.get(m.Notifier, sub.notifier_id)
-    return {"id": sub.id, "notifier_id": sub.notifier_id, "events": sub.events, "created_at": sub.created_at,
-            "notifier_name": notifier.name if VIEW in acc.owned("notifier", notifier) else None,
-            "scope_type": kind, "scope_id": scope_id, "scope_name": obj.name,
-            "editable": EDIT in _scope_caps(session, acc, kind, obj)}
+    return {
+        "id": sub.id,
+        "notifier_id": sub.notifier_id,
+        "events": sub.events,
+        "created_at": sub.created_at,
+        "notifier_name": notifier.name if VIEW in acc.owned("notifier", notifier) else None,
+        "scope_type": kind,
+        "scope_id": scope_id,
+        "scope_name": obj.name,
+        "editable": EDIT in _scope_caps(session, acc, kind, obj),
+    }
 
 
 @admin.get("/notification-subscriptions", response_model=list[s.SubscriptionOut])
-def list_subscriptions(session: SessionDep, acc: AccessDep, notifier: uuid.UUID | None = None,
-                       scope_type: s.ScopeType | None = None, scope_id: uuid.UUID | None = None,
-                       inherited: bool = False):
+def list_subscriptions(
+    session: SessionDep,
+    acc: AccessDep,
+    notifier: uuid.UUID | None = None,
+    scope_type: s.ScopeType | None = None,
+    scope_id: uuid.UUID | None = None,
+    inherited: bool = False,
+):
     """A place's subscriptions (scope_type and scope_id; for everyone who sees the place), or a notifier's
     (for everyone who sees the notifier; places the user doesn't see are left out). With inherited, a place's
     also those of the places above it whose subscriptions reach its jobs (organization, team, folders),
@@ -4772,8 +6365,12 @@ def create_subscription(body: s.SubscriptionIn, session: SessionDep, acc: Access
     obj = get_or_404(session, SUBSCRIPTION_SCOPES[body.scope_type], body.scope_id)
     need(_scope_caps(session, acc, body.scope_type, obj), EDIT, body.scope_type)
     use_ref(session, acc, "notifier", body.notifier_id, "notifier_id", _scope_org(session, body.scope_type, obj))
-    sub = m.NotificationSubscription(id=uuid.uuid4(), notifier_id=body.notifier_id, events=sorted(set(body.events)),
-                                     **{f"{body.scope_type}_id": body.scope_id})
+    sub = m.NotificationSubscription(
+        id=uuid.uuid4(),
+        notifier_id=body.notifier_id,
+        events=sorted(set(body.events)),
+        **{f"{body.scope_type}_id": body.scope_id},
+    )
     session.add(sub)
     commit(session, unique="the notifier is already attached here")
     return _subscription_out(session, acc, sub)
@@ -4798,6 +6395,7 @@ def update_subscription(id: uuid.UUID, body: s.SubscriptionPatch, session: Sessi
 @admin.delete("/notification-subscriptions/{id}", status_code=204)
 def delete_subscription(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return delete(session, _subscription(session, acc, id))
+
 
 # --- schedules ---------------------------------------------------------------------
 # docs: design/schedules.md. A schedule launches a template (run on it) or syncs a project or an inventory
@@ -4849,12 +6447,19 @@ def _schedule_out(session, acc, sch: m.Schedule, key: bytes, kind: str | None = 
         except crypto.DecryptError:
             names = []  # runs say why (_schedule_launch); answering the survey again replaces them
     access = ["view"] + (["edit"] if MANAGE[kind] in caps else [])
-    return {**{c.name: getattr(sch, c.name) for c in m.Schedule.__table__.columns if c.name != "secret_vars"},
-            "target_type": kind, "target_id": obj.id, "target_name": obj.name,
-            "inventory_id": obj.inventory_id if kind == "inventory_source" else None,
-            "team_id": obj.inventory.team_id if kind == "inventory_source" else obj.team_id,
-            "text": recurrence.describe(sch.rule), "secret_var_names": names,
-            "owner": owner.username if owner else None, "last_job": last, "access": access}
+    return {
+        **{c.name: getattr(sch, c.name) for c in m.Schedule.__table__.columns if c.name != "secret_vars"},
+        "target_type": kind,
+        "target_id": obj.id,
+        "target_name": obj.name,
+        "inventory_id": obj.inventory_id if kind == "inventory_source" else None,
+        "team_id": obj.inventory.team_id if kind == "inventory_source" else obj.team_id,
+        "text": recurrence.describe(sch.rule),
+        "secret_var_names": names,
+        "owner": owner.username if owner else None,
+        "last_job": last,
+        "access": access,
+    }
 
 
 def _check_rule(timezone: str, rule: dict) -> dict:
@@ -4865,21 +6470,24 @@ def _check_rule(timezone: str, rule: dict) -> dict:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"rule: {e}") from None
 
 
-def _schedule_launch(session, sch: m.Schedule, kind: str, obj, caps, key: bytes,
-                     survey: dict | None = None) -> tuple[dict, dict]:
+def _schedule_launch(
+    session, sch: m.Schedule, kind: str, obj, caps, key: bytes, survey: dict | None = None
+) -> tuple[dict, dict]:
     """A template schedule's extra variables and secret answers, checked as a launch checks them. survey: new
     answers (secret ones left out keep the stored ones); None: the stored answers."""
     if kind != "template":
         if sch.limit or sch.extra_vars or sch.survey or (survey or {}):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                                "limit, extra_vars and survey: only for a template's schedule")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "limit, extra_vars and survey: only for a template's schedule"
+            )
         return {}, {}
     try:
         stored = crypto.decrypt_vars(key, sch.id, sch.secret_vars, "schedule") if sch.secret_vars else {}
     except crypto.DecryptError as e:
         if survey is None:
-            raise HTTPException(status.HTTP_409_CONFLICT,
-                                f"the schedule's secret survey answers {e}: answer the survey again") from None
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"the schedule's secret survey answers {e}: answer the survey again"
+            ) from None
         stored = {}  # replaced by the answers given now
     answers = {**(sch.survey or {}), **stored} if survey is None else {**stored, **survey}
     return launch_vars(obj, caps, sch.extra_vars or {}, answers)
@@ -4888,22 +6496,31 @@ def _schedule_launch(session, sch: m.Schedule, kind: str, obj, caps, key: bytes,
 def _store_answers(sch: m.Schedule, t: m.Template, answers: dict, key: bytes) -> None:
     """The survey's answers: plain ones as given (checked again at each run), every answer to a password
     question encrypted, shown or not."""
-    secret = {q["variable"] for p in (t.survey or {"pages": []})["pages"] for q in p["questions"]
-              if q["type"] == "password"}
+    secret = {
+        q["variable"] for p in (t.survey or {"pages": []})["pages"] for q in p["questions"] if q["type"] == "password"
+    }
     sch.survey = {k: v for k, v in answers.items() if k not in secret}
     secrets = {k: v for k, v in answers.items() if k in secret and isinstance(v, str) and v}
     sch.secret_vars = crypto.encrypt_vars(key, sch.id, secrets, "schedule") if secrets else None
 
 
 @admin.get("/schedules", response_model=list[s.ScheduleOut])
-def list_schedules(session: SessionDep, request: Request, acc: AccessDep, organization: uuid.UUID | None = None,
-                   template: uuid.UUID | None = None, project: uuid.UUID | None = None,
-                   inventory: uuid.UUID | None = None):
+def list_schedules(
+    session: SessionDep,
+    request: Request,
+    acc: AccessDep,
+    organization: uuid.UUID | None = None,
+    template: uuid.UUID | None = None,
+    project: uuid.UUID | None = None,
+    inventory: uuid.UUID | None = None,
+):
     """The schedules whose target the user sees, soonest first (paused ones last). project: its syncs'
     schedules; inventory: its sources'."""
     key = request.app.state.settings.secret_key
-    return [_schedule_out(session, acc, sch, key, kind, obj, caps)
-            for sch, kind, obj, caps in _visible_schedules(session, acc, organization, template, project, inventory)]
+    return [
+        _schedule_out(session, acc, sch, key, kind, obj, caps)
+        for sch, kind, obj, caps in _visible_schedules(session, acc, organization, template, project, inventory)
+    ]
 
 
 def _visible_schedules(session, acc, organization, template, project, inventory, enabled_only: bool = False):
@@ -4918,10 +6535,14 @@ def _visible_schedules(session, acc, organization, template, project, inventory,
     if project:
         stmt = stmt.where(m.Schedule.project_id == project)
     if inventory:
-        stmt = stmt.where(m.Schedule.inventory_source_id.in_(
-            select(m.InventorySource.id).where(m.InventorySource.inventory_id == inventory)))
-    for sch in session.scalars(stmt.order_by(m.Schedule.enabled.desc(), m.Schedule.next_run_at.asc().nulls_last(),
-                                             m.Schedule.name)):
+        stmt = stmt.where(
+            m.Schedule.inventory_source_id.in_(
+                select(m.InventorySource.id).where(m.InventorySource.inventory_id == inventory)
+            )
+        )
+    for sch in session.scalars(
+        stmt.order_by(m.Schedule.enabled.desc(), m.Schedule.next_run_at.asc().nulls_last(), m.Schedule.name)
+    ):
         kind, obj = _schedule_target(session, sch)
         caps = _target_caps(acc, session, kind, obj)
         if VIEW in caps:
@@ -4933,16 +6554,24 @@ MAX_PLANNED_RUNS = 500  # per schedule: an every-minute rule would plan 10,080 i
 
 
 @admin.get("/schedules/planned", response_model=list[s.PlannedRunsOut])
-def planned_runs(session: SessionDep, acc: AccessDep, start: datetime, end: datetime,
-                 organization: uuid.UUID | None = None, template: uuid.UUID | None = None,
-                 project: uuid.UUID | None = None, inventory: uuid.UUID | None = None):
+def planned_runs(
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    organization: uuid.UUID | None = None,
+    template: uuid.UUID | None = None,
+    project: uuid.UUID | None = None,
+    inventory: uuid.UUID | None = None,
+):
     """The planned runs of the list's enabled schedules (the scope as for GET /schedules) from now or start,
     whichever is later, until end (at most 14 days on): per schedule its runs, at most 500 (more: there are more)."""
     if start.tzinfo is None or end.tzinfo is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start and end: with a time zone")
     if not start < end or end - start > timedelta(days=MAX_PLANNED_DAYS):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"start before end, at most {MAX_PLANNED_DAYS} days apart")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"start before end, at most {MAX_PLANNED_DAYS} days apart"
+        )
     after = max(start - timedelta(microseconds=1), datetime.now(UTC))
     out = []
     for sch, *_ in _visible_schedules(session, acc, organization, template, project, inventory, enabled_only=True):
@@ -4967,20 +6596,31 @@ def preview_schedule(body: s.SchedulePreviewIn):
         rule = recurrence.check(body.rule)
     except recurrence.RuleError as e:
         return {"rule": None, "text": None, "runs": [], "error": str(e)}
-    return {"rule": rule, "text": recurrence.describe(rule), "error": None,
-            "runs": recurrence.upcoming(rule, body.timezone, datetime.now(UTC), body.count)}
+    return {
+        "rule": rule,
+        "text": recurrence.describe(rule),
+        "error": None,
+        "runs": recurrence.upcoming(rule, body.timezone, datetime.now(UTC), body.count),
+    }
 
 
 @admin.post("/schedules", response_model=s.ScheduleOut, status_code=201)
-def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, found: CurrentSession,
-                    acc: AccessDep):
+def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep):
     """Needs run on the template, or use on the project or the inventory source's inventory."""
     key = request.app.state.settings.secret_key
-    targets = [(k, v) for k, v in (("template", body.template_id), ("project", body.project_id),
-                                   ("inventory_source", body.inventory_source_id)) if v is not None]
+    targets = [
+        (k, v)
+        for k, v in (
+            ("template", body.template_id),
+            ("project", body.project_id),
+            ("inventory_source", body.inventory_source_id),
+        )
+        if v is not None
+    ]
     if len(targets) != 1:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            "one of template_id, project_id and inventory_source_id")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "one of template_id, project_id and inventory_source_id"
+        )
     kind, target_id = targets[0]
     model = {"template": m.Template, "project": m.Project, "inventory_source": m.InventorySource}[kind]
     obj = get_or_404(session, model, target_id)
@@ -4988,12 +6628,27 @@ def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, f
     need(caps, MANAGE[kind], kind.replace("_", " "))
     if kind == "project" and obj.kind != "git":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "project_id: only git projects are synced")
-    org = (obj.team.organization_id if kind == "template" else obj.organization_id if kind == "project"
-           else session.get(m.Inventory, obj.inventory_id).organization_id)
-    sch = m.Schedule(id=uuid.uuid4(), organization_id=org, name=body.name, description=body.description,
-                     enabled=body.enabled, timezone=body.timezone, rule=_check_rule(body.timezone, body.rule),
-                     overlap=body.overlap, limit=body.limit, extra_vars=body.extra_vars, owner_id=found.user.id,
-                     **{f"{kind}_id": target_id})
+    org = (
+        obj.team.organization_id
+        if kind == "template"
+        else obj.organization_id
+        if kind == "project"
+        else session.get(m.Inventory, obj.inventory_id).organization_id
+    )
+    sch = m.Schedule(
+        id=uuid.uuid4(),
+        organization_id=org,
+        name=body.name,
+        description=body.description,
+        enabled=body.enabled,
+        timezone=body.timezone,
+        rule=_check_rule(body.timezone, body.rule),
+        overlap=body.overlap,
+        limit=body.limit,
+        extra_vars=body.extra_vars,
+        owner_id=found.user.id,
+        **{f"{kind}_id": target_id},
+    )
     _schedule_launch(session, sch, kind, obj, caps, key, survey=body.survey)
     if kind == "template":
         _store_answers(sch, obj, body.survey, key)
@@ -5011,8 +6666,9 @@ def get_schedule(id: uuid.UUID, session: SessionDep, request: Request, acc: Acce
 
 
 @admin.patch("/schedules/{id}", response_model=s.ScheduleOut)
-def update_schedule(id: uuid.UUID, body: s.SchedulePatch, session: SessionDep, request: Request,
-                    found: CurrentSession, acc: AccessDep):
+def update_schedule(
+    id: uuid.UUID, body: s.SchedulePatch, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep
+):
     """The editor becomes the owner: the schedule runs with their rights from now on."""
     key = request.app.state.settings.secret_key
     sch, kind, obj, caps = _schedule(session, acc, id, cap="manage")
@@ -5063,6 +6719,7 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
             error = "its owner was deleted or disabled: someone who may run the target must save it again"
         else:
             from .access import Access
+
             acc = Access(session, owner)
             caps = _target_caps(acc, session, kind, obj)
             if MANAGE[kind] not in caps:
@@ -5070,8 +6727,17 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
             elif kind == "template":
                 extra_vars, secrets = _schedule_launch(session, sch, kind, obj, caps, state.settings.secret_key)
                 sch.last_run_at, sch.last_error = now, None
-                job = _start(session, state, owner, obj, limit=sch.limit if sch.limit is not None else obj.limit,
-                             extra_vars=extra_vars, secrets=secrets, trigger="schedule", schedule=sch)
+                job = _start(
+                    session,
+                    state,
+                    owner,
+                    obj,
+                    limit=sch.limit if sch.limit is not None else obj.limit,
+                    extra_vars=extra_vars,
+                    secrets=secrets,
+                    trigger="schedule",
+                    schedule=sch,
+                )
             elif kind == "project":
                 session.refresh(obj, with_for_update=True)
                 if obj.sync_status in ("pending", "running"):
@@ -5099,6 +6765,7 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
     if job is not None and job.status == "pending":
         dispatch_now(state)
     return job
+
 
 router.include_router(admin)
 router.include_router(internal)

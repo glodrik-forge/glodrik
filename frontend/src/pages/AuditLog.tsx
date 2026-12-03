@@ -3,9 +3,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
-  Alert, AlertActionCloseButton, Button, Dropdown, DropdownItem, DropdownList, EmptyState, EmptyStateBody, Flex, MenuToggle,
-  MenuToggleAction, PageSection, SearchInput, Select, SelectList, SelectOption, Title, Toolbar, ToolbarContent,
-  ToolbarFilter, ToolbarGroup, ToolbarItem,
+  Alert,
+  AlertActionCloseButton,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  EmptyState,
+  EmptyStateBody,
+  Flex,
+  MenuToggle,
+  MenuToggleAction,
+  PageSection,
+  SearchInput,
+  Select,
+  SelectList,
+  SelectOption,
+  Title,
+  Toolbar,
+  ToolbarContent,
+  ToolbarFilter,
+  ToolbarGroup,
+  ToolbarItem,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
@@ -16,7 +35,13 @@ import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UserSecretIcon from "@patternfly/react-icons/dist/esm/icons/user-secret-icon";
 import {
-  api, download, type AuditActivity, type AuditCheck, type AuditEntry, type AuditPage, type User,
+  api,
+  download,
+  type AuditActivity,
+  type AuditCheck,
+  type AuditEntry,
+  type AuditPage,
+  type User,
 } from "../api";
 import { actorKind, eventSubline, eventTitle, typeLabel } from "../audit";
 import { ChartCard, TimeBars, useChartTokens } from "../charts";
@@ -47,12 +72,28 @@ const KINDS: { value: string; label: string; actions: string[] }[] = [
   { value: "created", label: "Created", actions: ["*.created"] },
   { value: "changed", label: "Changed", actions: ["*.updated"] },
   { value: "deleted", label: "Deleted", actions: ["*.deleted"] },
-  { value: "access", label: "Access and members", actions: ["grant.", "user_group.member_added", "user_group.member_removed"] },
-  { value: "runs", label: "Launches, syncs and cancels",
-    actions: ["template.launched", "job.relaunched", "project.synced", "job.canceled", "job.certificate_issued"] },
+  {
+    value: "access",
+    label: "Access and members",
+    actions: ["grant.", "user_group.member_added", "user_group.member_removed"],
+  },
+  {
+    value: "runs",
+    label: "Launches, syncs and cancels",
+    actions: [
+      "template.launched",
+      "job.relaunched",
+      "project.synced",
+      "job.canceled",
+      "job.certificate_issued",
+    ],
+  },
   { value: "sessions", label: "Sign-ins", actions: ["session."] },
 ];
-const RESULTS = [{ value: "success", label: "Success" }, { value: "failed", label: "Failed" }];
+const RESULTS = [
+  { value: "success", label: "Success" },
+  { value: "failed", label: "Failed" },
+];
 /** The columns the API sorts the log by; newest first unless a header says otherwise. */
 const SORTS = ["time", "actor", "action", "result"];
 
@@ -65,45 +106,88 @@ const CATEGORIES = [
 ] as const;
 type Counts = Record<(typeof CATEGORIES)[number]["key"], number>;
 
-const dayKey = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+const dayKey = (d: Date) =>
+  new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
 const dayLabel = (key: string) => formatDate(`${key}T12:00:00`, { year: false });
 
 /** Entries per day and category, as stacked bars; more than six weeks go by week. */
 function ActivityChart({ activity, start }: { activity?: AuditActivity; start: number | null }) {
   const bars = useMemo(() => {
     const byDay = new Map((activity?.days ?? []).map((d) => [d.day, d]));
-    const first = start !== null ? new Date(start) : activity?.days[0] ? new Date(`${activity.days[0].day}T12:00:00`) : new Date();
+    const first =
+      start !== null
+        ? new Date(start)
+        : activity?.days[0]
+          ? new Date(`${activity.days[0].day}T12:00:00`)
+          : new Date();
     const days: { key: string; counts: Counts }[] = [];
     const today = dayKey(new Date());
-    for (let t = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12).getTime(); dayKey(new Date(t)) <= today; t += DAY) {
+    for (
+      let t = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12).getTime();
+      dayKey(new Date(t)) <= today;
+      t += DAY
+    ) {
       const key = dayKey(new Date(t));
       const d = byDay.get(key);
-      days.push({ key, counts: { configuration: d?.configuration ?? 0, access: d?.access ?? 0,
-                                 authentication: d?.authentication ?? 0, runs: d?.runs ?? 0 } });
+      days.push({
+        key,
+        counts: {
+          configuration: d?.configuration ?? 0,
+          access: d?.access ?? 0,
+          authentication: d?.authentication ?? 0,
+          runs: d?.runs ?? 0,
+        },
+      });
     }
-    if (days.length <= 42) return days.map((d) => ({ ...d, label: dayLabel(d.key), title: dayLabel(d.key) }));
+    if (days.length <= 42)
+      return days.map((d) => ({ ...d, label: dayLabel(d.key), title: dayLabel(d.key) }));
     const weeks: { key: string; counts: Counts; label: string; title: string }[] = [];
     for (let i = 0; i < days.length; i += 7) {
       const chunk = days.slice(i, i + 7);
       const counts = { configuration: 0, access: 0, authentication: 0, runs: 0 };
       for (const d of chunk) for (const c of CATEGORIES) counts[c.key] += d.counts[c.key];
-      weeks.push({ key: chunk[0]!.key, counts, label: dayLabel(chunk[0]!.key),
-                   title: `${dayLabel(chunk[0]!.key)} – ${dayLabel(chunk[chunk.length - 1]!.key)}` });
+      weeks.push({
+        key: chunk[0]!.key,
+        counts,
+        label: dayLabel(chunk[0]!.key),
+        title: `${dayLabel(chunk[0]!.key)} – ${dayLabel(chunk[chunk.length - 1]!.key)}`,
+      });
     }
     return weeks;
   }, [activity, start]);
   const t = useChartTokens();
   const colors: Record<keyof Counts, string> = t.audit;
-  const series = useMemo(() => CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],
-    data: bars.map((b) => b.counts[c.key]) })), [bars, t]); // eslint-disable-line react-hooks/exhaustive-deps
-  const totals = CATEGORIES.map((c) => ({ key: c.key, label: c.label, color: colors[c.key],
-    value: bars.reduce((sum, b) => sum + b.counts[c.key], 0) }));
+  const series = useMemo(
+    () =>
+      CATEGORIES.map((c) => ({
+        key: c.key,
+        label: c.label,
+        color: colors[c.key],
+        data: bars.map((b) => b.counts[c.key]),
+      })),
+    [bars, t],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
+  const totals = CATEGORIES.map((c) => ({
+    key: c.key,
+    label: c.label,
+    color: colors[c.key],
+    value: bars.reduce((sum, b) => sum + b.counts[c.key], 0),
+  }));
   const total = totals.reduce((s, c) => s + c.value, 0);
   return (
     <div className="glodrik-page-charts">
-      <ChartCard title="Audit activity" subtitle={`${total.toLocaleString()} events, by ${bars.length > 42 ? "week" : "day"}`} legend={totals}>
-        <TimeBars label="Audit events per day and category" labels={bars.map((b) => b.label)}
-          titles={bars.map((b) => b.title)} series={series} height={170} />
+      <ChartCard
+        title="Audit activity"
+        subtitle={`${total.toLocaleString()} events, by ${bars.length > 42 ? "week" : "day"}`}
+        legend={totals}
+      >
+        <TimeBars
+          label="Audit events per day and category"
+          labels={bars.map((b) => b.label)}
+          titles={bars.map((b) => b.title)}
+          series={series}
+          height={170}
+        />
       </ChartCard>
     </div>
   );
@@ -112,7 +196,9 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
 /** System admins check the whole chain on request (it reads every entry): a rare action, so in the page's "⋮"; the
  * result as an inline alert below the heading. */
 function useChainCheck() {
-  const [state, setState] = useState<{ busy: boolean; result?: AuditCheck; error?: string }>({ busy: false });
+  const [state, setState] = useState<{ busy: boolean; result?: AuditCheck; error?: string }>({
+    busy: false,
+  });
   async function check() {
     setState({ busy: true });
     try {
@@ -122,20 +208,49 @@ function useChainCheck() {
     }
   }
   const r = state.result;
-  const close = { actionClose: <AlertActionCloseButton onClose={() => setState({ busy: false })} /> };
-  const alert = state.busy ? <Alert variant="info" isInline title="Checking every entry against the hash chain…" />
-    : r?.ok ? <Alert variant="success" isInline {...close} title={`Intact: ${r.entries.toLocaleString()} entries checked, none changed, removed or put in between`} />
-      : r ? <Alert variant="danger" isInline {...close} title={`Entry #${r.broken_at} doesn't fit the chain: ${r.reason}`} />
-        : state.error ? <Alert variant="danger" isInline {...close} title={state.error} /> : null;
+  const close = {
+    actionClose: <AlertActionCloseButton onClose={() => setState({ busy: false })} />,
+  };
+  const alert = state.busy ? (
+    <Alert variant="info" isInline title="Checking every entry against the hash chain…" />
+  ) : r?.ok ? (
+    <Alert
+      variant="success"
+      isInline
+      {...close}
+      title={`Intact: ${r.entries.toLocaleString()} entries checked, none changed, removed or put in between`}
+    />
+  ) : r ? (
+    <Alert
+      variant="danger"
+      isInline
+      {...close}
+      title={`Entry #${r.broken_at} doesn't fit the chain: ${r.reason}`}
+    />
+  ) : state.error ? (
+    <Alert variant="danger" isInline {...close} title={state.error} />
+  ) : null;
   return { check, busy: state.busy, alert };
 }
 
 function ActorCell({ e }: { e: AuditEntry }) {
-  const icon = e.actor_type === "user" ? <UserIcon /> : e.actor_type === "system" ? <CogIcon /> : <UserSecretIcon />;
+  const icon =
+    e.actor_type === "user" ? (
+      <UserIcon />
+    ) : e.actor_type === "system" ? (
+      <CogIcon />
+    ) : (
+      <UserSecretIcon />
+    );
   return (
     <span className="glodrik-audit-actor">
-      <span className="glodrik-audit-actor-icon" aria-hidden>{icon}</span>
-      <span><strong>{e.actor_name}</strong><span className="glodrik-muted glodrik-small">{actorKind(e)}</span></span>
+      <span className="glodrik-audit-actor-icon" aria-hidden>
+        {icon}
+      </span>
+      <span>
+        <strong>{e.actor_name}</strong>
+        <span className="glodrik-muted glodrik-small">{actorKind(e)}</span>
+      </span>
     </span>
   );
 }
@@ -148,7 +263,9 @@ const formatWhen = (iso: string) => formatDateTime(iso, { seconds: true });
 export function AuditLogPage({ me }: { me: User }) {
   const { current } = useOrg();
   const [params, setParams] = useSearchParams();
-  const range = (RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "7d") as RangeKey;
+  const range = (
+    RANGES.some((r) => r.key === params.get("range")) ? params.get("range") : "7d"
+  ) as RangeKey;
   const kinds = params.getAll("kind").filter((k) => KINDS.some((x) => x.value === k));
   const types = params.getAll("type");
   const actors = params.getAll("actor");
@@ -158,11 +275,20 @@ export function AuditLogPage({ me }: { me: User }) {
   const object = params.get("object");
   const objectName = params.get("object_name") ?? object;
   const selectedId = Number(params.get("event")) || null;
-  const sort = { key: SORTS.find((k) => k === params.get("sort")) ?? "time", dir: params.get("dir") === "asc" ? "asc" : "desc" } as const;
-  const th = sortHeader(SORTS, sort, (by) => update({ sort: by.key === "time" && by.dir === "desc" ? null : by.key,
-    dir: by.key === "time" && by.dir === "desc" ? null : by.dir }));
+  const sort = {
+    key: SORTS.find((k) => k === params.get("sort")) ?? "time",
+    dir: params.get("dir") === "asc" ? "asc" : "desc",
+  } as const;
+  const th = sortHeader(SORTS, sort, (by) =>
+    update({
+      sort: by.key === "time" && by.dir === "desc" ? null : by.key,
+      dir: by.key === "time" && by.dir === "desc" ? null : by.dir,
+    }),
+  );
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const perPage = PER_PAGE.includes(Number(params.get("rows"))) ? Number(params.get("rows")) : DEFAULT_PER_PAGE;
+  const perPage = PER_PAGE.includes(Number(params.get("rows")))
+    ? Number(params.get("rows"))
+    : DEFAULT_PER_PAGE;
   const [search, setSearch] = useState(q);
   const [now] = useState(() => Math.floor(Date.now() / 60e3) * 60e3);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -173,15 +299,20 @@ export function AuditLogPage({ me }: { me: User }) {
   const chain = useChainCheck();
 
   function update(changes: Record<string, string | string[] | null>) {
-    setParams((old) => {
-      const next = new URLSearchParams(old);
-      for (const [k, v] of Object.entries(changes)) {
-        next.delete(k);
-        for (const x of v === null ? [] : Array.isArray(v) ? v : [v]) if (x !== "") next.append(k, x);
-      }
-      if (!("page" in changes) && !("event" in changes) && !("rows" in changes)) next.delete("page");
-      return next;
-    }, { replace: true });
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old);
+        for (const [k, v] of Object.entries(changes)) {
+          next.delete(k);
+          for (const x of v === null ? [] : Array.isArray(v) ? v : [v])
+            if (x !== "") next.append(k, x);
+        }
+        if (!("page" in changes) && !("event" in changes) && !("rows" in changes))
+          next.delete("page");
+        return next;
+      },
+      { replace: true },
+    );
   }
   useEffect(() => {
     if (search === q) return;
@@ -196,32 +327,76 @@ export function AuditLogPage({ me }: { me: User }) {
     const qs = new URLSearchParams();
     if (start !== null) qs.set("start", new Date(start).toISOString());
     if (current) qs.append("organization", current.id);
-    if (me.is_admin && current) qs.append("organization", "none");  // users and sign-ins belong to no organization
-    for (const k of kinds) for (const a of KINDS.find((x) => x.value === k)!.actions) qs.append("action", a);
+    if (me.is_admin && current) qs.append("organization", "none"); // users and sign-ins belong to no organization
+    for (const k of kinds)
+      for (const a of KINDS.find((x) => x.value === k)!.actions) qs.append("action", a);
     for (const t of types) qs.append("object_type", t);
     for (const a of actors) qs.append("actor", a);
     for (const r of results) qs.append("result", r);
     if (q) qs.set("q", q);
     if (object) qs.set("object", object);
     return qs.toString();
-  }, [start, current?.id, me.is_admin, kinds.join(), types.join(), actors.join(), results.join(), q, object]); // eslint-disable-line react-hooks/exhaustive-deps
-  const log = useLoad((s) => api.get<AuditPage>(`/audit?${query}&sort=${sort.key}&dir=${sort.dir}&limit=${perPage}&offset=${(page - 1) * perPage}`, s),
-    [query, sort.key, sort.dir, page, perPage]);
-  const activity = useLoad((s) => api.get<AuditActivity>(`/audit/activity?${query}&tz=${encodeURIComponent(TIME_ZONE)}`, s), [query]);
+  }, [
+    start,
+    current?.id,
+    me.is_admin,
+    kinds.join(),
+    types.join(),
+    actors.join(),
+    results.join(),
+    q,
+    object,
+  ]); // eslint-disable-line react-hooks/exhaustive-deps
+  const log = useLoad(
+    (s) =>
+      api.get<AuditPage>(
+        `/audit?${query}&sort=${sort.key}&dir=${sort.dir}&limit=${perPage}&offset=${(page - 1) * perPage}`,
+        s,
+      ),
+    [query, sort.key, sort.dir, page, perPage],
+  );
+  const activity = useLoad(
+    (s) =>
+      api.get<AuditActivity>(`/audit/activity?${query}&tz=${encodeURIComponent(TIME_ZONE)}`, s),
+    [query],
+  );
   const data = log.data;
   const items = data?.items ?? [];
   // The entry shown: from this page, or loaded on its own (a link to it).
   const onPage = items.find((e) => e.id === selectedId);
-  const single = useLoad((s) => (selectedId && !onPage ? api.get<AuditEntry>(`/audit/${selectedId}`, s) : Promise.resolve(undefined)),
-    [selectedId, !!onPage]);
+  const single = useLoad(
+    (s) =>
+      selectedId && !onPage
+        ? api.get<AuditEntry>(`/audit/${selectedId}`, s)
+        : Promise.resolve(undefined),
+    [selectedId, !!onPage],
+  );
   const selected = onPage ?? (single.data?.id === selectedId ? single.data : undefined);
   const select = (id: number | null) => update({ event: id === null ? null : String(id) });
-  useLiveRefresh(live, LIVE_REFRESH_MS, () => { log.reload(); activity.reload(); });
+  useLiveRefresh(live, LIVE_REFRESH_MS, () => {
+    log.reload();
+    activity.reload();
+  });
 
-  const filtered = !!(kinds.length || types.length || actors.length || results.length || q || object);
+  const filtered = !!(
+    kinds.length ||
+    types.length ||
+    actors.length ||
+    results.length ||
+    q ||
+    object
+  );
   const clearFilters = () => {
     setSearch("");
-    update({ kind: null, type: null, actor: null, result: null, q: null, object: null, object_name: null });
+    update({
+      kind: null,
+      type: null,
+      actor: null,
+      result: null,
+      q: null,
+      object: null,
+      object_name: null,
+    });
   };
 
   async function exportAs(format: "csv" | "jsonl") {
@@ -234,58 +409,134 @@ export function AuditLogPage({ me }: { me: User }) {
   }
 
   useListKeys({
-    table: "table.glodrik-audit-table", search: "input[aria-label='Find in the audit log']",
+    table: "table.glodrik-audit-table",
+    search: "input[aria-label='Find in the audit log']",
     help: [{ keys: ["Enter"], label: "Show the event's details" }],
   });
 
-  const typeOptions = [...new Set([...(data?.object_types ?? []), ...types])].map((t) => ({ value: t, label: typeLabel(t) }));
-  const actorOptions = [...new Set([...(data?.actors ?? []), ...actors])].map((a) => ({ value: a, label: a }));
+  const typeOptions = [...new Set([...(data?.object_types ?? []), ...types])].map((t) => ({
+    value: t,
+    label: typeLabel(t),
+  }));
+  const actorOptions = [...new Set([...(data?.actors ?? []), ...actors])].map((a) => ({
+    value: a,
+    label: a,
+  }));
   const where = current ? current.name : "Glodrik";
 
   return (
     <>
       <PageSection>
-        <Flex justifyContent={{ default: "justifyContentSpaceBetween" }} alignItems={{ default: "alignItemsFlexStart" }}
-          flexWrap={{ default: "wrap" }} gap={{ default: "gapMd" }}>
+        <Flex
+          justifyContent={{ default: "justifyContentSpaceBetween" }}
+          alignItems={{ default: "alignItemsFlexStart" }}
+          flexWrap={{ default: "wrap" }}
+          gap={{ default: "gapMd" }}
+        >
           <div>
             <Title headingLevel="h1">Audit log</Title>
-            <p className="glodrik-muted">Changes and security events across {where}, unchangeable.</p>
+            <p className="glodrik-muted">
+              Changes and security events across {where}, unchangeable.
+            </p>
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={LIVE_REFRESH_MS} />
-            <Select isOpen={rangeOpen} onOpenChange={setRangeOpen} selected={range} popperProps={{ position: "end" }}
-              onSelect={(_e, v) => { update({ range: v === "7d" ? null : String(v) }); setRangeOpen(false); }}
+            <LiveUpdates
+              active={live}
+              onToggle={() => setLive((on) => !on)}
+              interval={LIVE_REFRESH_MS}
+            />
+            <Select
+              isOpen={rangeOpen}
+              onOpenChange={setRangeOpen}
+              selected={range}
+              popperProps={{ position: "end" }}
+              onSelect={(_e, v) => {
+                update({ range: v === "7d" ? null : String(v) });
+                setRangeOpen(false);
+              }}
               toggle={(ref) => (
-                <MenuToggle ref={ref} icon={<CalendarAltIcon />} onClick={() => setRangeOpen((o) => !o)} isExpanded={rangeOpen}>
+                <MenuToggle
+                  ref={ref}
+                  icon={<CalendarAltIcon />}
+                  onClick={() => setRangeOpen((o) => !o)}
+                  isExpanded={rangeOpen}
+                >
                   {RANGES.find((r) => r.key === range)!.label}
                 </MenuToggle>
-              )}>
-              <SelectList>{RANGES.map((r) => <SelectOption key={r.key} value={r.key}>{r.label}</SelectOption>)}</SelectList>
+              )}
+            >
+              <SelectList>
+                {RANGES.map((r) => (
+                  <SelectOption key={r.key} value={r.key}>
+                    {r.label}
+                  </SelectOption>
+                ))}
+              </SelectList>
             </Select>
-            <Dropdown isOpen={exportOpen} onOpenChange={setExportOpen} popperProps={{ position: "end" }}
+            <Dropdown
+              isOpen={exportOpen}
+              onOpenChange={setExportOpen}
+              popperProps={{ position: "end" }}
               onSelect={() => setExportOpen(false)}
               toggle={(ref) => (
-                <MenuToggle ref={ref} variant="secondary" className="glodrik-audit-export" isExpanded={exportOpen}
-                  onClick={() => setExportOpen((o) => !o)} isDisabled={!data?.total} aria-label="More export formats"
+                <MenuToggle
+                  ref={ref}
+                  variant="secondary"
+                  className="glodrik-audit-export"
+                  isExpanded={exportOpen}
+                  onClick={() => setExportOpen((o) => !o)}
+                  isDisabled={!data?.total}
+                  aria-label="More export formats"
                   splitButtonItems={[
-                    <MenuToggleAction key="csv" onClick={() => void exportAs("csv")} aria-label="Export CSV">
+                    <MenuToggleAction
+                      key="csv"
+                      onClick={() => void exportAs("csv")}
+                      aria-label="Export CSV"
+                    >
                       <DownloadIcon /> Export CSV
                     </MenuToggleAction>,
-                  ]} />
-              )}>
+                  ]}
+                />
+              )}
+            >
               <DropdownList>
-                <DropdownItem onClick={() => void exportAs("jsonl")} description="Every field, as SIEMs read it">JSON lines</DropdownItem>
+                <DropdownItem
+                  onClick={() => void exportAs("jsonl")}
+                  description="Every field, as SIEMs read it"
+                >
+                  JSON lines
+                </DropdownItem>
               </DropdownList>
             </Dropdown>
             {me.is_admin && (
-              <Dropdown isOpen={menu} onOpenChange={setMenu} popperProps={{ position: "end" }}
+              <Dropdown
+                isOpen={menu}
+                onOpenChange={setMenu}
+                popperProps={{ position: "end" }}
                 toggle={(ref) => (
-                  <MenuToggle ref={ref} variant="plain" className="glodrik-kebab" aria-label="More actions" isExpanded={menu}
-                    onClick={() => setMenu((o) => !o)}><EllipsisVIcon /></MenuToggle>
-                )}>
+                  <MenuToggle
+                    ref={ref}
+                    variant="plain"
+                    className="glodrik-kebab"
+                    aria-label="More actions"
+                    isExpanded={menu}
+                    onClick={() => setMenu((o) => !o)}
+                  >
+                    <EllipsisVIcon />
+                  </MenuToggle>
+                )}
+              >
                 <DropdownList>
-                  <DropdownItem isDisabled={chain.busy} onClick={() => { setMenu(false); void chain.check(); }}
-                    description="That no entry was changed, removed or put in between">Check integrity</DropdownItem>
+                  <DropdownItem
+                    isDisabled={chain.busy}
+                    onClick={() => {
+                      setMenu(false);
+                      void chain.check();
+                    }}
+                    description="That no entry was changed, removed or put in between"
+                  >
+                    Check integrity
+                  </DropdownItem>
                 </DropdownList>
               </Dropdown>
             )}
@@ -301,33 +552,64 @@ export function AuditLogPage({ me }: { me: User }) {
         <div className={selected ? "glodrik-details-split" : undefined}>
           <div>
             <div className="glodrik-panel glodrik-audit-list">
-        <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
-          <ToolbarContent>
-            <ToolbarItem>
-              <SearchInput aria-label="Find in the audit log" placeholder="Find an event…" value={search}
-                onChange={(_e, v) => setSearch(v)} onClear={() => setSearch("")} style={{ minWidth: "18rem" }} />
-            </ToolbarItem>
-            <ToolbarGroup variant="filter-group">
-              {object && (
-                <ToolbarFilter categoryName="Of" labels={[{ key: object, node: objectName }]}
-                  deleteLabel={() => update({ object: null, object_name: null })}>
-                  {null}
-                </ToolbarFilter>
-              )}
-              <FilterSelect category="Actor" options={actorOptions} chosen={actors} onChange={(v) => update({ actor: v })} />
-              <FilterSelect category="Action" options={KINDS} chosen={kinds} onChange={(v) => update({ kind: v })} />
-              <FilterSelect category="Resource" options={typeOptions} chosen={types} onChange={(v) => update({ type: v })} />
-              <FilterSelect category="Result" options={RESULTS} chosen={results} onChange={(v) => update({ result: v })} />
-            </ToolbarGroup>
-          </ToolbarContent>
-        </Toolbar>
+              <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
+                <ToolbarContent>
+                  <ToolbarItem>
+                    <SearchInput
+                      aria-label="Find in the audit log"
+                      placeholder="Find an event…"
+                      value={search}
+                      onChange={(_e, v) => setSearch(v)}
+                      onClear={() => setSearch("")}
+                      style={{ minWidth: "18rem" }}
+                    />
+                  </ToolbarItem>
+                  <ToolbarGroup variant="filter-group">
+                    {object && (
+                      <ToolbarFilter
+                        categoryName="Of"
+                        labels={[{ key: object, node: objectName }]}
+                        deleteLabel={() => update({ object: null, object_name: null })}
+                      >
+                        {null}
+                      </ToolbarFilter>
+                    )}
+                    <FilterSelect
+                      category="Actor"
+                      options={actorOptions}
+                      chosen={actors}
+                      onChange={(v) => update({ actor: v })}
+                    />
+                    <FilterSelect
+                      category="Action"
+                      options={KINDS}
+                      chosen={kinds}
+                      onChange={(v) => update({ kind: v })}
+                    />
+                    <FilterSelect
+                      category="Resource"
+                      options={typeOptions}
+                      chosen={types}
+                      onChange={(v) => update({ type: v })}
+                    />
+                    <FilterSelect
+                      category="Result"
+                      options={RESULTS}
+                      chosen={results}
+                      onChange={(v) => update({ result: v })}
+                    />
+                  </ToolbarGroup>
+                </ToolbarContent>
+              </Toolbar>
               <Table aria-label="Audit log" variant="compact" className="glodrik-audit-table">
                 <Thead>
                   <Tr>
                     <Th sort={th("time")}>Time</Th>
                     <Th sort={th("actor")}>Actor</Th>
                     <Th sort={th("action")}>Action / resource</Th>
-                    <Th sort={th("result")} className="glodrik-audit-result">Result</Th>
+                    <Th sort={th("result")} className="glodrik-audit-result">
+                      Result
+                    </Th>
                     <Th screenReaderText="Details" />
                   </Tr>
                 </Thead>
@@ -335,38 +617,78 @@ export function AuditLogPage({ me }: { me: User }) {
                   {items.map((e) => {
                     const chosen = e.id === selected?.id;
                     return (
-                      <Tr key={e.id} isClickable isRowSelected={chosen} onRowClick={() => select(e.id)}
-                        className={chosen ? "glodrik-row-chosen" : undefined}>
-                        <Td dataLabel="Time" className="glodrik-audit-time">{formatWhen(e.time)}</Td>
-                        <Td dataLabel="Actor"><ActorCell e={e} /></Td>
+                      <Tr
+                        key={e.id}
+                        isClickable
+                        isRowSelected={chosen}
+                        onRowClick={() => select(e.id)}
+                        className={chosen ? "glodrik-row-chosen" : undefined}
+                      >
+                        <Td dataLabel="Time" className="glodrik-audit-time">
+                          {formatWhen(e.time)}
+                        </Td>
+                        <Td dataLabel="Actor">
+                          <ActorCell e={e} />
+                        </Td>
                         <Td dataLabel="Action / resource">
-                          <button type="button" className="glodrik-row-button" data-row-focus aria-pressed={chosen}
-                            onClick={(ev) => { ev.stopPropagation(); select(e.id); }}>
+                          <button
+                            type="button"
+                            className="glodrik-row-button"
+                            data-row-focus
+                            aria-pressed={chosen}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              select(e.id);
+                            }}
+                          >
                             {eventTitle(e.action)}
                           </button>
                           <div className="glodrik-muted glodrik-small">{eventSubline(e)}</div>
                         </Td>
-                        <Td dataLabel="Result" className="glodrik-audit-result"><Result e={e} /></Td>
-                        <Td className="glodrik-audit-open"><AngleRightIcon className="glodrik-row-chevron" aria-hidden /></Td>
+                        <Td dataLabel="Result" className="glodrik-audit-result">
+                          <Result e={e} />
+                        </Td>
+                        <Td className="glodrik-audit-open">
+                          <AngleRightIcon className="glodrik-row-chevron" aria-hidden />
+                        </Td>
                       </Tr>
                     );
                   })}
                 </Tbody>
               </Table>
               {data && !items.length && (
-                <EmptyState titleText={filtered ? "No event matches" : "No events in this period"} headingLevel="h2" variant="sm">
+                <EmptyState
+                  titleText={filtered ? "No event matches" : "No events in this period"}
+                  headingLevel="h2"
+                  variant="sm"
+                >
                   <EmptyStateBody>
-                    {filtered ? <Button variant="link" isInline onClick={clearFilters}>Clear the filters</Button>
-                      : range !== "all" && <Button variant="link" isInline onClick={() => update({ range: "all" })}>Show all time</Button>}
+                    {filtered ? (
+                      <Button variant="link" isInline onClick={clearFilters}>
+                        Clear the filters
+                      </Button>
+                    ) : (
+                      range !== "all" && (
+                        <Button variant="link" isInline onClick={() => update({ range: "all" })}>
+                          Show all time
+                        </Button>
+                      )
+                    )}
                   </EmptyStateBody>
                 </EmptyState>
               )}
             </div>
             {data && (
-              <TableFooter total={data.total} page={page} perPage={perPage}
+              <TableFooter
+                total={data.total}
+                page={page}
+                perPage={perPage}
                 onPage={(n) => update({ page: n === 1 ? null : String(n) })}
-                onPerPage={(n) => update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })}
-                notes="Secrets and passwords appear only as set or changed" />
+                onPerPage={(n) =>
+                  update({ rows: n === DEFAULT_PER_PAGE ? null : String(n), page: null })
+                }
+                notes="Secrets and passwords appear only as set or changed"
+              />
             )}
           </div>
           {selected && <EventDetails e={selected} onClose={() => select(null)} />}

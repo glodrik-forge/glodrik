@@ -13,7 +13,7 @@ export const ownerValue = (o: { organization_id: string; team_id: string | null 
 
 /** The owner's team for usableBy: its id, null for the organization, undefined while none is chosen. */
 export const ownerTeam = (v: OwnerValue): string | null | undefined =>
-  (v.startsWith("team:") ? v.slice(5) : v.startsWith("org:") ? null : undefined);
+  v.startsWith("team:") ? v.slice(5) : v.startsWith("org:") ? null : undefined;
 
 /** The request fields for an owner value. */
 export function ownerFields(v: OwnerValue): { team_id: string | null; organization_id?: string } {
@@ -25,27 +25,50 @@ export function ownerFields(v: OwnerValue): { team_id: string | null; organizati
 export function defaultOwner(owners: Owners): OwnerValue {
   if (!owners.loaded) return "";
   if (owners.chosenTeam) return `team:${owners.chosenTeam}`;
-  const places = [...owners.teams.filter((t) => can(t, "edit")).map((t) => `team:${t.id}`),
-    ...owners.organizations.filter((o) => can(o, "edit")).map((o) => `org:${o.id}`)];
+  const places = [
+    ...owners.teams.filter((t) => can(t, "edit")).map((t) => `team:${t.id}`),
+    ...owners.organizations.filter((o) => can(o, "edit")).map((o) => `org:${o.id}`),
+  ];
   return places.length === 1 ? places[0]! : "";
 }
 
 /** A form's owner: the object's, or for a new one defaultOwner, filled in once the teams have loaded. */
-export function useOwner(owners: Owners, existing?: Owned | null): [OwnerValue, (v: OwnerValue) => void] {
+export function useOwner(
+  owners: Owners,
+  existing?: Owned | null,
+): [OwnerValue, (v: OwnerValue) => void] {
   const [owner, setOwner] = useState(existing ? ownerValue(existing) : "");
   const fallback = existing ? "" : defaultOwner(owners);
-  useEffect(() => { if (!owner && fallback) setOwner(fallback); }, [owner, fallback]);
+  useEffect(() => {
+    if (!owner && fallback) setOwner(fallback);
+  }, [owner, fallback]);
   return [owner, setOwner];
 }
 
 /** Teams and organizations the user may create in (edit), plus the current owner. */
-export function OwnerSelect({ id, owners, value, onChange }: {
-  id: string; owners: Owners; value: OwnerValue; onChange: (v: OwnerValue) => void;
+export function OwnerSelect({
+  id,
+  owners,
+  value,
+  onChange,
+}: {
+  id: string;
+  owners: Owners;
+  value: OwnerValue;
+  onChange: (v: OwnerValue) => void;
 }) {
   const orgs = owners.organizations.filter((o) => can(o, "edit") || `org:${o.id}` === value);
   const teams = owners.teams.filter((t) => can(t, "edit") || `team:${t.id}` === value);
-  return <MenuSelect id={id} value={value} onChange={onChange} placeholder="Select a team" options={[
-    ...teams.map((t) => ({ value: `team:${t.id}`, label: owners.teamLabel(t.id) })),
-    ...orgs.map((o) => ({ value: `org:${o.id}`, label: `${o.name} (whole organization)` })),
-  ]} />;
+  return (
+    <MenuSelect
+      id={id}
+      value={value}
+      onChange={onChange}
+      placeholder="Select a team"
+      options={[
+        ...teams.map((t) => ({ value: `team:${t.id}`, label: owners.teamLabel(t.id) })),
+        ...orgs.map((o) => ({ value: `org:${o.id}`, label: `${o.name} (whole organization)` })),
+      ]}
+    />
+  );
 }

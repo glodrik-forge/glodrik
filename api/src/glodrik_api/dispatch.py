@@ -36,8 +36,11 @@ SYNCS, PLAYBOOKS = ("all", "syncs"), ("all", "playbooks")
 def live_workers(session, offline_seconds: float, now: datetime) -> list[m.Worker]:
     """Workers that may get jobs: online state and a recent heartbeat."""
     since = now - timedelta(seconds=offline_seconds)
-    return list(session.scalars(select(m.Worker).where(m.Worker.state == "online", m.Worker.last_seen_at >= since)
-                                .order_by(m.Worker.name)))
+    return list(
+        session.scalars(
+            select(m.Worker).where(m.Worker.state == "online", m.Worker.last_seen_at >= since).order_by(m.Worker.name)
+        )
+    )
 
 
 def has_commit(session, worker: m.Worker, project_id, revision: str, cache: dict) -> bool:
@@ -46,9 +49,13 @@ def has_commit(session, worker: m.Worker, project_id, revision: str, cache: dict
     key = (project_id, revision)
     if key not in cache:
         cache[key] = session.execute(
-            select(m.Job.worker, m.Job.project_source, m.Job.finished_at)
-            .where(m.Job.kind == "project_sync", m.Job.project_id == project_id, m.Job.project_revision == revision,
-                   m.Job.status == "successful")).all()
+            select(m.Job.worker, m.Job.project_source, m.Job.finished_at).where(
+                m.Job.kind == "project_sync",
+                m.Job.project_id == project_id,
+                m.Job.project_revision == revision,
+                m.Job.status == "successful",
+            )
+        ).all()
     syncs = cache[key]
     if any(w == worker.name for w, _, _ in syncs):
         return True
@@ -58,16 +65,19 @@ def has_commit(session, worker: m.Worker, project_id, revision: str, cache: dict
     copy = cache[copy_key]
     if copy is None or copy.as_of is None or copy.status in ("failed", "missing"):
         return False
-    return any(source and source == copy.source and finished is not None and finished <= copy.as_of
-               for _, source, finished in syncs)
+    return any(
+        source and source == copy.source and finished is not None and finished <= copy.as_of
+        for _, source, finished in syncs
+    )
 
 
 # Pending jobs per batch: each batch is locked, assigned and committed on its own, so locks stay short.
 BATCH = 200
 
 
-def dispatch(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetime | None = None,
-             no_worker_seconds: float = 0) -> int:
+def dispatch(
+    sessions, v, keys: queue.Keys, offline_seconds: float, now: datetime | None = None, no_worker_seconds: float = 0
+) -> int:
     """Assigns what it can; returns how many jobs it assigned. Every pending job without a live worker is looked
     at, oldest first, in batches: jobs no worker can take (yet) keep their reason and don't hold up newer ones.
     With no_worker_seconds, a job no worker could take for that long ends with an error saying why (the app's
@@ -81,9 +91,10 @@ def dispatch(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetim
         stale = or_(m.Job.assigned_worker.is_(None), m.Job.assigned_worker.not_in(names) if names else True)
         load: dict[str, int] = defaultdict(int)
         for name, count in session.execute(
-                select(m.Job.assigned_worker, func.count()).where(m.Job.status.in_(("pending", "running")),
-                                                                  m.Job.assigned_worker.in_(names))
-                .group_by(m.Job.assigned_worker)):
+            select(m.Job.assigned_worker, func.count())
+            .where(m.Job.status.in_(("pending", "running")), m.Job.assigned_worker.in_(names))
+            .group_by(m.Job.assigned_worker)
+        ):
             load[name] = count
         cache: dict = {}
         last_sync_worker: dict = {}
@@ -92,15 +103,21 @@ def dispatch(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetim
             query = select(m.Job).where(m.Job.status == "pending", stale)
             if after is not None:
                 query = query.where(tuple_(m.Job.created_at, m.Job.id) > after)
-            jobs = session.scalars(query.order_by(m.Job.created_at, m.Job.id).limit(BATCH)
-                                   .with_for_update(skip_locked=True)).all()
+            jobs = session.scalars(
+                query.order_by(m.Job.created_at, m.Job.id).limit(BATCH).with_for_update(skip_locked=True)
+            ).all()
             if not jobs:
                 break
             after = (jobs[-1].created_at, jobs[-1].id)
             assigned = _assign(session, jobs, live, load, cache, last_sync_worker, now)
-            ended = [_end(session, job, now, limit) for job in jobs
-                     if limit and job.assigned_worker not in names and job.no_worker_since is not None
-                     and now - job.no_worker_since >= limit]
+            ended = [
+                _end(session, job, now, limit)
+                for job in jobs
+                if limit
+                and job.assigned_worker not in names
+                and job.no_worker_since is not None
+                and now - job.no_worker_since >= limit
+            ]
             session.commit()
             for name, job_id in assigned:
                 queue.assign(v, keys, name, job_id)
@@ -112,8 +129,15 @@ def dispatch(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetim
     return total
 
 
-def _assign(session, jobs: list[m.Job], live: list[m.Worker], load: dict[str, int], cache: dict,
-            last_sync_worker: dict, now: datetime) -> list[tuple[str, str]]:
+def _assign(
+    session,
+    jobs: list[m.Job],
+    live: list[m.Worker],
+    load: dict[str, int],
+    cache: dict,
+    last_sync_worker: dict,
+    now: datetime,
+) -> list[tuple[str, str]]:
     """Assigns the jobs of one batch to the least loaded eligible worker; the others get their reason."""
     assigned: list[tuple[str, str]] = []
     for job in jobs:
@@ -122,17 +146,22 @@ def _assign(session, jobs: list[m.Job], live: list[m.Worker], load: dict[str, in
             reason = "no online worker takes syncs"
             if job.project_id not in last_sync_worker:
                 last_sync_worker[job.project_id] = session.scalars(
-                    select(m.Job.worker).where(m.Job.kind == "project_sync", m.Job.project_id == job.project_id,
-                                               m.Job.status == "successful")
-                    .order_by(m.Job.finished_at.desc()).limit(1)).first()
+                    select(m.Job.worker)
+                    .where(
+                        m.Job.kind == "project_sync", m.Job.project_id == job.project_id, m.Job.status == "successful"
+                    )
+                    .order_by(m.Job.finished_at.desc())
+                    .limit(1)
+                ).first()
             preferred = [w for w in candidates if w.name == last_sync_worker[job.project_id]]
             candidates = preferred or candidates
         else:
             candidates = [w for w in live if w.role in PLAYBOOKS]
             reason = "no online worker takes playbooks"
             if candidates and job.project_revision is not None:
-                candidates = [w for w in candidates
-                              if has_commit(session, w, job.project_id, job.project_revision, cache)]
+                candidates = [
+                    w for w in candidates if has_commit(session, w, job.project_id, job.project_revision, cache)
+                ]
                 reason = f"no online worker has commit {job.project_revision[:12]} of the project yet"
         if not candidates:
             job.pending_reason = reason
@@ -157,15 +186,17 @@ def _end(session, job: m.Job, now: datetime, limit: timedelta) -> lifecycle.Fini
     """A job no worker could take within the limit: an error naming why, as a timed-out job gets (a sync's
     waiting jobs fail with it)."""
     reason = job.pending_reason or "no eligible worker"
-    return lifecycle.finish(session, job, "error",
-                            error=f"no worker could take it within {_wait(limit.total_seconds())}: {reason}")
+    return lifecycle.finish(
+        session, job, "error", error=f"no worker could take it within {_wait(limit.total_seconds())}: {reason}"
+    )
 
 
 class Dispatcher(threading.Thread):
     """dispatch() every few seconds, and at once after wake()."""
 
-    def __init__(self, sessions, v, keys: queue.Keys, offline_seconds: float, no_worker_seconds: float = 0,
-                 interval: float = 3.0) -> None:
+    def __init__(
+        self, sessions, v, keys: queue.Keys, offline_seconds: float, no_worker_seconds: float = 0, interval: float = 3.0
+    ) -> None:
         super().__init__(name="glodrik-dispatcher", daemon=True)
         self.sessions, self.v, self.keys = sessions, v, keys
         self.offline_seconds, self.no_worker_seconds, self.interval = offline_seconds, no_worker_seconds, interval
@@ -175,7 +206,9 @@ class Dispatcher(threading.Thread):
         while not self.stopping.is_set():
             self.woken.clear()
             try:
-                dispatch(self.sessions, self.v, self.keys, self.offline_seconds, no_worker_seconds=self.no_worker_seconds)
+                dispatch(
+                    self.sessions, self.v, self.keys, self.offline_seconds, no_worker_seconds=self.no_worker_seconds
+                )
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("dispatch failed, retrying")
             self.woken.wait(self.interval)
@@ -188,8 +221,15 @@ class Dispatcher(threading.Thread):
         self.woken.set()
 
 
-def assign_preview(session, v, keys: queue.Keys, preview: m.VariablePreview, project_id, offline_seconds: float,
-                   now: datetime | None = None) -> bool:
+def assign_preview(
+    session,
+    v,
+    keys: queue.Keys,
+    preview: m.VariablePreview,
+    project_id,
+    offline_seconds: float,
+    now: datetime | None = None,
+) -> bool:
     """Puts a variable preview on the queue of the least loaded online worker that takes playbooks and has its
     commit (as a playbook job's); without one it fails at once, saying why. The caller commits first."""
     now = now or datetime.now(UTC)
@@ -202,10 +242,13 @@ def assign_preview(session, v, keys: queue.Keys, preview: m.VariablePreview, pro
     if not candidates:
         preview.status, preview.error, preview.finished_at = "failed", reason, now
         return False
-    load = dict(session.execute(
-        select(m.Job.assigned_worker, func.count()).where(m.Job.status.in_(("pending", "running")),
-                                                          m.Job.assigned_worker.in_([w.name for w in candidates]))
-        .group_by(m.Job.assigned_worker)).all())
+    load = dict(
+        session.execute(
+            select(m.Job.assigned_worker, func.count())
+            .where(m.Job.status.in_(("pending", "running")), m.Job.assigned_worker.in_([w.name for w in candidates]))
+            .group_by(m.Job.assigned_worker)
+        ).all()
+    )
     worker = min(candidates, key=lambda w: (load.get(w.name, 0), w.name))
     preview.worker = worker.name
     session.commit()

@@ -49,7 +49,9 @@ def _masked(v, masker: Masker, secret: bool):
     if isinstance(v, list):
         return [_masked(x, masker, secret) for x in v]
     if isinstance(v, dict):
-        return {masker.text(str(k)): _masked(x, masker, secret or bool(SECRET_NAME.match(str(k)))) for k, x in v.items()}
+        return {
+            masker.text(str(k)): _masked(x, masker, secret or bool(SECRET_NAME.match(str(k)))) for k, x in v.items()
+        }
     return v
 
 
@@ -99,15 +101,27 @@ def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = 
         warnings: list[str] = []
         fill = None
         if spec.project_dir is None:
+
             def fill(dest: Path) -> None:
                 runner.fetch_commit(spec, dest, on_copy, warnings)
+
         render_ee(spec, eedir, fill)
         (eedir / "bin" / "glodrik-vars-preview").write_bytes(SCRIPT.read_bytes())
-        request = {"root": EE_ROOT, "playbook": spec.playbook, "host": host, "limit": spec.limit,
-                   "ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)]}
+        request = {
+            "root": EE_ROOT,
+            "playbook": spec.playbook,
+            "host": host,
+            "limit": spec.limit,
+            "ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)],
+        }
         try:
-            r = subprocess.run(preview_cmd(runner._in_ee(spec, eedir, stdin=True)), input=json.dumps(request),
-                               capture_output=True, text=True, timeout=TIMEOUT)
+            r = subprocess.run(
+                preview_cmd(runner._in_ee(spec, eedir, stdin=True)),
+                input=json.dumps(request),
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT,
+            )
         except subprocess.TimeoutExpired:
             raise PreviewError(f"Ansible took longer than {TIMEOUT} seconds") from None
         masker = Masker(spec.secrets(), spec.mask_patterns)
