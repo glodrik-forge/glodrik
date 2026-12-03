@@ -1602,6 +1602,61 @@ def test_organization_switcher(page, ui, api):
     api.call("DELETE", f"/organizations/{org['id']}")
 
 
+def test_foreman_source_and_cloned_credential(page, ui, api):
+    """A Foreman / Red Hat Satellite source's form: its credential and plugin options, no project. A clone keeps the
+    stored password; for another server it asks for it."""
+    n = uuid.uuid4().hex[:6]
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {
+            "name": f"sat {n}",
+            "kind": "foreman",
+            "url": "https://sat.example.com",
+            "username": "u",
+            "password": "pw-sat",
+        },
+    )
+    inv = api.call("POST", "/inventories", {"name": f"sat {n}"})
+    page.goto(f"{ui}/inventories/{inv['id']}/sources/new")
+    page.locator("#s-name").fill("Satellite")
+    page.locator("#s-kind").click()
+    page.get_by_role("option", name="Foreman / Red Hat Satellite").click()
+    expect(page.locator("#s-project")).to_have_count(0)
+    page.locator("#s-login").click()
+    page.get_by_role("option", name=re.compile(f"sat {n}")).click()
+    page.locator("#s-options").fill("want_facts: true\ngroup_prefix: sat_\n")
+    page.get_by_label("Sync after creating").uncheck()
+    page.get_by_role("button", name="Add source").click()
+    expect(page.get_by_role("row").filter(has_text="Satellite").first).to_contain_text("Foreman / Red Hat Satellite")
+    (src,) = api.call("GET", f"/inventories/{inv['id']}/sources")
+    assert (src["kind"], src["options"], src["credential_ids"]) == (
+        "foreman",
+        {"want_facts": True, "group_prefix": "sat_"},
+        [cred["id"]],
+    )
+    page.goto(f"{ui}/inventories/{inv['id']}/sources/{src['id']}/edit")  # what's stored is shown and kept
+    expect(page.locator("#s-login")).to_contain_text(f"sat {n}")
+    expect(page.locator("#s-options")).to_have_value(re.compile("group_prefix: sat_"))
+    page.get_by_label("Sync after saving").uncheck()
+    page.get_by_role("button", name="Save changes").click()
+    expect(page.get_by_role("row").filter(has_text="Satellite").first).to_be_visible()
+    assert api.call("GET", f"/inventories/{inv['id']}/sources/{src['id']}")["options"] == src["options"]
+
+    page.goto(f"{ui}/credentials/{cred['id']}")
+    page.get_by_role("button", name="More actions").click()
+    page.get_by_role("menuitem", name="Clone credential").click()
+    expect(page.locator("#c-name")).to_have_value(f"sat {n} copy")
+    page.locator("#c-url").fill("https://other.example.com")
+    page.get_by_role("button", name="Create credential").click()
+    expect(page.get_by_text("for another server, the clone needs its secrets entered again")).to_be_visible()
+    page.locator("#c-url").fill("https://sat.example.com/other")
+    page.get_by_role("button", name="Create credential").click()
+    expect(page.get_by_role("heading", name=f"sat {n} copy", level=1)).to_be_visible()
+    clone = next(c for c in api.call("GET", "/credentials") if c["name"] == f"sat {n} copy")
+    assert clone["has_password"] and clone["url"] == "https://sat.example.com/other"
+
+
 def test_new_organization_and_team(page, ui, api):
     """A new organization becomes the one shown; a new team is in the sidebar's menu at once, and choosing it keeps
     the whole organization's credentials in the list, not another team's."""

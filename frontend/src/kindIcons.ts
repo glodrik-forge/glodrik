@@ -8,6 +8,7 @@ import BoxesIcon from "@patternfly/react-icons/dist/esm/icons/boxes-icon";
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
 import CertificateIcon from "@patternfly/react-icons/dist/esm/icons/certificate-icon";
 import ClipboardListIcon from "@patternfly/react-icons/dist/esm/icons/clipboard-list-icon";
+import CloudIcon from "@patternfly/react-icons/dist/esm/icons/cloud-icon";
 import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
@@ -18,6 +19,7 @@ import HashtagIcon from "@patternfly/react-icons/dist/esm/icons/hashtag-icon";
 import IdBadgeIcon from "@patternfly/react-icons/dist/esm/icons/id-badge-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
+import MonitoringIcon from "@patternfly/react-icons/dist/esm/icons/monitoring-icon";
 import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/outlined-folder-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
@@ -123,6 +125,9 @@ export const CREDENTIAL_ICONS: Record<CredentialKind, typeof CubeIcon> = {
   ca: CertificateIcon,
   galaxy: BoxesIcon,
   netbox: SitemapIcon,
+  foreman: ServerIcon,
+  aws: CloudIcon,
+  checkmk: MonitoringIcon,
   environment: FileCodeIcon,
   smtp: EnvelopeIcon,
   entra: IdBadgeIcon,

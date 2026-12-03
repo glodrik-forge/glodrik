@@ -5,6 +5,7 @@ GLODRIK_MANAGEMENT_EE names one."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -113,15 +114,31 @@ def test_netbox_plugin_and_library(image):
     run(image, "ansible-doc -t inventory netbox.netbox.nb_inventory >/dev/null && python3 -c 'import pynetbox'")
 
 
-def test_netbox_inventory_gets_as_far_as_connecting_without_warnings(image):
-    """Nothing is missing or deprecated: all that's wrong is that nothing answers."""
-    out = run(
-        image,
-        "cd /tmp && printf 'plugin: netbox.netbox.nb_inventory\\napi_endpoint: https://127.0.0.1:9\\n'"
-        " > netbox_inventory.yml && ansible-inventory -i netbox_inventory.yml --list 2>&1",
-    )
-    assert "Connection refused" in out
-    assert "deprecat" not in out.lower() and "must be installed" not in out
+PLUGINS = [
+    ("netbox_inventory.yml", "netbox.netbox.nb_inventory", "NETBOX_API", ["NETBOX_TOKEN"]),
+    ("foreman.yml", "theforeman.foreman.foreman", "FOREMAN_SERVER", ["FOREMAN_USER", "FOREMAN_PASSWORD"]),
+    ("aws_ec2.yml", "amazon.aws.aws_ec2", "AWS_URL", ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]),
+    (
+        "checkmk.yml",
+        "checkmk.general.checkmk",
+        "CHECKMK_VAR_SERVER_URL",
+        ["CHECKMK_VAR_SITE", "CHECKMK_VAR_API_USER", "CHECKMK_VAR_API_SECRET"],
+    ),
+]
+
+
+@pytest.mark.parametrize("file,plugin,server,login", PLUGINS)
+def test_inventory_plugins_get_as_far_as_connecting(image, file, plugin, server, login):
+    """The plugins of the sources without a project: nothing is missing or deprecated, only nothing answers."""
+    options = {
+        "plugin": plugin,
+        **({"regions": ["eu-central-1"], "use_deprecated_tags": False} if "aws" in plugin else {}),
+    }
+    env = [x for n in login for x in ("-e", f"{n}=x")]
+    script = f"cd /tmp && echo '{json.dumps(options)}' > {file} && (ansible-inventory -i {file} --list 2>&1 || true)"
+    out = run(image, script, "-e", f"{server}=https://127.0.0.1:9", *env)
+    assert "onnection refused" in out or "Could not connect" in out, out
+    assert "deprecat" not in out.lower() and "must be installed" not in out and "No module named" not in out, out
 
 
 def test_no_package_manager_or_compiler(image):

@@ -72,8 +72,22 @@ function useReserved(): Set<string> {
 
 const PRIORITY = "ansible_group_priority";
 
-/** Ansible's !vault: an encrypted value, read into what JSON holds for it. */
-const VAULT_TAGS = [{ tag: "!vault", resolve: (text: string) => ({ __ansible_vault: text }) }];
+/** Ansible's !vault (an encrypted value) and !unsafe (a text that's no template), read into what JSON holds for them. */
+const VAULT_TAGS = [
+  { tag: "!vault", resolve: (text: string) => ({ __ansible_vault: text }) },
+  { tag: "!unsafe", resolve: (text: string) => ({ __ansible_unsafe: text }) },
+];
+
+/** Variables without the !unsafe marks ansible-core puts on all that plugins report: for reading, not for saving. */
+export function plainVars<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(plainVars) as T;
+  if (value && typeof value === "object") {
+    const text = (value as Record<string, unknown>).__ansible_unsafe;
+    if (Object.keys(value).length === 1 && typeof text === "string") return text as T;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plainVars(v)])) as T;
+  }
+  return value;
+}
 
 /** Encrypted values as `!vault |` blocks for stringify, everything else as it is. */
 function withVaultTags(value: unknown): unknown {
@@ -85,6 +99,12 @@ function withVaultTags(value: unknown): unknown {
       const node = new Scalar(cipher);
       node.tag = "!vault";
       node.type = "BLOCK_LITERAL";
+      return node;
+    }
+    const text = (value as Record<string, unknown>).__ansible_unsafe;
+    if (keys.length === 1 && typeof text === "string") {
+      const node = new Scalar(text);
+      node.tag = "!unsafe";
       return node;
     }
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withVaultTags(v)]));
@@ -283,7 +303,7 @@ export function VarsField({
 export function VarsView({ vars }: { vars: Record<string, unknown> }) {
   return (
     <CodeBlock>
-      <CodeBlockCode>{varsText(vars).trimEnd()}</CodeBlockCode>
+      <CodeBlockCode>{varsText(plainVars(vars)).trimEnd()}</CodeBlockCode>
     </CodeBlock>
   );
 }

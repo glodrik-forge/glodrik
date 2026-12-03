@@ -25,16 +25,20 @@ RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 
  && dnf --installroot=/rootfs clean all \
  && rm -rf /rootfs/var/cache/* /rootfs/var/log/dnf*
 COPY rootfs/ /rootfs/
-COPY requirements.txt /tmp/requirements.txt
+COPY requirements.txt requirements.yml /tmp/
 # Hummingbird ships ca-certificates-bundle, not ca-certificates, so the CA file OpenSSL and Python name
 # (/etc/pki/tls/cert.pem) is missing; the links are those ca-certificates has. The syncs add a project's
 # CAs to that file.
-# netbox.netbox before 4.0 imports Ansible's deprecated copy of six, which warns at every sync; the standard
-# library has the same. To remove with netbox.netbox 4.0.
+# netbox.netbox before 4.0 and checkmk.general import Ansible's deprecated copy of six, which warns at every sync;
+# the standard library has the same.
 RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
       -r /tmp/requirements.txt \
+ && PYTHONPATH=/rootfs/usr/local/lib/python3.15/site-packages:/rootfs/usr/local/lib64/python3.15/site-packages \
+    python3.15 -m ansible galaxy collection install \
+      --no-deps -p /rootfs/usr/share/ansible/collections -r /tmp/requirements.yml \
  && sed -i 's/^from ansible\.module_utils\.six\.moves\.urllib/from urllib/' \
       /rootfs/usr/local/lib/python3.15/site-packages/ansible_collections/netbox/netbox/plugins/inventory/nb_inventory.py \
+      /rootfs/usr/share/ansible/collections/ansible_collections/checkmk/general/plugins/module_utils/lookup_api.py \
  && ln -s python3.15 /rootfs/usr/bin/python3 \
  && ln -s /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /rootfs/etc/pki/tls/cert.pem \
  && ln -s /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /rootfs/etc/pki/tls/certs/ca-bundle.crt \

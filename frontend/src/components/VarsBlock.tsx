@@ -6,7 +6,7 @@
 import { CodeBlock, CodeBlockCode } from "@patternfly/react-core";
 import { CopyButton } from "./CopyButton";
 import { Card } from "./DetailCard";
-import { varsText } from "./VarsField";
+import { plainVars, varsText } from "./VarsField";
 
 export function VarsBlock({
   title,
@@ -19,7 +19,7 @@ export function VarsBlock({
   vars: Record<string, unknown>;
   empty?: string;
 }) {
-  const text = varsText(vars).trimEnd();
+  const text = varsText(plainVars(vars)).trimEnd();
   return (
     <Card
       title={title}

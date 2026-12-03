@@ -51,11 +51,13 @@ export function OwnerSelect({
   owners,
   value,
   onChange,
+  isDisabled,
 }: {
   id: string;
   owners: Owners;
   value: OwnerValue;
   onChange: (v: OwnerValue) => void;
+  isDisabled?: boolean;
 }) {
   const orgs = owners.organizations.filter((o) => can(o, "edit") || `org:${o.id}` === value);
   const teams = owners.teams.filter((t) => can(t, "edit") || `team:${t.id}` === value);
@@ -65,6 +67,7 @@ export function OwnerSelect({
       value={value}
       onChange={onChange}
       placeholder="Select a team"
+      isDisabled={isDisabled}
       options={[
         ...teams.map((t) => ({ value: `team:${t.id}`, label: owners.teamLabel(t.id) })),
         ...orgs.map((o) => ({ value: `org:${o.id}`, label: `${o.name} (whole organization)` })),

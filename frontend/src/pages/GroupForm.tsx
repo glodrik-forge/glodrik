@@ -12,7 +12,7 @@ import { useBreadcrumb } from "../breadcrumb";
 import { FieldHelp, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { useLoad } from "../components/useLoad";
-import { parseVars, VarsField, varsText } from "../components/VarsField";
+import { parseVars, plainVars, VarsField, varsText } from "../components/VarsField";
 import { type Owners, useOwners } from "../owners";
 import { ConnectionFields, SourcedNote, useConnectionChoices } from "./HostForm";
 import "./project-form.css";
@@ -56,7 +56,7 @@ function GroupForm({
     name: group?.name ?? "",
     priority:
       group?.priority === null || group?.priority === undefined ? "" : String(group.priority),
-    vars: varsText(group?.vars),
+    vars: varsText(sourced ? plainVars(group?.vars) : group?.vars),
     credential_id: group?.credential_id ?? "",
     gateway_id: group?.gateway_id ?? "",
   });

@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import set_committed_value
 
-from . import crypto, environments, inventories
+from . import crypto, environments, inventories, source_types
 from . import models as m
 from .schemas import plain_names
 
@@ -144,15 +144,19 @@ def _commit(session, job: m.Job) -> dict:
     }
 
 
-def credential_environment(creds: list[m.Credential], secret_key: bytes, what: str) -> tuple[dict, dict]:
-    """The variables and files (variable -> content) environment and NetBox credentials set: an inventory
-    source's in its sync, a template's application credentials in its jobs."""
+def credential_environment(creds: list[m.Credential], secret_key: bytes, what: str) -> dict[str, Any]:
+    """The variables and files (variable -> content) environment credentials and those of an application set: an
+    inventory source's in its sync, a template's application credentials in its jobs. environment_public: the
+    variables that aren't masked."""
     environment: dict[str, str] = {}
     files: dict[str, str] = {}
+    public: list[str] = []
     for c in creds:
         secrets = _secrets(secret_key, c)
-        if c.kind == "netbox":
-            entries = [("NETBOX_API", c.url or "", False), ("NETBOX_TOKEN", secrets.get("password", ""), False)]
+        if c.kind in source_types.TYPES:
+            found = source_types.variables(c.kind, c.url or "", c.username, secrets.get("password", ""))
+            entries = [(name, value, False) for name, (value, _) in found.items()]
+            public += [name for name, (_, secret) in found.items() if not secret]
         elif c.kind == "environment":
             values = secrets.get("environment") or {}
             entries = [(e["name"], values.get(e["name"], ""), e["file"]) for e in c.environment or ()]
@@ -162,7 +166,7 @@ def credential_environment(creds: list[m.Credential], secret_key: bytes, what: s
             if name in environment or name in files:
                 raise SpecError(f"two of {what}'s credentials set {name}")
             (files if is_file else environment)[name] = value
-    return environment, files
+    return {"environment": environment, "files": files, "environment_public": public}
 
 
 def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
@@ -171,20 +175,28 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
     source = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
     if source is None:
         raise SpecError("the inventory source no longer exists")
-    project = session.get(m.Project, source.project_id)
-    if job.project_revision is not None:
+    project = session.get(m.Project, source.project_id) if source.project_id else None
+    commit: dict[str, Any]
+    if source.kind != source_types.PROJECT:
+        file = source_types.plugin_file(source.kind, source.options)
+        commit = {"source_file": file, "path": file["name"]}
+    elif job.project_revision is not None:
         commit = _commit(session, job)
     elif project is not None and project.kind == "local":
         commit = {"project_dir": project.path}
     else:
         raise SpecError("the job has no commit of its git project")
-    environment, files = credential_environment(source.credentials, secret_key, "the inventory source")
+    variables = credential_environment(source.credentials, secret_key, "the inventory source")
     # The inventory's owner's defaults: its team's (none for one the organization owns), its organization's.
     inv = source.inventory
-    vaults = effective_vaults(
-        source.vault_credentials,
-        session.get(m.Team, inv.team_id) if inv.team_id else None,
-        session.get(m.Organization, inv.organization_id),
+    vaults = (
+        effective_vaults(
+            source.vault_credentials,
+            session.get(m.Team, inv.team_id) if inv.team_id else None,
+            session.get(m.Organization, inv.organization_id),
+        )
+        if project is not None
+        else []
     )
     _note(used, *source.credentials, *vaults, source.proxy_credential, source.ca_credential)
     proxy = None
@@ -199,8 +211,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
         **_environment(session, job, secret_key, used, required=False),
         "path": "." if source.path == "/" else source.path,  # "/": the whole project
         **commit,
-        "environment": environment,
-        "files": files,
+        **variables,
         "proxy": proxy,
         "ca_certificates": source.ca_credential.certificates if source.ca_credential is not None else None,
         "vaults": vault_spec(vaults, secret_key),
@@ -398,7 +409,7 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         secrets = _secrets(secret_key, c)
         spec_creds[name] = {"kind": c.kind, "username": c.username, **secrets}
 
-    environment, files = credential_environment(t.application_credentials, secret_key, "the template")
+    variables = credential_environment(t.application_credentials, secret_key, "the template")
     vaults = effective_vaults(t.vault_credentials, t.team, t.team.organization)
     _note(used, *creds.values(), *vaults, *t.application_credentials)
 
@@ -423,8 +434,7 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         # Ansible Vault passwords, one --vault-id each (docs: design/vault.md).
         "vaults": vault_spec(vaults, secret_key),
         # Application credentials: variables, and files whose path a variable names, in the playbook's environment.
-        "environment": environment,
-        "files": files,
+        **variables,
         "default_credential": default_name,
         "scope": "strict" if job.strict_scope else "inventory",
         "default_credential_from": default_from,

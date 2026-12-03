@@ -164,10 +164,10 @@ def inventory_sync_job(
     """A pending sync of the source, not queued yet: it reads the project's last synced commit (a local
     project: its directory; the caller refuses a git project that was never synced). The source's row is
     locked by the caller."""
-    project = session.get(m.Project, src.project_id)
+    project = session.get(m.Project, src.project_id) if src.project_id else None
     inv = session.get(m.Inventory, src.inventory_id)
     revision, submodules, content, branch = None, [], None, None
-    if project.kind == "git":
+    if project is not None and project.kind == "git":
         revision, submodules, content = project.revision, project.submodules, project.content_revision
         branch = project.synced_branch or project.branch
     job = m.Job(
@@ -175,7 +175,7 @@ def inventory_sync_job(
         kind="inventory_sync",
         inventory_source_id=src.id,
         inventory_id=inv.id,
-        project_id=project.id,
+        project_id=src.project_id,
         project_revision=revision,
         project_branch=branch,
         project_submodules=list(submodules),

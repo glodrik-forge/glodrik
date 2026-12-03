@@ -484,7 +484,7 @@ Certificates = Annotated[str, Field(max_length=262144)]
 # A credential's URL: checked per kind in the routes (a proxy's has no login and no path).
 CredentialUrl = Annotated[str, Field(max_length=300, pattern=r"^(https?|smtps?|smtp\+insecure)://[^\s]+$")]
 
-CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|environment|smtp|entra|vault|registry)$"
+CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|foreman|aws|checkmk|environment|smtp|entra|vault|registry)$"
 # An environment credential's entries: variable names as the shell takes them. Names that would change how
 # Ansible, Python or the shell behave are refused (ANSIBLE_*, PYTHON*, LD_*, PATH, HOME, …): a credential
 # could otherwise turn off the sync's safety settings. The variables netbox credentials set are refused too.
@@ -525,6 +525,8 @@ class EnvironmentEntryOut(BaseModel):
 
 
 class CredentialIn(OwnerIn, In):
+    # A credential of the same kind and owner: secrets left out are copied from it.
+    clone_of: uuid.UUID | None = None
     name: Name
     kind: str = Field(default="ssh", pattern=CREDENTIAL_KINDS)
     username: OptionalName = ""
@@ -868,14 +870,17 @@ class GroupOut(Out):
 
 # --- inventory sources ---------------------------------------------------------
 
-SOURCE_CREDENTIAL_KINDS = ("environment", "netbox")
+SourceKind = Literal["project", "netbox", "foreman", "aws", "checkmk"]
 
 
 class InventorySourceIn(In):
     name: Name
     description: Description = ""
-    project_id: uuid.UUID
-    path: SourcePath  # a file, a directory, a plugin configuration, or "/" for the whole project
+    # Without a project: the plugin of the kind, with its options and a credential of the kind (source_types.py).
+    kind: SourceKind = "project"
+    options: Vars = {}
+    project_id: uuid.UUID | None = None
+    path: SourcePath | None = None  # a file, a directory, a plugin configuration, or "/" for the whole project
     execution_environment_id: uuid.UUID | None = None  # None: Glodrik's management EE
     credential_ids: list[uuid.UUID] = Field(default=[], max_length=20)
     # For the project's vaulted files ansible-inventory reads (group_vars beside the path, say).
@@ -894,6 +899,7 @@ class InventorySourcePatch(Patch):
     description: Description | None = None
     project_id: uuid.UUID | None = None
     path: SourcePath | None = None
+    options: Vars | None = None
     execution_environment_id: uuid.UUID | None = None
     credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
     vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
@@ -914,7 +920,9 @@ class InventorySourceOut(Out):
     name: str
     description: str
     position: int
-    project_id: uuid.UUID
+    kind: str
+    options: dict[str, Any]
+    project_id: uuid.UUID | None
     path: str
     execution_environment_id: uuid.UUID | None
     credential_ids: list[uuid.UUID]

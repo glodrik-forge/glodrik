@@ -10,6 +10,8 @@ See Inventory sources (docs: design/inventory-sources.md#execution-environment) 
 |---|---|
 | `ansible` (pinned in `requirements.txt`): ansible-core and the community collections | Glodrik's sync playbooks, `ansible-galaxy` for requirements files, `ansible-inventory` and the collections' inventory plugins |
 | `pynetbox`, `pytz` | `netbox.netbox`, for sources with a `netbox` credential |
+| `requests`, `boto3` | `theforeman.foreman` and `amazon.aws`, for Foreman / Red Hat Satellite and Amazon EC2 sources |
+| `checkmk.general` (pinned in `requirements.yml`) | Checkmk sources |
 | `ansible-runner`, `dumb-init` | How the worker runs the playbooks; PID 1 under the entrypoint |
 | `git`, `git-lfs` (as a system-wide filter), `ssh`, `ssh-keygen` | Project syncs over HTTPS and SSH, LFS files, submodules |
 | `bash`, coreutils, `find`, `grep`, `sed`, `tar`, `gzip` | ansible-runner, the shell module, and EEs built on this one |

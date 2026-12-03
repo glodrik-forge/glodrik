@@ -81,7 +81,7 @@ describe("KIND_OPTIONS", () => {
   it("lists the kinds by name", () => {
     const labels = KIND_OPTIONS.map((o) => o.label);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
-    expect(labels[0]).toBe("Ansible Vault");
+    expect(labels[0]).toBe("Amazon Web Services");
   });
 });
 

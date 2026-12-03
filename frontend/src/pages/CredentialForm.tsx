@@ -19,7 +19,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { api, type Credential, type CredentialKind, countCertificates } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { CredentialIcon } from "../components/CredentialIcon";
@@ -37,6 +37,7 @@ import {
   type SecretField,
   secretLabel,
   secretRequired,
+  usernameLabel,
 } from "../credentials";
 import { credentialIcon } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
@@ -60,7 +61,11 @@ interface EntryDraft {
 }
 
 export function CredentialFormPage() {
-  const { id } = useParams();
+  const { id: edited } = useParams();
+  const [params] = useSearchParams();
+  // /credentials/new?clone=<id>: the form starts with that credential, and its stored secrets are copied.
+  const clone = edited ? null : params.get("clone");
+  const id = edited ?? clone;
   const owners = useOwners();
   const credential = useLoad(
     (s) => (id ? api.get<Credential>(`/credentials/${id}`, s) : Promise.resolve(undefined)),
@@ -80,27 +85,40 @@ export function CredentialFormPage() {
   return (
     <CredentialForm
       key={credential.data?.id ?? "new"}
-      credential={credential.data}
+      source={credential.data}
+      clone={Boolean(clone)}
       owners={owners}
     />
   );
 }
 
-function CredentialForm({ credential, owners }: { credential?: Credential; owners: Owners }) {
+/** source: the credential edited or, with clone, the one cloned. */
+function CredentialForm({
+  source,
+  clone,
+  owners,
+}: {
+  source?: Credential;
+  clone: boolean;
+  owners: Owners;
+}) {
+  const credential = clone ? undefined : source;
   const navigate = useNavigate();
-  const [kind, setKind] = useState<CredentialKind>(credential?.kind ?? "ssh");
-  const [owner, setOwner] = useOwner(owners, credential);
-  const [name, setName] = useState(credential?.name ?? "");
-  const [username, setUsername] = useState(credential?.username ?? "");
-  const [url, setUrl] = useState(credential?.url ?? "");
-  const [authUrl, setAuthUrl] = useState(credential?.auth_url ?? "");
+  const [kind, setKind] = useState<CredentialKind>(source?.kind ?? "ssh");
+  const [owner, setOwner] = useOwner(owners, source);
+  const [name, setName] = useState(
+    clone && source ? `${source.name.slice(0, 120)} copy` : (source?.name ?? ""),
+  );
+  const [username, setUsername] = useState(source?.username ?? "");
+  const [url, setUrl] = useState(source?.url ?? "");
+  const [authUrl, setAuthUrl] = useState(source?.auth_url ?? "");
   // entra: the tenant (ID or domain); the API stores the authority URL with it.
   const [tenant, setTenant] = useState(
-    credential?.kind === "entra" ? ((credential.url ?? "").split("/").pop() ?? "") : "",
+    source?.kind === "entra" ? ((source.url ?? "").split("/").pop() ?? "") : "",
   );
-  const [certificates, setCertificates] = useState(credential?.certificates ?? "");
+  const [certificates, setCertificates] = useState(source?.certificates ?? "");
   const [entries, setEntries] = useState<EntryDraft[]>(() =>
-    (credential?.environment ?? []).map((e, i) => ({
+    (source?.environment ?? []).map((e, i) => ({
       key: i + 1,
       name: e.name,
       file: e.file,
@@ -113,21 +131,24 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
   const [unlocked, setUnlocked] = useState<Set<SecretField>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const back = credential ? `/credentials/${credential.id}` : "/credentials";
+  const back = source ? `/credentials/${source.id}` : "/credentials";
   useBreadcrumb(
     credential
       ? [{ label: credential.name, to: back }, { label: "Edit" }]
-      : [{ label: "New credential" }],
+      : clone && source
+        ? [{ label: source.name, to: back }, { label: "Clone" }]
+        : [{ label: "New credential" }],
   );
 
   const has = (f: SecretField) =>
-    Boolean(secrets[f] || (credential && isSet(credential, f) && !unlocked.has(f)));
+    Boolean(secrets[f] || (source && isSet(source, f) && !unlocked.has(f)));
   const u = username.trim();
   const proxyUrlOk = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
   const smtpUrlOk = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(
     url.trim(),
   );
   const registryUrlOk = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
+  const checkmkUrlOk = /^https?:\/\/[^/\s?#@]+(\/[^/\s?#@]+)*\/[A-Za-z0-9_-]+\/?$/.test(url.trim());
   const names = entries.map((e) => e.name.trim());
   const kindValid: Record<CredentialKind, boolean> = {
     ssh: Boolean(u),
@@ -136,6 +157,9 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
     ca: certificates.includes("-----BEGIN CERTIFICATE-----"),
     galaxy: HTTP_URL.test(url.trim()) && (!authUrl.trim() || HTTP_URL.test(authUrl.trim())),
     netbox: HTTP_URL.test(url.trim()) && has("password"),
+    foreman: HTTP_URL.test(url.trim()) && Boolean(u) && has("password"),
+    aws: Boolean(u) && has("password"),
+    checkmk: checkmkUrlOk && Boolean(u) && has("password"),
     environment:
       entries.length > 0 &&
       entries.every(
@@ -150,7 +174,16 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
     registry: registryUrlOk && Boolean(u) && has("password"),
   };
   const valid = Boolean(name.trim() && owner && kindValid[kind]);
-  const withUsername = ["ssh", "scm", "proxy", "smtp", "registry"].includes(kind);
+  const withUsername = [
+    "ssh",
+    "scm",
+    "proxy",
+    "foreman",
+    "aws",
+    "checkmk",
+    "smtp",
+    "registry",
+  ].includes(kind);
 
   async function upload(files: FileList | null) {
     const texts = await Promise.all([...(files ?? [])].map((f) => f.text()));
@@ -165,7 +198,8 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
     const body: Record<string, unknown> = { name: name.trim(), ...ownerFields(owner) };
     if (withUsername || kind === "entra" || kind === "vault") body.username = u;
     if (kind === "entra") body.url = ENTRA_AUTHORITY + tenant.trim();
-    if (["proxy", "galaxy", "netbox", "smtp", "registry"].includes(kind)) body.url = url.trim();
+    if (["proxy", "galaxy", "netbox", "foreman", "checkmk", "smtp", "registry"].includes(kind))
+      body.url = url.trim();
     if (kind === "smtp") body.certificates = certificates.trim() ? certificates : null;
     if (kind === "ca") body.certificates = certificates;
     if (kind === "galaxy") body.auth_url = authUrl.trim() || null;
@@ -188,7 +222,11 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
         delete body.organization_id;
         saved = await api.patch<Credential>(`/credentials/${credential.id}`, body);
       } else {
-        saved = await api.post<Credential>("/credentials", { ...body, kind });
+        saved = await api.post<Credential>("/credentials", {
+          ...body,
+          kind,
+          ...(clone && source ? { clone_of: source.id } : {}),
+        });
       }
       navigate(`/credentials/${saved.id}`);
     } catch (err) {
@@ -231,7 +269,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
       <PageSection className="glodrik-form-page-head">
         <div className="glodrik-form-narrow glodrik-form-head">
           <KindTitle kind="credential" icon={{ Icon: credentialIcon(kind), tone: "infra" }}>
-            {credential ? "Edit credential" : "New credential"}
+            {credential ? "Edit credential" : clone ? "Clone credential" : "New credential"}
           </KindTitle>
           <span className="glodrik-muted">
             <span className="glodrik-required">*</span> Required
@@ -267,7 +305,13 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
                   </FieldHelp>
                 }
               >
-                <OwnerSelect id="c-owner" owners={owners} value={owner} onChange={setOwner} />
+                <OwnerSelect
+                  id="c-owner"
+                  owners={owners}
+                  value={owner}
+                  onChange={setOwner}
+                  isDisabled={clone}
+                />
               </FormGroup>
               <FormGroup
                 label="Type"
@@ -277,7 +321,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
                 labelHelp={
                   <FieldHelp label="Type">
                     {KIND_HELP[kind]}
-                    {credential && " The type can't be changed later."}
+                    {source && " The type can't be changed."}
                   </FieldHelp>
                 }
               >
@@ -285,7 +329,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
                   id="c-kind"
                   value={kind}
                   onChange={(v) => setKind(v as CredentialKind)}
-                  isDisabled={Boolean(credential)}
+                  isDisabled={Boolean(source)}
                   options={KIND_OPTIONS.map((o) => ({
                     ...o,
                     icon: <CredentialIcon kind={o.value} />,
@@ -314,6 +358,13 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
                 text("c-url", "URL", url, setUrl, {
                   required: true,
                   help: "The NetBox server's address, given to the job as NETBOX_API.",
+                })}
+              {kind === "foreman" && text("c-url", "URL", url, setUrl, { required: true })}
+              {kind === "checkmk" &&
+                text("c-url", "URL", url, setUrl, {
+                  required: true,
+                  invalid: !!url && !checkmkUrlOk,
+                  help: "The server's address with the site's name: https://, the host, / and the site.",
                 })}
               {kind === "registry" &&
                 text("c-url", "Registry", url, setUrl, {
@@ -346,8 +397,8 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
                   help: "The label the content was encrypted with (ansible-vault --vault-id prod@…); empty for content without one. A template's vault credentials each have their own.",
                 })}
               {withUsername &&
-                text("c-username", "Username", username, setUsername, {
-                  required: kind === "ssh" || kind === "registry",
+                text("c-username", usernameLabel(kind), username, setUsername, {
+                  required: ["ssh", "registry", "foreman", "aws", "checkmk"].includes(kind),
                   mono: false,
                   help:
                     kind === "scm"
@@ -364,7 +415,7 @@ function CredentialForm({ credential, owners }: { credential?: Credential; owner
                   required={secretRequired(kind, f)}
                   value={secrets[f] ?? ""}
                   onChange={(v) => setSecrets((x) => ({ ...x, [f]: v }))}
-                  stored={Boolean(credential && isSet(credential, f))}
+                  stored={Boolean(source && isSet(source, f))}
                   unlocked={unlocked.has(f)}
                   onUnlock={(on) =>
                     setUnlocked((c) => {

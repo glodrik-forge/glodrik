@@ -21,7 +21,7 @@ import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { useLoad } from "../components/useLoad";
-import { parseVars, VarsField, varsText } from "../components/VarsField";
+import { parseVars, plainVars, VarsField, varsText } from "../components/VarsField";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
@@ -181,7 +181,7 @@ function HostForm({
     name: host?.name ?? "",
     address: host && host.address !== host.name ? host.address : "",
     port: String(host?.port ?? 22),
-    vars: varsText(host?.vars),
+    vars: varsText(sourced ? plainVars(host?.vars) : host?.vars),
     credential_id: host?.credential_id ?? "",
     gateway_id: host?.gateway_id ?? "",
   });

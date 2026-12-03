@@ -155,6 +155,7 @@ class JobSpec:
     # Application credentials: variables, and files whose path a variable names, in the playbook's environment;
     # masked in the output.
     environment: dict[str, str] = field(default_factory=dict)
+    environment_public: list[str] = field(default_factory=list)  # those that aren't masked
     files: dict[str, str] = field(default_factory=dict)
     # How the image gets here (docs: design/execution-environments.md): "missing", "always" or "never" (a spec
     # without one: never, as before execution environments were objects), with its registry's login.
@@ -190,7 +191,7 @@ class JobSpec:
             + list(self.secret_vars.values())
             + [v.password for v in self.vaults]
             + ([self.ee_registry.password] if self.ee_registry else [])
-            + list(self.environment.values())
+            + [v for k, v in self.environment.items() if k not in self.environment_public]
             + list(self.files.values())
             + [g.token for g in self.galaxy if g.token]
         )
@@ -275,6 +276,8 @@ class InventorySyncSpec:
     ee_image: str | None
     path: str
     project_dir: str | None = None
+    # A source without a project: its plugin's configuration, {name, content}; the project is just that file.
+    source_file: dict[str, str] | None = None
     project_id: str | None = None
     project_revision: str | None = None
     project_submodules: list[Submodule] = field(default_factory=list)
@@ -282,6 +285,7 @@ class InventorySyncSpec:
     project_source: str | None = None
     project_content_revision: str | None = None
     environment: dict[str, str] = field(default_factory=dict)  # variables
+    environment_public: list[str] = field(default_factory=list)  # those that aren't masked
     files: dict[str, str] = field(default_factory=dict)  # variable -> the file's content
     proxy: Proxy | None = None
     ca_certificates: str | None = None
@@ -293,7 +297,8 @@ class InventorySyncSpec:
     vaults: list[Vault] = field(default_factory=list)
 
     def secrets(self) -> list[str]:
-        out = [*self.environment.values(), *self.files.values(), *(v.password for v in self.vaults)]
+        out = [v for k, v in self.environment.items() if k not in self.environment_public]
+        out += [*self.files.values(), *(v.password for v in self.vaults)]
         if self.proxy is not None and self.proxy.password:
             out.append(self.proxy.password)
         if self.ee_registry is not None:
@@ -393,6 +398,31 @@ def parse_environment(data: dict) -> tuple[dict[str, str], dict[str, str]]:
     return environment, files
 
 
+def parse_public(data: dict, environment: dict[str, str]) -> list[str]:
+    """The credentials' variables that are no secrets (a server's address, a user name): not masked."""
+    public = data.get("environment_public") or []
+    if not isinstance(public, list) or any(n not in environment for n in public):
+        raise SpecError("spec: environment_public names variables of environment")
+    return public
+
+
+SOURCE_FILE_RE = re.compile(r"^[a-z0-9_]{1,60}\.yml$")
+
+
+def parse_source_file(data: dict) -> dict[str, str]:
+    f = data["source_file"]
+    if (
+        not isinstance(f, dict)
+        or not isinstance(f.get("name"), str)
+        or not SOURCE_FILE_RE.match(f["name"])
+        or not isinstance(f.get("content"), str)
+        or len(f["content"]) > 1024 * 1024
+        or f["name"] != data.get("path")
+    ):
+        raise SpecError("spec: source_file is {name, content}, its name the path")
+    return {"name": f["name"], "content": f["content"]}
+
+
 def _proxy(px, where: str) -> Proxy | None:
     if px is None:
         return None
@@ -439,7 +469,11 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
     environment, files = parse_environment(data)
     project_dir = _optional_str(data, "project_dir", "spec")
     project: dict = {}
-    if project_dir is None:
+    if data.get("source_file") is not None:
+        if project_dir is not None or data.get("project_id") is not None:
+            raise SpecError("spec: source_file is for a source without a project")
+        project = dict(source_file=parse_source_file(data))
+    elif project_dir is None:
         project_id = _optional_str(data, "project_id", "spec")
         revision = _optional_str(data, "project_revision", "spec")
         if project_id is None or not UUID_RE.match(project_id):
@@ -460,6 +494,7 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
         path=relative_path(data.get("path"), "spec: path"),
         project_dir=project_dir,
         environment=environment,
+        environment_public=parse_public(data, environment),
         files=files,
         proxy=_proxy(data.get("proxy"), "spec: proxy"),
         ca_certificates=_cas(data, "spec"),
@@ -783,6 +818,7 @@ def parse(data: dict) -> JobSpec:
         secret_vars=secret_vars,
         vaults=vaults,
         environment=environment,
+        environment_public=parse_public(data, environment),
         files=files,
         **_pull(data),
         project_id=project_id if repo else None,

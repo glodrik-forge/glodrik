@@ -39,7 +39,15 @@ import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { PermissionsView } from "../components/Permissions";
 import { useLoad } from "../components/useLoad";
-import { isSet, KIND_CARD, placeLink, SECRET_FIELDS, secretLabel, USE_KINDS } from "../credentials";
+import {
+  isSet,
+  KIND_CARD,
+  placeLink,
+  SECRET_FIELDS,
+  secretLabel,
+  USE_KINDS,
+  usernameLabel,
+} from "../credentials";
 import { credentialIcon, type IconKind, KIND_ICONS } from "../kindIcons";
 import { useOwners } from "../owners";
 import { DeleteCredentialModal } from "./Credentials";
@@ -117,6 +125,9 @@ export function CredentialPage() {
                     )}
                   >
                     <DropdownList>
+                      <DropdownItem onClick={() => navigate(`/credentials/new?clone=${c?.id}`)}>
+                        Clone credential
+                      </DropdownItem>
                       <DropdownItem
                         isDanger
                         onClick={() => {
@@ -223,7 +234,7 @@ function KindRows({ c }: { c: Credential }) {
           <Row term="Auth URL">{mono(c.auth_url, "None: no single sign-on")}</Row>
         </>
       )}
-      {c.kind === "netbox" && <Row term="URL">{mono(c.url)}</Row>}
+      {["netbox", "foreman", "checkmk"].includes(c.kind) && <Row term="URL">{mono(c.url)}</Row>}
       {c.kind === "registry" && <Row term="Registry">{mono(c.url)}</Row>}
       {c.kind === "smtp" && <Row term="Server">{mono(c.url)}</Row>}
       {c.kind === "entra" && (
@@ -233,8 +244,10 @@ function KindRows({ c }: { c: Credential }) {
         </>
       )}
       {c.kind === "vault" && <Row term="Vault ID">{mono(c.username, "None: the default ID")}</Row>}
-      {["ssh", "scm", "proxy", "smtp", "registry"].includes(c.kind) && (
-        <Row term="Username">
+      {["ssh", "scm", "proxy", "foreman", "aws", "checkmk", "smtp", "registry"].includes(
+        c.kind,
+      ) && (
+        <Row term={usernameLabel(c.kind)}>
           {c.username || none(c.kind === "scm" ? "None: the URL names it" : "None: no login")}
         </Row>
       )}

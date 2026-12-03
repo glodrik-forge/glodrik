@@ -19,9 +19,18 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api, can, type Inventory, type InventorySource, type Project, shortCommit } from "../api";
+import {
+  api,
+  can,
+  type Inventory,
+  type InventorySource,
+  type Project,
+  SOURCE_KINDS,
+  shortCommit,
+} from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CreateFirst } from "../components/CreateFirst";
+import { CredentialIcon } from "../components/CredentialIcon";
 import { KindLink } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
 import { SyncStateCell } from "../components/ProjectStatus";
@@ -128,7 +137,7 @@ export function SourcesTab({
               <Tr>
                 <Th>#</Th>
                 <Th>Source</Th>
-                <Th>Project and path</Th>
+                <Th>Reads from</Th>
                 <Th modifier="nowrap">Last sync</Th>
                 <Th>Status</Th>
                 <Th className="glodrik-number" modifier="nowrap">
@@ -141,7 +150,7 @@ export function SourcesTab({
               {paging.shown.map((x) => {
                 const i = rows.indexOf(x);
                 const state = sourceState(x);
-                const project = projectOf(x.project_id);
+                const project = x.project_id ? projectOf(x.project_id) : undefined;
                 const triggers = sourceTriggers(x);
                 return (
                   <Tr key={x.id} className={state === "failed" ? "glodrik-row-failed" : undefined}>
@@ -181,8 +190,12 @@ export function SourcesTab({
                         </div>
                       )}
                     </Td>
-                    <Td dataLabel="Project and path">
-                      {project ? (
+                    <Td dataLabel="Reads from">
+                      {x.kind !== "project" ? (
+                        <>
+                          <CredentialIcon kind={x.kind} /> {SOURCE_KINDS[x.kind]}
+                        </>
+                      ) : project ? (
                         <KindLink kind="project" to={`/projects/${project.id}`}>
                           {project.name}
                         </KindLink>

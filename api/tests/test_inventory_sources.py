@@ -5,6 +5,7 @@ design/inventory-sources.md). Syncs are applied directly here, as the API will a
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import pytest
@@ -121,6 +122,22 @@ def test_sync_removes_what_it_no_longer_reports(api, inv, db):
     hosts = hosts_by_name(api, inv)
     assert list(hosts) == ["db1.example.com"] and hosts["db1.example.com"]["address"] == "10.0.0.22"
     assert groups_by_name(api, inv) == {}
+
+
+def test_values_marked_as_no_templates(api, inv, db):
+    """ansible-core marks what plugins report. Glodrik reads addresses and ports through the mark; variables keep it."""
+    src = add_source(api, inv, "plugin")
+
+    def mark(v):
+        return {"__ansible_unsafe": v}
+
+    sync(
+        db,
+        src["id"],
+        export({"h1": {"ansible_host": mark("192.0.2.7"), "ansible_port": mark("2222"), "note": mark("{{ x }}")}}),
+    )
+    host = hosts_by_name(api, inv)["h1"]
+    assert (host["address"], host["port"], host["vars"]) == ("192.0.2.7", 2222, {"note": mark("{{ x }}")})
 
 
 def test_sync_with_files_left_out(api, client, worker, inv):
@@ -764,3 +781,120 @@ def test_inventory_vars_come_first(api, inv, db, client, worker):
 def test_reserved_variables_are_listed(api):
     names = api.get("/variables/reserved")
     assert "ansible_user" in names and "ansible_connection" in names and names == sorted(names)
+
+
+LOGINS = {
+    "netbox": {"url": "https://netbox.example.com", "password": "tok3n-netbox"},
+    "foreman": {"url": "https://satellite.example.com/", "username": "admin", "password": "pw-foreman"},
+    "aws": {"username": "AKIAEXAMPLE", "password": "aws-secret"},
+    "checkmk": {"url": "https://cmk.example.com/prod", "username": "automation", "password": "cmk-secret"},
+}
+
+
+@pytest.mark.parametrize(
+    "kind,file,options,environment,public",
+    [
+        (
+            "netbox",
+            "netbox_inventory.yml",
+            {"group_by": ["site"]},
+            {"NETBOX_API": "https://netbox.example.com", "NETBOX_TOKEN": "tok3n-netbox"},
+            [],
+        ),
+        (
+            "foreman",
+            "foreman.yml",
+            {"want_facts": True, "compose": {"ansible_host": "foreman_ip"}},
+            {
+                "FOREMAN_SERVER": "https://satellite.example.com",
+                "FOREMAN_USER": "admin",
+                "FOREMAN_PASSWORD": "pw-foreman",
+            },
+            ["FOREMAN_SERVER", "FOREMAN_USER"],
+        ),
+        (
+            "aws",
+            "aws_ec2.yml",
+            {"regions": ["eu-central-1"]},
+            {"AWS_ACCESS_KEY_ID": "AKIAEXAMPLE", "AWS_SECRET_ACCESS_KEY": "aws-secret"},
+            [],
+        ),
+        (
+            "checkmk",
+            "checkmk.yml",
+            {"folder": "/linux"},
+            {
+                "CHECKMK_VAR_SERVER_URL": "https://cmk.example.com",
+                "CHECKMK_VAR_SITE": "prod",
+                "CHECKMK_VAR_API_USER": "automation",
+                "CHECKMK_VAR_API_SECRET": "cmk-secret",
+            },
+            ["CHECKMK_VAR_SERVER_URL", "CHECKMK_VAR_SITE", "CHECKMK_VAR_API_USER"],
+        ),
+    ],
+)
+def test_source_without_a_project(api, client, worker, inv, kind, file, options, environment, public):
+    cred = api.post("/credentials", {"name": f"{kind}-{uid()}", "kind": kind, **LOGINS[kind]})
+    path = f"/inventories/{inv['id']}/sources"
+    body = {"name": kind, "kind": kind, "options": options, "credential_ids": [cred["id"]]}
+    src = api.post(path, body)
+    assert (src["kind"], src["options"], src["project_id"], src["path"]) == (kind, options, None, "")
+    job = api.post(f"{path}/{src['id']}/sync", {})
+    assert job["project_id"] is None
+    _start(client, worker, job)
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["path"] == spec["source_file"]["name"] == file
+    content = json.loads(spec["source_file"]["content"])
+    assert content.pop("plugin") and {k: content[k] for k in options} == options
+    assert content.get("use_deprecated_tags") == (False if kind == "aws" else None)
+    assert spec["environment"] == environment and spec["environment_public"] == public and spec["vaults"] == []
+    parsed = _worker_spec().parse_any(spec)
+    assert not set(parsed.secrets()) & {environment[p] for p in public}
+    _finish(client, worker, job, inventory=NETBOX)
+    assert api.get(f"{path}/{src['id']}")["sync_status"] == "successful" and len(hosts_by_name(api, inv)) == 2
+
+
+def test_source_without_a_project_validation(api, inv):
+    cred = {k: api.post("/credentials", {"name": f"{k}-{uid()}", "kind": k, **v}) for k, v in LOGINS.items()}
+    path = f"/inventories/{inv['id']}/sources"
+
+    def add(kind, expect=422, **kw):
+        body = {"name": f"x-{uid()}", "kind": kind, "credential_ids": [cred[kind]["id"]], **kw}
+        return api.post(path, body, expect=expect)
+
+    # No server, login or file among the options: the credential's secret stays with its server.
+    add("netbox", options={"api_endpoint": "https://evil.example.com"})
+    add("foreman", options={"url": "https://evil.example.com"})
+    add("foreman", options={"foreman": {"url": "https://evil.example.com"}})
+    add("aws", options={"endpoint_url": "https://evil.example.com"})
+    add("aws", options={"endpoint": "https://evil.example.com"})
+    add("checkmk", options={"server_url": "https://evil.example.com"})
+    add("checkmk", options={"plugin": "ansible.builtin.script"})
+    add("netbox", options={"cache_connection": "/etc"})
+    # Its own credential, once, and no project.
+    add("foreman", credential_ids=[])
+    add("foreman", credential_ids=[cred["netbox"]["id"]])
+    add("foreman", project_id=inv["project"]["id"], path="x.yml")
+    add("foreman", sync_after_project=True)
+    api.post(path, {"name": "x", "kind": "vmware"}, expect=422)
+    src = add("foreman", expect=201)
+    api.patch(f"{path}/{src['id']}", {"kind": "aws"}, expect=422)
+    api.patch(f"{path}/{src['id']}", {"options": {"url": "https://evil.example.com"}}, expect=422)
+    assert api.patch(f"{path}/{src['id']}", {"options": {"want_facts": True}})["options"] == {"want_facts": True}
+    # A project's source takes no options and needs its project.
+    api.post(path, {"name": "p", "path": "x.yml"}, expect=422)
+    add_source(api, inv, "p", options={"a": 1}, expect=422)
+
+
+def test_application_credentials_validation(api):
+    def add(kind, expect=422, **kw):
+        api.post("/credentials", {"name": f"c-{uid()}", "kind": kind, **LOGINS[kind], **kw}, expect=expect)
+
+    add("foreman", url=None)
+    add("foreman", username="")
+    add("foreman", password=None)
+    add("aws", url="https://aws.example.com")
+    add("aws", username="")
+    add("checkmk", url="https://cmk.example.com")
+    add("checkmk", url="https://cmk.example.com/")
+    add("checkmk", url="https://cmk.example.com/a/site", expect=201)

@@ -423,3 +423,74 @@ def test_inventory_usage(api, setup, client, admin, make_user):  # noqa: F811
     headers = sign_in(client, user["username"], PASSWORD)
     assert client.get(f"/api/inventories/{inv['id']}/usage", headers=headers).json() == {"uses": [], "hidden": 1}
     assert client.get(f"/api/inventories/{other['id']}/usage", headers=headers).status_code == 404
+
+
+def test_clone_a_credential(api, setup, client):
+    from glodrik_api import crypto
+    from glodrik_api import models as m
+
+    def secrets(c):
+        with client.app.state.sessions() as session:
+            row = session.get(m.Credential, uuid.UUID(c["id"]))
+            return crypto.decrypt(client.app.state.settings.secret_key, row.id, row.secret)
+
+    team = setup["deploy"]["team_id"]
+    hub = api.post(
+        "/credentials",
+        {
+            "name": f"hub-{uuid.uuid4().hex[:6]}",
+            "team_id": team,
+            "kind": "galaxy",
+            "url": "https://hub.example.com/api/galaxy/content/published/",
+            "password": "hubtoken",
+        },
+    )
+
+    def clone(of, expect=201, **kw):
+        body = {"name": f"c-{uuid.uuid4().hex[:6]}", "team_id": team, "clone_of": of["id"], "kind": of["kind"], **kw}
+        return api.post("/credentials", body, expect=expect)
+
+    # Another path of the same server: the token comes along.
+    other = clone(hub, url="https://HUB.example.com/api/galaxy/content/validated/")
+    assert other["id"] != hub["id"] and other["has_password"] and secrets(other) == {"password": "hubtoken"}
+    assert clone(hub, url=hub["url"], password="new") and secrets(hub) == {"password": "hubtoken"}
+    assert not clone(hub, url=hub["url"], password=None)["has_password"]
+    # Another server, also as the token's: not with the stored token.
+    for moved in (
+        {"url": "https://evil.example.com/api/galaxy/content/published/"},
+        {"url": "http://hub.example.com/x/"},
+        {"url": "https://hub.example.com:8443/x/"},
+        {"url": hub["url"], "auth_url": "https://evil.example.com/token"},
+    ):
+        clone(hub, expect=422, **moved)
+    moved = clone(hub, url="https://evil.example.com/", password="typed")
+    assert secrets(moved) == {"password": "typed"}
+    # Neither another type nor another owner.
+    clone(hub, expect=422, kind="netbox", url=hub["url"])
+    clone(hub, expect=422, url=hub["url"], team_id=None, organization_id=hub["organization_id"])
+    env = api.post(
+        "/credentials",
+        {
+            "name": f"env-{uuid.uuid4().hex[:6]}",
+            "team_id": team,
+            "kind": "environment",
+            "environment": [{"name": "A", "value": "1"}, {"name": "B", "value": "2"}],
+        },
+    )
+    c = clone(env, environment=[{"name": "A"}, {"name": "B", "value": "3"}])
+    assert secrets(c) == {"environment": {"A": "1", "B": "3"}}
+    clone(env, expect=422, environment=[{"name": "C"}])
+
+
+def test_clone_needs_edit(api, setup, client, admin):
+    """Someone who may only use a credential can't clone it."""
+    deploy = setup["deploy"]
+    reader = f"u-{uuid.uuid4().hex[:6]}"
+    user = api.post("/users", {"username": reader, "password": "a-long-password"})
+    api.post("/grants", {"scope_type": "credential", "scope_id": deploy["id"], "role": "use", "user_id": user["id"]})
+    r = client.post(
+        "/api/credentials",
+        json={"name": "stolen", "team_id": deploy["team_id"], "clone_of": deploy["id"], "username": "x"},
+        headers=sign_in(client, reader, "a-long-password"),
+    )
+    assert r.status_code in (403, 404), r.text

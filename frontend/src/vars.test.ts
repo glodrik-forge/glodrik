@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { checkVars, parseVars, varsText } from "./components/VarsField";
+import { checkVars, parseVars, plainVars, varsText } from "./components/VarsField";
 
 const reserved = new Set(["ansible_user", "ansible_connection"]);
 
@@ -72,6 +72,16 @@ describe("variables in forms", () => {
     expect(varsText(vars)).toContain("ntp: pool.ntp.org");
     expect(parseVars(varsText(vars))).toEqual(vars);
     expect(checkVars(varsText(vars)).warnings).toEqual([]); // what Glodrik writes needs no warning
+  });
+});
+
+describe("texts that are no templates", () => {
+  const vars = { a: { __ansible_unsafe: "{{ x }}" }, l: [{ __ansible_unsafe: "y" }] };
+
+  it("show as plain texts and, in the editor, as !unsafe that reads back the same", () => {
+    expect(varsText(plainVars(vars))).toBe('a: "{{ x }}"\nl:\n  - "y"\n');
+    expect(varsText(vars)).toContain("!unsafe");
+    expect(parseVars(varsText(vars))).toEqual(vars);
   });
 });
 

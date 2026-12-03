@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Sequence, Set
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, NoReturn, TypeVar, overload
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cryptography import x509
@@ -52,6 +52,7 @@ from . import (
     recurrence,
     retention,
     slack,
+    source_types,
     summaries,
     teams,
     telemetry,
@@ -1567,6 +1568,9 @@ def _environment(cred: m.Credential, entries: list[s.EnvironmentEntryIn], stored
 REGISTRY_URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
 
 
+CHECKMK_URL_RE = re.compile(r"^https?://[^/\s?#@]+(/[^/\s?#@]+)*/[A-Za-z0-9_-]+$")
+
+
 def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     """Checks the credential's fields for its kind, then stores the secrets encrypted."""
     secrets = {k: v for k, v in secrets.items() if v}
@@ -1574,8 +1578,17 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     def refuse(detail: str) -> NoReturn:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
-    if cred.url is not None and cred.kind not in ("proxy", "galaxy", "netbox", "smtp", "entra", "registry"):
-        refuse("url: only for proxy, Galaxy, NetBox, SMTP, Entra app and registry credentials")
+    if cred.url is not None and cred.kind not in (
+        "proxy",
+        "galaxy",
+        "netbox",
+        "foreman",
+        "checkmk",
+        "smtp",
+        "entra",
+        "registry",
+    ):
+        refuse("url: only for proxy, Galaxy, NetBox, Foreman, Checkmk, SMTP, Entra app and registry credentials")
     if cred.url is not None and (cred.kind == "smtp") != cred.url.startswith("smtp"):
         refuse("url: smtps://, smtp:// or smtp+insecure:// for SMTP credentials, http(s):// for the others")
     if cred.auth_url is not None and cred.kind != "galaxy":
@@ -1598,6 +1611,18 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("url: required for NetBox credentials")
         if set(secrets) != {"password"} or cred.username:
             refuse("NetBox credentials have a URL and a token (password), nothing else")
+    elif cred.kind in ("foreman", "checkmk"):
+        what = "Foreman / Red Hat Satellite" if cred.kind == "foreman" else "Checkmk"
+        if not cred.url:
+            refuse(f"url: required for {what} credentials")
+        cred.url = cred.url.rstrip("/")
+        if cred.kind == "checkmk" and not CHECKMK_URL_RE.match(cred.url):
+            refuse("url: the Checkmk server and site, such as https://checkmk.example.com/mysite")
+        if not cred.username or set(secrets) != {"password"}:
+            refuse(f"{what} credentials have a URL, a username and a password (or secret), nothing else")
+    elif cred.kind == "aws":
+        if not cred.username or set(secrets) != {"password"}:
+            refuse("AWS credentials have an access key ID (username) and a secret access key (password), nothing else")
     elif cred.kind == "smtp":
         if not cred.url or not notifications.check_smtp_url(cred.url):
             refuse(
@@ -1712,6 +1737,32 @@ def _credential_use_counts(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int
     return counts
 
 
+def _server(url: str | None) -> tuple[str, str] | None:
+    return (u.scheme, u.netloc.lower()) if url and (u := urlsplit(url)) else None
+
+
+def _cloned_secrets(
+    session, acc, key: bytes, body: s.CredentialIn, cred: m.Credential, original: uuid.UUID
+) -> dict[str, Any]:
+    """The secrets a clone takes over. Needs edit on the original. They stay with its kind, its owner and, unless
+    they're all given again, its servers: cloning is no way to send a stored secret elsewhere."""
+    source = _owned(session, acc, "credential", original, EDIT)
+    if (cred.kind, cred.organization_id, cred.team_id) != (source.kind, source.organization_id, source.team_id):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "clone_of: a clone has the type and owner of the original"
+        )
+    try:
+        stored: dict[str, Any] = dict(crypto.decrypt(key, source.id, source.secret))
+    except crypto.DecryptError:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"the original's stored secrets {crypto.UNREADABLE}") from None
+    moved = any(_server(getattr(cred, f)) != _server(getattr(source, f)) for f in ("url", "auth_url"))
+    if moved and {f for f in crypto.SECRET_FIELDS if stored.get(f)} - body.model_fields_set:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "for another server, the clone needs its secrets entered again"
+        )
+    return stored
+
+
 @admin.post("/credentials", response_model=s.CredentialOut, status_code=201)
 def create_credential(body: s.CredentialIn, session: SessionDep, request: Request, acc: AccessDep):
     cred = m.Credential(
@@ -1724,10 +1775,12 @@ def create_credential(body: s.CredentialIn, session: SessionDep, request: Reques
         certificates=body.certificates,
         **_owner(session, acc, body),
     )
-    secrets = body.model_dump(include=set(crypto.SECRET_FIELDS))
+    key = request.app.state.settings.secret_key
+    stored = _cloned_secrets(session, acc, key, body, cred, body.clone_of) if body.clone_of else {}
+    secrets = {f: getattr(body, f) if f in body.model_fields_set else stored.get(f) for f in crypto.SECRET_FIELDS}
     if body.environment is not None:
-        secrets["environment"] = _environment(cred, body.environment, {})
-    _store_secrets(cred, request.app.state.settings.secret_key, secrets)
+        secrets["environment"] = _environment(cred, body.environment, stored.get("environment", {}))
+    _store_secrets(cred, key, secrets)
     session.add(cred)
     commit(session)
     return _done(acc, "credential", cred)
@@ -2491,6 +2544,16 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
     def refuse(detail: str) -> NoReturn:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
+    if src.kind == source_types.PROJECT:
+        if src.project_id is None or not src.path:
+            refuse("project_id and path: a source of a project needs both")
+        if src.options:
+            refuse("options: not for a source of a project")
+    else:
+        if src.project_id is not None or src.path or src.sync_after_project or body.vault_credential_ids:
+            refuse("project_id, path, sync_after_project, vault_credential_ids: only for a source of a project")
+        if bad := source_types.refused(src.kind, src.options):
+            refuse(f"options: {', '.join(bad)} can't be set here (the server and login come from the credential)")
     with session.no_autoflush:
         use_ref(
             session, acc, "project", src.project_id, "project_id", inv.organization_id, current=old.get("project_id")
@@ -2530,6 +2593,8 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
         src.credentials = environment_credentials(
             session, acc, body.credential_ids, inv.organization_id, "credential_ids", set(old.get("credential_ids", ()))
         )
+    if src.kind != source_types.PROJECT and sum(c.kind == src.kind for c in src.credentials) != 1:
+        refuse(f"credential_ids: one {src.kind} credential is needed")
     if body.vault_credential_ids is not None and (
         "vault_credential_ids" in body.model_fields_set or isinstance(body, s.In)
     ):
@@ -2554,7 +2619,8 @@ def create_source(inv_id: uuid.UUID, body: s.InventorySourceIn, session: Session
         id=uuid.uuid4(),
         inventory_id=inv_id,
         position=(last or 0) + 1,
-        **body.model_dump(exclude={"credential_ids", "vault_credential_ids"}),
+        **body.model_dump(exclude={"credential_ids", "vault_credential_ids", "path"}),
+        path=body.path or "",
     )
     _check_source(session, acc, inv, src, body, {})
     session.add(src)
@@ -2579,10 +2645,11 @@ def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch
         "vault_credential_ids": set(src.vault_credential_ids),
         "execution_environment_id": src.execution_environment_id,
     }
-    for f in ("name", "project_id", "path"):
-        if f in body.model_fields_set and getattr(body, f) is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{f}: can't be empty")
-    _no_nulls(body, "credential_ids", "vault_credential_ids")
+    if "name" in body.model_fields_set and body.name is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "name: can't be empty")
+    if "path" in body.model_fields_set and body.path is None:
+        body.path = ""
+    _no_nulls(body, "credential_ids", "vault_credential_ids", "options")
     apply(src, body, skip=("credential_ids", "vault_credential_ids"))
     _check_source(session, acc, src.inventory, src, body, old)
     commit(session)
@@ -2615,8 +2682,8 @@ def delete_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Ac
 
 def _inventory_sync_job(session, src: m.InventorySource, user: m.User | None, trigger: str = "manual") -> m.Job:
     """lifecycle.inventory_sync_job, refused for a git project that was never synced."""
-    project = session.get(m.Project, src.project_id)
-    if project.kind == "git" and project.revision is None:
+    project = session.get(m.Project, src.project_id) if src.project_id else None
+    if project is not None and project.kind == "git" and project.revision is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"project {project.name} of inventory source {src.name} has never been synced"
         )
@@ -3970,7 +4037,7 @@ def environment_credentials(
     session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID, field: str, current: Set[uuid.UUID] = frozenset()
 ) -> list[m.Credential]:
     """Credentials whose variables and files go into a job's environment (an inventory source's, a template's
-    application credentials): environment or NetBox credentials of the organization, with use on those not
+    application credentials): those of source_types.CREDENTIAL_KINDS, of the organization, with use on those not
     already set (current), each once, no variable set by two of them."""
     if len(set(ids)) != len(ids):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: each credential once")
@@ -3981,10 +4048,10 @@ def environment_credentials(
             c = use_ref(
                 session, acc, "credential", cid, field, organization_id, current=cid if cid in current else None
             )
-            if c.kind not in s.SOURCE_CREDENTIAL_KINDS:
+            if c.kind not in source_types.CREDENTIAL_KINDS:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    f"{field}: {c.name} isn't an {' or '.join(s.SOURCE_CREDENTIAL_KINDS)} credential",
+                    f"{field}: {c.name} isn't an {' or '.join(source_types.CREDENTIAL_KINDS)} credential",
                 )
             for var in inventories.credential_variables(c):
                 if var in seen:

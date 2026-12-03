@@ -172,3 +172,33 @@ def test_skipped_files():
     text = inventory.skipped_warning([f"f{i}" for i in range(12)])
     assert text.startswith("Not read as an inventory: f0, ") and "f9 and 2 more" in text
     assert len(inventory.skipped_warning(["x" * 5000] * 50)) < 2000
+
+
+def test_source_without_a_project(tmp_path):
+    def sync(**kw):
+        return parse_any(
+            {
+                "version": 1,
+                "kind": "inventory_sync",
+                "job_id": "j1",
+                "path": "foreman.yml",
+                "source_file": {"name": "foreman.yml", "content": '{"plugin": "theforeman.foreman.foreman"}'},
+                "environment": {"FOREMAN_USER": "admin", "FOREMAN_PASSWORD": "pw123456"},
+                "environment_public": ["FOREMAN_USER"],
+                **kw,
+            }
+        )
+
+    s = sync()
+    assert s.secrets() == ["pw123456"]
+    inventory.render(s, tmp_path / "ee", lambda dest: pytest.fail("no project to fetch"))
+    assert [p.name for p in (tmp_path / "ee" / "project").iterdir()] == ["foreman.yml"]
+    assert "pw123456" not in (tmp_path / "ee" / "project" / "foreman.yml").read_text()
+    for bad in (
+        {"source_file": {"name": "../x.yml", "content": ""}, "path": "../x.yml"},
+        {"path": "other.yml"},
+        {"project_dir": "/srv/x"},
+        {"environment_public": ["OTHER"]},
+    ):
+        with pytest.raises(SpecError):
+            sync(**bad)

@@ -277,6 +277,12 @@ export function CredentialsPage() {
                       <RowActions
                         name={c.name}
                         edit={can(c, "edit") && `/credentials/${c.id}/edit`}
+                        more={[
+                          can(c, "edit") && {
+                            label: "Clone",
+                            onClick: () => navigate(`/credentials/new?clone=${c.id}`),
+                          },
+                        ]}
                         remove={can(c, "edit") && (() => setDeleting(c))}
                       />
                     </Td>

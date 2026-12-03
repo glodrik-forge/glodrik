@@ -931,7 +931,17 @@ export interface Host {
   sources: SourceRef[];
 }
 
-/** An inventory source: ansible-inventory on a path in a project (docs: design/inventory-sources.md). Its
+/** What a source reads: a path in a project, or an application through its inventory plugin. */
+export type SourceKind = "project" | "netbox" | "foreman" | "aws" | "checkmk";
+export const SOURCE_KINDS: Record<SourceKind, string> = {
+  project: "Project",
+  netbox: "NetBox",
+  foreman: "Foreman / Red Hat Satellite",
+  aws: "Amazon EC2",
+  checkmk: "Checkmk",
+};
+
+/** An inventory source: ansible-inventory on a path in a project, or a plugin with options (docs: design/inventory-sources.md). Its
  * permissions are the inventory's: edit to change it, use to sync it. */
 export interface InventorySource {
   id: string;
@@ -940,7 +950,10 @@ export interface InventorySource {
   description: string;
   /** Its place in the order: later sources' variables win. */
   position: number;
-  project_id: string;
+  kind: SourceKind;
+  /** The plugin's options; a project's source has none. */
+  options: Record<string, unknown>;
+  project_id: string | null;
   path: string;
   /** null: Glodrik's management EE. */
   execution_environment_id: string | null;
@@ -982,6 +995,9 @@ export type CredentialKind =
   | "ca"
   | "galaxy"
   | "netbox"
+  | "foreman"
+  | "aws"
+  | "checkmk"
   | "environment"
   | "smtp"
   | "entra"
@@ -994,6 +1010,9 @@ export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
   ca: "Certificate authorities",
   galaxy: "Galaxy / Automation Hub",
   netbox: "NetBox",
+  foreman: "Foreman / Red Hat Satellite",
+  aws: "Amazon Web Services",
+  checkmk: "Checkmk",
   environment: "Environment",
   smtp: "Mail server (SMTP)",
   entra: "Microsoft Entra app",

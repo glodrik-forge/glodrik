@@ -9,3 +9,7 @@ dumb-init==1.2.5.post1
 # netbox.netbox's modules and lookups, and its inventory plugin.
 pynetbox==7.9.0
 pytz==2026.6
+# theforeman.foreman's inventory plugin.
+requests==2.34.2
+# amazon.aws's.
+boto3==1.44.18

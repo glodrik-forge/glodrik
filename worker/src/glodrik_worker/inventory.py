@@ -165,7 +165,10 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
     eedir.mkdir(mode=0o700)
     for sub in ("env", "bin", "secrets", "files", "out"):
         (eedir / sub).mkdir(mode=0o700)
-    if spec.project_dir is not None:
+    if spec.source_file is not None:
+        (eedir / "project").mkdir(mode=0o700)
+        _write(eedir / "project" / spec.source_file["name"], spec.source_file["content"])
+    elif spec.project_dir is not None:
         shutil.copytree(spec.project_dir, eedir / "project", symlinks=True)
     else:
         fill_project(eedir / "project")

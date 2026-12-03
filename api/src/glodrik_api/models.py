@@ -571,7 +571,8 @@ class Group(Base):
 
 
 class InventorySource(Base):
-    """Where an inventory's hosts and groups come from: ansible-inventory on a path in a project
+    """Where an inventory's hosts and groups come from: ansible-inventory on a path in a project (kind "project"), or
+    a plugin with the options and a credential of the kind (source_types.py)
     (docs: design/inventory-sources.md). position orders the sources; later ones' variables win."""
 
     __tablename__ = "inventory_sources"
@@ -582,9 +583,11 @@ class InventorySource(Base):
     name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
     position: Mapped[int] = mapped_column(Integer, default=0)
-    project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
-    project: Mapped[Project] = relationship()
-    path: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(20), default="project")
+    options: Mapped[dict] = mapped_column(Json, default=dict)  # the plugin's; a project's source has none
+    project_id: Mapped[uuid.UUID | None] = _fk("projects.id")
+    project: Mapped[Project | None] = relationship()
+    path: Mapped[str] = mapped_column(Text, default="")
     # None: the worker's GLODRIK_MANAGEMENT_EE.
     execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id")
     execution_environment: Mapped[ExecutionEnvironment | None] = relationship()

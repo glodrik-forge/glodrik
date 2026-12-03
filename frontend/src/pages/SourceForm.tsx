@@ -26,6 +26,8 @@ import {
   type InventorySource,
   type Job,
   type Project,
+  SOURCE_KINDS,
+  type SourceKind,
   usableBy,
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
@@ -43,11 +45,24 @@ import {
 import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
+import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
 import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
 import { environmentLabel } from "../environments";
+import { KIND_ICONS } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+
+/** What the plugin options are and the ones used most. */
+const OPTIONS_HELP: Partial<Record<SourceKind, string>> = {
+  netbox:
+    "The options of netbox.netbox.nb_inventory, as in its configuration file: group_by, query_filters, compose and others.",
+  foreman:
+    "The options of theforeman.foreman.foreman, as in its configuration file: host_filters, want_hostcollections, want_facts, compose and others.",
+  aws: "The options of amazon.aws.aws_ec2, as in its configuration file: regions, filters, hostnames, keyed_groups, compose and others. Without regions, all are read.",
+  checkmk:
+    "The options of checkmk.general.checkmk, as in its configuration file: folder, recursive, groupsources, want_ipv4 and others.",
+};
 
 export function SourceFormPage() {
   const { inv = "", id } = useParams();
@@ -92,6 +107,11 @@ function SourceForm({
   owners: Owners;
 }) {
   const navigate = useNavigate();
+  const [kind, setKind] = useState<SourceKind>(source?.kind ?? "project");
+  const ofProject = kind === "project";
+  const [options, setOptions] = useState(varsText(source?.options));
+  // The credential of the source's kind; the others (Environment) are in the list below.
+  const [login, setLogin] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: source?.name ?? "",
     description: source?.description ?? "",
@@ -131,18 +151,28 @@ function SourceForm({
     (creds.data ?? []).filter((c) => c.kind === kind && usable(c, [current ?? ""]));
   const pluginCreds = (creds.data ?? []).filter((c) => ENVIRONMENT_KINDS.includes(c.kind));
   const byId = Object.fromEntries(pluginCreds.map((c) => [c.id, c]));
+  // A source without a project has one credential of its kind.
+  const logins = ofProject
+    ? []
+    : pluginCreds.filter((c) => c.kind === kind && usable(c, source?.credential_ids ?? []));
+  const loginId = login ?? credentialIds.find((id) => byId[id]?.kind === kind) ?? "";
+  const others = ofProject ? credentialIds : credentialIds.filter((id) => byId[id]?.kind !== kind);
   const addable = pluginCreds.filter(
-    (c) => !credentialIds.includes(c.id) && can(c, "use") && usableBy(c, inventory.team_id),
+    (c) =>
+      (ofProject || c.kind === "environment") &&
+      !others.includes(c.id) &&
+      can(c, "use") &&
+      usableBy(c, inventory.team_id),
   );
   const proxies = ofKind("proxy", source?.proxy_credential_id);
   const cas = ofKind("ca", source?.ca_credential_id);
   const project = projects.data?.find((p) => p.id === form.project_id);
 
+  const parsedOptions = ofProject ? {} : parseVars(options);
   const seconds = (v: string) => /^\d+$/.test(v) && Number(v) <= MAX_SECONDS;
   const valid =
     !!form.name.trim() &&
-    !!form.project_id &&
-    !!form.path.trim() &&
+    (ofProject ? !!form.project_id && !!form.path.trim() : !!loginId && parsedOptions !== null) &&
     seconds(cache) &&
     seconds(timeout);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
@@ -162,14 +192,16 @@ function SourceForm({
     const body = {
       name: form.name.trim(),
       description: form.description.trim(),
-      project_id: form.project_id,
-      path: form.path.trim(),
+      ...(ofProject
+        ? { project_id: form.project_id, path: form.path.trim() }
+        : { options: parsedOptions }),
       execution_environment_id: form.execution_environment_id || null,
-      credential_ids: credentialIds,
-      vault_credential_ids: vaultIds,
+      credential_ids: ofProject ? credentialIds : [loginId, ...others],
+      vault_credential_ids: ofProject ? vaultIds : [],
       proxy_credential_id: form.proxy_credential_id || null,
       ca_credential_id: form.ca_credential_id || null,
       ...flags,
+      ...(ofProject ? {} : { sync_after_project: false, keep_if_unread: false }),
       update_cache_seconds: Number(cache),
       timeout_seconds: Number(timeout),
     };
@@ -178,7 +210,7 @@ function SourceForm({
     try {
       const saved = source
         ? await api.patch<InventorySource>(`${base}/${source.id}`, body)
-        : await api.post<InventorySource>(base, body);
+        : await api.post<InventorySource>(base, { ...body, kind });
       if (syncAfter) {
         try {
           await api.post<Job>(`${base}/${saved.id}/sync`, {});
@@ -236,55 +268,104 @@ function SourceForm({
                   autoFocus={!source}
                 />
               </FormGroup>
-              <FormGroup
-                label="Project"
-                isRequired
-                fieldId="s-project"
-                labelHelp={
-                  <FieldHelp label="Project">Syncs read its last synced commit.</FieldHelp>
-                }
-              >
+              <FormGroup label="Type" isRequired fieldId="s-kind">
                 <MenuSelect
-                  id="s-project"
-                  value={form.project_id}
-                  onChange={pick("project_id")}
-                  placeholder="Choose a project"
-                  filter={projectChoices.length > 10}
-                  options={projectChoices.map((p) => ({
-                    value: p.id,
-                    label: `${p.name} (${owners.ownerLabel(p)})`,
+                  id="s-kind"
+                  value={kind}
+                  onChange={(v) => {
+                    setKind(v as SourceKind);
+                    setLogin(null);
+                    setCredentialIds([]);
+                    setOptions("");
+                  }}
+                  isDisabled={Boolean(source)}
+                  options={Object.entries(SOURCE_KINDS).map(([value, label]) => ({
+                    value,
+                    label,
+                    icon:
+                      value === "project" ? (
+                        <KIND_ICONS.project />
+                      ) : (
+                        <CredentialIcon kind={value as Credential["kind"]} />
+                      ),
                   }))}
                 />
-                {project?.kind === "git" && !project.revision && (
-                  <Helper variant="warning">
-                    Not synced yet: sync the project before the source.
-                  </Helper>
-                )}
               </FormGroup>
-              <FormGroup
-                label="Path"
-                isRequired
-                fieldId="s-path"
-                className="glodrik-form-wide"
-                labelHelp={
-                  <FieldHelp label="Path">
-                    In the project, as for ansible-inventory -i: an inventory file, a directory of
-                    them, or a plugin configuration such as netbox_inventory.yml; / is the whole
-                    project. In a directory, Ansible reads every file as an inventory, except hidden
-                    files and some endings such as .md, .txt and .cfg. host_vars and group_vars
-                    beside it are read too. A change takes effect with the next sync, which removes
-                    what the source no longer reports.
-                  </FieldHelp>
-                }
-              >
-                <TextInput
-                  id="s-path"
-                  value={form.path}
-                  onChange={set("path")}
+              {ofProject && (
+                <FormGroup
+                  label="Project"
                   isRequired
-                  className="glodrik-mono"
-                />
-              </FormGroup>
+                  fieldId="s-project"
+                  labelHelp={
+                    <FieldHelp label="Project">Syncs read its last synced commit.</FieldHelp>
+                  }
+                >
+                  <MenuSelect
+                    id="s-project"
+                    value={form.project_id}
+                    onChange={pick("project_id")}
+                    placeholder="Choose a project"
+                    filter={projectChoices.length > 10}
+                    options={projectChoices.map((p) => ({
+                      value: p.id,
+                      label: `${p.name} (${owners.ownerLabel(p)})`,
+                    }))}
+                  />
+                  {project?.kind === "git" && !project.revision && (
+                    <Helper variant="warning">
+                      Not synced yet: sync the project before the source.
+                    </Helper>
+                  )}
+                </FormGroup>
+              )}
+              {ofProject && (
+                <FormGroup
+                  label="Path"
+                  isRequired
+                  fieldId="s-path"
+                  className="glodrik-form-wide"
+                  labelHelp={
+                    <FieldHelp label="Path">
+                      In the project, as for ansible-inventory -i: an inventory file, a directory of
+                      them, or a plugin configuration such as netbox_inventory.yml; / is the whole
+                      project. In a directory, Ansible reads every file as an inventory, except
+                      hidden files and some endings such as .md, .txt and .cfg. host_vars and
+                      group_vars beside it are read too. A change takes effect with the next sync,
+                      which removes what the source no longer reports.
+                    </FieldHelp>
+                  }
+                >
+                  <TextInput
+                    id="s-path"
+                    value={form.path}
+                    onChange={set("path")}
+                    isRequired
+                    className="glodrik-mono"
+                  />
+                </FormGroup>
+              )}
+              {!ofProject && (
+                <FormGroup
+                  label="Credential"
+                  isRequired
+                  fieldId="s-login"
+                  labelHelp={
+                    <FieldHelp label="Credential">
+                      The server and the login, a {SOURCE_KINDS[kind]} credential.
+                    </FieldHelp>
+                  }
+                >
+                  <MenuSelect
+                    id="s-login"
+                    value={loginId}
+                    onChange={setLogin}
+                    placeholder="Choose a credential"
+                    options={logins.map((c) =>
+                      credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`),
+                    )}
+                  />
+                </FormGroup>
+              )}
               <FormGroup label="Description" fieldId="s-description" className="glodrik-form-wide">
                 <TextArea
                   id="s-description"
@@ -298,12 +379,24 @@ function SourceForm({
             </div>
           </Section>
 
-          <Section title="Credentials">
+          {!ofProject && (
+            <Section title="Plugin options">
+              <VarsField
+                id="s-options"
+                label="Plugin options"
+                value={options}
+                onChange={setOptions}
+                help={OPTIONS_HELP[kind]}
+              />
+            </Section>
+          )}
+
+          <Section title={ofProject ? "Credentials" : "More credentials"}>
             <PickList
               id="s-add-credential"
               label="Credentials"
               columns={["Credential", "Type"]}
-              items={credentialIds.map((cid) => {
+              items={others.map((cid) => {
                 const c = byId[cid];
                 return {
                   id: cid,
@@ -321,32 +414,36 @@ function SourceForm({
               onRemove={(v) => setCredentialIds((ids) => ids.filter((x) => x !== v))}
               help={
                 <>
-                  NetBox and Environment credentials give the plugin its URL, tokens and files. They
-                  reach the ansible-inventory run only, and their values are masked in its output.
-                  Two credentials can't set the same variable.
+                  {ofProject
+                    ? "Environment credentials and those of an application (NetBox, Foreman / Red Hat Satellite, Amazon Web Services, Checkmk) give the plugin its URL, tokens and files."
+                    : "Environment credentials give the plugin more variables and files."}{" "}
+                  They reach the ansible-inventory run only, and their secrets are masked in its
+                  output. Two credentials can't set the same variable.
                 </>
               }
             />
-            <VaultCredentialsPick
-              id="s-vault"
-              creds={creds.data}
-              value={vaultIds}
-              onChange={setVaultIds}
-              owners={owners}
-              ownerTeam={inventory.team_id}
-              defaults={vaultDefaults(
-                owners.team(inventory.team_id),
-                owners.organizations.find((o) => o.id === org),
-              )}
-              help={
-                <>
-                  Ansible Vault passwords for the project's encrypted files ansible-inventory reads,
-                  such as group_vars beside the path, one per vault ID. Values of encrypted files
-                  are stored encrypted again, and jobs decrypt them with their own vault
-                  credentials.
-                </>
-              }
-            />
+            {ofProject && (
+              <VaultCredentialsPick
+                id="s-vault"
+                creds={creds.data}
+                value={vaultIds}
+                onChange={setVaultIds}
+                owners={owners}
+                ownerTeam={inventory.team_id}
+                defaults={vaultDefaults(
+                  owners.team(inventory.team_id),
+                  owners.organizations.find((o) => o.id === org),
+                )}
+                help={
+                  <>
+                    Ansible Vault passwords for the project's encrypted files ansible-inventory
+                    reads, such as group_vars beside the path, one per vault ID. Values of encrypted
+                    files are stored encrypted again, and jobs decrypt them with their own vault
+                    credentials.
+                  </>
+                }
+              />
+            )}
             <div className="glodrik-form-mores">
               <MoreOptions
                 title="Connection settings"
@@ -405,13 +502,15 @@ function SourceForm({
           <Section title="Sync behavior">
             <div className="glodrik-form-sync">
               <div className="glodrik-form-checks" role="group" aria-label="Sync options">
-                <HelpCheckbox
-                  id="s-after-project"
-                  label="Sync after the project"
-                  isChecked={flags.sync_after_project}
-                  onChange={flag("sync_after_project")}
-                  help="When a sync of the project brings a new commit, a push through its webhook included."
-                />
+                {ofProject && (
+                  <HelpCheckbox
+                    id="s-after-project"
+                    label="Sync after the project"
+                    isChecked={flags.sync_after_project}
+                    onChange={flag("sync_after_project")}
+                    help="When a sync of the project brings a new commit, a push through its webhook included."
+                  />
+                )}
                 <HelpCheckbox
                   id="s-on-launch"
                   label="Update on launch"
@@ -424,13 +523,15 @@ function SourceForm({
                     </>
                   }
                 />
-                <HelpCheckbox
-                  id="s-keep"
-                  label="Keep hosts if files can't be read"
-                  isChecked={flags.keep_if_unread}
-                  onChange={flag("keep_if_unread")}
-                  help="A sync that skips files it can't read adds and changes hosts and groups, but removes none."
-                />
+                {ofProject && (
+                  <HelpCheckbox
+                    id="s-keep"
+                    label="Keep hosts if files can't be read"
+                    isChecked={flags.keep_if_unread}
+                    onChange={flag("keep_if_unread")}
+                    help="A sync that skips files it can't read adds and changes hosts and groups, but removes none."
+                  />
+                )}
               </div>
               <div className="glodrik-form-sync-side">
                 {flags.update_on_launch && (

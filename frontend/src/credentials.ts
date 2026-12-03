@@ -13,7 +13,13 @@ import {
 
 /** The credential kinds whose variables and files go into a job's environment: an inventory source's
  * credentials, a template's application credentials. */
-export const ENVIRONMENT_KINDS: CredentialKind[] = ["netbox", "environment"];
+export const ENVIRONMENT_KINDS: CredentialKind[] = [
+  "netbox",
+  "foreman",
+  "aws",
+  "checkmk",
+  "environment",
+];
 
 /** The kinds as menu options, by name: the form's Type and the list's Type filter. */
 export const KIND_OPTIONS = Object.entries(CREDENTIAL_KINDS)
@@ -36,6 +42,9 @@ export const SECRET_FIELDS: Record<CredentialKind, SecretField[]> = {
   ca: [],
   galaxy: ["password"],
   netbox: ["password"],
+  foreman: ["password"],
+  aws: ["password"],
+  checkmk: ["password"],
   environment: [],
   smtp: ["password"],
   entra: ["password"],
@@ -54,6 +63,11 @@ export const KIND_HELP: Record<CredentialKind, string> = {
     "A Galaxy or Automation Hub server for projects' requirements files. Organizations list theirs, in order.",
   netbox:
     "A NetBox server for inventory sources and templates, given to the job as NETBOX_API and NETBOX_TOKEN.",
+  foreman:
+    "A Foreman or Red Hat Satellite server for inventory sources and templates, given to the job as FOREMAN_SERVER, FOREMAN_USER and FOREMAN_PASSWORD.",
+  aws: "An access key for inventory sources and templates, given to the job as AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
+  checkmk:
+    "A Checkmk site for inventory sources and templates, given to the job as CHECKMK_VAR_SERVER_URL, CHECKMK_VAR_SITE, CHECKMK_VAR_API_USER and CHECKMK_VAR_API_SECRET.",
   environment:
     "Variables and files for inventory sources and templates, such as API tokens, cloud keys or a kubeconfig.",
   smtp: "A mail server notifications are sent through, with a login if it needs one.",
@@ -72,6 +86,9 @@ export const KIND_CARD: Record<CredentialKind, string> = {
   ca: "Certificates",
   galaxy: "Server",
   netbox: "Server",
+  foreman: "Server",
+  aws: "Access key",
+  checkmk: "Site",
   environment: "Variables and files",
   smtp: "Mail server",
   entra: "App registration",
@@ -85,14 +102,21 @@ const TOKEN_KINDS: CredentialKind[] = ["galaxy", "netbox"];
 export function secretLabel(kind: CredentialKind, f: SecretField): string {
   if (f !== "password") return SECRETS[f];
   if (kind === "entra") return "Client secret";
+  if (kind === "aws") return "Secret access key";
+  if (kind === "checkmk") return "Automation secret";
   if (kind === "vault") return "Vault password";
   if (kind === "registry") return "Password or token";
   return TOKEN_KINDS.includes(kind) ? "Token" : SECRETS[f];
 }
 
+/** What a kind's username is called. */
+export const usernameLabel = (kind: CredentialKind) =>
+  kind === "aws" ? "Access key ID" : kind === "checkmk" ? "Automation user" : "Username";
+
 /** Secrets a kind can't do without. */
 export const secretRequired = (kind: CredentialKind, f: SecretField) =>
-  f === "password" && ["netbox", "entra", "vault", "registry"].includes(kind);
+  f === "password" &&
+  ["netbox", "foreman", "aws", "checkmk", "entra", "vault", "registry"].includes(kind);
 
 export function isSet(c: Credential, f: SecretField): boolean {
   return {
