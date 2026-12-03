@@ -1649,7 +1649,7 @@ def test_foreman_source_and_cloned_credential(page, ui, api):
     expect(page.locator("#c-name")).to_have_value(f"sat {n} copy")
     page.locator("#c-url").fill("https://other.example.com")
     page.get_by_role("button", name="Create credential").click()
-    expect(page.get_by_text("for another server, the clone needs its secrets entered again")).to_be_visible()
+    expect(page.get_by_text("the server changed: enter the credential's secrets again")).to_be_visible()
     page.locator("#c-url").fill("https://sat.example.com/other")
     page.get_by_role("button", name="Create credential").click()
     expect(page.get_by_role("heading", name=f"sat {n} copy", level=1)).to_be_visible()

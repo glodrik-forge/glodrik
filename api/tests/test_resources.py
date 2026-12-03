@@ -482,6 +482,35 @@ def test_clone_a_credential(api, setup, client):
     clone(env, expect=422, environment=[{"name": "C"}])
 
 
+def test_another_server_needs_the_secrets_again(api, setup):
+    team = setup["deploy"]["team_id"]
+
+    def make(kind, **kw):
+        body = {"name": f"{kind}-{uuid.uuid4().hex[:6]}", "team_id": team, "kind": kind, **kw}
+        return f"/credentials/{api.post('/credentials', body)['id']}"
+
+    hub = make("galaxy", url="https://hub.example.com/a/", password="hubtoken")
+    api.patch(hub, {"url": "https://HUB.example.com/b/", "name": f"b-{uuid.uuid4().hex[:6]}"})
+    for moved in (
+        {"url": "https://evil.example.com/a/"},
+        {"url": "http://hub.example.com/a/"},
+        {"url": "https://hub.example.com:8443/a/"},
+        {"auth_url": "https://evil.example.com/token"},
+    ):
+        api.patch(hub, moved, expect=422)
+    assert api.get(hub)["url"] == "https://HUB.example.com/b/"
+    api.patch(hub, {"url": "https://new.example.com/", "password": "typed"})
+    api.patch(hub, {"url": "https://other.example.com/", "password": None})  # removed: nothing to send
+    api.patch(hub, {"url": "https://third.example.com/"})
+    api.patch(hub, {"auth_url": "https://sso.example.com/token", "password": "typed"})
+    api.patch(hub, {"auth_url": None})  # one server fewer
+    satellite = make("foreman", url="https://sat.example.com", username="u", password="pw")
+    api.patch(satellite, {"url": "https://evil.example.com"}, expect=422)
+    api.patch(satellite, {"username": "v"})
+    proxy = make("proxy", url="http://proxy:3128")  # no login stored
+    api.patch(proxy, {"url": "http://proxy2:3128"})
+
+
 def test_clone_needs_edit(api, setup, client, admin):
     """Someone who may only use a credential can't clone it."""
     deploy = setup["deploy"]

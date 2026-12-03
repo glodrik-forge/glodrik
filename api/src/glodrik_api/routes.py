@@ -1741,6 +1741,20 @@ def _server(url: str | None) -> tuple[str, str] | None:
     return (u.scheme, u.netloc.lower()) if url and (u := urlsplit(url)) else None
 
 
+def _servers(cred: m.Credential) -> tuple:
+    return _server(cred.url), _server(cred.auth_url)
+
+
+def _keep_server(old: tuple, new: tuple, stored: dict[str, Any], given: Set[str]) -> None:
+    """Stored secrets stay with the servers they were entered for: a new one (scheme, host or port) needs all of
+    them again. Who may change a credential must not learn its secret by sending it elsewhere."""
+    moved = any(n is not None and n != o for o, n in zip(old, new, strict=True))
+    if moved and {f for f in crypto.SECRET_FIELDS if stored.get(f)} - given:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "the server changed: enter the credential's secrets again"
+        )
+
+
 def _cloned_secrets(
     session, acc, key: bytes, body: s.CredentialIn, cred: m.Credential, original: uuid.UUID
 ) -> dict[str, Any]:
@@ -1755,11 +1769,7 @@ def _cloned_secrets(
         stored: dict[str, Any] = dict(crypto.decrypt(key, source.id, source.secret))
     except crypto.DecryptError:
         raise HTTPException(status.HTTP_409_CONFLICT, f"the original's stored secrets {crypto.UNREADABLE}") from None
-    moved = any(_server(getattr(cred, f)) != _server(getattr(source, f)) for f in ("url", "auth_url"))
-    if moved and {f for f in crypto.SECRET_FIELDS if stored.get(f)} - body.model_fields_set:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "for another server, the clone needs its secrets entered again"
-        )
+    _keep_server(_servers(source), _servers(cred), stored, body.model_fields_set)
     return stored
 
 
@@ -1798,6 +1808,7 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     _move_owner(session, acc, cred, body)
     _no_nulls(body, "username")
     _no_nulls(body, "environment")
+    servers = _servers(cred)
     apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id", "environment"))
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
     if changed or body.model_fields_set & {"username", "url", "auth_url", "certificates", "environment"}:
@@ -1810,6 +1821,7 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
                     status.HTTP_409_CONFLICT, f"its stored secrets {crypto.UNREADABLE}: set them again"
                 ) from None
             secrets = {}  # unreadable: what's given now replaces them
+        _keep_server(servers, _servers(cred), secrets, changed)
         for field in changed:
             secrets[field] = getattr(body, field)  # None clears it
         if body.environment is not None:
