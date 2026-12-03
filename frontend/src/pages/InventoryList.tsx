@@ -29,6 +29,7 @@ import { api, can, type Inventory } from "../api";
 import { ChartCard, ChartTone, categorical, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
 import { SyncStatus } from "../components/ProjectStatus";
@@ -255,12 +256,7 @@ export function InventoriesPage() {
         )}
         {inventories.data && !all.length ? (
           <EmptyState titleText="No inventories yet" headingLevel="h2" icon={KIND_ICONS.inventory}>
-            <EmptyStateBody>
-              An inventory holds the hosts and groups templates run against.
-            </EmptyStateBody>
-            {mayCreate && (
-              <Button onClick={() => navigate("/inventories/new")}>New inventory</Button>
-            )}
+            {mayCreate && <CreateFirst what="inventory" />}
           </EmptyState>
         ) : (
           <div className="glodrik-panel">

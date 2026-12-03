@@ -268,9 +268,11 @@ function SourceForm({
                 labelHelp={
                   <FieldHelp label="Path">
                     In the project, as for ansible-inventory -i: an inventory file, a directory of
-                    them, or a plugin configuration such as netbox_inventory.yml. host_vars and
-                    group_vars beside it are read too. A change takes effect with the next sync,
-                    which removes what the source no longer reports.
+                    them, or a plugin configuration such as netbox_inventory.yml; / is the whole
+                    project. In a directory, Ansible reads every file as an inventory, except hidden
+                    files and some endings such as .md, .txt and .cfg. host_vars and group_vars
+                    beside it are read too. A change takes effect with the next sync, which removes
+                    what the source no longer reports.
                   </FieldHelp>
                 }
               >

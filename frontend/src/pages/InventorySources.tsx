@@ -7,7 +7,6 @@ import {
   Alert,
   Button,
   EmptyState,
-  EmptyStateBody,
   Toolbar,
   ToolbarContent,
   ToolbarItem,
@@ -22,6 +21,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, can, type Inventory, type InventorySource, type Project, shortCommit } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CreateFirst } from "../components/CreateFirst";
 import { KindLink } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
 import { SyncStateCell } from "../components/ProjectStatus";
@@ -120,10 +120,7 @@ export function SourcesTab({
         </Toolbar>
         {sources.data && rows.length === 0 ? (
           <EmptyState titleText="No sources" headingLevel="h2" variant="sm">
-            <EmptyStateBody>
-              The hosts and groups here are all direct. A source reads them from a project:
-              inventory files, or a plugin configuration such as netbox_inventory.yml.
-            </EmptyStateBody>
+            {mayEdit && <CreateFirst what="source" />}
           </EmptyState>
         ) : (
           <Table aria-label="Sources" variant="compact" className="glodrik-sources">

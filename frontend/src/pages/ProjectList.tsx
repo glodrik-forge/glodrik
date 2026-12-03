@@ -31,6 +31,7 @@ import { Link, useNavigate } from "react-router";
 import { api, can, type Job, type Project, shortCommit } from "../api";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
+import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
@@ -339,9 +340,7 @@ export function ProjectsPage() {
         )}
         {projects.data && !all.length ? (
           <EmptyState titleText="No projects yet" headingLevel="h2">
-            <EmptyStateBody>
-              A project is a git repository with playbooks. Sync it, then use it in templates.
-            </EmptyStateBody>
+            {mayCreate && <CreateFirst what="project" />}
           </EmptyState>
         ) : (
           <div className="glodrik-panel">

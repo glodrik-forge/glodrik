@@ -247,11 +247,28 @@ def test_removing_a_source_removes_what_only_it_holds(api, inv, db):
     assert [x["name"] for x in api.get(f"/inventories/{inv['id']}/sources")] == ["b"]
 
 
+def test_whole_project_as_a_source(api, client, worker, inv):
+    """The path "/" reaches the worker as ".", which ansible-inventory takes."""
+    src = add_source(api, inv, "whole", path="/")
+    job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+    _start(client, worker, job)
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["path"] == "."
+
+
 def test_source_validation(api, inv):
     add_source(api, inv, "ok", path="inventory/netbox_inventory.yml")
     add_source(api, inv, "ok", expect=409)
     add_source(api, inv, "up", path="../outside.yml", expect=422)
     add_source(api, inv, "abs", path="/etc/hosts", expect=422)
+    bad = add_source(api, inv, "bad", path="/etc/hosts", expect=422)
+    assert "path must be relative to the project" in str(bad) and "playbook" not in str(bad)
+    for i, (path, stored) in enumerate(
+        [("/", "/"), (".", "/"), ("./", "/"), ("inventory/", "inventory"), ("./a//b", "a/b")]
+    ):
+        x = add_source(api, inv, f"path{i}", path=path)
+        assert x["path"] == stored
+        assert api.patch(f"/inventories/{inv['id']}/sources/{x['id']}", {"path": path})["path"] == stored
     ssh = api.post("/credentials", {"name": f"ssh-{uid()}", "username": "u", "password": "pw"})
     add_source(api, inv, "creds", credential_ids=[ssh["id"]], expect=422)
     add_source(api, inv, "proxy", proxy_credential_id=ssh["id"], expect=422)

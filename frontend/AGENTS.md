@@ -294,7 +294,7 @@ A list is a **panel** (`.glodrik-panel`): one bordered surface with the toolbar 
   tasks as they ran, hosts with failures first, direct grants first) keep it until a header is clicked (`useSort`
   without `initial`); the others start by name. Not sorted: ordered lists whose order is the setting (Galaxy
   servers, inventory sources, survey choices), editors of what's typed or chosen (PickList, a credential's entries),
-  and lists the API pages sort by their headers too, by the API (`sortHeader`, with `sort` and `dir` in the URL: Jobs, the audit log). With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time".
+  and lists the API pages sort by their headers too, by the API (`sortHeader`, with `sort` and `dir` in the URL: Jobs, the audit log). With filters that match nothing: an `EmptyState` with "Clear the filters"; with a period: "Show all time". With nothing in it yet: `CreateFirst` (one sentence, for who may create; no explanation and no button, that's at the top right).
 - **Header:** PatternFly's `Th`; the frame makes them small uppercase muted. `variant="compact"`.
 - **Rows:** hover is `--glodrik-row-hover` (a subtle graphite tint, from the panel CSS, don't override it). A failed row is
   `.glodrik-row-failed` (tint and red edge). The row with the keyboard focus gets the same hover look, an accent edge

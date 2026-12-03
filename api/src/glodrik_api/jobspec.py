@@ -197,7 +197,7 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
         "job_id": str(job.id),
         "timeout": job.timeout_seconds,
         **_environment(session, job, secret_key, used, required=False),
-        "path": source.path,
+        "path": "." if source.path == "/" else source.path,  # "/": the whole project
         **commit,
         "environment": environment,
         "files": files,

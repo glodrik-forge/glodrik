@@ -13,6 +13,7 @@ and child groups by name, as in an Ansible inventory.
 
 from __future__ import annotations
 
+import posixpath
 import re
 import uuid
 from datetime import date, datetime
@@ -135,6 +136,16 @@ def _playbook(v: str) -> str:
     return v
 
 
+def _source_path(v: str) -> str:
+    """An inventory source's path: "./inventory/" is stored as "inventory"; "/" and "." are the whole project, "/"."""
+    if v and not v.strip("/"):
+        return "/"
+    if not v or len(v) > 1024 or v.startswith("/") or "\\" in v or "\0" in v or ".." in v.split("/"):
+        raise ValueError('path must be relative to the project ("/" is the whole project)')
+    v = posixpath.normpath(v)
+    return "/" if v == "." else v
+
+
 Name = Annotated[str, Field(min_length=1, max_length=127), AfterValidator(_free_name)]
 HostName = Annotated[str, AfterValidator(_host_name)]
 HostPattern = Annotated[str, AfterValidator(_host_pattern)]
@@ -144,6 +155,7 @@ Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Vars = Annotated[dict[str, Any], AfterValidator(_vars)]
 Playbook = Annotated[str, AfterValidator(_playbook)]
+SourcePath = Annotated[str, AfterValidator(_source_path)]
 Description = Annotated[str, Field(max_length=500)]
 DisplayName = Annotated[str, Field(min_length=1, max_length=127), AfterValidator(_display_name)]
 Secret = Annotated[str, Field(min_length=1, max_length=65536)]
@@ -863,7 +875,7 @@ class InventorySourceIn(In):
     name: Name
     description: Description = ""
     project_id: uuid.UUID
-    path: Playbook  # a relative path inside the project: a file, a directory or a plugin configuration
+    path: SourcePath  # a file, a directory, a plugin configuration, or "/" for the whole project
     execution_environment_id: uuid.UUID | None = None  # None: Glodrik's management EE
     credential_ids: list[uuid.UUID] = Field(default=[], max_length=20)
     # For the project's vaulted files ansible-inventory reads (group_vars beside the path, say).
@@ -880,7 +892,7 @@ class InventorySourcePatch(Patch):
     name: Name | None = None
     description: Description | None = None
     project_id: uuid.UUID | None = None
-    path: Playbook | None = None
+    path: SourcePath | None = None
     execution_environment_id: uuid.UUID | None = None
     credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
     vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)

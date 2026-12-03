@@ -13,7 +13,6 @@ import {
   CodeBlockCode,
   Content,
   EmptyState,
-  EmptyStateBody,
   EmptyStateFooter,
   Form,
   FormGroup,
@@ -37,6 +36,7 @@ import { useSort } from "../components/useSort";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CopyButton } from "./CopyButton";
+import { CreateFirst } from "./CreateFirst";
 import { KindLink } from "./DetailCard";
 import { FilterSelect } from "./FilterSelect";
 import { MenuSelect } from "./FormCard";
@@ -201,11 +201,7 @@ export function ReportTokens({ org, teams }: { org: Organization; teams: Team[] 
             </EmptyState>
           ) : (
             <EmptyState titleText="No reporting tokens yet" headingLevel="h2" variant="sm">
-              <EmptyStateBody>
-                Playbooks run with ansible-playbook on a controller of your own show up as external
-                runs when the glodrik.report collection reports them with a team's token: with their
-                output, host results and notifications. A token can only report runs.
-              </EmptyStateBody>
+              {adminTeams.length > 0 && <CreateFirst what="reporting token" />}
             </EmptyState>
           ))}
       </div>

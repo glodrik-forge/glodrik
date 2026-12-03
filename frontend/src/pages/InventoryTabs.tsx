@@ -30,6 +30,7 @@ import {
   type SourceRef,
 } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CreateFirst } from "../components/CreateFirst";
 import { KindLink } from "../components/DetailCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
@@ -198,9 +199,7 @@ export function HostsTab({
         </Toolbar>
         {hosts && !hosts.length ? (
           <EmptyState titleText="No hosts yet" headingLevel="h2" variant="sm">
-            <EmptyStateBody>
-              Add hosts directly, or let a source bring them from a project.
-            </EmptyStateBody>
+            {mayEdit && <CreateFirst what="host" />}
           </EmptyState>
         ) : hosts && !paging.shown.length ? (
           <EmptyState titleText="No host matches" headingLevel="h2" variant="sm">
@@ -386,10 +385,7 @@ export function GroupsTab({
         </Toolbar>
         {groups && !groups.length ? (
           <EmptyState titleText="No groups yet" headingLevel="h2" variant="sm">
-            <EmptyStateBody>
-              Groups let templates and limits target several hosts by one name, with variables for
-              all of them.
-            </EmptyStateBody>
+            {mayEdit && <CreateFirst what="group" />}
           </EmptyState>
         ) : groups && !paging.shown.length ? (
           <EmptyState titleText="No group matches" headingLevel="h2" variant="sm">

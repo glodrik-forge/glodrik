@@ -34,6 +34,7 @@ import {
 } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CreateFirst } from "../components/CreateFirst";
 import { CredentialIcon } from "../components/CredentialIcon";
 import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
@@ -179,14 +180,7 @@ export function CredentialsPage() {
         )}
         {creds.data && !all.length ? (
           <EmptyState titleText="No credentials yet" headingLevel="h2" icon={Icon}>
-            <EmptyStateBody>
-              Machine credentials log in to hosts, source control credentials fetch git projects;
-              proxies and certificate authorities are for projects; NetBox and environment
-              credentials for inventory sources; Ansible Vault passwords for templates.
-            </EmptyStateBody>
-            {mayCreate && (
-              <Button onClick={() => navigate("/credentials/new")}>New credential</Button>
-            )}
+            {mayCreate && <CreateFirst what="credential" />}
           </EmptyState>
         ) : (
           <div className="glodrik-panel">

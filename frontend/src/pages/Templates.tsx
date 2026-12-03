@@ -35,6 +35,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, can, FINISHED, type Folder, type Template } from "../api";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
+import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
 import {
   FolderTree,
@@ -617,19 +618,23 @@ export function TemplatesPage() {
                     variant="sm"
                     icon={filtered ? SearchIcon : FolderIcon}
                   >
-                    <EmptyStateBody>
-                      {filtered ? (
-                        <Button variant="link" isInline onClick={clear}>
-                          Clear the filters
-                        </Button>
-                      ) : nothing ? (
-                        "Templates belong to teams: include subfolders to see them."
-                      ) : newTemplate ? (
-                        "Create a template here, or move templates here."
-                      ) : (
-                        "Nothing here you can see."
-                      )}
-                    </EmptyStateBody>
+                    {!filtered && everything && newTemplate ? (
+                      <CreateFirst what="template" />
+                    ) : (
+                      <EmptyStateBody>
+                        {filtered ? (
+                          <Button variant="link" isInline onClick={clear}>
+                            Clear the filters
+                          </Button>
+                        ) : nothing ? (
+                          "Templates belong to teams: include subfolders to see them."
+                        ) : newTemplate ? (
+                          "Create a template here, or move templates here."
+                        ) : (
+                          "Nothing here you can see."
+                        )}
+                      </EmptyStateBody>
+                    )}
                   </EmptyState>
                 ) : (
                   <div className="glodrik-scroll-x">

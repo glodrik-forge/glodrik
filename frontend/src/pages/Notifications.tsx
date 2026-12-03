@@ -27,6 +27,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { api, type Credential, can, type Notification, type Notifier } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CreateFirst } from "../components/CreateFirst";
 import { CredentialLink } from "../components/CredentialIcon";
 import { FilterSelect } from "../components/FilterSelect";
 import { NOTIFIER_LABELS, NotifierIcon } from "../components/NotificationsCard";
@@ -219,13 +220,7 @@ function NotifierList() {
         )}
         {notifiers.data && !all.length ? (
           <EmptyState titleText="No notifiers yet" headingLevel="h2" icon={KIND_ICONS.notifier}>
-            <EmptyStateBody>
-              A notifier mails a list of people, or posts to a Microsoft Teams or Slack channel,
-              when the jobs it's attached to start, succeed, fail, or a scheduled run doesn't start.
-            </EmptyStateBody>
-            {mayCreate && (
-              <Button onClick={() => navigate("/notifications/new")}>New notifier</Button>
-            )}
+            {mayCreate && <CreateFirst what="notifier" />}
           </EmptyState>
         ) : (
           <div className="glodrik-panel">

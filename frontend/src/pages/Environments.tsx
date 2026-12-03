@@ -27,6 +27,7 @@ import { Link, useNavigate } from "react-router";
 import { api, can, type EnvironmentUsage, type ExecutionEnvironment, PULL_POLICIES } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CreateFirst } from "../components/CreateFirst";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
 import { FilterSelect } from "../components/FilterSelect";
 import { LiveUpdates } from "../components/LiveUpdates";
@@ -191,14 +192,7 @@ export function EnvironmentsPage() {
         )}
         {ees.data && !all.length ? (
           <EmptyState titleText="No execution environments yet" headingLevel="h2" icon={EnvIcon}>
-            <EmptyStateBody>
-              Templates, inventory sources and test runs run in an execution environment: an image
-              with Ansible, ansible-runner and the collections the playbooks need. Workers pull it
-              and inspect what's in it.
-            </EmptyStateBody>
-            {mayCreate && (
-              <Button onClick={() => navigate("/environments/new")}>New environment</Button>
-            )}
+            {mayCreate && <CreateFirst what="execution environment" />}
           </EmptyState>
         ) : (
           <div className="glodrik-panel">

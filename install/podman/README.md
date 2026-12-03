@@ -9,7 +9,7 @@ pre-releases.
 
 ## What you need
 
-- A Linux machine (x86_64) with systemd and podman 5.6 or newer. Tested on AlmaLinux 10.3 with podman 6.1.
+- A Linux machine (x86_64) with systemd and podman 5.6 or newer. Tested on Red Hat Enterprise Linux 10.3 with podman 6.1.
 - At least 3 GB of memory and 20 GB of free disk space.
 - `git`, `openssl`, `curl` and `ssh-keygen`.
 
@@ -20,7 +20,7 @@ this user's podman socket. **Whoever takes over the worker can do everything thi
 and all stored credentials.** Use the user for nothing else.
 
 ```sh
-dnf install podman git
+dnf install podman git openssl
 useradd -m glodrik
 loginctl enable-linger glodrik                # its services also run while it isn't signed in
 firewall-cmd --permanent --add-port=8443/tcp  # if firewalld runs
