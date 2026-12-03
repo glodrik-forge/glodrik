@@ -7,6 +7,7 @@ extends: default
 
 ignore:
   - deploy/
+  - changelogs/changelog.yaml  # written by antsibull-changelog
   - .ansible/
   - node_modules/
   - .venv/

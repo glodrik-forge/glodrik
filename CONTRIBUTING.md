@@ -23,3 +23,13 @@ signed CLA; the first one asks for it.
   `changelogs/fragments/my-change.yml`. The headings to choose from are in `changelogs/config.yaml`.
 - Python packages are pinned in `requirements*.txt`. To change one, edit `pyproject.toml` (or the `.in` file) and run
   the `pip-compile` command named at the top of the file.
+
+## Releases
+
+Maintainers start the workflow **Release** on GitHub (Actions) with `RELEASE_VERSION`, such as `0.1.0`. Everything else
+is automatic: the version files, the changelog, the commit "Released version 0.1.0", the git tag, the images in
+`ghcr.io/glodrik-forge` and the GitHub release. It needs a green `ci-ok` on `main`.
+
+Each build of the images has a number of its own, as a tag of the images and a git tag: `0.1.0-1`, `0.1.0-2` and so on.
+`0.1.0`, `0.1`, `0` and `latest` always point to the newest build. Every Monday, or when the workflow is started without
+`RELEASE_VERSION`, the latest release is built again from the same source, with the base images' security updates.

@@ -1,0 +1,188 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Releases and their images (docs in CONTRIBUTING.md, "Releases").
+#   Run by hand with RELEASE_VERSION: writes the version and the changelog, commits and tags them, builds and
+#   publishes the images as build 1, and makes the GitHub release.
+#   Run by hand without it, or every Monday: the next build of the latest release, for security updates.
+name: Release
+run-name: ${{ inputs.RELEASE_VERSION && format('Release {0}', inputs.RELEASE_VERSION) || 'New build' }}
+
+"on":
+  workflow_dispatch:
+    inputs:
+      RELEASE_VERSION:
+        description: The new version, such as 0.1.0. Empty - a new build of the latest release.
+        type: string
+        default: ""
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions: {}
+
+# One at a time: each build takes the next number.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version and changelog
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      checks: read
+    outputs:
+      version: ${{ steps.release.outputs.version || steps.latest.outputs.version }}
+      private: ${{ steps.repository.outputs.private }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Private or public
+        id: repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" >> "$GITHUB_OUTPUT"
+      - name: The latest release
+        id: latest
+        if: ${{ !inputs.RELEASE_VERSION }}
+        run: echo "version=$(python3 .github/scripts/release.py latest)" >> "$GITHUB_OUTPUT"
+      - name: Only main, and only with a green CI
+        if: ${{ inputs.RELEASE_VERSION }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "::error::Releases are made from main."; exit 1; }
+          green=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=ci-ok" \
+          --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+          test "$green" -gt 0 || { echo "::error::ci-ok isn't green for $GITHUB_SHA."; exit 1; }
+      - name: Write the version
+        if: ${{ inputs.RELEASE_VERSION }}
+        env:
+          RELEASE_VERSION: ${{ inputs.RELEASE_VERSION }}
+        run: python3 .github/scripts/release.py set "$RELEASE_VERSION"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: ${{ inputs.RELEASE_VERSION }}
+        with:
+          python-version: "3.15"
+      - name: Write the changelog
+        if: ${{ inputs.RELEASE_VERSION }}
+        env:
+          RELEASE_VERSION: ${{ inputs.RELEASE_VERSION }}
+        run: |
+          python -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes -r requirements-lint.txt
+          "$RUNNER_TEMP/lint/bin/antsibull-changelog" release --version="$RELEASE_VERSION"
+      - name: Commit, tag and push
+        id: release
+        if: ${{ inputs.RELEASE_VERSION }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.RELEASE_VERSION }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Released version $RELEASE_VERSION"
+          git tag "$RELEASE_VERSION"
+          git push --atomic "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" \
+          HEAD:refs/heads/main "refs/tags/$RELEASE_VERSION"
+          echo "version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+
+  # A new build has new base images: tested first, once the repository is public (its minutes are free then).
+  # A new version's commit has a green CI already.
+  tests:
+    name: Tests of a new build
+    needs: version
+    if: >-
+      ${{ !inputs.RELEASE_VERSION && needs.version.outputs.version != ''
+      && needs.version.outputs.private == 'false' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/system.yml  # zizmor: ignore[self-repository]
+    with:
+      ref: refs/tags/${{ needs.version.outputs.version }}
+
+  images:
+    name: Images
+    needs: [version, tests]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.version != ''
+      && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: refs/tags/${{ needs.version.outputs.version }}
+      - name: The build's number
+        id: build
+        run: |
+          echo "build=$(python3 .github/scripts/release.py build "$VERSION")" >> "$GITHUB_OUTPUT"
+          echo "REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Build and try the images
+        run: .github/scripts/publish.sh build "$VERSION"
+      - name: Sign in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+      - name: Push the build
+        env:
+          BUILD: ${{ steps.build.outputs.build }}
+        run: .github/scripts/publish.sh push "$VERSION" "$BUILD"
+      - name: Tag the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ steps.build.outputs.build }}
+        run: |
+          git tag "$BUILD"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "refs/tags/$BUILD"
+      - name: Move the version's tags and latest
+        env:
+          BUILD: ${{ steps.build.outputs.build }}
+        run: .github/scripts/publish.sh move "$VERSION" "$BUILD"
+
+  github-release:
+    name: GitHub release
+    needs: [version, images]
+    if: ${{ !cancelled() && inputs.RELEASE_VERSION && needs.images.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ needs.version.outputs.version }}
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python3 .github/scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "$VERSION" --verify-tag --latest --title "Glodrik $VERSION" \
+          --notes-file "$RUNNER_TEMP/notes.md"
+
+...

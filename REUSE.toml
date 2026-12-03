@@ -12,6 +12,7 @@ path = [
   "**/requirements-dev.txt",
   "requirements-lint.txt",
   "renovate.json",
+  "changelogs/changelog.yaml",
   "api/migrations/script.py.mako",
   "api/tests/survey_cases.json",
   "frontend/biome.jsonc",
