@@ -4,7 +4,7 @@
 # Builds Glodrik's images from the checked-out release and publishes them, for the release workflow.
 #   publish.sh build VERSION           builds and tries every image
 #   publish.sh push VERSION BUILD      pushes them as BUILD (0.1.0-3)
-#   publish.sh move VERSION BUILD      points 0.1.0, 0.1, 0 and latest to BUILD
+#   publish.sh move VERSION BUILD      points the tags that move with it to BUILD (release.py tags)
 # REGISTRY: such as ghcr.io/glodrik-forge. REPOSITORY_URL: the source's address. REVISION: the release's commit.
 set -euo pipefail
 
@@ -63,8 +63,9 @@ case $command in
     done
     ;;
   move)
+    tags=$(python3 .github/scripts/release.py tags "$version")
     for name in "${IMAGES[@]}"; do
-      for tag in "$version" "${version%.*}" "${version%%.*}" latest; do
+      for tag in $tags; do
         skopeo copy "docker://$REGISTRY/glodrik-$name:$3" "docker://$REGISTRY/glodrik-$name:$tag"
       done
     done

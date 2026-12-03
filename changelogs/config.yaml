@@ -5,7 +5,7 @@
 title: Glodrik
 output_formats:
   - md
-use_semantic_versioning: true
+use_semantic_versioning: false
 keep_fragments: false
 changelog_filename_template: ../CHANGELOG.md
 

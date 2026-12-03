@@ -33,3 +33,7 @@ is automatic: the version files, the changelog, the commit "Released version 0.1
 Each build of the images has a number of its own, as a tag of the images and a git tag: `0.1.0-1`, `0.1.0-2` and so on.
 `0.1.0`, `0.1`, `0` and `latest` always point to the newest build. Every Monday, or when the workflow is started without
 `RELEASE_VERSION`, the latest release is built again from the same source, with the base images' security updates.
+
+Pre-releases work the same, with versions such as `0.1.0rc1` (or `a1`, `b1`). GitHub marks them as pre-releases; their
+images are `0.1.0rc1-1` and `0.1.0rc1`. They never move `0.1.0`, `0.1` or `0`, but `latest` is the newest of all.
+The final release's changelog includes its pre-releases' changes.

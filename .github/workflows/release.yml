@@ -12,7 +12,7 @@ run-name: ${{ inputs.RELEASE_VERSION && format('Release {0}', inputs.RELEASE_VER
   workflow_dispatch:
     inputs:
       RELEASE_VERSION:
-        description: The new version, such as 0.1.0. Empty - a new build of the latest release.
+        description: The new version, such as 0.1.0 or 0.1.0rc1. Empty - a new build of the latest release.
         type: string
         default: ""
   schedule:
@@ -182,7 +182,9 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           python3 .github/scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
-          gh release create "$VERSION" --verify-tag --latest --title "Glodrik $VERSION" \
+          flag=--latest
+          test "$(python3 .github/scripts/release.py kind "$VERSION")" = release || flag=--prerelease
+          gh release create "$VERSION" --verify-tag "$flag" --title "Glodrik $VERSION" \
           --notes-file "$RUNNER_TEMP/notes.md"
 
 ...

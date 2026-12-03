@@ -5,12 +5,14 @@
 
     release.py check           every version file has the same version
     release.py set VERSION     writes VERSION into them; it must be newer than every release
-    release.py latest          the newest release (its git tag), nothing before the first
+    release.py latest          the newest release (its git tag) that isn't a pre-release, nothing before the first
     release.py build VERSION   the next build of VERSION: 0.1.0-1, then 0.1.0-2 and so on
+    release.py tags VERSION    the images' tags that move to a new build of VERSION
+    release.py kind VERSION    release or prerelease
     release.py notes VERSION   VERSION's section of CHANGELOG.md
 
-A release is the git tag 0.1.0; each build of its images is the git tag 0.1.0-N on the same commit. The collection
-has a version of its own (collection/galaxy.yml).
+A release is the git tag 0.1.0, a pre-release 0.1.0a1, 0.1.0b1 or 0.1.0rc1; each build of its images is the git tag
+0.1.0-N on the same commit. The collection has a version of its own (collection/galaxy.yml).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:(a|b|rc)([1-9]\d*))?$")
 PYPROJECTS = ("api", "worker", "broker", "cli")
 PYPROJECT = re.compile(r'(?m)^version = "([^"]+)"$')
 CLI = re.compile(r'(?m)^__version__ = "([^"]+)"$')
@@ -56,12 +58,31 @@ def tags() -> list[str]:
     return r.stdout.split()
 
 
-def key(version: str) -> tuple[int, ...]:
-    return tuple(int(x) for x in version.split("."))
+def key(version: str) -> tuple:
+    """For comparing: 0.1.0a1 < 0.1.0b1 < 0.1.0rc1 < 0.1.0."""
+    m = VERSION.match(version)
+    if m is None:
+        sys.exit(f"{version!r} isn't a version like 0.1.0 or 0.1.0rc1")
+    major, minor, patch, pre, n = m.groups()
+    return int(major), int(minor), int(patch), pre or "z", int(n or 0)
 
 
-def latest(known: list[str]) -> str | None:
-    return max((t for t in known if VERSION.match(t)), key=key, default=None)
+def prerelease(version: str) -> bool:
+    return key(version)[3] != "z"
+
+
+def newest(known: list[str], pre: bool) -> str | None:
+    """The newest release, among them pre-releases (pre) or not."""
+    return max((t for t in known if VERSION.match(t) and (pre or not prerelease(t))), key=key, default=None)
+
+
+def moving(version: str, known: list[str]) -> list[str]:
+    """A pre-release moves its own tag only, never 0.1.0, 0.1 or 0; latest is the newest of all."""
+    out = [version]
+    if not prerelease(version):
+        major, minor, _ = version.split(".")
+        out += [f"{major}.{minor}", major]
+    return out + (["latest"] if newest([*known, version], pre=True) == version else [])
 
 
 def next_build(version: str, known: list[str]) -> str:
@@ -76,11 +97,9 @@ def check() -> None:
 
 
 def set_version(version: str) -> None:
-    if not VERSION.match(version):
-        sys.exit(f"{version!r} isn't a version like 0.1.0")
-    newest = latest(tags())
-    if newest is not None and key(version) <= key(newest):
-        sys.exit(f"{version} isn't newer than the latest release, {newest}")
+    last = newest(tags(), pre=True)
+    if key(version) <= key(last or "0.0.0a1"):
+        sys.exit(f"{version} isn't newer than the latest release, {last}")
     check()
     for path, pattern in files():
         path.write_text(pattern.sub(lambda m: m[0].replace(m[1], version), path.read_text()))
@@ -117,9 +136,13 @@ def main() -> None:
     elif command == "set" and len(args) == 1:
         set_version(args[0])
     elif command == "latest" and not args:
-        print(latest(tags()) or "")
+        print(newest(tags(), pre=False) or "")
     elif command == "build" and len(args) == 1:
         print(next_build(args[0], tags()))
+    elif command == "tags" and len(args) == 1:
+        print("\n".join(moving(args[0], tags())))
+    elif command == "kind" and len(args) == 1:
+        print("prerelease" if prerelease(args[0]) else "release")
     elif command == "notes" and len(args) == 1:
         print(notes(args[0]))
     else:
