@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Templates tree's dialogs: a new or renamed folder, moving folders and templates, deleting them. Laid out
 // like the dialog blueprint (AGENTS.md, "Dialogs"): Cancel then the action at the right, what it's about as a list.
-import { useMemo, useState } from "react";
+
 import {
   Alert,
   Button,
@@ -19,6 +19,7 @@ import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { useMemo, useState } from "react";
 import { api, can, type Folder, type Template } from "../api";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { MenuSelect } from "../components/FormCard";

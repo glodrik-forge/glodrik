@@ -187,7 +187,7 @@ class Sender(threading.Thread):
         data = json.dumps(body).encode()
         wait = 1.0
         while True:
-            req = urllib.request.Request(
+            req = urllib.request.Request(  # noqa: S310
                 self.url + path,
                 data=data,
                 method="POST",
@@ -198,7 +198,7 @@ class Sender(threading.Thread):
                 },
             )
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout, context=self.ssl) as r:
+                with urllib.request.urlopen(req, timeout=self.timeout, context=self.ssl) as r:  # noqa: S310
                     raw = r.read()
                     return json.loads(raw) if raw else {}
             except urllib.error.HTTPError as e:
@@ -310,7 +310,7 @@ class CallbackModule(CallbackBase):
                     return None
                 try:
                     return method(self, *args, **kwargs)
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001 - reporting must never break the playbook
                     self.disabled = True
                     self._display.warning(f"glodrik.report: stopped reporting ({name}: {type(e).__name__}: {e})")
                     return None
@@ -452,7 +452,7 @@ class CallbackModule(CallbackBase):
         }
         try:
             start["user"] = getpass.getuser()
-        except Exception:  # noqa: BLE001 - no user name in some containers
+        except Exception:  # noqa: BLE001, S110 - only for the message
             pass
         git = _git(os.path.dirname(path))
         if git:
@@ -590,5 +590,5 @@ class CallbackModule(CallbackBase):
                         "error": "ansible-playbook ended without its play recap (interrupted, or an error stopped it)",
                     }
                 )
-        except Exception:  # noqa: BLE001 - at exit, nothing may fail
+        except Exception:  # noqa: BLE001, S110 - only for the message
             pass

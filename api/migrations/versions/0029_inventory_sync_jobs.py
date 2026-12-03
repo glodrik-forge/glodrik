@@ -8,9 +8,8 @@ Revises: 9d2f5b7e3a61
 Docs: design/inventory-sources.md, "Sync is a job".
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "2b7d4f9a6c13"
 down_revision = "9d2f5b7e3a61"

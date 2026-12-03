@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -22,27 +21,30 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
-import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
-import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import OutlinedQuestionCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { api, type Grant, type Role, type ScopeType } from "../api";
 import { ChartCard, HBars, useChartTokens } from "../charts";
 import { KIND_ICONS, scopeTone, toneClass } from "../kindIcons";
 
 const GroupIcon = KIND_ICONS.group;
 const TeamIcon = KIND_ICONS.team;
+
+import { principalName, ROLE_LABELS, type Scope, shareable } from "./Access";
+import { ConfirmModal } from "./ConfirmModal";
 import { FilterSelect } from "./FilterSelect";
+import { GrantAccessModal, initials } from "./GrantAccess";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
-import { principalName, ROLE_LABELS, shareable, type Scope } from "./Access";
-import { GrantAccessModal, initials } from "./GrantAccess";
 import { useLoad } from "./useLoad";
-import { ConfirmModal } from "./ConfirmModal";
 import "./permissions.css";
 import { useSort } from "../components/useSort";
 
@@ -191,6 +193,7 @@ function RoleModal({
         <Form id="grant-form" onSubmit={(e) => void submit(e)}>
           <ul
             className="glodrik-panel glodrik-dialog-list glodrik-role-choices"
+            // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA listbox and radiogroup patterns on a list
             role="radiogroup"
             aria-label="Role"
           >

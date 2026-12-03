@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+
 import {
   Alert,
   Switch,
@@ -12,13 +11,15 @@ import {
   Tooltip,
 } from "@patternfly/react-core";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
+import { useCallback, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { api, type Compared, type ProjectStats } from "../api";
-import { ChartCard, Heatmap, HBars, Sparkline, statusColors, useChartTokens } from "../charts";
-import { ActivityCharts, dayList, type Day } from "../components/ActivityCharts";
-import { MetricCard } from "../components/MetricCard";
+import { ChartCard, HBars, Heatmap, Sparkline, statusColors, useChartTokens } from "../charts";
+import { ActivityCharts, type Day, dayList } from "../components/ActivityCharts";
 import { FilterSelect } from "../components/FilterSelect";
-import { OpenListLink } from "../components/OpenListLink";
 import { formatHour, formatSeconds, formatTime } from "../components/format";
+import { MetricCard } from "../components/MetricCard";
+import { OpenListLink } from "../components/OpenListLink";
 import { PeriodPicker, usePeriod } from "../components/Period";
 import { useLoad } from "../components/useLoad";
 import "./project-stats.css";
@@ -517,7 +518,11 @@ export function StatsTab({ scope }: { scope: ObjectScope }) {
           <span>
             Median {sy.median_duration !== null ? formatSeconds(sy.median_duration) : "–"}
           </span>
-          <span className="glodrik-sync-ticks" aria-label="Syncs in the period, oldest first">
+          <span
+            className="glodrik-sync-ticks"
+            role="group"
+            aria-label="Syncs in the period, oldest first"
+          >
             {sy.recent.map((t) => (
               <Tooltip key={t.id} content={`${t.status}, ${formatTime(t.created_at)}`}>
                 <Link

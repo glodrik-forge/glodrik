@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from test_resources import api, setup, ee_for  # noqa: F401 - fixtures
+from test_resources import api, ee_for, setup  # noqa: F401 - fixtures
 
 VIEWS = (
     "jobs",

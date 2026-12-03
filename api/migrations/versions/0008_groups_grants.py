@@ -9,9 +9,8 @@ Groups of users per organization and grants of roles to users or groups on
 the organization or one thing in it. See access.py.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "2e8b5d71a6c9"
 down_revision = "9d4a6c2e7f13"

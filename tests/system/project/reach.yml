@@ -1,5 +1,6 @@
 # What the EE can reach on the network, while its broker holds connections.
 # Targets come from the extra var probe (a list of host:port).
+---
 - name: Probe the network from the EE
   hosts: targets
   gather_facts: false
@@ -14,3 +15,4 @@
       delegate_to: localhost
       run_once: true
       changed_when: false
+...

@@ -5,8 +5,7 @@
 // is gone are at their team's top level, an organization's own syncs only under "All jobs". The place and the
 // subfolder switch are in the URL (?team= or ?folder=, ?sub=0), with the list's filters; the tree counts the runs
 // of the list's period.
-import { useCallback, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+
 import {
   Alert,
   Breadcrumb,
@@ -16,6 +15,8 @@ import {
   Switch,
   Title,
 } from "@patternfly/react-core";
+import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api, type Folder, type JobPlaceCount } from "../api";
 import {
   FolderTree,

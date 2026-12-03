@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, it } from "vitest";
 import { filterQuery } from "./api";
-import { split, sum } from "./components/Results";
 import { formatSeconds } from "./components/format";
+import { split, sum } from "./components/Results";
 
 const c = (ok: number, changed: number, failed = 0) => ({
   ok,

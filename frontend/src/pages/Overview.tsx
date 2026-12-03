@@ -4,8 +4,7 @@
 // (job runs, success rate, typical run, active jobs, each compared with the period before), the job activity and duration charts, what needs
 // attention, what runs now, the latest runs, the next schedules and how syncs stand. Live: it reloads every
 // 15 seconds while the tab is visible.
-import { useContext, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,37 +18,39 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useContext, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import {
-  api,
   type AttentionItem,
+  api,
   type JobRun,
   type Overview,
   type Schedule,
   type Team,
 } from "../api";
 import { ChartCard, ShareBar, Sparkline, statusColors, useChartTokens } from "../charts";
-import { LiveUpdates } from "../components/LiveUpdates";
-import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
-import { MetricCard } from "../components/MetricCard";
-import { OpenListLink } from "../components/OpenListLink";
-import { ShareSummary } from "../components/ShareSummary";
-import { StatusLabel } from "../components/StatusLabel";
+import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import {
-  TIME_ZONE,
   formatClock,
   formatDate,
   formatDateRange,
   formatDuration,
   formatSeconds,
   recentDays,
+  TIME_ZONE,
 } from "../components/format";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { MetricCard } from "../components/MetricCard";
+import { OpenListLink } from "../components/OpenListLink";
+import { ShareSummary } from "../components/ShareSummary";
+import { StatusLabel } from "../components/StatusLabel";
+import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
-import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import "./overview.css";
 import { useSort } from "../components/useSort";
 

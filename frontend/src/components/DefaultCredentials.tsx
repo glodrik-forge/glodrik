@@ -6,7 +6,7 @@
 // or template get their template's team's default, else the organization's; jobs get the team's and then the
 // organization's vault credentials for vault IDs their own don't have. Organization and team admins change them with
 // the row's Edit.
-import { useMemo, useState } from "react";
+
 import {
   Alert,
   Button,
@@ -25,24 +25,25 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import OutlinedQuestionCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
-import { api, can, type Credential, type Organization, type Team } from "../api";
-import type { Owners } from "../owners";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
-import { defaultRows, type DefaultRow } from "../organization";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link } from "react-router";
+import { api, type Credential, can, type Organization, type Team } from "../api";
+import { useSort } from "../components/useSort";
 import { vaultDefaults } from "../credentials";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { type DefaultRow, defaultRows } from "../organization";
+import type { Owners } from "../owners";
+import { DialogObject } from "./ConfirmModal";
 import { CredentialLink } from "./CredentialIcon";
 import { FilterSelect } from "./FilterSelect";
-import { DialogObject } from "./ConfirmModal";
 import { MachineCredentialSelect } from "./MachineCredentialSelect";
-import { VaultCredentialList, VaultCredentialsPick } from "./VaultCredentialsPick";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
-import { Link } from "react-router";
-import { useSort } from "../components/useSort";
+import { VaultCredentialList, VaultCredentialsPick } from "./VaultCredentialsPick";
 
 const SOURCE_OPTIONS = [
   { value: "own", label: "Its own" },

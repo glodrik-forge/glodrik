@@ -11,8 +11,9 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from glodrik_api import inventories, models as m
-from test_resources import api, uid, ee_for  # noqa: F401  (fixture)
+from glodrik_api import inventories
+from glodrik_api import models as m
+from test_resources import api, ee_for, uid  # noqa: F401  (fixture)
 
 
 @pytest.fixture
@@ -386,13 +387,14 @@ def test_launch_gets_the_layers(api, inv, db, client, worker):
     assert spec["inventory"]["groups"]["site_vienna-dc1"]["priority"] == 3
     assert spec["inventory"]["vars"] == {"dns": "10.0.0.53"}
 
-    from test_resources import WORKER_SRC
     import sys
+
+    from test_resources import WORKER_SRC
 
     sys.path.insert(0, str(WORKER_SRC))
     try:
-        from glodrik_worker.spec import parse
         from glodrik_worker.jobdir import inventory
+        from glodrik_worker.spec import parse
     finally:
         sys.path.remove(str(WORKER_SRC))
     rendered = inventory(parse(spec))
@@ -415,8 +417,9 @@ def _finish(client, worker, job, **body):
 
 
 def _worker_spec():
-    from test_resources import WORKER_SRC
     import sys
+
+    from test_resources import WORKER_SRC
 
     sys.path.insert(0, str(WORKER_SRC))
     try:

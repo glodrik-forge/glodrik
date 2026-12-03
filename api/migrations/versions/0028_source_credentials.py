@@ -9,9 +9,8 @@ Docs: design/inventory-sources.md, "Credentials for plugins". A netbox credentia
 password); an environment credential lists its entries here, their values are in the encrypted secret.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "9d2f5b7e3a61"
 down_revision = "6c3e1a9d4b28"

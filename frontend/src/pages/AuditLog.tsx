@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+
 import {
   Alert,
   AlertActionCloseButton,
@@ -26,36 +25,39 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
-import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
+import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
 import CogIcon from "@patternfly/react-icons/dist/esm/icons/cog-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UserSecretIcon from "@patternfly/react-icons/dist/esm/icons/user-secret-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import {
-  api,
-  download,
   type AuditActivity,
   type AuditCheck,
   type AuditEntry,
   type AuditPage,
+  api,
+  download,
   type User,
 } from "../api";
 import { actorKind, eventSubline, eventTitle, typeLabel } from "../audit";
 import { ChartCard, TimeBars, useChartTokens } from "../charts";
-import { LiveUpdates } from "../components/LiveUpdates";
-import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { EventDetails, Result } from "../components/EventDetails";
 import { FilterSelect } from "../components/FilterSelect";
+import { LiveUpdates } from "../components/LiveUpdates";
 import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
+import { useLatest } from "../components/useLatest";
 import { useListKeys } from "../components/useListKeys";
+import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { sortHeader } from "../components/useSort";
 import { useOrg } from "../org";
 import "./audit-log.css";
-import { TIME_ZONE, formatDate, formatDateTime } from "../components/format";
+import { formatDate, formatDateTime, TIME_ZONE } from "../components/format";
 
 const DAY = 864e5;
 const RANGES = [
@@ -157,6 +159,7 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
   }, [activity, start]);
   const t = useChartTokens();
   const colors: Record<keyof Counts, string> = t.audit;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const series = useMemo(
     () =>
       CATEGORIES.map((c) => ({
@@ -166,7 +169,7 @@ function ActivityChart({ activity, start }: { activity?: AuditActivity; start: n
         data: bars.map((b) => b.counts[c.key]),
       })),
     [bars, t],
-  ); // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const totals = CATEGORIES.map((c) => ({
     key: c.key,
     label: c.label,
@@ -314,15 +317,17 @@ export function AuditLogPage({ me }: { me: User }) {
       { replace: true },
     );
   }
+  const latestUpdate = useLatest(update);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     if (search === q) return;
-    const t = setTimeout(() => update({ q: search || null }), 300);
+    const t = setTimeout(() => latestUpdate.current({ q: search || null }), 300);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   const ms = RANGES.find((x) => x.key === range)!.ms;
   const start = ms ? now - ms : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const query = useMemo(() => {
     const qs = new URLSearchParams();
     if (start !== null) qs.set("start", new Date(start).toISOString());
@@ -346,7 +351,7 @@ export function AuditLogPage({ me }: { me: User }) {
     results.join(),
     q,
     object,
-  ]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]);
   const log = useLoad(
     (s) =>
       api.get<AuditPage>(

@@ -88,8 +88,8 @@ def command(
     env = {
         "ANSIBLE_ROLES_PATH": f"{roles}:{DEFAULT_ROLES}",
         "ANSIBLE_COLLECTIONS_PATH": f"{collections}:{DEFAULT_COLLECTIONS}",
-        "ANSIBLE_HOME": "/tmp/.ansible",
-        "ANSIBLE_LOCAL_TEMP": "/tmp/.ansible/tmp",
+        "ANSIBLE_HOME": "/tmp/.ansible",  # noqa: S108
+        "ANSIBLE_LOCAL_TEMP": "/tmp/.ansible/tmp",  # noqa: S108
         "ANSIBLE_NOCOLOR": "1",
         "ANSIBLE_LOCALHOST_WARNING": "False",
         "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",

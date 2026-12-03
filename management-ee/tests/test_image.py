@@ -67,7 +67,8 @@ def test_command_runs_under_dumb_init(image):
 
 
 def test_random_uid_gets_the_runner_home(image):
-    # As on OpenShift: a UID the image doesn't know (one rootless podman can map), group 0. Podman adds the passwd entry, the
+    # As on OpenShift: a UID the image doesn't know (one rootless podman can map), group 0. Podman adds the passwd
+    # entry, the
     # entrypoint sets HOME as ansible-builder's does.
     assert run(image, 'echo "$(id -u) $HOME"', "--user", "54321:0") == "54321 /home/runner"
 

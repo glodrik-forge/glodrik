@@ -32,7 +32,7 @@ export function setTeamsShown(show: boolean) {
   } catch {
     /* the choice just isn't remembered */
   }
-  listeners.forEach((l) => l());
+  for (const l of listeners) l();
 }
 
 /** Whether teams are shown in trees and places. */

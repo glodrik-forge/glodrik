@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,56 +18,59 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
+import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
-import TerminalIcon from "@patternfly/react-icons/dist/esm/icons/terminal-icon";
 import StopIcon from "@patternfly/react-icons/dist/esm/icons/stop-icon";
 import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
-import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
+import TerminalIcon from "@patternfly/react-icons/dist/esm/icons/terminal-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   api,
-  download,
-  FINISHED,
   type Credential,
+  download,
   type ExecutionEnvironment,
-  type Notifier,
+  FINISHED,
   type HostOutcomes,
+  type Inventory,
   type Job,
   type JobRun,
   type JobRuns,
-  type ProjectStats,
   type JobTrigger,
-  type Inventory,
+  type Notifier,
   type Project,
+  type ProjectStats,
   type RunStatus,
   type Template,
 } from "../api";
+import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import { FilterSelect } from "../components/FilterSelect";
-import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
-import { useListKeys } from "../components/useListKeys";
 import {
-  TIME_ZONE,
   formatClock,
   formatDate,
   formatDuration,
   formatTime,
+  TIME_ZONE,
 } from "../components/format";
+import { DEFAULT_PER_PAGE, PER_PAGE, TableFooter } from "../components/TableFooter";
+import { useLatest } from "../components/useLatest";
+import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { sortHeader } from "../components/useSort";
 import { branchLabel } from "../projects";
-import { ActivityCharts, dayList } from "../components/ActivityCharts";
 import "./job-runs.css";
-import { runIcon, toneClass } from "../kindIcons";
-import { RowActions } from "../components/RowActions";
 import { CancelJobsModal } from "../components/CancelJobsModal";
+import { RowActions } from "../components/RowActions";
 import { StatusLabel } from "../components/StatusLabel";
+import { runIcon, toneClass } from "../kindIcons";
 
 const DAY = 864e5;
 const RANGES = [
@@ -535,14 +537,16 @@ export function JobRunsTab({
     );
   }
   // The search box updates the URL after a short pause.
+  const latestUpdate = useLatest(update);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     if (search === q) return;
-    const t = setTimeout(() => update({ q: search || null }), 300);
+    const t = setTimeout(() => latestUpdate.current({ q: search || null }), 300);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   const { range, span, ...per } = runsPeriod(params, now);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const query = useMemo(() => {
     const qs = new URLSearchParams({ ...base, sort: sort.key, dir: sort.dir });
     if (per.start) qs.set("start", per.start);
@@ -569,7 +573,7 @@ export function JobRunsTab({
     inventory.join(),
     trigger.join(),
     q,
-  ]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]);
   const pageQuery = `${query}&limit=${perPage}&offset=${(page - 1) * perPage}`;
   const runs = useLoad((s) => api.get<JobRuns>(`/job-runs?${pageQuery}`, s), [pageQuery]);
   const data = runs.data;
@@ -719,10 +723,11 @@ export function JobRunsTab({
     (!template.length || template.includes("sync"));
   const jobs = !template.length || template.some((v) => v !== "sync");
   const chartScope = syncs && jobs ? "Jobs and syncs" : syncs ? "Syncs" : "Jobs";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const chartDays = useMemo(
     () => (per.chart ? dayList(activity.data, per.chart.start, per.chart.end) : []),
     [activity.data, per.chart?.start, per.chart?.end],
-  ); // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   // Beside the tree the table may scroll sideways (AGENTS.md, "Narrow places"); in a tab it's the panel's own.
   const TableWrap = frame ? ScrollX : Fragment;

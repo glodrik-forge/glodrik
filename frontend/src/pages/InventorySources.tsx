@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An inventory's Sources tab: its sources in their order, with their last sync and the Sync button
 // (docs: design/inventory-sources.md, "UI"). Adding and editing is a form page (SourceForm.tsx).
-import { useState } from "react";
-import { useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -14,21 +13,23 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
-import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import { api, can, shortCommit, type Inventory, type InventorySource, type Project } from "../api";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { api, can, type Inventory, type InventorySource, type Project, shortCommit } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
-import { RowActions } from "../components/RowActions";
-import { SyncStateCell } from "../components/ProjectStatus";
-import { TableFooter, usePaging } from "../components/TableFooter";
 import { KindLink } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
+import { SyncStateCell } from "../components/ProjectStatus";
+import { RowActions } from "../components/RowActions";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { useLoad } from "../components/useLoad";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { useLoad } from "../components/useLoad";
 import { sourceState, sourceTriggers } from "../sources";
 
 export function SourcesTab({

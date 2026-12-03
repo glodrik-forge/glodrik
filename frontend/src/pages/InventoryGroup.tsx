@@ -3,8 +3,7 @@
 // An inventory group's page (/inventories/:inv/groups/:id), laid out as a host's: a header with its hosts' last
 // result and Edit, and the tabs Details (charts, then cards), Hosts, Groups (its parents and children), Variables,
 // Jobs and Statistics (?tab=; EntryTabs.tsx).
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -16,31 +15,35 @@ import {
   Title,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
-  can,
   type Credential,
+  can,
   type Gateway,
   type Group,
   type GroupJob,
   type Host,
   type Inventory,
 } from "../api";
-import { ChartTone } from "../charts";
 import { useBreadcrumb } from "../breadcrumb";
+import { ChartTone } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CredentialLink } from "../components/CredentialIcon";
-import { GatewayLink } from "../components/GatewayLink";
 import { Card, KindLink, Row } from "../components/DetailCard";
 import { formatAgo, formatTime } from "../components/format";
+import { GatewayLink } from "../components/GatewayLink";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { RowMenu } from "../components/RowMenu";
+import { usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
 import { VarsBlock } from "../components/VarsBlock";
-import { outcomeOf, type Entry } from "../entryRuns";
+import { type Entry, outcomeOf } from "../entryRuns";
 import { groupAncestors, groupHosts, type HostGroup } from "../groups";
 import {
   AddMemberDialog,
@@ -52,8 +55,6 @@ import {
   setMembers,
   withMember,
 } from "./EntryTabs";
-import { usePaging } from "../components/TableFooter";
-import { useSort } from "../components/useSort";
 import { MembershipOrigin } from "./HostTabs";
 import { LastResultBadge, Origin } from "./InventoryTabs";
 import "./project-detail.css";

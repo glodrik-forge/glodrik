@@ -4,12 +4,12 @@
 // credentials with the team's and organization's defaults its jobs also get (design/vault.md) and its application
 // credentials, each a link to it in the credentials' list.
 import { api, type Credential, type Template } from "../api";
-import { Card, Row } from "./DetailCard";
-import { CredentialLink } from "./CredentialIcon";
-import { useLoad } from "./useLoad";
-import { VaultCredentialList } from "./VaultCredentialsPick";
 import { vaultDefaults } from "../credentials";
 import { useOwners } from "../owners";
+import { CredentialLink } from "./CredentialIcon";
+import { Card, Row } from "./DetailCard";
+import { useLoad } from "./useLoad";
+import { VaultCredentialList } from "./VaultCredentialsPick";
 
 export function CredentialsCard({
   t,

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, it } from "vitest";
-import { SseParser } from "./sse";
 import { errorMessage } from "./api";
+import { SseParser } from "./sse";
 
 it("parses messages split across chunks", () => {
   const p = new SseParser();

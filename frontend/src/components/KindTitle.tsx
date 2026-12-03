@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** A details page's name with its kind's icon in the kind's colour (kindIcons.ts), the same on every details page.
  * A job's page passes its run's icon (runIcon: a sync has the sync icon). */
-import type { ReactNode } from "react";
+
 import { Title } from "@patternfly/react-core";
-import { KIND_ICONS, KIND_TONES, toneClass, type IconKind, type KindTone } from "../kindIcons";
+import type { ReactNode } from "react";
+import { type IconKind, KIND_ICONS, KIND_TONES, type KindTone, toneClass } from "../kindIcons";
 
 export function KindTitle({
   kind,

@@ -3,8 +3,7 @@
 /** What a host's and a group's pages share (Host.tsx, InventoryGroup.tsx), laid out as a template's: the Details
  * charts, the Jobs and Statistics tabs (from their jobs, entryRuns.ts), the membership lists' dialog to add one
  * (Join group, Add host, Add child group) and the group links. */
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -22,8 +21,10 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type Group, type GroupJob, type HostJob, type Inventory } from "../api";
 import { ChartCard, HBars, Lines, statusColors, TimeBars, useChartTokens } from "../charts";
 import { DurationCard } from "../components/ActivityCharts";
@@ -39,18 +40,18 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import {
   byTemplate,
+  type Entry,
   entryName,
   entryNoun,
   fromGroupJob,
   fromHostJob,
+  type HostOutcome,
   OUTCOMES,
+  type Run,
+  type RunDay,
   runDays,
   runFigures,
   runsPath,
-  type Entry,
-  type HostOutcome,
-  type Run,
-  type RunDay,
 } from "../entryRuns";
 import type { IconKind } from "../kindIcons";
 import { LAST_RESULT_LABELS } from "../sources";

@@ -7,14 +7,14 @@ import {
   branchLabel,
   directoryOf,
   fileUrl,
+  jobsTabLink,
   playbooksByDirectory,
   playTitle,
   projectContentLink,
-  topDirectoryOf,
-  jobsTabLink,
   projectContentRows,
   projectState,
   repoPath,
+  topDirectoryOf,
   webUrl,
 } from "./projects";
 

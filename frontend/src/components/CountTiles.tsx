@@ -37,7 +37,12 @@ export function CountTiles({
             {body}
           </button>
         ) : (
-          <div key={t.key} className="glodrik-tile" aria-label={`${t.label}: ${t.count}`}>
+          <div
+            key={t.key}
+            className="glodrik-tile"
+            role="img"
+            aria-label={`${t.label}: ${t.count}`}
+          >
             {body}
           </div>
         );

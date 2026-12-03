@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Button, Title, Tooltip } from "@patternfly/react-core";
+import CopyIcon from "@patternfly/react-icons/dist/esm/icons/copy-icon";
+import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
+import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
+import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-check-circle-icon";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Button, Title, Tooltip } from "@patternfly/react-core";
-import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-check-circle-icon";
-import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
-import CopyIcon from "@patternfly/react-icons/dist/esm/icons/copy-icon";
-import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import type { AuditEntry } from "../api";
 import {
   eventChange,
@@ -17,7 +18,7 @@ import {
   objectLink,
 } from "../audit";
 import { DetailsPanel } from "./DetailsPanel";
-import { TIME_ZONE, formatDateTime } from "./format";
+import { formatDateTime, TIME_ZONE } from "./format";
 
 /** An event's result, as the project page's status badge. */
 export function Result({ e }: { e: Pick<AuditEntry, "action"> }) {

@@ -9,10 +9,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from . import oidc
+from . import oidc, settings_store
 from .app import AdminUser, SessionDep, SignedIn
 from .settings import BY_KEY, OidcSettings, env_values
-from . import settings_store
 
 router = APIRouter(prefix="/api")
 admin = APIRouter(dependencies=[SignedIn])
@@ -79,7 +78,7 @@ def check_sso(body: SsoCheckIn, request: Request, _: AdminUser):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     if not issuer:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "the issuer is empty")
-    provider = oidc.Provider(OidcSettings(issuer=issuer, client_id="-", client_secret="-", ca=ca), "")
+    provider = oidc.Provider(OidcSettings(issuer=issuer, client_id="-", client_secret="-", ca=ca), "")  # noqa: S106
     try:
         meta = provider.metadata()
     except oidc.OidcError as e:

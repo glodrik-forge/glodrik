@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Donut, statusColors, useChartTokens } from "../charts";
+
 import type { JobHost, ResultStatus } from "../api";
+import { Donut, statusColors, useChartTokens } from "../charts";
 import { RESULT_LOOK, split, sum } from "./Results";
 
 /** The job's task results over all hosts; selecting a result filters the output. */

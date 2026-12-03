@@ -59,7 +59,7 @@ WRITE_SQL = text(f"""
     VALUES (:s, :h, (SELECT array_agg(CASE WHEN i = :slot THEN CAST(:v AS float8) END ORDER BY i)
                      FROM generate_series(1, {SLOTS}) i))
     ON CONFLICT (series_id, hour) DO UPDATE SET vals[:slot] = CAST(:v AS float8)
-""")
+""")  # noqa: S608
 MINUTES_SQL = text("""
     INSERT INTO metrics.m1 (series_id, hour, avg, min, max, cnt)
     SELECT series_id, hour, array_agg(a ORDER BY m), array_agg(mn ORDER BY m), array_agg(mx ORDER BY m),
@@ -182,7 +182,7 @@ class Store:
                 hour = at.replace(minute=0, second=0, microsecond=0)
                 slot = int((at - hour).total_seconds() // 15) + 1
                 days.add(hour.date())
-                for sid, p in zip(self._series_ids(c, batch), batch["points"]):
+                for sid, p in zip(self._series_ids(c, batch), batch["points"], strict=True):
                     if p.get("v") is not None:
                         rows.append({"s": sid, "h": hour, "slot": slot, "v": float(p["v"])})
         if days - self.partitions:
@@ -294,7 +294,7 @@ class Store:
                         SELECT t.{col} + (u.i - 1) * interval '{step}' AS at, u.a, u.mn, u.mx
                         FROM metrics.{table} t, unnest(t.avg, t.min, t.max, t.cnt) WITH ORDINALITY u(a, mn, mx, c, i)
                         WHERE t.series_id = :s AND t.{col} >= :start - interval '1 day' AND t.{col} < :end
-                          AND u.c > 0 ORDER BY 1"""),
+                          AND u.c > 0 ORDER BY 1"""),  # noqa: S608
                         {"s": s["id"], "start": start, "end": end},
                     ).all()
                 points = [[r[0].isoformat(), r[1], r[2], r[3]] for r in rows if start <= r[0] <= end]

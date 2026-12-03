@@ -5,7 +5,7 @@ export function ForgeArt() {
   return (
     <div className="forge-art" aria-hidden="true">
       <img src="/forge-anvil.webp" alt="" width="1200" height="800" />
-      <svg viewBox="0 0 340 250">
+      <svg viewBox="0 0 340 250" aria-hidden="true">
         <g fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
           <path d="M0 98h41l34-31h112l25-28h70M42 166h111l33-43h96M153 166l33 37h96" />
           <rect x="282" y="16" width="49" height="46" rx="8" />

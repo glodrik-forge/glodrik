@@ -4,8 +4,7 @@
  * inventory, what the playbook gives each play, worked out by Ansible in the template's EE on a worker (no task
  * runs): each variable's value, the layer and file it comes from, and the values it replaced. Glodrik's own
  * connection shows as references. The preview is in the URL (?preview=), the host too (?host=). */
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -21,21 +20,23 @@ import {
   Tooltip,
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api, can, type Host, type PreviewPlay, type Template, type VariablePreview } from "../api";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, Row } from "../components/DetailCard";
-import { GatewayLink } from "../components/GatewayLink";
 import { MenuSelect } from "../components/FormCard";
 import { formatAgo, formatTime } from "../components/format";
+import { GatewayLink } from "../components/GatewayLink";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { yamlValue } from "../components/VarsField";
 import {
   connectionRef,
   fileOf,
+  type PreviewRow,
   previewBusy,
   previewRows,
-  type PreviewRow,
 } from "../variablePreview";
 import "./template-variables.css";
 

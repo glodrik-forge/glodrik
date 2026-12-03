@@ -3,8 +3,7 @@
 // The current organization's page (docs: design/users-and-permissions.md), laid out as an object's: what it holds,
 // its defaults and recent changes; its teams and groups (each with a page of its own: Team.tsx, Group.tsx), its
 // default credentials, Galaxy servers, notifications, external runs and permissions. Tabs are in the URL.
-import { useContext, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -24,26 +23,27 @@ import {
   ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useContext, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   api,
-  can,
   type Credential,
+  can,
   type Organization,
   type PlaceSummary,
   type Team,
   type UserGroup,
 } from "../api";
-import { Card, Row } from "../components/DetailCard";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
 import { DefaultCredentials } from "../components/DefaultCredentials";
-import { VaultCredentialList } from "../components/VaultCredentialsPick";
+import { Card, Row } from "../components/DetailCard";
 import { GalaxyServers } from "../components/GalaxyServers";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
@@ -53,11 +53,12 @@ import { ReportTokens } from "../components/ReportTokens";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
+import { VaultCredentialList } from "../components/VaultCredentialsPick";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
-import { useOwners } from "../owners";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { countTiles, roleOf } from "../organization";
+import { useOwners } from "../owners";
 import { MembersTab } from "./OrganizationMembers";
 import "./project-detail.css";
 import { useSort } from "../components/useSort";

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The credentials list: what logs in where and the secrets stored, by type and owner; each opens its page
 // (Credential.tsx), the form is a page of its own (CredentialForm.tsx). Docs: design/credentials-and-jump-hosts.md.
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -20,26 +19,29 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import {
   api,
-  can,
-  countCertificates,
   CREDENTIAL_KINDS,
   type Credential,
   type CredentialUsage,
+  can,
+  countCertificates,
 } from "../api";
-import { TableFooter, usePaging } from "../components/TableFooter";
+import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CredentialIcon } from "../components/CredentialIcon";
 import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { useOrg } from "../org";
-import { useInTeam, useOwners } from "../owners";
 import {
   credentialSummary,
   isSet,
@@ -49,9 +51,8 @@ import {
   USE_KINDS,
 } from "../credentials";
 import { KIND_ICONS } from "../kindIcons";
-import { CredentialIcon } from "../components/CredentialIcon";
-import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
-import { useSort } from "../components/useSort";
+import { useOrg } from "../org";
+import { useInTeam, useOwners } from "../owners";
 
 type Usage = "used" | "unused";
 const USAGE_LABELS: Record<Usage, string> = { used: "In use", unused: "Unused" };

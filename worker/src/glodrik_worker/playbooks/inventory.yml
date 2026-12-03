@@ -41,3 +41,4 @@
       ansible.builtin.debug:
         msg: "{{ glodrik_inventory.stderr_lines }}"
       when: glodrik_inventory.stderr | default('') | length > 0
+...

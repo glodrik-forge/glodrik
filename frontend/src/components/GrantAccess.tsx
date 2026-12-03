@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useEffect, useRef, useState } from "react";
+
 import {
   Alert,
   Button,
@@ -17,12 +17,13 @@ import {
 } from "@patternfly/react-core";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Grant, type Role, type UserGroup } from "../api";
-import { ROLE_LABELS, shareable, type Scope } from "./Access";
-import { useOwners } from "../owners";
-import { useLoad } from "./useLoad";
-import { FieldHelp } from "./FormCard";
 import { KIND_ICONS, scopeTone, toneClass } from "../kindIcons";
+import { useOwners } from "../owners";
+import { ROLE_LABELS, type Scope, shareable } from "./Access";
+import { FieldHelp } from "./FormCard";
+import { useLoad } from "./useLoad";
 
 const GroupIcon = KIND_ICONS.group;
 const TeamIcon = KIND_ICONS.team;
@@ -144,12 +145,15 @@ function Picker<T>({
         />
       </div>
       {open && (found.length > 0 || (q.trim() && !error)) && (
+        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA listbox and radiogroup patterns on a list
         <ul className="glodrik-picker-menu" id={listId} role="listbox" aria-label="Matches">
           {found.map((t, i) => {
             const has = roleOf(t);
             return (
+              // biome-ignore lint/a11y/useFocusableInteractive: the ARIA listbox and radiogroup patterns on a list
               <li
                 key={keyOf(t)}
+                // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA listbox and radiogroup patterns on a list
                 role="option"
                 aria-selected={i === active}
                 aria-disabled={!!has || undefined}
@@ -266,6 +270,7 @@ export function GrantAccessModal({
   const tone = toneClass(scopeTone(scope.type));
 
   // Stable between renders, so the pickers search again only when these change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const searchUsers = useCallback(
     async (q: string, signal: AbortSignal) => {
       const found = await api.get<UserBrief[]>(
@@ -273,10 +278,10 @@ export function GrantAccessModal({
         signal,
       );
       return found.filter((u) => !users.some((p) => p.item.id === u.id));
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [scope.type, scope.id, grants, users],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const searchGroups = useCallback(
     async (q: string) => {
       const s = q.toLowerCase();
@@ -286,11 +291,11 @@ export function GrantAccessModal({
             (!s || g.name.toLowerCase().includes(s)) && !groups.some((p) => p.item.id === g.id),
         )
         .slice(0, 10);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [allGroups.data, grants, groups],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const searchTeams = useCallback(
     async (q: string) => {
       const s = q.toLowerCase();
@@ -304,7 +309,6 @@ export function GrantAccessModal({
         )
         .map((t) => ({ id: t.id, name: owners.teamLabel(t.id) }))
         .slice(0, 10);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [owners, grants, teams, scope.organizationId, scope.ownerTeam],
   );

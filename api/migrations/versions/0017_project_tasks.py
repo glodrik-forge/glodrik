@@ -12,10 +12,9 @@ secret (encrypted) for sync on push. See docs:
 design/projects.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "7e3b9d1f5a82"
 down_revision = "4a7c1e9b2d63"

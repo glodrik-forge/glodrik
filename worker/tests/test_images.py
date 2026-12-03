@@ -9,10 +9,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from test_spec_and_jobdir import project, spec
 
 from glodrik_worker import images
 from glodrik_worker.spec import SpecError
-from test_spec_and_jobdir import project, spec
 
 FAKE = """#!/bin/sh
 # A fake podman: logs its arguments (and an auth file's content and mode) to $LOG.

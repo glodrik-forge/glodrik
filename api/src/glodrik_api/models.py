@@ -14,15 +14,16 @@ isolated from each other and contain teams. Credentials, gateways,
 inventories and projects belong to a team, or to the organization when
 team_id is null (shared by all its teams). Folders and templates always
 belong to a team. References never cross organizations. Users are internal
-(username and password); only admins can do anything until grants exist. Deleting something still referenced fails (RESTRICT) instead of
+(username and password); only admins can do anything until grants exist. Deleting something still referenced fails
+(RESTRICT) instead of
 silently changing what a job would connect with.
 """
 
 from __future__ import annotations
 
 import uuid
-from typing import Any
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -337,7 +338,8 @@ class Credential(Owned, Base):
     # environment: the entries without their values, in order: [{"name": "AWS_ACCESS_KEY_ID", "file": false}].
     environment: Mapped[list | None] = mapped_column(Json)
     # AES-256-GCM over a JSON object with ssh_private_key, password,
-    # become_password and ssh_key_passphrase, and an environment credential's values. See crypto.py. Never returned by the API.
+    # become_password and ssh_key_passphrase, and an environment credential's values. See crypto.py. Never returned
+    # by the API.
     secret: Mapped[bytes] = mapped_column(LargeBinary)
     # Which secrets are set, so the API can show it without decrypting.
     has_ssh_private_key: Mapped[bool] = mapped_column(default=False)
@@ -485,7 +487,8 @@ template_application_credentials = Table(
     Column("credential_id", ForeignKey("credentials.id", ondelete="RESTRICT"), primary_key=True, index=True),
 )
 
-# The credentials a job was given (jobspec.build, when the worker fetches its spec): a playbook job's inventory's hosts' and
+# The credentials a job was given (jobspec.build, when the worker fetches its spec): a playbook job's inventory's
+# hosts' and
 # groups', its default, vault and application credentials and its EE's registry login; a sync's. Gone with either.
 job_credentials = Table(
     "job_credentials",

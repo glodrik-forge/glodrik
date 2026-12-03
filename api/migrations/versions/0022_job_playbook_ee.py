@@ -10,9 +10,8 @@ launch, since templates change. Earlier jobs get their template's current values
 New view columns go at the end, as CREATE OR REPLACE VIEW requires.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "3f8a6d2b9c41"
 down_revision = "9e4b1c7d2f36"

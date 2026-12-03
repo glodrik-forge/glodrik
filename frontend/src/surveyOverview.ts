@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   ConditionError,
+  type ConditionNode,
   conditionVariables,
   parseCondition,
-  SECRET,
-  type ConditionNode,
   type QuestionType,
+  SECRET,
   type Survey,
   type SurveyPage,
   type SurveyQuestion,

@@ -6,3 +6,4 @@
     - name: Fail
       ansible.builtin.fail:
         msg: failing on purpose
+...

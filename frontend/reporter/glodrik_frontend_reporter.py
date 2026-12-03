@@ -116,7 +116,7 @@ class Reporter:
     def report(self) -> None:
         now = time.time()
         try:
-            with urllib.request.urlopen(f"{STATUS}/status", timeout=5) as r:
+            with urllib.request.urlopen(f"{STATUS}/status", timeout=5) as r:  # noqa: S310
                 status = r.read().decode()
         except OSError:
             status = None
@@ -124,10 +124,10 @@ class Reporter:
         body = json.dumps(
             {"at": now, "version": (_read(VERSION) or "").strip(), "points": self.points(now, status, cgroup)}
         ).encode()
-        req = urllib.request.Request(
+        req = urllib.request.Request(  # noqa: S310
             f"{STATUS}/report", data=body, method="POST", headers={"Content-Type": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=10):
+        with urllib.request.urlopen(req, timeout=10):  # noqa: S310
             pass
 
 

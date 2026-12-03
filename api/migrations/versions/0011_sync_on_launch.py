@@ -10,9 +10,8 @@ branch of their own; jobs record the branch they used and the sync they waited
 for. See docs: design/projects.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "9d3b6f1a2c48"
 down_revision = "4a9e2c7d1b36"

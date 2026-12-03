@@ -9,7 +9,7 @@ import uuid
 import pytest
 from sqlalchemy import create_engine, text
 
-from test_resources import api, setup, uid, ee_for  # noqa: F401 - fixtures
+from test_resources import api, ee_for, setup, uid  # noqa: F401 - fixtures
 
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----\n"
 

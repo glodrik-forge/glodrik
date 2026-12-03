@@ -97,7 +97,7 @@ def convert(metrics_data, component: str, instance: str) -> dict:
                             key, [list(p.explicit_bounds), [0] * len(p.bucket_counts), 0, seconds]
                         )
                         if len(h[1]) == len(p.bucket_counts):
-                            h[1] = [a + b for a, b in zip(h[1], p.bucket_counts)]
+                            h[1] = [a + b for a, b in zip(h[1], p.bucket_counts, strict=True)]
                         h[2] += p.count
                     elif isinstance(data, Sum) and data.is_monotonic:
                         values.setdefault((key[0], key[1] + "/s", key[2]), []).append(p.value / seconds)

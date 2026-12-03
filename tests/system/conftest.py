@@ -152,7 +152,7 @@ def stack(tmp_path_factory):
                 break
             except OSError:
                 if time.monotonic() > deadline or api.poll() is not None:
-                    raise RuntimeError(f"API did not start:\n{(logs / 'api.log').read_text()}")
+                    raise RuntimeError(f"API did not start:\n{(logs / 'api.log').read_text()}") from None
                 time.sleep(0.3)
         token = sign_in(env["GLODRIK_API_URL"], ADMIN, env["GLODRIK_ADMIN_PASSWORD"])
         yield {

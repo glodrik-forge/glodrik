@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A host's page (/inventories/:inv/hosts/:id), laid out as the template's: a header with its last result and Edit,
 // and the tabs Details (charts, then cards), Groups, Variables, Jobs and Statistics (?tab=; HostTabs.tsx).
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -15,31 +14,33 @@ import {
   Tooltip,
 } from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
-  can,
   type Credential,
+  can,
   type Gateway,
   type Group,
   type Host,
   type HostJob,
   type Inventory,
 } from "../api";
-import { Card, Row } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
+import { Card, Row } from "../components/DetailCard";
 import { GatewayLink } from "../components/GatewayLink";
 import "./project-detail.css";
-import { hostGroups } from "../groups";
-import { LastResultBadge, Origin } from "./InventoryTabs";
-import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
-import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
-import { outcomeOf, type Entry } from "../entryRuns";
-import { formatAgo, formatTime } from "../components/format";
-import { useLoad } from "../components/useLoad";
-import { ChartTone } from "../charts";
 import { useBreadcrumb } from "../breadcrumb";
+import { ChartTone } from "../charts";
+import { formatAgo, formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
+import { useLoad } from "../components/useLoad";
+import { type Entry, outcomeOf } from "../entryRuns";
+import { hostGroups } from "../groups";
+import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
+import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
+import { LastResultBadge, Origin } from "./InventoryTabs";
 
 const TABS = ["details", "groups", "variables", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];

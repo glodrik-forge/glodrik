@@ -10,9 +10,8 @@ copy of each project; the API assigns jobs to workers. See docs:
 design/workers.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "3c8e2a7f4d19"
 down_revision = "6b1f8d3e5a27"

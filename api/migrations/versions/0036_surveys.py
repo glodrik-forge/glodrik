@@ -8,10 +8,9 @@ Revises: 2d7f5b9c3e18
 Docs: design/surveys.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "5c1e9a7d2f40"
 down_revision = "2d7f5b9c3e18"

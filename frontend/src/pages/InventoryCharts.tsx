@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** The charts above an inventory's Hosts and Groups tabs (docs: design/inventory-sources.md, "UI"), as the
  * credentials list's: each counts what the list's other filters leave, and its legend sets its own filter. */
-import { ChartCard, HBars, Legend, ShareBar, useChartTokens, statusColors } from "../charts";
+
 import type { Group } from "../api";
-import { LAST_RESULT_LABELS, ORIGIN_LABELS, type EntryOrigin, type LastResult } from "../sources";
+import { ChartCard, HBars, Legend, ShareBar, statusColors, useChartTokens } from "../charts";
+import { type EntryOrigin, LAST_RESULT_LABELS, type LastResult, ORIGIN_LABELS } from "../sources";
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 /** How many groups the size chart names; the rest aren't drawn. */

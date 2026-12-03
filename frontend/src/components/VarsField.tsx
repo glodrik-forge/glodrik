@@ -7,7 +7,7 @@
  *
  * The field checks as it's typed, for people new to YAML: where it's wrong in plain words, values that don't mean
  * what Ansible's YAML 1.1 would make of them (yes, 1.10, 0755), and variables Glodrik sets itself. */
-import { useEffect, useState } from "react";
+
 import {
   CodeBlock,
   CodeBlockCode,
@@ -16,6 +16,7 @@ import {
   HelperTextItem,
   TextArea,
 } from "@patternfly/react-core";
+import { useEffect, useState } from "react";
 import { isMap, isScalar, LineCounter, parseDocument, Scalar, stringify, visit } from "yaml";
 import { api } from "../api";
 

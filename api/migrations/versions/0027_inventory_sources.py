@@ -9,9 +9,8 @@ Docs: design/inventory-sources.md. Everything that exists is hand-made (manual);
 characters (FQDNs) and group names 255.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "6c3e1a9d4b28"
 down_revision = "4a9c2e7f1d36"

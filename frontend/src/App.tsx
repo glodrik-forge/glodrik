@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useContext, useEffect, useMemo, useState, type ComponentProps } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+
 import {
   Alert,
   Breadcrumb,
@@ -30,81 +29,83 @@ import {
   PageToggleButton,
   Spinner,
 } from "@patternfly/react-core";
-import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
-import { KeysProvider, useKeyboardHelp } from "./keys";
-import { setDateFormat } from "./components/format";
-import { KIND_ICONS, toneClass, type KindTone } from "./kindIcons";
-import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
-import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
-import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
-import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import CollapseIcon from "@patternfly/react-icons/dist/esm/icons/angle-double-left-icon";
 import ChevronIcon from "@patternfly/react-icons/dist/esm/icons/angle-down-icon";
 import SettingsIcon from "@patternfly/react-icons/dist/esm/icons/cog-icon";
-import HelpIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
-import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
+import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
+import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import MoonIcon from "@patternfly/react-icons/dist/esm/icons/moon-icon";
+import BellIcon from "@patternfly/react-icons/dist/esm/icons/outlined-bell-icon";
+import HelpIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
 import SunIcon from "@patternfly/react-icons/dist/esm/icons/rh-standard-sun-icon";
-import { Wordmark } from "./components/Logo";
-import { SearchDialog } from "./components/SearchDialog";
-import { useTheme } from "./theme";
+import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
+import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
+import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
+import { type ComponentProps, useContext, useEffect, useMemo, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
+  type AuthState,
   api,
   authState,
   can,
   confirmSignedIn,
   onAuthChange,
   signOut,
-  type AuthState,
   type User,
 } from "./api";
-import { useOwners } from "./owners";
+import { BreadcrumbContext, type Crumb, type Tail, type Trail } from "./breadcrumb";
+import { ApiTokensModal } from "./components/ApiTokens";
+import { setDateFormat } from "./components/format";
+import { Wordmark } from "./components/Logo";
+import { SearchDialog } from "./components/SearchDialog";
+import { SignInsModal } from "./components/SignIns";
+import { KeysProvider, useKeyboardHelp } from "./keys";
+import { KIND_ICONS, type KindTone, toneClass } from "./kindIcons";
+import { DOCUMENTATION_URL, SOURCE_URL } from "./links";
 import { MeContext } from "./me";
 import { OrgProvider, useOrg } from "./org";
-import { BreadcrumbContext, type Crumb, type Tail, type Trail } from "./breadcrumb";
+import { useOwners } from "./owners";
+import { AboutPage } from "./pages/About";
+import { AuditLogPage } from "./pages/AuditLog";
+import { ComparePage } from "./pages/Compare";
+import { CredentialPage } from "./pages/Credential";
+import { CredentialFormPage } from "./pages/CredentialForm";
+import { CredentialsPage } from "./pages/Credentials";
+import { EnvironmentPage } from "./pages/Environment";
+import { EnvironmentFormPage } from "./pages/EnvironmentForm";
+import { EnvironmentsPage } from "./pages/Environments";
+import { UserGroupPage } from "./pages/Group";
+import { GroupFormPage } from "./pages/GroupForm";
+import { HostPage } from "./pages/Host";
+import { HostFormPage } from "./pages/HostForm";
+import { InventoryPage } from "./pages/Inventories";
+import { InventoryFormPage } from "./pages/InventoryForm";
+import { InventoryGroupPage } from "./pages/InventoryGroup";
+import { InventoriesPage } from "./pages/InventoryList";
+import { JobPage } from "./pages/Job";
+import { JobsPage } from "./pages/Jobs";
+import { Login } from "./pages/Login";
+import { NotificationsPage } from "./pages/Notifications";
+import { NotifierPage } from "./pages/Notifier";
+import { NotifierFormPage } from "./pages/NotifierForm";
 import { OrganizationPage } from "./pages/Organization";
 import { OrganizationFormPage, TeamFormPage, UserGroupFormPage } from "./pages/OrganizationForms";
-import { TeamPage } from "./pages/Team";
-import { UserGroupPage } from "./pages/Group";
-import { InventoryGroupPage } from "./pages/InventoryGroup";
-import { ChangePasswordModal, UserFormPage, UsersPage } from "./pages/Users";
+import { OverviewPage } from "./pages/Overview";
+import { ProjectPage } from "./pages/ProjectDetail";
+import { ProjectFormPage } from "./pages/ProjectForm";
+import { ProjectsPage } from "./pages/ProjectList";
+import { ScheduleFormPage } from "./pages/ScheduleForm";
+import { SchedulesPage } from "./pages/Schedules";
 import { SettingsPage } from "./pages/Settings";
-import { AboutPage } from "./pages/About";
-import { DOCUMENTATION_URL, SOURCE_URL } from "./links";
-import { TopologyPage } from "./pages/Topology";
-import { AuditLogPage } from "./pages/AuditLog";
-import { SignInsModal } from "./components/SignIns";
-import { ApiTokensModal } from "./components/ApiTokens";
-import { Login } from "./pages/Login";
+import { SourceFormPage } from "./pages/SourceForm";
+import { TeamPage } from "./pages/Team";
 import { TemplatePage } from "./pages/Template";
 import { TemplateFormPage } from "./pages/TemplateForm";
 import { TemplateSurveyDraftPage, TemplateSurveyEditPage } from "./pages/TemplateSurvey";
 import { TemplatesPage } from "./pages/Templates";
-import { JobsPage } from "./pages/Jobs";
-import { OverviewPage } from "./pages/Overview";
-import { NotificationsPage } from "./pages/Notifications";
-import { NotifierPage } from "./pages/Notifier";
-import { NotifierFormPage } from "./pages/NotifierForm";
-import { ScheduleFormPage } from "./pages/ScheduleForm";
-import { SchedulesPage } from "./pages/Schedules";
-import { JobPage } from "./pages/Job";
-import { ComparePage } from "./pages/Compare";
-import { InventoryPage } from "./pages/Inventories";
-import { InventoryFormPage } from "./pages/InventoryForm";
-import { SourceFormPage } from "./pages/SourceForm";
-import { HostFormPage } from "./pages/HostForm";
-import { GroupFormPage } from "./pages/GroupForm";
-import { InventoriesPage } from "./pages/InventoryList";
-import { HostPage } from "./pages/Host";
-import { ProjectsPage } from "./pages/ProjectList";
-import { ProjectPage } from "./pages/ProjectDetail";
-import { ProjectFormPage } from "./pages/ProjectForm";
-import { CredentialsPage } from "./pages/Credentials";
-import { CredentialPage } from "./pages/Credential";
-import { CredentialFormPage } from "./pages/CredentialForm";
-import { EnvironmentsPage } from "./pages/Environments";
-import { EnvironmentPage } from "./pages/Environment";
-import { EnvironmentFormPage } from "./pages/EnvironmentForm";
+import { TopologyPage } from "./pages/Topology";
+import { ChangePasswordModal, UserFormPage, UsersPage } from "./pages/Users";
+import { useTheme } from "./theme";
 
 function useAuth(): AuthState {
   const [state, set] = useState(authState);

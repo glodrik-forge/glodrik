@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from conftest import sign_in
-from test_projects import C1, C2, finish_sync
+from test_projects import C1, C2
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 
 SOURCE = "ssh://glodrik@infra01/"
@@ -191,7 +191,8 @@ def test_failed_copy_down_resync_self_heal(api, client, worker, copier, git_proj
 
 def test_offline_workers_lose_their_pending_jobs(api, client, worker, copier, setup):
     """A local project's job can go anywhere; when its worker goes offline before starting it, it's reassigned."""
-    from glodrik_api import dispatch, models as m
+    from glodrik_api import dispatch
+    from glodrik_api import models as m
 
     w = next(x for x in api.get("/workers") if x["name"] == "w")
     api.patch(f"/workers/{w['id']}", {"enabled": False})
@@ -321,7 +322,8 @@ def test_retention(api, client, worker, admin, git_project, setup):
 def test_jobs_no_worker_can_take_dont_hold_up_newer_ones(api, client, worker, setup, monkeypatch):
     """Dispatch looks at every waiting job, in batches: a backlog of jobs for a commit no worker has, older than a
     job a worker can take, doesn't keep that job waiting."""
-    from glodrik_api import dispatch, models as m
+    from glodrik_api import dispatch
+    from glodrik_api import models as m
 
     monkeypatch.setattr(dispatch, "BATCH", 3)
     org_id = setup["inv"]["organization_id"]
@@ -358,7 +360,8 @@ def test_jobs_no_worker_can_take_dont_hold_up_newer_ones(api, client, worker, se
 def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup):
     """A job no worker could take for GLODRIK_NO_WORKER_TIMEOUT_SECONDS ends with an error naming why; the clock
     starts when dispatch first finds no worker for it, and stops once one takes it."""
-    from glodrik_api import dispatch, models as m
+    from glodrik_api import dispatch
+    from glodrik_api import models as m
 
     sessions = client.app.state.sessions
     st = client.app.state
@@ -377,13 +380,16 @@ def test_jobs_no_worker_can_take_end_after_the_limit(api, client, worker, setup)
         s.add_all([old, new])
         s.commit()
         old_id, new_id = old.id, new.id
-    run = lambda: dispatch.dispatch(
-        sessions,
-        st.valkey,
-        st.keys,
-        st.settings.worker_offline_seconds,  # noqa: E731
-        no_worker_seconds=3600,
-    )
+
+    def run():
+        return dispatch.dispatch(
+            sessions,
+            st.valkey,
+            st.keys,
+            st.settings.worker_offline_seconds,
+            no_worker_seconds=3600,
+        )
+
     run()
     first = api.get(f"/jobs/{old_id}")
     assert (

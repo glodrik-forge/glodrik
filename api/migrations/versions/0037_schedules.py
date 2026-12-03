@@ -8,10 +8,9 @@ Revises: 5c1e9a7d2f40
 Docs: design/schedules.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "7a3d1f5e9b62"
 down_revision = "5c1e9a7d2f40"

@@ -57,6 +57,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   const [selected, setSelected] = useState<string | null>(remembered);
   const [teamChoice, setTeamChoice] = useState<string | null>(rememberedTeam);
   const [tick, setTick] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     const ctl = new AbortController();
     api.get<Organization[]>("/organizations", ctl.signal).then(

@@ -7,8 +7,9 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkn
   const [data, setData] = useState<T | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const run = useCallback(load, deps);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     const ctl = new AbortController();
     run(ctl.signal).then(

@@ -47,13 +47,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     notifications.install()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
-    from .events import EventStore
     from .dispatch import Dispatcher
+    from .events import EventStore
     from .lifecycle import Reaper
-    from .topology import Heartbeat
     from .queue import Keys, ensure_groups
-    from .summaries import Maintenance
     from .schedules import Scheduler
+    from .summaries import Maintenance
+    from .topology import Heartbeat
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -257,6 +257,6 @@ def health(request: Request) -> dict:
     try:
         request.app.state.valkey.ping()
         out["valkey"] = "ok"
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001 - reported, not raised
         out["valkey"] = f"error: {type(e).__name__}"
     return out

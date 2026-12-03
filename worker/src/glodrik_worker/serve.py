@@ -45,12 +45,11 @@ import socket
 import subprocess
 import threading
 import time
-from datetime import UTC, datetime
-from importlib import metadata
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
-
+from datetime import UTC, datetime
+from importlib import metadata
 from pathlib import Path
 
 import valkey
@@ -86,14 +85,14 @@ class Api:
     token: str
 
     def _call(self, method: str, path: str, body: dict | None = None, timeout: float = 30) -> dict:
-        req = urllib.request.Request(
+        req = urllib.request.Request(  # noqa: S310
             f"{self.url.rstrip('/')}/api/internal{path}",
             method=method,
             data=json.dumps(body).encode() if body is not None else None,
             headers=telemetry.inject({"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}),
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
@@ -112,12 +111,12 @@ class Api:
 
     def upload(self, job_id: str) -> bytes:
         """A test run's working copy (tar.gz)."""
-        req = urllib.request.Request(
+        req = urllib.request.Request(  # noqa: S310
             f"{self.url.rstrip('/')}/api/internal/jobs/{job_id}/upload",
             headers={"Authorization": f"Bearer {self.token}"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=300) as r:
+            with urllib.request.urlopen(req, timeout=300) as r:  # noqa: S310
                 return r.read()
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None

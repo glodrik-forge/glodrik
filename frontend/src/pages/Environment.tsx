@@ -3,8 +3,7 @@
 // An execution environment's page, laid out as the credential's: its settings as the form sets them, what the
 // latest inspection found, which workers have the image, where it's used, its collections and recent changes; the
 // jobs and syncs that ran in it; its permissions (docs: design/execution-environments.md).
-import { useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -23,34 +22,36 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
-  can,
-  PULL_POLICIES,
   type Credential,
+  can,
   type EnvironmentUsage,
   type EnvironmentWorker,
   type ExecutionEnvironment,
+  PULL_POLICIES,
 } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
-import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
+import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
+import { formatAgo, formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
-import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { PermissionsView } from "../components/Permissions";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatAgo, formatTime } from "../components/format";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
-import { useBreadcrumb } from "../breadcrumb";
-import { useOwners } from "../owners";
 import { inspecting, PULL_HELP, registryOf } from "../environments";
+import { useOwners } from "../owners";
 import { DeleteEnvironmentModal } from "./Environments";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import "./project-detail.css";

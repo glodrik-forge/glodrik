@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session
 
-from conftest import ADMIN_PASSWORD, sign_in
+from conftest import sign_in
 from glodrik_api import auth
 from glodrik_api import models as m
 
@@ -198,7 +198,7 @@ def test_users_without_grants_get_nothing(client, make_user, admin, default_team
             for ids in (real, None):
                 path = re.sub(
                     r"\{(\w+)\}",
-                    lambda x: str(uuid.uuid4()) if ids is None else ids.get(x[1], str(uuid.uuid4())),
+                    lambda x: str(uuid.uuid4()) if ids is None else ids.get(x[1], str(uuid.uuid4())),  # noqa: B023
                     template,
                 )
                 r = client.request(method.upper(), path, headers=headers, json={})

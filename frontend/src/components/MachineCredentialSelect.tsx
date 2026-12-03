@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The one select for a machine credential (hosts, groups, templates, team and organization defaults): the
 // organization's machine credentials the user and the object's owner may use, plus the one set now (kept choosable without use).
-import { MenuSelect } from "./FormCard";
-import { credentialOption } from "./CredentialIcon";
-import { can, usableBy, type Credential } from "../api";
+
+import { type Credential, can, usableBy } from "../api";
 import type { Owners } from "../owners";
+import { credentialOption } from "./CredentialIcon";
+import { MenuSelect } from "./FormCard";
 
 export function MachineCredentialSelect({
   id,

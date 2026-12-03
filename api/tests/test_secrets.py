@@ -12,9 +12,8 @@ import uuid
 import pytest
 from sqlalchemy import update
 
-from glodrik_api import crypto
+from glodrik_api import crypto, webhooks
 from glodrik_api import models as m
-from glodrik_api import webhooks
 from test_resources import KEY, api, setup  # noqa: F401 - fixtures
 
 

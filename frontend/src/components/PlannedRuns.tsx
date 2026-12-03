@@ -3,8 +3,9 @@
 /** The planned runs of a schedules list's enabled schedules over the next seven days (docs: design/schedules.md),
  * above the list as a chart is: each day its times and schedules, a busy day the first few and a count (all of them
  * on hover). A day narrows the list to the schedules that run on it; choosing it again shows them all. */
-import { useMemo } from "react";
+
 import { Tooltip } from "@patternfly/react-core";
+import { useMemo } from "react";
 import { api, type Schedule, type ScheduleTarget } from "../api";
 import { ChartCard } from "../charts";
 import { useLoad } from "./useLoad";

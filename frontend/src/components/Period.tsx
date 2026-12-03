@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** The Statistics tabs' period: a preset ending now, or days of one's own; its toolbar group (dates, presets). */
-import { useMemo, useState } from "react";
+
 import {
   Flex,
   ToggleGroup,
@@ -9,6 +9,7 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
+import { useMemo, useState } from "react";
 import { DateField } from "./DateField";
 
 type Range = "24h" | "7d" | "30d" | "custom";

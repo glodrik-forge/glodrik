@@ -9,11 +9,11 @@ import json
 import subprocess
 
 import pytest
+from test_spec_and_jobdir import spec
 
 from glodrik_worker import preview
 from glodrik_worker.mask import MASK, Masker
 from glodrik_worker.spec import resolve
-from test_spec_and_jobdir import spec
 from test_vault import ANSIBLE_PYTHON, ENCRYPT, in_ansible
 
 

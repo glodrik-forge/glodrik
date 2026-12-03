@@ -3,10 +3,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   formatClock,
-  formatHour,
   formatDate,
   formatDateRange,
   formatDateTime,
+  formatHour,
   parseDate,
   setDateFormat,
 } from "./components/format";

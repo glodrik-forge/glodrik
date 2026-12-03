@@ -4,8 +4,8 @@
  * beside the list"), on the playbook's look (PlaybookDetails.tsx): where it comes from, and what its
  * meta/main.yml or collection manifest says. */
 import { Button, Title } from "@patternfly/react-core";
-import type FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
+import type FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
 import type { ContentItem } from "../api";
 import { toneClass } from "../kindIcons";

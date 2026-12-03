@@ -15,7 +15,6 @@ from glodrik_api import summaries
 from test_jobs import send_events, wait_for
 from test_resources import api, setup  # noqa: F401 - fixtures
 
-
 LINES = {"u1": 4, "u2": 8, "u3": 12}  # where each task is in the playbook
 
 
@@ -104,7 +103,10 @@ def run(api, setup, client, worker, valkey_client, settings):
     return job
 
 
-def finish(client, worker, job, count=len(EVENTS)):
+EVENT_COUNT = len(EVENTS)
+
+
+def finish(client, worker, job, count=EVENT_COUNT):
     r = client.post(
         f"/api/internal/jobs/{job['id']}/finish",
         headers=worker,

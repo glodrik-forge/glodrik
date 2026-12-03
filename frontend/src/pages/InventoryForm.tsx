@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing an inventory: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame").
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -12,14 +11,16 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import { api, type Inventory } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { FieldHelp, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { useBreadcrumb } from "../breadcrumb";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
+import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
 export function InventoryFormPage() {

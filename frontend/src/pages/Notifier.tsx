@@ -2,17 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A notifier's page, laid out as the credential's: its settings as the form sets them (a webhook URL only as set),
 // where it's attached, its recent changes; and what it sent (docs: design/notifications.md).
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
   Divider,
   Dropdown,
-  EmptyState,
-  EmptyStateBody,
   DropdownItem,
   DropdownList,
+  EmptyState,
+  EmptyStateBody,
   Flex,
   MenuToggle,
   Modal,
@@ -29,41 +28,43 @@ import {
   ToolbarGroup,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
-  can,
   type Credential,
+  can,
   type Job,
   type MailPreview,
   type Notification,
   type Notifier,
   type Subscription,
 } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
 import { AdaptiveCardView } from "../components/AdaptiveCardView";
-import { SlackMessageView } from "../components/SlackMessageView";
-import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { CredentialLink } from "../components/CredentialIcon";
 import { DeliveryBadge } from "../components/DeliveryBadge";
+import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { MenuSelect } from "../components/FormCard";
+import { formatAgo, formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
-import { EVENT_LABELS, NOTIFIER_LABELS } from "../components/NotificationsCard";
-import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatAgo, formatTime } from "../components/format";
-import { useLoad } from "../components/useLoad";
-import { useBreadcrumb } from "../breadcrumb";
-import { useOwners } from "../owners";
-import { KIND_TONES, notifierIcon, type IconKind } from "../kindIcons";
-import { audience, DELIVERIES, DELIVERY_LABELS, SCOPE_WORDS, scopeLink } from "../notifications";
-import { DeleteNotifierModal } from "./Notifications";
-import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { EVENT_LABELS, NOTIFIER_LABELS } from "../components/NotificationsCard";
+import { SlackMessageView } from "../components/SlackMessageView";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { useLoad } from "../components/useLoad";
+import { type IconKind, KIND_TONES, notifierIcon } from "../kindIcons";
+import { audience, DELIVERIES, DELIVERY_LABELS, SCOPE_WORDS, scopeLink } from "../notifications";
+import { useOwners } from "../owners";
+import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
+import { DeleteNotifierModal } from "./Notifications";
 import "./project-detail.css";
 import { useSort } from "../components/useSort";
 

@@ -33,9 +33,10 @@ except OSError:
 
 from argparse import Namespace  # noqa: E402
 
-from ansible import constants as C  # noqa: E402
-from ansible import context  # noqa: E402
-from ansible import release  # noqa: E402
+from ansible import (  # noqa: E402
+    context,  # noqa: E402
+    release,  # noqa: E402
+)
 
 # Glodrik's own connection settings in the EE's inventory: not the project's, shown as references by the API.
 GLODRIK_VARS = {"ansible_ssh_common_args", "ansible_ssh_executable", "ansible_ssh_extra_args"}
@@ -256,7 +257,7 @@ def layers(vm, loader, play, host, templar):
             try:
                 path = loader.path_dwim(templar.template(name))
                 data = loader.load_from_file(path, unsafe=True)
-            except Exception:  # noqa: BLE001 - missing or templated from run-time values
+            except Exception:  # noqa: BLE001, S112 - missing or templated from run-time values
                 continue
             if isinstance(data, dict):
                 out.append((f"play vars_files: {templar.template(name)}", data, relative(path)))

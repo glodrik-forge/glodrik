@@ -165,7 +165,7 @@ def test_unknown_references_rejected():
         spec(lambda d: d.update(delegate_hosts=["nope"]))
     for bad in ["a,b", "a b", "", "-x"]:
         with pytest.raises(SpecError, match="not a host pattern"):
-            spec(lambda d: d.update(delegate_hosts=[bad]))
+            spec(lambda d: d.update(delegate_hosts=[bad]))  # noqa: B023
 
 
 def test_delegate_patterns():
@@ -421,7 +421,7 @@ def test_secret_survey_answers(tmp_path):
     assert json.loads((out / "env/extravars").read_text()) == {"name": "web", "root_password": "s3cret-pw"}
     for bad in ({"ansible_password": "x"}, {"a": 1}):
         with pytest.raises(SpecError, match="secret_vars"):
-            spec(lambda d: d.update(secret_vars=bad))
+            spec(lambda d: d.update(secret_vars=bad))  # noqa: B023
 
 
 def test_api_errors_show_the_apis_reason():

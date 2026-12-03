@@ -1,5 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# The scripts in it keep their own indentation.
+# yamllint disable rule:indentation
 ---
 # Glodrik's project sync, run in the management EE (projects.py). Variables come from the job's extra vars;
 # /cache is the project's directory in the worker's project cache, /runner/secrets, /runner/files and
@@ -190,11 +192,13 @@
 
     - name: Report LFS files that couldn't be fetched
       ansible.builtin.debug:
+        # yamllint disable-line rule:line-length
         msg: "Some LFS files couldn't be fetched; jobs get their pointer files instead: {{ glodrik_lfs_fetch.stderr_lines }}"
       when: (glodrik_lfs | default(false)) and glodrik_lfs_fetch.rc != 0
 
     - name: Report submodules whose LFS files couldn't be fetched
       ansible.builtin.debug:
+        # yamllint disable-line rule:line-length
         msg: "Some LFS files couldn't be fetched; jobs get their pointer files instead: {{ glodrik_lfs_submodules.stderr_lines }}"
       when: (glodrik_lfs | default(false)) and glodrik_lfs_submodules.stderr | length > 0
 
@@ -205,7 +209,9 @@
     - name: Find requirements files
       ansible.builtin.set_fact:
         glodrik_requirements:
+          # yamllint disable-line rule:line-length
           collections: "{{ lookup('ansible.builtin.fileglob', '/cache/repo/collections/requirements.y*ml', wantlist=True) | first | default('') }}"
+          # yamllint disable-line rule:line-length
           roles: "{{ lookup('ansible.builtin.fileglob', '/cache/repo/roles/requirements.y*ml', wantlist=True) | first | default('') }}"
       when: glodrik_install_requirements | default(false)
 
@@ -276,3 +282,4 @@
           glodrik_content: "{{ glodrik_content.stdout | default('') | trim }}"
           # The branch synced: the project's, or the repository's default branch as found above.
           glodrik_branch: "{{ '' if glodrik_version == 'HEAD' else glodrik_version }}"
+...

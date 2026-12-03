@@ -1,5 +1,6 @@
 # Looks for the become password in the EE: it isn't a variable any more (Glodrik's become plugins get it from
 # the broker), and becoming still works with it.
+---
 - name: Look for the become password
   hosts: delegate
   gather_facts: false
@@ -10,9 +11,11 @@
 
     - name: In the host's variables
       ansible.builtin.debug:
+        # yamllint disable-line rule:line-length
         msg: "{{ hostvars[inventory_hostname] | dict2items | selectattr('key', 'search', 'pass') | map(attribute='key') | list }}"
 
     - name: Become with it
       ansible.builtin.command: id -un
       become: true
       changed_when: false
+...

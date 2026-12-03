@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import { parseSurveyYaml } from "./survey";
 import {
   editSurvey,
   newSurveyQuestion,
   readSurveyEditor,
-  surveyNumber,
   type SurveyEdit,
+  surveyNumber,
 } from "./surveyEditor";
-import { parseSurveyYaml } from "./survey";
 
 const edit = (source: string, action: SurveyEdit) => editSurvey(readSurveyEditor(source)!, action);
 const data = (source: string) => parseSurveyYaml(source).data;

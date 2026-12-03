@@ -5,7 +5,8 @@
 Collecting: when a job's status changes to running (started) or to successful, failed or error (succeeded,
 failed), the session notes it (after_flush), and before the commit the notifiers subscribed to the job's
 places get a row in the outbox (notifications), in the same transaction as the change. Every notifier attached
-to its places, for whichever events, is recorded as the job's (job_notifiers: a notifier's Jobs tab). A scheduled run that
+to its places, for whichever events, is recorded as the job's (job_notifiers: a notifier's Jobs tab). A scheduled run
+that
 didn't start is queued by the scheduler (queue_not_started).
 
 Sending: the Sender thread in every API process takes due rows (FOR UPDATE SKIP LOCKED), renders and mails

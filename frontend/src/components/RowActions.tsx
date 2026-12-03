@@ -4,10 +4,11 @@
  * (Sync, Launch, Send a test) and Edit, both plain icon buttons with a tooltip, then the "⋮" (RowMenu) with the
  * rarer actions and, last and red, Delete: behind the menu, so it isn't one click away. Edit and Delete show only
  * where the user may do them; a Delete that can't be done now (a host from a source) is disabled with its reason. */
-import { Fragment } from "react";
-import { Link } from "react-router";
+
 import { Button, Flex, Tooltip } from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { Fragment } from "react";
+import { Link } from "react-router";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 
 /** A row's main action as an icon: what the tooltip and screen readers say, e.g. "Sync". */

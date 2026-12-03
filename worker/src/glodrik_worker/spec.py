@@ -779,7 +779,7 @@ def parse(data: dict) -> JobSpec:
         extra_vars=extra_vars,
         secret_vars=secret_vars,
         vaults=vaults,
-        **dict(zip(("environment", "files"), parse_environment(data))),
+        **dict(zip(("environment", "files"), parse_environment(data), strict=True)),
         **_pull(data),
         project_id=project_id if repo else None,
         project_revision=project_revision if repo else None,

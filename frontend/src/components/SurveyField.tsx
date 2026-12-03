@@ -3,8 +3,9 @@
 /** A template's survey editor (docs: design/surveys.md): YAML, checked by the API as it's typed (POST
  * /surveys/check, the one place that knows the rules), the problems by line in the field's helper text like
  * VarsField's, and a preview in the launch wizard. Empty: no survey. */
-import { useEffect, useState } from "react";
+
 import { FormHelperText, HelperText, HelperTextItem, TextArea } from "@patternfly/react-core";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { parseSurveyYaml, type Survey, type SurveyProblem } from "../survey";
 

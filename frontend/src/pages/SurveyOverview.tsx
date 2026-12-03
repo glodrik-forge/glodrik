@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Inspect a template's saved survey (design/surveys.md). Editing and preview use the template form and wizard. */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+
 import {
   Button,
   EmptyState,
@@ -15,23 +14,25 @@ import {
   ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import ListIcon from "@patternfly/react-icons/dist/esm/icons/list-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import ProjectDiagramIcon from "@patternfly/react-icons/dist/esm/icons/project-diagram-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { Card, SettingStatus } from "../components/DetailCard";
 import { DetailsPanel } from "../components/DetailsPanel";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { type Survey, type SurveyQuestion } from "../survey";
+import type { Survey, SurveyQuestion } from "../survey";
 import {
   QUESTION_TYPES,
-  surveyDefault,
-  surveyOverview,
   type QuestionEntry,
   type SurveyRule,
+  surveyDefault,
+  surveyOverview,
 } from "../surveyOverview";
 import { SurveyMap, SurveyRuleLink } from "./SurveyMap";
 import "./survey-overview.css";
@@ -54,6 +55,7 @@ export function SurveyOverview({
   const overview = useMemo(() => (survey ? surveyOverview(survey) : null), [survey]);
   const details = useRef<HTMLDivElement>(null);
   const chosen = overview?.questions.find(({ id }) => id === params.get("question"));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     if (chosen && window.matchMedia("(max-width: 1150px)").matches) {
       details.current?.focus();

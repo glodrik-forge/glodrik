@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
   Dropdown,
   DropdownItem,
   DropdownList,
+  EmptyState,
+  EmptyStateBody,
   Flex,
   Form,
   FormGroup,
@@ -16,8 +17,6 @@ import {
   ModalBody,
   ModalFooter,
   ModalHeader,
-  EmptyState,
-  EmptyStateBody,
   PageSection,
   SearchInput,
   Tab,
@@ -31,56 +30,58 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
-import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
-import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
-import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
+import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
+  type Credential,
   can,
   countCertificates,
-  shortCommit,
-  type Credential,
   type Project,
   type ProjectUsage,
+  shortCommit,
   type WebhookSecret,
   type Webhooks,
 } from "../api";
-import { PermissionsView } from "../components/Permissions";
-import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
-import { StatsTab } from "./ProjectStats";
-import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
-import { formatAgo, formatTime } from "../components/format";
-import { useLoad } from "../components/useLoad";
-import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
-import { FieldHelp } from "../components/FormCard";
-import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
-import { CredentialLink } from "../components/CredentialIcon";
-import { History, useAuditLink } from "../components/History";
-import { NotificationsTab } from "../components/NotificationsCard";
-import { SchedulesList } from "../components/SchedulesList";
 import { useBreadcrumb } from "../breadcrumb";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CopyButton } from "../components/CopyButton";
+import { CredentialLink } from "../components/CredentialIcon";
+import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
+import { FieldHelp } from "../components/FormCard";
+import { formatAgo, formatTime } from "../components/format";
+import { History, useAuditLink } from "../components/History";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { NotificationsTab } from "../components/NotificationsCard";
+import { PermissionsView } from "../components/Permissions";
+import { CanceledNote, ProjectStatus, SyncProgress } from "../components/ProjectStatus";
+import { SchedulesList } from "../components/SchedulesList";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { useLoad } from "../components/useLoad";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { useOwners } from "../owners";
 import { branchLabel, CONTENT_TABS, projectContentLink, projectState, webUrl } from "../projects";
-import { useSync } from "./Projects";
-import { CopyButton } from "../components/CopyButton";
-import { LiveUpdates } from "../components/LiveUpdates";
-import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { DetailsActivity } from "./DetailsActivity";
+import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { ProjectContentCard, TILE_ICONS, useProjectContent } from "./ProjectContentCard";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { StatsTab } from "./ProjectStats";
+import { useSync } from "./Projects";
 import "./project-detail.css";
+import { FilterSelect } from "../components/FilterSelect";
 import { KindTitle } from "../components/KindTitle";
 import { RowActions } from "../components/RowActions";
-import { useSort } from "../components/useSort";
-import { FilterSelect } from "../components/FilterSelect";
 import { TableFooter, usePaging } from "../components/TableFooter";
+import { useSort } from "../components/useSort";
 
 type TabKey =
   | "details"
@@ -692,7 +693,7 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
 }
 
 const USE_KINDS = { template: "Template", inventory_source: "Inventory source" } as const;
-const useLink = (u: ProjectUsage["uses"][number]) =>
+const usageLink = (u: ProjectUsage["uses"][number]) =>
   u.kind === "template" ? `/templates/${u.id}` : `/inventories/${u.inventory_id}?tab=sources`;
 
 /** The Used by tab: the templates and inventory sources that run from the project, with the playbook or inventory
@@ -763,7 +764,10 @@ function UsedByTab({ usage, error }: { usage?: ProjectUsage; error: string | nul
             {paging.shown.map((u) => (
               <Tr key={`${u.kind}:${u.id}`}>
                 <Td dataLabel="Name">
-                  <KindLink kind={u.kind === "template" ? "template" : "inventory"} to={useLink(u)}>
+                  <KindLink
+                    kind={u.kind === "template" ? "template" : "inventory"}
+                    to={usageLink(u)}
+                  >
                     {u.name}
                   </KindLink>
                 </Td>
@@ -859,7 +863,7 @@ export function DeleteProjectModal({
                 return (
                   <li key={`${u.kind}:${u.id}`}>
                     <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />
-                    <Link to={useLink(u)} className="glodrik-name-link glodrik-break">
+                    <Link to={usageLink(u)} className="glodrik-name-link glodrik-break">
                       {u.name}
                     </Link>
                   </li>

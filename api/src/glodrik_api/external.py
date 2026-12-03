@@ -37,7 +37,7 @@ from . import schemas as s
 from .access import ADMIN
 from .app import AccessDep, CurrentSession, SessionDep, SignedIn, get_session
 
-TOKEN_PREFIX = "glodrik_rt_"
+TOKEN_PREFIX = "glodrik_rt_"  # noqa: S105
 STALE = timedelta(minutes=10)  # without a report (the plugin sends one a minute while it runs)
 MAX_EVENTS = 500_000  # per run
 MAX_EVENT_BYTES = 1_000_000  # one event, as JSON; bigger ones are cut

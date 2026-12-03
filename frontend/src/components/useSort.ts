@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sorting a list by its column headers (AGENTS.md, "Tables"): in the browser (useSort), or by the API for lists
 // it pages (sortHeader: JobRuns, AuditLog).
-import { useMemo, useState } from "react";
+
 import type { ThProps } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
 
 export type SortDir = "asc" | "desc";
 type Value = string | number | null | undefined;
@@ -27,6 +28,7 @@ export function useSort<T>(
 ) {
   const [by, setBy] = useState(initial);
   const names = Object.keys(keys);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const sorted = useMemo(() => {
     const value = keys[by.key];
     if (!value) return rows;
@@ -41,7 +43,7 @@ export function useSort<T>(
         return sign * compare(a, b) || x.i - y.i;
       })
       .map((x) => x.r);
-  }, [rows, by]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, by]);
   return { sorted, th: sortHeader(names, by, setBy), by };
 }
 

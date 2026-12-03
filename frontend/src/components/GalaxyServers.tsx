@@ -4,7 +4,7 @@
 // install projects' requirements from, in order, as one list like the other tabs (how they're used beside the
 // toolbar, Add Galaxy server at its end). They're credentials of the type Galaxy the organization owns or is shared;
 // organization admins add, order and remove them.
-import { useState } from "react";
+
 import {
   Alert,
   Button,
@@ -22,13 +22,14 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ArrowDownIcon from "@patternfly/react-icons/dist/esm/icons/arrow-down-icon";
 import ArrowUpIcon from "@patternfly/react-icons/dist/esm/icons/arrow-up-icon";
 import OutlinedQuestionCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
-import { api, can, usableBy, type Credential, type Organization } from "../api";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useState } from "react";
+import { api, type Credential, can, type Organization, usableBy } from "../api";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CredentialIcon, CredentialLink, credentialOption } from "./CredentialIcon";
 import { MenuSelect } from "./FormCard";

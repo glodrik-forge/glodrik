@@ -8,10 +8,9 @@ Revises: 7a3d1f5e9b62
 Docs: design/notifications.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "9e4b2c6a8d13"
 down_revision = "7a3d1f5e9b62"

@@ -6,9 +6,8 @@ Revision ID: ed87aad1276c
 Revises: 46c44dc26511
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "ed87aad1276c"
 down_revision = "46c44dc26511"

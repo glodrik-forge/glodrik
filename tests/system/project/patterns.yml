@@ -1,5 +1,6 @@
 ---
-# Values that look like secrets, which no credential holds: the built-in detectors and a pattern from the settings mask them.
+# Values that look like secrets, which no credential holds: the built-in detectors and a pattern from the settings
+# mask them.
 - name: Print what looks like secrets
   hosts: localhost
   gather_facts: false
@@ -17,3 +18,4 @@
     - name: The settings' own pattern
       ansible.builtin.debug:
         msg: "customer CUST-123456"
+...

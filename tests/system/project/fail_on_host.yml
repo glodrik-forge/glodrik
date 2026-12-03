@@ -1,4 +1,5 @@
 # Fails on one target, for notifications naming the failed host.
+---
 - name: Fails on target8
   hosts: targets
   gather_facts: false
@@ -7,3 +8,4 @@
       ansible.builtin.fail:
         msg: failing on purpose
       when: inventory_hostname == "target8"
+...

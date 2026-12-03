@@ -206,11 +206,11 @@ def message(r: Report) -> dict:
 def post(url: str, payload: dict) -> None:
     if (why := check_webhook_url(url)) is not None:
         raise SlackError(f"the webhook URL isn't {why}")
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310
         url, data=json.dumps(payload).encode(), method="POST", headers={"Content-Type": "application/json"}
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310
             r.read()
     except urllib.error.HTTPError as e:
         code = e.read().decode(errors="replace").strip()[:100]  # Slack answers with an error code: invalid_token

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from "react";
+
 import {
   Alert,
   Button,
@@ -12,23 +12,24 @@ import {
   TreeView,
   type TreeViewDataItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleDownIcon from "@patternfly/react-icons/dist/esm/icons/angle-down-icon";
 import AngleUpIcon from "@patternfly/react-icons/dist/esm/icons/angle-up-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import type { QuestionType } from "../survey";
 import {
+  type EditorPage,
+  type EditorQuestion,
   editSurvey,
   newSurveyQuestion,
   readSurveyEditor,
-  surveyChoiceFields,
-  surveyNumber,
-  type EditorPage,
-  type EditorQuestion,
   type SurveyEdit,
   type SurveyPath,
+  surveyChoiceFields,
+  surveyNumber,
 } from "../surveyEditor";
-import type { QuestionType } from "../survey";
 import { QUESTION_TYPES } from "../surveyOverview";
 import { ConfirmModal } from "./ConfirmModal";
 import { FieldHelp, MenuSelect, Section } from "./FormCard";

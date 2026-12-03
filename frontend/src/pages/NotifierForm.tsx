@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing a notifier: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame";
 // docs: design/notifications.md). A webhook URL is write-only: an empty field keeps the stored one.
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -13,17 +12,18 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
-import { api, can, usableBy, type Credential, type Notifier } from "../api";
-import { FieldHelp, Helper, HelpCheckbox, MenuSelect, Section } from "../components/FormCard";
-import { SecretInput } from "../components/SecretInput";
-import { KindTitle } from "../components/KindTitle";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { api, type Credential, can, type Notifier, usableBy } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { credentialOption } from "../components/CredentialIcon";
+import { FieldHelp, HelpCheckbox, Helper, MenuSelect, Section } from "../components/FormCard";
+import { TIME_ZONE, ZONES } from "../components/format";
+import { KindTitle } from "../components/KindTitle";
 import { NotifierIcon } from "../components/NotificationsCard";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
-import { TIME_ZONE, ZONES } from "../components/format";
+import { SecretInput } from "../components/SecretInput";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { useBreadcrumb } from "../breadcrumb";
 import { KIND_TONES, notifierIcon } from "../kindIcons";
 import {
   EMAIL,
@@ -33,6 +33,7 @@ import {
   SLACK_WEBHOOK,
   TEAMS_WEBHOOK,
 } from "../notifications";
+import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
 export function NotifierFormPage() {

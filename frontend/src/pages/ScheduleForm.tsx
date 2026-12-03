@@ -4,8 +4,7 @@
 // the API's recurrence.py understands, in a time zone), and for a template its limit, extra variables and survey
 // answers. Beside the "When" fields, the next runs as the API works them out, while the rule is typed. Laid out like
 // the project form (the blueprint): one centred column, help beside the labels, the actions below the last card.
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -21,6 +20,8 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
   can,
@@ -34,15 +35,15 @@ import {
   type Template,
   type Weekday,
 } from "../api";
-import { FieldHelp, HelpCheckbox, MenuSelect, Section } from "../components/FormCard";
-import { KindTitle } from "../components/KindTitle";
 import { DateField, TimeField } from "../components/DateField";
-import { TARGET_LABELS, targetKind, targetLink } from "../components/SchedulesList";
 import { KindLink } from "../components/DetailCard";
+import { FieldHelp, HelpCheckbox, MenuSelect, Section } from "../components/FormCard";
+import { formatClock, formatDateTime, TIME_ZONE, ZONES } from "../components/format";
+import { KindTitle } from "../components/KindTitle";
+import { TARGET_LABELS, targetKind, targetLink } from "../components/SchedulesList";
 import { SurveyWizard } from "../components/SurveyWizard";
-import { parseVars, VarsField, VarsView, varsText } from "../components/VarsField";
-import { TIME_ZONE, ZONES, formatClock, formatDateTime } from "../components/format";
 import { useLoad } from "../components/useLoad";
+import { parseVars, VarsField, VarsView, varsText } from "../components/VarsField";
 import { useOrg } from "../org";
 import { SECRET } from "../survey";
 import "./project-form.css";
@@ -268,6 +269,7 @@ function ScheduleForm({
   const daily = f === "days" || f === "weeks" || f === "months";
   const times = form.times.trim() ? parseTimes(form.times) : [];
   const monthdays = form.monthdays.trim() ? parseMonthdays(form.monthdays) : [];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const rule = useMemo(
     () => ({
       frequency: f,
@@ -294,7 +296,7 @@ function ScheduleForm({
       form.nthWeekday,
       form.end,
     ],
-  ); // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   // The next runs, as the API works them out.
   const [preview, setPreview] = useState<Preview | null>(null);

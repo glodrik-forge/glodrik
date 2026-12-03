@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing an execution environment: a page of its own, on the project form's blueprint (AGENTS.md,
 // "Page frame"; docs: design/execution-environments.md). A new image, pull policy or registry is inspected again.
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -16,22 +15,24 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import {
   api,
-  can,
-  usableBy,
   type Credential,
+  can,
   type ExecutionEnvironment,
   type PullPolicy,
+  usableBy,
 } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
+import { credentialOption } from "../components/CredentialIcon";
 import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { credentialOption } from "../components/CredentialIcon";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { useBreadcrumb } from "../breadcrumb";
 import { IMAGE, PULL_HELP, PULL_OPTIONS, registryHost, registryOf } from "../environments";
+import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
 export function EnvironmentFormPage() {

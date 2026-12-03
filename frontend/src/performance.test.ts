@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { axis, formatValue, GRAPHS, namesOf, shape, type MetricSeries } from "./performance";
+import { axis, formatValue, GRAPHS, type MetricSeries, namesOf, shape } from "./performance";
 
 const T = (n: number) => new Date(Date.UTC(2026, 11, 2, 9, 0, n * 15)).toISOString();
 const s = (

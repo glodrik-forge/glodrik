@@ -10,9 +10,9 @@ import {
   evaluate,
   parseCondition,
   parseSurveyYaml,
+  type Survey,
   truthy,
   walk,
-  type Survey,
 } from "./survey";
 
 // Read at run time: the file is the API's, outside the UI's build (and its container's context).

@@ -2128,7 +2128,7 @@ class TopologyOut(Out):
 class FrontendPointIn(BaseModel):
     n: str = Field(max_length=63)
     u: str = Field("", max_length=31)
-    l: dict[str, str] = Field(default_factory=dict, max_length=3)
+    l: dict[str, str] = Field(default_factory=dict, max_length=3)  # noqa: E741 - the points' field name
     v: float
 
 

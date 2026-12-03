@@ -519,7 +519,7 @@ class Broker:
     @staticmethod
     def _reason(m: Master) -> str:
         try:
-            lines = [l.strip() for l in m.log_file.read_text().splitlines() if l.strip()]
+            lines = [line.strip() for line in m.log_file.read_text().splitlines() if line.strip()]
         except OSError:
             return ""
         return lines[-1][:300] if lines else ""

@@ -149,6 +149,7 @@ def test_custom_patterns_mask_their_group_or_match():
 
 def test_check_pattern():
     import pytest
+
     from glodrik_worker.mask import check_pattern
 
     with pytest.raises(ValueError, match="matches empty"):

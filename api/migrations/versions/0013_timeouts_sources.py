@@ -10,9 +10,8 @@ none); jobs record theirs, and syncs the source other workers copy the clone
 from. See docs: design/projects.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "6b1f8d3e5a27"
 down_revision = "2e7a4c9f0b13"

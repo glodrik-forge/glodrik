@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing an inventory source: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame").
 // Docs: design/inventory-sources.md.
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -14,20 +13,23 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import {
   api,
-  can,
-  usableBy,
-  CREDENTIAL_KINDS,
   type Capability,
+  CREDENTIAL_KINDS,
   type Credential,
+  can,
   type ExecutionEnvironment,
   type Inventory,
   type InventorySource,
   type Job,
   type Project,
+  usableBy,
 } from "../api";
-import { environmentLabel } from "../environments";
+import { useBreadcrumb } from "../breadcrumb";
+import { CredentialIcon, credentialOption } from "../components/CredentialIcon";
 import {
   FieldHelp,
   HelpCheckbox,
@@ -40,12 +42,11 @@ import {
 } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { PickList } from "../components/PickList";
-import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { CredentialIcon, credentialOption } from "../components/CredentialIcon";
+import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
 import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
-import { useBreadcrumb } from "../breadcrumb";
+import { environmentLabel } from "../environments";
+import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
 export function SourceFormPage() {

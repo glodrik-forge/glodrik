@@ -12,9 +12,8 @@ of glodrik_stats reads all of them, for every organization. The views are recrea
 column added since 0009, as their current definition in one place.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "4a9c2e7f1d36"
 down_revision = "8b6e2d4a1c73"

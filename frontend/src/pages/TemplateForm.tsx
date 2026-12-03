@@ -2,15 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing a template: a page of its own (/templates/new?team=&folder=, /templates/{id}/edit), like
 // the other object forms (AGENTS.md, "Page frame"). Projects and inventories come from the team's organization.
-import { useMemo, useState } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useOutlet,
-  useParams,
-  useSearchParams,
-} from "react-router";
+
 import {
   Alert,
   Button,
@@ -21,12 +13,20 @@ import {
   TextInput,
 } from "@patternfly/react-core";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { useMemo, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useOutlet,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import {
   api,
-  can,
   CREDENTIAL_KINDS,
-  usableBy,
   type Credential,
+  can,
   type ExecutionEnvironment,
   type Folder,
   type Group,
@@ -36,33 +36,34 @@ import {
   type ProjectContent,
   type Template,
   type TemplateInput,
+  usableBy,
 } from "../api";
+import { CredentialIcon } from "../components/CredentialIcon";
 import {
   FieldHelp,
-  Helper,
   HelpCheckbox,
+  Helper,
   MenuSelect,
   MoreOptions,
   Seconds,
   Section,
 } from "../components/FormCard";
+import { formatTime } from "../components/format";
 import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
+import { useLoad } from "../components/useLoad";
+import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
 import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
-import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
-import { parseVars, VarsField, varsText } from "../components/VarsField";
-import { formatTime } from "../components/format";
-import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { CredentialIcon } from "../components/CredentialIcon";
-import { useTeamsShown } from "../teamsShown";
-import { branchLabel } from "../projects";
 import { environmentLabel } from "../environments";
-import { LocationSelect, type Location } from "./FolderModals";
+import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
+import { type Owners, useOwners } from "../owners";
+import { branchLabel } from "../projects";
+import { useTeamsShown } from "../teamsShown";
+import { type Location, LocationSelect } from "./FolderModals";
 import { placeUrl } from "./Template";
-import { templateSurveySource, type DraftEditorContext, type SurveyDraft } from "./TemplateSurvey";
+import { type DraftEditorContext, type SurveyDraft, templateSurveySource } from "./TemplateSurvey";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
 

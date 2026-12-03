@@ -4,7 +4,7 @@
  * reports with (docs: design/external-runs.md), as the organization's External runs tab: a list like the others
  * (search, Team and Last used filters, New reporting token at its end). Team admins (and organization admins) create
  * and revoke them; a token's value is shown once, with how to set up a controller. */
-import { useMemo, useState } from "react";
+
 import {
   Alert,
   Button,
@@ -28,21 +28,22 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
 import { api, can, type Organization, type ReportToken, type Team } from "../api";
+import { useSort } from "../components/useSort";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CopyButton } from "./CopyButton";
 import { KindLink } from "./DetailCard";
 import { FilterSelect } from "./FilterSelect";
 import { MenuSelect } from "./FormCard";
+import { formatTime } from "./format";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
-import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
-import { useSort } from "../components/useSort";
 
 const TeamIcon = KIND_ICONS.team;
 
@@ -75,6 +76,7 @@ export function ReportTokens({ org, teams }: { org: Organization; teams: Team[] 
   const teamName = (id: string) => teams.find((t) => t.id === id)?.name ?? "–";
   const all = tokens.data ?? [];
   const q = search.trim().toLowerCase();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const rows = useMemo(
     () =>
       all.filter(
@@ -83,7 +85,6 @@ export function ReportTokens({ org, teams }: { org: Organization; teams: Team[] 
           (!teamFilter.length || teamFilter.includes(t.team_id)) &&
           (!use.length || use.includes(t.last_used_at ? "used" : "never")),
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [all, q, teamFilter, use, teams],
   );
   const { sorted, th } = useSort(rows, {

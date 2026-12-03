@@ -1,17 +1,18 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useContext, useState } from "react";
+
 import { Alert, Button, Title, Tooltip } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
-import { api, can, type AuditEntry, type AuditPage } from "../api";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useContext, useState } from "react";
+import { type AuditEntry, type AuditPage, api, can } from "../api";
+import { auditCategory, historySentence } from "../audit";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
-import { auditCategory, historySentence } from "../audit";
 import { formatStart } from "../pages/JobRuns";
 import { EventDetails } from "./EventDetails";
-import { OpenListLink } from "./OpenListLink";
 import { formatTime } from "./format";
+import { OpenListLink } from "./OpenListLink";
 import { useLoad } from "./useLoad";
 import "./history.css";
 import { useSort } from "../components/useSort";

@@ -6,8 +6,8 @@ Revision ID: 46c44dc26511
 Revises: 28d90c1aedee
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "46c44dc26511"

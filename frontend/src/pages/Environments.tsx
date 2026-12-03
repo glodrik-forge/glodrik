@@ -3,8 +3,7 @@
 // The execution environments list (docs: design/execution-environments.md): the images jobs run in, owned like
 // credentials, by ansible-core and state; each opens its page (Environment.tsx), the form is a page of its own
 // (EnvironmentForm.tsx).
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,35 +18,37 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
-import { api, can, PULL_POLICIES, type EnvironmentUsage, type ExecutionEnvironment } from "../api";
-import { TableFooter, usePaging } from "../components/TableFooter";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { api, can, type EnvironmentUsage, type ExecutionEnvironment, PULL_POLICIES } from "../api";
+import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
-import { FilterSelect } from "../components/FilterSelect";
-import { RowActions } from "../components/RowActions";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
-import { useListKeys } from "../components/useListKeys";
+import { FilterSelect } from "../components/FilterSelect";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { RowActions } from "../components/RowActions";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { useOrg } from "../org";
-import { useInTeam, useOwners } from "../owners";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import {
   coreMinor,
   coreVersions,
+  type EnvironmentState,
   inspecting,
   STATE_LABELS,
-  stateOf,
   STATES,
-  type EnvironmentState,
+  stateOf,
 } from "../environments";
-import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
-import { useSort } from "../components/useSort";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { useOrg } from "../org";
+import { useInTeam, useOwners } from "../owners";
 
 const STATE_OPTIONS = STATES.map((value) => ({ value, label: STATE_LABELS[value] }));
 const EnvIcon = KIND_ICONS.execution_environment;

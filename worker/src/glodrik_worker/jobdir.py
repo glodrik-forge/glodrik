@@ -198,7 +198,7 @@ class BecomeModule(_Base):
             if password:
                 self.set_option("become_pass", password)
         return super().build_become_command(cmd, shell)
-"""
+"""  # noqa: E501
 BECOME_METHODS = ("sudo", "su")
 
 EE_ENVVARS = {

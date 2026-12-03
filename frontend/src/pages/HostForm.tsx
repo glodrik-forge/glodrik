@@ -3,25 +3,26 @@
 // Adding and editing a host: a page of its own, like the other object forms (AGENTS.md, "Page frame"). A host a
 // source reports changes only its credential and gateway (docs: design/inventory-sources.md). Its groups are on
 // the host page's Groups tab (HostTabs.tsx).
+
+import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
 import {
   api,
-  can,
-  usableBy,
   type Credential,
+  can,
   type Gateway,
   type Host,
   type Inventory,
+  usableBy,
 } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
-import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { useBreadcrumb } from "../breadcrumb";
+import { parseVars, VarsField, varsText } from "../components/VarsField";
+import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
 export function HostFormPage() {

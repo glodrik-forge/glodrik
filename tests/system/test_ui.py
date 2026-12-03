@@ -197,7 +197,7 @@ def show_teams(page):
 
 def test_hide_teams(page, resources):
     """Hiding teams (per browser) hangs every team's folders from the root, which then also is the top level."""
-    n, team = resources["n"], resources["team"]
+    team = resources["team"]
     page.reload()
     expect(page.get_by_role("treeitem", name=re.compile(re.escape(team)))).to_be_visible()
     show_teams(page)
@@ -951,7 +951,7 @@ def test_git_project_details(page, ui, api):
         main = page.locator("main")
         try:
             page.wait_for_function(
-                "() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }",
+                "() => { const main = document.querySelector('main'); return main.scrollWidth <= main.clientWidth + 1; }",  # noqa: E501
                 timeout=3000,
             )
         except sync_api.TimeoutError:
@@ -962,7 +962,7 @@ def test_git_project_details(page, ui, api):
                 return { width: el.clientWidth, scroll: el.scrollWidth, edge, overflow: s.overflowX,
                     outside: [...el.querySelectorAll("*")].filter(node => node.getBoundingClientRect().right > edge + 1)
                         .slice(0, 48).map(node => [node.tagName, String(node.className), node.getBoundingClientRect().right]) };
-            }""")
+            }""")  # noqa: E501
             )
             raise
 
@@ -1583,7 +1583,7 @@ def test_team_switcher(page, ui, api, resources):
 def test_template_credential(page, ui, api, resources):
     """A template's machine credential: chosen in its form, and on its page where each host's comes from."""
     n = resources["n"]
-    cred = api.call(
+    api.call(
         "POST",
         "/credentials",
         {"name": f"tpl-cred-{n}", "username": "deploy", "password": "not-used", "team_id": resources["team_id"]},

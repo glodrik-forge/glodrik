@@ -13,7 +13,6 @@ the end, as CREATE OR REPLACE VIEW requires.
 
 from alembic import op
 
-
 revision = "5d8a2c7e1b94"
 down_revision = "7e3b9d1f5a82"
 branch_labels = None

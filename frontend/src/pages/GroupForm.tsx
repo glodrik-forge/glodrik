@@ -3,17 +3,18 @@
 // Adding and editing a group of an inventory: a page of its own, like the host form. A group a source reports
 // changes only its credential and gateway (docs: design/inventory-sources.md). Its hosts, parents and children are
 // on the group page's Hosts and Groups tabs (InventoryGroup.tsx).
+
+import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
 import { api, type Group, type Inventory } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { FieldHelp, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
+import { parseVars, VarsField, varsText } from "../components/VarsField";
+import { type Owners, useOwners } from "../owners";
 import { ConnectionFields, SourcedNote, useConnectionChoices } from "./HostForm";
-import { useBreadcrumb } from "../breadcrumb";
 import "./project-form.css";
 
 export function GroupFormPage() {

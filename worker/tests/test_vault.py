@@ -11,11 +11,11 @@ import stat
 import subprocess
 
 import pytest
+from test_spec_and_jobdir import project, spec
 
 from glodrik_worker import jobdir, runner, vault
 from glodrik_worker.mask import Masker
 from glodrik_worker.spec import SpecError
-from test_spec_and_jobdir import project, spec
 
 VAULTS = [{"id": "prod", "password": "pw-prod-123"}, {"id": "default", "password": "pw-default-456"}]
 BLOB = "$ANSIBLE_VAULT;1.1;AES256\n6162636465\n3031323334\n"
@@ -151,8 +151,9 @@ def test_scan_script_compiles():
 
 
 def sync_spec(tmp_path, vaults=VAULTS):
-    from glodrik_worker.spec import parse_any
     from test_inventory import spec as inventory_spec
+
+    from glodrik_worker.spec import parse_any
 
     return parse_any(inventory_spec(vaults=vaults))
 

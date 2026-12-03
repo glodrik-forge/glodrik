@@ -10,3 +10,4 @@
     - name: Show a variable
       ansible.builtin.debug:
         msg: "greeting={{ greeting | default('none') }}"
+...

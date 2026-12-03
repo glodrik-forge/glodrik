@@ -4,8 +4,7 @@
  * template, project, inventory and organization pages, beside Schedules (NotificationsTab), and a dialog for teams
  * and folders (NotificationsModal). Attaching
  * needs edit on the place and use on the notifier. */
-import { useState } from "react";
-import { Link } from "react-router";
+
 import {
   Alert,
   Button,
@@ -27,32 +26,34 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
-import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useState } from "react";
+import { Link } from "react-router";
 import {
   api,
   can,
-  usableBy,
   type Notifier,
   type NotifyEvent,
   type Subscription,
   type SubscriptionScope,
+  usableBy,
 } from "../api";
 import { KIND_TONES, notifierIcon, toneClass } from "../kindIcons";
-import { KindLink } from "./DetailCard";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
+import { KindLink } from "./DetailCard";
 import { FilterSelect } from "./FilterSelect";
+import { History, type TabHistory } from "./History";
 import { SCOPE_LABELS } from "./Permissions";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
-import { History, type TabHistory } from "./History";
 import "./notifications-card.css";
 import { useSort } from "../components/useSort";
 

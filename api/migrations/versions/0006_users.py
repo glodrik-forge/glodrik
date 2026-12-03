@@ -9,9 +9,8 @@ Replaces the static admin token. The first admin is created with
 `python -m glodrik_api ensure-admin`. stats.jobs gains launched_by.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "5b7d3e19c4a2"
 down_revision = "8c2e5f0a91d7"

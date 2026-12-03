@@ -16,15 +16,14 @@ import os
 import socket
 import threading
 import time
-import urllib.request
 import uuid
 from datetime import UTC, datetime, timedelta
 from importlib import metadata
 
 from sqlalchemy import func, select, text
 
-from . import models as m
 from . import frontends, queue
+from . import models as m
 from . import schemas as s
 
 log = logging.getLogger("glodrik.topology")
@@ -78,7 +77,7 @@ class Heartbeat(threading.Thread):
         self.stopping.set()
         try:
             self.v.delete(self.keys.api(self.instance))
-        except Exception:  # noqa: BLE001 - best effort
+        except Exception:  # noqa: BLE001, S110 - Valkey may be down; the topology shows that
             pass
 
 

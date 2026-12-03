@@ -3,8 +3,7 @@
 // An inventory's Hosts, Groups and Variables tabs (its Sources tab is InventorySources.tsx). Direct hosts and
 // groups are added and edited on form pages (HostForm.tsx, GroupForm.tsx); sourced ones change only what the
 // design allows (docs: design/inventory-sources.md, "Editing sourced entries").
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -16,9 +15,11 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import {
   api,
   can,
@@ -30,14 +31,14 @@ import {
 } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { KindLink } from "../components/DetailCard";
+import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { VarsBlock } from "../components/VarsBlock";
-import { useSort } from "../components/useSort";
 import { useLoad } from "../components/useLoad";
-import { FilterSelect } from "../components/FilterSelect";
-import { LAST_RESULT_LABELS, ORIGIN_LABELS, originOf, type LastResult } from "../sources";
+import { useSort } from "../components/useSort";
+import { VarsBlock } from "../components/VarsBlock";
+import { LAST_RESULT_LABELS, type LastResult, ORIGIN_LABELS, originOf } from "../sources";
 import { LargestGroupsCard, LastResultCard, OriginCard } from "./InventoryCharts";
 
 const SOURCED = "It comes from a source: remove it there";

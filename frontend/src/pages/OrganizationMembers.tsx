@@ -3,7 +3,7 @@
 // The organization's Members tab (docs: design/folders-and-permissions.md, "In the UI"): who is in it, through its
 // groups or a role of their own; organization admins add someone to a group and take people out. Accounts
 // themselves are Administration › Users.
-import { useMemo, useState } from "react";
+
 import {
   Alert,
   Button,
@@ -21,21 +21,22 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
-import { api, can, type OrgMember, type Organization, type UserGroup } from "../api";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { api, can, type Organization, type OrgMember, type UserGroup } from "../api";
 import { ROLE_LABELS } from "../components/Access";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { KindLink } from "../components/DetailCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { MenuSelect } from "../components/FormCard";
+import { formatTime } from "../components/format";
 import { initials } from "../components/GrantAccess";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
-import { formatTime } from "../components/format";
-import { KIND_ICONS, KIND_TONES, toneClass, type IconKind } from "../kindIcons";
+import { type IconKind, KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { grantLink, memberLeaves } from "../organization";
 import "./organization.css";
 import "./project-form.css";

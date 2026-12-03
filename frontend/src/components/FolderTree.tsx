@@ -8,7 +8,7 @@
 //
 // As an explorer pane (Templates, mockup of 2026-11-28): beside the list in one panel, a divider between them that
 // changes the pane's width. Hidden or shown, its width and the folders opened are remembered in this browser.
-import { useEffect, useMemo, useRef, useState } from "react";
+
 import {
   Button,
   SearchInput,
@@ -22,10 +22,11 @@ import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import FolderOpenIcon from "@patternfly/react-icons/dist/esm/icons/folder-open-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Folder } from "../api";
 import { toneClass } from "../kindIcons";
 import { setTeamsShown, useTeamsShown } from "../teamsShown";
-import { buildTree, TEAM, TOP, type FolderNode } from "../tree";
+import { buildTree, type FolderNode, TEAM, TOP } from "../tree";
 
 const HIDDEN = "glodrik.folders.hidden";
 const WIDTH = "glodrik.folders.width";
@@ -185,6 +186,7 @@ export function FolderTree({
   const showTeams = useTeamsShown();
   const [opened, setOpen] = useOpened();
   const byId = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const items = useMemo(() => {
     const needle = find.trim().toLowerCase();
     // The path to the selected place is open, and what the user opened; while filtering, everything that matches.
@@ -239,7 +241,6 @@ export function FolderTree({
       ...teamItems,
     ] as TreeViewDataItem[];
     // `opened` only seeds the expansion: the TreeView keeps it itself afterwards.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [find, folders, teams, counts, selected, byId, rootLabel, showTeams]);
   const find_ = (list: TreeViewDataItem[]): TreeViewDataItem | undefined => {
     for (const i of list) {

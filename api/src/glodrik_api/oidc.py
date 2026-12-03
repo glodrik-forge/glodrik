@@ -139,10 +139,12 @@ class Provider:
         self._lock = threading.Lock()
 
     def _request(self, url: str, data: dict | None = None, headers: dict | None = None) -> dict:
+        if not url.startswith(("https://", "http://")):  # the provider's metadata names the endpoints
+            raise OidcError(f"the provider's address isn't a web address: {url!r}")
         body = urllib.parse.urlencode(data).encode() if data is not None else None
-        req = urllib.request.Request(url, data=body, headers={"Accept": "application/json", **(headers or {})})
+        req = urllib.request.Request(url, data=body, headers={"Accept": "application/json", **(headers or {})})  # noqa: S310
         try:
-            with urllib.request.urlopen(
+            with urllib.request.urlopen(  # noqa: S310
                 req, timeout=TIMEOUT, context=self.ssl if url.startswith("https") else None
             ) as r:
                 return json.loads(r.read())

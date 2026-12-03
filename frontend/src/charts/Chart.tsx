@@ -4,17 +4,18 @@
 // module and loaded on demand (echarts.ts), drawn on canvas with a theme from theme.css, so dark and light
 // follow the app. Legends are Glodrik's own HTML (Legend.tsx), the same beside every chart; tooltips look like
 // PatternFly's.
+
+import type { ECElementEvent, ECharts, EChartsCoreOption } from "echarts/core";
 import {
   createContext,
   createElement,
+  type ReactNode,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
-import type { ECElementEvent, ECharts, EChartsCoreOption } from "echarts/core";
 import { useTheme } from "../theme";
 
 export type { ECElementEvent };
@@ -122,6 +123,7 @@ export function useChartTokens(): ChartTokens {
   const { theme } = useTheme();
   const tone = useContext(ToneContext);
   const [tokens, setTokens] = useState(read);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     // Read after the theme provider has applied the new CSS variables to <html>.
     const frame = requestAnimationFrame(() => setTokens(read()));

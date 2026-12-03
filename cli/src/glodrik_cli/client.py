@@ -42,9 +42,9 @@ class Client:
         }
         if content_type:
             headers["Content-Type"] = content_type
-        req = urllib.request.Request(f"{self.url}/api{path}", data=data, method=method, headers=headers)
+        req = urllib.request.Request(f"{self.url}/api{path}", data=data, method=method, headers=headers)  # noqa: S310
         try:
-            return urllib.request.urlopen(
+            return urllib.request.urlopen(  # noqa: S310
                 req, timeout=timeout or self.timeout, context=self.ssl if self.url.startswith("https") else None
             )
         except urllib.error.HTTPError as e:

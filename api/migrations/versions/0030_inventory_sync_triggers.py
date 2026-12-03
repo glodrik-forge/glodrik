@@ -8,9 +8,8 @@ Revises: 2b7d4f9a6c13
 Docs: design/inventory-sources.md (update on launch, sync after the project).
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "5e8a3c1f7b42"
 down_revision = "2b7d4f9a6c13"

@@ -140,6 +140,7 @@ def test_secrets_need_admin(client, api, git):
     """Making and removing secrets needs admin (a secret lets a git server start syncs, as a role would);
     turning sync on push on needs edit, as other settings."""
     import uuid as _uuid
+
     from conftest import sign_in
 
     p = git["project"]

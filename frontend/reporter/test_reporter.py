@@ -4,9 +4,8 @@
 
 from __future__ import annotations
 
-import pytest
-
 import glodrik_frontend_reporter as r
+import pytest
 
 STATUS = """Active connections: 7
 server accepts handled requests

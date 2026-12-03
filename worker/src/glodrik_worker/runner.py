@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import UTC, datetime
 import os
 import random
 import shutil
@@ -33,6 +32,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import images as images_mod
@@ -42,7 +42,6 @@ from . import scope as scope_mod
 from . import upload as upload_mod
 from . import vault as vault_mod
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
-from .mask import Masker
 from .jobdir import (
     BROKER_ROOT,
     EE_ROOT,
@@ -53,6 +52,7 @@ from .jobdir import (
     render_ee,
     vault_args,
 )
+from .mask import Masker
 from .spec import InventorySyncSpec, JobSpec, SyncSpec
 
 log = logging.getLogger("glodrik.worker")
@@ -76,7 +76,7 @@ def job_root() -> Path:
     if root := os.environ.get("GLODRIK_JOB_ROOT"):
         return Path(root)
     # /run/user/<uid> is a tmpfs, so secrets never reach disk.
-    return Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "glodrik" / "jobs"
+    return Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "glodrik" / "jobs"  # noqa: S108
 
 
 @dataclass
@@ -429,7 +429,8 @@ def run(
     try:
         # 0. The image, as its execution environment's pull policy says (images.py).
         images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir)
-        # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the scope from the EE itself.
+        # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the
+        # scope from the EE itself.
         fill = None
         if spec.upload_sha256 is not None:  # a test run's working copy (fetch_upload: from the API)
 

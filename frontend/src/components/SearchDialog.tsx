@@ -4,8 +4,7 @@
  * and GET /api/search. Three hits per kind, filter chips by kind, "Open list" in a kind's heading to its list
  * searched for the query, and "Show 10 more" in the footer: the next hits in the dialog's order (with one kind
  * chosen, that kind's), asked for kind by kind. */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,6 +18,8 @@ import {
 } from "@patternfly/react-core";
 import FileAltIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import {
   api,
   CREDENTIAL_KINDS,
@@ -29,7 +30,6 @@ import {
   type SearchResult,
 } from "../api";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
-import { CredentialIcon } from "./CredentialIcon";
 import { useOrg } from "../org";
 import {
   addHits,
@@ -39,9 +39,10 @@ import {
   matchingPages,
   morePlan,
   options,
-  searchable,
   type Page,
+  searchable,
 } from "../search";
+import { CredentialIcon } from "./CredentialIcon";
 import { formatTime } from "./format";
 import { OpenListLink } from "./OpenListLink";
 import { StatusLabel } from "./StatusLabel";
@@ -80,6 +81,7 @@ function SearchPanel({
   const query = q.trim();
 
   // The first few hits of every kind, as the query is typed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     if (!searchable(query)) return;
     const abort = new AbortController();

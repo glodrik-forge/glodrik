@@ -9,9 +9,8 @@ A running job's cancel is requested (when, by whom) and confirmed by its worker;
 jobs are canceled at once. See docs: design/jobs-and-insights.md, "Cancelling jobs".
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "4a7c1e9b2d63"
 down_revision = "8f2d5b1c6e40"

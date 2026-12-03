@@ -94,7 +94,7 @@ export function useInTeam<T extends { team_id?: string | null }>(
   const { data, error, reload } = load;
   const inTeam = owners?.inTeam;
   const chosen = owners?.chosenTeam;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const shown = useMemo(() => (inTeam ? data?.filter(inTeam) : data), [data, chosen]);
   return { data: shown, error, reload };
 }

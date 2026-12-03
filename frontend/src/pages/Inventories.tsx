@@ -3,9 +3,7 @@
 // An inventory's page, laid out as the template's: its details (what it holds, its recent changes), hosts, groups,
 // own variables, sources, the jobs that ran on it (with its sources' syncs), permissions and statistics, each a tab
 // (in the URL, ?tab=).
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -21,30 +19,32 @@ import {
 } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
-import { api, can, type Group, type Host, type Inventory, type InventoryUsage } from "../api";
-import { ChartTone } from "../charts";
-import { useLoad } from "../components/useLoad";
-import { SchedulesList } from "../components/SchedulesList";
-import { PermissionsView } from "../components/Permissions";
-import { DeleteInventoryModal } from "./InventoryList";
-import { useOwners } from "../owners";
-import { SourcesTab } from "./InventorySources";
-import { NotificationsTab } from "../components/NotificationsCard";
-import { GroupsTab, HostsTab, VariablesTab } from "./InventoryTabs";
-import { useBreadcrumb } from "../breadcrumb";
-import { Card, KindLink, Row } from "../components/DetailCard";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { useSort } from "../components/useSort";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { api, can, type Group, type Host, type Inventory, type InventoryUsage } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
+import { ChartTone } from "../charts";
+import { Card, KindLink, Row } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
+import { NotificationsTab } from "../components/NotificationsCard";
+import { PermissionsView } from "../components/Permissions";
+import { SchedulesList } from "../components/SchedulesList";
+import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
+import { useOwners } from "../owners";
+import { DeleteInventoryModal } from "./InventoryList";
+import { SourcesTab } from "./InventorySources";
+import { GroupsTab, HostsTab, VariablesTab } from "./InventoryTabs";
 import "./project-detail.css";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
-import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { SyncStatus } from "../components/ProjectStatus";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { INVENTORY_STATE_LABELS, inventorySyncState } from "../sources";
+import { DetailsActivity } from "./DetailsActivity";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
-import { DetailsActivity } from "./DetailsActivity";
 
 const TABS = [
   "details",

@@ -5,8 +5,7 @@
 // the place, subfolders included unless switched off. The place, search, status filter and that switch are in
 // the URL: ?team= or ?folder=, ?q=, ?status=, ?sub=0. With teams hidden (src/teamsShown.ts) the root is also
 // every team's top level: without subfolders it shows only what's in no folder.
-import { useContext, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+
 import {
   Alert,
   Breadcrumb,
@@ -25,18 +24,17 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useContext, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, can, FINISHED, type Folder, type Template } from "../api";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
-import { AccessModal } from "../components/Permissions";
 import { ActivityCard } from "../components/ActivityCard";
-import { useLaunch } from "../components/SurveyWizard";
-import { NotificationsModal } from "../components/NotificationsCard";
 import { FilterSelect } from "../components/FilterSelect";
 import {
   FolderTree,
@@ -45,17 +43,20 @@ import {
   useTreeHidden,
   useTreeWidth,
 } from "../components/FolderTree";
-import { RowActions } from "../components/RowActions";
-import { KIND_ICONS, toneClass } from "../kindIcons";
-import { RowMenu, type RowMenuItem } from "../components/RowMenu";
-import { StatusLabel } from "../components/StatusLabel";
-import { TableFooter, usePaging } from "../components/TableFooter";
 import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
-import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { NotificationsModal } from "../components/NotificationsCard";
+import { AccessModal } from "../components/Permissions";
+import { RowActions } from "../components/RowActions";
+import { RowMenu, type RowMenuItem } from "../components/RowMenu";
+import { StatusLabel } from "../components/StatusLabel";
+import { useLaunch } from "../components/SurveyWizard";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
+import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
@@ -216,6 +217,7 @@ export function TemplatesPage() {
     [all, place, byId, sub, nothing],
   );
   const needle = q.trim().toLowerCase();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const shown = useMemo(
     () =>
       here.filter(
@@ -225,7 +227,7 @@ export function TemplatesPage() {
           (!status.length || status.includes(health(t))),
       ),
     [here, needle, status.join()],
-  ); // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const where = (t: Template) =>
     placeLabel(
       owners.teamLabel(t.team_id),

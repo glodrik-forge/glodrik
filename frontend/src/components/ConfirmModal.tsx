@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
+
 import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@patternfly/react-core";
-import { KIND_ICONS, KIND_TONES, toneClass, type IconKind } from "../kindIcons";
+import { useState } from "react";
+import { type IconKind, KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 
 /** The one object a dialog is about, as the dialog blueprint's bordered list (AGENTS.md, "Dialogs"): its kind's icon
  * (or `icon`: a credential's type, a user's initials), its name, a muted `detail` after a "·" (an image, a username)

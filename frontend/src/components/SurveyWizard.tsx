@@ -4,8 +4,7 @@
  * questions and choices appearing as earlier answers allow (src/survey.ts walks it as the API does), then a review
  * of the variables the job gets. For launching, and as the template form's preview, which launches nothing.
  * useLaunch is the one way to launch a template: at once without a survey, through the wizard with one. */
-import { useId, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -30,8 +29,10 @@ import {
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
+import { useId, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { api, type Job, type Template } from "../api";
-import { summary, walk, type ShownQuestion, type Survey } from "../survey";
+import { type ShownQuestion, type Survey, summary, walk } from "../survey";
 import { MenuSelect } from "./FormCard";
 import { VarsView } from "./VarsField";
 

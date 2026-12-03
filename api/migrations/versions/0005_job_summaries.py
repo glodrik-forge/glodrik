@@ -12,9 +12,8 @@ created by the deployment and made a member of glodrik_stats. Creating the
 role needs CREATEROLE. Later migrations that add views grant SELECT again.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "8c2e5f0a91d7"
 down_revision = "3f1c9a7d2b40"

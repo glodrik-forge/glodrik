@@ -11,9 +11,7 @@ the EE reaches that address as host.containers.internal.
 
 from __future__ import annotations
 
-import os
 import shutil
-import signal
 import socket
 import subprocess
 import time
@@ -1006,7 +1004,7 @@ def test_requirements_become_a_content_commit(api, git, inventory, tmp_path):
         "11",
         {
             "reqs.yml": REQS_PLAYBOOK,
-            "collections/requirements.yml": f"collections:\n  - name: {files_url}/test-demo-latest.tar.gz\n    type: url\n",
+            "collections/requirements.yml": f"collections:\n  - name: {files_url}/test-demo-latest.tar.gz\n    type: url\n",  # noqa: E501
             "roles/requirements.yml": f"- src: {files_url}/myrole.tar.gz\n  name: myrole\n",
         },
         remove=("escape",),

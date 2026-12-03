@@ -325,7 +325,7 @@ def app_pids(repo: str, marks: tuple[str, ...]) -> list[int]:
 
 def answers(url: str) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=2):
+        with urllib.request.urlopen(url, timeout=2):  # noqa: S310
             return True
     except OSError:
         return False

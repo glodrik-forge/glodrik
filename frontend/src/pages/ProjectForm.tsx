@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -14,7 +13,10 @@ import {
   Tooltip,
 } from "@patternfly/react-core";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
-import { api, can, usableBy, type Credential, type Job, type Project } from "../api";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { api, type Credential, can, type Job, type Project, usableBy } from "../api";
+import { credentialOption } from "../components/CredentialIcon";
 import {
   FieldHelp,
   HelpCheckbox,
@@ -28,8 +30,7 @@ import {
 import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { credentialOption } from "../components/CredentialIcon";
+import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
 

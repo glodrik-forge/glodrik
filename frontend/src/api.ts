@@ -26,7 +26,7 @@ function setAuth(next: AuthState, tellOtherTabs = false): void {
   }
   if (auth === next) return;
   auth = next;
-  listeners.forEach((l) => l());
+  for (const l of listeners) l();
 }
 
 export function onAuthChange(l: () => void): () => void {

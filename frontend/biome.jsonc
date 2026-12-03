@@ -19,7 +19,17 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "a11y": {
+        // Text with a tooltip takes focus, so the keyboard reaches the tooltip.
+        "noNoninteractiveTabindex": "off",
+        // PatternFly's form groups are role="group" elements.
+        "useSemanticElements": "off"
+      },
+      "suspicious": {
+        // Lists without ids that aren't reordered (messages, breadcrumbs, survey pages).
+        "noArrayIndexKey": "off"
+      }
     }
   },
   "javascript": {

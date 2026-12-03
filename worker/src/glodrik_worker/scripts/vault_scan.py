@@ -62,7 +62,7 @@ _Loader.add_multi_constructor(
 
 def leaves(text):
     try:
-        data = yaml.load(text, Loader=_Loader)
+        data = yaml.load(text, Loader=_Loader)  # noqa: S506
     except yaml.YAMLError:
         return [text]
     if not isinstance(data, (dict, list)):
@@ -161,7 +161,7 @@ def main():
             text = opened[0]
             values.update(leaves(text))
             try:
-                pairs(yaml.load(text, Loader=_Loader), found, opened[1:])
+                pairs(yaml.load(text, Loader=_Loader), found, opened[1:])  # noqa: S506
             except yaml.YAMLError:
                 pass
         for source in (text, text.replace("\\n", "\n")):

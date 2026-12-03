@@ -10,10 +10,9 @@ its playbooks; jobs get a kind ("playbook" or "project_sync"), their project
 and the commit they ran. See docs: design/projects.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "4a9e2c7d1b36"
 down_revision = "7c1f4b9e2d58"

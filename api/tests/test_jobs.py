@@ -103,7 +103,7 @@ def test_live_stream(job, client, admin, worker, valkey_client, settings):
         body = "".join(r.iter_text())
     blocks = [b for b in body.split("\n\n") if b.strip()]
     kinds = [
-        next(l for l in b.splitlines() if l.startswith("event:")).split(": ")[1]
+        next(line for line in b.splitlines() if line.startswith("event:")).split(": ")[1]
         for b in blocks
         if not b.startswith(":")
     ]
@@ -118,7 +118,7 @@ def test_live_stream_resumes(job, client, admin, worker, valkey_client, settings
     )
     with client.stream("GET", f"/api/jobs/{job['id']}/events/stream", headers={**admin, "Last-Event-ID": "2"}) as r:
         body = "".join(r.iter_text())
-    ids = [l.split(": ")[1] for l in body.splitlines() if l.startswith("id:")]
+    ids = [line.split(": ")[1] for line in body.splitlines() if line.startswith("id:")]
     assert ids == ["3"]
 
 

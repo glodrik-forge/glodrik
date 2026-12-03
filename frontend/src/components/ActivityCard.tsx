@@ -3,9 +3,9 @@
 import { useMemo } from "react";
 import { api, type ProjectStats } from "../api";
 import { ChartCard } from "../charts";
+import { dayList, OutcomeCard, sumDays } from "./ActivityCharts";
 import { recentDays, TIME_ZONE } from "./format";
 import { useLoad } from "./useLoad";
-import { dayList, OutcomeCard, sumDays } from "./ActivityCharts";
 
 /** Runs of the last 7 days per day by result, as one card: projects' syncs (GET /api/projects/sync-activity),
  * inventory sources' (GET /api/inventories/sync-activity) or templates' jobs (GET /api/templates/activity), with
@@ -41,6 +41,7 @@ export function ActivityCard({
     ...(only ? { [`by_${groupBy}`]: "true" } : {}),
   }).toString();
   const onlyKey = only ? [...only].sort().join(",") : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const span = useMemo(() => recentDays(7, Date.now()), [refresh]);
   const activity = useLoad(
     (sig) => {

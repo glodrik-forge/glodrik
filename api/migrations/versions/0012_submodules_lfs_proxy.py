@@ -10,10 +10,9 @@ Projects get track_submodules and lfs, and record the submodule commits synced
 projects choose a proxy and a CA credential. See docs: design/projects.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "2e7a4c9f0b13"
 down_revision = "9d3b6f1a2c48"

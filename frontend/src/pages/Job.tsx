@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { MeContext } from "../me";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -25,44 +23,48 @@ import {
   ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { LogViewer } from "@patternfly/react-log-viewer";
 import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
+import { LogViewer } from "@patternfly/react-log-viewer";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  can,
   api,
+  can,
   FINISHED,
   filterQuery,
-  RESULTS,
+  type Inventory,
+  type InventoryChanges,
   type Job,
   type JobEvent,
   type JobHost,
   type JobTask,
   type OutputFilter,
   type Project,
+  RESULTS,
   type ResultStatus,
-  type Template,
   shortCommit,
-  type Inventory,
-  type InventoryChanges,
+  type Template,
 } from "../api";
-import { TableFooter, usePaging } from "../components/TableFooter";
-import { ResultLabels, RESULT_LOOK, split, sum } from "../components/Results";
-import { StatusLabel } from "../components/StatusLabel";
+import { useBreadcrumb } from "../breadcrumb";
 import { CancelJobsModal } from "../components/CancelJobsModal";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { MenuSelect } from "../components/FormCard";
-import { runIcon } from "../kindIcons";
-import { VarsView } from "../components/VarsField";
-import { SECRET } from "../survey";
 import { formatBytes, formatDuration, formatSeconds, formatTime } from "../components/format";
-import { useLoad } from "../components/useLoad";
-import { streamEvents } from "../sse";
-import { pathLabel } from "../tree";
-import { useBreadcrumb } from "../breadcrumb";
 import { KindTitle } from "../components/KindTitle";
+import { RESULT_LOOK, ResultLabels, split, sum } from "../components/Results";
+import { StatusLabel } from "../components/StatusLabel";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { useLatest } from "../components/useLatest";
+import { useLoad } from "../components/useLoad";
+import { VarsView } from "../components/VarsField";
+import { runIcon } from "../kindIcons";
+import { MeContext } from "../me";
+import { streamEvents } from "../sse";
+import { SECRET } from "../survey";
+import { pathLabel } from "../tree";
 import "./project-detail.css";
 import "./job.css";
 import { useSort } from "../components/useSort";
@@ -137,11 +139,12 @@ function OutputFilters({
   const [task, setTask] = useState(filter.task ?? "");
   useEffect(() => setTask(filter.task ?? ""), [filter.task]);
   // The search narrows the output after a short pause, as the jobs list's.
+  const latestUpdate = useLatest(update);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     if (task === (filter.task ?? "")) return;
-    const t = setTimeout(() => update({ task: task || undefined }), 300);
+    const t = setTimeout(() => latestUpdate.current({ task: task || undefined }), 300);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task]);
   const names = useMemo(() => {
     const n = hosts.map((h) => h.host);
@@ -230,6 +233,7 @@ function Output({
   const [error, setError] = useState<string | null>(null);
   const query = filterQuery(filter);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     setEvents([]);
     setError(null);
@@ -243,7 +247,6 @@ function Output({
       ctl.signal,
     ).catch((e) => setError(e instanceof Error ? e.message : String(e)));
     return () => ctl.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, query]);
 
   const lines = useMemo(

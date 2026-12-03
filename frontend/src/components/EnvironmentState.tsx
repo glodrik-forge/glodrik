@@ -9,10 +9,10 @@ import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import ExclamationTriangleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
-import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
+import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import type { ExecutionEnvironment } from "../api";
-import { stateOf, stateWord, type EnvironmentState } from "../environments";
+import { type EnvironmentState, stateOf, stateWord } from "../environments";
 
 const LOOK: Record<EnvironmentState, { tone: string; icon: React.ReactNode }> = {
   ready: { tone: "success", icon: <CheckCircleIcon /> },

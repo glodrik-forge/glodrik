@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
+
 import {
   MenuToggle,
   Select,
@@ -8,6 +8,7 @@ import {
   SelectOption,
   ToolbarFilter,
 } from "@patternfly/react-core";
+import { useState } from "react";
 
 /** A multiple choice filter in the toolbar: a menu of options with checkboxes, its choices as labels. */
 export function FilterSelect({

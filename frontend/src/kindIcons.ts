@@ -2,33 +2,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** One icon and one colour (tone) per kind of object, wherever a kind is shown: the navigation, search and
  * content. A kind's icon and tone are chosen here only, so they can't differ between places. */
+
+import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import BoxesIcon from "@patternfly/react-icons/dist/esm/icons/boxes-icon";
+import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
+import CertificateIcon from "@patternfly/react-icons/dist/esm/icons/certificate-icon";
 import ClipboardListIcon from "@patternfly/react-icons/dist/esm/icons/clipboard-list-icon";
-import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
+import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
 import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
-import FolderIcon from "@patternfly/react-icons/dist/esm/icons/outlined-folder-icon";
+import EnvelopeIcon from "@patternfly/react-icons/dist/esm/icons/envelope-icon";
+import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt-icon";
+import FileCodeIcon from "@patternfly/react-icons/dist/esm/icons/file-code-icon";
+import HashtagIcon from "@patternfly/react-icons/dist/esm/icons/hashtag-icon";
+import IdBadgeIcon from "@patternfly/react-icons/dist/esm/icons/id-badge-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LayerGroupIcon from "@patternfly/react-icons/dist/esm/icons/layer-group-icon";
+import CalendarIcon from "@patternfly/react-icons/dist/esm/icons/outlined-calendar-alt-icon";
+import FolderIcon from "@patternfly/react-icons/dist/esm/icons/outlined-folder-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
+import RouteIcon from "@patternfly/react-icons/dist/esm/icons/route-icon";
 import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
-import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import BoxesIcon from "@patternfly/react-icons/dist/esm/icons/boxes-icon";
-import CertificateIcon from "@patternfly/react-icons/dist/esm/icons/certificate-icon";
-import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
-import EnvelopeIcon from "@patternfly/react-icons/dist/esm/icons/envelope-icon";
-import FileCodeIcon from "@patternfly/react-icons/dist/esm/icons/file-code-icon";
-import IdBadgeIcon from "@patternfly/react-icons/dist/esm/icons/id-badge-icon";
-import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt-icon";
 import ShieldAltIcon from "@patternfly/react-icons/dist/esm/icons/shield-alt-icon";
 import SitemapIcon from "@patternfly/react-icons/dist/esm/icons/sitemap-icon";
-import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon";
-import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
-import HashtagIcon from "@patternfly/react-icons/dist/esm/icons/hashtag-icon";
+import SyncAltIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
+import UserFriendsIcon from "@patternfly/react-icons/dist/esm/icons/user-friends-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
-import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
-import UserFriendsIcon from "@patternfly/react-icons/dist/esm/icons/user-friends-icon";
-import RouteIcon from "@patternfly/react-icons/dist/esm/icons/route-icon";
+import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon";
 import type { CredentialKind, Notifier, SearchKind } from "./api";
 
 /** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure

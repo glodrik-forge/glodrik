@@ -9,10 +9,9 @@ The table refuses UPDATE, DELETE and TRUNCATE through triggers, also for the API
 the table can still drop the triggers; the hash chain makes that visible (audit.verify).
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "8b6e2d4a1c73"
 down_revision = "5d1f8b3e7a92"

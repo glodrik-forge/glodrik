@@ -3,8 +3,7 @@
 // The Notifications page (docs: design/notifications.md): the organization's notifiers by type and by what they sent
 // in the last 30 days; each opens its page (Notifier.tsx), the form is a page of its own (NotifierForm.tsx).
 // Notifiers are owned like credentials; they're attached on the places they report on (NotificationsTab).
-import { useMemo, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,11 +18,14 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PaperPlaneIcon from "@patternfly/react-icons/dist/esm/icons/paper-plane-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
-import { api, can, type Credential, type Notification, type Notifier } from "../api";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { api, type Credential, can, type Notification, type Notifier } from "../api";
+import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CredentialLink } from "../components/CredentialIcon";
 import { FilterSelect } from "../components/FilterSelect";
@@ -32,21 +34,20 @@ import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { useOrg } from "../org";
-import { useInTeam, useOwners } from "../owners";
 import { KIND_ICONS } from "../kindIcons";
 import {
   audience,
-  delivered,
   DELIVERIES,
   DELIVERY_LABELS,
+  type Delivery,
+  delivered,
   deliverySummary,
   KIND_OPTIONS,
-  type Delivery,
 } from "../notifications";
-import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
-import { useSort } from "../components/useSort";
+import { useOrg } from "../org";
+import { useInTeam, useOwners } from "../owners";
 
 const DELIVERY_OPTIONS = DELIVERIES.map((value) => ({ value, label: DELIVERY_LABELS[value] }));
 

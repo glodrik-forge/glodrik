@@ -10,10 +10,9 @@ collections; the worker's catalog.py), and the project that of its last sync. Pr
 get a description. See docs: design/projects.md, "What a sync shows: automation content".
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "2b6e8f4a9c17"
 down_revision = "5d8a2c7e1b94"

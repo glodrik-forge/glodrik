@@ -13,9 +13,9 @@ import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from fake_oidc import CLIENT_ID, CLIENT_SECRET, FakeOidc, jwt
 from glodrik_api import oidc, routes
 from glodrik_api.settings import OidcSettings
-from fake_oidc import CLIENT_ID, CLIENT_SECRET, FakeOidc, jwt
 from test_users import PASSWORD, make_user  # noqa: F401 - a fixture
 
 

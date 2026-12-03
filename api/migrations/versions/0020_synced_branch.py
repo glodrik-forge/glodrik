@@ -9,9 +9,8 @@ Without a branch set, a project syncs the repository's default branch; the sync 
 found, so lists show the branch's name. Filled by the next sync.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "7c3d9e1f5a20"
 down_revision = "2b6e8f4a9c17"

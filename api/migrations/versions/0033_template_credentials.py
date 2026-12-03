@@ -9,9 +9,8 @@ Docs: design/credentials-and-jump-hosts.md (which credential a host gets): host,
 team's default, the organization's default.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "5a1d7e3c9b62"
 down_revision = "3f6b9d2e8a47"

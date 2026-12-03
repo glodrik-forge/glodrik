@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect } from "react";
-import { typing, usePageKeys, type KeyHelp } from "../keys";
+import { type KeyHelp, typing, usePageKeys } from "../keys";
 
 /** Keys every list has. */
 const COMMON: KeyHelp[] = [

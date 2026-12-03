@@ -213,7 +213,7 @@ def galaxy_env(servers) -> dict[str, str]:
         return env
     names = [f"glodrik{i}" for i in range(len(servers))]
     env["ANSIBLE_GALAXY_SERVER_LIST"] = ",".join(names)
-    for name, g in zip(names, servers):
+    for name, g in zip(names, servers, strict=True):
         prefix = f"ANSIBLE_GALAXY_SERVER_{name.upper()}"
         env[f"{prefix}_URL"] = g.url
         if g.token:

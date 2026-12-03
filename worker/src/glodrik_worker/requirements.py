@@ -128,7 +128,7 @@ def _wait(proc: subprocess.Popen, name: str, deadline: float, canceled: Callable
                 last_check = now
                 try:
                     stopped = "canceled" if canceled() else None
-                except Exception:  # noqa: BLE001 - Valkey away: asked again in a second
+                except Exception:  # noqa: BLE001, S110 - Valkey away: asked again in a second
                     pass
             if stopped:
                 subprocess.run([podman(), "rm", "-f", "-t", "5", name], capture_output=True)

@@ -6,7 +6,7 @@
 import { Alert } from "@patternfly/react-core";
 import { useNavigate } from "react-router";
 import { api, type ProjectStats } from "../api";
-import { dayList, DurationCard, OutcomeCard } from "../components/ActivityCharts";
+import { DurationCard, dayList, OutcomeCard } from "../components/ActivityCharts";
 import { recentDays, TIME_ZONE } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { jobsTabLink } from "../projects";

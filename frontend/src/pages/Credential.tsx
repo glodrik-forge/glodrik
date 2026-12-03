@@ -3,8 +3,7 @@
 // A credential's page, laid out as the inventory's: its settings as the form sets them (secrets only as set or not),
 // where it's used, its recent changes; the jobs and syncs given it; and its permissions (docs:
 // design/credentials-and-jump-hosts.md).
-import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,30 +18,32 @@ import {
   Tabs,
   TabTitleText,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
-  can,
-  countCertificates,
   CREDENTIAL_KINDS,
   type Credential,
   type CredentialUsage,
+  can,
+  countCertificates,
 } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
-import { useLoad } from "../components/useLoad";
-import { PermissionsView } from "../components/Permissions";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
-import { useOwners } from "../owners";
-import { useBreadcrumb } from "../breadcrumb";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { PermissionsView } from "../components/Permissions";
+import { useLoad } from "../components/useLoad";
 import { isSet, KIND_CARD, placeLink, SECRET_FIELDS, secretLabel, USE_KINDS } from "../credentials";
-import { credentialIcon, KIND_ICONS, type IconKind } from "../kindIcons";
+import { credentialIcon, type IconKind, KIND_ICONS } from "../kindIcons";
+import { useOwners } from "../owners";
 import { DeleteCredentialModal } from "./Credentials";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
-import { LiveUpdates } from "../components/LiveUpdates";
 import "./project-detail.css";
 import { useSort } from "../components/useSort";
 

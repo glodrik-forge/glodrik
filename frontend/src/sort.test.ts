@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it } from "vitest";
+
 import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { useSort } from "./components/useSort";
 
 const rows = [

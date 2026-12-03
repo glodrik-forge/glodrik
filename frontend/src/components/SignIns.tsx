@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Alert, Modal, ModalBody, ModalHeader } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { api, type AuditPage } from "../api";
+import { type AuditPage, api } from "../api";
 import { actionLabel, clientName } from "../audit";
+import { useSort } from "../components/useSort";
 import { formatTime } from "./format";
 import { useLoad } from "./useLoad";
-import { useSort } from "../components/useSort";
 
 /** The user's own recent sign-ins, failed ones and sign-outs, to notice one that wasn't them. */
 export function SignInsModal({ onClose }: { onClose: () => void }) {

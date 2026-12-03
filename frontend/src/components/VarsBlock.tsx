@@ -4,8 +4,8 @@
  * everywhere variables show), with a copy button. An inventory's group_vars/all and the layers it's made of
  * (InventoryTabs.tsx, VariablesTab), as NetBox shows a device's config contexts. */
 import { CodeBlock, CodeBlockCode } from "@patternfly/react-core";
-import { Card } from "./DetailCard";
 import { CopyButton } from "./CopyButton";
+import { Card } from "./DetailCard";
 import { varsText } from "./VarsField";
 
 export function VarsBlock({

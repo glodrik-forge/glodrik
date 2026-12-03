@@ -10,9 +10,8 @@ per project (rotation without a gap, mirrors). The existing secret becomes one n
 encrypted for its project, as the new ones are, so it's copied as it is.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "9e4b1c7d2f36"
 down_revision = "7c3d9e1f5a20"

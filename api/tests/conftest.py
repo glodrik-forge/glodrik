@@ -7,7 +7,6 @@ Each test session creates its own database and drops it afterwards.
 
 from __future__ import annotations
 
-import json
 import os
 import uuid
 from pathlib import Path
@@ -93,7 +92,9 @@ ADMIN_PASSWORD = "admin-password-for-tests"
 def admin_user(client, database_url) -> dict:
     """An admin, created in the database as `python -m glodrik_api ensure-admin` does."""
     from sqlalchemy.orm import Session
-    from glodrik_api import auth, models as m
+
+    from glodrik_api import auth
+    from glodrik_api import models as m
 
     engine = create_engine(database_url)
     with Session(engine) as db:

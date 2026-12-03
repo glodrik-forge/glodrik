@@ -4,8 +4,8 @@
  * kind's icon. Gateways have no page of their own: for system admins it opens the gateway on the topology's
  * Gateways tab, for everyone else it's its name. */
 import { useContext } from "react";
-import { MeContext } from "../me";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { MeContext } from "../me";
 import { KindLink } from "./DetailCard";
 
 export function GatewayLink({

@@ -3,8 +3,7 @@
 /** Schedules as a list (docs: design/schedules.md): the Schedules page has all of the organization's, a
  * template's, project's or inventory's Schedules tab its own (scope). A row opens the schedule's form; the
  * switch pauses and resumes it; the next run is in the browser's time, the rule in the schedule's. */
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -14,29 +13,31 @@ import {
   Switch,
   Toolbar,
   ToolbarContent,
-  ToolbarGroup,
   ToolbarFilter,
+  ToolbarGroup,
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { api, can, type Schedule, type ScheduleTarget } from "../api";
+import { useSort } from "../components/useSort";
+import { type IconKind, KIND_ICONS, toneClass } from "../kindIcons";
+import { useInTeam, useOwners } from "../owners";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
-import { FilterSelect } from "./FilterSelect";
-import { PlannedRunsCard, runningOn, usePlannedRuns } from "./PlannedRuns";
-import { formatAgo, formatDate, formatDateTime, formatIn, formatTime } from "./format";
-import { KIND_ICONS, toneClass, type IconKind } from "../kindIcons";
 import { KindLink } from "./DetailCard";
+import { FilterSelect } from "./FilterSelect";
+import { formatAgo, formatDate, formatDateTime, formatIn, formatTime } from "./format";
+import { History, type TabHistory } from "./History";
+import { PlannedRunsCard, runningOn, usePlannedRuns } from "./PlannedRuns";
 import { RowActions } from "./RowActions";
 import { StatusLabel } from "./StatusLabel";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useListKeys } from "./useListKeys";
 import { useLoad } from "./useLoad";
-import { useInTeam, useOwners } from "../owners";
-import { History, type TabHistory } from "./History";
-import { useSort } from "../components/useSort";
 
 /** "2026-11-28 03:00": a planned run, in the browser's time. */
 const formatWhen = (iso: string) => formatDateTime(iso);

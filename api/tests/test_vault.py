@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import uuid
 
+from conftest import sign_in
 from test_inventory_sources import _finish, _start, _worker_spec, add_source, inv  # noqa: F401 - a fixture
 from test_resources import api, setup  # noqa: F401 - fixtures
 from test_testruns import COPY, body, inventory  # noqa: F401 - a fixture
 from test_users import PASSWORD, make_user  # noqa: F401 - a fixture
-from conftest import sign_in
 
 
 def uid() -> str:

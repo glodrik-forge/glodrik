@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Execution environments: their state from the latest inspection, images and registries, pull policies (docs:
 // design/execution-environments.md). Shared by the list, the form and the page.
-import { PULL_POLICIES, type ExecutionEnvironment, type PullPolicy } from "./api";
+import { type ExecutionEnvironment, PULL_POLICIES, type PullPolicy } from "./api";
 import type { Owners } from "./owners";
 
 /** An image reference as podman takes it (the API checks it the same way). */

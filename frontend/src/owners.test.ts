@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { Capability } from "./api";
-import { makeOwners } from "./owners";
 import { defaultOwner } from "./components/OwnerSelect";
+import { makeOwners } from "./owners";
 
 const org = (id: string, name: string) => ({
   id,

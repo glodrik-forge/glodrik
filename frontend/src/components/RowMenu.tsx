@@ -3,9 +3,10 @@
 /** A table row's "⋮" (AGENTS.md, "Tables": one visible action at most, the rest here). Items can be disabled with
  * a reason, shown as the item's description; warning items (Disable) are orange; danger items come last, after a
  * divider. */
-import { useState } from "react";
+
 import { Divider, Dropdown, DropdownItem, DropdownList, MenuToggle } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
+import { useState } from "react";
 
 export interface RowMenuItem {
   label: string;

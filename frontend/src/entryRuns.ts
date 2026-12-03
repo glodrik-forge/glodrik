@@ -4,7 +4,7 @@
 // Statistics tabs (pages/EntryTabs.tsx): a host's from GET /inventories/{id}/hosts/{id}/jobs (its task results),
 // a group's from GET /inventories/{id}/groups/{id}/jobs (its hosts by their worst result).
 import type { Counts, Group, GroupJob, Host, HostJob, Job } from "./api";
-import { dayList, isoDate, type Day } from "./components/ActivityCharts";
+import { type Day, dayList, isoDate } from "./components/ActivityCharts";
 
 export type HostOutcome = "failed" | "unreachable" | "changed" | "ok";
 /** Bottom to top in the bars, and the legends' order. */

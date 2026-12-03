@@ -15,9 +15,8 @@ but current_user is still the querying role, and the mapping table can't be
 read by the stats roles.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "7c1f4b9e2d58"
 down_revision = "2e8b5d71a6c9"

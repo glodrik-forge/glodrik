@@ -4,9 +4,7 @@
 // as a diagram (the frontend, API instances, PostgreSQL and Valkey, workers, their connection brokers and the
 // gateways) and as lists in tabs, in the URL. Services report a heartbeat or answer the API; brokers are the
 // running playbook jobs; gateways only forward SSH, so their state comes from their hosts in the last day's jobs.
-import { KIND_ICONS } from "../kindIcons";
-import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -31,7 +29,6 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import CogsIcon from "@patternfly/react-icons/dist/esm/icons/cogs-icon";
@@ -45,17 +42,21 @@ import PlugIcon from "@patternfly/react-icons/dist/esm/icons/plug-icon";
 import StreamIcon from "@patternfly/react-icons/dist/esm/icons/stream-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { api, shortCommit } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
 import { MenuSelect } from "../components/FormCard";
+import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { type PerfChoice, PerformanceCharts } from "../components/PerformanceCharts";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatAgo, formatTime } from "../components/format";
 import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
-import { PerformanceCharts, type PerfChoice } from "../components/PerformanceCharts";
+import { KIND_ICONS } from "../kindIcons";
 import "./topology.css";
 import { useSort } from "../components/useSort";
 
@@ -356,7 +357,11 @@ function Diagram({
     return d;
   };
   const gwCols: Gateway[][] = [];
-  for (const g of t.gateways) (gwCols[depth(g)] ??= []).push(g);
+  for (const g of t.gateways) {
+    const d = depth(g);
+    gwCols[d] ??= [];
+    gwCols[d].push(g);
+  }
   const players = t.workers.filter((w) => w.role !== "syncs");
   const fromService = (x: Service) => ({
     id: x.key,

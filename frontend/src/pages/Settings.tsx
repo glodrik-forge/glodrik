@@ -3,7 +3,7 @@
 /** The settings page (docs: design/settings.md): installation-wide settings for system admins, on the form page's
  * blueprint. A setting the environment sets is shown locked with its variable; the others are saved in Glodrik and
  * apply at once. Secrets are write-only (SecretInput). */
-import { useEffect, useMemo, useState } from "react";
+
 import {
   Alert,
   Button,
@@ -15,6 +15,7 @@ import {
   TextInput,
   Title,
 } from "@patternfly/react-core";
+import { useEffect, useMemo, useState } from "react";
 import { api, type SettingItem } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { FieldHelp, Helper, MenuSelect, Seconds, Section } from "../components/FormCard";
@@ -326,6 +327,7 @@ export function SettingsPage() {
     );
     setUnlocked(false);
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
     if (loaded.data) take(loaded.data.settings);
   }, [loaded.data]);

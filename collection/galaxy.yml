@@ -1,6 +1,7 @@
 # The glodrik.report collection: reports playbook runs on other machines to Glodrik (docs: design/external-runs.md).
 # Glodrik's API serves it as a tarball: ansible-galaxy collection install <GLODRIK_URL>/api/external/collection
 # (the API reads only top-level keys and simple lists from this file).
+---
 namespace: glodrik
 name: report
 version: 1.0.1
@@ -11,8 +12,10 @@ description: Reports ansible-playbook runs to Glodrik as external runs, with the
 license:
   - GPL-3.0-or-later
 tags:
+  - tools
   - glodrik
   - callback
   - reporting
 dependencies: {}
 repository: https://github.com/glodrik-forge/glodrik
+...

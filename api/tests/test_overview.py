@@ -46,7 +46,7 @@ def add(client, git, status, at, took=60.0, kind="playbook", failed_task=None, e
 
 
 def view(api, git, start, end):
-    q = f"organization={git['project']['organization_id']}&start={start.isoformat()}&end={end.isoformat()}&tz=Europe/Vienna"
+    q = f"organization={git['project']['organization_id']}&start={start.isoformat()}&end={end.isoformat()}&tz=Europe/Vienna"  # noqa: E501
     return api.get("/overview?" + q.replace("+", "%2B"))
 
 

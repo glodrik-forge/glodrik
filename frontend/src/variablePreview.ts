@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A variable preview's rows (pages/TemplateVariables.tsx): each play's variables, found by name, value, layer or file.
-import type { PreviewPlay, PreviewVar, VarOrigin, VariablePreview } from "./api";
+import type { PreviewPlay, PreviewVar, VariablePreview, VarOrigin } from "./api";
 
 /** "site.yml:5", "group_vars/web.yml", or null for what has no file (the inventory, extra variables). */
 export const fileOf = (o: VarOrigin) => (o.path ? (o.line ? `${o.path}:${o.line}` : o.path) : null);

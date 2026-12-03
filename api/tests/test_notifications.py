@@ -269,15 +269,18 @@ def test_a_places_list_shows_whats_inherited(world, api, smtp):
             "recipients": ["l@example.com"],
         },
     )
-    sub = lambda kind, sid, events: api.post(
-        "/notification-subscriptions",
-        {  # noqa: E731
-            "notifier_id": n["id"],
-            "scope_type": kind,
-            "scope_id": sid,
-            "events": events,
-        },
-    )
+
+    def sub(kind, sid, events):
+        return api.post(
+            "/notification-subscriptions",
+            {
+                "notifier_id": n["id"],
+                "scope_type": kind,
+                "scope_id": sid,
+                "events": events,
+            },
+        )
+
     org = sub("organization", world["org"], ["failed"])
     team = sub("team", world["linux"], ["succeeded"])
     sub("team", world["network"], ["failed"])  # another team's: not Linux's
@@ -405,6 +408,7 @@ def test_a_detailed_failure_mail(api, setup, notifier, smtp, client, worker, sta
     assert ("View full job output" in preview["text"]) is bool(state.settings.public_url)
     # With Glodrik's address: the button to the failed tasks, links to the full output and the host results.
     from sqlalchemy import select
+
     from glodrik_api import mail
     from glodrik_api import models as m
 
@@ -725,7 +729,7 @@ def test_a_slack_message(api, setup, client, worker, state, fake_teams, monkeypa
 
 
 def test_history_of_schedules_and_notifications(api, setup, notifier):
-    """A page's Schedules and Notifications tabs show their changes (history?topic=), the organization's only its own."""
+    """A page's Schedules and Notifications tabs show their changes (history?topic=), the organization's only its own."""  # noqa: E501
     t = api.post(
         "/templates",
         {
@@ -750,7 +754,10 @@ def test_history_of_schedules_and_notifications(api, setup, notifier):
         "/notification-subscriptions",
         {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["failed"]},
     )
-    actions = lambda topic: [e["action"] for e in api.get(f"/templates/{t['id']}/history?topic={topic}")["items"]]
+
+    def actions(topic):
+        return [e["action"] for e in api.get(f"/templates/{t['id']}/history?topic={topic}")["items"]]
+
     assert actions("schedules") == ["schedule.updated", "schedule.created"]
     assert actions("notifications") == ["notification_subscription.created"]
     # Named by the notifier and where it's attached, not by the subscription's id.

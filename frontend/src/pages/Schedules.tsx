@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Schedules page: every schedule of the organization whose target the user sees (docs: design/schedules.md).
-import { useNavigate } from "react-router";
+
 import { Button, Flex, PageSection, Title } from "@patternfly/react-core";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import { useNavigate } from "react-router";
 import { can } from "../api";
 import { SchedulesList } from "../components/SchedulesList";
 import { useOrg } from "../org";

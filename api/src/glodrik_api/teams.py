@@ -267,14 +267,14 @@ def request_token(authority: str, client_id: str, secret: str) -> tuple[str, flo
     body = urllib.parse.urlencode(
         {"grant_type": "client_credentials", "client_id": client_id, "client_secret": secret, "scope": FLOW_SCOPE}
     ).encode()
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310
         f"{authority.rstrip('/')}/oauth2/v2.0/token",
         data=body,
         method="POST",
         headers={"Content-Type": "application/x-www-form-urlencoded"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310
             out = json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:
@@ -305,14 +305,14 @@ def token(authority: str, client_id: str, secret: str) -> str:
 def post(url: str, payload: dict, bearer: str | None = None) -> None:
     if (why := check_webhook_url(url)) is not None:
         raise TeamsError(f"the webhook URL isn't {why}")
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310
         url,
         data=json.dumps(payload).encode(),
         method="POST",
         headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {bearer}"} if bearer else {})},
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310
             r.read()
     except urllib.error.HTTPError as e:
         hint = {

@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /// <reference types="vitest/config" />
-import { defineConfig, type Plugin } from "vite";
+
+import { execSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
-import { execSync } from "node:child_process";
+import { defineConfig, type Plugin } from "vite";
 
 // In development, Vite serves the UI and forwards /api to the API process
 // (GLODRIK_API_URL, default http://127.0.0.1:8000, see

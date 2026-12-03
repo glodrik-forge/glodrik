@@ -11,10 +11,9 @@ organizations an ordered list of Galaxy credentials. See docs:
 design/projects.md.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision = "8f2d5b1c6e40"
 down_revision = "3c8e2a7f4d19"

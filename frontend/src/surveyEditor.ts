@@ -31,6 +31,7 @@ export function readSurveyEditor(source: string) {
   // Reordering aliased nodes can move a reference ahead of its anchor.
   let hasAliases = false;
   visit(document, {
+    // biome-ignore lint/correctness/noComponentHookFactories: a YAML visitor, not a component
     Alias: () => {
       hasAliases = true;
       return visit.BREAK;

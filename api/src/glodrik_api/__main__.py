@@ -21,7 +21,9 @@ def ensure_admin(username: str) -> None:
     from sqlalchemy import create_engine, select
     from sqlalchemy.orm import Session
 
-    from . import auth, models as m, schemas as s
+    from . import auth
+    from . import models as m
+    from . import schemas as s
     from .settings import Settings
 
     password = os.environ.get("GLODRIK_ADMIN_PASSWORD") or getpass.getpass(f"Password for {username}: ")

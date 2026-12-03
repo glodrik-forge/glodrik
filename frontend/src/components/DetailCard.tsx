@@ -7,7 +7,7 @@ import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle
 import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { Link } from "react-router";
-import { KIND_ICONS, KIND_TONES, toneClass, type IconKind } from "../kindIcons";
+import { type IconKind, KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import "./detail-card.css";
 
 /** A card: a title with an optional Edit, rows of term and value, and optionally something across the card's

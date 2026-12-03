@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from "react";
-import { MenuSelect } from "./FormCard";
 import { can, type Owned } from "../api";
 import type { Owners } from "../owners";
+import { MenuSelect } from "./FormCard";
 
 /** The value of an owner: "team:<id>" or "org:<id>". */
 export type OwnerValue = string;

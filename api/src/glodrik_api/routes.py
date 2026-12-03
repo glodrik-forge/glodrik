@@ -15,9 +15,9 @@ import secrets
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Annotated, Literal, TypeVar
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
@@ -26,34 +26,42 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import and_, case, false, func, or_, select, true, update
 from sqlalchemy import delete as sa_delete
-from sqlalchemy.dialects.postgresql import distinct_on, insert as pg_insert
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session, selectinload
 
-from . import dates, environments, mail, notifications, oidc, recurrence, slack, teams
-from . import survey as survey_mod
 from . import (
     audit,
     auth,
     certs,
     compare,
     crypto,
+    dates,
     dispatch,
+    environments,
+    frontends,
     inventories,
     jobspec,
     lifecycle,
+    mail,
     metrics_store,
+    notifications,
+    oidc,
+    recurrence,
     retention,
+    slack,
     summaries,
+    teams,
     telemetry,
     topology,
     webhooks,
 )
-from . import frontends
-from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
-from .access import ALL as ALL_CAPS
 from . import models as m
 from . import schemas as s
+from . import survey as survey_mod
+from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
+from .access import ALL as ALL_CAPS
 from .app import AccessDep, AdminUser, CurrentSession, SessionDep, SignedIn, Worker, health, request_info
 
 router = APIRouter(prefix="/api")
@@ -571,7 +579,7 @@ def metric_points(
     component: Annotated[str, Query(max_length=63)],
     name: Annotated[list[str], Query(max_length=30)],
     instance: Annotated[str | None, Query(max_length=255)] = None,
-    label: Annotated[list[str], Query(max_length=5)] = [],
+    label: Annotated[list[str], Query(max_length=5)] = [],  # noqa: B006 - FastAPI copies it
     period: Annotated[str, Query(pattern="^(1h|24h|7d|90d)$")] = "1h",
 ) -> list[dict]:
     """Figures' series (name repeatable) over the last hour, day, week or 90 days, at the period's resolution: of
@@ -745,7 +753,10 @@ def organization_members(id: uuid.UUID, session: SessionDep, acc: AccessDep):
                 seen[g.scope] = False
         if seen[g.scope]:
             roles.setdefault(g.user_id, []).append(_grant_out(g))
-    order = lambda x: (x.scope_type != "organization", x.scope_type, x.scope_name or "")  # noqa: E731
+
+    def order(x):
+        return (x.scope_type != "organization", x.scope_type, x.scope_name or "")
+
     return [
         s.OrgMemberOut(
             user_id=u.id,
@@ -2356,7 +2367,10 @@ def group_jobs(
     failed = S.failed > 0
     unreachable = and_(S.failed == 0, S.unreachable > 0)
     changed = and_(S.failed == 0, S.unreachable == 0, S.changed > 0)
-    counted = lambda cond: func.count().filter(cond)  # noqa: E731
+
+    def counted(cond):
+        return func.count().filter(cond)
+
     per_job = (
         select(
             S.job_id,
@@ -3269,14 +3283,14 @@ def _stats(
             .limit(8)
         )
     ]
-    I = m.Inventory
+    Inv = m.Inventory
     hotspots = [
         s.Hotspot(template_id=t, template_name=tn, inventory_id=i, inventory_name=iname, failed=n)
         for t, tn, i, iname, n in session.execute(
-            select(J.template_id, J.template_name, J.inventory_id, I.name, func.count())
-            .outerjoin(I, I.id == J.inventory_id)
+            select(J.template_id, J.template_name, J.inventory_id, Inv.name, func.count())
+            .outerjoin(Inv, Inv.id == J.inventory_id)
             .where(*jobs(start, end), bad)
-            .group_by(J.template_id, J.template_name, J.inventory_id, I.name)
+            .group_by(J.template_id, J.template_name, J.inventory_id, Inv.name)
             .order_by(func.count().desc(), J.template_name)
             .limit(8)
         )
@@ -3377,12 +3391,17 @@ def _stats(
         ]
 
     period = [J.kind == "playbook", *own, J.created_at >= start, J.created_at < end]
-    names = lambda model, col: [
-        s.Named(id=i, name=n)
-        for i, n in session.execute(  # noqa: E731
-            select(model.id, model.name).where(model.id.in_(select(col).where(*period).distinct())).order_by(model.name)
-        )
-    ]
+
+    def names(model, col):
+        return [
+            s.Named(id=i, name=n)
+            for i, n in session.execute(
+                select(model.id, model.name)
+                .where(model.id.in_(select(col).where(*period).distinct()))
+                .order_by(model.name)
+            )
+        ]
+
     return s.ProjectStatsOut(
         start=start,
         end=end,
@@ -3422,7 +3441,8 @@ def _stats(
 @admin.get("/projects/{id}/content", response_model=s.ContentOut)
 def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: str | None = None):
     """What the latest successful sync of branch (without: the project's own branch) found: playbooks with
-    their first play's name and their plays' options, roles and collections (docs: design/projects.md). 404 before a sync that
+    their first play's name and their plays' options, roles and collections (docs: design/projects.md). 404 before a
+    sync that
     reported it."""
     project = _owned(session, acc, "project", id, VIEW)
     branch = branch or project.branch
@@ -4650,7 +4670,8 @@ MAX_EXPORT = 10000
 class RunFilter:
     """The job runs list's filters, shared with its CSV export: project (its syncs and the jobs that ran it),
     a place (team, folder "top" or an id, recursive: as for the templates list), a period of creation, status
-    (RUN_STATUSES), template ("sync": syncs, "playbook": playbook jobs, "external": external runs), inventory, trigger, q (the template, playbook, who
+    (RUN_STATUSES), template ("sync": syncs, "playbook": playbook jobs, "external": external runs), inventory, trigger,
+    q (the template, playbook, who
     launched it or #number), id (just those jobs). A job's place is its template's now; syncs and jobs whose
     template is gone are at their team's top level. resolve() before where() when there's a folder."""
 
@@ -4702,7 +4723,8 @@ class RunFilter:
         self.folder_ids: set[uuid.UUID] | None = None
 
     def resolve(self, session, acc) -> RunFilter:
-        """Checks the credential, the environment, the notifier and the folder, and takes the folder's subfolders (if recursive)."""
+        """Checks the credential, the environment, the notifier and the folder, and takes the folder's subfolders
+        (if recursive)."""
         if self.credential is not None:
             _owned(session, acc, "credential", self.credential, VIEW)
         if self.environment is not None:
@@ -4762,7 +4784,7 @@ class RunFilter:
             conds.append(func.coalesce(_job_template(m.Template.team_id), J.team_id) == self.team)
         if with_place and self.folder is not None:
             if self.folder != "top":
-                assert self.folder_ids is not None, "resolve() first"
+                assert self.folder_ids is not None, "resolve() first"  # noqa: S101
                 conds.append(_job_template(m.Template.folder_id).in_(self.folder_ids))
             elif not self.recursive:
                 conds.append(_job_template(m.Template.folder_id).is_(None))
@@ -4917,12 +4939,17 @@ def job_runs(
     statuses = {k: sum(by_status.get(x, 0) for x in v) for k, v in RUN_STATUSES.items()}
     # Choices: what ran in the scope and period, whatever the other filters.
     scope = f.place().where(acc)
-    names = lambda model, col: [
-        s.Named(id=i, name=n)
-        for i, n in session.execute(  # noqa: E731
-            select(model.id, model.name).where(model.id.in_(select(col).where(*scope).distinct())).order_by(model.name)
-        )
-    ]
+
+    def names(model, col):
+        return [
+            s.Named(id=i, name=n)
+            for i, n in session.execute(
+                select(model.id, model.name)
+                .where(model.id.in_(select(col).where(*scope).distinct()))
+                .order_by(model.name)
+            )
+        ]
+
     return s.JobRunsOut(
         total=total,
         items=_runs(session, jobs),
@@ -6723,7 +6750,8 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
             acc = Access(session, owner)
             caps = _target_caps(acc, session, kind, obj)
             if MANAGE[kind] not in caps:
-                error = f"its owner {owner.username} may no longer {'run' if kind == 'template' else 'use'} the {kind.replace('_', ' ')}"
+                may = "run" if kind == "template" else "use"
+                error = f"its owner {owner.username} may no longer {may} the {kind.replace('_', ' ')}"
             elif kind == "template":
                 extra_vars, secrets = _schedule_launch(session, sch, kind, obj, caps, state.settings.secret_key)
                 sch.last_run_at, sch.last_error = now, None

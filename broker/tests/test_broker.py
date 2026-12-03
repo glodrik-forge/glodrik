@@ -5,14 +5,12 @@
 from __future__ import annotations
 
 import json
-import os
 import socket
 import stat
 import sys
 import textwrap
 import threading
 import time
-from pathlib import Path
 
 import pytest
 
@@ -51,6 +49,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("GLODRIK_BROKER_SHARED", str(shared))
     monkeypatch.setenv("GLODRIK_BROKER_LOGS", str(logs))
     import importlib
+
     import glodrik_broker.__main__ as broker_mod
 
     importlib.reload(broker_mod)

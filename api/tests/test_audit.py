@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 
-from conftest import ADMIN_PASSWORD, sign_in
+from conftest import sign_in
 from test_resources import api, setup  # noqa: F401 - fixtures
 
 PASSWORD = "a long password!"

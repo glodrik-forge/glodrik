@@ -20,7 +20,6 @@ from sqlalchemy import func, or_, select
 
 from . import models as m
 from . import schemas as s
-from .access import VIEW
 from .app import AccessDep, SessionDep, SignedIn
 
 router = APIRouter(prefix="/api")

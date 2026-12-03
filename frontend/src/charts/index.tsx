@@ -6,17 +6,17 @@ import { useCallback, useMemo, useState } from "react";
 import {
   axis,
   baseOption,
-  EChart,
-  useChartTokens,
   type ChartTokens,
   type ECElementEvent,
+  EChart,
+  useChartTokens,
 } from "./Chart";
 import { Legend } from "./Legend";
 import "./charts.css";
 
-export { Legend } from "./Legend";
+export { type ChartTokens, ChartTone, type Tone, useChartTokens } from "./Chart";
 export { ChartCard } from "./ChartCard";
-export { ChartTone, useChartTokens, type ChartTokens, type Tone } from "./Chart";
+export { Legend } from "./Legend";
 
 export interface Series<Value = number> {
   key: string;
@@ -356,6 +356,7 @@ export function HBars({
 }) {
   const t = useChartTokens();
   const chosenKey = chosen.join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const option = useMemo(() => {
     // Each bar's total at its end, so it reads without the axis.
     const totals = categories.map((_, i) => series.reduce((n, s) => n + (s.data[i] ?? 0), 0));
@@ -406,7 +407,7 @@ export function HBars({
           : {}),
       })),
     };
-  }, [t, categories, series, onBarClick, chosenKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, categories, series, onBarClick, chosenKey]);
   const click = useCallback(
     (e: ECElementEvent) => {
       const key = series.find((s) => s.label === e.seriesName)?.key;

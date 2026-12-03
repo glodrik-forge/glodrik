@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { formatStart } from "./pages/JobRuns";
 import { formatClock } from "./components/format";
+import { formatStart } from "./pages/JobRuns";
 
 describe("formatStart", () => {
   const now = new Date(2026, 10, 8, 20, 0);

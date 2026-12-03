@@ -13,9 +13,8 @@ globally. Existing data moves to the organization "Default" and its team
 REPLACE VIEW requires) and views of organizations and teams.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "9d4a6c2e7f13"
 down_revision = "5b7d3e19c4a2"

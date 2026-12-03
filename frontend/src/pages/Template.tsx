@@ -3,8 +3,7 @@
 // A template's page (/templates/:id), like the project's: a header with its last job, Launch, Edit and a menu,
 // and the tabs Details (charts, then cards), Survey, Variables (TemplateVariables.tsx), Jobs, Schedules, Notifications,
 // Permissions and Statistics (?tab=).
-import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -22,6 +21,8 @@ import {
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
   can,
@@ -32,26 +33,26 @@ import {
   type ProjectStats,
   type Template,
 } from "../api";
+import { DurationCard, dayList, OutcomeCard } from "../components/ActivityCharts";
 import { CredentialsCard } from "../components/CredentialsCard";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
-import { History, useAuditLink } from "../components/History";
-import { PermissionsView } from "../components/Permissions";
-import { StatusLabel } from "../components/StatusLabel";
-import { VarsView } from "../components/VarsField";
-import { NotificationsTab } from "../components/NotificationsCard";
-import { SchedulesList } from "../components/SchedulesList";
-import { useLaunch } from "../components/SurveyWizard";
 import { formatAgo, formatSeconds, formatTime, recentDays, TIME_ZONE } from "../components/format";
-import { dayList, DurationCard, OutcomeCard } from "../components/ActivityCharts";
+import { History, useAuditLink } from "../components/History";
+import { LiveUpdates } from "../components/LiveUpdates";
+import { NotificationsTab } from "../components/NotificationsCard";
+import { PermissionsView } from "../components/Permissions";
+import { SchedulesList } from "../components/SchedulesList";
+import { StatusLabel } from "../components/StatusLabel";
+import { useLaunch } from "../components/SurveyWizard";
 import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import { VarsView } from "../components/VarsField";
 import { useOwners } from "../owners";
 import { branchLabel } from "../projects";
 import { useTeamsShown } from "../teamsShown";
 import { placeLabel } from "../tree";
 import { DeleteModal, MoveModal } from "./FolderModals";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
-import { LiveUpdates } from "../components/LiveUpdates";
 import { StatsTab } from "./ProjectStats";
 import { SurveyOverview } from "./SurveyOverview";
 import { TemplateVariables } from "./TemplateVariables";

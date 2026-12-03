@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing a credential: a page of its own, on the project form's blueprint (AGENTS.md, "Page frame";
 // docs: design/credentials-and-jump-hosts.md). Secrets are write-only: an empty field keeps what's stored.
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -16,29 +15,31 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
-import { api, countCertificates, type Credential, type CredentialKind } from "../api";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { api, type Credential, type CredentialKind, countCertificates } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
+import { CredentialIcon } from "../components/CredentialIcon";
 import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { SecretInput } from "../components/SecretInput";
-import { CredentialIcon } from "../components/CredentialIcon";
-import { credentialIcon } from "../kindIcons";
 import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
+import { SecretInput } from "../components/SecretInput";
 import { useLoad } from "../components/useLoad";
-import { useOwners, type Owners } from "../owners";
-import { useBreadcrumb } from "../breadcrumb";
 import {
   isSet,
   KIND_CARD,
-  KIND_OPTIONS,
   KIND_HELP,
+  KIND_OPTIONS,
   SECRET_FIELDS,
+  type SecretField,
   secretLabel,
   secretRequired,
-  type SecretField,
 } from "../credentials";
+import { credentialIcon } from "../kindIcons";
+import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
 const ENTRA_AUTHORITY = "https://login.microsoftonline.com/";

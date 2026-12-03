@@ -225,7 +225,7 @@ def _eq(a: Any, b: Any) -> bool:
     if _num(a) and _num(b):
         return a == b
     if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(_eq(x, y) for x, y in zip(a, b))
+        return len(a) == len(b) and all(_eq(x, y) for x, y in zip(a, b, strict=True))
     return type(a) is type(b) and a == b
 
 

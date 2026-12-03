@@ -11,9 +11,8 @@ sync a launch waits for). Earlier pushes are recognised by launched_by, earlier 
 that waited for them; earlier relaunches can't be told apart and stay manual.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "7c2e9a4f1b58"
 down_revision = "3f8a6d2b9c41"

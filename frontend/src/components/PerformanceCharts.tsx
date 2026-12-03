@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** A component's performance graphs from the metrics store (performance.ts; docs: design/observability.md, "In the
  * UI"), above a topology tab's list: which component, the period, then its graphs. The choice is in the URL. */
-import { useMemo } from "react";
-import { useSearchParams } from "react-router";
+
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -12,6 +11,8 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router";
 import { api } from "../api";
 import { ChartCard, Lines, useChartTokens } from "../charts";
 import { MenuSelect } from "./FormCard";
@@ -24,13 +25,13 @@ import {
   COMPONENT,
   formatValue,
   GRAPHS,
+  type MetricSeries,
   namesOf,
   PERIODS,
-  shape,
-  type MetricSeries,
   type PerfGraph,
   type PerfKind,
   type PerfPeriod,
+  shape,
 } from "../performance";
 
 /** A component to choose: its kind and its instance in the store (none: every instance's, as a gateway's figures
@@ -125,6 +126,7 @@ export function PerformanceCharts({ choices, live }: { choices: PerfChoice[]; li
   );
   useLiveRefresh(live, 15_000, data.reload);
   // The period's whole time axis, as of the last load: every graph alike, and gaps where nothing was measured.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const grid = useMemo(() => axis(period, Date.now()), [period, data.data]);
   if (!chosen) return null;
   return (

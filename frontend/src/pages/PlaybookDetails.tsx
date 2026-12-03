@@ -7,7 +7,7 @@ import { Button, Title } from "@patternfly/react-core";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
 import TimesIcon from "@patternfly/react-icons/dist/esm/icons/times-icon";
-import { shortCommit, type ContentPlaybook } from "../api";
+import { type ContentPlaybook, shortCommit } from "../api";
 import { yamlValue } from "../components/VarsField";
 import { toneClass } from "../kindIcons";
 import { playTitle } from "../projects";

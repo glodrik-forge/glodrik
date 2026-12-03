@@ -13,14 +13,25 @@ extend-exclude = ["deploy"]
 
 [lint]
 select = ["E", "F", "I", "B", "S"]
+# Glodrik starts podman, ssh and ansible: always with an argument list (never a shell), found on PATH.
+ignore = ["S603", "S607"]
 
 [lint.flake8-bugbear]
 # FastAPI's dependency injection calls a function as a default argument.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Form"]
 
 [lint.per-file-ignores]
-# Asserts and literal fake credentials are the normal idiom in tests.
-"**/tests/**" = ["S101", "S106"]
+# Asserts, fake credentials, local URLs and temporary paths are the normal idiom in tests; pytest fixtures imported
+# from another module are redefined by the parameters using them.
+"**/tests/**" = ["F811", "S101", "S105", "S106", "S107", "S108", "S310", "S608"]
+"frontend/reporter/test_*.py" = ["S101"]
+# Applied migrations don't change; their SQL is built from constants.
+"api/migrations/versions/*" = ["E501", "S608"]
+# HTML and CSS in strings.
+"api/src/glodrik_api/mail.py" = ["E501"]
+"frontend/scripts/palette.py" = ["E501"]
+# Ansible plugins document themselves before their imports.
+"collection/plugins/**" = ["E402"]
 
 [format]
 quote-style = "double"

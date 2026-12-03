@@ -9,9 +9,8 @@ Docs: design/workers.md (no eligible worker). Jobs without a worker for GLODRIK_
 with an error.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "3f6b9d2e8a47"
 down_revision = "7c4e2a8f1d95"

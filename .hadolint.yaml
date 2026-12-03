@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+failure-threshold: error
+
+# Output format (tty, json, sarif, etc.)
+format: tty
+
+# Ignore or tune rules that do not fit UBI / microdnf environments
+ignored:
+  # UBI/MicroDNF does not support pinned versions like apt-get → DL3003
+  - DL3003
+
+  # UBI does not use apt-get / apk; disable unrelated rules
+  - DL3015    # apt-get -y install ...
+  - DL3016    # update && install pairing for alpine
+  - DL3018    # pinned apk add versions
+  - DL3019    # apk update not necessary
+  - DL3012    # LABEL maintainer is deprecated (we use OCI labels)
+
+  # Allow versionless yum/dnf/microdnf install because UBI repos handle CVE updates
+  - DL3033    # specify version with yum install
+  - DL3041    # specify version with dnf install
+
+  # Multi-stage COPY --from is legitimate, avoid noise
+  - DL3059
+
+  # UBI provides curl without cert-bundle issues → skip CA-check warning
+  - DL4006
+
+  # If you copy entire directories in multi-stage builds, this warning is often noise
+  - DL3010
+
+  # If you intentionally run commands as root before switching to non-root
+  # comment out this rule if you *want* strict non-root enforcement
+  # - DL3002
+
+  - DL3006
+
+  # Ignore all latest builds
+  - DL3013
+  - DL3007
+
+override:
+  error:
+    - DL4000
+    - DL3042
+    - DL3004
+    - DL3045
+    - DL3050
+    - DL3020
+    - DL3054
+  warning:
+    - DL4001
+    - DL3008
+    - DL3017
+
+...

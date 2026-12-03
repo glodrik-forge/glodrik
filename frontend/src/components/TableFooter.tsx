@@ -54,6 +54,7 @@ export function TableFooter({
 export function usePaging<T>(rows: T[], reset?: string) {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => setPage(1), [rows.length, reset]);
   const last = Math.max(1, Math.ceil(rows.length / perPage));
   const current = Math.min(page, last);

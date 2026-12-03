@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The inventories list (mockup of 2026-11-09): host coverage and source sync activity above, the list with its
 // type, sources, last sync and source status, search, filters, sync and retry, and the shared table footer.
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,19 +18,21 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { api, can, type Inventory } from "../api";
-import { categorical, ChartCard, ChartTone, Legend, ShareBar, useChartTokens } from "../charts";
-import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
-import { RowActions } from "../components/RowActions";
-import { FilterSelect } from "../components/FilterSelect";
-import { SyncStatus } from "../components/ProjectStatus";
+import { ChartCard, ChartTone, categorical, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
+import { SyncStatus } from "../components/ProjectStatus";
+import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
@@ -40,19 +41,19 @@ import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 import {
   INVENTORY_STATE_LABELS,
+  type InventorySyncState,
+  type InventoryType,
   inventorySyncState,
   inventoryType,
   lastSyncStarted,
   sourceState,
   TYPE_LABELS,
-  type InventorySyncState,
-  type InventoryType,
 } from "../sources";
 import "./inventory-list.css";
-import { KIND_ICONS, toneClass } from "../kindIcons";
-import { useSort } from "../components/useSort";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { useSort } from "../components/useSort";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 
 /** How many inventories the coverage bar shows by name; the rest together as "Other". */
 const NAMED = 5;
@@ -326,7 +327,9 @@ export function InventoriesPage() {
                     select={{
                       isSelected: allSelected,
                       isHeaderSelectDisabled: !selectable.length,
-                      onSelect: (_e, on) => selectable.forEach((i) => toggle(i.id, on)),
+                      onSelect: (_e, on) => {
+                        for (const i of selectable) toggle(i.id, on);
+                      },
                     }}
                   />
                   <Th sort={th("name")}>Inventory</Th>
@@ -545,14 +548,12 @@ function Coverage({ inventories }: { inventories: Inventory[] }) {
     const sorted = [...inventories]
       .filter((i) => i.host_count > 0)
       .sort((a, b) => b.host_count - a.host_count);
-    const named = sorted
-      .slice(0, NAMED)
-      .map((i, n) => ({
-        key: i.id,
-        label: i.name,
-        color: colors[n % colors.length]!,
-        value: i.host_count,
-      }));
+    const named = sorted.slice(0, NAMED).map((i, n) => ({
+      key: i.id,
+      label: i.name,
+      color: colors[n % colors.length]!,
+      value: i.host_count,
+    }));
     const rest = sorted.slice(NAMED).reduce((n, i) => n + i.host_count, 0);
     return rest
       ? [

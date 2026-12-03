@@ -115,7 +115,7 @@ def find_session(db: Session, token: str | None) -> m.UserSession | None:
     return found
 
 
-API_TOKEN_PREFIX = "glodrik_pat_"
+API_TOKEN_PREFIX = "glodrik_pat_"  # noqa: S105
 API_TOKEN_USED_EVERY = timedelta(minutes=1)  # last_used_at is written at most this often
 
 

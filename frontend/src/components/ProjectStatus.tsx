@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Link } from "react-router";
+
+import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import CheckCircleIcon from "@patternfly/react-icons/dist/esm/icons/check-circle-icon";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
-import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
-import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle-icon";
 import InProgressIcon from "@patternfly/react-icons/dist/esm/icons/in-progress-icon";
-import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
+import MinusCircleIcon from "@patternfly/react-icons/dist/esm/icons/minus-circle-icon";
+import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
+import { Link } from "react-router";
 import type { Project } from "../api";
-import { projectState, STATE_LABELS, type ProjectState } from "../projects";
+import { type ProjectState, projectState, STATE_LABELS } from "../projects";
 import "./project-status.css";
 
 /** A project's state as a badge: the state it's counted and filtered by. compact: in a table. */

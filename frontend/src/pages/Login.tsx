@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -14,10 +13,12 @@ import {
   TextInput,
 } from "@patternfly/react-core";
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
+import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import EyeIcon from "@patternfly/react-icons/dist/esm/icons/eye-icon";
 import EyeSlashIcon from "@patternfly/react-icons/dist/esm/icons/eye-slash-icon";
-import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
-import { exchangeSsoCode, markSignedIn, signIn, ssoInfo, ssoLoginUrl, type SsoInfo } from "../api";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { exchangeSsoCode, markSignedIn, type SsoInfo, signIn, ssoInfo, ssoLoginUrl } from "../api";
 import { ForgeArt } from "../components/ForgeArt";
 import { Logo } from "../components/Logo";
 import "./login.css";

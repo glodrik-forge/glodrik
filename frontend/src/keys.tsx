@@ -3,8 +3,9 @@
 /** The keyboard help (docs: design/ui-cli-and-tui.md, "Keyboard first"): one dialog for the whole app, opened by
  * `?` anywhere or the footer's "Keyboard shortcuts". It lists the keys that work everywhere and, on a page with
  * keys of its own (a list's `useListKeys`), those too. Pages don't show a hint of their own. */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
 import { Modal, ModalBody, ModalHeader } from "@patternfly/react-core";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 /** A key and what it does, for the help. */
 export interface KeyHelp {

@@ -4,17 +4,17 @@
  * runs it, with Glodrik's links, for everyone; for system admins also every component's version (the topology's),
  * those differing from the API's marked. */
 import { PageSection, Title } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { api, type User } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { Card, Row } from "../components/DetailCard";
+import { formatDateTime } from "../components/format";
 import { LogoMark } from "../components/Logo";
 import { OpenListLink } from "../components/OpenListLink";
-import { formatDateTime } from "../components/format";
+import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
-import { TableFooter, usePaging } from "../components/TableFooter";
 import { DOCUMENTATION_URL, ISSUES_URL, SOURCE_URL } from "../links";
 import { ICONS, services, type Topology } from "./Topology";
 import "./about.css";

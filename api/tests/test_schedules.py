@@ -5,13 +5,13 @@ The scheduler runs with a chosen "now" (schedules.run_due), so nothing waits for
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 
 from glodrik_api.schedules import run_due
 from test_access import world  # noqa: F401 - fixture
-from test_inventory_sources import inv, add_source  # noqa: F401 - fixtures
+from test_inventory_sources import add_source, inv  # noqa: F401 - fixtures
 from test_resources import api, setup  # noqa: F401 - fixtures
 
 DAILY = {"frequency": "days", "start": "2030-01-01T03:00"}

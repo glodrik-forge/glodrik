@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A team's page (docs: design/users-and-permissions.md), laid out as the organization's: what it holds, its default
 // credential and recent changes; the notifiers attached to it; its permissions.
-import { useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -19,18 +18,20 @@ import {
 } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
-import { api, can, type Credential, type PlaceSummary, type Team } from "../api";
-import { Card, Row } from "../components/DetailCard";
+import { useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { api, type Credential, can, type PlaceSummary, type Team } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
-import { VaultCredentialList } from "../components/VaultCredentialsPick";
-import { vaultDefaults } from "../credentials";
+import { Card, Row } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { NotificationsTab } from "../components/NotificationsCard";
 import { PermissionsView } from "../components/Permissions";
 import { useLoad } from "../components/useLoad";
-import { useBreadcrumb } from "../breadcrumb";
+import { VaultCredentialList } from "../components/VaultCredentialsPick";
+import { vaultDefaults } from "../credentials";
 import { useOrg } from "../org";
 import { countTiles, roleOf } from "../organization";
 import { DeleteTeamModal } from "./Organization";

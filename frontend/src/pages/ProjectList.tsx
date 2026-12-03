@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+
 import {
   Alert,
   Button,
@@ -21,31 +20,33 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
-import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
-import { api, can, shortCommit, type Job, type Project } from "../api";
-import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
-import { FilterSelect } from "../components/FilterSelect";
-import { toneClass } from "../kindIcons";
-import { TableFooter, usePaging } from "../components/TableFooter";
-import { useSort } from "../components/useSort";
-import { useListKeys } from "../components/useListKeys";
-import { StateCell } from "../components/ProjectStatus";
-import { RowActions } from "../components/RowActions";
-import { DeleteProjectModal } from "./ProjectDetail";
-import { formatAgo, formatTime } from "../components/format";
-import { useLoad } from "../components/useLoad";
-import { useUrlSearch } from "../components/useUrlSearch";
-import { useOrg } from "../org";
-import { useInTeam, useOwners } from "../owners";
-import { branchLabel, projectState, STATE_LABELS, type ProjectState } from "../projects";
+import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
+import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { api, can, type Job, type Project, shortCommit } from "../api";
 import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
+import { FilterSelect } from "../components/FilterSelect";
+import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { StateCell } from "../components/ProjectStatus";
+import { RowActions } from "../components/RowActions";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
+import { useUrlSearch } from "../components/useUrlSearch";
+import { toneClass } from "../kindIcons";
+import { useOrg } from "../org";
+import { useInTeam, useOwners } from "../owners";
+import { branchLabel, type ProjectState, projectState, STATE_LABELS } from "../projects";
+import { DeleteProjectModal } from "./ProjectDetail";
 import "./project-list.css";
 
 /** The status column's order: what needs a look first. */
@@ -405,7 +406,9 @@ export function ProjectsPage() {
                     select={{
                       isSelected: allSelected,
                       isHeaderSelectDisabled: !selectable.length,
-                      onSelect: (_e, on) => selectable.forEach((p) => toggle(p.id, on)),
+                      onSelect: (_e, on) => {
+                        for (const p of selectable) toggle(p.id, on);
+                      },
                     }}
                   />
                   <Th sort={th("name")}>Project</Th>

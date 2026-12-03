@@ -4,7 +4,7 @@
  * under its label as a short table with Remove, and a select to add more. Rows can be locked with a reason (a source put them
  * there). With `custom`, entries can also be typed (a template's delegate patterns). Short lists of a fixed kind
  * in a form, so no table footer (AGENTS.md, "Tables"). */
-import { useState } from "react";
+
 import {
   Button,
   Flex,
@@ -16,8 +16,9 @@ import {
   TextInput,
   Tooltip,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useState } from "react";
 import { FieldHelp, MenuSelect } from "./FormCard";
 
 export interface PickItem {

@@ -10,9 +10,8 @@ and to hosts added at run time, on demand; with strict scope only to the hosts i
 delegates. Jobs before connections on demand ran with what strict scope is now.
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "8e2c4f6a1b37"
 down_revision = "5a1d7e3c9b62"

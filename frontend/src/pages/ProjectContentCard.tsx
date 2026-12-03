@@ -3,8 +3,7 @@
 /** The project's Content tab (design/projects.md, "What a sync shows"): what the last successful sync found. Count
  * tiles choose the kind (?content=), a chart of playbooks per top-level directory filters the list like its
  * toolbar's Directory filter, and a playbook opens beside the list (?playbook=), as an audit entry does. */
-import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -15,31 +14,33 @@ import {
   ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import ArchiveIcon from "@patternfly/react-icons/dist/esm/icons/archive-icon";
 import CubesIcon from "@patternfly/react-icons/dist/esm/icons/cubes-icon";
 import FileIcon from "@patternfly/react-icons/dist/esm/icons/file-alt-icon";
-import { api, ApiError, type Project, type ProjectContent } from "../api";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
+import { ApiError, api, type Project, type ProjectContent } from "../api";
 import { ChartCard, HBars, useChartTokens } from "../charts";
 import { Card } from "../components/DetailCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
 import { toneClass } from "../kindIcons";
 import {
   CONTENT_TABS,
+  type ContentTab,
   directoryLabel,
   fileUrl,
   playbooksByDirectory,
   projectContentRows,
   topDirectoryOf,
-  type ContentTab,
 } from "../projects";
 import { ContentItemDetails } from "./ContentItemDetails";
 import { PlaybookDetails } from "./PlaybookDetails";
-import { useSort } from "../components/useSort";
 
 /** The content of the project's last successful sync of its branch: null before one that reported it. */
 export function useProjectContent(project: Project) {

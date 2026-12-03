@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** The user's personal API tokens, for the glodrik CLI and scripts (docs: design/cli-and-test-runs.md): with the
  * user's permissions, until they expire or are revoked. A new token is shown once, with how to sign in the CLI. */
-import { useState } from "react";
+
 import {
   Alert,
   Button,
@@ -20,14 +20,15 @@ import {
 } from "@patternfly/react-core";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useState } from "react";
 import { api } from "../api";
+import { useSort } from "../components/useSort";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CopyButton } from "./CopyButton";
 import { MenuSelect } from "./FormCard";
-import { RowMenu } from "./RowMenu";
 import { formatTime } from "./format";
+import { RowMenu } from "./RowMenu";
 import { useLoad } from "./useLoad";
-import { useSort } from "../components/useSort";
 
 interface ApiToken {
   id: string;

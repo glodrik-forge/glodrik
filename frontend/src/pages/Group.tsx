@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A group's page (docs: design/users-and-permissions.md): its single sign-on groups and recent changes, its members
 // (organization admins add and remove them), and the roles it has, which its members get.
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -22,24 +21,26 @@ import {
   ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, can, type Grant, type Member, type UserGroup } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
 import { ROLE_LABELS } from "../components/Access";
-import { Card, KindLink, Row } from "../components/DetailCard";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { Card, KindLink, Row } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { SCOPE_LABELS } from "../components/Permissions";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
-import { useBreadcrumb } from "../breadcrumb";
+import { type IconKind, KIND_ICONS } from "../kindIcons";
 import { useOrg } from "../org";
-import { KIND_ICONS, type IconKind } from "../kindIcons";
 import { grantLink } from "../organization";
 import { DeleteGroupModal } from "./Organization";
 import { AddMemberModal } from "./OrganizationMembers";

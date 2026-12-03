@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** A host page's own tabs (Host.tsx): Groups and Variables; Details' charts, Jobs and Statistics are EntryTabs.tsx. */
+
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
 import { Link } from "react-router";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { can, type Group, type Host, type Inventory } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { KindLink } from "../components/DetailCard";

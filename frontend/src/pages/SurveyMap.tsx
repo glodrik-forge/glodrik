@@ -1,25 +1,26 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** The survey's visibility diagram. The cards are HTML controls, and connectors show conditions or continuation. */
-import { useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+
 import { Button, Title } from "@patternfly/react-core";
 import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import ArrowDownIcon from "@patternfly/react-icons/dist/esm/icons/arrow-down-icon";
 import ArrowLeftIcon from "@patternfly/react-icons/dist/esm/icons/arrow-left-icon";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { Card } from "../components/DetailCard";
 import { SurveyIcon, toneClass } from "../kindIcons";
 import {
+  type Otherwise,
   QUESTION_TYPES,
+  type QuestionEntry,
+  type SectionEntry,
+  type SurveyRule,
   surveyConnections,
   surveyContinuations,
   surveyDefault,
   surveyOtherwise,
   surveyQuestionGroups,
-  type Otherwise,
-  type QuestionEntry,
-  type SectionEntry,
-  type SurveyRule,
 } from "../surveyOverview";
 
 type SelectQuestion = (id: string) => void;
@@ -73,7 +74,7 @@ export function SurveyMap({
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(plane);
-    nodes.forEach((node) => observer.observe(node));
+    for (const node of nodes) observer.observe(node);
     return () => observer.disconnect();
   }, [rows, sections]);
 

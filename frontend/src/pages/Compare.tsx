@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Comparing two runs (docs: design/jobs-and-insights.md, "Comparing runs"): how they were launched differently,
  * the hosts' results, and a grid of tasks by hosts with what changed marked; a cell's output of both runs beside it. */
-import { useMemo } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+
 import {
   Alert,
   Button,
@@ -17,20 +16,22 @@ import {
   ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type Counts, type Job, type JobEvent, type ResultStatus } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
+import { type Cell, diffLines, durationChanged } from "../compare";
 import { Card, Row } from "../components/DetailCard";
 import { DetailsPanel } from "../components/DetailsPanel";
+import { formatDateTime, formatDuration, formatSeconds } from "../components/format";
 import { KindTitle } from "../components/KindTitle";
-import { ResultLabels, RESULT_LOOK } from "../components/Results";
+import { RESULT_LOOK, ResultLabels } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
-import { formatDateTime, formatDuration, formatSeconds } from "../components/format";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
-import { diffLines, durationChanged, type Cell } from "../compare";
 import "./project-detail.css";
 import "./compare.css";
 
@@ -214,6 +215,7 @@ export function ComparePage() {
   const data = cmp.data;
   const differs = (c: Cell) => c[2] !== c[4] || durationChanged(c[3], c[5]);
   // Hosts and tasks to show: with "Only differences", those with a differing cell (or recap, for hosts).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   const view = useMemo(() => {
     if (!data) return null;
     const q = hostQuery.trim().toLowerCase();
@@ -242,7 +244,6 @@ export function ComparePage() {
             });
       });
     return { byTask, hosts, tasks, differingHosts };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, all, hostQuery]);
 
   const hostRows = useMemo(

@@ -15,7 +15,7 @@ def default_gateway() -> str:
         fields = line.split()
         if fields[1] == "00000000":
             return socket.inet_ntoa(bytes.fromhex(fields[2])[::-1])
-    return "0.0.0.0"
+    return "0.0.0.0"  # noqa: S104
 
 
 out = {}

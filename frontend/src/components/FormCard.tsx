@@ -2,14 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** The pieces of an object's form page (project, inventory): titled cards and field help. The layout (main column,
  * side column, footer bar) is in pages/project-form.css, shared by every form page. */
-import { useState } from "react";
+
 import {
   Checkbox,
   ExpandableSection,
-  MenuToggle,
-  Select,
-  SelectList,
-  SelectOption,
   FormGroupLabelHelp,
   FormHelperText,
   HelperText,
@@ -17,12 +13,17 @@ import {
   InputGroup,
   InputGroupItem,
   InputGroupText,
+  MenuToggle,
   Popover,
+  Select,
+  SelectList,
+  SelectOption,
   TextInput,
   TextInputGroup,
   TextInputGroupMain,
   Title,
 } from "@patternfly/react-core";
+import { useState } from "react";
 import "../pages/project-form.css";
 
 /** A field's help beside its label (FormGroup's labelHelp, a checkbox's label): an info icon opening a popover, so
