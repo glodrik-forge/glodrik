@@ -682,9 +682,11 @@ def delete_worker(id: uuid.UUID, session: SessionDep, request: Request, _: Admin
 
 
 @admin.post("/organizations", response_model=s.OrganizationOut, status_code=201)
-def create_organization(body: s.OrganizationIn, session: SessionDep, _: AdminUser):
+def create_organization(body: s.OrganizationIn, session: SessionDep, request: Request, _: AdminUser):
     org = m.Organization(id=uuid.uuid4(), **body.model_dump())
     session.add(org)
+    commit(session)
+    environments.ensure_built_in(session, request.app.state.settings.management_ee, org.id)
     commit(session)
     return with_access(org, ALL_CAPS)
 
@@ -844,7 +846,10 @@ def _place_summary(session, acc, organization: uuid.UUID, team: uuid.UUID | None
     )
     folders = sum(1 for fid in session.scalars(fstmt) if VIEW in acc.folder(fid))
     owned = {
-        kind: len(_list_owned(session, acc, kind, None if team else organization, team))
+        kind: sum(
+            not getattr(x, "built_in", False)
+            for x in _list_owned(session, acc, kind, None if team else organization, team)
+        )
         for kind in ("project", "inventory", "credential", "execution_environment", "notifier")
     }
     return s.PlaceSummary(
@@ -898,8 +903,20 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
 
 @admin.delete("/organizations/{id}", status_code=204)
 def delete_organization(id: uuid.UUID, session: SessionDep, _: AdminUser):
-    """Only empty organizations (no teams, no objects of their own); their jobs go with them."""
-    return delete(session, get_or_404(session, m.Organization, id), "organization is not empty")
+    """Only empty organizations (no teams, no objects of their own but the built-in execution environment); their
+    jobs go with them."""
+    org = get_or_404(session, m.Organization, id)
+    E = m.ExecutionEnvironment
+    built_in = session.scalars(select(E).where(E.organization_id == id, E.built_in)).all()
+    if built_in:
+        try:
+            for ee in built_in:
+                session.delete(ee)
+            session.flush()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(status.HTTP_409_CONFLICT, "organization is not empty") from None
+    return delete(session, org, "organization is not empty")
 
 
 @admin.get("/teams", response_model=list[s.TeamOut])

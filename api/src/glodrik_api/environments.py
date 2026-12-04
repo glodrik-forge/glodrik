@@ -63,7 +63,54 @@ def out(ee: m.ExecutionEnvironment, caps) -> m.ExecutionEnvironment:
     from .routes import with_access
 
     ee.missing = missing(ee)
-    return with_access(ee, caps)
+    return with_access(ee, set(caps) - {EDIT} if ee.built_in else caps)
+
+
+BUILT_IN_NAME = "Glodrik management EE"
+
+
+def ensure_built_in(session, image: str | None, organization_id: uuid.UUID) -> None:
+    """The organization's built-in execution environment, with the image of this installation."""
+    if image is None:
+        return
+    E = m.ExecutionEnvironment
+    ee = session.scalars(select(E).where(E.organization_id == organization_id, E.built_in)).first()
+    if ee is None:
+        taken = set(session.scalars(select(E.name).where(E.organization_id == organization_id, E.team_id.is_(None))))
+        name, n = BUILT_IN_NAME, 2
+        while name in taken:
+            name, n = f"{BUILT_IN_NAME} {n}", n + 1
+        ee = E(
+            id=uuid.uuid4(),
+            organization_id=organization_id,
+            name=name,
+            description="Comes with Glodrik: Ansible with the community collections.",
+            image="",
+            built_in=True,
+        )
+        session.add(ee)
+    if ee.image != image:
+        ee.image, ee.inspection_status = image, None
+        # An image built on the workers' machine can't be pulled.
+        ee.pull = "never" if registry_of(image) == "localhost" else "missing"
+        request_inspection(ee)
+
+
+def ensure_all_built_in(sessions, image: str | None) -> None:
+    """At the API's start. One instance at a time: several may start together."""
+    if image is None:
+        return
+    with sessions() as session:
+        session.execute(select(func.pg_advisory_xact_lock(func.hashtext("glodrik.built_in_ee"))))
+        for oid in session.scalars(select(m.Organization.id)).all():
+            ensure_built_in(session, image, oid)
+        session.commit()
+
+
+def _changeable(ee: m.ExecutionEnvironment) -> m.ExecutionEnvironment:
+    if ee.built_in:
+        raise HTTPException(status.HTTP_409_CONFLICT, "it comes with Glodrik: it can't be changed or deleted")
+    return ee
 
 
 def request_inspection(ee: m.ExecutionEnvironment) -> None:
@@ -154,7 +201,7 @@ def update_environment(id: uuid.UUID, body: s.ExecutionEnvironmentPatch, session
     """Needs edit. A new image, pull policy or registry is inspected again."""
     from .routes import _move_owner, _no_nulls, apply, commit
 
-    ee = _environment(session, acc, id, EDIT)
+    ee = _changeable(_environment(session, acc, id, EDIT))
     _no_nulls(body, "name", "image", "pull", "description")
     before = (ee.image, ee.pull, ee.registry_credential_id)
     _move_owner(session, acc, ee, body)
@@ -172,7 +219,9 @@ def update_environment(id: uuid.UUID, body: s.ExecutionEnvironmentPatch, session
 def delete_environment(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     from .routes import delete
 
-    return delete(session, _environment(session, acc, id, EDIT), "still in use by templates or inventory sources")
+    return delete(
+        session, _changeable(_environment(session, acc, id, EDIT)), "still in use by templates or inventory sources"
+    )
 
 
 @user.post("/execution-environments/{id}/inspect", response_model=s.ExecutionEnvironmentOut)

@@ -47,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     notifications.install()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
+    from . import environments
     from .dispatch import Dispatcher
     from .events import EventStore
     from .lifecycle import Reaper
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         ensure_groups(app.state.valkey, app.state.keys)
+        environments.ensure_all_built_in(app.state.sessions, settings.management_ee)
         store = EventStore(app.state.valkey, app.state.keys, app.state.sessions)
         store.start()
         threads: list = [store]
@@ -141,7 +143,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-Id"] = request.state.request_id
         return response
 
-    from . import environments, external, routes, search, settings_routes, testruns
+    from . import external, routes, search, settings_routes, testruns
 
     app.include_router(routes.router)
     app.include_router(external.router)

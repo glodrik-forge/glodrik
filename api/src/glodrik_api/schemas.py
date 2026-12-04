@@ -665,6 +665,7 @@ class ExecutionEnvironmentOut(OwnerOut):
     description: str
     image: str
     pull: str
+    built_in: bool
     registry_credential_id: uuid.UUID | None
     inspection: Inspection | None
     inspection_status: str | None

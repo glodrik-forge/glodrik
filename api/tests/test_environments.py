@@ -348,3 +348,57 @@ def test_migration_names():
     assert mod.name_for("registry:5000/x/ee-minimal:2.16", taken) == "ee-minimal-2.16"
     assert mod.name_for("ee@sha256:" + "0" * 64, taken) == "ee"
     assert mod.name_for("x/_odd_", taken) == "odd"
+
+
+def test_built_in(api, client):
+    """Every organization gets Glodrik's management EE; it follows the installation and can't be changed."""
+    from dataclasses import replace
+
+    from glodrik_api import environments
+
+    state = client.app.state
+    settings = state.settings
+    state.settings = replace(settings, management_ee="localhost/glodrik-ee:1")
+    try:
+        org = api.post("/organizations", {"name": f"Built-in {uuid.uuid4().hex[:6]}"})
+    finally:
+        state.settings = settings
+
+    def listed():
+        return api.get(f"/execution-environments?organization={org['id']}")
+
+    (ee,) = listed()
+    assert (ee["name"], ee["image"], ee["pull"]) == ("Glodrik management EE", "localhost/glodrik-ee:1", "never")
+    assert ee["built_in"] and ee["team_id"] is None and ee["inspection_status"] == "pending"
+    assert "use" in ee["access"] and "edit" not in ee["access"]
+    api.patch(f"/execution-environments/{ee['id']}", {"name": "mine"}, expect=409)
+    api.delete(f"/execution-environments/{ee['id']}", expect=409)
+    # A new image is taken over, once per organization.
+    for _ in range(2):
+        environments.ensure_all_built_in(state.sessions, "ghcr.io/glodrik-forge/glodrik-management-ee:latest")
+    (again,) = listed()
+    assert again["id"] == ee["id"] and again["pull"] == "missing" and again["image"].startswith("ghcr.io/")
+    # It doesn't count as something the organization holds, unless it's used.
+    assert api.get(f"/organizations/{org['id']}/summary")["environments"] == 0
+    team = api.post("/teams", {"organization_id": org["id"], "name": "T"})
+    api.delete(f"/organizations/{org['id']}", expect=409)
+    assert len(listed()) == 1
+    api.delete(f"/teams/{team['id']}")
+    api.delete(f"/organizations/{org['id']}")
+    with state.sessions() as session:  # the other tests' organizations go without
+        for x in session.query(m.ExecutionEnvironment).filter_by(built_in=True):
+            session.delete(x)
+        session.commit()
+
+
+def test_built_in_beside_one_of_the_same_name(api, client):
+    from glodrik_api import environments
+
+    org = api.post("/organizations", {"name": f"Named {uuid.uuid4().hex[:6]}"})
+    body = {"name": "Glodrik management EE", "image": "quay.io/x/y:1", "organization_id": org["id"]}
+    api.post("/execution-environments", body)
+    with client.app.state.sessions() as session:
+        environments.ensure_built_in(session, "quay.io/x/z:1", uuid.UUID(org["id"]))
+        session.commit()
+    names = [e["name"] for e in api.get(f"/execution-environments?organization={org['id']}")]
+    assert sorted(names) == ["Glodrik management EE", "Glodrik management EE 2"]

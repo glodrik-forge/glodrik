@@ -216,6 +216,7 @@ class Settings:
     worker_token: str
     secret_key: bytes  # 32 bytes, AES-256-GCM for stored credentials
     ca_key: Path | None  # SSH user CA that signs gateway certificates
+    management_ee: str | None = None  # Glodrik's management EE, as the workers' setting; none: not offered for jobs
     valkey_prefix: str = "glodrik"
     cert_validity_hours: float = 8.0
     # Raw job events are deleted this many days after a job finished; their
@@ -273,6 +274,7 @@ class Settings:
             worker_token=worker,
             secret_key=key,
             ca_key=Path(ca) if ca else None,
+            management_ee=os.environ.get("GLODRIK_MANAGEMENT_EE") or None,
             valkey_prefix=os.environ.get("GLODRIK_VALKEY_PREFIX", "glodrik"),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),
             scheduler_interval=float(os.environ.get("GLODRIK_SCHEDULER_INTERVAL", "15")),

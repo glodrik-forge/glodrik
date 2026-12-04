@@ -371,6 +371,8 @@ class ExecutionEnvironment(Owned, Base):
     image: Mapped[str] = mapped_column(String(1024))
     # "missing": pulled if the worker hasn't got it; "always": before each job; "never": put there by hand.
     pull: Mapped[str] = mapped_column(String(10), default="missing")
+    # Glodrik's management EE, one per organization: made and kept up by the API (environments.ensure_built_in).
+    built_in: Mapped[bool] = mapped_column(default=False)
     registry_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # kind "registry"
     registry_credential: Mapped[Credential | None] = relationship()
     # The latest inspection: {digest, python, ansible_core, ansible_runner, collections, tools, os}.

@@ -53,6 +53,8 @@ def database_url() -> str:
 def settings(database_url, monkeypatch_session, tmp_path_factory) -> Settings:
     for k, v in dev_env().items():
         monkeypatch_session.setenv(k, v)
+    # No built-in execution environment, whatever the environment has (test_environments.py sets it itself).
+    monkeypatch_session.delenv("GLODRIK_MANAGEMENT_EE", raising=False)
     monkeypatch_session.setenv("GLODRIK_DATABASE_URL", database_url)
     # Own queue and event stream, apart from a dev instance on the same Valkey.
     monkeypatch_session.setenv("GLODRIK_VALKEY_PREFIX", f"glodrik-test-{uuid.uuid4().hex[:8]}")
