@@ -22,6 +22,9 @@ export interface Owners {
   /** Whether the chosen team owns an object or may use it: its own, the whole organization's and those shared with
    * it (everything while none is chosen). Lists show only these. */
   inTeam: (o: Ownable) => boolean;
+  /** Why an object owned by owner (a team's id, null: the organization's) may not use o (usableBy); undefined if
+   * it may. Menus show such choices greyed out with this. */
+  whyNot: (o: Ownable, owner: string | null | undefined) => string | undefined;
   /** The teams lists and trees show: the chosen one, or all. */
   listTeams: Team[];
 }
@@ -29,6 +32,16 @@ export interface Owners {
 interface Ownable {
   team_id?: string | null;
   shared_team_ids?: string[];
+}
+
+/** Owners.whyNot, for places without the teams: the organization's own (owner null) needs no team label. */
+export function whyNot(
+  o: Ownable,
+  owner: string | null | undefined,
+  teamLabel: (id: string) => string = (id) => id,
+): string | undefined {
+  if (usableBy({ ...o, team_id: o.team_id ?? null }, owner)) return undefined;
+  return owner ? `Not shared with team ${teamLabel(owner)}` : "Not shared with whole organization";
 }
 
 const byName = (a: { name: string }, b: { name: string }) =>
@@ -67,6 +80,7 @@ export function makeOwners(
     chosenTeam: picked,
     loaded,
     inTeam: (o) => !picked || usableBy({ ...o, team_id: o.team_id ?? null }, picked),
+    whyNot: (o, owner) => whyNot(o, owner, teamLabel),
     listTeams: picked ? sorted.filter((t) => t.id === picked) : sorted,
   };
 }

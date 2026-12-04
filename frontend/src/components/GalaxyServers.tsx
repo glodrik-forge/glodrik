@@ -29,7 +29,8 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
-import { api, type Credential, can, type Organization, usableBy } from "../api";
+import { api, type Credential, can, type Organization } from "../api";
+import { whyNot } from "../owners";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CredentialIcon, CredentialLink, credentialOption } from "./CredentialIcon";
 import { MenuSelect } from "./FormCard";
@@ -51,9 +52,8 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
   const byId = Object.fromEntries(
     (creds.data ?? []).filter((c) => c.kind === "galaxy").map((c) => [c.id, c]),
   );
-  const addable = Object.values(byId).filter(
-    (c) => !ids.includes(c.id) && can(c, "use") && usableBy(c, null),
-  );
+  // The organization's own Galaxy servers: others are offered greyed out, with why.
+  const addable = Object.values(byId).filter((c) => !ids.includes(c.id) && can(c, "use"));
   const name = (id: string) => byId[id]?.name ?? "a credential not visible to you";
 
   async function save(next: string[]) {
@@ -84,7 +84,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
             </ToolbarItem>
             {admin && (
               <ToolbarItem align={{ default: "alignEnd" }}>
-                {addable.length ? (
+                {addable.some((c) => !whyNot(c, null)) ? (
                   <Button variant="secondary" icon={<PlusIcon />} onClick={() => setAdding(true)}>
                     Add Galaxy server
                   </Button>
@@ -260,7 +260,7 @@ function AddServerModal({
   onClose: () => void;
   onAdd: (id: string) => Promise<void>;
 }) {
-  const [value, setValue] = useState(addable[0]?.id ?? "");
+  const [value, setValue] = useState(addable.find((c) => !whyNot(c, null))?.id ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -295,7 +295,9 @@ function AddServerModal({
               value={value}
               onChange={setValue}
               filter={addable.length > 10}
-              options={addable.map((c) => credentialOption(c, `${c.name}: ${c.url}`))}
+              options={addable.map((c) =>
+                credentialOption(c, `${c.name}: ${c.url}`, whyNot(c, null)),
+              )}
             />
           </FormGroup>
         </Form>

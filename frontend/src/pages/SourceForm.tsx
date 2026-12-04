@@ -147,22 +147,28 @@ function SourceForm({
     current: string[],
   ) => (can(c, "use") && usableBy(c, inventory.team_id)) || current.includes(c.id);
   const projectChoices = (projects.data ?? []).filter((p) => usable(p, [source?.project_id ?? ""]));
+  // Credentials: what the user may use, and what's set now; those the inventory's team may not use are greyed out.
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
-    (creds.data ?? []).filter((c) => c.kind === kind && usable(c, [current ?? ""]));
+    (creds.data ?? []).filter((c) => c.kind === kind && (can(c, "use") || c.id === current));
+  const setNow = [
+    ...(source?.credential_ids ?? []),
+    source?.proxy_credential_id,
+    source?.ca_credential_id,
+  ];
+  const whyNot = (c: Credential) =>
+    setNow.includes(c.id) ? undefined : owners.whyNot(c, inventory.team_id);
   const pluginCreds = (creds.data ?? []).filter((c) => ENVIRONMENT_KINDS.includes(c.kind));
   const byId = Object.fromEntries(pluginCreds.map((c) => [c.id, c]));
   // A source without a project has one credential of its kind.
   const logins = ofProject
     ? []
-    : pluginCreds.filter((c) => c.kind === kind && usable(c, source?.credential_ids ?? []));
+    : pluginCreds.filter(
+        (c) => c.kind === kind && (can(c, "use") || (source?.credential_ids ?? []).includes(c.id)),
+      );
   const loginId = login ?? credentialIds.find((id) => byId[id]?.kind === kind) ?? "";
   const others = ofProject ? credentialIds : credentialIds.filter((id) => byId[id]?.kind !== kind);
   const addable = pluginCreds.filter(
-    (c) =>
-      (ofProject || c.kind === "environment") &&
-      !others.includes(c.id) &&
-      can(c, "use") &&
-      usableBy(c, inventory.team_id),
+    (c) => (ofProject || c.kind === "environment") && !others.includes(c.id) && can(c, "use"),
   );
   const proxies = ofKind("proxy", source?.proxy_credential_id);
   const cas = ofKind("ca", source?.ca_credential_id);
@@ -361,7 +367,7 @@ function SourceForm({
                     onChange={setLogin}
                     placeholder="Choose a credential"
                     options={logins.map((c) =>
-                      credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`),
+                      credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
                     )}
                   />
                 </FormGroup>
@@ -409,6 +415,7 @@ function SourceForm({
                 id: c.id,
                 label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`,
                 icon: <CredentialIcon kind={c.kind} />,
+                unavailable: whyNot(c),
               }))}
               onAdd={(v) => setCredentialIds((ids) => [...ids, v])}
               onRemove={(v) => setCredentialIds((ids) => ids.filter((x) => x !== v))}
@@ -468,7 +475,11 @@ function SourceForm({
                       options={[
                         { value: "", label: "None: the plugin connects directly" },
                         ...proxies.map((c) =>
-                          credentialOption(c, `${c.name}: ${c.url} (${owners.ownerLabel(c)})`),
+                          credentialOption(
+                            c,
+                            `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
+                            whyNot(c),
+                          ),
                         ),
                       ]}
                     />
@@ -489,7 +500,7 @@ function SourceForm({
                       options={[
                         { value: "", label: "None: the EE's" },
                         ...cas.map((c) =>
-                          credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`),
+                          credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
                         ),
                       ]}
                     />

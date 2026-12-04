@@ -94,6 +94,8 @@ export interface MenuOption {
   value: string;
   label: string;
   icon?: React.ReactNode;
+  /** Why it can't be chosen: shown greyed out, with this below its label. */
+  unavailable?: string;
 }
 
 /** A form's choice as Glodrik's own menu (PatternFly's Select), not the browser's: native menus take the system's
@@ -123,7 +125,10 @@ export function MenuSelect({
   const [query, setQuery] = useState<string | null>(null); // null: show the chosen one
   const chosen = options.find((o) => o.value === value);
   const q = query?.trim().toLowerCase() ?? "";
-  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+  // Those that can't be chosen come last.
+  const shown = (q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options).toSorted(
+    (a, b) => Number(!!a.unavailable) - Number(!!b.unavailable),
+  );
   const close = (v: boolean) => {
     setOpen(v);
     if (!v) setQuery(null);
@@ -193,7 +198,13 @@ export function MenuSelect({
       <SelectList id={`${id}-menu`} aria-label={chosen?.label ?? placeholder}>
         {shown.length ? (
           shown.map((o) => (
-            <SelectOption key={o.value} value={o.value} icon={o.icon}>
+            <SelectOption
+              key={o.value}
+              value={o.value}
+              icon={o.icon}
+              isDisabled={!!o.unavailable}
+              description={o.unavailable}
+            >
               {o.label}
             </SelectOption>
           ))

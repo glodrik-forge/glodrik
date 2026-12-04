@@ -23,6 +23,11 @@ export function CredentialLink({ c, children }: { c: Shown; children?: React.Rea
 }
 
 /** A credential as a menu's option (MenuSelect, PickList's): its label, with its type's icon. */
-export function credentialOption(c: Shown, label: string = c.name): MenuOption {
-  return { value: c.id, label, icon: <CredentialIcon kind={c.kind} /> };
+/** unavailable: why it can't be chosen here (greyed out, MenuOption). */
+export function credentialOption(
+  c: Shown,
+  label: string = c.name,
+  unavailable?: string,
+): MenuOption {
+  return { value: c.id, label, icon: <CredentialIcon kind={c.kind} />, unavailable };
 }

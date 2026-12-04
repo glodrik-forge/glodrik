@@ -740,13 +740,12 @@ function TemplateForm({
                     };
                   })}
                   options={apps
-                    .filter(
-                      (c) => !appIds.includes(c.id) && can(c, "use") && usableBy(c, place?.team_id),
-                    )
+                    .filter((c) => !appIds.includes(c.id) && can(c, "use"))
                     .map((c) => ({
                       id: c.id,
                       label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`,
                       icon: <CredentialIcon kind={c.kind} />,
+                      unavailable: owners.whyNot(c, place?.team_id),
                     }))}
                   onAdd={(v) => setAppIds((xs) => [...xs, v])}
                   onRemove={(v) => setAppIds((xs) => xs.filter((x) => x !== v))}

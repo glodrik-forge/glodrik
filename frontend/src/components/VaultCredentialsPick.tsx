@@ -3,7 +3,7 @@
 /** Choosing vault credentials (docs: design/vault.md): a template's, an inventory source's, or a team's or an
  * organization's defaults. Each vault ID once; only those the user may use and the owner may refer to are offered.
  * With defaults (vaultDefaults): the team's and organization's defaults the jobs get besides, under the list. */
-import { type Credential, can, usableBy } from "../api";
+import { type Credential, can } from "../api";
 import { inheritedVaults, type vaultDefaults, vaultIdOf } from "../credentials";
 import type { Owners } from "../owners";
 import { CredentialIcon, CredentialLink } from "./CredentialIcon";
@@ -62,17 +62,12 @@ export function VaultCredentialsPick({
           };
         })}
         options={vaults
-          .filter(
-            (c) =>
-              !value.includes(c.id) &&
-              can(c, "use") &&
-              usableBy(c, ownerTeam) &&
-              !taken.has(vaultIdOf(c)),
-          )
+          .filter((c) => !value.includes(c.id) && can(c, "use") && !taken.has(vaultIdOf(c)))
           .map((c) => ({
             id: c.id,
             label: `${label(c)} (${owners.ownerLabel(c)})`,
             icon: <CredentialIcon kind={c.kind} />,
+            unavailable: owners.whyNot(c, ownerTeam),
           }))}
         onAdd={(x) => onChange([...value, x])}
         onRemove={(x) => onChange(value.filter((y) => y !== x))}

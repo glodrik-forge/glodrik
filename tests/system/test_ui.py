@@ -2464,7 +2464,8 @@ def test_api_tokens(page, ui, api):
 
 
 def test_default_credentials(page, ui, api, resources):
-    """The organization's Default credentials tab: the organization first, then its teams; a team's default machine
+    """The organization's Default credentials tab: the organization first, then its teams (a team's credential greyed
+    out with why in the organization's menu); a team's default machine
     and vault credentials set with the row's Edit, the organization's default vault credentials of other vault IDs
     beside them; a template of the team shows the defaults its jobs also get."""
     n, team = resources["n"], resources["team"]
@@ -2515,6 +2516,16 @@ def test_default_credentials(page, ui, api, resources):
         table = page.locator('table[aria-label="Default credentials"] tbody tr')
         expect(table.first).to_contain_text("Organization")
         expect(table.first).to_contain_text(f"org-vault-{n}")
+        # A team's credential is greyed out for the organization, with why.
+        table.first.get_by_label(re.compile(r"^Edit ")).first.click()
+        dialog = page.get_by_role("dialog", name="Default credentials")
+        dialog.locator("#default-credential").click()
+        option = page.get_by_role("option", name=re.compile(f"default-{n}"))
+        expect(option).to_be_disabled()
+        expect(option).to_contain_text("Not shared with whole organization")
+        dialog.locator("#default-credential").click()
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(dialog).to_have_count(0)
         page.get_by_label("Find a team").fill(team)
         expect(table).to_have_count(1)
         expect(row(page, team)).to_contain_text("None: the organization's")

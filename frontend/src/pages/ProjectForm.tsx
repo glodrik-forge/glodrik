@@ -15,7 +15,7 @@ import {
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { api, type Credential, can, type Job, type Project, usableBy } from "../api";
+import { api, type Credential, can, type Job, type Project } from "../api";
 import { credentialOption } from "../components/CredentialIcon";
 import {
   FieldHelp,
@@ -103,11 +103,12 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
         : Promise.resolve([]),
     [organizationId],
   );
+  // What the user may use, and what's set now; those the owner may not use are greyed out with why.
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
-    (creds.data ?? []).filter(
-      (c) =>
-        c.kind === kind && ((can(c, "use") && usableBy(c, ownerTeam(owner))) || c.id === current),
-    );
+    (creds.data ?? []).filter((c) => c.kind === kind && (can(c, "use") || c.id === current));
+  const setNow = [project?.credential_id, project?.proxy_credential_id, project?.ca_credential_id];
+  const whyNot = (c: Credential) =>
+    setNow.includes(c.id) ? undefined : owners.whyNot(c, ownerTeam(owner));
   const scm = ofKind("scm", project?.credential_id);
   const proxies = ofKind("proxy", project?.proxy_credential_id);
   const cas = ofKind("ca", project?.ca_credential_id);
@@ -292,7 +293,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                       options={[
                         { value: "", label: "None (public repository)" },
                         ...scm.map((c) =>
-                          credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`),
+                          credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
                         ),
                       ]}
                     />
@@ -381,7 +382,11 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                             { value: "", label: "The worker's settings" },
                             { value: "direct", label: "None: git connects directly" },
                             ...proxies.map((c) =>
-                              credentialOption(c, `${c.name}: ${c.url} (${owners.ownerLabel(c)})`),
+                              credentialOption(
+                                c,
+                                `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
+                                whyNot(c),
+                              ),
                             ),
                           ]}
                         />
@@ -403,7 +408,11 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                             options={[
                               { value: "", label: "None: the management EE's" },
                               ...cas.map((c) =>
-                                credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`),
+                                credentialOption(
+                                  c,
+                                  `${c.name} (${owners.ownerLabel(c)})`,
+                                  whyNot(c),
+                                ),
                               ),
                             ]}
                           />

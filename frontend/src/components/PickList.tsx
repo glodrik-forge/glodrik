@@ -51,7 +51,8 @@ export function PickList({
   id: string;
   label: string;
   items: PickItem[];
-  options: { id: string; label: string; icon?: React.ReactNode }[];
+  /** unavailable: shown greyed out with this reason (MenuOption). */
+  options: { id: string; label: string; icon?: React.ReactNode; unavailable?: string }[];
   onAdd: (id: string) => void;
   onRemove: (id: string) => void;
   /** The heading of the label column, and of the detail column if items have one. */
@@ -136,8 +137,17 @@ export function PickList({
             filter={options.length > 10}
             isDisabled={!options.length}
             ariaLabel={`Add ${label.toLowerCase()}`}
-            placeholder={options.length ? `Add ${label.toLowerCase()}…` : "None left to add"}
-            options={options.map((o) => ({ value: o.id, label: o.label, icon: o.icon }))}
+            placeholder={
+              options.some((o) => !o.unavailable)
+                ? `Add ${label.toLowerCase()}…`
+                : "None left to add"
+            }
+            options={options.map((o) => ({
+              value: o.id,
+              label: o.label,
+              icon: o.icon,
+              unavailable: o.unavailable,
+            }))}
             onChange={(v) => {
               if (v) onAdd(v);
             }}

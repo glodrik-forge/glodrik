@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The one select for a machine credential (hosts, groups, templates, team and organization defaults): the
 // organization's machine credentials the user and the object's owner may use, plus the one set now (kept choosable without use).
+// Those the user may use but the owner may not are shown greyed out, with why.
 
-import { type Credential, can, usableBy } from "../api";
+import { type Credential, can } from "../api";
 import type { Owners } from "../owners";
 import { credentialOption } from "./CredentialIcon";
 import { MenuSelect } from "./FormCard";
@@ -34,9 +35,7 @@ export function MachineCredentialSelect({
   /** An accessible name, where the select has no form label. */
   label?: string;
 }) {
-  const ssh = (creds ?? []).filter(
-    (c) => c.kind === "ssh" && ((can(c, "use") && usableBy(c, owner)) || c.id === current),
-  );
+  const ssh = (creds ?? []).filter((c) => c.kind === "ssh" && (can(c, "use") || c.id === current));
   return (
     <MenuSelect
       id={id}
@@ -46,7 +45,13 @@ export function MachineCredentialSelect({
       ariaLabel={label}
       options={[
         { value: "", label: none },
-        ...ssh.map((c) => credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`)),
+        ...ssh.map((c) =>
+          credentialOption(
+            c,
+            `${c.name} (${owners.ownerLabel(c)})`,
+            c.id === current ? undefined : owners.whyNot(c, owner),
+          ),
+        ),
         ...(value && !ssh.some((c) => c.id === value)
           ? [{ value, label: "A credential not visible to you" }]
           : []),
