@@ -6,13 +6,14 @@
     release.py check           every version file has the same version
     release.py set VERSION     writes VERSION into them; it must be newer than every release
     release.py latest          the newest release (its git tag) that isn't a pre-release, nothing before the first
-    release.py build VERSION   the next build of VERSION: 0.1.0-1, then 0.1.0-2 and so on
+    release.py build VERSION   the next build of VERSION: 0.1.0-1, then 0.1.0-2 and so on; reads the image tags
+                               the registry has, one per line, from stdin
     release.py tags VERSION    the images' tags that move to a new build of VERSION
     release.py kind VERSION    release or prerelease
     release.py notes VERSION   VERSION's section of CHANGELOG.md
 
-A release is the git tag 0.1.0, a pre-release 0.1.0a1, 0.1.0b1 or 0.1.0rc1; each build of its images is the git tag
-0.1.0-N on the same commit. The collection has a version of its own (collection/galaxy.yml).
+A release is the git tag 0.1.0, a pre-release 0.1.0a1, 0.1.0b1 or 0.1.0rc1. Each build of its images is the image tag
+0.1.0-N; git has no tags for builds. The collection has a version of its own (collection/galaxy.yml).
 """
 
 from __future__ import annotations
@@ -138,7 +139,7 @@ def main() -> None:
     elif command == "latest" and not args:
         print(newest(tags(), pre=False) or "")
     elif command == "build" and len(args) == 1:
-        print(next_build(args[0], tags()))
+        print(next_build(args[0], sys.stdin.read().split()))
     elif command == "tags" and len(args) == 1:
         print("\n".join(moving(args[0], tags())))
     elif command == "kind" and len(args) == 1:

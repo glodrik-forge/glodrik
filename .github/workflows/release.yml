@@ -118,7 +118,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
       packages: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -133,28 +133,26 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: refs/tags/${{ needs.version.outputs.version }}
-      - name: The build's number
-        id: build
-        run: |
-          echo "build=$(python3 .github/scripts/release.py build "$VERSION")" >> "$GITHUB_OUTPUT"
-          echo "REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Build and try the images
-        run: .github/scripts/publish.sh build "$VERSION"
       - name: Sign in to the registry
         env:
           GH_TOKEN: ${{ github.token }}
         run: podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+      # A new release is build 1. A new build of an existing release counts the image tags it has in the registry.
+      - name: The build's number
+        id: build
+        env:
+          RELEASE_VERSION: ${{ inputs.RELEASE_VERSION }}
+        run: |
+          known=""
+          test -n "$RELEASE_VERSION" || known=$(skopeo list-tags "docker://$REGISTRY/glodrik-api" | jq -r '.Tags[]')
+          echo "build=$(python3 .github/scripts/release.py build "$VERSION" <<< "$known")" >> "$GITHUB_OUTPUT"
+          echo "REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Build and try the images
+        run: .github/scripts/publish.sh build "$VERSION"
       - name: Push the build
         env:
           BUILD: ${{ steps.build.outputs.build }}
         run: .github/scripts/publish.sh push "$VERSION" "$BUILD"
-      - name: Tag the build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD: ${{ steps.build.outputs.build }}
-        run: |
-          git tag "$BUILD"
-          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "refs/tags/$BUILD"
       - name: Move the version's tags and latest
         env:
           BUILD: ${{ steps.build.outputs.build }}
