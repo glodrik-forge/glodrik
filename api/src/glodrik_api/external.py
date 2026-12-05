@@ -10,11 +10,13 @@ canceled or launched again from Glodrik: they run elsewhere.
 
 Tokens are created by the team's admins (organization admins included) and shown once; only their SHA-256
 hash is stored. The collection itself is served as a tarball (GET /api/external/collection), built from the
-collection's directory: ansible-galaxy collection install <GLODRIK_URL>/api/external/collection.
+collection's directory (GLODRIK_COLLECTION_DIR: in the image, the version api/Containerfile pins from its own
+repository): ansible-galaxy collection install <GLODRIK_URL>/api/external/collection.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import io
 import json
@@ -256,12 +258,20 @@ router.include_router(manage)
 
 # --- the collection --------------------------------------------------------------------------------------------
 
-COLLECTION_DIR = Path(__file__).resolve().parents[3] / "collection"
 SKIP = re.compile(r"(^|/)(__pycache__|\.pytest_cache|tests|\.git)(/|$)|\.pyc$|\.tar\.gz$")
 
 
-def collection_dir() -> Path:
-    return Path(os.environ.get("GLODRIK_COLLECTION_DIR") or COLLECTION_DIR)
+def collection_dir() -> Path | None:
+    """The collection's source (its own repository, ansible-collection-glodrik.report); without it, none is served."""
+    found = os.environ.get("GLODRIK_COLLECTION_DIR")
+    return Path(found) if found else None
+
+
+def _ignored(rel: str, patterns: list[str]) -> bool:
+    """galaxy.yml's build_ignore, as ansible-galaxy collection build reads it: a pattern (fnmatch) matches a file's
+    or a directory's path; a directory's match leaves out all it holds."""
+    parts = rel.split("/")
+    return any(fnmatch.fnmatch("/".join(parts[:i]), pattern) for i in range(1, len(parts) + 1) for pattern in patterns)
 
 
 def _galaxy_yml(path: Path) -> dict:
@@ -272,7 +282,7 @@ def _galaxy_yml(path: Path) -> dict:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         if line.startswith("  - ") and key:
-            out.setdefault(key, []).append(line[4:].strip().strip('"'))
+            out.setdefault(key, []).append(line[4:].strip().strip("\"'"))
         elif ":" in line and not line.startswith(" "):
             key, value = (x.strip() for x in line.split(":", 1))
             out[key] = value.strip('"') if value else ([] if value == "" else value)
@@ -285,8 +295,11 @@ def build_collection(root: Path) -> tuple[str, bytes]:
     """(file name, tarball) as ansible-galaxy collection build makes it: MANIFEST.json and FILES.json with
     every file's SHA-256, then the files."""
     info = _galaxy_yml(root / "galaxy.yml")
+    ignore = info.get("build_ignore") or []
     files = sorted(
-        p for p in root.rglob("*") if not SKIP.search(p.relative_to(root).as_posix()) and p.name not in ("galaxy.yml",)
+        p
+        for p in root.rglob("*")
+        if not SKIP.search(rel := p.relative_to(root).as_posix()) and rel != "galaxy.yml" and not _ignored(rel, ignore)
     )
     entries = [{"name": ".", "ftype": "dir", "chksum_type": None, "chksum_sha256": None, "format": 1}]
     for p in files:
@@ -364,7 +377,7 @@ def collection() -> Response:
     """The glodrik.report collection as a tarball, for ansible-galaxy collection install <this URL>. No
     authentication: it holds no secrets."""
     root = collection_dir()
-    if not (root / "galaxy.yml").exists():
+    if root is None or not (root / "galaxy.yml").exists():
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "the collection isn't installed with this backend (GLODRIK_COLLECTION_DIR)"
         )

@@ -8,7 +8,6 @@ extend-exclude = ["deploy"]
 # What runs outside Glodrik's own images, on whatever Python is there.
 [per-file-target-version]
 "cli/**" = "py312"
-"collection/**" = "py310"
 "worker/src/glodrik_worker/scripts/**" = "py310"
 
 [lint]
@@ -30,8 +29,6 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Form"]
 # HTML and CSS in strings.
 "api/src/glodrik_api/mail.py" = ["E501"]
 "frontend/scripts/palette.py" = ["E501"]
-# Ansible plugins document themselves before their imports.
-"collection/plugins/**" = ["E402"]
 
 [format]
 quote-style = "double"

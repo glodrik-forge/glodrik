@@ -28,7 +28,6 @@ AREAS = {
     "python": (r"\.py$", r"^ruff\.toml$", r"pyproject\.toml$", LINT),
     "yaml": (r"\.ya?ml$", r"^\.yamllint$", LINT),
     "ansible": (
-        r"^collection/",
         r"^tests/system/project/",
         r"^worker/.*\.ya?ml$",
         r"^\.ansible-lint$",
@@ -38,7 +37,7 @@ AREAS = {
     "shell": (r"\.sh$", r"rootfs/usr/", r"^tests/system/gitserver/entrypoint$", LINT),
     "workflows": (LINT,),  # and every change to .github, as everything
     "containerfiles": (r"Containerfile$", r"^\.hadolint\.yaml$"),
-    "system": (r"^(api|worker|broker|cli|collection|frontend|management-ee|dev)/", r"^tests/", r"^\.containerignore$"),
+    "system": (r"^(api|worker|broker|cli|frontend|management-ee|dev)/", r"^tests/", r"^\.containerignore$"),
 }
 
 

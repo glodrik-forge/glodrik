@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - The ``glodrik.report`` collection moved to a repository of its own,
+    github.com/glodrik-forge/ansible-collection-glodrik.report. The API image serves the version it pins, as before
+    at ``/api/external/collection``; ``GLODRIK_COLLECTION_DIR`` has no default anymore.
+...

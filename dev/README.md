@@ -28,6 +28,10 @@ set -a; . ~/.local/state/glodrik-dev/env; set +a
 (cd frontend && npm run dev)                                                     # http://127.0.0.1:5173
 ```
 
+The `glodrik.report` collection the API serves comes from a checkout of
+[its repository](https://github.com/glodrik-forge/ansible-collection-glodrik.report) next to this one, if there is
+one (to work on it), else from the version `api/Containerfile` pins, fetched into the state directory once.
+
 ## Screenshots
 
 `dev/showcase.py` replaces all data of the dev setup with two weeks of a made-up company's work: teams, users,

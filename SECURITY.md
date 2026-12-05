@@ -5,12 +5,12 @@
 Please report security problems privately, never in a public issue, pull request or discussion.
 
 Use GitHub's private reporting: open the **Security** tab of this repository and choose **Report a vulnerability**.
-Only the maintainers see the report.
+Only the maintainers see the report. Problems in the `glodrik.report` collection go to
+[its repository](https://github.com/glodrik-forge/ansible-collection-glodrik.report/security) the same way.
 
 Helpful details:
 
-- the affected part (API, worker, gateway, frontend, broker, CLI, `glodrik.report` collection, images or installation
-  files) and the version
+- the affected part (API, worker, gateway, frontend, broker, CLI, images or installation files) and the version
 - the steps to reproduce it, or a proof of concept
 - what an attacker could do with it
 

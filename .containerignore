@@ -10,6 +10,5 @@
 !worker/requirements.txt
 !worker/src
 !cli/src
-!collection
 **/__pycache__
 **/*.egg-info

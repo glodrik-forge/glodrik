@@ -39,6 +39,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -152,7 +153,36 @@ def env(s: dict) -> dict[str, str]:
     ca = LAB_STATE / "ca" / "user_ca"
     if ca.exists():
         out["GLODRIK_CA_KEY"] = str(ca)
+    if collection := collection_dir():
+        out["GLODRIK_COLLECTION_DIR"] = str(collection)
     return out
+
+
+def collection_dir() -> Path | None:
+    """The glodrik.report collection the API serves: a checkout of its repository next to this one (to work on
+    it), else the version api/Containerfile pins, fetched once. None if that fails (offline): then none is served."""
+    sibling = REPOS.parent / "ansible-collection-glodrik.report"
+    if (sibling / "galaxy.yml").exists():
+        return sibling
+    pins = dict(re.findall(r"(?m)^ARG (COLLECTION_\w+)=(\S+)$", (REPOS / "api/Containerfile").read_text()))
+    path = STATE / "collection" / pins["COLLECTION_COMMIT"]
+    if (path / "galaxy.yml").exists():
+        return path
+    log(f"fetching the glodrik.report collection {pins['COLLECTION_VERSION']}")
+    tmp = path.with_name(path.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    git = ["git", "-C", str(tmp)]
+    for cmd in (
+        ["git", "init", "-q", str(tmp)],
+        [*git, "fetch", "-q", "--depth", "1", pins["COLLECTION_REPOSITORY"], pins["COLLECTION_COMMIT"]],
+        [*git, "checkout", "-q", "FETCH_HEAD"],
+    ):
+        if subprocess.run(cmd, capture_output=True, text=True).returncode != 0:
+            log("couldn't fetch the collection: the API serves none")
+            return None
+    shutil.rmtree(tmp / ".git")
+    tmp.rename(path)
+    return path
 
 
 def keycloak_realm(s: dict) -> dict:

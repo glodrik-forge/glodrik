@@ -235,7 +235,49 @@ def test_events_are_cut_to_size(client, admin, token):
     client.post(f"/api/external/runs/{run['id']}/finish", headers=token["headers"], json={"status": "successful"})
 
 
-def test_the_collection(client):
+GALAXY_YML = """---
+namespace: glodrik
+name: report
+version: 1.2.3
+readme: README.md
+authors:
+  - Glodrik
+dependencies: {}
+build_ignore:
+  - .github
+  - REUSE.toml
+  - '*.toml'
+...
+"""
+
+
+@pytest.fixture
+def collection_dir(tmp_path, monkeypatch):
+    """A checkout of the collection's repository, as the image has it."""
+    root = tmp_path / "collection"
+    for name, text in {
+        "galaxy.yml": GALAXY_YML,
+        "README.md": "# glodrik.report\n",
+        "plugins/callback/report.py": "# the plugin\n",
+        "meta/runtime.yml": "---\nrequires_ansible: '>=2.15.0'\n",
+        ".github/workflows/ci.yml": "---\n",
+        "REUSE.toml": "version = 1\n",
+        "ruff.toml": "line-length = 120\n",
+        "plugins/callback/__pycache__/report.cpython-315.pyc": "",
+        "tests/output/x": "",
+    }.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    monkeypatch.setenv("GLODRIK_COLLECTION_DIR", str(root))
+    return root
+
+
+def test_no_collection(client, monkeypatch):
+    monkeypatch.delenv("GLODRIK_COLLECTION_DIR", raising=False)
+    assert client.get("/api/external/collection").status_code == 404
+
+
+def test_the_collection(client, collection_dir):
     r = client.get("/api/external/collection")
     assert r.status_code == 200 and r.headers["content-type"] == "application/gzip"
     assert 'filename="glodrik-report-' in r.headers["content-disposition"]
@@ -246,9 +288,21 @@ def test_the_collection(client):
         files = json.loads(files_raw)
         contents = {n: tar.extractfile(n).read() for n in names if tar.getmember(n).isfile()}
     assert names[:2] == ["MANIFEST.json", "FILES.json"] and "plugins/callback/report.py" in names
-    assert not any("__pycache__" in n or n.startswith("tests") for n in names)
+    assert sorted(names) == sorted(
+        [
+            "MANIFEST.json",
+            "FILES.json",
+            "README.md",
+            "meta",
+            "meta/runtime.yml",
+            "plugins",
+            "plugins/callback",
+            "plugins/callback/report.py",
+        ]
+    )  # nor galaxy.yml, nor what build_ignore names
     info = manifest["collection_info"]
-    assert (info["namespace"], info["name"]) == ("glodrik", "report") and info["version"]
+    assert (info["namespace"], info["name"], info["version"]) == ("glodrik", "report", "1.2.3")
+    assert r.headers["content-disposition"].endswith('glodrik-report-1.2.3.tar.gz"')
     assert manifest["file_manifest_file"]["chksum_sha256"] == hashlib.sha256(files_raw).hexdigest()
     for f in files["files"]:
         if f["ftype"] == "file":

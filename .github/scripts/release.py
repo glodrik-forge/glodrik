@@ -13,7 +13,7 @@
     release.py notes VERSION   VERSION's section of CHANGELOG.md
 
 A release is the git tag 0.1.0, a pre-release 0.1.0a1, 0.1.0b1 or 0.1.0rc1. Each build of its images is the image tag
-0.1.0-N; git has no tags for builds. The collection has a version of its own (collection/galaxy.yml).
+0.1.0-N; git has no tags for builds.
 """
 
 from __future__ import annotations

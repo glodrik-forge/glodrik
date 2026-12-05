@@ -26,9 +26,3 @@ path = [
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 René Koch"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
-
-[[annotations]]
-path = ["collection/**/*.md", "collection/*.md"]
-precedence = "closest"
-SPDX-FileCopyrightText = "2026 René Koch"
-SPDX-License-Identifier = "GPL-3.0-or-later"

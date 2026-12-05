@@ -15,7 +15,7 @@ import { OpenListLink } from "../components/OpenListLink";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
-import { DOCUMENTATION_URL, ISSUES_URL, SOURCE_URL } from "../links";
+import { COLLECTION_URL, DOCUMENTATION_URL, ISSUES_URL, SOURCE_URL } from "../links";
 import { ICONS, services, type Topology } from "./Topology";
 import "./about.css";
 
@@ -246,7 +246,7 @@ export function AboutPage({ me }: { me: User }) {
             <Card title="License">
               <Row term="Glodrik">{external(`${SOURCE_URL}/blob/main/LICENSE`, LICENSE)}</Row>
               <Row term="glodrik.report collection">
-                {external(`${SOURCE_URL}/blob/main/collection/LICENSE`, "GPL-3.0-or-later")}
+                {external(`${COLLECTION_URL}/blob/main/LICENSE`, "GPL-3.0-or-later")}
               </Row>
               <Row term="Copyright">{COPYRIGHT}</Row>
             </Card>

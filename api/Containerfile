@@ -1,13 +1,26 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Glodrik's backend. Built from the repository's root, as it also serves the CLI and the collection:
+# Glodrik's backend. Built from the repository's root, as it also serves the CLI:
 #   podman build -f api/Containerfile .
+# and the glodrik.report collection, a version of its own repository pinned to its commit (Renovate updates both).
 #
 # Built like Hummingbird's own images: the builder installs into a copy of the runtime image's root, so the
 # result has no package manager or compiler. The Python packages' licenses are in their .dist-info directories.
 ARG BASE=quay.io/hummingbird/python:3.15
 
 FROM ${BASE} AS runtime
+
+FROM ${BASE}-builder AS collection
+USER 0
+ARG COLLECTION_REPOSITORY=https://github.com/glodrik-forge/ansible-collection-glodrik.report.git
+# renovate: datasource=git-tags depName=https://github.com/glodrik-forge/ansible-collection-glodrik.report.git
+ARG COLLECTION_VERSION=1.0.1
+ARG COLLECTION_COMMIT=7ec0b59618e23d36feffdddc6c78dca6cb507c3f
+RUN dnf -y -q install git-core \
+ && git init -q /collection \
+ && git -C /collection fetch -q --depth 1 "$COLLECTION_REPOSITORY" "$COLLECTION_COMMIT" \
+ && git -C /collection checkout -q FETCH_HEAD \
+ && rm -rf /collection/.git
 
 FROM ${BASE}-builder AS build
 USER 0
@@ -26,7 +39,7 @@ COPY LICENSE /usr/share/licenses/glodrik-api/LICENSE
 COPY api/alembic.ini /opt/glodrik/api/
 COPY api/migrations /opt/glodrik/api/migrations
 COPY cli/src /opt/glodrik/cli
-COPY collection /opt/glodrik/collection
+COPY --from=collection /collection /opt/glodrik/collection
 LABEL org.opencontainers.image.title="glodrik-api" \
       org.opencontainers.image.description="Glodrik's backend" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"

@@ -105,6 +105,7 @@ class Images:
         self.service = subprocess.Popen(["podman", "system", "service", "--time=0", f"unix://{self.sock}"])
         self.env_file = tmp / "images.env"
         own = {**env, "GLODRIK_JOB_ROOT": str(jobs)}
+        own.pop("GLODRIK_COLLECTION_DIR", None)  # the image's own, pinned version: that's what's tested here
         self.env_file.write_text("".join(f"{k}={v}\n" for k, v in own.items()))
         # What the jobs' containers mount is on the host: the same paths in the worker's container.
         self.paths = [str(tmp.parent), str(jobs), str(REPOS)]
