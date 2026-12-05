@@ -1,5 +1,7 @@
 # AGENTS.md: Glodrik's UI guidelines
 
+Adds to the [repository's rules](../AGENTS.md).
+
 Rules for anyone, human or agent, changing this UI. They come from the user's mockups and corrections. The most
 important one: **one way for one thing**. Before adding UI, find the page that already does the same thing and reuse
 its component or class. If two pages do the same thing differently, that's a bug: fix both. Compare a new screen with
@@ -511,8 +513,9 @@ lowercase words.
 ## Checking a change
 
 ```
-npm test             # vitest
-npm run build        # tsc --noEmit and the production build
+npx --no-install biome ci .   # lint and format, as CI runs it
+npm test                      # vitest
+npm run build                 # tsc --noEmit and the production build
 ```
 
 Not `npx tsc -b`: it writes `.js` files next to the sources, and Vite then serves those instead.

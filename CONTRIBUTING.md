@@ -19,8 +19,8 @@ post the sentence it gives. Details: [glodrik-forge/cla](https://github.com/glod
   `SPDX-FileCopyrightText: 2026 René Koch` (or your name, for a file you wrote) and
   `SPDX-License-Identifier: AGPL-3.0-or-later`.
 <!-- REUSE-IgnoreEnd -->
-- A change in behaviour comes with its tests and docs. The UI's rules are in [`frontend/AGENTS.md`](frontend/AGENTS.md);
-  each component's README says how to run its tests.
+- A change in behaviour comes with its tests and docs. The rules for changes, and how to check them, are in
+  [`AGENTS.md`](AGENTS.md) and in the `AGENTS.md` of the folder you change.
 - Each pull request adds a short note for the release notes: a file in `changelogs/fragments/`, such as
   `changelogs/fragments/my-change.yml`. The headings to choose from are in `changelogs/config.yaml`.
 - Python packages are pinned in `requirements*.txt`. To change one, edit `pyproject.toml` (or the `.in` file) and run
