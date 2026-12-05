@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/glodrik-forge/glodrik/security/policy
+    about: Follow the private reporting instructions for vulnerabilities.
+  - name: Installation guide
+    url: https://github.com/glodrik-forge/glodrik/blob/main/install/podman/README.md
+    about: Find setup and update instructions for a Podman installation.
+...

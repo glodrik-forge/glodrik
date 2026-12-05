@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+name: Bug report
+description: Report something that is not working in Glodrik.
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Search
+        [existing issues](https://github.com/glodrik-forge/glodrik/issues?q=is%3Aissue)
+        before opening a new one. Remove passwords, tokens, private URLs, and sensitive logs before posting.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected area
+      options:
+        - Web interface
+        - API
+        - Worker or execution environments
+        - Broker or gateway
+        - CLI
+        - Installation or updates
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Glodrik version
+      description: Use the release version, image tag, or commit if known.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the shortest set of steps that shows the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exact error message if one appeared.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Logs, screenshots, or other details
+      description: Add relevant environment details or attach a small, redacted example.
+...
