@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Releases and their images (docs in CONTRIBUTING.md, "Releases").
+# Releases and their images.
 #   Run by hand with RELEASE_VERSION: writes the version and the changelog, commits and tags them, builds and
 #   publishes the images as build 1, and makes the GitHub release.
 #   Run by hand without it, or every Monday: the next build of the latest release, for security updates.
