@@ -72,6 +72,7 @@ only.
 | `GLODRIK_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
 | ⚙ `GLODRIK_CERT_VALIDITY_HOURS` | How long a job's gateway certificate is valid, default 8. Open connections outlive it; only reconnects after that fail. |
 | `GLODRIK_MANAGEMENT_EE` | The image of Glodrik's management EE, as on the workers: every organization gets it as a built-in execution environment for jobs. Without it, none does. |
+| `GLODRIK_API_NAME` | The API's name in the topology, default the hostname |
 | `GLODRIK_VALKEY_PREFIX` | Key prefix for the queue and event stream, default `glodrik`. Tests use their own. |
 | ⚙ `GLODRIK_DATE_FORMAT` | How dates and times read, in the UI (it gets it with `/me`) and in texts such as schedule descriptions and notifications: `iso` 2026-11-28 15:00 (default), `eu` 28.11.2026 15:00, `uk` 28/11/2026 15:00, `us` 11/28/2026 3:00 PM (`dates.py`). Date and time fields take them in that form. |
 | ⚙ `GLODRIK_EVENT_RETENTION_DAYS` | Days after a job finished until its raw events (the output) are deleted, default 90. Summaries stay. 0 keeps everything. |

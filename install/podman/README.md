@@ -53,6 +53,16 @@ A job needs a project, an inventory, a credential and an execution environment. 
 
 Containers can't reach the machine they run on by its own address, so Glodrik can't manage its own machine this way.
 
+To see how that's set up, load the demo data into the organization `Default`: a credential, a project
+(https://github.com/glodrik-forge/demo), an inventory and two templates that run on `localhost`, in the execution
+environment. One says hello, the other pretends to deploy an application and has a survey whose questions depend on
+earlier answers.
+
+```sh
+podman exec glodrik-api python -m glodrik_api demo-data            # --organization and --team for others
+podman exec glodrik-api python -m glodrik_api demo-data --remove   # deletes them with their jobs
+```
+
 ## Gateways
 
 A gateway lets Glodrik reach hosts in a network it has no direct access to. It runs on its own machine in that network.

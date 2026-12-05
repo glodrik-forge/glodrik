@@ -134,6 +134,9 @@ def env(s: dict) -> dict[str, str]:
         "GLODRIK_WORKER_TOKEN": s["worker_token"],
         "GLODRIK_SECRET_KEY": s["secret_key"],
         "GLODRIK_API_URL": "http://127.0.0.1:8000",
+        # Not the machine's names: they show in the UI, and in screenshots (dev/showcase.py).
+        "GLODRIK_API_NAME": "api-1",
+        "GLODRIK_WORKER_NAME": "worker-1",
         # Glodrik's address as users open it: links in notification mails.
         "GLODRIK_URL": UI_URL.rstrip("/"),
         # Project and inventory syncs: Glodrik's management EE, built from management-ee/ by `app`.

@@ -7,6 +7,10 @@ make an existing one an enabled admin, with the password from
 GLODRIK_ADMIN_PASSWORD or asked for on the terminal. Changing an existing user
 ends their sessions; an admin that's already set up this way stays untouched.
 For the first admin, and to get back in when no admin can sign in.
+
+python -m glodrik_api demo-data [--remove]: load the demo data (a credential, project, inventory and template)
+into an organization and one of its teams ("Default" for both, or --organization and --team), or remove it
+(demo.py).
 """
 
 import argparse
@@ -62,11 +66,20 @@ def main() -> None:
     sub = p.add_subparsers(dest="command")
     a = sub.add_parser("ensure-admin", help="create or reset an admin")
     a.add_argument("username")
+    d = sub.add_parser("demo-data", help="load the demo data, or remove it")
+    d.add_argument("--remove", action="store_true", help="remove the demo data and its jobs")
+    d.add_argument("--organization", default="Default")
+    d.add_argument("--team", default="Default", help="the demo template's team")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     args = p.parse_args()
     if args.command == "ensure-admin":
         ensure_admin(args.username)
+        return
+    if args.command == "demo-data":
+        from . import demo
+
+        demo.main(args.organization, args.team, args.remove)
         return
     from . import telemetry, topology
 

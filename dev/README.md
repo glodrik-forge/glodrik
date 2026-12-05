@@ -28,4 +28,15 @@ set -a; . ~/.local/state/glodrik-dev/env; set +a
 (cd frontend && npm run dev)                                                     # http://127.0.0.1:5173
 ```
 
+## Screenshots
+
+`dev/showcase.py` replaces all data of the dev setup with two weeks of a made-up company's work: teams, users,
+projects, inventories, templates with surveys, schedules, about 300 jobs with output, syncs, notifications and an
+audit log, all in the past. Then it starts the app. Run it again before screenshots, as the schedules go on in dev,
+and after changes that the screenshots should show.
+
+```sh
+dev/showcase.py            # asks before dropping the database; --yes doesn't, --days and --seed vary it
+```
+
 The system tests (`tests/system`) use the same services.
