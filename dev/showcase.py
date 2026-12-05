@@ -30,6 +30,7 @@ import heapq
 import json
 import os
 import random
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -497,7 +498,7 @@ class Showcase:
                     "name": "NetBox",
                     "kind": "netbox",
                     "url": f"https://netbox.{DOMAIN}",
-                    "password": "0123456789abcdef0123456789abcdef01234567",
+                    "password": secrets.token_hex(20),  # made up, like the others
                 },
             ),
         )

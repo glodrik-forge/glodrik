@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Findings that aren't secrets, by fingerprint (commit:file:rule:line).
+# dev/showcase.py's made-up NetBox token; made at runtime since.
+0d58ea6f995f1e7c6522dfb6d88dbee68ec973ac:dev/showcase.py:generic-api-key:500
