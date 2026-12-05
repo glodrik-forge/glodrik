@@ -1,19 +1,18 @@
-# Installing Glodrik with podman
+# :package: Install Glodrik with Podman
 
-This installs all of Glodrik on one machine: the web UI, the API, one worker, PostgreSQL, Valkey
-and nginx as a reverse proxy for HTTPS. They run as
-containers of a user without root rights, and systemd starts them at boot.
+Use this guide to run the Glodrik web UI, API, worker, PostgreSQL, Valkey, and HTTPS proxy on one Linux machine.
+The services run as rootless containers, and systemd starts them at boot.
 
 **These are development releases. Don't use them in production.** The images are tagged `latest`, which includes
 pre-releases.
 
-## What you need
+## :clipboard: Prerequisites
 
 - A Linux machine (x86_64) with systemd and podman 5.6 or newer. Tested on Red Hat Enterprise Linux 10.3 with podman 6.1.
 - At least 3 GB of memory and 20 GB of free disk space.
 - `git`, `openssl`, `curl` and `ssh-keygen`.
 
-## Install
+## :wrench: Install
 
 As root: create the user `glodrik` and open the port. The worker starts the jobs' containers through
 this user's podman socket. **Whoever takes over the worker can do everything this user can, and so read the secret key
@@ -38,8 +37,8 @@ glodrik/install/podman/setup.sh glodrik.example.com
 Replace `glodrik.example.com` with the name or IPv4 address users open Glodrik with. `setup.sh` asks for a password for
 the first user, `admin` (at least 12 characters). Then open `https://glodrik.example.com:8443`.
 
-While the images are private, run `podman login ghcr.io --authfile ~/.config/containers/auth.json` first, with a GitHub
-token (classic) that has `read:packages`.
+If GHCR requires authentication, sign in as the `glodrik` user before running the installer. Use
+`podman login ghcr.io --authfile ~/.config/containers/auth.json` with a GitHub token that has `read:packages`.
 
 ## The certificate
 
@@ -55,8 +54,8 @@ Containers can't reach the machine they run on by its own address, so Glodrik ca
 
 To see how that's set up, load the demo data into the organization `Default`: a credential, a project
 (https://github.com/glodrik-forge/demo), an inventory and two templates that run on `localhost`, in the execution
-environment. One says hello, the other pretends to deploy an application and has a survey whose questions depend on
-earlier answers.
+environment. In **Templates**, open **Demo Template** for the hello playbook or **Demo Deployment** to try a survey with
+conditional questions.
 
 ```sh
 podman exec glodrik-api python -m glodrik_api demo-data            # --organization and --team for others
@@ -89,7 +88,7 @@ A gateway lets Glodrik reach hosts in a network it has no direct access to. It r
 
 5. Add the gateway in Glodrik with that machine's address and port 2222.
 
-## Looking after it
+## :gear: Manage the services
 
 All commands run as the user `glodrik`. After `sudo -iu glodrik`, first run `export XDG_RUNTIME_DIR=/run/user/$(id -u)`.
 
@@ -116,7 +115,7 @@ git -C ~/glodrik pull
 
 It pulls the new images, updates the database and restarts everything.
 
-## Backup and restore
+## :floppy_disk: Backup and restore
 
 A backup is the database and the directory `~/.config/glodrik`. **Without the key in `secrets.env`, the credentials
 stored in the database can't be read.** Keep both somewhere safe.

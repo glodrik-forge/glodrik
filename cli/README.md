@@ -1,20 +1,24 @@
-# glodrik CLI
+# :computer: Glodrik command-line client
 
-Glodrik's command line client. For now it does **test runs**: a playbook from your working copy runs on a Glodrik worker with an inventory's hosts, credentials and gateways (no template, nothing to commit), and its output comes back to your terminal. Design: docs `design/cli-and-test-runs.md`.
+Run a playbook from your working copy on a Glodrik worker, using your Glodrik inventory, credentials, and
+gateways. The output appears in your terminal, and the run is recorded in Glodrik. You can try your changes
+before committing them or creating a template.
 
-Python 3.12 or later, nothing else.
+Requires Python 3.12 or later.
 
-## Install
+## :package: Install
 
 Glodrik serves it as one file:
 
 ```sh
+mkdir -p ~/.local/bin
 curl -fsSLo ~/.local/bin/glodrik https://glodrik.example.com/api/cli/glodrik.pyz && chmod +x ~/.local/bin/glodrik
 ```
 
-or from this directory: `pip install .` (the `glodrik` command).
+Make sure `~/.local/bin` is on your `PATH`. To install from source, run `python3 -m pip install .`
+in a virtual environment from this directory.
 
-## Sign in
+## :key: Sign in
 
 Create a personal API token in Glodrik (account menu → API tokens), then:
 
@@ -25,7 +29,7 @@ glodrik whoami
 
 The token is stored in `~/.config/glodrik/config.json` (readable only by you). `GLODRIK_URL` and `GLODRIK_TOKEN` in the environment win over it (for CI); `GLODRIK_CA_FILE` or `login --ca-file` for a private CA.
 
-## Test runs
+## :arrow_forward: Run a playbook
 
 ```sh
 glodrik run playbooks/site.yml -i lab --ee creator-ee -l web1 -e version=1.2
@@ -55,10 +59,10 @@ requirements = false
 
 Flags win over the file.
 
-## Tests
+## :test_tube: Contributor tests
 
 ```sh
 PYTHONPATH=src python -m pytest tests
 ```
 
-Against a real Glodrik: `tests/system/test_cli.py`.
+For tests against a running Glodrik stack, see [`tests/system/test_cli.py`](../tests/system/test_cli.py).

@@ -1,15 +1,17 @@
-# System tests
+# :test_tube: Glodrik system tests
 
 The backend, the queue, the worker, the connection broker, the EE and the UI together, without real hosts: the
 playbooks run against localhost, and nothing is contacted beyond the test servers the tests start themselves.
 
-## Running them
+## :computer: Run the tests
+
+Use Python 3.15. Run these commands from the repository root.
 
 ```sh
 dev/dev.py up                                   # PostgreSQL, Valkey and Keycloak as rootless containers
-(cd api && python3 -m venv .venv && .venv/bin/pip install -e '.[test]')
-(cd worker && python3 -m venv .venv && .venv/bin/pip install -e '.[test]')
-python3 -m venv tests/.venv && tests/.venv/bin/pip install -r tests/system/requirements.txt
+(cd api && python3.15 -m venv .venv && .venv/bin/pip install -e '.[test]')
+(cd worker && python3.15 -m venv .venv && .venv/bin/pip install -e '.[test]')
+python3.15 -m venv tests/.venv && tests/.venv/bin/pip install -r tests/system/requirements.txt
 tests/.venv/bin/playwright install chromium     # for test_ui.py
 tests/.venv/bin/pytest tests/system
 ```
@@ -30,7 +32,7 @@ plays a controller elsewhere in `test_external_runs.py`.
 
 `test_ui.py` signs in once at its start: a selection with `-k` must include `sign_in`.
 
-## What they cover
+## :clipboard: What the tests cover
 
 | File | Covers |
 |---|---|
@@ -38,6 +40,7 @@ plays a controller elsewhere in `test_external_runs.py`.
 | `test_projects.py` | Git projects against the test git server: SSH and HTTPS, CAs, proxies, submodules, LFS, requirements files, timeouts and cancelling, webhooks, workers copying clones, cleanup |
 | `test_environments.py` | Execution environments: inspection, the images a worker reports, the pull policies |
 | `test_vault.py` | Vault credentials: decrypted for the job, what they decrypt to masked |
+| `test_sources.py` | Syncing inventory from sources |
 | `test_external_runs.py` | The `glodrik.report` collection reporting runs from elsewhere |
 | `test_cli.py` | The CLI downloaded from the backend: tokens, test runs, their requirements files, Ctrl-C |
 | `test_telemetry.py` | OpenTelemetry export and the metrics store |

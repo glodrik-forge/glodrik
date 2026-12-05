@@ -1,10 +1,10 @@
-# glodrik-broker
+# :electric_plug: Glodrik connection broker
 
 Runs next to a job's execution environment (EE), which joins the broker's network namespace, and holds the job's SSH credentials. It opens one authenticated OpenSSH master connection per host when the EE first needs it (connections on demand). Ansible in the EE only reuses those connections, so the EE never gets an SSH key or password.
 
-See Credentials and gateways (docs: design/credentials-and-jump-hosts.md, Scope) for the design. The worker starts and removes the broker; it's not run by hand.
+The [worker](../worker/README.md) starts and removes a broker for each job that needs one.
 
-## Input and output
+## :open_file_folder: Files and sockets
 
 The worker mounts `/broker` with:
 
@@ -38,7 +38,7 @@ The broker writes to `/cp`, which the EE mounts read-only:
 - **Passwords** go to `ssh` through `SSH_ASKPASS` (`glodrik-askpass`), with no `sshpass` and no pty.
 - **UID:** the broker runs as 65532, Hummingbird's container user. An OpenSSH master only accepts clients with its own kernel UID, so the worker maps the broker's 65532 and the EE's 1000 to the same host user with `--userns=keep-id` per container. The same goes for the request socket.
 
-## Tests
+## :test_tube: Tests
 
 ```
 python3 -m venv .venv && .venv/bin/pip install pytest
@@ -47,6 +47,6 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 
 The unit tests use a fake `ssh`; the system tests (`../tests/system`) run the real one.
 
-## Image
+## :package: Container image
 
-Based on `quay.io/hummingbird/python:3.15-builder`, with `openssh-clients` (OpenSSH 10.6) and `util-linux-core` for `setsid`. A slimmer image is possible later.
+Based on `quay.io/hummingbird/python:3.15-builder`, with `openssh-clients` (OpenSSH 10.6) and `util-linux-core` for `setsid`.

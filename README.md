@@ -1,38 +1,37 @@
-# Glodrik
+# :hammer_and_wrench: Glodrik
 
-An automation platform for Ansible: projects, inventories, templates and jobs, with a web UI and an API.
+Glodrik is a self-hosted automation platform for Ansible. Sync playbooks from Git, manage inventories and
+credentials, and launch repeatable jobs from templates. Follow job output live and review the results for each host.
 
-One directory per container, each with its own README, Containerfile and tests:
+## :rocket: Get started
 
-| Directory | What it is |
-|---|---|
-| `api/` | REST API (FastAPI, PostgreSQL, Valkey): the data, permissions, audit log and job dispatch |
-| `worker/` | Takes jobs from the queue and runs them in execution environments |
-| `broker/` | Runs beside a job's execution environment and holds its SSH connections, so the job never gets a key or password |
-| `gateway/` | An sshd in each network zone that only forwards the connections a job's certificate allows |
-| `management-ee/` | Glodrik's management EE: the image project and inventory syncs run in (git, git-lfs, ssh, Ansible, the plugins of Glodrik's typed credentials) |
-| `frontend/` | The web UI (React, PatternFly); its rules for UI changes are in `frontend/AGENTS.md` |
-| `cli/` | The `glodrik` command line client: personal API tokens, test runs of a working copy (not a container; the API serves it as `glodrik.pyz`) |
+- [Install with rootless Podman](install/podman/README.md) to try Glodrik on one Linux machine.
+- [Run your first demo job](install/podman/README.md#the-first-job) with a sample project, inventory, and templates.
+- [Try the CLI](cli/README.md) to run a playbook from your working copy through Glodrik.
+- [Report runs from your own Ansible controller](https://github.com/glodrik-forge/ansible-collection-glodrik.report)
+  to see them in Glodrik alongside jobs launched in the app.
 
-The `glodrik.report` Ansible collection, a callback plugin that reports `ansible-playbook` runs on other machines as
-external runs, has a repository of its own:
-[ansible-collection-glodrik.report](https://github.com/glodrik-forge/ansible-collection-glodrik.report). The API
-serves the version it's tested with as a tarball.
+## :hammer: Contribute
 
-To install Glodrik with rootless podman, see [`install/podman`](install/podman/README.md).
+Start with the [contribution guide](CONTRIBUTING.md) and [local development setup](dev/README.md). To report a
+problem, ask a question, or suggest an improvement, use the
+[issue chooser](https://github.com/glodrik-forge/glodrik/issues/new/choose). Report vulnerabilities privately using
+the [security policy](SECURITY.md).
 
-The development setup (local PostgreSQL and Valkey, a test lab, system tests) and the design docs aren't published yet; some READMEs already refer to them.
+### Where to work
 
-## License
+| Directory | What it contains |
+| --- | --- |
+| [`api/`](api/README.md) | REST API, data model, permissions, audit log, and job dispatch |
+| [`frontend/`](frontend/README.md) | React and PatternFly web interface |
+| [`worker/`](worker/README.md) | Job execution, Git project syncs, and inventory source syncs |
+| [`broker/`](broker/README.md) | SSH connections used by a job's execution environment |
+| [`gateway/`](gateway/README.md) | Certificate-based TCP forwarding into a network zone |
+| [`management-ee/`](management-ee/README.md) | Execution environment for Glodrik's sync and maintenance tasks |
+| [`cli/`](cli/README.md) | Command-line client for local test runs |
+| [`tests/system/`](tests/system/README.md) | Tests that exercise the application across its components |
 
-Copyright (C) 2026 René Koch.
+## :page_facing_up: License
 
-Glodrik is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
-License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
-version ([`LICENSE`](LICENSE), `AGPL-3.0-or-later`). It comes without any warranty. Whoever offers a modified
-Glodrik to users over a network must offer them its source, as the AGPL's section 13 says; the About page links to it.
-
-Every source file names its license (`SPDX-License-Identifier`). The UI's build lists the open source packages it holds, with their license
-texts (`third-party-licenses.json` and `.txt`, shown on the About page).
-
-Contributing: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Copyright © 2026 René Koch. Glodrik is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE).
+The UI's **About** page lists the third-party packages included in the build and their licenses.

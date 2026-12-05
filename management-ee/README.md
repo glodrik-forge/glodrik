@@ -1,10 +1,10 @@
-# glodrik-management-ee
+# :package: Glodrik management execution environment
 
 Glodrik's management EE: the execution environment the worker runs its own work in, outside users' playbooks. That is project syncs, extracting a job's commit, cleaning up clones, and inventory source syncs (`ansible-inventory`). AAP calls this the control plane EE. The worker finds it through `GLODRIK_MANAGEMENT_EE`, default `localhost/glodrik-management-ee:latest`.
 
-See Inventory sources (docs: design/inventory-sources.md#execution-environment) for the design.
+See the [worker guide](../worker/README.md) for how Glodrik uses this image.
 
-## Contents
+## :toolbox: Included tools and plugins
 
 | What | For |
 |---|---|
@@ -16,7 +16,7 @@ See Inventory sources (docs: design/inventory-sources.md#execution-environment) 
 | `git`, `git-lfs` (as a system-wide filter), `ssh`, `ssh-keygen` | Project syncs over HTTPS and SSH, LFS files, submodules |
 | `bash`, coreutils, `find`, `grep`, `sed`, `tar`, `gzip` | ansible-runner, the shell module, and EEs built on this one |
 
-Every typed credential kind needs its plugin here: a new kind is only done when this image ships its collection and Python libraries.
+Inventory sources that use a typed credential depend on the matching Ansible collection and Python libraries in this image.
 
 ## Layout
 
@@ -31,7 +31,7 @@ Configured as ansible-builder configures AAP's EEs, so the image works as an EE 
 
 It has no package manager on purpose, to stay small with few packages for scanners to report. Building on it with `FROM` works for files and pip packages; ansible-builder's `base_image` needs a package manager for system packages, so EEs that need those start from an image that has one (another EE, or `python:3.15-builder`).
 
-## Build
+## :hammer: Build the image
 
 ```sh
 podman build -t localhost/glodrik-management-ee:latest management-ee/
@@ -42,7 +42,7 @@ It starts from `quay.io/hummingbird/python:3.15` (build argument `BASE`). That i
 - **git-lfs** is installed without its install script, which needs `/dev/null` in the new root. `rootfs/etc/gitconfig` holds what that script would write (`git lfs install --system`).
 - **CA file**: Hummingbird ships `ca-certificates-bundle`, not `ca-certificates`, so `/etc/pki/tls/cert.pem` and `/etc/pki/tls/certs/ca-bundle.crt` are missing. The image links them to the bundle, as `ca-certificates` does. The syncs add a project's or source's CAs to that file.
 
-## Tests
+## :test_tube: Tests
 
 ```sh
 ../worker/.venv/bin/pytest -q tests/
