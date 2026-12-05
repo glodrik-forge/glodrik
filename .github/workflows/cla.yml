@@ -9,7 +9,7 @@ name: CLA
 "on":
   # zizmor: ignore[dangerous-triggers] - both: with secrets for pull requests from forks too; no code of theirs runs
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
   issue_comment:
     types: [created]
 
@@ -23,7 +23,9 @@ jobs:
   cla:
     name: Check the CLA
     if: >-
-      ${{ github.event_name == 'pull_request_target' || (github.event.issue.pull_request
+      ${{ (github.event_name == 'pull_request_target'
+      && (github.event.action != 'edited' || github.event.changes.base))
+      || (github.event.issue.pull_request
       && (contains(github.event.comment.body, 'Glodrik CLA') || contains(github.event.comment.body, 'recheck'))) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -34,7 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: glodrik-forge/cla
-          ref: 22fe143e79d13de17a3857d4bcd8de718daaad0d  # a reviewed commit of glodrik-forge/cla
+          ref: ff942d43f7ce3a7ea993e72f8873fe9f77f32d2d  # a reviewed commit of glodrik-forge/cla
           persist-credentials: false
           path: cla
       - name: Check
