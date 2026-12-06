@@ -19,4 +19,7 @@ minor_changes:
   - Workers run Library jobs beside their other jobs, several at a time (``GLODRIK_WORKER_LIBRARY_JOBS``), and each
     downloads and imports several versions at once (``GLODRIK_WORKER_LIBRARY_THREADS``); both default to what the
     worker's CPUs allow and can be set per worker in Topology, where the environment variables win.
+  - READMEs show like on GitHub, as far as they can without HTML or images from elsewhere, with tables with or
+    without outer pipes, nested lists, indented code and ``:emoji:`` shortcodes; badges and images show their alt
+    text, HTML tags are dropped.
 ...

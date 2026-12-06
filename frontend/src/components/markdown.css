@@ -44,8 +44,12 @@
   padding-left: var(--pf-t--global--spacer--md);
   color: var(--pf-t--global--text--color--subtle);
 }
+.glodrik-markdown-table {
+  overflow-x: auto;
+}
 .glodrik-markdown table {
   border-collapse: collapse;
+  overflow-wrap: normal;
 }
 .glodrik-markdown :is(th, td) {
   border: 1px solid var(--pf-t--global--border--color--default);
@@ -54,4 +58,21 @@
 }
 .glodrik-markdown a {
   color: var(--pf-t--global--text--color--link--default);
+}
+/* An image's alt text: badges and screenshots aren't loaded. */
+.glodrik-markdown-image {
+  display: inline-block;
+  font-size: var(--pf-t--global--font--size--body--sm);
+  line-height: 1.4;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  padding: 0 var(--pf-t--global--spacer--xs);
+  margin: 1px 0;
+  color: var(--pf-t--global--text--color--subtle);
+}
+.glodrik-markdown a .glodrik-markdown-image {
+  color: var(--pf-t--global--text--color--link--default);
+}
+.glodrik-markdown li > :is(ul, ol, p, pre) {
+  margin-top: var(--pf-t--global--spacer--xs);
 }
