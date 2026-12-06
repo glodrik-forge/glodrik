@@ -3,7 +3,7 @@
 """Search anything (docs: design/search.md): one endpoint behind the UI's search dialog (Ctrl/Cmd+K).
 
 GET /api/search?q=…&organization=… finds templates, projects, inventories, hosts, credentials, execution environments,
-the Library's namespaces and collections, and jobs the user can see, by name and a few more fields each,
+the Library's namespaces, collections and roles, and jobs the user can see, by name and a few more fields each,
 case-insensitive, anywhere in the text. Per kind: the best few hits (exact name, then names starting with q, then the
 rest, by name; jobs newest first) and how many there are in all. offset and kind page through one kind (the dialog's
 "Show more"). Visibility is the lists' (access.py): nothing the user couldn't open shows up, and a kind without hits
@@ -43,6 +43,7 @@ Kind = Literal[
     "execution_environment",
     "namespace",
     "collection",
+    "role",
     "job",
 ]
 
@@ -198,8 +199,8 @@ def search(
                 ],
             )
 
-        # The Library (docs: design/library.md): namespaces by name and description, collections as the list's
-        # search finds them (names, description, tags, the latest version's modules and plugins).
+        # The Library (docs: design/library.md): namespaces by name and description, collections and roles as the
+        # lists' search finds them (names, description, tags, the latest version's modules and plugins).
         if want("namespace"):
             add(
                 "namespace",
@@ -209,23 +210,25 @@ def search(
                     if matches(q, n.name, n.description)
                 ],
             )
-        if want("collection"):
-            from .library import list_collections
+        library_kinds: tuple[Literal["collection", "role"], ...] = ("collection", "role")
+        for content in library_kinds:
+            if want(content):
+                from .library import list_collections
 
-            add(
-                "collection",
-                [
-                    (
-                        f"{c['namespace']}.{c['name']}",
-                        s.SearchHit(
-                            id=c["id"],
-                            name=f"{c['namespace']}.{c['name']}",
-                            detail=" · ".join(filter(None, (c["latest_version"], c["description"][:80]))),
-                        ),
-                    )
-                    for c in list_collections(session, acc, organization, None, None, q)
-                ],
-            )
+                add(
+                    content,
+                    [
+                        (
+                            f"{c['namespace']}.{c['name']}",
+                            s.SearchHit(
+                                id=c["id"],
+                                name=f"{c['namespace']}.{c['name']}",
+                                detail=" · ".join(filter(None, (c["latest_version"], c["description"][:80]))),
+                            ),
+                        )
+                        for c in list_collections(session, acc, organization, None, None, q, content)
+                    ],
+                )
 
     # Jobs: by number, or by the template's (a sync's: the project's) name; newest first.
     if not want("job"):

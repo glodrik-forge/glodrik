@@ -28,6 +28,8 @@ describe("search", () => {
     expect(hitLink("execution_environment", hit("e"))).toBe("/environments/e");
     expect(hitLink("credential", hit("c", "deploy key"))).toBe("/credentials/c");
     expect(hitLink("job", hit("j"))).toBe("/jobs/j");
+    expect(hitLink("role", hit("r"))).toBe("/library/roles/r");
+    expect(allLink("role", "web")).toBe("/library/roles?q=web");
     expect(allLink("template", " web ")).toBe("/templates?q=web");
     expect(allLink("host", "web")).toBeNull();
   });

@@ -407,6 +407,7 @@ class LibraryNamespace(Owned, Base):
 
     if TYPE_CHECKING:  # set for responses
         collection_count: int
+        role_count: int
         latest_at: datetime | None
 
     __tablename__ = "library_namespaces"
@@ -425,13 +426,15 @@ class LibraryNamespace(Owned, Base):
 
 
 class LibraryCollection(Base):
-    """A collection in a namespace. It goes when its last version is deleted."""
+    """A collection or a role (kind) in a namespace. It goes when its last version is deleted. A role's versions
+    are its tags (1.2.0, v1.2), ordered as ansible-galaxy orders them (library_store.version_key)."""
 
     __tablename__ = "library_collections"
-    __table_args__ = (UniqueConstraint("namespace_id", "name"),)
+    __table_args__ = (UniqueConstraint("namespace_id", "kind", "name"),)
     id: Mapped[uuid.UUID] = _id()
     namespace_id: Mapped[uuid.UUID] = _fk("library_namespaces.id", nullable=False)
     namespace: Mapped[LibraryNamespace] = relationship()
+    kind: Mapped[str] = mapped_column(String(10), default="collection", server_default="collection")
     name: Mapped[str] = mapped_column(String(64))
     deprecated: Mapped[bool] = mapped_column(default=False)
     # Of the highest imported version, for lists and search: its version, description and tags.
@@ -458,10 +461,12 @@ class LibraryCollectionVersion(Base):
     source: Mapped[str] = mapped_column(String(10))  # publish (ansible-galaxy), upload (the UI) or sync
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     size: Mapped[int] = mapped_column(BigInteger)
-    # MANIFEST.json's collection_info: authors, description, license, tags, dependencies, repository, ...
+    # MANIFEST.json's collection_info: authors, description, license, tags, dependencies, repository, ...; a
+    # role's galaxy_info of meta/main.yml.
     manifest: Mapped[dict] = mapped_column(Json, default=dict)
-    requires_ansible: Mapped[str | None] = mapped_column(String(255))
-    dependencies: Mapped[dict] = mapped_column(Json, default=dict)  # the manifest's: {"ns.name": "range"}
+    requires_ansible: Mapped[str | None] = mapped_column(String(255))  # a role's min_ansible_version
+    # The manifest's {"ns.name": "range"}; a role's meta/main.yml dependencies {"ns.role": "version" or "*"}.
+    dependencies: Mapped[dict] = mapped_column(Json, default=dict)
     readme: Mapped[str] = mapped_column(Text, default="")
     contents: Mapped[list] = mapped_column(Json, default=list)  # [{content_type, name, description}]
     docs: Mapped[dict] = mapped_column(Json, default=dict)  # the import's documentation of modules and plugins
@@ -497,6 +502,7 @@ class LibraryRemoteSource(Owned, Base):
     skip_tls_verify: Mapped[bool] = mapped_column(default=False)
     proxy_direct: Mapped[bool] = mapped_column(default=False)
     collections: Mapped[list] = mapped_column(Json, default=list)  # [{name, version}]
+    roles: Mapped[list] = mapped_column(Json, default=list)  # [{name, version}]: ns.role or a namespace
     version_regex: Mapped[str | None] = mapped_column(String(255))
     latest_count: Mapped[int | None] = mapped_column(Integer)  # only the newest n versions of each
     ansible_version: Mapped[str | None] = mapped_column(String(32))  # only versions whose requires_ansible fits

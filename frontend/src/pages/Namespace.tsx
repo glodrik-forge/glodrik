@@ -32,12 +32,13 @@ import { UploadModal } from "../components/LibraryUpload";
 import { PermissionsView } from "../components/Permissions";
 import { useLoad } from "../components/useLoad";
 import { KIND_ICONS } from "../kindIcons";
+import { contentPath } from "../library";
 import { useOwners } from "../owners";
 import { CollectionsTable } from "./Collections";
 import { DeleteNamespaceModal, FilledBy } from "./Namespaces";
 import "./project-detail.css";
 
-const TABS = ["collections", "permissions"] as const;
+const TABS = ["collections", "roles", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
 
 export function NamespacePage() {
@@ -51,24 +52,29 @@ export function NamespacePage() {
     (s) => api.get<Collection[]>(`/collections?namespace=${id}`, s),
     [id],
   );
+  const roles = useLoad(
+    (s) => api.get<Collection[]>(`/collections?kind=role&namespace=${id}`, s),
+    [id],
+  );
   const ns = loaded.data;
   useBreadcrumb([{ label: ns?.name ?? "…" }]);
   const auditLink = useAuditLink(ns);
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploadMenu, setUploadMenu] = useState(false);
+  const [uploading, setUploading] = useState<Collection["kind"] | null>(null);
   const edit =
     ns && can(ns, "edit") ? () => navigate(`/library/namespaces/${ns.id}/edit`) : undefined;
-  const count = collections.data?.length ?? 0;
+  const count = (collections.data?.length ?? 0) + (roles.data?.length ?? 0);
 
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
-        {(loaded.error || collections.error) && (
+        {(loaded.error || collections.error || roles.error) && (
           <Alert
             variant="danger"
             isInline
-            title={loaded.error ?? collections.error}
+            title={loaded.error ?? collections.error ?? roles.error}
             className="pf-v6-u-my-sm"
           />
         )}
@@ -104,9 +110,35 @@ export function NamespacePage() {
                 justifyContent={{ default: "justifyContentFlexEnd" }}
               >
                 {edit && !ns.synced && (
-                  <Button icon={<UploadIcon />} onClick={() => setUploading(true)}>
-                    Upload
-                  </Button>
+                  <Dropdown
+                    isOpen={uploadMenu}
+                    onOpenChange={setUploadMenu}
+                    toggle={(ref) => (
+                      <MenuToggle
+                        ref={ref}
+                        variant="primary"
+                        icon={<UploadIcon />}
+                        isExpanded={uploadMenu}
+                        onClick={() => setUploadMenu((o) => !o)}
+                      >
+                        Upload
+                      </MenuToggle>
+                    )}
+                  >
+                    <DropdownList>
+                      {(["collection", "role"] as const).map((k) => (
+                        <DropdownItem
+                          key={k}
+                          onClick={() => {
+                            setUploadMenu(false);
+                            setUploading(k);
+                          }}
+                        >
+                          {k === "role" ? "A role" : "A collection"}
+                        </DropdownItem>
+                      ))}
+                    </DropdownList>
+                  </Dropdown>
                 )}
                 {edit && (
                   <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
@@ -163,29 +195,37 @@ export function NamespacePage() {
             aria-label="Namespace"
           >
             <Tab eventKey="collections" title={<TabTitleText>Collections</TabTitleText>} />
+            <Tab eventKey="roles" title={<TabTitleText>Roles</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
           </Tabs>
         )}
       </PageSection>
       <PageSection isFilled>
-        {ns && tab === "collections" && (
+        {ns && (tab === "collections" || tab === "roles") && (
           <div className="glodrik-project-details">
             <div className="glodrik-panel">
               <CollectionsTable
-                collections={collections.data ?? []}
+                kind={tab === "roles" ? "role" : "collection"}
+                collections={(tab === "roles" ? roles.data : collections.data) ?? []}
                 owners={owners}
-                loaded={!!collections.data}
+                loaded={!!(tab === "roles" ? roles.data : collections.data)}
                 empty={
                   <EmptyState
-                    titleText="No collections yet"
+                    titleText={tab === "roles" ? "No roles yet" : "No collections yet"}
                     headingLevel="h2"
                     variant="sm"
-                    icon={KIND_ICONS.collection}
+                    icon={tab === "roles" ? KIND_ICONS.role : KIND_ICONS.collection}
                   >
                     {!ns.synced && (
                       <EmptyStateBody>
-                        Upload one here, or publish with ansible-galaxy (see{" "}
-                        <Link to="/library/install">Install</Link>).
+                        {tab === "roles" ? (
+                          "Upload one here."
+                        ) : (
+                          <>
+                            Upload one here, or publish with ansible-galaxy (see{" "}
+                            <Link to="/library/install">Install</Link>).
+                          </>
+                        )}
                       </EmptyStateBody>
                     )}
                   </EmptyState>
@@ -232,8 +272,9 @@ export function NamespacePage() {
       {uploading && ns && (
         <UploadModal
           namespace={ns}
-          onClose={() => setUploading(false)}
-          onDone={(v) => navigate(`/library/collections/${v.collection_id}`)}
+          kind={uploading}
+          onClose={() => setUploading(null)}
+          onDone={(v) => navigate(contentPath(uploading, v.collection_id))}
         />
       )}
     </>

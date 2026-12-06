@@ -309,14 +309,15 @@ class InventorySyncSpec:
 
 @dataclass
 class LibraryImportSpec:
-    """The Library's import of a collection version (kind "library_import", docs: design/library.md): the
-    tarball the worker fetches from the API, checked in the management EE without network."""
+    """The Library's import of a collection or role version (kind "library_import", docs: design/library.md):
+    the tarball the worker fetches from the API, checked in the management EE without network."""
 
     job_id: str
     namespace: str
     name: str
     version: str
     sha256: str
+    content: str = "collection"  # or role
     timeout: int = 0
     mask_patterns: list[str] = field(default_factory=list)
 
@@ -326,12 +327,13 @@ class LibraryImportSpec:
 
 @dataclass
 class LibrarySyncSpec:
-    """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server, with its filters, and
-    what the Library has already ({"ns.name": [versions]})."""
+    """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server, collections and roles,
+    with its filters, and what the Library has already ({"ns.name": [versions]}, have_roles the same of roles)."""
 
     job_id: str
     url: str
     collections: list[dict]
+    roles: list[dict] = field(default_factory=list)
     token: str | None = None
     auth_url: str | None = None
     proxy: Proxy | None = None
@@ -344,6 +346,7 @@ class LibrarySyncSpec:
     prereleases: bool = False
     dependencies: bool = True
     have: dict[str, list[str]] = field(default_factory=dict)
+    have_roles: dict[str, list[str]] = field(default_factory=dict)
     timeout: int = 0
     mask_patterns: list[str] = field(default_factory=list)
 
@@ -613,6 +616,10 @@ GALAXY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 GALAXY_FQCN_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}(\.[a-z][a-z0-9_]{1,63})?$")
 SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]{1,100})?$")
 RANGE_RE = re.compile(r"^[0-9A-Za-z.,<>=!*+ -]{1,100}$")
+# A role's namespace, name (Galaxy's also have capitals and hyphens) and version (a tag).
+ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+ROLE_FQCN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$")
+ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 
 
 def parse_library_import(data: dict) -> LibraryImportSpec:
@@ -621,10 +628,14 @@ def parse_library_import(data: dict) -> LibraryImportSpec:
     c = data.get("collection")
     if not isinstance(c, dict):
         raise SpecError("collection is required")
+    content = c.get("kind", "collection")
+    if content not in ("collection", "role"):
+        raise SpecError(f"collection: invalid kind {content!r}")
+    role = content == "role"
     for key in ("namespace", "name"):
-        _name(c.get(key), f"collection {key}", GALAXY_NAME_RE)
+        _name(c.get(key), f"collection {key}", ROLE_NAME_RE if role else GALAXY_NAME_RE)
     version, sha = _str(c, "version", "collection"), _str(c, "sha256", "collection")
-    if not SEMVER_RE.match(version):
+    if not (ROLE_VERSION_RE if role else SEMVER_RE).match(version):
         raise SpecError(f"collection: invalid version {version!r}")
     if not SHA256_RE.match(sha):
         raise SpecError("collection: invalid sha256")
@@ -634,6 +645,7 @@ def parse_library_import(data: dict) -> LibraryImportSpec:
         name=c["name"],
         version=version,
         sha256=sha,
+        content=content,
         timeout=_timeout(data),
         mask_patterns=_mask_patterns(data),
     )
@@ -662,6 +674,17 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
         if version is not None and (not isinstance(version, str) or not RANGE_RE.match(version)):
             raise SpecError(f"source: invalid version range {version!r}")
         collections.append({"name": e["name"], "version": version})
+    entries = src.get("roles") or []
+    if not isinstance(entries, list) or len(entries) > 500:
+        raise SpecError("source: roles must be a list of at most 500")
+    roles = []
+    for e in entries:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not ROLE_FQCN_RE.match(e["name"]):
+            raise SpecError(f"source: invalid role {e!r}")
+        version = e.get("version")
+        if version is not None and (not isinstance(version, str) or not ROLE_VERSION_RE.match(version)):
+            raise SpecError(f"source: invalid role version {version!r}")
+        roles.append({"name": e["name"], "version": version})
     regex = _optional_str(src, "version_regex", "source")
     if regex is not None:
         try:
@@ -674,16 +697,18 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
     ansible = _optional_str(src, "ansible_version", "source")
     if ansible is not None and not re.match(r"^[0-9]+\.[0-9]+(\.[0-9]+)?$", ansible):
         raise SpecError("source: invalid ansible_version")
-    have = data.get("have") or {}
-    if not isinstance(have, dict) or not all(
-        isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v) for k, v in have.items()
-    ):
-        raise SpecError("spec: have must map collections to versions")
+    have, have_roles = data.get("have") or {}, data.get("have_roles") or {}
+    for known in (have, have_roles):
+        if not isinstance(known, dict) or not all(
+            isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v) for k, v in known.items()
+        ):
+            raise SpecError("spec: have and have_roles must map names to versions")
     proxy = _proxy(src.get("proxy"), "source proxy")
     return LibrarySyncSpec(
         job_id=_name(data.get("job_id"), "job_id"),
         url=url,
         collections=collections,
+        roles=roles,
         token=_optional_str(src, "token", "source"),
         auth_url=auth_url,
         proxy=proxy,
@@ -696,6 +721,7 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
         prereleases=_bool(src, "prereleases", "source"),
         dependencies=src.get("dependencies", True) is True,
         have=have,
+        have_roles=have_roles,
         timeout=_timeout(data),
         mask_patterns=_mask_patterns(data),
     )

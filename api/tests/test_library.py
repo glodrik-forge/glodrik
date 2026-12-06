@@ -207,7 +207,13 @@ def test_upload_import_install(api, client, admin, worker):
     galaxy(client, token, f"v3/collections/{ns['name']}/tools/", expect=404)
     spec, artifact, _ = run_import(client, worker, v["import_job_id"], IMPORTED)
     assert spec["kind"] == "library_import" and artifact == data
-    assert spec["collection"] == {"namespace": ns["name"], "name": "tools", "version": "1.2.0", "sha256": sha(data)}
+    assert spec["collection"] == {
+        "kind": "collection",
+        "namespace": ns["name"],
+        "name": "tools",
+        "version": "1.2.0",
+        "sha256": sha(data),
+    }
 
     c = api.get(f"/collections/{v['collection_id']}")
     assert (c["latest_version"], c["description"], c["tags"]) == ("1.2.0", "Tools for tests", ["tools", "linux"])
@@ -220,8 +226,8 @@ def test_upload_import_install(api, client, admin, worker):
     assert not any(x["id"] == c["id"] for x in api.get("/collections?q=nothing-like-it"))
 
     # ansible-galaxy's view, with a personal API token (Token or Bearer), at the URL with or without api/.
-    assert galaxy(client, token, "")["available_versions"] == {"v3": "v3/"}
-    assert galaxy(client, token, "api/", scheme="Bearer")["available_versions"] == {"v3": "v3/"}
+    assert galaxy(client, token, "")["available_versions"] == {"v1": "v1/", "v3": "v3/"}
+    assert galaxy(client, token, "api/", scheme="Bearer")["available_versions"] == {"v1": "v1/", "v3": "v3/"}
     listed = galaxy(client, token, f"v3/collections/{ns['name']}/tools/versions/")
     assert [x["version"] for x in listed["data"]] == ["1.2.0"] and listed["links"]["next"] is None
     got = galaxy(client, token, f"api/v3/collections/{ns['name']}/tools/versions/1.2.0/")
@@ -487,5 +493,179 @@ def test_remote_sources(api, client, admin, worker):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert "9.0.0" in spec["have"]["community.general"]
     api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
+    api.delete(f"/collection-versions/{v['id']}")
+    api.delete(f"/remote-sources/{src['id']}")
+
+
+# --- roles ---------------------------------------------------------------------------------------------------
+
+
+def role_tarball(top: str = "nginx-1.0.0", meta: bytes = b"galaxy_info:\n  description: Web\n") -> bytes:
+    """A role as git archive and GitHub make it: everything in one top directory."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for path, data in (("meta/main.yml", meta), ("tasks/main.yml", b"- debug: msg=hi\n"), ("README.md", b"# R\n")):
+            info = tarfile.TarInfo(f"{top}/{path}" if top else path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+ROLE_IMPORTED = {
+    "ok": True,
+    "manifest": {"description": "Web server", "galaxy_tags": ["web"], "min_ansible_version": "2.15"},
+    "dependencies": {"acme.common": "*"},
+    "requires_ansible": ">=2.15",
+    "readme": "# Nginx\n",
+    "contents": [{"content_type": "role", "name": "nginx", "description": "Web server"}],
+    "docs": {"role": {"nginx": {"argument_specs": {"main": {"short_description": "Install"}}}}},
+}
+
+
+def upload_role(client, headers, ns_id: str, data: bytes, name="nginx", version="1.0.0", expect=201):
+    r = client.post(
+        f"/api/namespaces/{ns_id}/roles",
+        params={"name": name, "version": version},
+        content=data,
+        headers={**headers, "Content-Type": "application/gzip"},
+    )
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+def test_roles_upload_import_install(api, client, admin, worker, settings):
+    ns = namespace(api)
+    data = role_tarball()
+    for bad, params in (
+        (data, {"name": "bad name"}),
+        (data, {"version": "-1"}),
+        (tarball(ns["name"], "tools", "1.0.0"), {}),  # a collection isn't a role
+    ):
+        upload_role(client, admin, ns["id"], bad, **params, expect=422)
+    v = upload_role(client, admin, ns["id"], data)
+    assert (v["state"], v["source"]) == ("importing", "upload")
+    # A collection of the same name is another thing.
+    coll = upload(client, admin, ns["id"], tarball(ns["name"], "nginx", "1.0.0"))
+    assert coll["collection_id"] != v["collection_id"]
+    spec, artifact, _ = run_import(client, worker, v["import_job_id"], ROLE_IMPORTED)
+    assert artifact == data
+    assert spec["collection"] == {
+        "kind": "role",
+        "namespace": ns["name"],
+        "name": "nginx",
+        "version": "1.0.0",
+        "sha256": sha(data),
+    }
+    role = api.get(f"/collections/{v['collection_id']}")
+    assert (role["kind"], role["latest_version"], role["description"], role["tags"]) == (
+        "role",
+        "1.0.0",
+        "Web server",
+        ["web"],
+    )
+    detail = api.get(f"/collection-versions/{v['id']}")
+    assert detail["manifest"]["min_ansible_version"] == "2.15" and detail["requires_ansible"] == ">=2.15"
+    assert detail["dependencies"] == [
+        {"name": "acme.common", "version": "*", "collection_id": None, "satisfied": False}
+    ]
+    assert [x["name"] for x in api.get(f"/collections?kind=role&namespace={ns['id']}")] == ["nginx"]
+    assert [x["kind"] for x in api.get(f"/collections?namespace={ns['id']}")] == ["collection"]
+    assert next(n for n in api.get("/namespaces") if n["id"] == ns["id"])["role_count"] == 1
+    assert api.get(f"/collections/{v['collection_id']}/history")["items"][0]["action"] == "role.published"
+    hits = api.get(f"/search?q={ns['name']}")
+    assert any(g["kind"] == "role" for g in hits["groups"])
+
+    # A newer tag, as ansible-galaxy orders them.
+    v2 = upload_role(client, admin, ns["id"], role_tarball("nginx-1.10.0"), version="v1.10.0")
+    run_import(client, worker, v2["import_job_id"], ROLE_IMPORTED)
+    assert api.get(f"/collections/{v['collection_id']}")["latest_version"] == "v1.10.0"
+    upload_role(client, admin, ns["id"], data, expect=200)  # the same file again
+    upload_role(client, admin, ns["id"], role_tarball(top=""), expect=409)  # other content, same version
+
+    # ansible-galaxy role install: the role by namespace and name, its versions, the download without a token.
+    token = token_for(client, admin)
+    found = galaxy(client, token, f"api/v1/roles/?owner__username={ns['name']}&name=nginx")
+    assert found["count"] == 1 and found["results"][0]["id"] == v["collection_id"]
+    assert found["results"][0]["summary_fields"]["dependencies"] == ["acme.common"]
+    assert "github_user" not in found["results"][0]
+    assert galaxy(client, token, f"v1/roles/?owner__username={ns['name']}&name=tools")["count"] == 0
+    versions = galaxy(client, token, f"v1/roles/{v['collection_id']}/versions/?page_size=50")
+    assert [x["name"] for x in versions["results"]] == ["v1.10.0", "1.0.0"] and versions["next_link"] is None
+    url = versions["results"][1]["download_url"]
+    assert url.startswith("http") and url.endswith(f"/{ns['name']}.nginx-1.0.0.tar.gz")
+    path = "/" + url.split("/", 3)[3]
+    r = client.get(path)
+    assert r.status_code == 200 and r.content == data
+    signed = path.split("/")[-2]
+    vid, expires, mac = signed.split(".")
+    for wrong in (f"{vid}.{expires}.{'0' * 64}", f"{vid}.{int(expires) + 1}.{mac}", f"{vid}.1.{mac}"):
+        assert client.get(path.replace(signed, wrong)).status_code == 404
+    galaxy(client, token, f"v1/roles/{coll['collection_id']}/", expect=404)  # a collection isn't a role
+    assert galaxy(client, token, f"v1/roles/{v['collection_id']}/")["name"] == "nginx"
+    # v3 doesn't list roles (and the collection nginx isn't imported).
+    assert galaxy(client, token, f"v3/collections/?namespace={ns['name']}")["meta"]["count"] == 0
+    galaxy(client, token, f"v3/collections/{ns['name']}/nginx/", expect=404)
+    # A user who doesn't see the namespace doesn't find the role.
+    galaxy(client, "nope", f"v1/roles/{v['collection_id']}/", expect=401)
+
+    api.delete(f"/collection-versions/{v2['id']}")
+    api.delete(f"/collection-versions/{v['id']}")
+    run_import(client, worker, coll["import_job_id"], IMPORTED)
+    api.delete(f"/collection-versions/{coll['id']}")
+    assert api.get(f"/collections?kind=role&namespace={ns['id']}") == []
+
+
+def test_remote_source_roles(api, client, admin, worker):
+    body = {"name": f"Roles {uid()}", "url": "https://galaxy.example.com/", "roles": [{"name": "geerlingguy.docker"}]}
+    for bad in ({"roles": [{"name": "a.b.c"}]}, {"roles": [{"name": "ok.role", "version": ">=1.0"}]}):
+        api.post("/remote-sources", {**body, **bad}, expect=422)
+    src = api.post(
+        "/remote-sources",
+        {**body, "roles": [{"name": "geerlingguy.docker", "version": "7.4.1"}, {"name": "linux-system-roles"}]},
+    )
+    assert src["roles"][1] == {"name": "linux-system-roles", "version": None} and src["collections"] == []
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["source"]["roles"][0] == {"name": "geerlingguy.docker", "version": "7.4.1"}
+    assert "geerlingguy.docker" not in spec["have_roles"]
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    data = role_tarball("ansible-role-docker-7.4.1")
+    assert (
+        client.put(
+            f"/api/internal/jobs/{job['id']}/library-artifacts/{sha(data)}", content=data, headers=worker
+        ).status_code
+        == 204
+    )
+    result = {
+        "versions": [
+            {
+                "kind": "role",
+                "name": "geerlingguy.docker",
+                "version": "7.4.1",
+                "sha256": sha(data),
+                "size": len(data),
+                "manifest": {"description": "Docker"},
+                "import": {**ROLE_IMPORTED, "contents": [], "docs": {}},
+            }
+        ],
+        "warnings": [],
+    }
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        json={"status": "successful", "rc": 0, "library": result},
+        headers=worker,
+    )
+    assert r.status_code == 200, r.text
+    done = api.get(f"/jobs/{job['id']}")
+    assert done["status"] == "successful" and done["library_result"]["roles"] == ["geerlingguy.docker"]
+    ns = next(n for n in api.get("/namespaces") if n["name"] == "geerlingguy")
+    assert ns["synced"] is True and ns["role_count"] == 1
+    role = api.get(f"/collections?kind=role&namespace={ns['id']}")[0]
+    assert (role["name"], role["latest_version"]) == ("docker", "7.4.1")
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["have_roles"]["geerlingguy.docker"] == ["7.4.1"] and "geerlingguy.docker" not in spec["have"]
+    api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
+    v = api.get(f"/collections/{role['id']}")["versions"][0]
     api.delete(f"/collection-versions/{v['id']}")
     api.delete(f"/remote-sources/{src['id']}")

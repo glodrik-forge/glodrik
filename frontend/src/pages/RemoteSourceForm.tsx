@@ -70,6 +70,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
     proxy_credential_id: src?.proxy_credential_id ?? "",
     ca_credential_id: src?.ca_credential_id ?? "",
     collections: collectionsText(src?.collections ?? []),
+    roles: collectionsText(src?.roles ?? []),
     version_regex: src?.version_regex ?? "",
     latest_count: src?.latest_count ? String(src.latest_count) : "",
     ansible_version: src?.ansible_version ?? "",
@@ -119,6 +120,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
   const url = form.url.trim();
   const urlOk = /^https?:\/\/\S+$/.test(url);
   const parsed = parseCollections(form.collections);
+  const parsedRoles = parseCollections(form.roles, "role");
   let regexOk = true;
   try {
     if (form.version_regex) new RegExp(form.version_regex);
@@ -135,6 +137,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
       owner &&
       urlOk &&
       !parsed.bad &&
+      !parsedRoles.bad &&
       regexOk &&
       latestOk &&
       ansibleOk &&
@@ -161,6 +164,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
       proxy_credential_id: form.proxy_credential_id || null,
       ca_credential_id: form.ca_credential_id || null,
       collections: parsed.collections,
+      roles: parsedRoles.collections,
       version_regex: form.version_regex || null,
       latest_count: latest ? Number(latest) : null,
       ansible_version: form.ansible_version.trim() || null,
@@ -418,6 +422,29 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                 />
                 {parsed.bad &&
                   fieldError(`Not a collection or namespace with a range: ${parsed.bad}`)}
+              </FormGroup>
+              <FormGroup
+                label="Roles"
+                fieldId="rs-roles"
+                className="glodrik-form-wide"
+                labelHelp={
+                  <FieldHelp label="Roles">
+                    One per line: a standalone role with an optional exact version
+                    (geerlingguy.docker 7.4.1). Without a version, every version the filters let
+                    through.
+                  </FieldHelp>
+                }
+              >
+                <TextArea
+                  id="rs-roles"
+                  value={form.roles}
+                  onChange={(_e, v) => set("roles")(v)}
+                  resizeOrientation="vertical"
+                  rows={3}
+                  className="glodrik-mono"
+                  validated={parsedRoles.bad ? "error" : "default"}
+                />
+                {parsedRoles.bad && fieldError(`Not a role with a version: ${parsedRoles.bad}`)}
               </FormGroup>
               <div className="glodrik-form-wide glodrik-form-mores">
                 <MoreOptions

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // How to install from the Library and publish to it (docs: design/library.md#installing): the organization's
-// URL, an ansible.cfg and a requirements.yml to copy, and the user's API tokens. The token isn't written into the
+// URL, an ansible.cfg and a requirements.yml with collections and roles to copy, and the user's API tokens. The token isn't written into the
 // ansible.cfg: ansible-galaxy reads it from the environment.
 
 import { Button, PageSection, Title } from "@patternfly/react-core";
@@ -35,18 +35,31 @@ export function LibraryInstallPage() {
       org ? api.get<Collection[]>(`/collections?organization=${org.id}`, s) : Promise.resolve([]),
     [org?.id],
   );
+  const roles = useLoad(
+    (s) =>
+      org
+        ? api.get<Collection[]>(`/collections?organization=${org.id}&kind=role`, s)
+        : Promise.resolve([]),
+    [org?.id],
+  );
   if (!org) return null;
   const url = libraryUrl(window.location.origin, org.name);
   const env = "export ANSIBLE_GALAXY_SERVER_GLODRIK_TOKEN=…";
-  const latest = (collections.data ?? [])
-    .filter((c) => c.latest_version)
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-  const requirements = latest
-    ? requirementsYml([
-        { name: `${latest.namespace}.${latest.name}`, version: latest.latest_version },
-      ])
+  // The most recently changed collection and role as the example; ansible-galaxy install takes both sections.
+  const newest = (list: Collection[] | undefined) =>
+    (list ?? [])
+      .filter((c) => c.latest_version)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .slice(0, 1)
+      .map((c) => ({ name: `${c.namespace}.${c.name}`, version: c.latest_version }));
+  const sections = [
+    ...newest(collections.data).map((c) => requirementsYml([c])),
+    ...newest(roles.data).map((r) => requirementsYml([r], "role")),
+  ];
+  const requirements = sections.length
+    ? `---\n${sections.map((y) => y.replace(/^---\n/, "")).join("")}`
     : null;
-  const install = "ansible-galaxy collection install -r requirements.yml";
+  const install = "ansible-galaxy install -r requirements.yml";
   const publish =
     "ansible-galaxy collection build --output-path dist\nansible-galaxy collection publish dist/*.tar.gz";
   return (
@@ -89,8 +102,11 @@ export function LibraryInstallPage() {
               <Row term="Command">
                 <Snippet text={install} label="the install command" />
               </Row>
-              <Row term="Collections">
-                <Link to="/library/collections">What the Library has</Link>
+              <Row term="Content">
+                <span>
+                  <Link to="/library/collections">Collections</Link>,{" "}
+                  <Link to="/library/roles">roles</Link>
+                </span>
               </Row>
             </Card>
             <Card title="Publish">

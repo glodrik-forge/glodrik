@@ -4,8 +4,10 @@
 their SHA-256, so the same file is stored once. Everything else is in PostgreSQL.
 
 Also what the API reads of a tarball itself, without running anything of it: MANIFEST.json, for the namespace,
-name and version a publication claims. The import job (worker: library.py) checks the rest in a container.
-Versions are semantic versions, as Galaxy has them; semver_key orders them.
+name and version a publication claims; of a role only that it is one (meta/main.yml). The import job (worker:
+library.py) checks the rest in a container. A collection's versions are semantic versions, as Galaxy has them;
+semver_key orders them. A role's are its tags (1.2.0, v1.2, 2024.01), ordered as ansible-galaxy orders them
+(loose_key); version_key picks by kind.
 """
 
 from __future__ import annotations
@@ -26,6 +28,9 @@ SEMVER_RE = re.compile(
     r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
     r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
+# A role's namespace and name: Galaxy's roles also have capitals and hyphens (linux-system-roles.network).
+ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 MAX_MANIFEST = 1024 * 1024
 CHUNK = 1024 * 1024
 
@@ -46,17 +51,28 @@ def semver_key(version: str) -> tuple:
     return (major, minor, patch, 0, parts)
 
 
+def loose_key(version: str) -> tuple:
+    """Orders a role's versions about as ansible-galaxy does (LooseVersion), a leading v ignored: numbers by
+    value, so 2.0 > v1.10.3 > 1.9; letters before numbers."""
+    parts = re.findall(r"\d+|[A-Za-z]+", version.removeprefix("v").removeprefix("V"))
+    return tuple((1, int(p), "") if p.isdigit() else (0, 0, p.lower()) for p in parts)
+
+
+def version_key(kind: str, version: str) -> tuple:
+    return loose_key(version) if kind == "role" else semver_key(version)
+
+
 def prerelease(version: str) -> bool:
     found = SEMVER_RE.match(version)
     return found is not None and found[4] is not None
 
 
-def highest(versions: Iterable[str], prereleases: bool = False) -> str | None:
-    """The highest version; a pre-release only if there's nothing else (or prereleases)."""
+def highest(versions: Iterable[str], prereleases: bool = False, kind: str = "collection") -> str | None:
+    """The highest version; of a collection a pre-release only if there's nothing else (or prereleases)."""
     found = list(versions)
-    stable = [v for v in found if not prerelease(v)]
+    stable = [v for v in found if kind == "role" or not prerelease(v)]
     pool = found if prereleases or not stable else stable
-    return max(pool, key=semver_key) if pool else None
+    return max(pool, key=lambda v: version_key(kind, v)) if pool else None
 
 
 @dataclass
@@ -107,6 +123,20 @@ def read_manifest(path: Path) -> Manifest:
     if not isinstance(deps, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in deps.items()):
         raise StoreError("Invalid dependencies in MANIFEST.json")
     return Manifest(str(namespace), str(name), version, info)
+
+
+def check_role(path: Path) -> None:
+    """That the tarball holds a role: a meta/main.yml at its top or in its one top directory (as git archive and
+    GitHub's tarballs have it), as ansible-galaxy role install looks for it."""
+    try:
+        with tarfile.open(path, mode="r:gz") as tar:
+            for member in tar:
+                parts = member.name.removeprefix("./").split("/")
+                if parts[-2:] in (["meta", "main.yml"], ["meta", "main.yaml"]) and len(parts) <= 3 and member.isfile():
+                    return
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise StoreError(f"Not a tar.gz file: {e}") from None
+    raise StoreError("Not a role: meta/main.yml is missing")
 
 
 class Store:

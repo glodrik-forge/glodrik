@@ -533,6 +533,12 @@ function Shell({ me }: { me: User }) {
           tone: "automation",
         },
         {
+          to: "/library/roles",
+          label: "Roles",
+          icon: <KIND_ICONS.role />,
+          tone: "automation",
+        },
+        {
           to: "/library/remote-sources",
           label: "Remote sources",
           icon: <KIND_ICONS.remote_source />,
@@ -843,6 +849,8 @@ function Shell({ me }: { me: User }) {
             <Route path="/library/namespaces/:id/edit" element={<NamespaceFormPage />} />
             <Route path="/library/collections" element={<CollectionsPage />} />
             <Route path="/library/collections/:id" element={<CollectionPage />} />
+            <Route path="/library/roles" element={<CollectionsPage kind="role" />} />
+            <Route path="/library/roles/:id" element={<CollectionPage />} />
             <Route path="/library/remote-sources" element={<RemoteSourcesPage />} />
             <Route path="/library/remote-sources/new" element={<RemoteSourceFormPage />} />
             <Route path="/library/remote-sources/:id" element={<RemoteSourcePage />} />

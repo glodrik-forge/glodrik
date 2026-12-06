@@ -123,10 +123,13 @@ export function ContentDocs({
   versionId,
   fqcn,
   item,
+  standalone = false,
   onClose,
 }: {
   versionId: string;
   fqcn: string;
+  /** A standalone role: the item is the role itself, its name is the fqcn. */
+  standalone?: boolean;
   item: { content_type: string; name: string; description: string };
   onClose: () => void;
 }) {
@@ -142,7 +145,13 @@ export function ContentDocs({
   const doc = (d.doc ?? {}) as Doc;
   const specs = (d.argument_specs ?? {}) as Record<string, Doc>;
   const entries = Object.keys(specs);
-  const [entry, setEntry] = useState(entries.includes("main") ? "main" : (entries[0] ?? ""));
+  // The entry point chosen, else main, else the first: the docs load after the first render.
+  const [chosen, setEntry] = useState("");
+  const entry = entries.includes(chosen)
+    ? chosen
+    : entries.includes("main")
+      ? "main"
+      : (entries[0] ?? "");
   const spec = specs[entry] ?? {};
   const Icon =
     item.content_type === "role"
@@ -157,7 +166,7 @@ export function ContentDocs({
         <Title headingLevel="h2" size="lg" className="glodrik-playbook-title">
           <Icon className={toneClass("automation")} aria-hidden />
           <span className="glodrik-mono glodrik-break">
-            {fqcn}.{item.name}
+            {standalone ? fqcn : `${fqcn}.${item.name}`}
           </span>
         </Title>
         <Button

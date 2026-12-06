@@ -382,7 +382,7 @@ class NamespacePatch(OwnerPatch, Patch):
 
 
 class NamespaceOut(OwnerOut):
-    """collection_count and latest_at (its newest imported version) for the list."""
+    """collection_count, role_count and latest_at (its newest imported version) for the list."""
 
     id: uuid.UUID
     name: str
@@ -391,13 +391,16 @@ class NamespaceOut(OwnerOut):
     created_at: datetime
     synced: bool = False  # filled by remote sources' syncs, not by publishing
     collection_count: int = 0
+    role_count: int = 0
     latest_at: datetime | None = None
 
 
 class CollectionOut(OwnerOut):
-    """A collection of the Library, with its namespace's owner and access; latest_version None: nothing imported."""
+    """A collection or role (kind) of the Library, with its namespace's owner and access; latest_version None:
+    nothing imported."""
 
     id: uuid.UUID
+    kind: Literal["collection", "role"] = "collection"
     namespace_id: uuid.UUID
     namespace: str
     name: str
@@ -435,7 +438,7 @@ class CollectionDetailOut(CollectionOut):
 
 class DependencyOut(BaseModel):
     name: str  # namespace.name
-    version: str  # the range, as the manifest has it
+    version: str  # the range, as the manifest has it; a role's version or "*"
     collection_id: uuid.UUID | None = None  # in this organization's Library, and visible
     satisfied: bool = False  # by a version there
 
@@ -492,6 +495,19 @@ class RemoteCollection(BaseModel):
 
 
 RemoteCollections = Annotated[list[RemoteCollection], Field(max_length=500)]
+ROLE_FQCN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$")
+ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+
+
+class RemoteRole(BaseModel):
+    """A role to sync (namespace.name) or a whole namespace's, and a version: one tag, or all (the filters)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, AfterValidator(_match(ROLE_FQCN_RE, "role (namespace or namespace.name)"))]
+    version: Annotated[str, AfterValidator(_match(ROLE_VERSION_RE, "version"))] | None = None
+
+
+RemoteRoles = Annotated[list[RemoteRole], Field(max_length=500)]
 VersionRegex = Annotated[str, Field(min_length=1, max_length=255), AfterValidator(_regex)]
 AnsibleVersion = Annotated[str, Field(pattern=r"^[0-9]+\.[0-9]+(\.[0-9]+)?$")]
 RemoteUrl = Annotated[str, Field(max_length=300, pattern=r"^https?://[^\s]+$")]
@@ -507,6 +523,7 @@ class RemoteSourceIn(OwnerIn, In):
     skip_tls_verify: bool = False
     proxy_direct: bool = False
     collections: RemoteCollections = []
+    roles: RemoteRoles = []
     version_regex: VersionRegex | None = None
     latest_count: Annotated[int, Field(ge=1, le=1000)] | None = None
     ansible_version: AnsibleVersion | None = None
@@ -525,6 +542,7 @@ class RemoteSourcePatch(OwnerPatch, Patch):
     skip_tls_verify: bool | None = None
     proxy_direct: bool | None = None
     collections: RemoteCollections | None = None
+    roles: RemoteRoles | None = None
     version_regex: VersionRegex | None = None
     latest_count: Annotated[int, Field(ge=1, le=1000)] | None = None
     ansible_version: AnsibleVersion | None = None
@@ -544,6 +562,7 @@ class RemoteSourceOut(OwnerOut):
     skip_tls_verify: bool
     proxy_direct: bool
     collections: list[RemoteCollection]
+    roles: list[RemoteRole] = []
     version_regex: str | None
     latest_count: int | None
     ansible_version: str | None

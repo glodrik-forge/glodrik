@@ -50,6 +50,7 @@ class Spec:
     collections: tuple[str, ...] = ()  # many-to-many relationships: members added and removed
     parent: tuple[str, str] | None = None  # (type, attribute with its id)
     users_only: bool = False  # only changes users make (a worker's heartbeat isn't one)
+    type_attr: str | None = None  # the type is this attribute's value (a Library entry's kind: collection, role)
 
 
 ALWAYS_IGNORED = frozenset({"id", "created_at", "updated_at"})
@@ -77,8 +78,9 @@ SPECS: dict[type, Spec] = {
     m.LibraryNamespace: Spec("namespace"),
     m.LibraryCollection: Spec(
         "collection",
-        ignore=frozenset({"latest_version", "description", "tags"}),
+        ignore=frozenset({"latest_version", "description", "tags", "kind"}),
         parent=("namespace", "namespace_id"),
+        type_attr="kind",
     ),
     m.LibraryRemoteSource: Spec(
         "remote_source", ignore=frozenset({"sync_job_id", "sync_status", "sync_error", "synced_at"})
@@ -290,7 +292,8 @@ def _updates(obj, spec: Spec) -> dict:
 
 def _object_record(session: Session, obj, action: str, changes: dict) -> Record:
     spec = SPECS[type(obj)]
-    r = Record(f"{spec.type}.{action}", spec.type, str(obj.id), _name(obj), changes, obj=obj)
+    kind = str(getattr(obj, spec.type_attr) or spec.type) if spec.type_attr else spec.type
+    r = Record(f"{kind}.{action}", kind, str(obj.id), _name(obj), changes, obj=obj)
     if spec.parent:
         r.parent_type, pid = spec.parent[0], getattr(obj, spec.parent[1])
         r.parent_id = str(pid) if pid else None

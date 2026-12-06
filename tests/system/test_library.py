@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The Library with the real ansible-galaxy (docs: design/library.md): publishing to a namespace, the import job in
-the management EE without network, installing, a tarball whose files don't match its manifest, and a version that
-can't come in twice with other content.
+the management EE without network, installing, a tarball whose files don't match its manifest, a version that
+can't come in twice with other content, and roles installed with ansible-galaxy role install.
 
 ansible-galaxy runs on this machine against the backend's address; the import job's EE gets the tarball from the
 worker, so it needs no network. Syncs from remote sources need a Galaxy server the EE can reach and aren't covered
@@ -11,11 +11,13 @@ here (the API's and the worker's tests cover their parts).
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import tarfile
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 
@@ -178,3 +180,89 @@ def test_tampered_tarball_fails_its_import(api, library, tmp_path):
         ).stdout
     )
     assert [x["version"] for x in versions["data"]] == ["1.0.0"]  # the failed one isn't offered
+
+
+def role_tarball(path: Path, top: str, tasks: str, meta: str) -> bytes:
+    """A role as GitHub's tarballs have it: one top directory with meta/main.yml and tasks/main.yml."""
+    with tarfile.open(path, "w:gz") as t:
+        for name, text in (("meta/main.yml", meta), ("tasks/main.yml", tasks), ("README.md", "# A role\n")):
+            data = text.encode()
+            info = tarfile.TarInfo(f"{top}/{name}")
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return path.read_bytes()
+
+
+def upload_role(api, ns_id: str, name: str, version: str, data: bytes) -> dict:
+    req = urllib.request.Request(
+        f"{api.url}/api/namespaces/{ns_id}/roles?name={name}&version={version}",
+        method="POST",
+        data=data,
+        headers={"Authorization": f"Bearer {api.token}", "Content-Type": "application/gzip"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read())
+
+
+def test_role_upload_install(api, library, tmp_path):
+    """Two roles uploaded in the UI's way, one needing the other: ansible-galaxy role install gets both through the
+    v1 API and the signed downloads, and a play runs them."""
+    ns = library["ns"]["name"]
+    base = role_tarball(
+        tmp_path / "base.tar.gz",
+        "ansible-role-base-1.0.0",
+        "- ansible.builtin.debug:\n    msg: base role ran\n",
+        "galaxy_info:\n  author: Glodrik tests\n  description: The base\n  license: MIT\n"
+        "  min_ansible_version: '2.15'\n  galaxy_tags: [testing]\ndependencies: []\n",
+    )
+    app = role_tarball(
+        tmp_path / "app.tar.gz",
+        "app",
+        "- ansible.builtin.debug:\n    msg: app role ran\n",
+        f"galaxy_info:\n  author: Glodrik tests\n  description: The app\n  license: MIT\n"
+        f"dependencies:\n  - role: {ns}.base\n",
+    )
+    versions = [
+        upload_role(api, library["ns"]["id"], "base", "1.0.0", base),
+        upload_role(api, library["ns"]["id"], "app", "v2.1", app),
+    ]
+    for v in versions:
+        deadline = time.monotonic() + 180
+        while v["state"] == "importing" and time.monotonic() < deadline:
+            time.sleep(1)
+            v = api.call("GET", f"/collection-versions/{v['id']}")
+        assert v["state"] == "ok", v
+    detail = api.call("GET", f"/collection-versions/{versions[1]['id']}")
+    dep = detail["dependencies"][0]
+    assert (dep["name"], dep["version"], dep["collection_id"], dep["satisfied"]) == (
+        f"{ns}.base",
+        "*",
+        versions[0]["collection_id"],
+        True,
+    )
+    assert detail["readme"].startswith("# A role")
+    roles = {c["name"]: c for c in api.call("GET", f"/collections?namespace={library['ns']['id']}&kind=role")}
+    assert (roles["base"]["description"], roles["base"]["tags"]) == ("The base", ["testing"])
+
+    inst = tmp_path / "roles"
+    r = subprocess.run(
+        ["ansible-galaxy", "role", "install", f"{ns}.app", "-p", str(inst)],
+        env=library["env"],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"{ns}.app (v2.1) was installed successfully" in r.stdout, r.stdout
+    assert f"{ns}.base (1.0.0) was installed successfully" in r.stdout, r.stdout
+    play = tmp_path / "play.yml"
+    play.write_text(f"- hosts: localhost\n  gather_facts: false\n  roles: [{ns}.app]\n")
+    out = subprocess.run(
+        ["ansible-playbook", str(play)],
+        env={**library["env"], "ANSIBLE_ROLES_PATH": str(inst)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert out.stdout.index("base role ran") < out.stdout.index("app role ran")

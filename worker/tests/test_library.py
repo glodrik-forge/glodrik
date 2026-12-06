@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's jobs (docs: design/library.md): their specs, the import script on a real collection tarball, and
-the import in the management EE without network (skipped without podman and the image)."""
+"""The Library's jobs (docs: design/library.md): their specs, the import script on real collection and role
+tarballs, syncing roles, and the import in the management EE without network (skipped without podman and the
+image)."""
 
 from __future__ import annotations
 
@@ -228,7 +229,8 @@ def test_sync_dependency_loop_ends(tmp_path, monkeypatch):
         def __init__(self, src):
             self.src = src
 
-        def discover(self):
+        def discover(self, need=("v3",)):
+            self.url = "https://galaxy.test/api/"
             self.api = "https://galaxy.test/api/v3/"
 
         def versions(self, fqcn):
@@ -263,3 +265,167 @@ def test_sync_dependency_loop_ends(tmp_path, monkeypatch):
     ]
     assert len(fetched) == len(set(fetched))  # nothing fetched twice
     assert run(collections=[{"name": "a.a"}], dependencies=False) == [("a.a", "1.0.0"), ("a.a", "2.0.0")]
+
+
+def test_parse_role_specs():
+    s = parse_any(import_spec(kind="role", namespace="linux-system-roles", name="network", version="v1.2"))
+    assert isinstance(s, LibraryImportSpec) and (s.content, s.namespace, s.version) == (
+        "role",
+        "linux-system-roles",
+        "v1.2",
+    )
+    y = parse_any(
+        {
+            **sync_spec(roles=[{"name": "geerlingguy.docker", "version": "7.4.1"}, {"name": "linux-system-roles"}]),
+            "have_roles": {"geerlingguy.docker": ["7.4.0"]},
+        }
+    )
+    assert isinstance(y, LibrarySyncSpec) and y.roles[1] == {"name": "linux-system-roles", "version": None}
+    assert y.have_roles == {"geerlingguy.docker": ["7.4.0"]}
+    for bad in (
+        import_spec(kind="playbook"),
+        import_spec(kind="role", name="a.b"),
+        sync_spec(roles=[{"name": "a.b.c"}]),
+        sync_spec(roles=[{"name": "a.b", "version": ">=1"}]),
+        {**sync_spec(), "have_roles": {"a.b": "1.0"}},
+    ):
+        with pytest.raises(SpecError):
+            parse_any(bad)
+
+
+def role_tarball(path: Path, files: dict[str, str], top: str = "") -> Path:
+    with tarfile.open(path, "w:gz") as tar:
+        for n, text in files.items():
+            data = text.encode()
+            info = tarfile.TarInfo(f"{top}/{n}" if top else n)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return path
+
+
+ROLE = {
+    "meta/main.yml": (
+        "galaxy_info:\n  description: Web server\n  min_ansible_version: '2.15'\n  galaxy_tags: [web]\n"
+        "dependencies:\n  - acme.common\n  - {role: acme.tls, version: 1.0.0}\n  - src: acme.db\n"
+    ),
+    "meta/argument_specs.yml": "argument_specs:\n  main:\n    short_description: Install it\n",
+    "tasks/main.yml": "- ansible.builtin.debug: {}\n",
+    "README.md": "# nginx\n",
+}
+
+
+def test_import_script_roles(tmp_path):
+    good = role_tarball(tmp_path / "good.tar.gz", ROLE, top="ansible-role-nginx-1.0.0")
+    flat = role_tarball(tmp_path / "flat.tar.gz", {**ROLE, "meta/main.yml": "galaxy_info: [broken\n"})
+    none = role_tarball(tmp_path / "none.tar.gz", {"tasks/main.yml": "- debug: {}\n"})
+    jobs = [
+        {"file": str(p), "namespace": "acme", "name": "nginx", "version": "1.0.0", "kind": "role"}
+        for p in (good, flat, none)
+    ]
+    (tmp_path / "jobs.json").write_text(json.dumps(jobs))
+    out = tmp_path / "out"
+    out.mkdir()
+    r = subprocess.run(
+        [sys.executable, str(SCRIPTS / "library_import.py"), str(tmp_path / "jobs.json"), str(out)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    first = json.loads((out / "0.json").read_text())
+    assert first["ok"] and first["readme"] == "# nginx\n" and first["requires_ansible"] == ">=2.15"
+    assert first["manifest"] == {"description": "Web server", "min_ansible_version": "2.15", "galaxy_tags": ["web"]}
+    assert first["dependencies"] == {"acme.common": "*", "acme.tls": "1.0.0", "acme.db": "*"}
+    assert first["contents"] == [{"content_type": "role", "name": "nginx", "description": "Web server"}]
+    assert first["docs"]["role"]["nginx"]["argument_specs"]["main"]["short_description"] == "Install it"
+    second = json.loads((out / "1.json").read_text())
+    assert second["ok"] and second["warnings"][0].startswith("meta/main.yml doesn't parse")
+    assert json.loads((out / "2.json").read_text())["error"] == "Not a role: meta/main.yml is missing"
+    assert "Imported the role acme.nginx 1.0.0" in r.stdout
+
+
+def test_sync_roles(tmp_path, monkeypatch):
+    """Roles by name and by namespace, a tag or the newest by the filters, a dependency once; the archive from the
+    version's download_url or GitHub's."""
+    sync = _sync_script()
+    roles = {
+        "acme.web": {"id": 1, "github_user": "acme", "github_repo": "ansible-role-web", "deps": ["acme.base"]},
+        "acme.base": {"id": 2, "github_user": "acme", "github_repo": "ansible-role-base", "deps": ["acme.web"]},
+        "acme.db": {"id": 3, "deps": []},
+    }
+    versions = {1: ["1.9.0", "v1.10.0", "2.0.0-rc1"], 2: ["1.0", "1.1"], 3: ["0.1.0"]}
+    urls: list[str] = []
+
+    class Fake:
+        def __init__(self, src):
+            self.src = src
+            self.url = "https://galaxy.test/"
+
+        def discover(self, need=("v3",)):
+            assert need == ("v1",)
+
+        def role(self, fqrn):
+            r = roles.get(fqrn)
+            return None if r is None else {**r, "summary_fields": {"dependencies": r["deps"]}}
+
+        def roles_of(self, ns):
+            return sorted(n for n in roles if n.startswith(f"{ns}."))
+
+        def role_versions(self, role):
+            return [
+                {"name": v, **({"download_url": f"https://galaxy.test/dl/{v}"} if role["id"] == 3 else {})}
+                for v in versions[role["id"]]
+            ]
+
+    def download(server, detail, dest, elsewhere=False):
+        assert elsewhere
+        urls.append(detail["download_url"])
+        dest.write_bytes(detail["download_url"].encode())
+        return hashlib.sha256(dest.read_bytes()).hexdigest(), dest.stat().st_size
+
+    monkeypatch.setattr(sync, "Server", Fake)
+    monkeypatch.setattr(sync, "download", download)
+
+    def run(**src):
+        out = tmp_path / str(len(list(tmp_path.iterdir())))
+        out.mkdir()
+        (out / "source.json").write_text(json.dumps({"url": "https://galaxy.test/", **src}))
+        monkeypatch.setattr(sys, "argv", ["library_sync.py", str(out / "source.json"), str(out)])
+        assert sync.main() == 0
+        done = json.loads((out / "sync.json").read_text())
+        assert all(d["kind"] == "role" for d in done["versions"])
+        return sorted((d["name"], d["version"]) for d in done["versions"]), done["warnings"]
+
+    got, warnings = run(roles=[{"name": "acme.web", "version": "v1.10.0"}, {"name": "acme.gone"}])
+    assert got == [("acme.base", "1.1"), ("acme.web", "v1.10.0")] and warnings == ["role acme.gone: not found"]
+    assert "https://github.com/acme/ansible-role-web/archive/v1.10.0.tar.gz" in urls
+    got, _ = run(roles=[{"name": "acme"}], latest_count=1, dependencies=False)
+    assert got == [("acme.base", "1.1"), ("acme.db", "0.1.0"), ("acme.web", "2.0.0-rc1")]
+    assert "https://galaxy.test/dl/0.1.0" in urls
+    got, _ = run(roles=[{"name": "acme.web"}], have_roles={"acme.web": ["1.9.0", "2.0.0-rc1"], "acme.base": ["1.0"]})
+    assert got == [("acme.web", "v1.10.0")]  # the dependency acme.base is there already
+
+
+def test_sync_token_stays_with_the_server(monkeypatch):
+    """A role's archive on GitHub doesn't get the remote source's token; the server's own URLs do."""
+    sync = _sync_script()
+    sent: list[tuple[str, str | None]] = []
+
+    class Answer:
+        def read(self):
+            return b"{}"
+
+    def urlopen(req, context=None, timeout=None):
+        sent.append((req.full_url, req.get_header("Authorization")))
+        return Answer()
+
+    monkeypatch.setattr(sync.urllib.request, "urlopen", urlopen)
+    server = sync.Server({"url": "https://galaxy.test/", "token": "t0k"})
+    server.get("https://github.com/acme/r/archive/1.0.tar.gz", raw=True, elsewhere=True)
+    server.get("https://galaxy.test/dl/1.0", raw=True, elsewhere=True)
+    server.get("api/v1/roles/")
+    assert sent == [
+        ("https://github.com/acme/r/archive/1.0.tar.gz", None),
+        ("https://galaxy.test/dl/1.0", "Token t0k"),
+        ("https://galaxy.test/api/v1/roles/", "Token t0k"),
+    ]

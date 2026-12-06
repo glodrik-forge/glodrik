@@ -28,6 +28,7 @@ export const OBJECT_TYPES: Record<string, string> = {
   execution_environment: "Execution environment",
   namespace: "Namespace",
   collection: "Collection",
+  role: "Role",
   remote_source: "Remote source",
   settings: "Settings",
 };
@@ -74,6 +75,8 @@ export function objectLink(e: AuditEntry): string | null {
       return `/library/namespaces/${e.object_id}`;
     case "collection":
       return `/library/collections/${e.object_id}`;
+    case "role":
+      return `/library/roles/${e.object_id}`;
     case "remote_source":
       return `/library/remote-sources/${e.object_id}`;
     case "inventory":

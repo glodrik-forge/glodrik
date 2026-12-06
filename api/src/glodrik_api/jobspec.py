@@ -132,8 +132,8 @@ def galaxy_servers(
 
 
 def build_library_import(session, job: m.Job) -> dict:
-    """The Library's import of a collection version (docs: design/library.md#getting-content-in): which tarball
-    (the worker fetches it from GET /api/internal/jobs/{id}/library-artifact) and what it claims to be."""
+    """The Library's import of a collection or role version (docs: design/library.md#getting-content-in): which
+    tarball (the worker fetches it from GET /api/internal/jobs/{id}/library-artifact) and what it claims to be."""
     v = session.scalars(
         select(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.import_job_id == job.id)
     ).first()
@@ -146,7 +146,13 @@ def build_library_import(session, job: m.Job) -> dict:
         "kind": "library_import",
         "job_id": str(job.id),
         "timeout": job.timeout_seconds,
-        "collection": {"namespace": ns.name, "name": c.name, "version": v.version, "sha256": v.sha256},
+        "collection": {
+            "kind": c.kind,
+            "namespace": ns.name,
+            "name": c.name,
+            "version": v.version,
+            "sha256": v.sha256,
+        },
     }
 
 
@@ -181,6 +187,7 @@ def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UU
             "skip_tls_verify": src.skip_tls_verify,
             "proxy_direct": src.proxy_direct and src.proxy_credential is None,
             "collections": src.collections,
+            "roles": src.roles,
             "version_regex": src.version_regex,
             "latest_count": src.latest_count,
             "ansible_version": src.ansible_version,
@@ -188,6 +195,7 @@ def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UU
             "dependencies": src.dependencies,
         },
         "have": have(session, src),
+        "have_roles": have(session, src, "role"),
     }
 
 

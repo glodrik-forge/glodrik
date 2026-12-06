@@ -10,6 +10,9 @@ major_changes:
   - Remote sources copy collections from other Galaxy servers (galaxy.ansible.com, Automation Hub, another Glodrik)
     into the Library, with version ranges, a version pattern, the latest versions only, an ansible-core version and
     dependencies. A sync is a job and only adds.
+  - Standalone roles in the Library, installed with ``ansible-galaxy role install`` with the roles they depend on.
+    Editors upload a role's tarball with its name and version, remote sources copy roles from galaxy.ansible.com or
+    another Glodrik; roles have their own list and pages with the README, argument specs, dependencies and versions.
 minor_changes:
   - The Library is the first entry of a new organization's Galaxy servers, and existing organizations get it in
     front of theirs; project syncs and CLI test runs install from it with a token of their own that sees what the

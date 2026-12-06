@@ -1,8 +1,24 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** The Library's logic for its pages (docs: design/library.md): versions in order, labels, what to copy to install,
- * and the remote sources' collections as lines. */
-import type { CollectionVersion, RemoteCollection, VersionSource, VersionState } from "./api";
+ * and the remote sources' collections and roles as lines. */
+import type {
+  Collection,
+  CollectionVersion,
+  RemoteCollection,
+  VersionSource,
+  VersionState,
+} from "./api";
+
+type Kind = Collection["kind"];
+
+/** A collection's or role's page, and their list. */
+export const contentList = (kind: Kind) =>
+  kind === "role" ? "/library/roles" : "/library/collections";
+export const contentPath = (kind: Kind, id: string) => `${contentList(kind)}/${id}`;
+
+/** "collection" or "role", for texts. */
+export const kindNoun = (kind: Kind) => (kind === "role" ? "role" : "collection");
 
 export const STATE_LABELS: Record<VersionState, string> = {
   importing: "Importing",
@@ -23,6 +39,29 @@ export function sourceText(v: CollectionVersion): string {
 }
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/** Sorts a role's versions (its tags) about as ansible-galaxy does, as the API's loose_key: a leading v ignored,
+ * numbers by value (2.0 > v1.10.3 > 1.9), letters before numbers. */
+export function compareRoleVersions(a: string, b: string): number {
+  const parts = (v: string) => v.replace(/^[vV]/, "").match(/\d+|[A-Za-z]+/g) ?? [];
+  const p = parts(a);
+  const q = parts(b);
+  for (let i = 0; i < Math.max(p.length, q.length); i++) {
+    if (p[i] === undefined) return -1;
+    if (q[i] === undefined) return 1;
+    const n = /^\d/.test(p[i]);
+    const m = /^\d/.test(q[i]);
+    if (n !== m) return n ? 1 : -1;
+    if (n && Number(p[i]) !== Number(q[i])) return Number(p[i]) - Number(q[i]);
+    if (!n && p[i].toLowerCase() !== q[i].toLowerCase())
+      return p[i].toLowerCase() < q[i].toLowerCase() ? -1 : 1;
+  }
+  return 0;
+}
+
+/** Sorts versions of a kind: a collection's semantic versions, a role's tags. */
+export const versionOrder = (kind: Kind) =>
+  kind === "role" ? compareRoleVersions : compareVersions;
 
 /** Sorts semantic versions as Galaxy does: 1.0.0-rc.1 < 1.0.0 < 1.10.0. */
 export function compareVersions(a: string, b: string): number {
@@ -48,9 +87,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** The version a collection's page shows first: the highest imported, else the newest. */
-export function defaultVersion(versions: CollectionVersion[]): CollectionVersion | undefined {
-  const sorted = [...versions].sort((a, b) => compareVersions(b.version, a.version));
+/** The version a collection's or role's page shows first: the highest imported, else the newest. */
+export function defaultVersion(
+  versions: CollectionVersion[],
+  kind: Kind = "collection",
+): CollectionVersion | undefined {
+  const order = versionOrder(kind);
+  const sorted = [...versions].sort((a, b) => order(b.version, a.version));
   return sorted.find((v) => v.state === "ok") ?? sorted[0];
 }
 
@@ -64,12 +107,22 @@ export function ansibleCfg(url: string): string {
   return `[galaxy]\nserver_list = glodrik\n\n[galaxy_server.glodrik]\nurl = ${url}\n`;
 }
 
-/** requirements.yml for collections, each pinned to a version (or the latest). */
-export function requirementsYml(collections: { name: string; version?: string | null }[]): string {
+/** requirements.yml for collections (or roles), each pinned to a version (or the latest). */
+export function requirementsYml(
+  collections: { name: string; version?: string | null }[],
+  kind: Kind = "collection",
+): string {
   const lines = collections.map(
     (c) => `  - name: ${c.name}${c.version ? `\n    version: "${c.version}"` : ""}`,
   );
-  return `---\ncollections:\n${lines.join("\n")}\n`;
+  return `---\n${kind === "role" ? "roles" : "collections"}:\n${lines.join("\n")}\n`;
+}
+
+/** The command that installs a version: ansible-galaxy collection install ns.name:1.0.0, role install ns.name,1.0. */
+export function installCommand(kind: Kind, name: string, version: string): string {
+  return kind === "role"
+    ? `ansible-galaxy role install ${name},${version}`
+    : `ansible-galaxy collection install ${name}:${version}`;
 }
 
 /** A remote source's collections as the form edits them: a line each, "community.general >=8.0,<10". */
@@ -78,9 +131,15 @@ export function collectionsText(collections: RemoteCollection[]): string {
 }
 
 const NAME = /^[a-z][a-z0-9_]{1,63}(\.[a-z][a-z0-9_]{1,63})?$/;
+/** A role's (Galaxy's roles also have capitals and hyphens) and its version, a tag. */
+const ROLE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$/;
+const ROLE_VERSION = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
 
-/** The lines back, with the first line that isn't one (null: all are fine). */
-export function parseCollections(text: string): {
+/** The lines back, with the first line that isn't one (null: all are fine). Roles: a name and one version. */
+export function parseCollections(
+  text: string,
+  kind: Kind = "collection",
+): {
   collections: RemoteCollection[];
   bad: string | null;
 } {
@@ -90,9 +149,11 @@ export function parseCollections(text: string): {
     if (!line || line.startsWith("#")) continue;
     const [name, ...rest] = line.split(/\s+/);
     const version = rest.join("") || null;
-    if (!NAME.test(name) || (version && !/^[0-9A-Za-z.,<>=!*+-]+$/.test(version))) {
-      return { collections, bad: line };
-    }
+    const ok =
+      kind === "role"
+        ? ROLE_NAME.test(name) && (!version || ROLE_VERSION.test(version))
+        : NAME.test(name) && (!version || /^[0-9A-Za-z.,<>=!*+-]+$/.test(version));
+    if (!ok) return { collections, bad: line };
     collections.push({ name, version });
   }
   return { collections, bad: null };

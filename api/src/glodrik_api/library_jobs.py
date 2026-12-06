@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Getting content into the Library (docs: design/library.md#getting-content-in): publishing and uploading a
-collection tarball, the import job that checks it, and a remote source's sync job.
+collection or role tarball, the import job that checks it, and a remote source's sync job.
 
 publish() takes a tarball the API received: it reads MANIFEST.json (nothing of the collection runs in the API),
 files the version as "importing" under its namespace and collection, keeps the file by its SHA-256 and creates a
@@ -9,6 +9,9 @@ job of kind "library_import". A worker runs the import in the management EE with
 library.py): it checks the files against the manifest, reads meta/runtime.yml, the README and every module's and
 plugin's documentation with ansible-doc. finish_import() applies what it found; a failed import keeps the
 version, "failed", with its job as the import log.
+
+A role is uploaded with its name and version (meta/main.yml has neither): publish_role() files it the same way,
+and its import reads meta/main.yml's galaxy_info and dependencies and the README.
 
 A version is immutable: the same namespace, name and version can't come again with other content; the same file
 again changes nothing. A namespace takes either publications or syncs (LibraryNamespace.synced).
@@ -32,7 +35,17 @@ from sqlalchemy import func, select
 
 from . import audit
 from . import models as m
-from .library_store import Manifest, Store, StoreError, highest, read_manifest, semver_key
+from .library_store import (
+    ROLE_NAME_RE,
+    ROLE_VERSION_RE,
+    Manifest,
+    Store,
+    StoreError,
+    check_role,
+    highest,
+    read_manifest,
+    semver_key,
+)
 
 log = logging.getLogger("glodrik.library")
 
@@ -55,18 +68,19 @@ def max_bytes(settings) -> int:
 
 
 def refresh_collection(session, c: m.LibraryCollection) -> None:
-    """The collection's latest version, description and tags: of its highest imported version."""
+    """The collection's or role's latest version, description and tags: of its highest imported version (a
+    role's tags are galaxy_info's galaxy_tags)."""
     rows = session.execute(
         select(m.LibraryCollectionVersion.version, m.LibraryCollectionVersion.manifest).where(
             m.LibraryCollectionVersion.collection_id == c.id, m.LibraryCollectionVersion.state == "ok"
         )
     ).all()
     manifests = {v: man for v, man in rows}
-    latest = highest(manifests)
+    latest = highest(manifests, kind=c.kind)
     c.latest_version = latest
     info = (manifests.get(latest) or {}) if latest else {}
     c.description = str(info.get("description") or "")[:2000]
-    tags = info.get("tags") or []
+    tags = info.get("galaxy_tags" if c.kind == "role" else "tags") or []
     c.tags = [str(x)[:64] for x in tags][:20] if isinstance(tags, list) else []
 
 
@@ -90,14 +104,18 @@ def import_job(
     return job
 
 
-def _collection(session, ns: m.LibraryNamespace, name: str) -> m.LibraryCollection:
+def _collection(session, ns: m.LibraryNamespace, name: str, kind: str = "collection") -> m.LibraryCollection:
     c = session.scalars(
         select(m.LibraryCollection)
-        .where(m.LibraryCollection.namespace_id == ns.id, m.LibraryCollection.name == name)
+        .where(
+            m.LibraryCollection.namespace_id == ns.id,
+            m.LibraryCollection.kind == kind,
+            m.LibraryCollection.name == name,
+        )
         .with_for_update()
     ).first()
     if c is None:
-        c = m.LibraryCollection(id=uuid.uuid4(), namespace_id=ns.id, name=name, deprecated=False)
+        c = m.LibraryCollection(id=uuid.uuid4(), namespace_id=ns.id, kind=kind, name=name, deprecated=False)
         session.add(c)
         session.flush()
     return c
@@ -198,6 +216,76 @@ def publish(
     return v, True
 
 
+def publish_role(
+    session,
+    settings,
+    tmp: Path,
+    sha256: str,
+    size: int,
+    source: str,
+    user: m.User,
+    ns: m.LibraryNamespace,
+    name: str,
+    version: str,
+) -> tuple[m.LibraryCollectionVersion, bool]:
+    """Files a received role tarball as version of the role name in ns, as publish() does a collection's."""
+    try:
+        if not ROLE_NAME_RE.match(name):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Invalid role name {name!r}")
+        if not ROLE_VERSION_RE.match(version):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Invalid version {version!r}")
+        try:
+            check_role(tmp)
+        except StoreError as e:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+        session.refresh(ns, with_for_update=True)
+        if ns.synced:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"the namespace {ns.name} is filled by syncs from a remote source: nothing can be published there",
+            )
+        c = _collection(session, ns, name, "role")
+        found = _existing(session, c, version)
+        if found is not None:
+            if found.sha256 == sha256:
+                return found, False
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Version already exists: {ns.name}.{name} {version} was published with other content",
+            )
+        store(settings).keep(tmp, sha256)
+    finally:
+        tmp.unlink(missing_ok=True)
+    job = import_job(session, ns, f"{ns.name}.{name} {version}", user)
+    v = m.LibraryCollectionVersion(
+        id=uuid.uuid4(),
+        collection_id=c.id,
+        version=version,
+        state="importing",
+        source=source,
+        sha256=sha256,
+        size=size,
+        import_job_id=job.id,
+        published_by_id=user.id,
+        published_by=user.username,
+        manifest={},
+        dependencies={},
+    )
+    session.add(v)
+    audit.record(
+        session,
+        "role.published",
+        "role",
+        c.id,
+        f"{ns.name}.{name} {version}",
+        {"how": source, "sha256": sha256, "size": size, "job": str(job.id)},
+        organization_id=ns.organization_id,
+        team_id=ns.team_id,
+        parent=("namespace", ns.id),
+    )
+    return v, True
+
+
 def _apply_import(v: m.LibraryCollectionVersion, result: dict | None, ok: bool, error: str | None) -> None:
     result = result or {}
     if ok and result.get("ok"):
@@ -212,6 +300,12 @@ def _apply_import(v: m.LibraryCollectionVersion, result: dict | None, ok: bool, 
         ]
         docs = result.get("docs") or {}
         v.docs = docs if isinstance(docs, dict) and len(json.dumps(docs)) <= MAX_DOCS else {}
+        # A role's: what its meta/main.yml says (a collection's came from MANIFEST.json before).
+        if isinstance(result.get("manifest"), dict) and len(json.dumps(result["manifest"])) <= MAX_README:
+            v.manifest = result["manifest"]
+        deps = result.get("dependencies")
+        if isinstance(deps, dict) and all(isinstance(k, str) and isinstance(x, str) for k, x in deps.items()):
+            v.dependencies = dict(list(deps.items())[:200])
     else:
         v.state = "failed"
         v.import_error = (str(result.get("error") or error or "The import failed"))[:2000]
@@ -248,8 +342,8 @@ def delete_version(session, settings, v: m.LibraryCollectionVersion) -> str | No
     if c is not None and ns is not None:
         audit.record(
             session,
-            "collection.version_deleted",
-            "collection",
+            f"{c.kind}.version_deleted",
+            c.kind,
             c.id,
             f"{ns.name}.{c.name} {v.version}",
             {"sha256": sha, "state": v.state},
@@ -330,13 +424,14 @@ def sync_job(
     return job
 
 
-def have(session, src: m.LibraryRemoteSource) -> dict[str, list[str]]:
-    """What the source's organization's Library already has, by collection: the sync skips those versions."""
+def have(session, src: m.LibraryRemoteSource, kind: str = "collection") -> dict[str, list[str]]:
+    """What the source's organization's Library already has, by collection or role: the sync skips those
+    versions."""
     rows = session.execute(
         select(m.LibraryNamespace.name, m.LibraryCollection.name, m.LibraryCollectionVersion.version)
         .join(m.LibraryCollection, m.LibraryCollection.namespace_id == m.LibraryNamespace.id)
         .join(m.LibraryCollectionVersion, m.LibraryCollectionVersion.collection_id == m.LibraryCollection.id)
-        .where(m.LibraryNamespace.organization_id == src.organization_id)
+        .where(m.LibraryNamespace.organization_id == src.organization_id, m.LibraryCollection.kind == kind)
     ).all()
     out: dict[str, list[str]] = {}
     for ns, name, version in rows:
@@ -377,6 +472,7 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
     )
     imported = failed = refused = 0
     names: list[str] = []
+    roles: list[str] = []
     entries = (result or {}).get("versions") or []
     if src is None and entries:
         job.status, job.error = "failed", "the remote source was removed while it synced"
@@ -389,9 +485,15 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
         if not isinstance(e, dict):
             continue
         fqcn, version, sha = str(e.get("name") or ""), str(e.get("version") or ""), str(e.get("sha256") or "")
-        if fqcn.count(".") != 1 or semver_key(version)[0] < 0:
+        kind = "role" if e.get("kind") == "role" else "collection"
+        if fqcn.count(".") != 1:
             continue
         ns_name, name = fqcn.split(".")
+        if kind == "role":
+            if not (ROLE_NAME_RE.match(ns_name) and ROLE_NAME_RE.match(name) and ROLE_VERSION_RE.match(version)):
+                continue
+        elif semver_key(version)[0] < 0:
+            continue
         if st is None or not _valid_sha(sha) or not st.exists(sha):
             refused += 1
             warnings.append(f"{fqcn} {version}: the file didn't arrive")
@@ -403,7 +505,7 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
             refused += 1
             warnings.append(f"{fqcn} {version}: the namespace {ns_name} takes publications, not syncs")
             continue
-        c = _collection(session, ns, name)
+        c = _collection(session, ns, name, kind)
         if _existing(session, c, version) is not None:
             continue
         info: dict = e["manifest"] if isinstance(e.get("manifest"), dict) else {}
@@ -427,13 +529,14 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
             imported += 1
         else:
             failed += 1
-        if fqcn not in names:
-            names.append(fqcn)
+        listed = roles if kind == "role" else names
+        if fqcn not in listed:
+            listed.append(fqcn)
         touched[c.id] = c
         audit.record(
             session,
-            "collection.published",
-            "collection",
+            f"{kind}.published",
+            kind,
             c.id,
             f"{fqcn} {version}",
             {"how": "sync", "source": src.name, "sha256": sha, "size": v.size, "job": str(job.id)},
@@ -445,7 +548,13 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
         refresh_collection(session, c)
     for w in (result or {}).get("warnings") or []:
         warnings.append(str(w)[:2000])
-    job.library_result = {"imported": imported, "failed": failed, "refused": refused, "collections": names[:200]}
+    job.library_result = {
+        "imported": imported,
+        "failed": failed,
+        "refused": refused,
+        "collections": names[:200],
+        "roles": roles[:200],
+    }
     job.warnings = (list(job.warnings or []) + warnings)[:50]
     if src is not None and src.sync_job_id == job.id:
         src.sync_status = job.status

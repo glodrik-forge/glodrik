@@ -3,7 +3,7 @@
 """The Library's Galaxy API (docs: design/library.md#installing): what ansible-galaxy (ansible-core 2.15 and later)
 calls, at one URL per organization, /api/library/<organization>/ (its name, or its id):
 
-    GET  /                                                  discovery: available_versions {"v3": "v3/"}
+    GET  /                                                  discovery: available_versions v1 (roles) and v3
     GET  v3/collections/[?namespace=]                       the collections one may see (for other Libraries' syncs)
     GET  v3/collections/<ns>/<name>/                        a collection
     GET  v3/collections/<ns>/<name>/versions/               its installable versions, in one page
@@ -11,8 +11,16 @@ calls, at one URL per organization, /api/library/<organization>/ (its name, or i
     GET  download/<ns>-<name>-<version>.tar.gz              the tarball, streamed from the storage
     POST v3/artifacts/collections/                          ansible-galaxy collection publish (multipart: file, sha256)
     GET  v3/imports/collections/<job id>/                   the publication's import, as Galaxy's import task
+    GET  v1/roles/[?owner__username=&name=&page=&page_size=] roles, as ansible-galaxy role install looks them up
+    GET  v1/roles/<id>/                                     a role
+    GET  v1/roles/<id>/versions/                            its installable versions with their download URLs
+    GET  v1/download/<signed>/<ns>.<role>-<version>.tar.gz  a role's tarball, without a token (see below)
 
 The same under api/ (a server URL ending in /api/ works too). Errors come in Galaxy's v3 format.
+
+ansible-galaxy uses the first server that has the v1 API for roles, and downloads a role's archive without
+sending the token. So a version's download_url is signed (role_download_url): it names the version and an
+expiry an hour away, with an HMAC of both by the secret key, and works without a token until then.
 
 Tokens: ansible-galaxy sends "Authorization: Token <token>"; "Bearer" works too. A personal API token sees what its
 user may see (view on a namespace installs from it, edit publishes there). A job's token (library_token, in the
@@ -45,12 +53,14 @@ from . import models as m
 from .access import EDIT, VIEW, Access, owner_may_use
 from .app import SessionDep
 from .library_jobs import max_bytes, publish, store
-from .library_store import CHUNK, SEMVER_RE, semver_key
+from .library_store import CHUNK, SEMVER_RE, version_key
 
 router = APIRouter(prefix="/api/library/{org}", include_in_schema=False)
 
 JOB_TOKEN_PREFIX = "gldjob_"  # noqa: S105 - a prefix, not a secret
 JOB_TOKEN_RE = re.compile(r"^gldjob_([0-9a-f]{32})_([0-9a-f]{64})$")
+ROLE_DOWNLOAD_TTL = 3600  # seconds a role's signed download URL works
+SIGNED_RE = re.compile(r"^([0-9a-f]{32})\.([0-9]{1,12})\.([0-9a-f]{64})$")
 
 
 class GalaxyProblem(HTTPException):
@@ -168,7 +178,11 @@ def _namespace(session: Session, who: Reader, org: m.Organization, name: str, ca
 def _collection(session: Session, who: Reader, org: m.Organization, ns_name: str, name: str):
     ns = _namespace(session, who, org, ns_name)
     c = session.scalars(
-        select(m.LibraryCollection).where(m.LibraryCollection.namespace_id == ns.id, m.LibraryCollection.name == name)
+        select(m.LibraryCollection).where(
+            m.LibraryCollection.namespace_id == ns.id,
+            m.LibraryCollection.kind == "collection",
+            m.LibraryCollection.name == name,
+        )
     ).first()
     if c is None or c.latest_version is None:
         raise GalaxyProblem(status.HTTP_404_NOT_FOUND, f"collection {ns_name}.{name} not found")
@@ -181,7 +195,7 @@ def _versions(session: Session, c: m.LibraryCollection) -> list[m.LibraryCollect
             m.LibraryCollectionVersion.collection_id == c.id, m.LibraryCollectionVersion.state == "ok"
         )
     ).all()
-    return sorted(found, key=lambda v: semver_key(v.version), reverse=True)
+    return sorted(found, key=lambda v: version_key(c.kind, v.version), reverse=True)
 
 
 def _base(request: Request, org: str) -> str:
@@ -210,7 +224,11 @@ def _collection_out(base: str, ns: m.LibraryNamespace, c: m.LibraryCollection) -
 
 def discovery(org: str, session: SessionDep, who: ReaderDep):
     _org(session, who, org)
-    return {"available_versions": {"v3": "v3/"}, "current_version": "v3", "description": "Glodrik Library"}
+    return {
+        "available_versions": {"v1": "v1/", "v3": "v3/"},
+        "current_version": "v1",
+        "description": "Glodrik Library",
+    }
 
 
 def list_collections(
@@ -227,7 +245,11 @@ def list_collections(
     stmt = (
         select(m.LibraryCollection, m.LibraryNamespace)
         .join(m.LibraryNamespace, m.LibraryNamespace.id == m.LibraryCollection.namespace_id)
-        .where(m.LibraryNamespace.organization_id == o.id, m.LibraryCollection.latest_version.is_not(None))
+        .where(
+            m.LibraryNamespace.organization_id == o.id,
+            m.LibraryCollection.kind == "collection",
+            m.LibraryCollection.latest_version.is_not(None),
+        )
         .order_by(m.LibraryNamespace.name, m.LibraryCollection.name)
     )
     if namespace:
@@ -493,6 +515,178 @@ def import_task(org: str, task: uuid.UUID, session: SessionDep, who: ReaderDep):
     return out
 
 
+# --- roles: Galaxy's v1 API, as ansible-galaxy role install calls it ------------------------------------------
+
+
+def role_download_url(base_url: str, org: str, secret_key: bytes, v: m.LibraryCollectionVersion, filename: str) -> str:
+    expires = int(datetime.now(UTC).timestamp()) + ROLE_DOWNLOAD_TTL
+    mac = hmac.new(secret_key, f"role-download:{v.id}:{expires}".encode(), hashlib.sha256).hexdigest()
+    return f"{base_url.rstrip('/')}/api/library/{quote(org, safe='')}/v1/download/{v.id.hex}.{expires}.{mac}/{filename}"
+
+
+def _public(request: Request) -> str:
+    """Glodrik's address for URLs ansible-galaxy opens: the address the request came to when it came directly (its
+    Host is what the client used), else GLODRIK_URL, as a proxy's Host may lack the port."""
+    if "x-forwarded-for" in request.headers and request.app.state.settings.public_url:
+        return request.app.state.settings.public_url
+    return str(request.base_url)
+
+
+def _roles_query(o: m.Organization):
+    return (
+        select(m.LibraryCollection, m.LibraryNamespace)
+        .join(m.LibraryNamespace, m.LibraryNamespace.id == m.LibraryCollection.namespace_id)
+        .where(
+            m.LibraryNamespace.organization_id == o.id,
+            m.LibraryCollection.kind == "role",
+            m.LibraryCollection.latest_version.is_not(None),
+        )
+    )
+
+
+def _role_out(request: Request, org: str, session: Session, ns: m.LibraryNamespace, c: m.LibraryCollection) -> dict:
+    base = _base(request, org)
+    versions = _versions(session, c)
+    latest = next((v for v in versions if v.version == c.latest_version), None)
+    info = (latest.manifest if latest else None) or {}
+    href = f"{base}v1/roles/{c.id}/"
+    return {
+        "id": str(c.id),
+        "url": href,
+        "name": c.name,
+        "namespace": ns.name,
+        "username": ns.name,
+        "description": c.description,
+        "role_type": "ANS",
+        "github_branch": "",
+        "min_ansible_version": info.get("min_ansible_version"),
+        "license": info.get("license"),
+        "company": info.get("company"),
+        "platforms": info.get("platforms") or [],
+        "download_count": 0,
+        "related": {"versions": f"{href}versions/"},
+        "summary_fields": {
+            "namespace": {"name": ns.name},
+            "provider_namespace": {"name": ns.name},
+            "dependencies": sorted((latest.dependencies or {}) if latest else {}),
+            "tags": c.tags or [],
+            "versions": [{"name": v.version, "release_date": _iso(v.imported_at)} for v in versions],
+        },
+        "created": _iso(c.created_at),
+        "modified": _iso(c.updated_at),
+    }
+
+
+def list_roles(
+    request: Request,
+    org: str,
+    session: SessionDep,
+    who: ReaderDep,
+    owner__username: str | None = None,
+    namespace: str | None = None,
+    name: str | None = None,
+    page: int = 1,
+    page_size: int = 50,
+):
+    """Roles one may see: by namespace (owner__username, as ansible-galaxy asks) and name; paged as Galaxy's v1."""
+    o = _org(session, who, org)
+    stmt = _roles_query(o).order_by(m.LibraryNamespace.name, m.LibraryCollection.name)
+    if owner__username or namespace:
+        stmt = stmt.where(m.LibraryNamespace.name == (owner__username or namespace))
+    if name:
+        stmt = stmt.where(m.LibraryCollection.name == name)
+    rows = [(c, ns) for c, ns in session.execute(stmt).all() if VIEW in who.caps(ns)]
+    page_size, page = max(1, min(page_size, 1000)), max(1, page)
+    first = (page - 1) * page_size
+    chosen = rows[first : first + page_size]
+    query = "&".join(
+        f"{k}={quote(v)}"
+        for k, v in (("owner__username", owner__username), ("namespace", namespace), ("name", name))
+        if v
+    )
+    url = f"{_base(request, org)}v1/roles/?{query + '&' if query else ''}page_size={page_size}&page="
+    nxt = f"{url}{page + 1}" if first + page_size < len(rows) else None
+    prev = f"{url}{page - 1}" if page > 1 else None
+    return {
+        "count": len(rows),
+        "next": nxt,
+        "next_link": nxt,
+        "previous": prev,
+        "previous_link": prev,
+        "results": [_role_out(request, org, session, ns, c) for c, ns in chosen],
+    }
+
+
+def _role(session: Session, who: Reader, o: m.Organization, id: str) -> tuple[m.LibraryNamespace, m.LibraryCollection]:
+    try:
+        c = session.get(m.LibraryCollection, uuid.UUID(id))
+    except ValueError:
+        c = None
+    ns = session.get(m.LibraryNamespace, c.namespace_id) if c is not None else None
+    if (
+        c is None
+        or ns is None
+        or c.kind != "role"
+        or c.latest_version is None
+        or ns.organization_id != o.id
+        or VIEW not in who.caps(ns)
+    ):
+        raise GalaxyProblem(status.HTTP_404_NOT_FOUND, "role not found")
+    return ns, c
+
+
+def get_role(request: Request, org: str, id: str, session: SessionDep, who: ReaderDep):
+    o = _org(session, who, org)
+    ns, c = _role(session, who, o, id)
+    return _role_out(request, org, session, ns, c)
+
+
+def list_role_versions(request: Request, org: str, id: str, session: SessionDep, who: ReaderDep):
+    """Every installable version, newest first, in one page; each with its signed download URL."""
+    o = _org(session, who, org)
+    ns, c = _role(session, who, o, id)
+    key, public = request.app.state.settings.secret_key, _public(request)
+    versions = _versions(session, c)
+    return {
+        "count": len(versions),
+        "next": None,
+        "next_link": None,
+        "previous": None,
+        "previous_link": None,
+        "results": [
+            {
+                "id": str(v.id),
+                "name": v.version,
+                "version": v.version,
+                "download_url": role_download_url(public, org, key, v, f"{ns.name}.{c.name}-{v.version}.tar.gz"),
+                "created": _iso(v.created_at),
+                "modified": _iso(v.imported_at),
+            }
+            for v in versions
+        ],
+    }
+
+
+def download_role(request: Request, org: str, signed: str, filename: str, session: SessionDep):
+    """A role version's tarball by its signed URL, without a token."""
+    found = SIGNED_RE.match(signed)
+    if found is None or int(found[2]) < datetime.now(UTC).timestamp():
+        raise GalaxyProblem(status.HTTP_404_NOT_FOUND, "not found, or the link expired: install again")
+    vid, expires = uuid.UUID(found[1]), int(found[2])
+    want = hmac.new(
+        request.app.state.settings.secret_key, f"role-download:{vid}:{expires}".encode(), hashlib.sha256
+    ).hexdigest()
+    v = session.get(m.LibraryCollectionVersion, vid) if hmac.compare_digest(want, found[3]) else None
+    st = store(request.app.state.settings)
+    if v is None or v.state != "ok" or not st.exists(v.sha256):
+        raise GalaxyProblem(status.HTTP_404_NOT_FOUND, "not found, or the link expired: install again")
+    return StreamingResponse(
+        st.chunks(v.sha256),
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Content-Length": str(v.size)},
+    )
+
+
 for root in ("", "api/"):
     router.add_api_route(f"/{root}", discovery, methods=["GET"])
     router.add_api_route(f"/{root}v3/collections/", list_collections, methods=["GET"])
@@ -503,4 +697,8 @@ for root in ("", "api/"):
     )
     router.add_api_route(f"/{root}v3/artifacts/collections/", upload, methods=["POST"])
     router.add_api_route(f"/{root}v3/imports/collections/{{task}}/", import_task, methods=["GET"])
+    router.add_api_route(f"/{root}v1/roles/", list_roles, methods=["GET"])
+    router.add_api_route(f"/{root}v1/roles/{{id}}/", get_role, methods=["GET"])
+    router.add_api_route(f"/{root}v1/roles/{{id}}/versions/", list_role_versions, methods=["GET"])
 router.add_api_route("/download/{filename}", download, methods=["GET"])
+router.add_api_route("/v1/download/{signed}/{filename}", download_role, methods=["GET"])

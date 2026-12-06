@@ -5,8 +5,11 @@ import type { CollectionVersion } from "./api";
 import {
   ansibleCfg,
   collectionsText,
+  compareRoleVersions,
   compareVersions,
+  contentPath,
   defaultVersion,
+  installCommand,
   libraryCapacity,
   libraryUrl,
   parseCollections,
@@ -30,6 +33,44 @@ describe("library", () => {
       "1.2.0",
       "1.10.0",
     ]);
+  });
+
+  it("orders a role's tags as ansible-galaxy does", () => {
+    expect(["1.9", "v1.10.3", "2.0", "1.9.0", "v1.2"].sort(compareRoleVersions)).toEqual([
+      "v1.2",
+      "1.9",
+      "1.9.0",
+      "v1.10.3",
+      "2.0",
+    ]);
+    expect(defaultVersion([v("1.9"), v("v1.10.0")], "role")?.version).toBe("v1.10.0");
+  });
+
+  it("names a role's page and how to install it", () => {
+    expect(contentPath("role", "r1")).toBe("/library/roles/r1");
+    expect(contentPath("collection", "c1")).toBe("/library/collections/c1");
+    expect(installCommand("role", "acme.web", "v1.2")).toBe(
+      "ansible-galaxy role install acme.web,v1.2",
+    );
+    expect(installCommand("collection", "acme.tools", "1.0.0")).toBe(
+      "ansible-galaxy collection install acme.tools:1.0.0",
+    );
+    expect(requirementsYml([{ name: "acme.web", version: "v1.2" }], "role")).toBe(
+      '---\nroles:\n  - name: acme.web\n    version: "v1.2"\n',
+    );
+  });
+
+  it("reads remote sources' roles line by line", () => {
+    const { collections, bad } = parseCollections(
+      "geerlingguy.docker 7.4.1\nlinux-system-roles",
+      "role",
+    );
+    expect(bad).toBeNull();
+    expect(collections).toEqual([
+      { name: "geerlingguy.docker", version: "7.4.1" },
+      { name: "linux-system-roles", version: null },
+    ]);
+    expect(parseCollections("acme.web >=1.0", "role").bad).toBe("acme.web >=1.0");
   });
 
   it("shows the highest imported version first", () => {

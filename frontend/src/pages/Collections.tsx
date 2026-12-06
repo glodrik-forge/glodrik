@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Library's collections (docs: design/library.md#in-the-navigation): every one the user may see, with its
-// latest version, description and tags, and whether it's published here or synced. The search box asks the API,
-// which also matches the latest version's modules and plugins ("nmcli" finds community.general).
+// The Library's collections, and its roles on the Roles page (docs: design/library.md#in-the-navigation): every one
+// the user may see, with its latest version, description and tags, and whether it's published here or synced. The
+// search box asks the API, which also matches the latest version's modules and plugins ("nmcli" finds
+// community.general).
 
 import {
   Alert,
@@ -28,11 +29,11 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { contentPath } from "../library";
 import { useOrg } from "../org";
 import { type Owners, useInTeam, useOwners } from "../owners";
 import { FilledBy } from "./Namespaces";
 
-const CollIcon = KIND_ICONS.collection;
 const FILLED = [
   { value: "published", label: "Published" },
   { value: "synced", label: "Synced" },
@@ -48,7 +49,8 @@ function useSettled(value: string, ms = 300): string {
   return settled;
 }
 
-export function CollectionsPage() {
+export function CollectionsPage({ kind = "collection" }: { kind?: Collection["kind"] }) {
+  const role = kind === "role";
   const { current: org } = useOrg();
   const owners = useOwners();
   const [search, setSearch] = useUrlSearch();
@@ -58,11 +60,11 @@ export function CollectionsPage() {
       (s) =>
         org
           ? api.get<Collection[]>(
-              `/collections?${new URLSearchParams({ organization: org.id, ...(q ? { q } : {}) })}`,
+              `/collections?${new URLSearchParams({ organization: org.id, kind, ...(q ? { q } : {}) })}`,
               s,
             )
           : Promise.resolve([]),
-      [org?.id, q],
+      [org?.id, q, kind],
     ),
     owners,
   );
@@ -85,15 +87,17 @@ export function CollectionsPage() {
   };
   useListKeys({
     table: "table.glodrik-collections",
-    search: "input[aria-label='Find a collection']",
+    search: `input[aria-label='Find a ${kind}']`,
     help: [],
   });
   return (
     <>
       <PageSection>
-        <Title headingLevel="h1">Collections</Title>
+        <Title headingLevel="h1">{role ? "Roles" : "Collections"}</Title>
         <p className="glodrik-muted">
-          What the Library has to install: published here or synced from remote sources.
+          {role
+            ? "Standalone roles for ansible-galaxy role install: uploaded here or synced from remote sources."
+            : "What the Library has to install: published here or synced from remote sources."}
         </p>
       </PageSection>
       <PageSection isFilled>
@@ -105,8 +109,8 @@ export function CollectionsPage() {
             <ToolbarContent>
               <ToolbarItem>
                 <SearchInput
-                  aria-label="Find a collection"
-                  placeholder="Find a collection, module or plugin…"
+                  aria-label={`Find a ${kind}`}
+                  placeholder={role ? "Find a role…" : "Find a collection, module or plugin…"}
                   value={search}
                   onChange={(_e, v) => setSearch(v)}
                   onClear={() => setSearch("")}
@@ -132,12 +136,13 @@ export function CollectionsPage() {
             </ToolbarContent>
           </Toolbar>
           <CollectionsTable
+            kind={kind}
             collections={shown}
             owners={owners}
             loaded={!!list.data}
             empty={
               all.length || q ? (
-                <EmptyState titleText="No collection matches" headingLevel="h2" variant="sm">
+                <EmptyState titleText={`No ${kind} matches`} headingLevel="h2" variant="sm">
                   <EmptyStateBody>
                     <Button variant="link" isInline onClick={clearFilters}>
                       Clear the filters
@@ -146,14 +151,15 @@ export function CollectionsPage() {
                 </EmptyState>
               ) : (
                 <EmptyState
-                  titleText="No collections yet"
+                  titleText={role ? "No roles yet" : "No collections yet"}
                   headingLevel="h2"
                   variant="sm"
-                  icon={CollIcon}
+                  icon={KIND_ICONS[kind]}
                 >
                   <EmptyStateBody>
-                    Publish one into a <Link to="/library/namespaces">namespace</Link>, or sync from
-                    a <Link to="/library/remote-sources">remote source</Link>.
+                    {role ? "Upload" : "Publish"} one into a{" "}
+                    <Link to="/library/namespaces">namespace</Link>, or sync from a{" "}
+                    <Link to="/library/remote-sources">remote source</Link>.
                   </EmptyStateBody>
                 </EmptyState>
               )
@@ -165,13 +171,15 @@ export function CollectionsPage() {
   );
 }
 
-/** Collections as a table, on the Collections page and a namespace's page (without the namespace there). */
+/** Collections (or roles) as a table, on the Collections and Roles pages and a namespace's page. */
 export function CollectionsTable({
+  kind = "collection",
   collections,
   owners,
   loaded,
   empty,
 }: {
+  kind?: Collection["kind"];
   collections: Collection[];
   owners: Owners;
   loaded: boolean;
@@ -188,12 +196,14 @@ export function CollectionsTable({
     { key: "name", dir: "asc" },
   );
   const paging = usePaging(sorted, JSON.stringify(collections.map((c) => c.id)));
+  const Icon = KIND_ICONS[kind];
+  const label = kind === "role" ? "Role" : "Collection";
   return (
     <>
-      <Table aria-label="Collections" variant="compact" className="glodrik-collections">
+      <Table aria-label={`${label}s`} variant="compact" className="glodrik-collections">
         <Thead>
           <Tr>
-            <Th sort={th("name")}>Collection</Th>
+            <Th sort={th("name")}>{label}</Th>
             <Th sort={th("latest")} modifier="nowrap">
               Latest version
             </Th>
@@ -205,13 +215,13 @@ export function CollectionsTable({
         <Tbody>
           {paging.shown.map((c) => (
             <Tr key={c.id}>
-              <Td dataLabel="Collection">
+              <Td dataLabel={label}>
                 <div className="glodrik-row-identity">
                   <span className="glodrik-row-icon">
-                    <CollIcon className={toneClass(KIND_TONES.collection)} aria-hidden />
+                    <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />
                   </span>
                   <div>
-                    <Link to={`/library/collections/${c.id}`} className="glodrik-name-link">
+                    <Link to={contentPath(c.kind, c.id)} className="glodrik-name-link">
                       {c.namespace}.{c.name}
                     </Link>
                     {c.deprecated && (

@@ -14,6 +14,7 @@ import CloudDownloadAltIcon from "@patternfly/react-icons/dist/esm/icons/cloud-d
 import CloudIcon from "@patternfly/react-icons/dist/esm/icons/cloud-icon";
 import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
+import CubesIcon from "@patternfly/react-icons/dist/esm/icons/cubes-icon";
 import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
 import EnvelopeIcon from "@patternfly/react-icons/dist/esm/icons/envelope-icon";
 import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt-icon";
@@ -62,6 +63,7 @@ export const KIND_TONES: Record<IconKind, KindTone> = {
   // The Library's content runs in jobs: the automation blue.
   namespace: "automation",
   collection: "automation",
+  role: "automation",
   remote_source: "automation",
   inventory: "infra",
   host: "infra",
@@ -92,6 +94,7 @@ export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   schedule: CalendarIcon,
   namespace: BookIcon,
   collection: ArchiveIcon,
+  role: CubesIcon,
   remote_source: CloudDownloadAltIcon,
   notifier: BellIcon,
   gateway: RouteIcon,

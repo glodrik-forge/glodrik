@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Library's namespaces (docs: design/library.md#namespaces-and-ownership): the organization's, with their owner,
-// collections and latest publication; each opens its page (Namespace.tsx), the form is a page of its own
+// collections, roles and latest publication; each opens its page (Namespace.tsx), the form is a page of its own
 // (NamespaceForm.tsx).
 
 import {
@@ -97,6 +97,7 @@ export function NamespacesPage() {
     {
       name: (n) => n.name,
       count: (n) => n.collection_count,
+      roles: (n) => n.role_count,
       latest: (n) => n.latest_at ?? "",
     },
     { key: "name", dir: "asc" },
@@ -143,7 +144,7 @@ export function NamespacesPage() {
           <div>
             <Title headingLevel="h1">Namespaces</Title>
             <p className="glodrik-muted">
-              Where the Library's collections are published, each owned by a team or the
+              Where the Library's collections and roles are published, each owned by a team or the
               organization.
             </p>
           </div>
@@ -201,6 +202,7 @@ export function NamespacesPage() {
                   <Th sort={th("count")} modifier="nowrap">
                     Collections
                   </Th>
+                  <Th sort={th("roles")}>Roles</Th>
                   <Th sort={th("latest")} modifier="nowrap">
                     Latest version
                   </Th>
@@ -227,6 +229,7 @@ export function NamespacesPage() {
                       </div>
                     </Td>
                     <Td dataLabel="Collections">{n.collection_count}</Td>
+                    <Td dataLabel="Roles">{n.role_count}</Td>
                     <Td dataLabel="Latest version" modifier="nowrap">
                       {n.latest_at ? (
                         <Tooltip content={formatTime(n.latest_at)}>
@@ -253,7 +256,7 @@ export function NamespacesPage() {
                         edit={can(n, "edit") && `/library/namespaces/${n.id}/edit`}
                         remove={
                           can(n, "edit") &&
-                          (n.collection_count
+                          (n.collection_count || n.role_count
                             ? { disabled: "Only an empty namespace can be deleted" }
                             : () => setDeleting(n))
                         }

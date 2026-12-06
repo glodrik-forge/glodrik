@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's import of collection tarballs (docs: design/library.md#getting-content-in), run in the management
-EE without network by playbooks/library.yml:
+"""The Library's import of collection and role tarballs (docs: design/library.md#getting-content-in), run in the
+management EE without network by playbooks/library.yml:
 
     python3 library_import.py <jobs.json> <out dir> [threads]
 
-jobs.json lists the tarballs: [{"file", "namespace", "name", "version"}]. For each, it unpacks the tarball as
-plain data, checks MANIFEST.json against what the version claims to be and FILES.json against the files, reads
-meta/runtime.yml (requires_ansible), the README, and lists the contents with their documentation (one
-ansible-doc --metadata-dump, which reads the collection's own code, hence the container without network).
+jobs.json lists the tarballs: [{"file", "namespace", "name", "version", "kind"}]. For each collection, it unpacks
+the tarball as plain data, checks MANIFEST.json against what the version claims to be and FILES.json against the
+files, reads meta/runtime.yml (requires_ansible), the README, and lists the contents with their documentation (one
+ansible-doc --metadata-dump, which reads the collection's own code, hence the container without network). For a
+role (kind "role"), it finds meta/main.yml (at the top or in the one top directory) and reads its galaxy_info
+(manifest, min_ansible_version), dependencies, the README and meta/argument_specs.yml.
 threads tarballs (default 1) are imported at once; each one's log is printed in one piece when it's done. It
 writes <out dir>/<n>.json per tarball: {ok, error, requires_ansible, readme, contents, docs, warnings};
 <out dir>/status.json says whether all were imported, and the first reason if not.
@@ -152,11 +154,12 @@ def requires_ansible(root: Path) -> str | None:
 
 
 def readme(root: Path, info: dict) -> str:
-    name = info.get("readme") or "README.md"
-    path = root / name
-    if not path.is_file() or ".." in Path(name).parts:
-        return ""
-    return path.read_text(errors="replace")[:MAX_README]
+    names = [info["readme"]] if info.get("readme") else ["README.md", "README.rst", "README.txt", "README"]
+    for name in names:
+        path = root / str(name)
+        if path.is_file() and not path.is_symlink() and ".." not in Path(str(name)).parts:
+            return path.read_text(errors="replace")[:MAX_README]
+    return ""
 
 
 def ansible_doc(args: list[str], env: dict) -> tuple[dict, str | None]:
@@ -214,24 +217,11 @@ def contents(root: Path, fqcn: str, collections_dir: Path) -> tuple[list[dict], 
             log(f"  {kind}: {len(names)}")
     roles = root / "roles"
     for d in sorted(roles.iterdir()) if roles.is_dir() else []:
-        if not d.is_dir():
-            continue
-        description = ""
-        meta = d / "meta" / "main.yml"
-        try:
-            data = yaml.safe_load(meta.read_text()) if meta.is_file() else None
-            if isinstance(data, dict) and isinstance(data.get("galaxy_info"), dict):
-                description = str(data["galaxy_info"].get("description") or "")
-        except (OSError, yaml.YAMLError):
-            warnings.append(f"roles/{d.name}/meta/main.yml doesn't parse")
-        found.append({"content_type": "role", "name": d.name, "description": description[:500]})
-        spec = d / "meta" / "argument_specs.yml"
-        try:
-            specs = yaml.safe_load(spec.read_text()) if spec.is_file() else None
-            if isinstance(specs, dict):
-                docs.setdefault("role", {})[d.name] = {"argument_specs": specs.get("argument_specs") or {}}
-        except (OSError, yaml.YAMLError):
-            warnings.append(f"roles/{d.name}/meta/argument_specs.yml doesn't parse")
+        if d.is_dir():
+            meta, _ = role_meta(d, f"roles/{d.name}/", warnings)
+            info = meta.get("galaxy_info")
+            description = str(info.get("description") or "") if isinstance(info, dict) else ""
+            role_entry(d, d.name, description, found, docs, f"roles/{d.name}/", warnings)
     playbooks = root / "playbooks"
     for p in sorted(playbooks.glob("*.y*ml")) if playbooks.is_dir() else []:
         found.append({"content_type": "playbook", "name": p.stem, "description": ""})
@@ -242,7 +232,114 @@ def contents(root: Path, fqcn: str, collections_dir: Path) -> tuple[list[dict], 
     return found, docs, warnings
 
 
+def role_meta(d: Path, at: str, warnings: list[str]) -> tuple[dict, bool]:
+    """A role's meta/main.yml (or .yaml): (its content, whether it's there)."""
+    for name in ("main.yml", "main.yaml"):
+        meta = d / "meta" / name
+        if meta.is_file() and not meta.is_symlink():
+            try:
+                data = yaml.safe_load(meta.read_text())
+            except (OSError, yaml.YAMLError) as e:
+                warnings.append(f"{at}meta/{name} doesn't parse: {str(e)[:200]}")
+                return {}, True
+            return (data if isinstance(data, dict) else {}), True
+    return {}, False
+
+
+def role_entry(d: Path, name: str, description: str, found: list, docs: dict, at: str, warnings: list) -> None:
+    """The role in a list of contents, with its meta/argument_specs.yml as its documentation."""
+    found.append({"content_type": "role", "name": name, "description": description[:500]})
+    for spec_name in ("argument_specs.yml", "argument_specs.yaml"):
+        spec = d / "meta" / spec_name
+        if not spec.is_file():
+            continue
+        try:
+            specs = yaml.safe_load(spec.read_text())
+            if isinstance(specs, dict):
+                docs.setdefault("role", {})[name] = {"argument_specs": specs.get("argument_specs") or {}}
+        except (OSError, yaml.YAMLError):
+            warnings.append(f"{at}meta/{spec_name} doesn't parse")
+        return
+
+
+def role_dependencies(meta: dict) -> dict[str, str]:
+    """meta/main.yml's dependencies as {name: version}: "ns.role", {role: …} or {src: …, version: …}."""
+    out: dict[str, str] = {}
+    deps = meta.get("dependencies") or []
+    for d in deps if isinstance(deps, list) else []:
+        name: object
+        version: object = "*"
+        if isinstance(d, str):
+            name = d
+        elif isinstance(d, dict):
+            name = d.get("role") or d.get("name") or d.get("src")
+            version = d.get("version") or "*"
+        else:
+            continue
+        if isinstance(name, str) and name.strip():
+            out[name.strip()[:300]] = str(version)[:100]
+    return out
+
+
+def role_root(work: Path) -> Path:
+    """The role's directory in the unpacked tarball: the top, or its one directory (as GitHub's tarballs)."""
+    if (work / "meta").is_dir():
+        return work
+    tops = [p for p in work.iterdir() if not p.name.startswith(".")]
+    if len(tops) == 1 and tops[0].is_dir() and not tops[0].is_symlink() and (tops[0] / "meta").is_dir():
+        return tops[0]
+    raise ImportError_("Not a role: meta/main.yml is missing")
+
+
+def import_role(job: dict, work: Path) -> dict:
+    fqrn = f"{job['namespace']}.{job['name']}"
+    log(f"Importing the role {fqrn} {job['version']}")
+    unpacked = work / "role"
+    unpacked.mkdir()
+    unpack(Path(job["file"]), unpacked)
+    root = role_root(unpacked)
+    warnings: list[str] = []
+    meta, there = role_meta(root, "", warnings)
+    if not there:
+        raise ImportError_("Not a role: meta/main.yml is missing")
+    info = meta.get("galaxy_info")
+    if not isinstance(info, dict):
+        info = {}
+        warnings.append("meta/main.yml has no galaxy_info")
+    log("  meta/main.yml read")
+    manifest = json.loads(json.dumps(info, default=str))  # dates and the like as text
+    requires = info.get("min_ansible_version")
+    dependencies = role_dependencies(meta)
+    found: list[dict] = []
+    docs: dict = {}
+    role_entry(root, job["name"], str(info.get("description") or ""), found, docs, "", warnings)
+    result = {
+        "ok": True,
+        "manifest": manifest,
+        "dependencies": dependencies,
+        "requires_ansible": f">={requires}" if requires else None,
+        "readme": readme(root, {}),
+        "contents": found,
+        "docs": docs,
+    }
+    if requires:
+        log(f"  min_ansible_version: {requires}")
+    if dependencies:
+        log(f"  dependencies: {', '.join(dependencies)}")
+    if not result["readme"]:
+        log("  no README")
+    if "role" in docs:
+        log("  meta/argument_specs.yml read")
+    for w in warnings:
+        log(f"  warning: {w}")
+    result["warnings"] = warnings[:20]
+    log(f"Imported the role {fqrn} {job['version']}")
+    return result
+
+
 def import_one(job: dict, work: Path) -> dict:
+    if job.get("kind") == "role":
+        return import_role(job, work)
     fqcn = f"{job['namespace']}.{job['name']}"
     log(f"Importing {fqcn} {job['version']}")
     collections_dir = work / "collections"

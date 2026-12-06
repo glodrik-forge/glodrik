@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's jobs (docs: design/library.md): importing a collection version (kind "library_import") and a
-remote source's sync (kind "library_sync").
+"""The Library's jobs (docs: design/library.md): importing a collection's or role's version (kind
+"library_import") and a remote source's sync (kind "library_sync").
 
 Both run Glodrik's own playbook (playbooks/library.yml) with ansible-runner in the management EE. An import
 gets the tarball from the API (GET /api/internal/jobs/{id}/library-artifact) and runs scripts/library_import.py
@@ -180,7 +180,13 @@ def run_import(
     eedir = jobdir / "ee"
     filename = f"{spec.namespace}-{spec.name}-{spec.version}.tar.gz"
     entries = [
-        {"file": f"{EE_ROOT}/files/{filename}", "namespace": spec.namespace, "name": spec.name, "version": spec.version}
+        {
+            "file": f"{EE_ROOT}/files/{filename}",
+            "namespace": spec.namespace,
+            "name": spec.name,
+            "version": spec.version,
+            "kind": spec.content,
+        }
     ]
     render(eedir, "import", {"glodrik_threads": threads})
     fetch(eedir / "files" / filename)
@@ -244,6 +250,7 @@ def run_sync(
             "token",
             "auth_url",
             "collections",
+            "roles",
             "version_regex",
             "latest_count",
             "ansible_version",
@@ -252,7 +259,7 @@ def run_sync(
             "skip_tls_verify",
         )
     }
-    _write(down / "secrets" / "source.json", json.dumps({**source, "have": spec.have}))
+    _write(down / "secrets" / "source.json", json.dumps({**source, "have": spec.have, "have_roles": spec.have_roles}))
     (down / "secrets" / "environment.json").unlink()
     _write(down / "secrets" / "environment.json", json.dumps(sync_environment(spec)))
     if spec.ca_certificates is not None:
@@ -297,7 +304,13 @@ def run_sync(
             ns, coll = v["name"].split(".")
             shutil.move(src, imp / "files" / v["file"])
             entries.append(
-                {"file": f"{EE_ROOT}/files/{v['file']}", "namespace": ns, "name": coll, "version": v["version"]}
+                {
+                    "file": f"{EE_ROOT}/files/{v['file']}",
+                    "namespace": ns,
+                    "name": coll,
+                    "version": v["version"],
+                    "kind": v.get("kind", "collection"),
+                }
             )
         _write(imp / "files" / "imports.json", json.dumps(entries))
 

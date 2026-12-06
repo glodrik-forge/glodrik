@@ -5,13 +5,16 @@ management EE with network by playbooks/library.yml:
 
     python3 library_sync.py <source.json> <out dir> [threads]
 
-source.json is the spec's source (url, token, auth_url, collections, filters) and "have" (what the Library has).
-It talks to the server's Galaxy v3 API as ansible-galaxy does: discovery, a namespace's collections, a
-collection's versions, a version's details, the download. What matches the filters and isn't in the Library yet
-is downloaded into <out dir>/files/, threads versions at once (default 4), and checked against its SHA-256; with
-dependencies, each dependency's highest version that fits its range follows. <out dir>/sync.json lists the
-downloads ({name, version, sha256, size, file, manifest}) and warnings. The proxy comes from the environment, the
-CA bundle from SSL_CERT_FILE; the token never appears in the output.
+source.json is the spec's source (url, token, auth_url, collections, roles, filters), "have" and "have_roles"
+(what the Library has). It talks to the server's Galaxy API as ansible-galaxy does: for collections v3 (discovery,
+a namespace's collections, a collection's versions, a version's details, the download), for roles v1 (a role by
+namespace and name, a namespace's roles, a role's versions with their download URL, or GitHub's archive of the
+tag as ansible-galaxy falls back to). What matches the filters and isn't in the Library yet is downloaded into
+<out dir>/files/, threads versions at once (default 4), and checked against its SHA-256 where the server gives
+one; with dependencies, each dependency's highest version that fits its range follows (of a role: its newest).
+<out dir>/sync.json lists the downloads ({kind, name, version, sha256, size, file, manifest}) and warnings. The
+proxy comes from the environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and
+goes only to the server itself.
 """
 
 from __future__ import annotations
@@ -110,6 +113,7 @@ class Server:
         self.bearer: str | None = None
         self.bearer_lock = threading.Lock()
         self.api = ""
+        self.v1 = ""
 
     def _auth(self) -> dict:
         if not self.token:
@@ -129,11 +133,14 @@ class Server:
             with urllib.request.urlopen(req, context=self.ctx, timeout=TIMEOUT) as r:  # noqa: S310
                 self.bearer = json.loads(r.read())["access_token"]
 
-    def get(self, url: str, raw: bool = False):
+    def get(self, url: str, raw: bool = False, elsewhere: bool = False):
+        """elsewhere: the URL may be on another server (a role's archive on GitHub), which doesn't get the token."""
         url = urllib.parse.urljoin(self.url, url)
+        same = urllib.parse.urlsplit(url).netloc == urllib.parse.urlsplit(self.url).netloc
         for attempt in range(4):
+            auth = self._auth() if same or not elsewhere else {}
             req = urllib.request.Request(  # noqa: S310
-                url, headers={"Accept": "application/json", "User-Agent": "Glodrik-Library", **self._auth()}
+                url, headers={"Accept": "application/json", "User-Agent": "Glodrik-Library", **auth}
             )
             try:
                 r = urllib.request.urlopen(req, context=self.ctx, timeout=TIMEOUT)  # noqa: S310
@@ -145,23 +152,30 @@ class Server:
                 raise
         raise RuntimeError("unreachable")
 
-    def discover(self) -> None:
+    def discover(self, need: tuple[str, ...] = ("v3",)) -> None:
+        """The API's root and its v3 (collections) and v1 (roles) paths; need: those that must be there."""
         for candidate in (self.url, urllib.parse.urljoin(self.url, "api/")):
             try:
                 data = self.get(candidate)
             except (urllib.error.HTTPError, ValueError):
                 continue
-            if isinstance(data, dict) and "v3" in (data.get("available_versions") or {}):
+            versions = data.get("available_versions") if isinstance(data, dict) else None
+            if isinstance(versions, dict) and any(v in versions for v in ("v1", "v3")):
+                missing = [v for v in need if v not in versions]
+                if missing:
+                    what = {"v1": "v1 API (roles)", "v3": "v3 API (collections)"}
+                    raise SystemExit(f"The Galaxy server has no {' and no '.join(what[v] for v in missing)}")
                 self.url = candidate
-                self.api = urllib.parse.urljoin(candidate, data["available_versions"]["v3"])
+                self.api = urllib.parse.urljoin(candidate, versions["v3"]) if "v3" in versions else ""
+                self.v1 = urllib.parse.urljoin(candidate, versions["v1"]) if "v1" in versions else ""
                 return
-        raise SystemExit(f"Not a Galaxy server with the v3 API: {self.url}")
+        raise SystemExit(f"Not a Galaxy server: {self.url}")
 
     def pages(self, url: str):
         for _ in range(MAX_PAGES):
             data = self.get(url)
             yield from data.get("data") or data.get("results") or []
-            nxt = (data.get("links") or {}).get("next") or data.get("next")
+            nxt = (data.get("links") or {}).get("next") or data.get("next_link") or data.get("next")
             if not nxt:
                 return
             url = urllib.parse.urljoin(self.url, nxt)
@@ -178,6 +192,26 @@ class Server:
     def version(self, fqcn: str, version: str) -> dict:
         ns, name = fqcn.split(".")
         return self.get(urllib.parse.urljoin(self.api, f"collections/{ns}/{name}/versions/{version}/"))
+
+    def role(self, fqrn: str) -> dict | None:
+        """A role by namespace and name, as ansible-galaxy looks it up."""
+        ns, name = fqrn.rsplit(".", 1)
+        q = urllib.parse.urlencode({"owner__username": ns, "name": name})
+        found = self.get(urllib.parse.urljoin(self.v1, f"roles/?{q}"))
+        results = (found.get("results") or []) if isinstance(found, dict) else []
+        return results[0] if results else None
+
+    def roles_of(self, namespace: str) -> list[str]:
+        q = urllib.parse.urlencode({"owner__username": namespace, "page_size": 100})
+        out = set()
+        for r in self.pages(urllib.parse.urljoin(self.v1, f"roles/?{q}")):
+            ns = ((r.get("summary_fields") or {}).get("namespace") or {}).get("name") or r.get("namespace")
+            if isinstance(r.get("name"), str) and (ns is None or str(ns) == namespace):
+                out.add(f"{namespace}.{r['name']}")
+        return sorted(out)
+
+    def role_versions(self, role: dict) -> list[dict]:
+        return list(self.pages(urllib.parse.urljoin(self.v1, f"roles/{role['id']}/versions/?page_size=100")))
 
 
 def select(versions: list[dict], entry_range: str | None, src: dict) -> list[str]:
@@ -201,10 +235,10 @@ def select(versions: list[dict], entry_range: str | None, src: dict) -> list[str
     return out
 
 
-def download(server: Server, detail: dict, dest: Path) -> tuple[str, int]:
+def download(server: Server, detail: dict, dest: Path, elsewhere: bool = False) -> tuple[str, int]:
     want = (detail.get("artifact") or {}).get("sha256")
     h, size = hashlib.sha256(), 0
-    with server.get(detail["download_url"], raw=True) as r, dest.open("wb") as f:
+    with server.get(detail["download_url"], raw=True, elsewhere=elsewhere) as r, dest.open("wb") as f:
         while chunk := r.read(1024 * 1024):
             size += len(chunk)
             if size > MAX_DOWNLOAD:
@@ -241,6 +275,117 @@ def fetch(server: Server, src: dict, out: Path, fqcn: str, version: str) -> dict
     }
 
 
+ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+
+
+def loose_key(version: str) -> tuple:
+    """A role's versions in ansible-galaxy's order (as the API's library_store.loose_key)."""
+    parts = re.findall(r"\d+|[A-Za-z]+", version.removeprefix("v").removeprefix("V"))
+    return tuple((1, int(p), "") if p.isdigit() else (0, 0, p.lower()) for p in parts)
+
+
+def select_roles(versions: list[dict], wanted: str | None, src: dict) -> list[str]:
+    """A role's versions to have, newest first: the one named, or all by the version pattern and the latest
+    count."""
+    names = [str(v.get("name") or "") for v in versions]
+    names = [n for n in names if ROLE_VERSION_RE.match(n)]
+    if wanted:
+        return [n for n in names if n == wanted]
+    regex = re.compile(src["version_regex"]) if src.get("version_regex") else None
+    out = sorted((n for n in names if regex is None or regex.search(n)), key=loose_key, reverse=True)
+    return out[: src["latest_count"]] if src.get("latest_count") else out
+
+
+def role_dependencies(role: dict) -> list[str]:
+    """A role's dependencies as the server lists them: names with a namespace (ns.role)."""
+    out = []
+    for d in (role.get("summary_fields") or {}).get("dependencies") or []:
+        name = d if isinstance(d, str) else (d.get("name") or d.get("role") if isinstance(d, dict) else None)
+        if isinstance(name, str) and name.count(".") == 1:
+            out.append(name)
+    return out
+
+
+def fetch_role(server: Server, out: Path, fqrn: str, role: dict, version: dict) -> dict | str:
+    """A role version's download (its download_url, else GitHub's archive of the tag): its entry for sync.json,
+    or why not."""
+    name = str(version.get("name"))
+    url = version.get("download_url")
+    if not url and role.get("github_user") and role.get("github_repo"):
+        url = f"https://github.com/{role['github_user']}/{role['github_repo']}/archive/{name}.tar.gz"
+    if not url:
+        return "the server names no download"
+    dest = out / "files" / f"role-{fqrn}-{name}.tar.gz"
+    try:
+        sha, size = download(server, {"download_url": url}, dest, elsewhere=True)
+    except (urllib.error.URLError, ValueError, KeyError, OSError) as e:
+        return str(e) or type(e).__name__
+    return {
+        "kind": "role",
+        "name": fqrn,
+        "version": name,
+        "sha256": sha,
+        "size": size,
+        "file": dest.name,
+        "manifest": {"description": str(role.get("description") or "")[:2000]},
+    }
+
+
+def sync_roles(server: Server, src: dict, out: Path, pool: ThreadPoolExecutor, warnings: list[str]) -> list[dict]:
+    have = {k: set(v) for k, v in (src.get("have_roles") or {}).items()}
+    downloads: list[dict] = []
+    queue: list[tuple[str, str | None, bool]] = []  # (ns.role, version, dependency)
+    for entry in src.get("roles") or []:
+        name = entry["name"]
+        if "." in name:
+            queue.append((name, entry.get("version"), False))
+            continue
+        try:
+            found = server.roles_of(name)
+        except urllib.error.HTTPError as e:
+            warnings.append(f"{name}: the server answered {e.code}")
+            continue
+        log(f"{name}: {len(found)} roles")
+        queue.extend((fqrn, entry.get("version"), False) for fqrn in found)
+    done: set[str] = set()
+    while queue:
+        fqrn, wanted, dependency = queue.pop(0)
+        if f"{fqrn} {wanted}" in done or (dependency and have.get(fqrn)):
+            continue
+        done.add(f"{fqrn} {wanted}")
+        try:
+            role = server.role(fqrn)
+            versions = server.role_versions(role) if role is not None else []
+        except urllib.error.HTTPError as e:
+            warnings.append(f"role {fqrn}: the server answered {e.code}")
+            log(f"role {fqrn}: {e.code}")
+            continue
+        if role is None:
+            warnings.append(f"role {fqrn}: not found")
+            log(f"role {fqrn}: not found")
+            continue
+        chosen = select_roles(versions, wanted, src)
+        if dependency:
+            chosen = chosen[:1]
+        if wanted and not chosen:
+            warnings.append(f"role {fqrn} {wanted}: no such version")
+        new = [v for v in chosen if v not in have.get(fqrn, set())]
+        log(f"role {fqrn}: {len(chosen)} versions match, {len(new)} new")
+        by_name = {str(v.get("name")): v for v in versions}
+        got_all = pool.map(lambda n, f=fqrn, r=role, b=by_name: fetch_role(server, out, f, r, b[n]), new)
+        for version, got in zip(new, got_all, strict=True):
+            if isinstance(got, str):
+                warnings.append(f"role {fqrn} {version}: {got}"[:500])
+                log(f"  {version}: failed ({got})")
+                continue
+            downloads.append(got)
+            have.setdefault(fqrn, set()).add(version)
+            log(f"  {version}: downloaded ({got['size'] // 1024} KiB)")
+        if new and src.get("dependencies", True):
+            queue.extend((dep, None, True) for dep in role_dependencies(role))
+    return downloads
+
+
 def main() -> int:
     src = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
@@ -253,8 +398,8 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
     (out / "files").mkdir(exist_ok=True)
     have = {k: set(v) for k, v in (src.get("have") or {}).items()}
     server = Server(src)
-    server.discover()
-    log(f"Galaxy API at {server.api}")
+    server.discover(tuple(v for v, what in (("v3", "collections"), ("v1", "roles")) if src.get(what)) or ("v3",))
+    log(f"Galaxy API at {server.url}")
     warnings: list[str] = []
     downloads: list[dict] = []
     queue: list[tuple[str, str | None, bool]] = []  # (fqcn, range, dependency)
@@ -304,6 +449,8 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
                 for dep, dep_range in (got["manifest"].get("dependencies") or {}).items():
                     if isinstance(dep, str) and dep.count(".") == 1:
                         queue.append((dep, str(dep_range), True))
+    if src.get("roles"):
+        downloads.extend(sync_roles(server, src, out, pool, warnings))
     (out / "sync.json").write_text(json.dumps({"versions": downloads, "warnings": warnings[:50]}))
     log(f"{len(downloads)} new versions downloaded")
     return 0

@@ -130,7 +130,7 @@ export function RemoteSourcePage() {
                   <Button
                     icon={<SyncIcon />}
                     onClick={() => void sync()}
-                    isDisabled={busy || !r.collections.length}
+                    isDisabled={busy || !(r.collections.length || r.roles.length)}
                   >
                     Sync now
                   </Button>
@@ -244,29 +244,53 @@ export function RemoteSourcePage() {
                   title="What to sync"
                   onEdit={edit}
                   after={
-                    r.collections.length > 0 && (
-                      <Table aria-label="Collections" variant="compact">
-                        <Thead>
-                          <Tr>
-                            <Th>Collection or namespace</Th>
-                            <Th>Versions</Th>
-                          </Tr>
-                        </Thead>
-                        <Tbody>
-                          {r.collections.map((c) => (
-                            <Tr key={c.name}>
-                              <Td dataLabel="Collection or namespace" className="glodrik-mono">
-                                {c.name}
-                              </Td>
-                              <Td dataLabel="Versions" className="glodrik-mono">
-                                {c.version ??
-                                  (c.name.includes(".") ? "All" : "All, of every collection")}
-                              </Td>
+                    <>
+                      {r.collections.length > 0 && (
+                        <Table aria-label="Collections" variant="compact">
+                          <Thead>
+                            <Tr>
+                              <Th>Collection or namespace</Th>
+                              <Th>Versions</Th>
                             </Tr>
-                          ))}
-                        </Tbody>
-                      </Table>
-                    )
+                          </Thead>
+                          <Tbody>
+                            {r.collections.map((c) => (
+                              <Tr key={c.name}>
+                                <Td dataLabel="Collection or namespace" className="glodrik-mono">
+                                  {c.name}
+                                </Td>
+                                <Td dataLabel="Versions" className="glodrik-mono">
+                                  {c.version ??
+                                    (c.name.includes(".") ? "All" : "All, of every collection")}
+                                </Td>
+                              </Tr>
+                            ))}
+                          </Tbody>
+                        </Table>
+                      )}
+                      {r.roles.length > 0 && (
+                        <Table aria-label="Roles" variant="compact">
+                          <Thead>
+                            <Tr>
+                              <Th>Role</Th>
+                              <Th>Versions</Th>
+                            </Tr>
+                          </Thead>
+                          <Tbody>
+                            {r.roles.map((c) => (
+                              <Tr key={c.name}>
+                                <Td dataLabel="Role" className="glodrik-mono">
+                                  {c.name}
+                                </Td>
+                                <Td dataLabel="Versions" className="glodrik-mono">
+                                  {c.version ?? "All"}
+                                </Td>
+                              </Tr>
+                            ))}
+                          </Tbody>
+                        </Table>
+                      )}
+                    </>
                   }
                 >
                   <Row term="Filters">
@@ -275,7 +299,9 @@ export function RemoteSourcePage() {
                   <Row term="Download dependencies">
                     <SettingStatus enabled={r.dependencies} />
                   </Row>
-                  {!r.collections.length && <Row term="Collections">{none("None yet")}</Row>}
+                  {!r.collections.length && !r.roles.length && (
+                    <Row term="Collections and roles">{none("None yet")}</Row>
+                  )}
                 </Card>
               </div>
             </div>

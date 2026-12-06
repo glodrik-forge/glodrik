@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A collection's page (docs: design/library.md#a-collections-page): a version picker at the top switches Details,
-// Contents and Dependencies to another version; Versions lists them all, Import log is the selected version's
-// import job, Used by the projects whose last sync installed it, Permissions its namespace's.
+// A collection's or role's page (docs: design/library.md#a-collections-page): a version picker at the top switches
+// Details, Contents and Dependencies to another version; Versions lists them all, Import log is the selected
+// version's import job, Used by the projects whose last sync installed it, Permissions its namespace's. A role's
+// Contents is the role with its argument specs, its Dependencies the roles its meta/main.yml names.
 
 import {
   Alert,
@@ -33,6 +34,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
+  type Collection,
   type CollectionDetail,
   type CollectionUse,
   type CollectionVersion,
@@ -62,13 +64,17 @@ import { useSort } from "../components/useSort";
 import { KIND_ICONS, toneClass } from "../kindIcons";
 import {
   CONTENT_TYPES,
-  compareVersions,
   contentCount,
+  contentList,
+  contentPath,
   defaultVersion,
   formatSize,
+  installCommand,
+  kindNoun,
   requirementsYml,
   STATE_LABELS,
   sourceText,
+  versionOrder,
 } from "../library";
 import { useOwners } from "../owners";
 import { Output } from "./Job";
@@ -103,15 +109,17 @@ export function CollectionPage() {
   const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "details";
   const loaded = useLoad((s) => api.get<CollectionDetail>(`/collections/${id}`, s), [id]);
   const c = loaded.data;
+  const kind = c?.kind ?? "collection";
+  const noun = kindNoun(kind);
   const fqcn = c ? `${c.namespace}.${c.name}` : "";
   useBreadcrumb([{ label: fqcn || "…" }]);
   const auditLink = useAuditLink(c ? { ...c, name: fqcn } : null);
   const versions = useMemo(
-    () => [...(c?.versions ?? [])].sort((a, b) => compareVersions(b.version, a.version)),
-    [c?.versions],
+    () => [...(c?.versions ?? [])].sort((a, b) => versionOrder(kind)(b.version, a.version)),
+    [c?.versions, kind],
   );
   const chosen = params.get("version");
-  const version = versions.find((v) => v.version === chosen) ?? defaultVersion(versions);
+  const version = versions.find((v) => v.version === chosen) ?? defaultVersion(versions, kind);
   const detail = useLoad(
     (s) =>
       version
@@ -156,7 +164,7 @@ export function CollectionPage() {
     try {
       await download(
         `/collection-versions/${v.id}/download`,
-        `${c?.namespace}-${c?.name}-${v.version}.tar.gz`,
+        `${c?.namespace}${kind === "role" ? "." : "-"}${c?.name}-${v.version}.tar.gz`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -183,7 +191,7 @@ export function CollectionPage() {
           >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-                <KindTitle kind="collection">{fqcn}</KindTitle>
+                <KindTitle kind={kind}>{fqcn}</KindTitle>
                 <FilledBy ns={c} />
                 {c.deprecated && (
                   <span className="glodrik-badge glodrik-badge-neutral">Deprecated</span>
@@ -250,7 +258,7 @@ export function CollectionPage() {
                   >
                     <DropdownList>
                       <DropdownItem onClick={() => void deprecate(!c.deprecated)}>
-                        {c.deprecated ? "Undeprecate collection" : "Deprecate collection"}
+                        {c.deprecated ? `Undeprecate ${noun}` : `Deprecate ${noun}`}
                       </DropdownItem>
                     </DropdownList>
                   </Dropdown>
@@ -271,7 +279,7 @@ export function CollectionPage() {
           <Tabs
             activeKey={tab}
             onSelect={(_e, k) => go({ tab: String(k) })}
-            aria-label="Collection"
+            aria-label={kind === "role" ? "Role" : "Collection"}
           >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="contents" title={<TabTitleText>Contents</TabTitleText>} />
@@ -316,6 +324,7 @@ export function CollectionPage() {
         )}
         {c && version && tab === "details" && (
           <Details
+            kind={kind}
             fqcn={fqcn}
             collectionId={c.id}
             version={version}
@@ -325,9 +334,16 @@ export function CollectionPage() {
           />
         )}
         {c && version && tab === "contents" && (
-          <Contents fqcn={fqcn} versionId={version.id} contents={detail.data?.contents ?? []} />
+          <Contents
+            kind={kind}
+            fqcn={fqcn}
+            versionId={version.id}
+            contents={detail.data?.contents ?? []}
+          />
         )}
-        {c && version && tab === "dependencies" && <Dependencies id={c.id} detail={detail.data} />}
+        {c && version && tab === "dependencies" && (
+          <Dependencies id={c.id} kind={kind} detail={detail.data} />
+        )}
         {c && tab === "versions" && versions.length > 0 && (
           <Versions
             versions={versions}
@@ -347,7 +363,7 @@ export function CollectionPage() {
               isPlain
               title={
                 <>
-                  A collection has its namespace's permissions:{" "}
+                  A {noun} has its namespace's permissions:{" "}
                   <Link to={`/library/namespaces/${c.namespace_id}?tab=permissions`}>
                     {c.namespace}
                   </Link>
@@ -373,6 +389,7 @@ export function CollectionPage() {
         <UploadModal
           namespace={{ id: c.namespace_id, name: c.namespace }}
           collection={c}
+          kind={kind}
           onClose={() => setUploading(false)}
           onDone={(v) => {
             setUploading(false);
@@ -383,6 +400,7 @@ export function CollectionPage() {
       )}
       {deleting && c && (
         <DeleteVersionModal
+          kind={kind}
           fqcn={fqcn}
           collectionId={c.id}
           version={deleting}
@@ -390,7 +408,7 @@ export function CollectionPage() {
           onDone={() => {
             setDeleting(null);
             go({ version: null });
-            if (versions.length === 1) navigate("/library/collections");
+            if (versions.length === 1) navigate(contentList(kind));
             else loaded.reload();
           }}
         />
@@ -400,6 +418,7 @@ export function CollectionPage() {
 }
 
 function Details({
+  kind,
   fqcn,
   collectionId,
   version,
@@ -407,6 +426,7 @@ function Details({
   tags,
   auditLink,
 }: {
+  kind: Collection["kind"];
   fqcn: string;
   collectionId: string;
   version: CollectionVersion;
@@ -414,21 +434,34 @@ function Details({
   tags: string[];
   auditLink: string | null;
 }) {
+  const role = kind === "role";
   const info = (detail?.manifest ?? {}) as Record<string, unknown>;
+  const list = (v: unknown): string[] =>
+    Array.isArray(v) ? v.map(String) : v === undefined || v === null || v === "" ? [] : [String(v)];
   const license = [
-    ...((info.license as string[] | undefined) ?? []),
+    ...list(info.license),
     ...(info.license_file ? [`see ${String(info.license_file)}`] : []),
   ];
+  // A collection's MANIFEST.json says authors, a role's galaxy_info author and company.
+  const authors = [...list(info.authors), ...list(info.author), ...list(info.company)];
+  const platforms = Array.isArray(info.platforms)
+    ? (info.platforms as { name?: unknown; versions?: unknown }[])
+        .map(
+          (p) =>
+            `${String(p.name ?? "")}${Array.isArray(p.versions) ? ` ${p.versions.join(", ")}` : ""}`,
+        )
+        .filter((p) => p.trim())
+    : [];
   const links = (
     [
       ["Repository", info.repository],
       ["Documentation", info.documentation],
       ["Homepage", info.homepage],
-      ["Issues", info.issues],
+      ["Issues", info.issues ?? info.issue_tracker_url],
     ] as [string, unknown][]
   ).filter(([, url]) => typeof url === "string" && /^https?:\/\//.test(url));
-  const install = `ansible-galaxy collection install ${fqcn}:${version.version}`;
-  const requirements = requirementsYml([{ name: fqcn, version: version.version }]);
+  const install = installCommand(kind, fqcn, version.version);
+  const requirements = requirementsYml([{ name: fqcn, version: version.version }], kind);
   return (
     <div className="glodrik-project-details">
       <div className="glodrik-card-grid glodrik-card-grid-even">
@@ -440,19 +473,18 @@ function Details({
             <Row term="Source">
               {sourceText(version)}, {formatTime(version.created_at)}
             </Row>
-            <Row term="requires_ansible">
-              {version.requires_ansible ? (
+            <Row term={role ? "min_ansible_version" : "requires_ansible"}>
+              {role && info.min_ansible_version ? (
+                <span className="glodrik-mono">{String(info.min_ansible_version)}</span>
+              ) : !role && version.requires_ansible ? (
                 <span className="glodrik-mono">{version.requires_ansible}</span>
               ) : (
                 none("Not given")
               )}
             </Row>
             <Row term="License">{license.length ? license.join(", ") : none()}</Row>
-            <Row term="Authors">
-              {Array.isArray(info.authors) && info.authors.length
-                ? (info.authors as string[]).join(", ")
-                : none()}
-            </Row>
+            <Row term="Authors">{authors.length ? authors.join(", ") : none()}</Row>
+            {role && <Row term="Platforms">{platforms.length ? platforms.join("; ") : none()}</Row>}
             <Row term="Size">{formatSize(version.size)}</Row>
             <Row term="SHA-256">
               <span className="glodrik-mono glodrik-break">{version.sha256}</span>
@@ -532,7 +564,7 @@ function Details({
       </section>
       <History
         title="Recent changes"
-        owner="collection"
+        owner={kind}
         path={`/collections/${collectionId}/history`}
         auditLink={auditLink}
       />
@@ -541,16 +573,20 @@ function Details({
 }
 
 function Contents({
+  kind,
   fqcn,
   versionId,
   contents,
 }: {
+  kind: Collection["kind"];
   fqcn: string;
   versionId: string;
   contents: LibraryContent[];
 }) {
   const [search, setSearch] = useState("");
-  const [open, setOpen] = useState<LibraryContent | null>(null);
+  // A role's one entry, the role itself, is open until closed (the details load after the first render).
+  const [picked, setOpen] = useState<LibraryContent | null | undefined>(undefined);
+  const open = picked === undefined ? (kind === "role" ? (contents[0] ?? null) : null) : picked;
   const q = search.trim().toLowerCase();
   const order = Object.keys(CONTENT_TYPES);
   const shown = contents
@@ -657,6 +693,7 @@ function Contents({
           versionId={versionId}
           fqcn={fqcn}
           item={open}
+          standalone={kind === "role"}
           onClose={() => setOpen(null)}
         />
       )}
@@ -664,9 +701,18 @@ function Contents({
   );
 }
 
-function Dependencies({ id, detail }: { id: string; detail?: CollectionVersionDetail }) {
+function Dependencies({
+  id,
+  kind,
+  detail,
+}: {
+  id: string;
+  kind: Collection["kind"];
+  detail?: CollectionVersionDetail;
+}) {
   const dependents = useLoad((s) => api.get<Dependent[]>(`/collections/${id}/dependents`, s), [id]);
   const deps = detail?.dependencies ?? [];
+  const label = kind === "role" ? "Role" : "Collection";
   return (
     <div className="glodrik-project-details">
       <Card
@@ -677,7 +723,7 @@ function Dependencies({ id, detail }: { id: string; detail?: CollectionVersionDe
             <Table aria-label="Requires" variant="compact">
               <Thead>
                 <Tr>
-                  <Th>Collection</Th>
+                  <Th>{label}</Th>
                   <Th>Versions</Th>
                   <Th>In the Library</Th>
                 </Tr>
@@ -685,9 +731,9 @@ function Dependencies({ id, detail }: { id: string; detail?: CollectionVersionDe
               <Tbody>
                 {deps.map((d) => (
                   <Tr key={d.name}>
-                    <Td dataLabel="Collection" className="glodrik-mono">
+                    <Td dataLabel={label} className="glodrik-mono">
                       {d.collection_id ? (
-                        <KindLink kind="collection" to={`/library/collections/${d.collection_id}`}>
+                        <KindLink kind={kind} to={contentPath(kind, d.collection_id)}>
                           {d.name}
                         </KindLink>
                       ) : (
@@ -717,13 +763,13 @@ function Dependencies({ id, detail }: { id: string; detail?: CollectionVersionDe
       </Card>
       <Card
         title="Required by"
-        subtitle="Collections in the Library whose latest version depends on it"
+        subtitle={`${label}s in the Library whose latest version depends on it`}
         after={
           (dependents.data?.length ?? 0) > 0 && (
             <Table aria-label="Required by" variant="compact">
               <Thead>
                 <Tr>
-                  <Th>Collection</Th>
+                  <Th>{label}</Th>
                   <Th>Its version</Th>
                   <Th>Requires</Th>
                 </Tr>
@@ -731,8 +777,8 @@ function Dependencies({ id, detail }: { id: string; detail?: CollectionVersionDe
               <Tbody>
                 {dependents.data?.map((d) => (
                   <Tr key={d.collection_id}>
-                    <Td dataLabel="Collection" className="glodrik-mono">
-                      <KindLink kind="collection" to={`/library/collections/${d.collection_id}`}>
+                    <Td dataLabel={label} className="glodrik-mono">
+                      <KindLink kind={kind} to={contentPath(kind, d.collection_id)}>
                         {d.name}
                       </KindLink>
                     </Td>
@@ -750,7 +796,7 @@ function Dependencies({ id, detail }: { id: string; detail?: CollectionVersionDe
         }
       >
         {dependents.data && !dependents.data.length ? (
-          <Row term="Collections">{none("None")}</Row>
+          <Row term={`${label}s`}>{none("None")}</Row>
         ) : undefined}
       </Card>
       {dependents.error && <Alert variant="danger" isInline isPlain title={dependents.error} />}
@@ -962,12 +1008,14 @@ function UsedBy({ id }: { id: string }) {
 
 /** Deleting a version, naming the projects whose last sync installed it: their next sync needs another. */
 function DeleteVersionModal({
+  kind,
   fqcn,
   collectionId,
   version,
   onClose,
   onDone,
 }: {
+  kind: Collection["kind"];
   fqcn: string;
   collectionId: string;
   version: CollectionVersion;
@@ -989,7 +1037,7 @@ function DeleteVersionModal({
       onClose={onClose}
       onDone={onDone}
     >
-      <DialogObject kind="collection" label="Version" name={fqcn} detail={version.version} />
+      <DialogObject kind={kind} label="Version" name={fqcn} detail={version.version} />
       {using.length > 0 ? (
         <>
           <p>

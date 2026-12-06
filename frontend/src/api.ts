@@ -1500,6 +1500,7 @@ export type SearchKind =
   | "execution_environment"
   | "namespace"
   | "collection"
+  | "role"
   | "job";
 export interface SearchHit {
   id: string;
@@ -1521,7 +1522,7 @@ export interface SearchResult {
   groups: SearchGroup[];
 }
 
-/** The Library (docs: design/library.md): namespaces, collections, their versions, remote sources. */
+/** The Library (docs: design/library.md): namespaces, collections and roles, their versions, remote sources. */
 export interface NamespaceLink {
   name: string;
   url: string;
@@ -1535,10 +1536,13 @@ export interface Namespace extends Owned {
   synced: boolean;
   created_at: string;
   collection_count: number;
+  role_count: number;
   latest_at: string | null;
 }
+/** A collection or a role (kind) of the Library. */
 export interface Collection extends Owned {
   id: string;
+  kind: "collection" | "role";
   namespace_id: string;
   namespace: string;
   name: string;
@@ -1607,6 +1611,8 @@ export interface RemoteCollection {
   name: string;
   version: string | null;
 }
+/** A role to sync: ns.role or a whole namespace, and one version (a tag) or all by the filters. */
+export type RemoteRole = RemoteCollection;
 export interface RemoteSource extends Owned {
   id: string;
   name: string;
@@ -1618,6 +1624,7 @@ export interface RemoteSource extends Owned {
   skip_tls_verify: boolean;
   proxy_direct: boolean;
   collections: RemoteCollection[];
+  roles: RemoteRole[];
   version_regex: string | null;
   latest_count: number | null;
   ansible_version: string | null;
