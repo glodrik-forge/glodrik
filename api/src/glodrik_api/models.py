@@ -467,9 +467,10 @@ class LibraryCollectionVersion(Base):
     requires_ansible: Mapped[str | None] = mapped_column(String(255))  # a role's min_ansible_version
     # The manifest's {"ns.name": "range"}; a role's meta/main.yml dependencies {"ns.role": "version" or "*"}.
     dependencies: Mapped[dict] = mapped_column(Json, default=dict)
-    readme: Mapped[str] = mapped_column(Text, default="")
-    contents: Mapped[list] = mapped_column(Json, default=list)  # [{content_type, name, description}]
-    docs: Mapped[dict] = mapped_column(Json, default=dict)  # the import's documentation of modules and plugins
+    # Large (a collection's docs run to megabytes): loaded when one version's page reads them, not with lists.
+    readme: Mapped[str] = mapped_column(Text, default="", deferred=True)
+    contents: Mapped[list] = mapped_column(Json, default=list, deferred=True)  # [{content_type, name, description}]
+    docs: Mapped[dict] = mapped_column(Json, default=dict, deferred=True)  # the import's docs of modules, plugins
     import_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
     import_error: Mapped[str | None] = mapped_column(Text)  # a short reason, as a failed sync's
     published_by_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
