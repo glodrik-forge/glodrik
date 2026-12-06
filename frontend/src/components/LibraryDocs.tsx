@@ -104,7 +104,7 @@ function Options({ title, options }: { title: string; options?: Record<string, O
       <Title headingLevel="h3" size="md">
         {title}
       </Title>
-      <Table aria-label={title} variant="compact">
+      <Table aria-label={title} variant="compact" className="glodrik-docs-options">
         <Thead>
           <Tr>
             <Th width={30}>{title === "Return values" ? "Key" : "Option"}</Th>

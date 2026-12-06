@@ -33,3 +33,11 @@
 .glodrik-library-alert {
   margin-bottom: var(--pf-t--global--spacer--md);
 }
+/* A module's options and return values: as wide as the panel, long names and values wrap. */
+.glodrik-docs-options {
+  table-layout: fixed;
+  width: 100%;
+}
+.glodrik-docs-options td {
+  overflow-wrap: anywhere;
+}

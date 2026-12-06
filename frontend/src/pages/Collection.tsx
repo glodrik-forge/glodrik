@@ -611,7 +611,7 @@ function Contents({
     .map((t) => [t, contents.filter((x) => x.content_type === t).length] as const)
     .filter(([, n]) => n > 0);
   return (
-    <div className={open ? "glodrik-details-split" : undefined}>
+    <div className={open ? "glodrik-details-split glodrik-details-wide" : undefined}>
       <div>
         <div className="glodrik-panel">
           <Toolbar>
@@ -626,7 +626,7 @@ function Contents({
                   style={{ minWidth: "18rem" }}
                 />
               </ToolbarItem>
-              <ToolbarItem className="glodrik-muted">
+              <ToolbarItem className="glodrik-muted glodrik-split-hide">
                 {counts.map(([t, n]) => contentCount(t, n)).join(" · ")}
               </ToolbarItem>
             </ToolbarContent>
