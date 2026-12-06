@@ -1224,6 +1224,11 @@ class Worker(Base):
     resync_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The images it has, as of its last heartbeat: [{"image": "quay.io/x/ee:1", "digest": "sha256:…"}].
     images: Mapped[list] = mapped_column(Json, default=list)
+    # Library jobs at a time and versions each imports at once, as an admin chose them (None: from the CPUs), and
+    # as the worker reports them: {"cpus", "jobs", "threads", "locked": ["jobs", "threads"] set in its environment}.
+    library_jobs: Mapped[int | None] = mapped_column()
+    library_threads: Mapped[int | None] = mapped_column()
+    library: Mapped[dict | None] = mapped_column(Json)
     registered_at: Mapped[datetime] = _created()
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

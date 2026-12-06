@@ -640,7 +640,8 @@ def _worker(session, request: Request, id: uuid.UUID) -> s.WorkerOut:
 def update_worker(id: uuid.UUID, body: s.WorkerPatch, session: SessionDep, request: Request, _: AdminUser):
     """enabled: false takes the worker out (disabled, no new jobs; running ones finish); true puts it back,
     online, or down while one of its copies is failed. self_heal, self_heal_minutes: a down worker resyncs on
-    its own every so many minutes."""
+    its own every so many minutes. library_jobs, library_threads: a worker taking syncs runs so many Library jobs
+    at a time, each importing so many versions at once; null: from its CPUs. Its environment wins."""
     worker = get_or_404(session, m.Worker, id)
     if body.enabled is False:
         worker.state = "disabled"
@@ -655,6 +656,11 @@ def update_worker(id: uuid.UUID, body: s.WorkerPatch, session: SessionDep, reque
         worker.self_heal = body.self_heal
     if body.self_heal_minutes is not None:
         worker.self_heal_minutes = body.self_heal_minutes
+    library = {"library_jobs", "library_threads"} & body.model_fields_set
+    if library and worker.role not in ("all", "syncs"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "only workers that take syncs run Library jobs")
+    for field in library:
+        setattr(worker, field, getattr(body, field))
     commit(session)
     request.app.state.dispatcher.wake()
     return _worker(session, request, id)
@@ -6081,8 +6087,8 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
 @internal.post("/workers/{name}/heartbeat", response_model=s.HeartbeatOut)
 def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDep, request: Request):
     """Registers the worker or updates it, with its checks of the gateways (gateway_checks.py). The answer says its
-    state, whether to resync (once per request by an admin), its self-healing setting and, for workers taking
-    playbooks, the gateways to check."""
+    state, whether to resync (once per request by an admin), its self-healing setting, its Library jobs and threads
+    as an admin chose them and, for workers taking playbooks, the gateways to check."""
     now = datetime.now(UTC)
     worker = session.scalars(select(m.Worker).where(m.Worker.name == name).with_for_update()).first()
     new = worker is None
@@ -6099,6 +6105,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     if body.gateway_checks:
         session.flush()  # a new worker's row, for its checks
         gateway_checks.record(session, worker, body.gateway_checks, now)
+    worker.library = body.library.model_dump() if body.library is not None else None
     resync = worker.resync_requested_at is not None
     worker.resync_requested_at = None
     inspect = environments.claim(session, worker, now)
@@ -6111,6 +6118,8 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         resync=resync,
         self_heal=worker.self_heal,
         self_heal_minutes=worker.self_heal_minutes,
+        library_jobs=worker.library_jobs,
+        library_threads=worker.library_threads,
         inspect=inspect,
         telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers},
         gateways=gateway_checks.targets(session) if body.role in dispatch.PLAYBOOKS else [],

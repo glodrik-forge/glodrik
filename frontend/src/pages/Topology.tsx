@@ -49,7 +49,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, shortCommit } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
-import { MenuSelect } from "../components/FormCard";
+import { Helper, MenuSelect } from "../components/FormCard";
 import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { type PerfChoice, PerformanceCharts } from "../components/PerformanceCharts";
@@ -58,6 +58,7 @@ import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { KIND_ICONS } from "../kindIcons";
+import { LIBRARY_MAX, libraryCapacity, type WorkerLibrary } from "../library";
 import "./topology.css";
 import { useSort } from "../components/useSort";
 
@@ -87,6 +88,9 @@ interface Worker {
   down_reason: string | null;
   self_heal: boolean;
   self_heal_minutes: number;
+  library_jobs: number | null;
+  library_threads: number | null;
+  library: WorkerLibrary | null;
   resync_requested_at: string | null;
   registered_at: string;
   last_seen_at: string;
@@ -819,6 +823,19 @@ function ServicesTab({ rows }: { rows: Service[] }) {
   );
 }
 
+/** A worker's settings in a few words: a copying worker's self-healing, a worker taking syncs its Library jobs;
+ * [first line, second line]. */
+function settingsText(w: Worker): [string, string] | null {
+  if (w.role === "playbooks")
+    return ["Self-healing", w.self_heal ? `every ${w.self_heal_minutes} min` : "off"];
+  if (!w.library) return null;
+  const { jobs, threads } = w.library;
+  return [
+    `${jobs} Library ${jobs === 1 ? "job" : "jobs"}`,
+    `${threads} ${threads === 1 ? "version" : "versions"} each`,
+  ];
+}
+
 function WorkersTab({
   workers,
   onChange,
@@ -840,7 +857,7 @@ function WorkersTab({
       heartbeat: (w) => -new Date(w.last_seen_at).getTime(),
       running: (w) => w.running,
       version: (w) => w.version,
-      heal: (w) => (w.role === "playbooks" ? (w.self_heal ? w.self_heal_minutes : 1e6) : null),
+      settings: (w) => settingsText(w)?.join(" ") ?? null,
     },
     { key: "name", dir: "asc" },
   );
@@ -878,9 +895,7 @@ function WorkersTab({
               <Th sort={th("version")} modifier="nowrap">
                 Version
               </Th>
-              <Th sort={th("heal")} modifier="nowrap">
-                Self-healing
-              </Th>
+              <Th sort={th("settings")}>Settings</Th>
               <Th screenReaderText="Actions" />
             </Tr>
           </Thead>
@@ -888,6 +903,7 @@ function WorkersTab({
             const expanded = open.has(w.id);
             const failed = w.copies.filter((c) => c.status === "failed").length;
             const copying = w.role === "playbooks";
+            const settings = settingsText(w);
             return (
               <Tbody key={w.id} isExpanded={expanded}>
                 <Tr>
@@ -939,12 +955,15 @@ function WorkersTab({
                   <Td dataLabel="Version" className="glodrik-mono">
                     {w.version ?? "–"}
                   </Td>
-                  <Td dataLabel="Self-healing">
-                    {copying
-                      ? w.self_heal
-                        ? `Every ${w.self_heal_minutes} min`
-                        : none("Off")
-                      : none()}
+                  <Td dataLabel="Settings">
+                    {settings ? (
+                      <>
+                        {settings[0]}
+                        <div className="glodrik-muted">{settings[1]}</div>
+                      </>
+                    ) : (
+                      none()
+                    )}
                   </Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                     <RowActions
@@ -957,7 +976,7 @@ function WorkersTab({
                           onClick: () => void act(() => api.post(`/workers/${w.id}/resync`, {})),
                         }
                       }
-                      edit={copying && (() => setEditing(w))}
+                      edit={() => setEditing(w)}
                       more={[
                         w.state === "disabled"
                           ? {
@@ -996,7 +1015,7 @@ function WorkersTab({
         </Table>
       </div>
       {editing && (
-        <SelfHealModal
+        <WorkerSettingsModal
           worker={editing}
           onClose={() => setEditing(null)}
           onDone={() => {
@@ -1083,8 +1102,9 @@ function CopiesTable({ w }: { w: Worker }) {
   );
 }
 
-/** A copying worker's self-healing: a down worker resyncs on its own every so many minutes. */
-function SelfHealModal({
+/** A worker's settings: a copying worker's self-healing (a down worker resyncs on its own every so many
+ * minutes), a worker taking syncs its Library jobs. What its environment sets is locked. */
+function WorkerSettingsModal({
   worker,
   onClose,
   onDone,
@@ -1093,49 +1113,122 @@ function SelfHealModal({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const copying = worker.role === "playbooks";
+  const reported = worker.library;
   const [on, setOn] = useState(worker.self_heal);
   const [minutes, setMinutes] = useState(String(worker.self_heal_minutes));
+  const [jobs, setJobs] = useState(worker.library_jobs ? String(worker.library_jobs) : "");
+  const [threads, setThreads] = useState(
+    worker.library_threads ? String(worker.library_threads) : "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const chosen = {
+    library_jobs: jobs ? Number(jobs) : null,
+    library_threads: threads ? Number(threads) : null,
+  };
+  const auto =
+    reported &&
+    libraryCapacity(
+      reported.cpus,
+      reported.locked.includes("jobs") ? reported.jobs : chosen.library_jobs,
+      null,
+    );
+  const from = (n: number | undefined) =>
+    reported ? `From the ${reported.cpus} CPUs: ${n}` : "From the CPUs";
+  const changed = copying
+    ? on !== worker.self_heal || Number(minutes) !== worker.self_heal_minutes
+    : chosen.library_jobs !== worker.library_jobs ||
+      chosen.library_threads !== worker.library_threads;
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await api.patch(`/workers/${worker.id}`, {
-        self_heal: on,
-        self_heal_minutes: Number(minutes),
-      });
+      await api.patch(
+        `/workers/${worker.id}`,
+        copying ? { self_heal: on, self_heal_minutes: Number(minutes) } : chosen,
+      );
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
     }
   }
+  // Up to the worker's CPUs (at least 4), or what was chosen before.
+  const most = Math.min(
+    LIBRARY_MAX,
+    Math.max(4, reported?.cpus ?? 16, worker.library_jobs ?? 0, worker.library_threads ?? 0),
+  );
+  const numbers = (from: string) => [
+    { value: "", label: from },
+    ...Array.from({ length: most }, (_, i) => ({
+      value: String(i + 1),
+      label: String(i + 1),
+    })),
+  ];
+  const locked = (what: "jobs" | "threads", env: string) =>
+    reported?.locked.includes(what) && (
+      <Helper>
+        Set by <span className="glodrik-mono">{env}</span> on the worker
+      </Helper>
+    );
   return (
-    <Modal variant="small" isOpen onClose={busy ? undefined : onClose} aria-labelledby="heal-title">
-      <ModalHeader title={`Self-healing of ${worker.name}`} labelId="heal-title" />
+    <Modal
+      variant="small"
+      isOpen
+      onClose={busy ? undefined : onClose}
+      aria-labelledby="worker-title"
+    >
+      <ModalHeader title={`Settings of ${worker.name}`} labelId="worker-title" />
       <ModalBody className="glodrik-dialog-body">
-        <Form id="heal-form" onSubmit={save}>
+        <Form id="worker-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline title={error} />}
-          <Checkbox
-            id="heal-on"
-            label="Resync on its own while it's down"
-            isChecked={on}
-            onChange={(_e, v) => setOn(v)}
-          />
-          <FormGroup label="Every" fieldId="heal-minutes">
-            <MenuSelect
-              id="heal-minutes"
-              value={minutes}
-              onChange={setMinutes}
-              isDisabled={!on}
-              options={[1, 2, 5, 10, 15, 30, 60].map((m) => ({
-                value: String(m),
-                label: `${m} min`,
-              }))}
-            />
-          </FormGroup>
+          {copying ? (
+            <>
+              <Checkbox
+                id="heal-on"
+                label="Resync on its own while it's down"
+                isChecked={on}
+                onChange={(_e, v) => setOn(v)}
+              />
+              <FormGroup label="Every" fieldId="heal-minutes">
+                <MenuSelect
+                  id="heal-minutes"
+                  value={minutes}
+                  onChange={setMinutes}
+                  isDisabled={!on}
+                  options={[1, 2, 5, 10, 15, 30, 60].map((m) => ({
+                    value: String(m),
+                    label: `${m} min`,
+                  }))}
+                />
+              </FormGroup>
+            </>
+          ) : (
+            <>
+              <FormGroup label="Library jobs at a time" fieldId="library-jobs">
+                <MenuSelect
+                  id="library-jobs"
+                  value={reported?.locked.includes("jobs") ? String(reported.jobs) : jobs}
+                  onChange={setJobs}
+                  isDisabled={!!reported?.locked.includes("jobs")}
+                  options={numbers(from(auto?.jobs))}
+                />
+                {locked("jobs", "GLODRIK_WORKER_LIBRARY_JOBS")}
+              </FormGroup>
+              <FormGroup label="Versions each job imports at once" fieldId="library-threads">
+                <MenuSelect
+                  id="library-threads"
+                  value={reported?.locked.includes("threads") ? String(reported.threads) : threads}
+                  onChange={setThreads}
+                  isDisabled={!!reported?.locked.includes("threads")}
+                  options={numbers(from(auto?.threads))}
+                />
+                {locked("threads", "GLODRIK_WORKER_LIBRARY_THREADS")}
+              </FormGroup>
+            </>
+          )}
         </Form>
       </ModalBody>
       <ModalFooter className="glodrik-dialog-footer">
@@ -1144,12 +1237,10 @@ function SelfHealModal({
         </Button>
         <Button
           type="submit"
-          form="heal-form"
+          form="worker-form"
           icon={<CheckIcon />}
           isLoading={busy}
-          isDisabled={
-            busy || (on === worker.self_heal && Number(minutes) === worker.self_heal_minutes)
-          }
+          isDisabled={busy || !changed}
         >
           Save
         </Button>

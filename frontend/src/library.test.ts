@@ -7,6 +7,7 @@ import {
   collectionsText,
   compareVersions,
   defaultVersion,
+  libraryCapacity,
   libraryUrl,
   parseCollections,
   requirementsYml,
@@ -81,5 +82,15 @@ describe("namespace links", () => {
       "Issue tracker https://git.example.com/issues\nDocs https://docs.example.com",
     );
     expect(parseLinks("https://x.example.com").bad).toBe("https://x.example.com");
+  });
+});
+
+describe("libraryCapacity", () => {
+  it("works it out from the CPUs as the worker does", () => {
+    expect(libraryCapacity(1, null, null)).toEqual({ jobs: 1, threads: 1 });
+    expect(libraryCapacity(8, null, null)).toEqual({ jobs: 2, threads: 4 });
+    expect(libraryCapacity(16, null, null)).toEqual({ jobs: 4, threads: 4 });
+    expect(libraryCapacity(8, 1, null)).toEqual({ jobs: 1, threads: 8 });
+    expect(libraryCapacity(8, 3, 2)).toEqual({ jobs: 3, threads: 2 });
   });
 });

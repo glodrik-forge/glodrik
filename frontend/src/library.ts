@@ -156,3 +156,25 @@ export function parseLinks(text: string): {
 
 /** Galaxy's rule for namespace and collection names. */
 export const GALAXY_NAME = /^[a-z][a-z0-9_]{1,63}$/;
+
+/** A worker's Library capacity as it reports it (Topology); locked: set in its environment. */
+export interface WorkerLibrary {
+  cpus: number;
+  jobs: number;
+  threads: number;
+  locked: ("jobs" | "threads")[];
+}
+
+/** The most Library jobs, or versions at once, an admin may give a worker (the API's LIBRARY_MAX). */
+export const LIBRARY_MAX = 64;
+
+/** What a worker uses without an admin's choice, as the worker works it out (serve.py library_capacity): a job
+ * per 4 CPUs, the CPUs shared among the jobs. */
+export function libraryCapacity(
+  cpus: number,
+  jobs: number | null,
+  threads: number | null,
+): { jobs: number; threads: number } {
+  const j = jobs ?? Math.max(1, Math.floor(cpus / 4));
+  return { jobs: j, threads: threads ?? Math.max(1, Math.floor(cpus / j)) };
+}

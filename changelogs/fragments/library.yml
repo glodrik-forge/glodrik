@@ -18,5 +18,5 @@ minor_changes:
     ``GLODRIK_LIBRARY_DIR`` is where the tarballs are kept. The Podman installer adds the volume ``glodrik-library``.
   - Workers run Library jobs beside their other jobs, several at a time (``GLODRIK_WORKER_LIBRARY_JOBS``), and each
     downloads and imports several versions at once (``GLODRIK_WORKER_LIBRARY_THREADS``); both default to what the
-    worker's CPUs allow.
+    worker's CPUs allow and can be set per worker in Topology, where the environment variables win.
 ...

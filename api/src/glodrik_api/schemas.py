@@ -2030,6 +2030,18 @@ WorkerName = Annotated[str, AfterValidator(_match(WORKER_NAME_RE, "worker name")
 WorkerSource = Annotated[str, Field(max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")]
 
 
+LIBRARY_MAX = 64  # Library jobs at a time, or versions at once, a worker may be given
+
+
+class WorkerLibrary(BaseModel):
+    """What a worker taking syncs reports of its Library capacity; locked: set in its environment."""
+
+    cpus: int = Field(ge=1, le=4096)
+    jobs: int = Field(ge=1, le=LIBRARY_MAX)
+    threads: int = Field(ge=1, le=LIBRARY_MAX)
+    locked: list[Literal["jobs", "threads"]] = []
+
+
 class HeartbeatIn(In):
     role: str = Field(pattern="^(all|syncs|playbooks)$")
     source: WorkerSource | None = None
@@ -2038,6 +2050,7 @@ class HeartbeatIn(In):
     images: list[WorkerImage] | None = Field(default=None, max_length=1000)  # None: not reported
     # Its checks of the gateways the last answer named (None: not reported).
     gateway_checks: list[GatewayCheckIn] | None = Field(default=None, max_length=1000)
+    library: WorkerLibrary | None = None  # a worker taking syncs
 
 
 class HeartbeatOut(Out):
@@ -2047,6 +2060,8 @@ class HeartbeatOut(Out):
     resync: bool
     self_heal: bool
     self_heal_minutes: int
+    library_jobs: int | None = None  # an admin's choice; None: from the CPUs. The worker's environment wins.
+    library_threads: int | None = None
     inspect: list[uuid.UUID] = []
     # Where to send OpenTelemetry's signals (the settings page's): {endpoint, headers}; the worker's own OTEL_*
     # variables win.
@@ -2320,6 +2335,9 @@ class WorkerOut(Out):
     down_reason: str | None
     self_heal: bool
     self_heal_minutes: int
+    library_jobs: int | None
+    library_threads: int | None
+    library: WorkerLibrary | None  # as the worker reports it
     resync_requested_at: datetime | None
     registered_at: datetime
     last_seen_at: datetime
@@ -2332,6 +2350,9 @@ class WorkerPatch(Patch):
     enabled: bool | None = None
     self_heal: bool | None = None
     self_heal_minutes: int | None = Field(default=None, ge=1, le=1440)
+    # A worker taking syncs: Library jobs at a time, versions each imports at once; null: from its CPUs.
+    library_jobs: int | None = Field(default=None, ge=1, le=LIBRARY_MAX)
+    library_threads: int | None = Field(default=None, ge=1, le=LIBRARY_MAX)
 
 
 class ComponentOut(Out):

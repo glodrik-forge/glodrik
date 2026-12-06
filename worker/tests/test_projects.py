@@ -714,21 +714,57 @@ def test_queue_survives_valkey_timeouts(monkeypatch):
 
 
 def test_library_capacity():
-    """Library jobs at a time and versions each imports at once: from the CPUs, or as set."""
-    from glodrik_worker.serve import library_capacity
+    """Library jobs at a time and versions each imports at once: the environment wins, then an admin's choice,
+    then the CPUs."""
+    from glodrik_worker.serve import LibraryCapacity, library_capacity
 
-    assert library_capacity({}, cpus=1) == (1, 1)
-    assert library_capacity({}, cpus=2) == (1, 2)
-    assert library_capacity({}, cpus=8) == (2, 4)
-    assert library_capacity({}, cpus=16) == (4, 4)
-    assert library_capacity({"GLODRIK_WORKER_LIBRARY_JOBS": "1"}, cpus=8) == (1, 8)
-    assert library_capacity({"GLODRIK_WORKER_LIBRARY_JOBS": "3", "GLODRIK_WORKER_LIBRARY_THREADS": "2"}, cpus=8) == (
-        3,
-        2,
-    )
+    def cap(env=None, cpus=8, chosen=(None, None)):
+        c = library_capacity(env or {}, cpus=cpus, chosen=chosen)
+        return c.jobs, c.threads, c.locked
+
+    assert cap(cpus=1) == (1, 1, [])
+    assert cap(cpus=2) == (1, 2, [])
+    assert cap(cpus=8) == (2, 4, [])
+    assert cap(cpus=16) == (4, 4, [])
+    assert cap(chosen=(1, None)) == (1, 8, [])
+    assert cap(chosen=(3, 2)) == (3, 2, [])
+    assert cap({"GLODRIK_WORKER_LIBRARY_JOBS": "1"}, chosen=(3, None)) == (1, 8, ["jobs"])
+    env = {"GLODRIK_WORKER_LIBRARY_JOBS": "3", "GLODRIK_WORKER_LIBRARY_THREADS": "2"}
+    assert cap(env, chosen=(5, 5)) == (3, 2, ["jobs", "threads"])
+    assert library_capacity({}, cpus=8) == LibraryCapacity(8, 2, 4, [])
     for bad in ("0", "-1", "two"):
         with pytest.raises(ValueError, match="GLODRIK_WORKER_LIBRARY_JOBS"):
             library_capacity({"GLODRIK_WORKER_LIBRARY_JOBS": bad}, cpus=8)
+
+
+def test_library_settings_from_the_heartbeat():
+    """The heartbeat reports the capacity and applies an admin's choice; the environment still wins."""
+    from glodrik_worker import serve
+
+    class Api:
+        answer: dict = {}
+        sent: dict = {}
+
+        def heartbeat(self, name, **fields):
+            Api.sent = fields
+            return Api.answer
+
+    env = {"GLODRIK_WORKER_LIBRARY_THREADS": "3"}
+    worker = serve.Worker(Api(), None, "p", "w", "syncs", env)
+    beat = serve.Heartbeat(worker, None)
+    Api.answer = {"state": "online", "library_jobs": 5, "library_threads": 7}
+    beat.beat()
+    assert (worker.library.jobs, worker.library.threads, worker.library.locked) == (5, 3, ["threads"])
+    assert worker.library_slots.limit == 5
+    assert Api.sent["library"] == {"cpus": worker.library.cpus, "jobs": 5, "threads": 3, "locked": ["threads"]}
+    Api.answer = {"state": "online", "library_jobs": None, "library_threads": None}  # back to the CPUs
+    beat.beat()
+    assert worker.library.jobs == max(1, worker.library.cpus // 4)
+    assert Api.sent["library"]["jobs"] == worker.library.jobs  # reported right away
+    # A worker that only runs playbooks has no Library jobs.
+    playbooks = serve.Worker(Api(), None, "p", "w2", "playbooks", {})
+    serve.Heartbeat(playbooks, None).beat()
+    assert "library" not in Api.sent
 
 
 def test_library_jobs_run_beside_each_other(monkeypatch):
@@ -776,7 +812,8 @@ def test_library_jobs_run_beside_each_other(monkeypatch):
         with lock:
             running.discard(job_id)
 
-    worker = serve.Worker(None, V(), "p", "w", "all", library=(2, 1))
+    env = {"GLODRIK_WORKER_LIBRARY_JOBS": "2", "GLODRIK_WORKER_LIBRARY_THREADS": "1"}
+    worker = serve.Worker(None, V(), "p", "w", "all", env)
     monkeypatch.setattr(worker, "run_job", run_job)
     # The third library job waits for a slot; let the first two end once the queue is read.
     timer = threading.Timer(0.5, release.set)

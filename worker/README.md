@@ -51,8 +51,8 @@ After a crash, it first looks at the entries it had read but not acknowledged; t
 | `GLODRIK_MANAGEMENT_EE` | EE for project and inventory syncs and for extracting commits, default `localhost/glodrik-management-ee:latest`: Glodrik's management EE, built from `management-ee/` |
 | `GLODRIK_PROJECT_CACHE` | The worker's clones of git projects, default `~/.local/share/glodrik/projects` |
 | `GLODRIK_WORKER_JOBS` | `all` (default), `syncs` or `playbooks`: which queues the worker takes jobs from |
-| `GLODRIK_WORKER_LIBRARY_JOBS` | Library jobs (imports, remote source syncs) the worker runs at a time, beside its other jobs; default one per 4 CPUs, at least 1 |
-| `GLODRIK_WORKER_LIBRARY_THREADS` | Collection versions each Library job imports at once; default the CPUs divided by `GLODRIK_WORKER_LIBRARY_JOBS`. An import uses one CPU and about 150 MB while it runs. Downloads and sends use at least 4 and at most 8 at once |
+| `GLODRIK_WORKER_LIBRARY_JOBS` | Library jobs (imports, remote source syncs) the worker runs at a time, beside its other jobs. Set, it wins and locks the field in **Topology → Workers**; otherwise an admin's choice there (the heartbeat's answer, applied to the next job), else one per 4 CPUs, at least 1 |
+| `GLODRIK_WORKER_LIBRARY_THREADS` | Collection versions each Library job imports at once; as `GLODRIK_WORKER_LIBRARY_JOBS` it wins over the UI; default the CPUs divided by the jobs. An import uses one CPU and about 150 MB while it runs. Downloads and sends use at least 4 and at most 8 at once |
 | `GLODRIK_PROJECT_SOURCE` | On a worker taking syncs: where other workers copy its clones from, a path or `ssh://[user@]host[:port][/path]` (with rrsync, `/` is its directory) |
 | `GLODRIK_PROJECT_SSH_KEY` | On workers copying clones: the SSH private key for the source |
 | `GLODRIK_PROJECT_PULL_TIMEOUT` | Seconds one copy may take, default 600 |
