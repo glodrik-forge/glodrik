@@ -21,7 +21,7 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { api, type Collection } from "../api";
+import { api, type Collection, type CollectionRole } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
@@ -38,6 +38,22 @@ const FILLED = [
   { value: "published", label: "Published" },
   { value: "synced", label: "Synced" },
 ];
+const PACKAGED = [
+  { value: "standalone", label: "Standalone" },
+  { value: "collection", label: "In a collection" },
+];
+
+/** A row of the table: a collection or standalone role, or a role in a collection (inCollection: its id). */
+type Row = Collection & { inCollection?: string };
+
+/** A collection's role as a row: named ns.collection.role, as playbooks name it. */
+const roleRow = (r: CollectionRole): Row => ({
+  ...r,
+  id: `${r.collection_id}/${r.name}`,
+  kind: "role",
+  namespace: `${r.namespace}.${r.collection}`,
+  inCollection: r.collection_id,
+});
 
 /** Waits until typing pauses before the API is asked again. */
 function useSettled(value: string, ms = 300): string {
@@ -68,9 +84,26 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
     ),
     owners,
   );
+  const inCollections = useInTeam(
+    useLoad(
+      (s) =>
+        org && role
+          ? api.get<CollectionRole[]>(
+              `/collection-roles?${new URLSearchParams({ organization: org.id, ...(q ? { q } : {}) })}`,
+              s,
+            )
+          : Promise.resolve([]),
+      [org?.id, q, role],
+    ),
+    owners,
+  );
   const [filled, setFilled] = useState<string[]>([]);
+  const [packaged, setPackaged] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
-  const all = useMemo(() => list.data ?? [], [list.data]);
+  const all = useMemo<Row[]>(
+    () => [...(list.data ?? []), ...(inCollections.data ?? []).map(roleRow)],
+    [list.data, inCollections.data],
+  );
   const tagOptions = useMemo(
     () => [...new Set(all.flatMap((c) => c.tags))].sort().map((t) => ({ value: t, label: t })),
     [all],
@@ -78,11 +111,13 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
   const shown = all.filter(
     (c) =>
       (!filled.length || filled.includes(c.synced ? "synced" : "published")) &&
+      (!packaged.length || packaged.includes(c.inCollection ? "collection" : "standalone")) &&
       (!tags.length || tags.some((t) => c.tags.includes(t))),
   );
   const clearFilters = () => {
     setSearch("");
     setFilled([]);
+    setPackaged([]);
     setTags([]);
   };
   useListKeys({
@@ -96,13 +131,18 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
         <Title headingLevel="h1">{role ? "Roles" : "Collections"}</Title>
         <p className="glodrik-muted">
           {role
-            ? "Standalone roles for ansible-galaxy role install: uploaded here or synced from remote sources."
+            ? "Standalone roles for ansible-galaxy role install, uploaded here or synced from remote sources, and the roles in collections."
             : "What the Library has to install: published here or synced from remote sources."}
         </p>
       </PageSection>
       <PageSection isFilled>
-        {list.error && (
-          <Alert variant="danger" isInline title={list.error} className="pf-v6-u-mb-md" />
+        {(list.error || inCollections.error) && (
+          <Alert
+            variant="danger"
+            isInline
+            title={list.error ?? inCollections.error}
+            className="pf-v6-u-mb-md"
+          />
         )}
         <div className="glodrik-panel">
           <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
@@ -118,6 +158,14 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
                 />
               </ToolbarItem>
               <ToolbarGroup variant="filter-group">
+                {role && (
+                  <FilterSelect
+                    category="Packaged"
+                    options={PACKAGED}
+                    chosen={packaged}
+                    onChange={setPackaged}
+                  />
+                )}
                 <FilterSelect
                   category="Content"
                   options={FILLED}
@@ -139,7 +187,7 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
             kind={kind}
             collections={shown}
             owners={owners}
-            loaded={!!list.data}
+            loaded={!!list.data && !!inCollections.data}
             empty={
               all.length || q ? (
                 <EmptyState titleText={`No ${kind} matches`} headingLevel="h2" variant="sm">
@@ -180,7 +228,7 @@ export function CollectionsTable({
   empty,
 }: {
   kind?: Collection["kind"];
-  collections: Collection[];
+  collections: Row[];
   owners: Owners;
   loaded: boolean;
   empty: React.ReactNode;
@@ -221,7 +269,14 @@ export function CollectionsTable({
                     <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />
                   </span>
                   <div>
-                    <Link to={contentPath(c.kind, c.id)} className="glodrik-name-link">
+                    <Link
+                      to={
+                        c.inCollection
+                          ? `${contentPath("collection", c.inCollection)}?${new URLSearchParams({ tab: "contents", content: `role/${c.name}` })}`
+                          : contentPath(c.kind, c.id)
+                      }
+                      className="glodrik-name-link"
+                    >
                       {c.namespace}.{c.name}
                     </Link>
                     {c.deprecated && (

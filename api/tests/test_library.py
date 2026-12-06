@@ -699,3 +699,30 @@ def test_remote_source_roles(api, client, admin, worker):
     v = api.get(f"/collections/{role['id']}")["versions"][0]
     api.delete(f"/collection-versions/{v['id']}")
     api.delete(f"/remote-sources/{src['id']}")
+
+
+def test_collection_roles(api, client, admin, worker):
+    """The Roles page lists the roles in collections' latest versions beside the standalone ones."""
+    ns = namespace(api)
+    imported = {
+        **IMPORTED,
+        "contents": [
+            {"content_type": "module", "name": "ping", "description": "Try the connection"},
+            {"content_type": "role", "name": "hardening", "description": "Harden the host"},
+            {"content_type": "role", "name": "web", "description": ""},
+        ],
+    }
+    old = upload(client, admin, ns["id"], tarball(ns["name"], "linux", "1.0.0"))
+    run_import(client, worker, old["import_job_id"], {**imported, "contents": imported["contents"][:2]})
+    v = upload(client, admin, ns["id"], tarball(ns["name"], "linux", "2.0.0"))
+    run_import(client, worker, v["import_job_id"], imported)
+    mine = [r for r in api.get("/collection-roles") if r["collection_id"] == v["collection_id"]]
+    assert [(r["name"], r["description"], r["latest_version"], r["version_count"]) for r in mine] == [
+        ("hardening", "Harden the host", "2.0.0", 2),
+        ("web", "", "2.0.0", 2),
+    ]
+    assert (mine[0]["namespace"], mine[0]["collection"], mine[0]["kind"]) == (ns["name"], "linux", "collection")
+    assert [r["name"] for r in api.get("/collection-roles?q=harden") if r["collection_id"] == v["collection_id"]] == [
+        "hardening"
+    ]
+    assert [r["name"] for r in api.get(f"/collection-roles?q={ns['name']}.linux.web")] == ["web"]

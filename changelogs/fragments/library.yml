@@ -14,6 +14,7 @@ major_changes:
   - Standalone roles in the Library, installed with ``ansible-galaxy role install`` with the roles they depend on.
     Editors upload a role's tarball with its name and version, remote sources copy roles from galaxy.ansible.com or
     another Glodrik; roles have their own list and pages with the README, argument specs, dependencies and versions.
+    The list of roles also shows the roles in collections, each opening in its collection's contents.
 minor_changes:
   - The Library is the first entry of a new organization's Galaxy servers, and existing organizations get it in
     front of theirs; project syncs and CLI test runs install from it with a token of their own that sees what the

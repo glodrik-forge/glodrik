@@ -20,7 +20,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import and_, cast, func, select
+from sqlalchemy import and_, cast, column, func, select, true
 from sqlalchemy.dialects.postgresql import JSONB
 from starlette.concurrency import run_in_threadpool
 
@@ -342,6 +342,51 @@ def list_collections(
     counts = _counts_by_collection(session, [c.id for c in found])
     out = [_collection_out(c, seen[c.namespace_id][0], seen[c.namespace_id][1], counts.get(c.id, 0)) for c in found]
     return sorted(out, key=lambda x: (x["namespace"], x["name"]))
+
+
+@user.get("/collection-roles", response_model=list[s.CollectionRoleOut])
+def list_collection_roles(
+    session: SessionDep,
+    acc: AccessDep,
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+):
+    """The roles in the latest version of the collections one sees, for the Roles page beside the standalone
+    roles. q: in the role's or collection's name and the role's description."""
+    seen = _visible_namespaces(session, acc, organization, team)
+    if not seen:
+        return []
+    C, V = m.LibraryCollection, m.LibraryCollectionVersion
+    item = func.jsonb_array_elements(V.contents).table_valued(column("value", JSONB)).alias("item")
+    rows = session.execute(
+        select(C, item.c.value)
+        .join(V, (V.collection_id == C.id) & (V.version == C.latest_version))
+        .join(item, true())
+        .where(
+            C.namespace_id.in_(list(seen)),
+            C.kind == "collection",
+            item.c.value["content_type"].astext == "role",
+        )
+    ).all()
+    counts = _counts_by_collection(session, list({c.id for c, _ in rows}))
+    needle = (q or "").strip().lower()
+    out = []
+    for c, entry in rows:
+        ns, caps = seen[c.namespace_id]
+        name, description = str(entry.get("name") or ""), str(entry.get("description") or "")
+        if needle and not any(needle in x.lower() for x in (f"{ns.name}.{c.name}.{name}", description)):
+            continue
+        out.append(
+            {
+                **_collection_out(c, ns, caps, counts.get(c.id, 0)),
+                "collection_id": c.id,
+                "collection": c.name,
+                "name": name,
+                "description": description,
+            }
+        )
+    return sorted(out, key=lambda x: (x["namespace"], x["collection"], x["name"]))
 
 
 def _collection(session, acc, id: uuid.UUID, cap: str) -> tuple[m.LibraryCollection, m.LibraryNamespace, frozenset]:

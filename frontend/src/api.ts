@@ -1556,6 +1556,11 @@ export interface Collection extends Owned {
   created_at: string;
   updated_at: string;
 }
+/** A role in a collection's latest version: name and description are the role's, the rest the collection's. */
+export interface CollectionRole extends Collection {
+  collection_id: string;
+  collection: string;
+}
 export type VersionState = "importing" | "ok" | "failed";
 export type VersionSource = "publish" | "upload" | "sync";
 export interface CollectionVersion {

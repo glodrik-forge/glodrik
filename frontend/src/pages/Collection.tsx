@@ -339,6 +339,7 @@ export function CollectionPage() {
             fqcn={fqcn}
             versionId={version.id}
             contents={detail.data?.contents ?? []}
+            initial={params.get("content")}
           />
         )}
         {c && version && tab === "dependencies" && (
@@ -577,16 +578,24 @@ function Contents({
   fqcn,
   versionId,
   contents,
+  initial,
 }: {
   kind: Collection["kind"];
   fqcn: string;
   versionId: string;
   contents: LibraryContent[];
+  /** The entry open at first, "type/name" (the Roles page links a collection's role so). */
+  initial?: string | null;
 }) {
   const [search, setSearch] = useState("");
-  // A role's one entry, the role itself, is open until closed (the details load after the first render).
+  // A role's one entry, the role itself, or the entry the link names is open until closed (the details load
+  // after the first render).
   const [picked, setOpen] = useState<LibraryContent | null | undefined>(undefined);
-  const open = picked === undefined ? (kind === "role" ? (contents[0] ?? null) : null) : picked;
+  const open =
+    picked === undefined
+      ? (contents.find((x) => `${x.content_type}/${x.name}` === initial) ??
+        (kind === "role" ? (contents[0] ?? null) : null))
+      : picked;
   const q = search.trim().toLowerCase();
   const order = Object.keys(CONTENT_TYPES);
   const shown = contents

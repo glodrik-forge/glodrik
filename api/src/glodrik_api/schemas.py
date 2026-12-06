@@ -414,6 +414,14 @@ class CollectionOut(OwnerOut):
     updated_at: datetime
 
 
+class CollectionRoleOut(CollectionOut):
+    """A role in a collection's latest version: name and description are the role's, the rest the
+    collection's."""
+
+    collection_id: uuid.UUID
+    collection: str
+
+
 class CollectionVersionOut(Out):
     id: uuid.UUID
     collection_id: uuid.UUID

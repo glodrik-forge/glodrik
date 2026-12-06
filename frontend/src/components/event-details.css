@@ -17,6 +17,8 @@
 .glodrik-event-body {
   padding: 1rem 1.1rem;
   display: grid;
+  /* As wide as the panel: long code lines scroll in their block instead of widening the panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 .glodrik-event-title {
