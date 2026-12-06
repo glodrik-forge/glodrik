@@ -649,10 +649,7 @@ function Contents({
                   >
                     <Td dataLabel="Name" className="glodrik-mono" modifier="breakWord">
                       <span className="glodrik-content-name">
-                        <Icon
-                          className={`glodrik-file-icon ${toneClass("automation")}`}
-                          aria-hidden
-                        />
+                        <Icon className={`glodrik-file-icon ${toneClass("library")}`} aria-hidden />
                         <button
                           type="button"
                           className="glodrik-row-button"

@@ -487,7 +487,9 @@ export function PermissionsView({
                 {
                   key: "assignments",
                   label: "Assignments",
-                  color: { automation: t.blue, infra: t.teal, admin: t.admin }[tone],
+                  color: { automation: t.blue, infra: t.teal, library: t.library, admin: t.admin }[
+                    tone
+                  ],
                   data: shownRoles.map((r) => all.filter((g) => g.role === r).length),
                 },
               ]}

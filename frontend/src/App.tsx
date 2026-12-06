@@ -518,36 +518,6 @@ function Shell({ me }: { me: User }) {
       ],
     },
     {
-      title: "Library",
-      entries: [
-        {
-          to: "/library/namespaces",
-          label: "Namespaces",
-          icon: <KIND_ICONS.namespace />,
-          tone: "automation",
-        },
-        {
-          to: "/library/collections",
-          label: "Collections",
-          icon: <KIND_ICONS.collection />,
-          tone: "automation",
-        },
-        {
-          to: "/library/roles",
-          label: "Roles",
-          icon: <KIND_ICONS.role />,
-          tone: "automation",
-        },
-        {
-          to: "/library/remote-sources",
-          label: "Remote sources",
-          icon: <KIND_ICONS.remote_source />,
-          tone: "automation",
-        },
-        { to: "/library/install", label: "Install", icon: <DownloadIcon />, tone: "automation" },
-      ],
-    },
-    {
       title: "Infrastructure",
       entries: [
         { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory />, tone: "infra" },
@@ -569,6 +539,36 @@ function Shell({ me }: { me: User }) {
           icon: <KIND_ICONS.notifier />,
           tone: "infra",
         },
+      ],
+    },
+    {
+      title: "Library",
+      entries: [
+        {
+          to: "/library/namespaces",
+          label: "Namespaces",
+          icon: <KIND_ICONS.namespace />,
+          tone: "library",
+        },
+        {
+          to: "/library/collections",
+          label: "Collections",
+          icon: <KIND_ICONS.collection />,
+          tone: "library",
+        },
+        {
+          to: "/library/roles",
+          label: "Roles",
+          icon: <KIND_ICONS.role />,
+          tone: "library",
+        },
+        {
+          to: "/library/remote-sources",
+          label: "Remote sources",
+          icon: <KIND_ICONS.remote_source />,
+          tone: "library",
+        },
+        { to: "/library/install", label: "Install", icon: <DownloadIcon />, tone: "library" },
       ],
     },
     {

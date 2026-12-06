@@ -39,8 +39,9 @@ import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon
 import type { CredentialKind, Notifier, SearchKind } from "./api";
 
 /** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure
- * (where and with what it runs), neutral silver for administration and utilities. */
-export type KindTone = "automation" | "infra" | "admin";
+ * (where and with what it runs), copper for the Library (the content jobs install), neutral silver for
+ * administration and utilities. */
+export type KindTone = "automation" | "infra" | "library" | "admin";
 
 /** The kinds with an icon: the searchable ones, schedules (their form's title), notifiers, the organization, its
  * teams and groups, and users. */
@@ -60,11 +61,10 @@ export const KIND_TONES: Record<IconKind, KindTone> = {
   project: "automation",
   job: "automation",
   schedule: "automation",
-  // The Library's content runs in jobs: the automation blue.
-  namespace: "automation",
-  collection: "automation",
-  role: "automation",
-  remote_source: "automation",
+  namespace: "library",
+  collection: "library",
+  role: "library",
+  remote_source: "library",
   inventory: "infra",
   host: "infra",
   credential: "infra",
