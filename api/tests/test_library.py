@@ -157,6 +157,40 @@ IMPORTED = {
 }
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+def test_namespace_avatars(api, client, admin, worker):
+    """An editor's icon: images only, by their content, at most 512 KB; served with its type, cached by its
+    SHA-256 and sandboxed; on collections and in the Galaxy API's namespaces for another Glodrik."""
+    ns = namespace(api)
+    url = f"/api/namespaces/{ns['id']}/avatar"
+    assert client.get(url, headers=admin).status_code == 404
+    assert client.put(url, content=b"<html><script>", headers=admin).status_code == 422
+    assert client.put(url, content=PNG + b"\x00" * 512 * 1024, headers=admin).status_code == 413
+    svg = b'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'
+    r = client.put(url, content=svg, headers=admin)
+    assert r.status_code == 200 and r.json()["avatar_sha256"] == sha(svg) and r.json()["avatar_source"] == "upload"
+    r = client.get(url, headers=admin)
+    assert r.headers["content-type"] == "image/svg+xml" and "sandbox" in r.headers["content-security-policy"]
+    assert client.get(url, headers={**admin, "If-None-Match": r.headers["etag"]}).status_code == 304
+    assert client.put(url, content=PNG, headers=admin).json()["avatar_sha256"] == sha(PNG)
+    assert client.get(url, headers=admin).headers["content-type"] == "image/png"
+    v = upload(client, admin, ns["id"], tarball(ns["name"], "iconic", "1.0.0"))
+    assert api.get(f"/collections/{v['collection_id']}")["namespace_avatar"] == sha(PNG)
+    token = token_for(client, admin)
+    found = galaxy(client, token, f"v3/namespaces/?name={ns['name']}")["data"]
+    assert found[0]["avatar_sha256"] == sha(PNG) and found[0]["avatar_url"].endswith(f"/{ns['name']}/avatar/")
+    assert galaxy(client, token, f"v3/namespaces/{ns['name']}/avatar/") == PNG
+    changed = [
+        e["changes"] for e in api.get(f"/namespaces/{ns['id']}/history")["items"] if e["action"] == "namespace.updated"
+    ]
+    assert changed[0]["avatar_sha256"]["new"] == sha(PNG) and "avatar" not in changed[0]
+    r = client.delete(url, headers=admin)
+    assert r.status_code == 200 and r.json()["avatar_sha256"] is None
+    assert client.get(url, headers=admin).status_code == 404
+
+
 def upload(client, headers, ns_id: str, data: bytes, expect=201, **params):
     r = client.post(
         f"/api/namespaces/{ns_id}/upload",
@@ -494,6 +528,7 @@ def test_remote_sources(api, client, admin, worker, settings):
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert "9.0.0" in spec["have"]["community.general"]
     assert spec["synced"] == {"community.general": {"9.0.0": ">=2.15.0"}} and spec["synced_roles"] == {}
+    assert "community" in spec["avatars"] and published["name"] not in spec["avatars"]
     # What it names as no longer picked goes, if this source brought it; a failed sync removes nothing.
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     gone = {
@@ -512,6 +547,10 @@ def test_remote_sources(api, client, admin, worker, settings):
     assert Store(settings.library_dir).exists(sha(data))
     job = api.post(f"/remote-sources/{src['id']}/sync", {})
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    # The namespace's icon comes with it, unless one was uploaded.
+    icon = PNG + b"synced"
+    client.put(f"/api/internal/jobs/{job['id']}/library-artifacts/{sha(icon)}", content=icon, headers=worker)
+    gone["avatars"] = [{"namespace": "community", "sha256": sha(icon), "size": len(icon)}]
     r = client.post(
         f"/api/internal/jobs/{job['id']}/finish",
         json={"status": "successful", "rc": 0, "library": gone},
@@ -519,6 +558,25 @@ def test_remote_sources(api, client, admin, worker, settings):
     )
     assert r.status_code == 200, r.text
     assert api.get(f"/jobs/{job['id']}")["library_result"]["removed"] == 1
+    ns = api.get(f"/namespaces/{community['id']}")
+    assert (ns["avatar_sha256"], ns["avatar_source"]) == (sha(icon), "sync")
+    assert client.get(f"/api/namespaces/{community['id']}/avatar", headers=admin).content == icon
+    assert not Store(settings.library_dir).exists(sha(icon))
+    mine_icon = PNG + b"mine"
+    client.put(f"/api/namespaces/{community['id']}/avatar", content=mine_icon, headers=admin)
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert "community" not in spec["avatars"]
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    client.put(f"/api/internal/jobs/{job['id']}/library-artifacts/{sha(icon)}", content=icon, headers=worker)
+    body = {"versions": [], "avatars": [{"namespace": "community", "sha256": sha(icon)}], "warnings": []}
+    client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        json={"status": "successful", "rc": 0, "library": body},
+        headers=worker,
+    )
+    assert api.get(f"/namespaces/{community['id']}")["avatar_sha256"] == sha(mine_icon)
+    client.delete(f"/api/namespaces/{community['id']}/avatar", headers=admin)
     api.get(f"/collections/{general['id']}", expect=404)  # its last version went
     assert not Store(settings.library_dir).exists(sha(data))
     assert api.get(f"/collections/{mine['collection_id']}")["versions"]

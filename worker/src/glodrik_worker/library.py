@@ -268,6 +268,7 @@ def run_sync(
                 "have_roles": spec.have_roles,
                 "synced": spec.synced,
                 "synced_roles": spec.synced_roles,
+                "avatars": spec.avatars,
             }
         ),
     )
@@ -307,6 +308,13 @@ def run_sync(
     versions = [v for v in listed.get("versions") or [] if isinstance(v, dict)]
     warnings = [str(w) for w in listed.get("warnings") or []]
     remove = [r for r in listed.get("remove") or [] if isinstance(r, dict)]
+    avatars = [
+        a
+        for a in listed.get("avatars") or []
+        if isinstance(a, dict) and isinstance(a.get("file"), str) and "/" not in a["file"]
+    ]
+    for a in avatars:
+        send(a["sha256"], down / "out" / "files" / a.pop("file"))
     if versions:
         imp = jobdir / "import"
         render(imp, "import", {"glodrik_fail_on_error": False, "glodrik_threads": threads})
@@ -353,7 +361,11 @@ def run_sync(
         for v in versions:
             v.pop("file", None)
     return LibraryResult(
-        rc, "successful", digest, {"versions": versions, "remove": remove, "warnings": warnings}, warnings=warnings[:20]
+        rc,
+        "successful",
+        digest,
+        {"versions": versions, "remove": remove, "avatars": avatars, "warnings": warnings},
+        warnings=warnings[:20],
     )
 
 

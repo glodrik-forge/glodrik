@@ -7,17 +7,19 @@ management EE with network by playbooks/library.yml:
 
 source.json is the spec's source (url, token, auth_url, collections, roles, filters), "have" and "have_roles"
 (what the Library has), "synced" and "synced_roles" (what this source brought, {name: {version:
-requires_ansible}}). It talks to the server's Galaxy API as ansible-galaxy does: for collections v3 (discovery, a
-namespace's collections, a collection's versions, a version's details, the download), for roles v1 (a role by
-namespace and name, a namespace's roles, a role's versions with their download URL, or GitHub's archive of the
-tag as ansible-galaxy falls back to). What matches the filters and isn't in the Library yet is downloaded into
-<out dir>/files/, threads versions at once (default 4), and checked against its SHA-256 where the server gives
-one; with dependencies, each dependency's highest version that fits its range follows (of a role: its newest).
+requires_ansible}}) and "avatars" (the icons of the namespaces a sync may set: {namespace: SHA-256 or null}). It
+talks to the server's Galaxy API as ansible-galaxy does: for collections v3 (discovery, a namespace's collections,
+a collection's versions, a version's details, the download), for roles v1 (a role by namespace and name, a
+namespace's roles, a role's versions with their download URL, or GitHub's archive of the tag as ansible-galaxy
+falls back to). What matches the filters and isn't in the Library yet is downloaded into <out dir>/files/,
+threads versions at once (default 4), and checked against its SHA-256 where the server gives one; with
+dependencies, each dependency's highest version that fits its range follows (of a role: its newest).
 <out dir>/sync.json lists the downloads ({kind, name, version, sha256, size, file, manifest}), what this source
 brought that the filters no longer pick ("remove": [{kind, name, version}]; only of the source's own entries the
-server answered for, and only versions the server still lists) and warnings. The proxy comes from the
-environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and goes only to the server
-itself.
+server answered for, and only versions the server still lists), the namespaces' icons that changed ("avatars":
+[{namespace, sha256, size, file}], by the server's v3 namespaces, at most 512 KB) and warnings. The proxy comes
+from the environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and goes only to
+the server itself.
 """
 
 from __future__ import annotations
@@ -281,6 +283,50 @@ def fetch(server: Server, src: dict, out: Path, fqcn: str, version: str) -> dict
 ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 
 
+MAX_AVATAR = 512 * 1024
+
+
+def fetch_avatars(server: Server, src: dict, out: Path, namespaces: set[str], warnings: list[str]) -> list[dict]:
+    """The icons of the namespaces the sync touched that it may set (src["avatars"]) and that changed on the
+    server (by its avatar_sha256, else by the download's)."""
+    known = src.get("avatars") or {}
+    found: list[dict] = []
+    wanted = sorted(n for n in namespaces if n in known)
+    if not wanted or not server.api:
+        return found
+    for ns in wanted:
+        try:
+            url = urllib.parse.urljoin(server.api, f"namespaces/?name={urllib.parse.quote(ns)}")
+            data = [d for d in server.pages(url) if isinstance(d, dict) and d.get("name") == ns]
+        except (urllib.error.URLError, ValueError) as e:
+            log(f"namespace {ns}: {e}")
+            continue
+        if not data or not data[0].get("avatar_url"):
+            continue
+        if data[0].get("avatar_sha256") and data[0]["avatar_sha256"] == known[ns]:
+            continue
+        dest = out / "files" / f"avatar-{ns}"
+        try:
+            h, size = hashlib.sha256(), 0
+            with server.get(str(data[0]["avatar_url"]), raw=True, elsewhere=True) as r, dest.open("wb") as f:
+                while chunk := r.read(64 * 1024):
+                    size += len(chunk)
+                    if size > MAX_AVATAR:
+                        raise ValueError("larger than 512 KB")
+                    h.update(chunk)
+                    f.write(chunk)
+        except (urllib.error.URLError, ValueError, OSError) as e:
+            dest.unlink(missing_ok=True)
+            warnings.append(f"namespace {ns}'s icon: {e}"[:500])
+            continue
+        if h.hexdigest() == known[ns]:
+            dest.unlink()
+            continue
+        found.append({"namespace": ns, "sha256": h.hexdigest(), "size": size, "file": dest.name})
+        log(f"namespace {ns}: new icon ({size // 1024} KiB)")
+    return found
+
+
 def loose_key(version: str) -> tuple:
     """A role's versions in ansible-galaxy's order (as the API's library_store.loose_key)."""
     parts = re.findall(r"\d+|[A-Za-z]+", version.removeprefix("v").removeprefix("V"))
@@ -494,7 +540,11 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
     remove.extend(unpicked("collection", src.get("synced"), listed, keep, src.get("ansible_version")))
     if src.get("roles"):
         downloads.extend(sync_roles(server, src, out, pool, warnings, remove))
-    (out / "sync.json").write_text(json.dumps({"versions": downloads, "remove": remove, "warnings": warnings[:50]}))
+    touched = {n.split(".")[0] for n in keep} | {d["name"].split(".")[0] for d in downloads}
+    avatars = fetch_avatars(server, src, out, touched | set(src.get("avatars") or {}), warnings)
+    (out / "sync.json").write_text(
+        json.dumps({"versions": downloads, "remove": remove, "avatars": avatars, "warnings": warnings[:50]})
+    )
     log(f"{len(downloads)} new versions downloaded, {len(remove)} no longer picked")
     return 0
 

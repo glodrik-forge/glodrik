@@ -419,6 +419,12 @@ class LibraryNamespace(Owned, Base):
     # Filled by remote sources' syncs (created by them), or by publishing and uploading: never both, so a sync
     # can't overwrite what was published here, or the other way round.
     synced: Mapped[bool] = mapped_column(default=False)
+    # Its icon (library_avatar.py): PNG, JPEG, GIF, WebP or SVG, uploaded here or copied by a sync from the remote
+    # source's namespace of the name; an upload wins over syncs.
+    avatar: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    avatar_type: Mapped[str | None] = mapped_column(String(32))
+    avatar_sha256: Mapped[str | None] = mapped_column(String(64))
+    avatar_source: Mapped[str | None] = mapped_column(String(10))  # upload or sync
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

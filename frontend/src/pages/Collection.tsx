@@ -56,6 +56,7 @@ import { KindTitle } from "../components/KindTitle";
 import { ContentDocs } from "../components/LibraryDocs";
 import { UploadModal } from "../components/LibraryUpload";
 import { Markdown } from "../components/Markdown";
+import { avatarUrl } from "../components/NamespaceAvatar";
 import { PermissionsView } from "../components/Permissions";
 import { StatusLabel } from "../components/StatusLabel";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
@@ -191,7 +192,14 @@ export function CollectionPage() {
           >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-                <KindTitle kind={kind}>{fqcn}</KindTitle>
+                <KindTitle
+                  kind={kind}
+                  image={
+                    c.namespace_avatar ? avatarUrl(c.namespace_id, c.namespace_avatar) : undefined
+                  }
+                >
+                  {fqcn}
+                </KindTitle>
                 <FilledBy ns={c} />
                 {c.deprecated && (
                   <span className="glodrik-badge glodrik-badge-neutral">Deprecated</span>

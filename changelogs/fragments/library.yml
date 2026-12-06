@@ -15,6 +15,10 @@ major_changes:
     Editors upload a role's tarball with its name and version, remote sources copy roles from galaxy.ansible.com or
     another Glodrik; roles have their own list and pages with the README, argument specs, dependencies and versions.
     The list of roles also shows the roles in collections, each opening in its collection's contents.
+  - Namespaces have icons, shown beside them and their collections and roles. Editors upload PNG, JPEG, GIF, WebP or
+    SVG images of up to 512 KB; syncs copy the icons of the namespaces they fill from the remote source, unless one
+    was uploaded. The Library's Galaxy API lists namespaces with their icons, so another Glodrik's sync copies them
+    too.
 minor_changes:
   - The Library is the first entry of a new organization's Galaxy servers, and existing organizations get it in
     front of theirs; project syncs and CLI test runs install from it with a token of their own that sees what the

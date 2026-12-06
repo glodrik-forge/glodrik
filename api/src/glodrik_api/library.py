@@ -28,6 +28,8 @@ from . import models as m
 from . import schemas as s
 from .access import EDIT, USE, VIEW
 from .app import AccessDep, CurrentSession, SessionDep, SignedIn, Worker
+from .library_avatar import MAX_BYTES as AVATAR_MAX
+from .library_avatar import avatar_response, set_avatar, sniff
 from .library_jobs import (
     delete_version,
     max_bytes,
@@ -143,6 +145,49 @@ def delete_namespace(id: uuid.UUID, session: SessionDep, acc: AccessDep):
         _namespace(session, acc, id, EDIT),
         "it still holds collections or roles: delete their versions first",
     )
+
+
+@user.get("/namespaces/{id}/avatar")
+def get_namespace_avatar(id: uuid.UUID, request: Request, session: SessionDep, acc: AccessDep):
+    """The namespace's icon, for everyone who sees it."""
+    ns = _namespace(session, acc, id, VIEW)
+    if ns.avatar_sha256 is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "the namespace has no icon")
+    return avatar_response(request, ns)
+
+
+@user.put("/namespaces/{id}/avatar", response_model=s.NamespaceOut)
+async def put_namespace_avatar(id: uuid.UUID, request: Request, found: CurrentSession, session: SessionDep):
+    """The body, an image (PNG, JPEG, GIF, WebP or SVG) of at most 512 KB, as the namespace's icon; syncs keep
+    it. Needs edit."""
+    if int(request.headers.get("content-length") or 0) > AVATAR_MAX:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "larger than 512 KB")
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > AVATAR_MAX:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "larger than 512 KB")
+    if sniff(data) is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "not a PNG, JPEG, GIF, WebP or SVG image")
+    return await run_in_threadpool(_set_avatar, id, found.user, session, data)
+
+
+@user.delete("/namespaces/{id}/avatar", response_model=s.NamespaceOut)
+def delete_namespace_avatar(id: uuid.UUID, found: CurrentSession, session: SessionDep):
+    """Removes the icon; a synced namespace gets its source's again with the next sync. Needs edit."""
+    return _set_avatar(id, found.user, session, None)
+
+
+def _set_avatar(id: uuid.UUID, current_user, session, data: bytes | None):
+    from .access import Access
+    from .routes import _done, commit
+
+    acc = Access(session, current_user)
+    ns = _namespace(session, acc, id, EDIT)
+    set_avatar(ns, data, "upload")
+    commit(session)
+    _counts(session, [ns])
+    return _done(acc, KIND, ns)
 
 
 @user.get("/namespaces/{id}/history", response_model=s.AuditOut)
@@ -287,6 +332,7 @@ def _collection_out(c: m.LibraryCollection, ns: m.LibraryNamespace, caps, count:
         "tags": c.tags or [],
         "deprecated": c.deprecated,
         "synced": ns.synced,
+        "namespace_avatar": ns.avatar_sha256,
         "version_count": count,
         "created_at": c.created_at,
         "updated_at": c.updated_at,

@@ -390,6 +390,8 @@ class NamespaceOut(OwnerOut):
     links: list[NamespaceLink]
     created_at: datetime
     synced: bool = False  # filled by remote sources' syncs, not by publishing
+    avatar_sha256: str | None = None  # its icon's (GET /namespaces/{id}/avatar?v=...); None: none
+    avatar_source: str | None = None  # upload or sync
     collection_count: int = 0
     role_count: int = 0
     latest_at: datetime | None = None
@@ -409,6 +411,7 @@ class CollectionOut(OwnerOut):
     tags: list[str]
     deprecated: bool
     synced: bool = False
+    namespace_avatar: str | None = None  # the namespace's icon's SHA-256
     version_count: int = 0
     created_at: datetime
     updated_at: datetime

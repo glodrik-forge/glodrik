@@ -532,6 +532,39 @@ def _public(request: Request) -> str:
     return str(request.base_url)
 
 
+def list_namespaces(request: Request, org: str, session: SessionDep, who: ReaderDep, name: str | None = None):
+    """The namespaces one sees (name: that one), as Galaxy lists them: their icon's URL and SHA-256, which another
+    Glodrik's sync copies."""
+    o = _org(session, who, org)
+    stmt = select(m.LibraryNamespace).where(m.LibraryNamespace.organization_id == o.id)
+    if name is not None:
+        stmt = stmt.where(m.LibraryNamespace.name == name)
+    found = [ns for ns in session.scalars(stmt.order_by(m.LibraryNamespace.name)) if VIEW in who.caps(ns)]
+    base = f"{_public(request).rstrip('/')}/api/library/{quote(org, safe='')}/v3/namespaces"
+    return {
+        "meta": {"count": len(found)},
+        "links": {"first": None, "previous": None, "next": None, "last": None},
+        "data": [
+            {
+                "name": ns.name,
+                "description": ns.description,
+                "avatar_url": f"{base}/{ns.name}/avatar/" if ns.avatar_sha256 else "",
+                "avatar_sha256": ns.avatar_sha256,
+            }
+            for ns in found
+        ],
+    }
+
+
+def namespace_avatar(request: Request, org: str, name: str, session: SessionDep, who: ReaderDep):
+    from .library_avatar import avatar_response
+
+    ns = _namespace(session, who, _org(session, who, org), name)
+    if ns.avatar_sha256 is None:
+        raise GalaxyProblem(status.HTTP_404_NOT_FOUND, f"namespace {name} has no icon")
+    return avatar_response(request, ns)
+
+
 def _roles_query(o: m.Organization):
     return (
         select(m.LibraryCollection, m.LibraryNamespace)
@@ -697,6 +730,8 @@ for root in ("", "api/"):
     )
     router.add_api_route(f"/{root}v3/artifacts/collections/", upload, methods=["POST"])
     router.add_api_route(f"/{root}v3/imports/collections/{{task}}/", import_task, methods=["GET"])
+    router.add_api_route(f"/{root}v3/namespaces/", list_namespaces, methods=["GET"])
+    router.add_api_route(f"/{root}v3/namespaces/{{name}}/avatar/", namespace_avatar, methods=["GET"])
     router.add_api_route(f"/{root}v1/roles/", list_roles, methods=["GET"])
     router.add_api_route(f"/{root}v1/roles/{{id}}/", get_role, methods=["GET"])
     router.add_api_route(f"/{root}v1/roles/{{id}}/versions/", list_role_versions, methods=["GET"])

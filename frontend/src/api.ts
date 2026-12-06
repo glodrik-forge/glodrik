@@ -212,11 +212,21 @@ export async function download(path: string, filename: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Sends a file as the request's body (a collection tarball to the Library), with the API's error if it fails. */
-export async function upload<T>(path: string, file: Blob, signal?: AbortSignal): Promise<T> {
+/** Sends a file as the request's body (a collection tarball to the Library; PUT: a namespace's icon), with the
+ * API's error if it fails. */
+export async function upload<T>(
+  path: string,
+  file: Blob,
+  signal?: AbortSignal,
+  method: "POST" | "PUT" = "POST",
+): Promise<T> {
   const r = await fetch(`/api${path}`, {
-    method: "POST",
-    headers: { ...REQUEST_HEADER, "Content-Type": "application/gzip" },
+    method,
+    headers: {
+      ...REQUEST_HEADER,
+      "Content-Type":
+        method === "PUT" ? file.type || "application/octet-stream" : "application/gzip",
+    },
     body: file,
     signal,
   });
@@ -1534,6 +1544,10 @@ export interface Namespace extends Owned {
   links: NamespaceLink[];
   /** Filled by remote sources' syncs, not by publishing. */
   synced: boolean;
+  /** Its icon's SHA-256 (NamespaceAvatar); null: none. */
+  avatar_sha256: string | null;
+  /** Where the icon came from: uploaded, or a sync's copy of the remote source's. */
+  avatar_source: "upload" | "sync" | null;
   created_at: string;
   collection_count: number;
   role_count: number;
@@ -1552,6 +1566,8 @@ export interface Collection extends Owned {
   tags: string[];
   deprecated: boolean;
   synced: boolean;
+  /** The namespace's icon's SHA-256; null: none. */
+  namespace_avatar: string | null;
   version_count: number;
   created_at: string;
   updated_at: string;

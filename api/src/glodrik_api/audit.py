@@ -75,7 +75,7 @@ SPECS: dict[type, Spec] = {
             }
         ),
     ),
-    m.LibraryNamespace: Spec("namespace"),
+    m.LibraryNamespace: Spec("namespace", ignore=frozenset({"avatar", "avatar_type"})),  # avatar_sha256 tells
     m.LibraryCollection: Spec(
         "collection",
         ignore=frozenset({"latest_version", "description", "tags", "kind"}),

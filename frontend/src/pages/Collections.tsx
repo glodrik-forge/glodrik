@@ -23,12 +23,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, type Collection, type CollectionRole } from "../api";
 import { FilterSelect } from "../components/FilterSelect";
+import { NamespaceAvatar } from "../components/NamespaceAvatar";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { KIND_ICONS } from "../kindIcons";
 import { contentPath } from "../library";
 import { useOrg } from "../org";
 import { type Owners, useInTeam, useOwners } from "../owners";
@@ -244,7 +245,6 @@ export function CollectionsTable({
     { key: "name", dir: "asc" },
   );
   const paging = usePaging(sorted, JSON.stringify(collections.map((c) => c.id)));
-  const Icon = KIND_ICONS[kind];
   const label = kind === "role" ? "Role" : "Collection";
   return (
     <>
@@ -266,7 +266,11 @@ export function CollectionsTable({
               <Td dataLabel={label}>
                 <div className="glodrik-row-identity">
                   <span className="glodrik-row-icon">
-                    <Icon className={toneClass(KIND_TONES[kind])} aria-hidden />
+                    <NamespaceAvatar
+                      namespaceId={c.namespace_id}
+                      sha={c.namespace_avatar}
+                      kind={kind}
+                    />
                   </span>
                   <div>
                     <Link

@@ -464,6 +464,62 @@ def synced(session, src: m.LibraryRemoteSource, kind: str = "collection") -> dic
     return out
 
 
+def avatars(session, src: m.LibraryRemoteSource) -> dict[str, str | None]:
+    """The namespaces whose icon the source's sync may set, with their icon's SHA-256: those it names or brought
+    versions into (dependencies too) that take syncs and whose icon wasn't uploaded."""
+    names = {str(e.get("name") or "").split(".")[0] for e in [*(src.collections or []), *(src.roles or [])]}
+    names.discard("")
+    existing = {
+        ns.name: ns
+        for ns in session.scalars(
+            select(m.LibraryNamespace).where(m.LibraryNamespace.organization_id == src.organization_id)
+        )
+    }
+    filled = session.scalars(
+        select(m.LibraryNamespace.name)
+        .join(m.LibraryCollection, m.LibraryCollection.namespace_id == m.LibraryNamespace.id)
+        .join(m.LibraryCollectionVersion, m.LibraryCollectionVersion.collection_id == m.LibraryCollection.id)
+        .where(m.LibraryCollectionVersion.remote_source_id == src.id)
+        .distinct()
+    )
+    out: dict[str, str | None] = {}
+    for name in names | set(filled):
+        ns = existing.get(name)
+        if ns is None or (ns.synced and ns.avatar_source != "upload"):
+            out[name] = ns.avatar_sha256 if ns is not None else None
+    return out
+
+
+def _file_avatars(session, st: Store | None, src: m.LibraryRemoteSource, entries: list) -> list[str]:
+    """Sets the icons the sync brought on its namespaces (synced, not uploaded); returns the files to remove."""
+    from .library_avatar import MAX_BYTES, set_avatar, sniff
+
+    shas: list[str] = []
+    for e in entries[:200]:
+        if not isinstance(e, dict):
+            continue
+        sha, name = str(e.get("sha256") or ""), str(e.get("namespace") or "")
+        if st is None or not _valid_sha(sha) or not st.exists(sha):
+            continue
+        shas.append(sha)
+        path = st.path(sha)
+        if path.stat().st_size > MAX_BYTES:
+            continue
+        data = path.read_bytes()
+        ns = session.scalars(
+            select(m.LibraryNamespace)
+            .where(m.LibraryNamespace.organization_id == src.organization_id, m.LibraryNamespace.name == name)
+            .with_for_update()
+        ).first()
+        if ns is None or not ns.synced or ns.avatar_source == "upload" or sniff(data) is None:
+            continue
+        set_avatar(ns, data, "sync")
+    held = set(
+        session.scalars(select(m.LibraryCollectionVersion.sha256).where(m.LibraryCollectionVersion.sha256.in_(shas)))
+    )
+    return [sha for sha in shas if sha not in held]
+
+
 def _remove_unpicked(session, settings, src: m.LibraryRemoteSource, job: m.Job, entries: list) -> tuple[list[str], int]:
     """Deletes what the sync names as no longer picked, if this source brought it; returns the files nothing
     else holds and how many versions went."""
@@ -612,6 +668,8 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
     removed = 0
     if src is not None and job.status == "successful":
         shas, removed = _remove_unpicked(session, settings, src, job, (result or {}).get("remove") or [])
+    if src is not None:
+        shas += _file_avatars(session, st, src, (result or {}).get("avatars") or [])
     for w in (result or {}).get("warnings") or []:
         warnings.append(str(w)[:2000])
     job.library_result = {

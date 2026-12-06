@@ -31,13 +31,14 @@ import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
 import { UploadModal } from "../components/LibraryUpload";
+import { NamespaceAvatar } from "../components/NamespaceAvatar";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { KIND_ICONS } from "../kindIcons";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 
@@ -216,7 +217,11 @@ export function NamespacesPage() {
                     <Td dataLabel="Namespace">
                       <div className="glodrik-row-identity">
                         <span className="glodrik-row-icon">
-                          <NsIcon className={toneClass(KIND_TONES.namespace)} aria-hidden />
+                          <NamespaceAvatar
+                            namespaceId={n.id}
+                            sha={n.avatar_sha256}
+                            kind="namespace"
+                          />
                         </span>
                         <div>
                           <Link to={`/library/namespaces/${n.id}`} className="glodrik-name-link">

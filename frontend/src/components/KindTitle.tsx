@@ -10,16 +10,23 @@ import { type IconKind, KIND_ICONS, KIND_TONES, type KindTone, toneClass } from 
 export function KindTitle({
   kind,
   icon,
+  image,
   children,
 }: {
   kind: IconKind;
   icon?: { Icon: (typeof KIND_ICONS)[IconKind]; tone: KindTone };
+  /** A picture in the icon's place: a Library namespace's icon. */
+  image?: string;
   children: ReactNode;
 }) {
   const { Icon, tone } = icon ?? { Icon: KIND_ICONS[kind], tone: KIND_TONES[kind] };
   return (
     <Title headingLevel="h1">
-      <Icon className={`glodrik-kind-title-icon ${toneClass(tone)}`} aria-hidden />
+      {image ? (
+        <img src={image} alt="" className="glodrik-kind-title-icon glodrik-ns-avatar" />
+      ) : (
+        <Icon className={`glodrik-kind-title-icon ${toneClass(tone)}`} aria-hidden />
+      )}
       {children}
     </Title>
   );

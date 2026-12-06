@@ -503,3 +503,36 @@ def test_sync_token_stays_with_the_server(monkeypatch):
         ("https://galaxy.test/dl/1.0", "Token t0k"),
         ("https://galaxy.test/api/v1/roles/", "Token t0k"),
     ]
+
+
+def test_sync_fetches_changed_namespace_icons(tmp_path):
+    """Only the icons of namespaces it may set, only when the server's SHA-256 differs, at most 512 KB; a failed
+    one is a warning."""
+    sync = _sync_script()
+    icons = {"a": b"new icon", "b": b"same", "c": b"not ours", "d": b"x" * (512 * 1024 + 1)}
+
+    class Fake:
+        api = "https://galaxy.test/api/v3/"
+
+        def pages(self, url):
+            name = url.rsplit("=", 1)[1]
+            return [
+                {
+                    "name": name,
+                    "avatar_url": f"https://cdn.test/{name}",
+                    "avatar_sha256": hashlib.sha256(icons[name]).hexdigest(),
+                }
+            ]
+
+        def get(self, url, raw=False, elsewhere=False):
+            assert raw and elsewhere
+            return io.BytesIO(icons[url.rsplit("/", 1)[1]])
+
+    (tmp_path / "files").mkdir()
+    warnings: list[str] = []
+    src = {"avatars": {"a": None, "b": hashlib.sha256(b"same").hexdigest(), "d": None}}
+    got = sync.fetch_avatars(Fake(), src, tmp_path, {"a", "b", "c", "d"}, warnings)
+    assert [(g["namespace"], g["size"]) for g in got] == [("a", 8)]
+    assert (tmp_path / "files" / got[0]["file"]).read_bytes() == b"new icon"
+    assert warnings == ["namespace d's icon: larger than 512 KB"]
+    assert not (tmp_path / "files" / "avatar-d").exists()

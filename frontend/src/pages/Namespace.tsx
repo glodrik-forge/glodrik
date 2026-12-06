@@ -22,13 +22,14 @@ import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-ico
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import UploadIcon from "@patternfly/react-icons/dist/esm/icons/upload-icon";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { api, type Collection, can, type Namespace } from "../api";
+import { api, type Collection, can, type Namespace, upload } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { UploadModal } from "../components/LibraryUpload";
+import { avatarUrl } from "../components/NamespaceAvatar";
 import { PermissionsView } from "../components/Permissions";
 import { useLoad } from "../components/useLoad";
 import { KIND_ICONS } from "../kindIcons";
@@ -63,6 +64,20 @@ export function NamespacePage() {
   const [deleting, setDeleting] = useState(false);
   const [uploadMenu, setUploadMenu] = useState(false);
   const [uploading, setUploading] = useState<Collection["kind"] | null>(null);
+  const [iconError, setIconError] = useState<string | null>(null);
+  const iconInput = useRef<HTMLInputElement>(null);
+  const setIcon = async (file: File | null) => {
+    setIconError(null);
+    try {
+      if (file) await upload(`/namespaces/${id}/avatar`, file, undefined, "PUT");
+      else await api.delete(`/namespaces/${id}/avatar`);
+      loaded.reload();
+      collections.reload();
+      roles.reload();
+    } catch (err) {
+      setIconError(err instanceof Error ? err.message : String(err));
+    }
+  };
   const edit =
     ns && can(ns, "edit") ? () => navigate(`/library/namespaces/${ns.id}/edit`) : undefined;
   const count = (collections.data?.length ?? 0) + (roles.data?.length ?? 0);
@@ -70,11 +85,11 @@ export function NamespacePage() {
   return (
     <>
       <PageSection className="glodrik-project-detail-head">
-        {(loaded.error || collections.error || roles.error) && (
+        {(loaded.error || collections.error || roles.error || iconError) && (
           <Alert
             variant="danger"
             isInline
-            title={loaded.error ?? collections.error ?? roles.error}
+            title={loaded.error ?? collections.error ?? roles.error ?? iconError}
             className="pf-v6-u-my-sm"
           />
         )}
@@ -87,7 +102,12 @@ export function NamespacePage() {
           >
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
-                <KindTitle kind="namespace">{ns.name}</KindTitle>
+                <KindTitle
+                  kind="namespace"
+                  image={ns.avatar_sha256 ? avatarUrl(ns.id, ns.avatar_sha256) : undefined}
+                >
+                  {ns.name}
+                </KindTitle>
                 <FilledBy ns={ns} />
               </Flex>
               {ns.description && <p className="glodrik-project-description">{ns.description}</p>}
@@ -165,6 +185,24 @@ export function NamespacePage() {
                   >
                     <DropdownList>
                       <DropdownItem
+                        onClick={() => {
+                          setMenu(false);
+                          iconInput.current?.click();
+                        }}
+                      >
+                        {ns.avatar_source === "upload" ? "Replace icon" : "Upload icon"}
+                      </DropdownItem>
+                      {ns.avatar_sha256 && (
+                        <DropdownItem
+                          onClick={() => {
+                            setMenu(false);
+                            void setIcon(null);
+                          }}
+                        >
+                          Remove icon
+                        </DropdownItem>
+                      )}
+                      <DropdownItem
                         isDanger
                         isAriaDisabled={count > 0}
                         tooltipProps={
@@ -182,6 +220,17 @@ export function NamespacePage() {
                     </DropdownList>
                   </Dropdown>
                 )}
+                <input
+                  ref={iconInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    e.target.value = "";
+                    if (file) void setIcon(file);
+                  }}
+                />
               </Flex>
             </div>
           </Flex>
