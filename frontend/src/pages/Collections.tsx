@@ -1,0 +1,252 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Library's collections (docs: design/library.md#in-the-navigation): every one the user may see, with its
+// latest version, description and tags, and whether it's published here or synced. The search box asks the API,
+// which also matches the latest version's modules and plugins ("nmcli" finds community.general).
+
+import {
+  Alert,
+  Button,
+  EmptyState,
+  EmptyStateBody,
+  PageSection,
+  SearchInput,
+  Title,
+  Toolbar,
+  ToolbarContent,
+  ToolbarGroup,
+  ToolbarItem,
+} from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
+import { api, type Collection } from "../api";
+import { FilterSelect } from "../components/FilterSelect";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { useListKeys } from "../components/useListKeys";
+import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
+import { useUrlSearch } from "../components/useUrlSearch";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { useOrg } from "../org";
+import { type Owners, useInTeam, useOwners } from "../owners";
+import { FilledBy } from "./Namespaces";
+
+const CollIcon = KIND_ICONS.collection;
+const FILLED = [
+  { value: "published", label: "Published" },
+  { value: "synced", label: "Synced" },
+];
+
+/** Waits until typing pauses before the API is asked again. */
+function useSettled(value: string, ms = 300): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return settled;
+}
+
+export function CollectionsPage() {
+  const { current: org } = useOrg();
+  const owners = useOwners();
+  const [search, setSearch] = useUrlSearch();
+  const q = useSettled(search.trim());
+  const list = useInTeam(
+    useLoad(
+      (s) =>
+        org
+          ? api.get<Collection[]>(
+              `/collections?${new URLSearchParams({ organization: org.id, ...(q ? { q } : {}) })}`,
+              s,
+            )
+          : Promise.resolve([]),
+      [org?.id, q],
+    ),
+    owners,
+  );
+  const [filled, setFilled] = useState<string[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  const all = useMemo(() => list.data ?? [], [list.data]);
+  const tagOptions = useMemo(
+    () => [...new Set(all.flatMap((c) => c.tags))].sort().map((t) => ({ value: t, label: t })),
+    [all],
+  );
+  const shown = all.filter(
+    (c) =>
+      (!filled.length || filled.includes(c.synced ? "synced" : "published")) &&
+      (!tags.length || tags.some((t) => c.tags.includes(t))),
+  );
+  const clearFilters = () => {
+    setSearch("");
+    setFilled([]);
+    setTags([]);
+  };
+  useListKeys({
+    table: "table.glodrik-collections",
+    search: "input[aria-label='Find a collection']",
+    help: [],
+  });
+  return (
+    <>
+      <PageSection>
+        <Title headingLevel="h1">Collections</Title>
+        <p className="glodrik-muted">
+          What the Library has to install: published here or synced from remote sources.
+        </p>
+      </PageSection>
+      <PageSection isFilled>
+        {list.error && (
+          <Alert variant="danger" isInline title={list.error} className="pf-v6-u-mb-md" />
+        )}
+        <div className="glodrik-panel">
+          <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
+            <ToolbarContent>
+              <ToolbarItem>
+                <SearchInput
+                  aria-label="Find a collection"
+                  placeholder="Find a collection, module or plugin…"
+                  value={search}
+                  onChange={(_e, v) => setSearch(v)}
+                  onClear={() => setSearch("")}
+                  style={{ minWidth: "20rem" }}
+                />
+              </ToolbarItem>
+              <ToolbarGroup variant="filter-group">
+                <FilterSelect
+                  category="Content"
+                  options={FILLED}
+                  chosen={filled}
+                  onChange={setFilled}
+                />
+                {tagOptions.length > 0 && (
+                  <FilterSelect
+                    category="Tag"
+                    options={tagOptions}
+                    chosen={tags}
+                    onChange={setTags}
+                  />
+                )}
+              </ToolbarGroup>
+            </ToolbarContent>
+          </Toolbar>
+          <CollectionsTable
+            collections={shown}
+            owners={owners}
+            loaded={!!list.data}
+            empty={
+              all.length || q ? (
+                <EmptyState titleText="No collection matches" headingLevel="h2" variant="sm">
+                  <EmptyStateBody>
+                    <Button variant="link" isInline onClick={clearFilters}>
+                      Clear the filters
+                    </Button>
+                  </EmptyStateBody>
+                </EmptyState>
+              ) : (
+                <EmptyState
+                  titleText="No collections yet"
+                  headingLevel="h2"
+                  variant="sm"
+                  icon={CollIcon}
+                >
+                  <EmptyStateBody>
+                    Publish one into a <Link to="/library/namespaces">namespace</Link>, or sync from
+                    a <Link to="/library/remote-sources">remote source</Link>.
+                  </EmptyStateBody>
+                </EmptyState>
+              )
+            }
+          />
+        </div>
+      </PageSection>
+    </>
+  );
+}
+
+/** Collections as a table, on the Collections page and a namespace's page (without the namespace there). */
+export function CollectionsTable({
+  collections,
+  owners,
+  loaded,
+  empty,
+}: {
+  collections: Collection[];
+  owners: Owners;
+  loaded: boolean;
+  empty: React.ReactNode;
+}) {
+  const { sorted, th } = useSort(
+    collections,
+    {
+      name: (c) => `${c.namespace}.${c.name}`,
+      latest: (c) => c.latest_version ?? "",
+      versions: (c) => c.version_count,
+      updated: (c) => c.updated_at,
+    },
+    { key: "name", dir: "asc" },
+  );
+  const paging = usePaging(sorted, JSON.stringify(collections.map((c) => c.id)));
+  return (
+    <>
+      <Table aria-label="Collections" variant="compact" className="glodrik-collections">
+        <Thead>
+          <Tr>
+            <Th sort={th("name")}>Collection</Th>
+            <Th sort={th("latest")} modifier="nowrap">
+              Latest version
+            </Th>
+            <Th sort={th("versions")}>Versions</Th>
+            <Th>Tags</Th>
+            <Th>Content</Th>
+          </Tr>
+        </Thead>
+        <Tbody>
+          {paging.shown.map((c) => (
+            <Tr key={c.id}>
+              <Td dataLabel="Collection">
+                <div className="glodrik-row-identity">
+                  <span className="glodrik-row-icon">
+                    <CollIcon className={toneClass(KIND_TONES.collection)} aria-hidden />
+                  </span>
+                  <div>
+                    <Link to={`/library/collections/${c.id}`} className="glodrik-name-link">
+                      {c.namespace}.{c.name}
+                    </Link>
+                    {c.deprecated && (
+                      <span className="glodrik-badge glodrik-badge-compact glodrik-badge-neutral pf-v6-u-ml-sm">
+                        Deprecated
+                      </span>
+                    )}
+                    <div className="glodrik-muted glodrik-ellipsis">
+                      {c.description || owners.ownerLabel(c)}
+                    </div>
+                  </div>
+                </div>
+              </Td>
+              <Td dataLabel="Latest version" className="glodrik-mono">
+                {c.latest_version ?? <span className="glodrik-muted">–</span>}
+              </Td>
+              <Td dataLabel="Versions">{c.version_count}</Td>
+              <Td dataLabel="Tags">
+                <span className="glodrik-tags">
+                  {c.tags.slice(0, 4).map((t) => (
+                    <span key={t} className="glodrik-chip">
+                      {t}
+                    </span>
+                  ))}
+                </span>
+              </Td>
+              <Td dataLabel="Content">
+                <FilledBy ns={c} />
+              </Td>
+            </Tr>
+          ))}
+        </Tbody>
+      </Table>
+      {loaded && !collections.length && empty}
+      {collections.length > 0 && <TableFooter {...paging.footer} />}
+    </>
+  );
+}

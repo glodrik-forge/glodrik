@@ -9,7 +9,7 @@ pre-releases.
 ## :clipboard: Prerequisites
 
 - A Linux machine (x86_64) with systemd and podman 5.6 or newer. Tested on Red Hat Enterprise Linux 10.3 with podman 6.1.
-- At least 3 GB of memory and 20 GB of free disk space.
+- At least 3 GB of memory and 20 GB of free disk space, plus room for the Library's collections (volume `glodrik-library`).
 - `git`, `openssl`, `curl` and `ssh-keygen`.
 
 ## :wrench: Install
@@ -117,12 +117,14 @@ It pulls the new images, updates the database and restarts everything.
 
 ## :floppy_disk: Backup and restore
 
-A backup is the database and the directory `~/.config/glodrik`. **Without the key in `secrets.env`, the credentials
+A backup is the database, the Library's volume `glodrik-library` (its collection tarballs) and the directory
+`~/.config/glodrik`. **Without the key in `secrets.env`, the credentials
 stored in the database can't be read.** Keep both somewhere safe.
 
 ```sh
 podman exec glodrik-postgres pg_dump -U glodrik -Fc glodrik > glodrik.dump
 tar -C ~/.config -czf glodrik-config.tar.gz glodrik
+podman volume export glodrik-library > glodrik-library.tar
 ```
 
 To restore on a new machine, unpack the directory, install as above, and then replace the database:
@@ -135,6 +137,7 @@ systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-
 podman exec glodrik-postgres dropdb -U glodrik glodrik
 podman exec glodrik-postgres createdb -U glodrik glodrik
 podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
+podman volume import glodrik-library glodrik-library.tar
 ~/glodrik/install/podman/setup.sh
 ```
 
@@ -144,11 +147,11 @@ podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
 
 ```sh
 systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres glodrik-valkey
-systemctl --user stop glodrik-network glodrik-postgres-volume glodrik-valkey-volume
+systemctl --user stop glodrik-network glodrik-postgres-volume glodrik-valkey-volume glodrik-library-volume
 systemctl --user disable glodrik-proxy.socket
 rm ~/.config/containers/systemd/glodrik* ~/.config/systemd/user/glodrik-proxy.socket
 systemctl --user daemon-reload
-podman volume rm glodrik-postgres glodrik-valkey
+podman volume rm glodrik-postgres glodrik-valkey glodrik-library
 podman network rm glodrik
 rm -r ~/.config/glodrik ~/.local/share/glodrik
 ```

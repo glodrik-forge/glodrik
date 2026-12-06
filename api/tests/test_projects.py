@@ -116,6 +116,10 @@ def test_sync_is_a_job(api, git, client, worker, admin):
 
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["kind"] == "project_sync"
+    # The organization's Library, with a job token (docs: design/library.md#installing); nothing after it.
+    (library,) = spec["project"].pop("galaxy")
+    assert library["url"].endswith("/api/library/Default/")
+    assert library["token"].startswith(f"gldjob_{uuid.UUID(job['id']).hex}_")
     assert spec["project"] == {
         "id": p["id"],
         "url": p["url"],
@@ -128,7 +132,6 @@ def test_sync_is_a_job(api, git, client, worker, admin):
         "skip_tls_verify": False,
         "proxy_direct": False,
         "install_requirements": True,
-        "galaxy": [],
     }
     assert "inventory" not in spec and "credentials" not in spec
 
@@ -208,7 +211,8 @@ def test_specs_accepted_by_worker(api, git, client, worker):
     finally:
         sys.path.remove(str(WORKER_SRC))
     s = parse_any(sync_spec)
-    assert isinstance(s, SyncSpec) and s.credential.password == "t0ken" and s.secrets() == ["t0ken"]
+    assert isinstance(s, SyncSpec) and s.credential.password == "t0ken" and s.secrets()[0] == "t0ken"
+    assert [x[:7] for x in s.secrets()[1:]] == ["gldjob_"]  # the Library's job token is masked too
     j = parse_any(job_spec)
     assert isinstance(j, JobSpec) and j.project_revision == C1 and j.project_dir is None
 
@@ -653,7 +657,7 @@ def test_galaxy_servers_per_organization(api, git, client, worker, default_team)
         {"url": "https://galaxy.ansible.com/", "auth_url": None, "token": None},
     ]
     assert "hub-t0ken" not in str(api.get(f"/organizations/{org}"))
-    api.patch(f"/organizations/{org}", {"galaxy_credential_ids": []})
+    api.patch(f"/organizations/{org}", {"galaxy_credential_ids": ["library"]})  # as the migration left it
     finish_sync(client, worker, sync["id"])
 
 

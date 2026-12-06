@@ -684,7 +684,8 @@ def delete_worker(id: uuid.UUID, session: SessionDep, request: Request, _: Admin
 
 @admin.post("/organizations", response_model=s.OrganizationOut, status_code=201)
 def create_organization(body: s.OrganizationIn, session: SessionDep, request: Request, _: AdminUser):
-    org = m.Organization(id=uuid.uuid4(), **body.model_dump())
+    # The organization's own Library comes first in its Galaxy servers (docs: design/library.md#installing).
+    org = m.Organization(id=uuid.uuid4(), galaxy_credential_ids=[LIBRARY_SERVER], **body.model_dump())
     session.add(org)
     commit(session)
     environments.ensure_built_in(session, request.app.state.settings.management_ee, org.id)
@@ -874,8 +875,10 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
         ids = body.galaxy_credential_ids
         if len(set(ids)) != len(ids):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "galaxy_credential_ids: listed twice")
-        current = {uuid.UUID(str(x)) for x in org.galaxy_credential_ids}
+        current = {uuid.UUID(str(x)) for x in org.galaxy_credential_ids if x != LIBRARY_SERVER}
         for cid in ids:
+            if isinstance(cid, str):  # LIBRARY_SERVER
+                continue
             cred = use_ref(
                 session, acc, "credential", cid, "galaxy_credential_ids", id, current=cid if cid in current else None
             )
@@ -1342,7 +1345,8 @@ def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID,
 
 
 DUPLICATE_GRANT = "this user, group or team already has a role here; change that one"
-SHAREABLE = ("credential", "gateway", "inventory", "project", "execution_environment")
+LIBRARY_SERVER = "library"  # the organization's own Library in its Galaxy servers (galaxy_credential_ids)
+SHAREABLE = ("credential", "gateway", "inventory", "project", "execution_environment", "namespace")
 
 
 def _share_check(
@@ -1353,8 +1357,8 @@ def _share_check(
     if scope_type not in SHAREABLE:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "grantee_team_id: only credentials, gateways, inventories, projects and execution "
-            "environments are shared with teams",
+            "grantee_team_id: only credentials, gateways, inventories, projects, execution environments and "
+            "Library namespaces are shared with teams",
         )
     if role != "use":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: a team gets use, nothing else")
@@ -2766,7 +2770,7 @@ def sync_source(
 
 
 TASK_START = "playbook_on_task_start"
-SYNC_KINDS = ("project_sync", "inventory_sync")
+SYNC_KINDS = ("project_sync", "inventory_sync", "library_sync")
 
 
 def _task_starts(session, job_id: uuid.UUID) -> int:
@@ -4670,6 +4674,17 @@ def relaunch(
         raise HTTPException(status.HTTP_409_CONFLICT, "an external run ran elsewhere: Glodrik can't launch it again")
     if job.trigger == "cli":
         raise HTTPException(status.HTTP_409_CONFLICT, "a test run's working copy is gone: run it again with the CLI")
+    if job.kind == "library_import":
+        raise HTTPException(status.HTTP_409_CONFLICT, "an import runs once: upload or publish the version again")
+    if job.kind == "library_sync":
+        from .library import sync_remote_source
+
+        if job.library_remote_source_id is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the remote source no longer exists")
+        again = sync_remote_source(job.library_remote_source_id, request, found, session, acc)
+        again.trigger = "relaunch"
+        commit(session)
+        return again
     if job.kind == "inventory_sync":
         src = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
         if src is None:
@@ -5902,6 +5917,10 @@ def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
         src = session.get(m.InventorySource, job.inventory_source_id, with_for_update=True)
         if src is not None and src.sync_job_id == job.id:
             src.sync_status = "running"
+    if job.kind == "library_sync" and job.library_remote_source_id is not None:
+        remote = session.get(m.LibraryRemoteSource, job.library_remote_source_id, with_for_update=True)
+        if remote is not None and remote.sync_job_id == job.id:
+            remote.sync_status = "running"
     commit(session)
     telemetry.JOB_WAIT.record((job.started_at - job.created_at).total_seconds(), {"kind": job.kind})
     return job
@@ -6047,6 +6066,8 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         synced_branch=body.synced_branch,
         inventory=body.inventory,
         inventory_partial=body.inventory_partial,
+        library=body.library,
+        settings=request.app.state.settings,
     )
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)", trigger="webhook")
@@ -6205,7 +6226,8 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
     job = get_or_404(session, m.Job, id)
     used: set[uuid.UUID] = set()
     try:
-        spec = jobspec.build(session, job, request.app.state.settings.secret_key, used)
+        settings = request.app.state.settings
+        spec = jobspec.build(session, job, settings.secret_key, used, settings.public_url)
     except jobspec.SpecError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     spec["mask_patterns"] = list(request.app.state.settings.mask_patterns)  # the worker masks with them too

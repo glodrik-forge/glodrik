@@ -30,6 +30,7 @@ const SHAREABLE: ScopeType[] = [
   "inventory",
   "project",
   "execution_environment",
+  "namespace",
 ];
 /** Can the scope be shared with another team? Only a team's credential, gateway, inventory, project or environment. */
 export const shareable = (scope: Scope) => SHAREABLE.includes(scope.type) && !!scope.ownerTeam;

@@ -52,7 +52,16 @@ def api(client, admin, default_team):
     return Api()
 
 
-OWNED = ("/credentials", "/gateways", "/inventories", "/projects", "/notifiers", "/execution-environments")
+OWNED = (
+    "/credentials",
+    "/gateways",
+    "/inventories",
+    "/projects",
+    "/notifiers",
+    "/execution-environments",
+    "/namespaces",
+    "/remote-sources",
+)
 _EES: dict = {}
 
 

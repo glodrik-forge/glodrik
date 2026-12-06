@@ -149,6 +149,8 @@ def env(s: dict) -> dict[str, str]:
         "GLODRIK_OIDC_NAME": "Keycloak",  # no spaces: the env file is sourced by shells too
         "GLODRIK_OIDC_ADMIN_GROUPS": "glodrik-admins",
         "GLODRIK_KEYCLOAK_ADMIN_PASSWORD": s["keycloak_admin_password"],
+        # The Library's collection tarballs (docs: design/library.md#storage).
+        "GLODRIK_LIBRARY_DIR": str(STATE / "library"),
     }
     ca = LAB_STATE / "ca" / "user_ca"
     if ca.exists():

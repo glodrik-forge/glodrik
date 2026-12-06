@@ -234,7 +234,17 @@ class UserGroup(Base):
 
 
 # What a grant can apply to, besides the organization itself: grants.<scope>_id.
-GRANT_SCOPES = ("team", "folder", "template", "credential", "gateway", "inventory", "project", "execution_environment")
+GRANT_SCOPES = (
+    "team",
+    "folder",
+    "template",
+    "credential",
+    "gateway",
+    "inventory",
+    "project",
+    "execution_environment",
+    "namespace",
+)
 
 
 class Grant(Base):
@@ -278,6 +288,7 @@ class Grant(Base):
     inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="CASCADE")
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="CASCADE")
     execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id", ondelete="CASCADE")
+    namespace_id: Mapped[uuid.UUID | None] = _fk("library_namespaces.id", ondelete="CASCADE")
     created_at: Mapped[datetime] = _created()
 
     @property
@@ -308,6 +319,7 @@ class Owned:
             "inventories": "inventory_id",
             "projects": "project_id",
             "execution_environments": "execution_environment_id",
+            "library_namespaces": "namespace_id",
         }.get(self.__tablename__)
         session = object_session(self)
         if column is None or session is None:
@@ -383,6 +395,120 @@ class ExecutionEnvironment(Owned, Base):
     inspection_worker: Mapped[str | None] = mapped_column(String(127))
     inspection_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     inspected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class LibraryNamespace(Owned, Base):
+    """A namespace of the Library (docs: design/library.md): its collections, owned by the organization or a team.
+    Names follow Galaxy's rules and are unique per organization, as each organization has a Library URL of its own."""
+
+    if TYPE_CHECKING:  # set for responses
+        collection_count: int
+        latest_at: datetime | None
+
+    __tablename__ = "library_namespaces"
+    __table_args__ = (UniqueConstraint("organization_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(64))
+    description: Mapped[str] = mapped_column(Text, default="")
+    links: Mapped[list] = mapped_column(Json, default=list)  # [{name, url}]
+    # Filled by remote sources' syncs (created by them), or by publishing and uploading: never both, so a sync
+    # can't overwrite what was published here, or the other way round.
+    synced: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class LibraryCollection(Base):
+    """A collection in a namespace. It goes when its last version is deleted."""
+
+    __tablename__ = "library_collections"
+    __table_args__ = (UniqueConstraint("namespace_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    namespace_id: Mapped[uuid.UUID] = _fk("library_namespaces.id", nullable=False)
+    namespace: Mapped[LibraryNamespace] = relationship()
+    name: Mapped[str] = mapped_column(String(64))
+    deprecated: Mapped[bool] = mapped_column(default=False)
+    # Of the highest imported version, for lists and search: its version, description and tags.
+    latest_version: Mapped[str | None] = mapped_column(String(128))
+    description: Mapped[str] = mapped_column(Text, default="")
+    tags: Mapped[list] = mapped_column(Json, default=list)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class LibraryCollectionVersion(Base):
+    """One version of a collection: its tarball (by SHA-256 in the Library's storage) and what its import found.
+    Immutable once imported. state: importing (not installable yet), ok, or failed (kept with its import job)."""
+
+    __tablename__ = "library_collection_versions"
+    __table_args__ = (UniqueConstraint("collection_id", "version"),)
+    id: Mapped[uuid.UUID] = _id()
+    collection_id: Mapped[uuid.UUID] = _fk("library_collections.id", nullable=False, ondelete="CASCADE")
+    collection: Mapped[LibraryCollection] = relationship()
+    version: Mapped[str] = mapped_column(String(128))
+    state: Mapped[str] = mapped_column(String(10), default="importing")
+    source: Mapped[str] = mapped_column(String(10))  # publish (ansible-galaxy), upload (the UI) or sync
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    size: Mapped[int] = mapped_column(BigInteger)
+    # MANIFEST.json's collection_info: authors, description, license, tags, dependencies, repository, ...
+    manifest: Mapped[dict] = mapped_column(Json, default=dict)
+    requires_ansible: Mapped[str | None] = mapped_column(String(255))
+    dependencies: Mapped[dict] = mapped_column(Json, default=dict)  # the manifest's: {"ns.name": "range"}
+    readme: Mapped[str] = mapped_column(Text, default="")
+    contents: Mapped[list] = mapped_column(Json, default=list)  # [{content_type, name, description}]
+    docs: Mapped[dict] = mapped_column(Json, default=dict)  # the import's documentation of modules and plugins
+    import_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
+    import_error: Mapped[str | None] = mapped_column(Text)  # a short reason, as a failed sync's
+    published_by_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
+    published_by: Mapped[str | None] = mapped_column(String(127))  # the username, kept after the user is deleted
+    # A synced version's source, and its name kept after the source is deleted.
+    remote_source_id: Mapped[uuid.UUID | None] = _fk("library_remote_sources.id", ondelete="SET NULL")
+    remote_source_name: Mapped[str | None] = mapped_column(String(127))
+    created_at: Mapped[datetime] = _created()
+    imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LibraryRemoteSource(Owned, Base):
+    """A Galaxy server the Library copies collections from (docs: design/library.md#remote-sources-and-syncing):
+    galaxy.ansible.com, an Automation Hub or another Glodrik's Library. What to sync is a list like a
+    requirements.yml's, {name, version}: a namespace alone is all of it, version a range; the filters apply to
+    every entry. Syncing only adds."""
+
+    __tablename__ = "library_remote_sources"
+    __table_args__ = (Owned._owner_unique(),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(127))
+    description: Mapped[str] = mapped_column(Text, default="")
+    url: Mapped[str] = mapped_column(Text)
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # kind galaxy: token and SSO URL
+    credential: Mapped[Credential | None] = relationship(foreign_keys=[credential_id])
+    proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
+    ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    ca_credential: Mapped[Credential | None] = relationship(foreign_keys=[ca_credential_id])
+    skip_tls_verify: Mapped[bool] = mapped_column(default=False)
+    proxy_direct: Mapped[bool] = mapped_column(default=False)
+    collections: Mapped[list] = mapped_column(Json, default=list)  # [{name, version}]
+    version_regex: Mapped[str | None] = mapped_column(String(255))
+    latest_count: Mapped[int | None] = mapped_column(Integer)  # only the newest n versions of each
+    ansible_version: Mapped[str | None] = mapped_column(String(32))  # only versions whose requires_ansible fits
+    prereleases: Mapped[bool] = mapped_column(default=False)
+    dependencies: Mapped[bool] = mapped_column(default=True)
+    timeout_seconds: Mapped[int] = mapped_column(Integer, default=3600)
+    sync_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True, name="fk_library_remote_sources_sync_job_id")
+    )
+    sync_status: Mapped[str | None] = mapped_column(String(20))
+    sync_error: Mapped[str | None] = mapped_column(Text)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -824,8 +950,9 @@ job_inventory_syncs = Table(
 
 
 class Job(Base):
-    """A playbook run of a template, a project sync (kind "project_sync", template_id null) or an inventory
-    source's sync (kind "inventory_sync": inventory_source_id, inventory_id and the project's commit it read)."""
+    """A playbook run of a template, a project sync (kind "project_sync", template_id null), an inventory
+    source's sync (kind "inventory_sync": inventory_source_id, inventory_id and the project's commit it read), or
+    the Library's import of a collection version (kind "library_import") or a remote source's sync ("library_sync")."""
 
     __tablename__ = "jobs"
     __table_args__ = (
@@ -920,6 +1047,11 @@ class Job(Base):
     # An inventory sync's source, and what it changed: {hosts_added, …, groups_removed} (inventories.Changes).
     inventory_source_id: Mapped[uuid.UUID | None] = _fk("inventory_sources.id", ondelete="SET NULL")
     inventory_changes: Mapped[dict | None] = mapped_column(Json)
+    # The Library's jobs (docs: design/library.md): an import's namespace (kind "library_import"), a remote
+    # source's sync (kind "library_sync"), and what a sync brought: {imported, failed, skipped, collections}.
+    library_namespace_id: Mapped[uuid.UUID | None] = _fk("library_namespaces.id", ondelete="SET NULL")
+    library_remote_source_id: Mapped[uuid.UUID | None] = _fk("library_remote_sources.id", ondelete="SET NULL")
+    library_result: Mapped[dict | None] = mapped_column(Json)
     # An external run's (kind "external", docs: design/external-runs.md): where and how it ran, as its callback
     # plugin reported it: {controller, user, cwd, ansible_version, plugin_version, check_mode, tags, skip_tags,
     # inventories, git: {commit, branch, remote, dirty}}. The reporting token it came with, and its last report

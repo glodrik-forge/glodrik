@@ -71,6 +71,8 @@ OWNED_KINDS: dict[str, Any] = {
     "project": m.Project,
     "notifier": m.Notifier,
     "execution_environment": m.ExecutionEnvironment,
+    "namespace": m.LibraryNamespace,
+    "remote_source": m.LibraryRemoteSource,  # no grants of its own: its owner's
 }
 
 
@@ -149,7 +151,7 @@ class Access:
         return self.place(t.team_id, t.folder_id) | self.by_scope.get(("template", t.id), NONE)
 
     def owned(self, kind: str, obj) -> frozenset[str]:
-        """A credential, gateway, inventory or project."""
+        """A credential, gateway, inventory, project, notifier, execution environment or Library namespace."""
         caps = self.org(obj.organization_id) | self.by_scope.get((kind, obj.id), NONE)
         if obj.team_id is not None:
             caps |= self.by_scope.get(("team", obj.team_id), NONE)
@@ -178,6 +180,18 @@ class Access:
             and (inv := self.session.get(m.Inventory, job.inventory_id)) is not None
         ):
             caps |= self.owned("inventory", inv)
+        if (
+            job.kind == "library_import"
+            and job.library_namespace_id is not None
+            and (ns := self.session.get(m.LibraryNamespace, job.library_namespace_id)) is not None
+        ):
+            caps |= self.owned("namespace", ns)
+        if (
+            job.kind == "library_sync"
+            and job.library_remote_source_id is not None
+            and (src := self.session.get(m.LibraryRemoteSource, job.library_remote_source_id)) is not None
+        ):
+            caps |= self.owned("remote_source", src)
         return caps
 
     def scope(self, kind: str, obj) -> frozenset[str]:
@@ -255,6 +269,36 @@ class Access:
                             m.Inventory.id.in_(inventories),
                             and_(m.Inventory.team_id.is_(None), m.Inventory.organization_id.in_(self.member_orgs)),
                         )
+                    )
+                ),
+            )
+        )
+        # The Library's imports for whoever sees the namespace (granted, or the organization's), and syncs of the
+        # organization's remote sources.
+        namespaces = [n for (k, n), c in self.by_scope.items() if k == "namespace" and VIEW in c]
+        conditions.append(
+            and_(
+                m.Job.kind == "library_import",
+                m.Job.library_namespace_id.in_(
+                    select(m.LibraryNamespace.id).where(
+                        or_(
+                            m.LibraryNamespace.id.in_(namespaces),
+                            and_(
+                                m.LibraryNamespace.team_id.is_(None),
+                                m.LibraryNamespace.organization_id.in_(self.member_orgs),
+                            ),
+                        )
+                    )
+                ),
+            )
+        )
+        conditions.append(
+            and_(
+                m.Job.kind == "library_sync",
+                m.Job.library_remote_source_id.in_(
+                    select(m.LibraryRemoteSource.id).where(
+                        m.LibraryRemoteSource.team_id.is_(None),
+                        m.LibraryRemoteSource.organization_id.in_(self.member_orgs),
                     )
                 ),
             )

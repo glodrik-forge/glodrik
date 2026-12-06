@@ -1,0 +1,241 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A namespace's page (docs: design/library.md#namespaces-and-ownership), laid out as an environment's: its
+// collections with Recent changes, and its permissions, which its collections share.
+
+import {
+  Alert,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  EmptyState,
+  EmptyStateBody,
+  Flex,
+  MenuToggle,
+  PageSection,
+  Tab,
+  Tabs,
+  TabTitleText,
+} from "@patternfly/react-core";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
+import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
+import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
+import UploadIcon from "@patternfly/react-icons/dist/esm/icons/upload-icon";
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { api, type Collection, can, type Namespace } from "../api";
+import { useBreadcrumb } from "../breadcrumb";
+import { History, useAuditLink } from "../components/History";
+import { KindTitle } from "../components/KindTitle";
+import { UploadModal } from "../components/LibraryUpload";
+import { PermissionsView } from "../components/Permissions";
+import { useLoad } from "../components/useLoad";
+import { KIND_ICONS } from "../kindIcons";
+import { useOwners } from "../owners";
+import { CollectionsTable } from "./Collections";
+import { DeleteNamespaceModal, FilledBy } from "./Namespaces";
+import "./project-detail.css";
+
+const TABS = ["collections", "permissions"] as const;
+type TabKey = (typeof TABS)[number];
+
+export function NamespacePage() {
+  const { id = "" } = useParams();
+  const owners = useOwners();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "collections";
+  const loaded = useLoad((s) => api.get<Namespace>(`/namespaces/${id}`, s), [id]);
+  const collections = useLoad(
+    (s) => api.get<Collection[]>(`/collections?namespace=${id}`, s),
+    [id],
+  );
+  const ns = loaded.data;
+  useBreadcrumb([{ label: ns?.name ?? "…" }]);
+  const auditLink = useAuditLink(ns);
+  const [menu, setMenu] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const edit =
+    ns && can(ns, "edit") ? () => navigate(`/library/namespaces/${ns.id}/edit`) : undefined;
+  const count = collections.data?.length ?? 0;
+
+  return (
+    <>
+      <PageSection className="glodrik-project-detail-head">
+        {(loaded.error || collections.error) && (
+          <Alert
+            variant="danger"
+            isInline
+            title={loaded.error ?? collections.error}
+            className="pf-v6-u-my-sm"
+          />
+        )}
+        {ns && (
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
+            <div className="glodrik-project-title">
+              <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
+                <KindTitle kind="namespace">{ns.name}</KindTitle>
+                <FilledBy ns={ns} />
+              </Flex>
+              {ns.description && <p className="glodrik-project-description">{ns.description}</p>}
+              <div className="glodrik-muted glodrik-project-path">
+                Owner: {owners.ownerLabel(ns)}
+              </div>
+              {ns.links.length > 0 && (
+                <Flex gap={{ default: "gapMd" }} className="pf-v6-u-mt-xs">
+                  {ns.links.map((l) => (
+                    <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">
+                      {l.name} <ExternalLinkAltIcon aria-hidden />
+                    </a>
+                  ))}
+                </Flex>
+              )}
+            </div>
+            <div className="glodrik-project-actions">
+              <Flex
+                gap={{ default: "gapSm" }}
+                justifyContent={{ default: "justifyContentFlexEnd" }}
+              >
+                {edit && !ns.synced && (
+                  <Button icon={<UploadIcon />} onClick={() => setUploading(true)}>
+                    Upload
+                  </Button>
+                )}
+                {edit && (
+                  <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
+                    Edit namespace
+                  </Button>
+                )}
+                {edit && (
+                  <Dropdown
+                    isOpen={menu}
+                    onOpenChange={setMenu}
+                    popperProps={{ position: "end" }}
+                    toggle={(ref) => (
+                      <MenuToggle
+                        ref={ref}
+                        variant="plain"
+                        className="glodrik-kebab"
+                        aria-label="More actions"
+                        isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}
+                      >
+                        <EllipsisVIcon />
+                      </MenuToggle>
+                    )}
+                  >
+                    <DropdownList>
+                      <DropdownItem
+                        isDanger
+                        isAriaDisabled={count > 0}
+                        tooltipProps={
+                          count > 0
+                            ? { content: "Only an empty namespace can be deleted" }
+                            : undefined
+                        }
+                        onClick={() => {
+                          setMenu(false);
+                          setDeleting(true);
+                        }}
+                      >
+                        Delete namespace
+                      </DropdownItem>
+                    </DropdownList>
+                  </Dropdown>
+                )}
+              </Flex>
+            </div>
+          </Flex>
+        )}
+        {ns && (
+          <Tabs
+            activeKey={tab}
+            onSelect={(_e, k) =>
+              setParams(k === "collections" ? {} : { tab: String(k) }, { replace: true })
+            }
+            aria-label="Namespace"
+          >
+            <Tab eventKey="collections" title={<TabTitleText>Collections</TabTitleText>} />
+            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
+          </Tabs>
+        )}
+      </PageSection>
+      <PageSection isFilled>
+        {ns && tab === "collections" && (
+          <div className="glodrik-project-details">
+            <div className="glodrik-panel">
+              <CollectionsTable
+                collections={collections.data ?? []}
+                owners={owners}
+                loaded={!!collections.data}
+                empty={
+                  <EmptyState
+                    titleText="No collections yet"
+                    headingLevel="h2"
+                    variant="sm"
+                    icon={KIND_ICONS.collection}
+                  >
+                    {!ns.synced && (
+                      <EmptyStateBody>
+                        Upload one here, or publish with ansible-galaxy (see{" "}
+                        <Link to="/library/install">Install</Link>).
+                      </EmptyStateBody>
+                    )}
+                  </EmptyState>
+                }
+              />
+            </div>
+            <History
+              title="Recent changes"
+              owner="namespace"
+              path={`/namespaces/${ns.id}/history`}
+              auditLink={auditLink}
+            />
+          </div>
+        )}
+        {ns && tab === "permissions" && (
+          <>
+            <PermissionsView
+              organizationName={owners.organizations.find((o) => o.id === ns.organization_id)?.name}
+              scope={{
+                type: "namespace",
+                id: ns.id,
+                name: ns.name,
+                organizationId: ns.organization_id,
+                ownerTeam: ns.team_id,
+                canAdmin: can(ns, "admin"),
+              }}
+            />
+            <History
+              title="Recent changes"
+              owner="namespace"
+              path={`/namespaces/${ns.id}/history?topic=access`}
+              auditLink={auditLink}
+            />
+          </>
+        )}
+      </PageSection>
+      {deleting && ns && (
+        <DeleteNamespaceModal
+          ns={ns}
+          onClose={() => setDeleting(false)}
+          onDone={() => navigate("/library/namespaces")}
+        />
+      )}
+      {uploading && ns && (
+        <UploadModal
+          namespace={ns}
+          onClose={() => setUploading(false)}
+          onDone={(v) => navigate(`/library/collections/${v.collection_id}`)}
+        />
+      )}
+    </>
+  );
+}

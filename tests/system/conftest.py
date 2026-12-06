@@ -148,6 +148,8 @@ def stack(tmp_path_factory):
             "GLODRIK_PROJECT_CACHE": str(tmp_path_factory.mktemp("project-cache")),
             # Where other workers copy those clones from: test_projects.py serves them over SSH on this port.
             "GLODRIK_PROJECT_SOURCE": f"ssh://glodrik@127.0.0.1:{rsync_port}/",
+            # The Library's tarballs (test_library.py).
+            "GLODRIK_LIBRARY_DIR": str(tmp_path_factory.mktemp("library")),
         }
     )
     full_env = {**os.environ, **env}

@@ -1,0 +1,35 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Library's pages (Collection.tsx, LibraryInstall.tsx, LibraryDocs.tsx). */
+.glodrik-version-pick {
+  min-width: 12rem;
+}
+.glodrik-readme {
+  padding: 0 var(--pf-t--global--spacer--lg) var(--pf-t--global--spacer--lg);
+}
+.glodrik-docs > * + * {
+  margin-top: var(--pf-t--global--spacer--md);
+}
+.glodrik-docs-code {
+  font-family: var(--pf-t--global--font--family--mono);
+  font-size: var(--pf-t--global--font--size--body--sm);
+  background: var(--pf-t--global--background--color--secondary--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  padding: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md);
+  overflow-x: auto;
+  white-space: pre;
+  margin: 0;
+}
+.glodrik-copy-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pf-t--global--spacer--xs);
+  min-width: 0;
+}
+.glodrik-copy-line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.glodrik-library-alert {
+  margin-bottom: var(--pf-t--global--spacer--md);
+}

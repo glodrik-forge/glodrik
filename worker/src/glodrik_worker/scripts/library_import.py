@@ -1,0 +1,278 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The Library's import of collection tarballs (docs: design/library.md#getting-content-in), run in the management
+EE without network by playbooks/library.yml:
+
+    python3 library_import.py <jobs.json> <out dir>
+
+jobs.json lists the tarballs: [{"file", "namespace", "name", "version"}]. For each, it unpacks the tarball as
+plain data, checks MANIFEST.json against what the version claims to be and FILES.json against the files, reads
+meta/runtime.yml (requires_ansible), the README, and lists the contents with their documentation (ansible-doc,
+which reads the collection's own code, hence the container without network). It prints what it does (the import
+log) and writes <out dir>/<n>.json per tarball: {ok, error, requires_ansible, readme, contents, docs, warnings};
+<out dir>/status.json says whether all were imported, and the first reason if not.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+import yaml
+
+PLUGIN_TYPES = (
+    "module",
+    "become",
+    "cache",
+    "callback",
+    "cliconf",
+    "connection",
+    "filter",
+    "httpapi",
+    "inventory",
+    "lookup",
+    "netconf",
+    "shell",
+    "strategy",
+    "test",
+    "vars",
+)
+MAX_README = 512 * 1024
+MAX_FILES = 50_000
+MAX_UNPACKED = 2 * 1024 * 1024 * 1024
+DOC_TIMEOUT = 300
+
+
+class ImportError_(Exception):
+    """A reason the import fails, in a few words."""
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def unpack(tarball: Path, dest: Path) -> None:
+    try:
+        with tarfile.open(tarball, mode="r:gz") as tar:
+            members = tar.getmembers()
+            if len(members) > MAX_FILES:
+                raise ImportError_(f"More than {MAX_FILES} files")
+            if sum(m.size for m in members) > MAX_UNPACKED:
+                raise ImportError_("Unpacks to more than 2 GB")
+            tar.extractall(dest, filter="data")
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise ImportError_(f"Not a valid tar.gz file: {e}") from None
+
+
+def check_manifest(root: Path, want: dict) -> dict:
+    try:
+        manifest = json.loads((root / "MANIFEST.json").read_text())
+        info = manifest["collection_info"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ImportError_("MANIFEST.json is missing or broken") from None
+    if info.get("namespace") != want["namespace"]:
+        raise ImportError_(f"Namespace doesn't match: {info.get('namespace')!r}, not {want['namespace']!r}")
+    if info.get("name") != want["name"]:
+        raise ImportError_(f"Name doesn't match: {info.get('name')!r}, not {want['name']!r}")
+    if info.get("version") != want["version"]:
+        raise ImportError_(f"Version doesn't match: {info.get('version')!r}, not {want['version']!r}")
+    files = manifest.get("file_manifest_file") or {}
+    if files.get("name") != "FILES.json" or not (root / "FILES.json").is_file():
+        raise ImportError_("Manifest doesn't match the files: FILES.json is missing")
+    if sha256_of(root / "FILES.json") != files.get("chksum_sha256"):
+        raise ImportError_("Manifest doesn't match the files: FILES.json was changed")
+    return manifest
+
+
+def check_files(root: Path) -> None:
+    try:
+        listed = json.loads((root / "FILES.json").read_text())["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ImportError_("FILES.json is broken") from None
+    known = {"MANIFEST.json", "FILES.json"}
+    for f in listed:
+        name = f.get("name")
+        if not isinstance(name, str) or name in (".", ""):
+            continue
+        path = root / name
+        if ".." in Path(name).parts or name.startswith("/"):
+            raise ImportError_(f"Manifest doesn't match the files: {name!r}")
+        known.add(name)
+        if f.get("ftype") == "dir":
+            if not path.is_dir():
+                raise ImportError_(f"Manifest doesn't match the files: {name} is missing")
+            continue
+        if not path.is_file() and not path.is_symlink():
+            raise ImportError_(f"Manifest doesn't match the files: {name} is missing")
+        if path.is_file() and not path.is_symlink() and sha256_of(path) != f.get("chksum_sha256"):
+            raise ImportError_(f"Manifest doesn't match the files: {name} was changed")
+    for path in root.rglob("*"):
+        rel = path.relative_to(root).as_posix()
+        if rel not in known and not path.is_dir():
+            raise ImportError_(f"Manifest doesn't match the files: {rel} isn't listed")
+
+
+def requires_ansible(root: Path) -> str | None:
+    path = root / "meta" / "runtime.yml"
+    if not path.is_file():
+        return None
+    try:
+        data = yaml.safe_load(path.read_text()) or {}
+    except (OSError, yaml.YAMLError) as e:
+        raise ImportError_(f"meta/runtime.yml doesn't parse: {str(e)[:200]}") from None
+    value = data.get("requires_ansible") if isinstance(data, dict) else None
+    return str(value) if value else None
+
+
+def readme(root: Path, info: dict) -> str:
+    name = info.get("readme") or "README.md"
+    path = root / name
+    if not path.is_file() or ".." in Path(name).parts:
+        return ""
+    return path.read_text(errors="replace")[:MAX_README]
+
+
+def ansible_doc(args: list[str], env: dict) -> tuple[dict, str | None]:
+    try:
+        r = subprocess.run(
+            ["ansible-doc", *args], capture_output=True, text=True, env=env, timeout=DOC_TIMEOUT, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return {}, "ansible-doc took too long"
+    if r.returncode != 0:
+        return {}, (r.stderr or r.stdout).strip()[-500:]
+    try:
+        data = json.loads(r.stdout or "{}")
+    except ValueError:
+        return {}, "ansible-doc didn't answer JSON"
+    return (data if isinstance(data, dict) else {}), None
+
+
+def contents(root: Path, fqcn: str, collections_dir: Path) -> tuple[list[dict], dict, list[str]]:
+    env = {
+        **os.environ,
+        "ANSIBLE_COLLECTIONS_PATH": str(collections_dir),
+        "ANSIBLE_NOCOLOR": "1",
+        "ANSIBLE_DEPRECATION_WARNINGS": "0",
+        "ANSIBLE_LOCAL_TEMP": tempfile.mkdtemp(),
+    }
+    found: list[dict] = []
+    docs: dict[str, dict] = {}
+    warnings: list[str] = []
+    for kind in PLUGIN_TYPES:
+        listed, error = ansible_doc(["-t", kind, "-l", "--json", fqcn], env)
+        if error:
+            warnings.append(f"ansible-doc couldn't list the {kind} plugins: {error}")
+            continue
+        names = sorted(n for n in listed if isinstance(n, str) and n.startswith(f"{fqcn}."))
+        if not names:
+            continue
+        details, error = ansible_doc(["-t", kind, "--json", *names], env)
+        if error:
+            warnings.append(f"ansible-doc couldn't read the {kind} plugins' documentation: {error}")
+        for full in names:
+            short = full.removeprefix(f"{fqcn}.")
+            entry = details.get(full) or {}
+            doc = entry.get("doc") or {}
+            description = doc.get("short_description") or listed.get(full) or ""
+            found.append({"content_type": kind, "name": short, "description": str(description)[:500]})
+            if entry:
+                docs.setdefault(kind, {})[short] = {
+                    k: entry.get(k) for k in ("doc", "examples", "return", "metadata") if entry.get(k) is not None
+                }
+        log(f"  {kind}: {len(names)}")
+    roles = root / "roles"
+    for d in sorted(roles.iterdir()) if roles.is_dir() else []:
+        if not d.is_dir():
+            continue
+        description = ""
+        meta = d / "meta" / "main.yml"
+        try:
+            data = yaml.safe_load(meta.read_text()) if meta.is_file() else None
+            if isinstance(data, dict) and isinstance(data.get("galaxy_info"), dict):
+                description = str(data["galaxy_info"].get("description") or "")
+        except (OSError, yaml.YAMLError):
+            warnings.append(f"roles/{d.name}/meta/main.yml doesn't parse")
+        found.append({"content_type": "role", "name": d.name, "description": description[:500]})
+        spec = d / "meta" / "argument_specs.yml"
+        try:
+            specs = yaml.safe_load(spec.read_text()) if spec.is_file() else None
+            if isinstance(specs, dict):
+                docs.setdefault("role", {})[d.name] = {"argument_specs": specs.get("argument_specs") or {}}
+        except (OSError, yaml.YAMLError):
+            warnings.append(f"roles/{d.name}/meta/argument_specs.yml doesn't parse")
+    playbooks = root / "playbooks"
+    for p in sorted(playbooks.glob("*.y*ml")) if playbooks.is_dir() else []:
+        found.append({"content_type": "playbook", "name": p.stem, "description": ""})
+    counted = {k: sum(1 for x in found if x["content_type"] == k) for k in ("role", "playbook")}
+    for k, n in counted.items():
+        if n:
+            log(f"  {k}: {n}")
+    return found, docs, warnings
+
+
+def import_one(job: dict, work: Path) -> dict:
+    fqcn = f"{job['namespace']}.{job['name']}"
+    log(f"Importing {fqcn} {job['version']}")
+    collections_dir = work / "collections"
+    root = collections_dir / "ansible_collections" / job["namespace"] / job["name"]
+    root.mkdir(parents=True)
+    unpack(Path(job["file"]), root)
+    manifest = check_manifest(root, job)
+    log("  MANIFEST.json matches")
+    check_files(root)
+    log("  every file matches FILES.json")
+    info = manifest["collection_info"]
+    result: dict = {
+        "ok": True,
+        "requires_ansible": requires_ansible(root),
+        "readme": readme(root, info),
+    }
+    if result["requires_ansible"]:
+        log(f"  requires_ansible: {result['requires_ansible']}")
+    if not result["readme"]:
+        log("  no README")
+    found, docs, warnings = contents(root, fqcn, collections_dir)
+    for w in warnings:
+        log(f"  warning: {w}")
+    result.update(contents=found, docs=docs, warnings=warnings[:20])
+    log(f"Imported {fqcn} {job['version']}: {len(found)} modules, plugins, roles and playbooks")
+    return result
+
+
+def main() -> int:
+    jobs = json.loads(Path(sys.argv[1]).read_text())
+    out = Path(sys.argv[2])
+    failed: str | None = None
+    for i, job in enumerate(jobs):
+        work = Path(tempfile.mkdtemp(prefix="import-"))
+        try:
+            result = import_one(job, work)
+        except ImportError_ as e:
+            log(f"Failed: {e}")
+            result = {"ok": False, "error": str(e)[:2000]}
+            failed = failed or str(e)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        (out / f"{i}.json").write_text(json.dumps(result))
+    (out / "status.json").write_text(json.dumps({"ok": failed is None, "error": failed, "count": len(jobs)}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

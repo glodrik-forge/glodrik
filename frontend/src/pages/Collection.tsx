@@ -1,0 +1,1012 @@
+// SPDX-FileCopyrightText: 2026 René Koch
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A collection's page (docs: design/library.md#a-collections-page): a version picker at the top switches Details,
+// Contents and Dependencies to another version; Versions lists them all, Import log is the selected version's
+// import job, Used by the projects whose last sync installed it, Permissions its namespace's.
+
+import {
+  Alert,
+  Button,
+  Dropdown,
+  DropdownItem,
+  DropdownList,
+  EmptyState,
+  Flex,
+  MenuToggle,
+  PageSection,
+  SearchInput,
+  Tab,
+  Tabs,
+  TabTitleText,
+  Toolbar,
+  ToolbarContent,
+  ToolbarItem,
+  Tooltip,
+} from "@patternfly/react-core";
+import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
+import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
+import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
+import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+import UploadIcon from "@patternfly/react-icons/dist/esm/icons/upload-icon";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  api,
+  type CollectionDetail,
+  type CollectionUse,
+  type CollectionVersion,
+  type CollectionVersionDetail,
+  can,
+  type Dependent,
+  download,
+  type Job,
+  type LibraryContent,
+} from "../api";
+import { useBreadcrumb } from "../breadcrumb";
+import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CopyButton } from "../components/CopyButton";
+import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
+import { MenuSelect } from "../components/FormCard";
+import { formatAgo, formatTime } from "../components/format";
+import { History, useAuditLink } from "../components/History";
+import { KindTitle } from "../components/KindTitle";
+import { ContentDocs } from "../components/LibraryDocs";
+import { UploadModal } from "../components/LibraryUpload";
+import { Markdown } from "../components/Markdown";
+import { PermissionsView } from "../components/Permissions";
+import { StatusLabel } from "../components/StatusLabel";
+import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { useLoad } from "../components/useLoad";
+import { useSort } from "../components/useSort";
+import { KIND_ICONS, toneClass } from "../kindIcons";
+import {
+  CONTENT_TYPES,
+  compareVersions,
+  contentCount,
+  defaultVersion,
+  formatSize,
+  requirementsYml,
+  STATE_LABELS,
+  sourceText,
+} from "../library";
+import { useOwners } from "../owners";
+import { Output } from "./Job";
+import { FilledBy } from "./Namespaces";
+import { TILE_ICONS } from "./ProjectContentCard";
+import "./project-detail.css";
+import "./library.css";
+
+const TABS = [
+  "details",
+  "contents",
+  "dependencies",
+  "versions",
+  "import",
+  "used-by",
+  "permissions",
+] as const;
+type TabKey = (typeof TABS)[number];
+const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
+
+/** A version's state as the job status badge it resembles. */
+export function VersionState({ v }: { v: CollectionVersion }) {
+  const status = v.state === "ok" ? "successful" : v.state === "failed" ? "failed" : "running";
+  return <StatusLabel status={status} label={STATE_LABELS[v.state]} />;
+}
+
+export function CollectionPage() {
+  const { id = "" } = useParams();
+  const owners = useOwners();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "details";
+  const loaded = useLoad((s) => api.get<CollectionDetail>(`/collections/${id}`, s), [id]);
+  const c = loaded.data;
+  const fqcn = c ? `${c.namespace}.${c.name}` : "";
+  useBreadcrumb([{ label: fqcn || "…" }]);
+  const auditLink = useAuditLink(c ? { ...c, name: fqcn } : null);
+  const versions = useMemo(
+    () => [...(c?.versions ?? [])].sort((a, b) => compareVersions(b.version, a.version)),
+    [c?.versions],
+  );
+  const chosen = params.get("version");
+  const version = versions.find((v) => v.version === chosen) ?? defaultVersion(versions);
+  const detail = useLoad(
+    (s) =>
+      version
+        ? api.get<CollectionVersionDetail>(`/collection-versions/${version.id}`, s)
+        : Promise.resolve(undefined),
+    [version?.id, version?.state],
+  );
+  const importing = versions.some((v) => v.state === "importing");
+  useLiveRefresh(importing, SYNC_REFRESH_MS, loaded.reload);
+  useLiveRefresh(!importing && tab === "versions", LIVE_REFRESH_MS, loaded.reload);
+  const [menu, setMenu] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState<CollectionVersion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const mayEdit = !!c && can(c, "edit");
+
+  const go = (next: Record<string, string | null>) =>
+    setParams(
+      (old) => {
+        const p = new URLSearchParams(old);
+        for (const [k, v] of Object.entries(next)) {
+          if (v === null || (k === "tab" && v === "details")) p.delete(k);
+          else p.set(k, v);
+        }
+        return p;
+      },
+      { replace: true },
+    );
+
+  async function deprecate(on: boolean) {
+    setMenu(false);
+    setError(null);
+    try {
+      await api.patch(`/collections/${id}`, { deprecated: on });
+      loaded.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+  async function save(v: CollectionVersion) {
+    setError(null);
+    try {
+      await download(
+        `/collection-versions/${v.id}/download`,
+        `${c?.namespace}-${c?.name}-${v.version}.tar.gz`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <>
+      <PageSection className="glodrik-project-detail-head">
+        {(loaded.error || error) && (
+          <Alert
+            variant="danger"
+            isInline
+            title={loaded.error ?? error}
+            className="pf-v6-u-my-sm"
+          />
+        )}
+        {c && (
+          <Flex
+            justifyContent={{ default: "justifyContentSpaceBetween" }}
+            alignItems={{ default: "alignItemsFlexStart" }}
+            flexWrap={{ default: "wrap" }}
+            gap={{ default: "gapMd" }}
+          >
+            <div className="glodrik-project-title">
+              <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
+                <KindTitle kind="collection">{fqcn}</KindTitle>
+                <FilledBy ns={c} />
+                {c.deprecated && (
+                  <span className="glodrik-badge glodrik-badge-neutral">Deprecated</span>
+                )}
+              </Flex>
+              {c.description && <p className="glodrik-project-description">{c.description}</p>}
+              <div className="glodrik-muted glodrik-project-path">
+                Namespace: <Link to={`/library/namespaces/${c.namespace_id}`}>{c.namespace}</Link> ·
+                Owner: {owners.ownerLabel(c)}
+              </div>
+            </div>
+            <div className="glodrik-project-actions">
+              <Flex
+                gap={{ default: "gapSm" }}
+                justifyContent={{ default: "justifyContentFlexEnd" }}
+              >
+                {versions.length > 0 && (
+                  <div className="glodrik-version-pick">
+                    <MenuSelect
+                      id="collection-version"
+                      value={version?.version ?? ""}
+                      onChange={(v) => go({ version: v === versions[0]?.version ? null : v })}
+                      options={versions.map((v) => ({
+                        value: v.version,
+                        label:
+                          v.state === "ok"
+                            ? `Version ${v.version}`
+                            : `Version ${v.version} (${STATE_LABELS[v.state].toLowerCase()})`,
+                      }))}
+                    />
+                  </div>
+                )}
+                {mayEdit && !c.synced && (
+                  <Button icon={<UploadIcon />} onClick={() => setUploading(true)}>
+                    Upload
+                  </Button>
+                )}
+                {version?.state === "ok" && (
+                  <Button
+                    variant="secondary"
+                    icon={<DownloadIcon />}
+                    onClick={() => void save(version)}
+                  >
+                    Download
+                  </Button>
+                )}
+                {mayEdit && (
+                  <Dropdown
+                    isOpen={menu}
+                    onOpenChange={setMenu}
+                    popperProps={{ position: "end" }}
+                    toggle={(ref) => (
+                      <MenuToggle
+                        ref={ref}
+                        variant="plain"
+                        className="glodrik-kebab"
+                        aria-label="More actions"
+                        isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}
+                      >
+                        <EllipsisVIcon />
+                      </MenuToggle>
+                    )}
+                  >
+                    <DropdownList>
+                      <DropdownItem onClick={() => void deprecate(!c.deprecated)}>
+                        {c.deprecated ? "Undeprecate collection" : "Deprecate collection"}
+                      </DropdownItem>
+                    </DropdownList>
+                  </Dropdown>
+                )}
+              </Flex>
+              {version && (
+                <div className="glodrik-muted glodrik-project-last">
+                  {sourceText(version)}{" "}
+                  <Tooltip content={formatTime(version.created_at)}>
+                    <span tabIndex={0}>{formatAgo(version.created_at)}</span>
+                  </Tooltip>
+                </div>
+              )}
+            </div>
+          </Flex>
+        )}
+        {c && (
+          <Tabs
+            activeKey={tab}
+            onSelect={(_e, k) => go({ tab: String(k) })}
+            aria-label="Collection"
+          >
+            <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
+            <Tab eventKey="contents" title={<TabTitleText>Contents</TabTitleText>} />
+            <Tab eventKey="dependencies" title={<TabTitleText>Dependencies</TabTitleText>} />
+            <Tab eventKey="versions" title={<TabTitleText>Versions</TabTitleText>} />
+            <Tab eventKey="import" title={<TabTitleText>Import log</TabTitleText>} />
+            <Tab eventKey="used-by" title={<TabTitleText>Used by</TabTitleText>} />
+            <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
+          </Tabs>
+        )}
+      </PageSection>
+      <PageSection isFilled>
+        {c &&
+          version?.state === "failed" &&
+          ["details", "contents", "dependencies"].includes(tab) && (
+            <Alert
+              variant="danger"
+              isInline
+              title={`The import of ${version.version} failed`}
+              className="pf-v6-u-mb-md"
+              actionLinks={
+                <Button variant="link" isInline onClick={() => go({ tab: "import" })}>
+                  Open the import log
+                </Button>
+              }
+            >
+              {version.import_error}
+            </Alert>
+          )}
+        {c &&
+          version?.state === "importing" &&
+          ["details", "contents", "dependencies"].includes(tab) && (
+            <Alert
+              variant="info"
+              isInline
+              title={`${version.version} is being imported; it can be installed once the import succeeded`}
+              className="pf-v6-u-mb-md"
+            />
+          )}
+        {c && !versions.length && tab !== "permissions" && tab !== "used-by" && (
+          <EmptyState titleText="No versions" headingLevel="h2" variant="sm" />
+        )}
+        {c && version && tab === "details" && (
+          <Details
+            fqcn={fqcn}
+            collectionId={c.id}
+            version={version}
+            detail={detail.data}
+            tags={c.tags}
+            auditLink={auditLink}
+          />
+        )}
+        {c && version && tab === "contents" && (
+          <Contents fqcn={fqcn} versionId={version.id} contents={detail.data?.contents ?? []} />
+        )}
+        {c && version && tab === "dependencies" && <Dependencies id={c.id} detail={detail.data} />}
+        {c && tab === "versions" && versions.length > 0 && (
+          <Versions
+            versions={versions}
+            mayEdit={mayEdit}
+            onOpen={(v) => go({ version: v.version, tab: "details" })}
+            onDownload={(v) => void save(v)}
+            onDelete={setDeleting}
+          />
+        )}
+        {c && version && tab === "import" && <ImportLog version={version} />}
+        {c && tab === "used-by" && <UsedBy id={c.id} />}
+        {c && tab === "permissions" && (
+          <>
+            <Alert
+              variant="info"
+              isInline
+              isPlain
+              title={
+                <>
+                  A collection has its namespace's permissions:{" "}
+                  <Link to={`/library/namespaces/${c.namespace_id}?tab=permissions`}>
+                    {c.namespace}
+                  </Link>
+                </>
+              }
+              className="pf-v6-u-mb-md"
+            />
+            <PermissionsView
+              organizationName={owners.organizations.find((o) => o.id === c.organization_id)?.name}
+              scope={{
+                type: "namespace",
+                id: c.namespace_id,
+                name: c.namespace,
+                organizationId: c.organization_id,
+                ownerTeam: c.team_id,
+                canAdmin: can(c, "admin"),
+              }}
+            />
+          </>
+        )}
+      </PageSection>
+      {uploading && c && (
+        <UploadModal
+          namespace={{ id: c.namespace_id, name: c.namespace }}
+          collection={c}
+          onClose={() => setUploading(false)}
+          onDone={(v) => {
+            setUploading(false);
+            go({ version: v.version, tab: "import" });
+            loaded.reload();
+          }}
+        />
+      )}
+      {deleting && c && (
+        <DeleteVersionModal
+          fqcn={fqcn}
+          collectionId={c.id}
+          version={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null);
+            go({ version: null });
+            if (versions.length === 1) navigate("/library/collections");
+            else loaded.reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Details({
+  fqcn,
+  collectionId,
+  version,
+  detail,
+  tags,
+  auditLink,
+}: {
+  fqcn: string;
+  collectionId: string;
+  version: CollectionVersion;
+  detail?: CollectionVersionDetail;
+  tags: string[];
+  auditLink: string | null;
+}) {
+  const info = (detail?.manifest ?? {}) as Record<string, unknown>;
+  const license = [
+    ...((info.license as string[] | undefined) ?? []),
+    ...(info.license_file ? [`see ${String(info.license_file)}`] : []),
+  ];
+  const links = (
+    [
+      ["Repository", info.repository],
+      ["Documentation", info.documentation],
+      ["Homepage", info.homepage],
+      ["Issues", info.issues],
+    ] as [string, unknown][]
+  ).filter(([, url]) => typeof url === "string" && /^https?:\/\//.test(url));
+  const install = `ansible-galaxy collection install ${fqcn}:${version.version}`;
+  const requirements = requirementsYml([{ name: fqcn, version: version.version }]);
+  return (
+    <div className="glodrik-project-details">
+      <div className="glodrik-card-grid glodrik-card-grid-even">
+        <div className="glodrik-card-column">
+          <Card title="Version">
+            <Row term="Version">
+              <span className="glodrik-mono">{version.version}</span> <VersionState v={version} />
+            </Row>
+            <Row term="Source">
+              {sourceText(version)}, {formatTime(version.created_at)}
+            </Row>
+            <Row term="requires_ansible">
+              {version.requires_ansible ? (
+                <span className="glodrik-mono">{version.requires_ansible}</span>
+              ) : (
+                none("Not given")
+              )}
+            </Row>
+            <Row term="License">{license.length ? license.join(", ") : none()}</Row>
+            <Row term="Authors">
+              {Array.isArray(info.authors) && info.authors.length
+                ? (info.authors as string[]).join(", ")
+                : none()}
+            </Row>
+            <Row term="Size">{formatSize(version.size)}</Row>
+            <Row term="SHA-256">
+              <span className="glodrik-mono glodrik-break">{version.sha256}</span>
+            </Row>
+          </Card>
+        </div>
+        <div className="glodrik-card-column">
+          {version.state === "ok" && (
+            <Card title="Install">
+              <Row term="Command">
+                <span className="glodrik-copy-line">
+                  <code className="glodrik-mono glodrik-break">{install}</code>
+                  <CopyButton text={install} label="the install command" />
+                </span>
+              </Row>
+              <Row term="requirements.yml">
+                <span className="glodrik-copy-line">
+                  <pre className="glodrik-docs-code">{requirements}</pre>
+                  <CopyButton text={requirements} label="requirements.yml" />
+                </span>
+              </Row>
+              <Row term="Server">
+                <Link to="/library/install">The Library's URL and ansible.cfg</Link>
+              </Row>
+            </Card>
+          )}
+          <Card title="About">
+            <Row term="Links">
+              {links.length ? (
+                <Flex gap={{ default: "gapMd" }}>
+                  {links.map(([name, url]) => (
+                    <a
+                      key={name}
+                      href={String(url)}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                    >
+                      {name} <ExternalLinkAltIcon aria-hidden />
+                    </a>
+                  ))}
+                </Flex>
+              ) : (
+                none()
+              )}
+            </Row>
+            <Row term="Tags">
+              {tags.length ? (
+                <span className="glodrik-tags">
+                  {tags.map((t) => (
+                    <span key={t} className="glodrik-chip">
+                      {t}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                none()
+              )}
+            </Row>
+          </Card>
+        </div>
+      </div>
+      <section className="glodrik-panel glodrik-card" aria-label="README">
+        <header className="glodrik-card-head">
+          <h2 className="pf-v6-c-title pf-m-lg">README</h2>
+        </header>
+        <div className="glodrik-readme">
+          {detail ? (
+            detail.readme ? (
+              <Markdown text={detail.readme} />
+            ) : (
+              none("No README")
+            )
+          ) : (
+            none("Loading…")
+          )}
+        </div>
+      </section>
+      <History
+        title="Recent changes"
+        owner="collection"
+        path={`/collections/${collectionId}/history`}
+        auditLink={auditLink}
+      />
+    </div>
+  );
+}
+
+function Contents({
+  fqcn,
+  versionId,
+  contents,
+}: {
+  fqcn: string;
+  versionId: string;
+  contents: LibraryContent[];
+}) {
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState<LibraryContent | null>(null);
+  const q = search.trim().toLowerCase();
+  const order = Object.keys(CONTENT_TYPES);
+  const shown = contents
+    .filter(
+      (x) => !q || x.name.toLowerCase().includes(q) || x.description.toLowerCase().includes(q),
+    )
+    .sort(
+      (a, b) =>
+        ((order.indexOf(a.content_type) + 100) % 100) -
+          ((order.indexOf(b.content_type) + 100) % 100) || a.name.localeCompare(b.name),
+    );
+  const counts = order
+    .map((t) => [t, contents.filter((x) => x.content_type === t).length] as const)
+    .filter(([, n]) => n > 0);
+  return (
+    <div className={open ? "glodrik-details-split" : undefined}>
+      <div>
+        <div className="glodrik-panel">
+          <Toolbar>
+            <ToolbarContent>
+              <ToolbarItem>
+                <SearchInput
+                  aria-label="Find a module or plugin"
+                  placeholder="Find a module, plugin or role…"
+                  value={search}
+                  onChange={(_e, v) => setSearch(v)}
+                  onClear={() => setSearch("")}
+                  style={{ minWidth: "18rem" }}
+                />
+              </ToolbarItem>
+              <ToolbarItem className="glodrik-muted">
+                {counts.map(([t, n]) => contentCount(t, n)).join(" · ")}
+              </ToolbarItem>
+            </ToolbarContent>
+          </Toolbar>
+          <Table aria-label="Contents" variant="compact">
+            <Thead>
+              <Tr>
+                <Th>Name</Th>
+                <Th>Type</Th>
+                <Th className="glodrik-split-hide">Description</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
+              {shown.map((x) => {
+                const isOpen = open?.name === x.name && open.content_type === x.content_type;
+                const Icon =
+                  x.content_type === "role"
+                    ? TILE_ICONS.roles
+                    : x.content_type === "playbook"
+                      ? TILE_ICONS.playbooks
+                      : KIND_ICONS.collection;
+                return (
+                  <Tr
+                    key={`${x.content_type}:${x.name}`}
+                    isClickable
+                    isRowSelected={isOpen}
+                    onRowClick={() => setOpen(isOpen ? null : x)}
+                    className={isOpen ? "glodrik-row-chosen" : undefined}
+                  >
+                    <Td dataLabel="Name" className="glodrik-mono" modifier="breakWord">
+                      <span className="glodrik-content-name">
+                        <Icon
+                          className={`glodrik-file-icon ${toneClass("automation")}`}
+                          aria-hidden
+                        />
+                        <button
+                          type="button"
+                          className="glodrik-row-button"
+                          data-row-focus
+                          aria-pressed={isOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpen(isOpen ? null : x);
+                          }}
+                        >
+                          {x.name}
+                        </button>
+                      </span>
+                    </Td>
+                    <Td dataLabel="Type" modifier="nowrap">
+                      {(CONTENT_TYPES[x.content_type] ?? x.content_type).replace(/s$/, "")}
+                    </Td>
+                    <Td dataLabel="Description" className="glodrik-split-hide">
+                      {x.description || none()}
+                    </Td>
+                  </Tr>
+                );
+              })}
+            </Tbody>
+          </Table>
+          {!shown.length && (
+            <EmptyState
+              titleText={contents.length ? "Nothing matches" : "No modules, plugins or roles"}
+              headingLevel="h2"
+              variant="sm"
+            />
+          )}
+        </div>
+      </div>
+      {open && (
+        <ContentDocs
+          key={`${open.content_type}:${open.name}`}
+          versionId={versionId}
+          fqcn={fqcn}
+          item={open}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function Dependencies({ id, detail }: { id: string; detail?: CollectionVersionDetail }) {
+  const dependents = useLoad((s) => api.get<Dependent[]>(`/collections/${id}/dependents`, s), [id]);
+  const deps = detail?.dependencies ?? [];
+  return (
+    <div className="glodrik-project-details">
+      <Card
+        title="Requires"
+        subtitle="What this version needs installed besides it"
+        after={
+          deps.length > 0 && (
+            <Table aria-label="Requires" variant="compact">
+              <Thead>
+                <Tr>
+                  <Th>Collection</Th>
+                  <Th>Versions</Th>
+                  <Th>In the Library</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {deps.map((d) => (
+                  <Tr key={d.name}>
+                    <Td dataLabel="Collection" className="glodrik-mono">
+                      {d.collection_id ? (
+                        <KindLink kind="collection" to={`/library/collections/${d.collection_id}`}>
+                          {d.name}
+                        </KindLink>
+                      ) : (
+                        d.name
+                      )}
+                    </Td>
+                    <Td dataLabel="Versions" className="glodrik-mono">
+                      {d.version}
+                    </Td>
+                    <Td dataLabel="In the Library">
+                      <SettingStatus enabled={d.satisfied}>
+                        {d.satisfied
+                          ? "A fitting version"
+                          : d.collection_id
+                            ? "No fitting version: installs need another server"
+                            : "Missing: installs need another server"}
+                      </SettingStatus>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          )
+        }
+      >
+        {detail && !deps.length ? <Row term="Requires">{none("Nothing")}</Row> : undefined}
+      </Card>
+      <Card
+        title="Required by"
+        subtitle="Collections in the Library whose latest version depends on it"
+        after={
+          (dependents.data?.length ?? 0) > 0 && (
+            <Table aria-label="Required by" variant="compact">
+              <Thead>
+                <Tr>
+                  <Th>Collection</Th>
+                  <Th>Its version</Th>
+                  <Th>Requires</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {dependents.data?.map((d) => (
+                  <Tr key={d.collection_id}>
+                    <Td dataLabel="Collection" className="glodrik-mono">
+                      <KindLink kind="collection" to={`/library/collections/${d.collection_id}`}>
+                        {d.name}
+                      </KindLink>
+                    </Td>
+                    <Td dataLabel="Its version" className="glodrik-mono">
+                      {d.version}
+                    </Td>
+                    <Td dataLabel="Requires" className="glodrik-mono">
+                      {d.requires}
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          )
+        }
+      >
+        {dependents.data && !dependents.data.length ? (
+          <Row term="Collections">{none("None")}</Row>
+        ) : undefined}
+      </Card>
+      {dependents.error && <Alert variant="danger" isInline isPlain title={dependents.error} />}
+    </div>
+  );
+}
+
+function Versions({
+  versions,
+  mayEdit,
+  onOpen,
+  onDownload,
+  onDelete,
+}: {
+  versions: CollectionVersion[];
+  mayEdit: boolean;
+  onOpen: (v: CollectionVersion) => void;
+  onDownload: (v: CollectionVersion) => void;
+  onDelete: (v: CollectionVersion) => void;
+}) {
+  const { sorted, th } = useSort(versions, {
+    created: (v) => v.created_at,
+    state: (v) => v.state,
+  });
+  return (
+    <div className="glodrik-panel">
+      <Table aria-label="Versions" variant="compact">
+        <Thead>
+          <Tr>
+            <Th>Version</Th>
+            <Th sort={th("created")}>Added</Th>
+            <Th>Source</Th>
+            <Th sort={th("state")}>State</Th>
+            <Th>requires_ansible</Th>
+            <Th>Size</Th>
+            <Th screenReaderText="Actions" />
+          </Tr>
+        </Thead>
+        <Tbody>
+          {sorted.map((v) => (
+            <Tr key={v.id}>
+              <Td dataLabel="Version" className="glodrik-mono">
+                <Button variant="link" isInline onClick={() => onOpen(v)}>
+                  {v.version}
+                </Button>
+              </Td>
+              <Td dataLabel="Added" modifier="nowrap">
+                <Tooltip content={formatTime(v.created_at)}>
+                  <span tabIndex={0}>{formatAgo(v.created_at)}</span>
+                </Tooltip>
+              </Td>
+              <Td dataLabel="Source">
+                {v.source === "sync" && v.remote_source_id ? (
+                  <>
+                    Synced from{" "}
+                    <KindLink
+                      kind="remote_source"
+                      to={`/library/remote-sources/${v.remote_source_id}`}
+                    >
+                      {v.remote_source_name ?? "?"}
+                    </KindLink>
+                  </>
+                ) : (
+                  sourceText(v)
+                )}
+              </Td>
+              <Td dataLabel="State">
+                <VersionState v={v} />
+              </Td>
+              <Td dataLabel="requires_ansible" className="glodrik-mono">
+                {v.requires_ansible ?? none()}
+              </Td>
+              <Td dataLabel="Size" modifier="nowrap">
+                {formatSize(v.size)}
+              </Td>
+              <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                <Flex
+                  gap={{ default: "gapXs" }}
+                  flexWrap={{ default: "nowrap" }}
+                  justifyContent={{ default: "justifyContentFlexEnd" }}
+                >
+                  {v.state === "ok" && (
+                    <Tooltip content="Download">
+                      <Button
+                        variant="plain"
+                        size="sm"
+                        icon={<DownloadIcon />}
+                        aria-label={`Download ${v.version}`}
+                        onClick={() => onDownload(v)}
+                      />
+                    </Tooltip>
+                  )}
+                  {mayEdit && (
+                    <Tooltip
+                      content={
+                        v.state === "importing" ? "Can't be deleted while it's imported" : "Delete"
+                      }
+                    >
+                      <Button
+                        variant="plain"
+                        size="sm"
+                        icon={<TrashIcon />}
+                        aria-label={`Delete ${v.version}`}
+                        isAriaDisabled={v.state === "importing"}
+                        onClick={() => onDelete(v)}
+                      />
+                    </Tooltip>
+                  )}
+                </Flex>
+              </Td>
+            </Tr>
+          ))}
+        </Tbody>
+      </Table>
+    </div>
+  );
+}
+
+function ImportLog({ version }: { version: CollectionVersion }) {
+  const job = useLoad(
+    (s) =>
+      version.import_job_id
+        ? api.get<Job>(`/jobs/${version.import_job_id}`, s)
+        : Promise.resolve(null),
+    [version.import_job_id, version.state],
+  );
+  const j = job.data;
+  if (!version.import_job_id)
+    return <EmptyState titleText="Its import job was deleted" headingLevel="h2" variant="sm" />;
+  if (job.error) return <Alert variant="danger" isInline title={job.error} />;
+  if (!j) return none("Loading…");
+  const finished = !["pending", "waiting", "running"].includes(j.status);
+  return (
+    <div className="glodrik-project-details">
+      <Flex gap={{ default: "gapMd" }} alignItems={{ default: "alignItemsCenter" }}>
+        <StatusLabel status={j.status} />
+        <KindLink kind="job" to={`/jobs/${j.id}`}>
+          Job {j.id.slice(0, 8)}
+        </KindLink>
+        {j.worker && <span className="glodrik-muted">on {j.worker}</span>}
+        {j.finished_at && <span className="glodrik-muted">{formatTime(j.finished_at)}</span>}
+      </Flex>
+      <Output
+        jobId={j.id}
+        filter={{}}
+        finished={finished}
+        deleted={!!j.output_deleted_at}
+        follow={!finished}
+        onEnd={job.reload}
+      />
+    </div>
+  );
+}
+
+function UsedBy({ id }: { id: string }) {
+  const uses = useLoad((s) => api.get<CollectionUse[]>(`/collections/${id}/used-by`, s), [id]);
+  const { sorted, th } = useSort(
+    uses.data ?? [],
+    {
+      project: (u) => u.project_name,
+      version: (u) => u.version,
+      synced: (u) => u.synced_at,
+    },
+    { key: "project", dir: "asc" },
+  );
+  return (
+    <Card
+      title="Used by"
+      subtitle="Projects whose last sync installed it"
+      after={
+        sorted.length > 0 && (
+          <Table aria-label="Used by" variant="compact">
+            <Thead>
+              <Tr>
+                <Th sort={th("project")}>Project</Th>
+                <Th sort={th("version")}>Version</Th>
+                <Th sort={th("synced")}>Synced</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
+              {sorted.map((u) => (
+                <Tr key={u.project_id}>
+                  <Td dataLabel="Project">
+                    <KindLink kind="project" to={`/projects/${u.project_id}?tab=content`}>
+                      {u.project_name}
+                    </KindLink>
+                  </Td>
+                  <Td dataLabel="Version" className="glodrik-mono">
+                    {u.version ?? none()}
+                  </Td>
+                  <Td dataLabel="Synced">{u.synced_at ? formatAgo(u.synced_at) : none()}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )
+      }
+    >
+      {uses.error ? (
+        <Row term="Projects">
+          <span className="glodrik-danger-text">{uses.error}</span>
+        </Row>
+      ) : uses.data && !uses.data.length ? (
+        <Row term="Projects">{none("No project you can see has installed it")}</Row>
+      ) : undefined}
+    </Card>
+  );
+}
+
+/** Deleting a version, naming the projects whose last sync installed it: their next sync needs another. */
+function DeleteVersionModal({
+  fqcn,
+  collectionId,
+  version,
+  onClose,
+  onDone,
+}: {
+  fqcn: string;
+  collectionId: string;
+  version: CollectionVersion;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const uses = useLoad(
+    (s) => api.get<CollectionUse[]>(`/collections/${collectionId}/used-by`, s),
+    [collectionId],
+  );
+  const using = (uses.data ?? []).filter((u) => u.version === version.version);
+  return (
+    <ConfirmModal
+      title="Delete version?"
+      confirm="Delete version"
+      icon={<TrashIcon />}
+      disabled={!uses.data && !uses.error}
+      action={() => api.delete(`/collection-versions/${version.id}`)}
+      onClose={onClose}
+      onDone={onDone}
+    >
+      <DialogObject kind="collection" label="Version" name={fqcn} detail={version.version} />
+      {using.length > 0 ? (
+        <>
+          <p>
+            {using.length === 1 ? "This project's" : `These ${using.length} projects'`} last sync
+            installed it; their next sync installs another version or fails:
+          </p>
+          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Installed by">
+            {using.map((u) => (
+              <li key={u.project_id}>
+                <span className="glodrik-strong glodrik-break">{u.project_name}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>Installs that ask for exactly this version fail afterwards.</p>
+      )}
+    </ConfirmModal>
+  );
+}

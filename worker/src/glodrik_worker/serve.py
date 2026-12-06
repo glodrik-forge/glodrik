@@ -57,7 +57,7 @@ import valkey
 
 from . import gatecheck, images, metricpoints, preview, projects, runner, telemetry
 from .mask import Masker
-from .spec import InventorySyncSpec, JobSpec, Registry, SyncSpec, parse_any
+from .spec import InventorySyncSpec, JobSpec, LibraryImportSpec, LibrarySyncSpec, Registry, SyncSpec, parse_any
 
 log = logging.getLogger("glodrik.worker")
 
@@ -121,6 +121,37 @@ class Api:
                 return r.read()
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
+
+    def library_artifact(self, job_id: str, dest: Path) -> None:
+        """The tarball a Library import checks, into dest."""
+        req = urllib.request.Request(  # noqa: S310
+            f"{self.url.rstrip('/')}/api/internal/jobs/{job_id}/library-artifact",
+            headers={"Authorization": f"Bearer {self.token}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r, dest.open("xb") as f:  # noqa: S310
+                shutil.copyfileobj(r, f, 1024 * 1024)
+        except urllib.error.HTTPError as e:
+            raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
+
+    def put_library_artifact(self, job_id: str, sha256: str, path: Path) -> None:
+        """A tarball a Library sync downloaded, for the API to keep."""
+        with path.open("rb") as f:
+            req = urllib.request.Request(  # noqa: S310
+                f"{self.url.rstrip('/')}/api/internal/jobs/{job_id}/library-artifacts/{sha256}",
+                method="PUT",
+                data=f,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Content-Type": "application/gzip",
+                    "Content-Length": str(path.stat().st_size),
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=600) as r:  # noqa: S310
+                    r.read()
+            except urllib.error.HTTPError as e:
+                raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
 
     def finish(self, job_id: str, **fields) -> None:
         # An inventory sync's result may be large, and the API applies it before answering.
@@ -281,8 +312,27 @@ class Worker:
                 if isinstance(spec, SyncSpec)
                 else "inventory_sync"
                 if isinstance(spec, InventorySyncSpec)
+                else "library_import"
+                if isinstance(spec, LibraryImportSpec)
+                else "library_sync"
+                if isinstance(spec, LibrarySyncSpec)
                 else "playbook"
             )
+            if isinstance(spec, LibraryImportSpec | LibrarySyncSpec):
+                done = runner.run_library(spec, self.api, on_event=on_event, canceled=canceled)
+                status = outcome["status"] = STATUS.get(done.status, "error")
+                self.api.finish(
+                    job_id,
+                    status=status,
+                    rc=done.rc,
+                    ee_digest=done.ee_digest,
+                    event_count=sent,
+                    error=done.error,
+                    warnings=done.warnings[:20],
+                    library=done.result,
+                )
+                log.info("job %s: %s %s", job_id, outcome["kind"], status)
+                return
             if isinstance(spec, SyncSpec):
                 synced = runner.run_sync(spec, on_event=on_event, canceled=canceled)
                 status = outcome["status"] = STATUS.get(synced.status, "error")

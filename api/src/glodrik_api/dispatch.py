@@ -159,6 +159,9 @@ def _assign(
                 ).first()
             preferred = [w for w in candidates if w.name == last_sync_worker[job.project_id]]
             candidates = preferred or candidates
+        elif job.kind in ("library_import", "library_sync"):  # the Library's work, as syncs (library.py)
+            candidates = [w for w in live if w.role in SYNCS]
+            reason = "no online worker takes syncs"
         else:
             candidates = [w for w in live if w.role in PLAYBOOKS]
             reason = "no online worker takes playbooks"

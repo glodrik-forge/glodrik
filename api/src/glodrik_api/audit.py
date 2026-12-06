@@ -74,6 +74,15 @@ SPECS: dict[type, Spec] = {
             }
         ),
     ),
+    m.LibraryNamespace: Spec("namespace"),
+    m.LibraryCollection: Spec(
+        "collection",
+        ignore=frozenset({"latest_version", "description", "tags"}),
+        parent=("namespace", "namespace_id"),
+    ),
+    m.LibraryRemoteSource: Spec(
+        "remote_source", ignore=frozenset({"sync_job_id", "sync_status", "sync_error", "synced_at"})
+    ),
     m.Inventory: Spec("inventory"),
     m.Host: Spec("host", ignore=frozenset({"manual"}), parent=("inventory", "inventory_id")),
     m.InventorySource: Spec(
@@ -350,6 +359,7 @@ SCOPES = {
     "inventory": m.Inventory,
     "project": m.Project,
     "execution_environment": m.ExecutionEnvironment,
+    "namespace": m.LibraryNamespace,
 }
 
 
@@ -392,6 +402,8 @@ def _resolve_place(session: Session, r: Record) -> None:
             r.organization_id, r.team_id = inv.organization_id, inv.team_id
         elif r.parent_type == "project" and (p := session.get(m.Project, uuid.UUID(r.parent_id))):
             r.organization_id, r.team_id = p.organization_id, p.team_id
+        elif r.parent_type == "namespace" and (ns := session.get(m.LibraryNamespace, uuid.UUID(r.parent_id))):
+            r.organization_id, r.team_id = ns.organization_id, ns.team_id
 
 
 def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
@@ -405,6 +417,8 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
     if new:
         if job.trigger == "cli":
             return []  # a test run is recorded once its working copy came (testruns.py: job.test_run)
+        if job.kind == "library_import":
+            return []  # recorded as the version's publication (library_jobs.py)
         if job.kind == "project_sync":
             r = Record(
                 "project.synced",
@@ -430,6 +444,14 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
                     )
                     if v
                 },
+            )
+        elif job.kind == "library_sync":
+            r = Record(
+                "remote_source.synced",
+                "remote_source",
+                str(job.library_remote_source_id),
+                job.template_name,
+                {"trigger": job.trigger},
             )
         elif job.kind == "inventory_sync":
             r = Record(

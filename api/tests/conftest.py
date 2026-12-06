@@ -66,6 +66,7 @@ def settings(database_url, monkeypatch_session, tmp_path_factory) -> Settings:
     key = tmp_path_factory.mktemp("ca") / "user_ca"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
     monkeypatch_session.setenv("GLODRIK_CA_KEY", str(key))
+    monkeypatch_session.setenv("GLODRIK_LIBRARY_DIR", str(tmp_path_factory.mktemp("library")))
     return Settings.from_env()
 
 

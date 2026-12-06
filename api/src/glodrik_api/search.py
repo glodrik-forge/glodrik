@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Search anything (docs: design/search.md): one endpoint behind the UI's search dialog (Ctrl/Cmd+K).
 
-GET /api/search?q=…&organization=… finds templates, projects, inventories, hosts, credentials, execution
-environments and jobs the user can see, by name and a few more fields each, case-insensitive, anywhere in the
-text. Per kind: the best few hits (exact name, then names starting with q, then the rest, by name; jobs newest
-first) and how many there are in all. offset and kind page through one kind (the dialog's "Show more").
-Visibility is the lists' (access.py): nothing the user couldn't open shows up, and a kind without hits is left out.
+GET /api/search?q=…&organization=… finds templates, projects, inventories, hosts, credentials, execution environments,
+the Library's namespaces and collections, and jobs the user can see, by name and a few more fields each,
+case-insensitive, anywhere in the text. Per kind: the best few hits (exact name, then names starting with q, then the
+rest, by name; jobs newest first) and how many there are in all. offset and kind page through one kind (the dialog's
+"Show more"). Visibility is the lists' (access.py): nothing the user couldn't open shows up, and a kind without hits
+is left out.
 """
 
 from __future__ import annotations
@@ -27,8 +28,23 @@ user = APIRouter(dependencies=[SignedIn])
 
 MIN_LENGTH = 2  # shorter queries only find jobs by number
 JOB_NUMBER = re.compile(r"^#?(\d{1,18})$")
-SYNCS = {"project_sync": "Project sync", "inventory_sync": "Inventory sync"}
-Kind = Literal["template", "project", "inventory", "host", "credential", "execution_environment", "job"]
+SYNCS = {
+    "project_sync": "Project sync",
+    "inventory_sync": "Inventory sync",
+    "library_import": "Library import",
+    "library_sync": "Library sync",
+}
+Kind = Literal[
+    "template",
+    "project",
+    "inventory",
+    "host",
+    "credential",
+    "execution_environment",
+    "namespace",
+    "collection",
+    "job",
+]
 
 
 def rank(name: str, q: str) -> tuple[int, str]:
@@ -179,6 +195,35 @@ def search(
                     (e.name, s.SearchHit(id=e.id, name=e.name, detail=f"{owner(e)} · {e.image}"))
                     for e in _list_owned(session, acc, "execution_environment", organization, None)
                     if matches(q, e.name, e.image)
+                ],
+            )
+
+        # The Library (docs: design/library.md): namespaces by name and description, collections as the list's
+        # search finds them (names, description, tags, the latest version's modules and plugins).
+        if want("namespace"):
+            add(
+                "namespace",
+                [
+                    (n.name, s.SearchHit(id=n.id, name=n.name, detail=owner(n)))
+                    for n in _list_owned(session, acc, "namespace", organization, None)
+                    if matches(q, n.name, n.description)
+                ],
+            )
+        if want("collection"):
+            from .library import list_collections
+
+            add(
+                "collection",
+                [
+                    (
+                        f"{c['namespace']}.{c['name']}",
+                        s.SearchHit(
+                            id=c["id"],
+                            name=f"{c['namespace']}.{c['name']}",
+                            detail=" · ".join(filter(None, (c["latest_version"], c["description"][:80]))),
+                        ),
+                    )
+                    for c in list_collections(session, acc, organization, None, None, q)
                 ],
             )
 

@@ -13,6 +13,7 @@ Network=glodrik.network
 UserNS=keep-id:uid=65532,gid=65532
 EnvironmentFile=%h/.config/glodrik/api.env
 Volume=%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z
+Volume=glodrik-library.volume:/var/lib/glodrik/library:U
 
 [Service]
 # The first start with a new image can take minutes: podman copies it for the user mapping.

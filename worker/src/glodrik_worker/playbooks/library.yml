@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The Library's jobs (library.py), run in the management EE: a remote source's download (glodrik_stage "sync",
+# with network) and the import of collection tarballs (stage "import", without network). /runner/bin has the
+# scripts, /runner/secrets the source with its token, /runner/out what they write. The source's CAs are added to
+# the EE's, as for project syncs.
+- name: Library
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Find the EE's certificate authorities
+      ansible.builtin.command:
+        argv: [python3, -c, "import ssl; print(ssl.get_default_verify_paths().openssl_cafile)"]
+      register: glodrik_system_cas
+      changed_when: false
+      when: glodrik_ca | default(false)
+
+    - name: Add the source's certificate authorities
+      ansible.builtin.copy:
+        content: |
+          {{ lookup('ansible.builtin.file', glodrik_system_cas.stdout) }}
+          {{ lookup('ansible.builtin.file', '/runner/files/source-ca.pem') }}
+        dest: /runner/files/ca-bundle.pem
+        mode: "0600"
+      when: glodrik_ca | default(false)
+
+    - name: Download from the remote source
+      ansible.builtin.command:
+        argv: [python3, /runner/bin/library_sync.py, /runner/secrets/source.json, /runner/out]
+      environment: "{{ lookup('ansible.builtin.file', '/runner/secrets/environment.json') | from_json }}"
+      register: glodrik_download
+      changed_when: "glodrik_download.stdout_lines | select('search', ': downloaded [(]') | list | length > 0"
+      when: glodrik_stage == "sync"
+
+    - name: Import
+      ansible.builtin.command:
+        argv: [python3, /runner/bin/library_import.py, /runner/files/imports.json, /runner/out]
+      register: glodrik_import
+      changed_when: "glodrik_import.stdout_lines | select('match', 'Imported ') | list | length > 0"
+      when: glodrik_stage == "import"
+
+    - name: Import log
+      ansible.builtin.debug:
+        msg: "{{ (glodrik_download if glodrik_stage == 'sync' else glodrik_import).stdout_lines }}"
+
+    - name: Check the import
+      ansible.builtin.fail:
+        msg: "{{ (lookup('ansible.builtin.file', '/runner/out/status.json') | from_json).error }}"
+      when:
+        - glodrik_stage == "import"
+        - glodrik_fail_on_error | default(true)
+        - not (lookup('ansible.builtin.file', '/runner/out/status.json') | from_json).ok
+...

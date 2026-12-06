@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+major_changes:
+  - The Library, each organization's own Galaxy server for collections. Namespaces belong to a team or the
+    organization; editors publish with ``ansible-galaxy collection publish`` or upload in the UI, and an import job
+    checks each version in the management EE without network and reads its README, contents and documentation.
+    ``ansible-galaxy`` installs with a personal API token; collection pages show the README, contents with their
+    documentation, dependencies, versions, the import log and the projects that installed them.
+  - Remote sources copy collections from other Galaxy servers (galaxy.ansible.com, Automation Hub, another Glodrik)
+    into the Library, with version ranges, a version pattern, the latest versions only, an ansible-core version and
+    dependencies. A sync is a job and only adds.
+minor_changes:
+  - The Library is the first entry of a new organization's Galaxy servers, and existing organizations get it in
+    front of theirs; project syncs and CLI test runs install from it with a token of their own that sees what the
+    project's owner may use.
+  - The settings page has the largest Library upload (``GLODRIK_LIBRARY_MAX_MB``, default 100);
+    ``GLODRIK_LIBRARY_DIR`` is where the tarballs are kept. The Podman installer adds the volume ``glodrik-library``.
+...

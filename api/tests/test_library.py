@@ -1,0 +1,491 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The Library (library.py, docs: design/library.md): namespaces owned by an organization or a team, with their
+collections."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import tarfile
+import uuid
+
+from conftest import sign_in
+from glodrik_api import models as m
+from test_resources import api, uid  # noqa: F401 - fixtures
+from test_users import PASSWORD, db, make_user  # noqa: F401 - fixtures
+
+
+def name() -> str:
+    return f"ns_{uid()}"
+
+
+def namespace(api, expect=201, **kw):
+    return api.post("/namespaces", {"name": name(), **kw}, expect=expect)
+
+
+def test_namespaces(api, client, admin):
+    ns = namespace(
+        api, description="Linux team's roles", links=[{"name": "Repository", "url": "https://git.example.com/linux"}]
+    )
+    assert (ns["team_id"], ns["collection_count"], ns["latest_at"]) == (api.team["id"], 0, None)
+    assert ns["links"] == [{"name": "Repository", "url": "https://git.example.com/linux"}]
+    assert "edit" in ns["access"]
+    assert any(x["id"] == ns["id"] for x in api.get(f"/namespaces?team={api.team['id']}"))
+    for bad in ("Acme", "1acme", "a", "ac-me", "_acme", "ac me", "a" * 65):
+        r = client.post("/api/namespaces", headers=admin, json={"name": bad, "team_id": api.team["id"]})
+        assert r.status_code == 422, bad
+    namespace(api, links=[{"name": "x", "url": "ftp://example.com"}], expect=422)
+    # Unique per organization, whoever owns it: the organization's Library URL names it.
+    r = client.post(
+        "/api/namespaces", headers=admin, json={"name": ns["name"], "organization_id": api.team["organization_id"]}
+    )
+    assert r.status_code == 409 and "already exists" in r.json()["detail"]
+    # The name can't change; the rest can, and the organization can take it over.
+    api.patch(f"/namespaces/{ns['id']}", {"name": "other"}, expect=422)
+    got = api.patch(f"/namespaces/{ns['id']}", {"description": "", "links": [], "team_id": None})
+    assert (got["description"], got["links"], got["team_id"]) == ("", [], None)
+    api.patch(f"/namespaces/{ns['id']}", {"links": None}, expect=422)
+    history = api.get(f"/namespaces/{ns['id']}/history")
+    assert [e["action"] for e in history["items"]][-1] == "namespace.created"
+    api.delete(f"/namespaces/{ns['id']}")
+    api.get(f"/namespaces/{ns['id']}", expect=404)
+
+
+def test_only_an_empty_namespace_goes(api, db):  # noqa: F811
+    ns = namespace(api)
+    db.add(m.LibraryCollection(id=uuid.uuid4(), namespace_id=uuid.UUID(ns["id"]), name="tools"))
+    db.commit()
+    api.delete(f"/namespaces/{ns['id']}", expect=409)
+    assert api.get(f"/namespaces/{ns['id']}")["collection_count"] == 1
+
+
+def test_who_sees_and_publishes(api, client, make_user):  # noqa: F811
+    org = api.team["organization_id"]
+    other = api.post("/teams", {"organization_id": org, "name": f"other-{uid()}"})
+    theirs = namespace(api, team_id=other["id"])
+    ours = namespace(api, organization_id=org)  # the organization's: every member sees it
+    user = make_user()
+    api.post("/grants", {"user_id": user["id"], "role": "viewer", "scope_type": "team", "scope_id": api.team["id"]})
+    headers = sign_in(client, user["username"], PASSWORD)
+    assert client.get(f"/api/namespaces/{theirs['id']}", headers=headers).status_code == 404
+    seen = client.get(f"/api/namespaces/{ours['id']}", headers=headers)
+    assert seen.status_code == 200 and "edit" not in seen.json()["access"]
+    assert client.patch(f"/api/namespaces/{ours['id']}", json={"description": "x"}, headers=headers).status_code == 403
+    listed = [x["id"] for x in client.get(f"/api/namespaces?organization={org}", headers=headers).json()]
+    assert ours["id"] in listed and theirs["id"] not in listed
+    # Shared with the user's team, the other team's namespace shows; editing it still needs edit there.
+    api.post(
+        "/grants",
+        {"grantee_team_id": api.team["id"], "role": "use", "scope_type": "namespace", "scope_id": theirs["id"]},
+    )
+    assert client.get(f"/api/namespaces/{theirs['id']}", headers=headers).status_code == 200
+    # An editor on the namespace publishes there (edit), without any role on its team.
+    api.post("/grants", {"user_id": user["id"], "role": "editor", "scope_type": "namespace", "scope_id": theirs["id"]})
+    r = client.patch(f"/api/namespaces/{theirs['id']}", json={"description": "x"}, headers=headers)
+    assert r.status_code == 200 and "edit" in r.json()["access"]
+    # Creating one needs edit where it goes.
+    r = client.post("/api/namespaces", json={"name": name(), "team_id": api.team["id"]}, headers=headers)
+    assert r.status_code == 403
+    access = api.get(f"/namespaces/{theirs['id']}/history?topic=access")
+    assert len(access["items"]) == 2
+
+
+# --- collections: publishing, importing, installing ---------------------------------------------------------
+
+
+def tarball(ns: str, name: str, version: str, readme: bytes = b"# Tools\n", deps=None, tamper: bool = False) -> bytes:
+    """A collection tarball as ansible-galaxy collection build makes it: MANIFEST.json, FILES.json, the files."""
+    files = {"README.md": readme, "plugins/modules/ping.py": b"DOCUMENTATION = ''\n"}
+    entries = [{"name": ".", "ftype": "dir", "chksum_type": None, "chksum_sha256": None, "format": 1}]
+    for d in ("plugins", "plugins/modules"):
+        entries.append({"name": d, "ftype": "dir", "chksum_type": None, "chksum_sha256": None, "format": 1})
+    for path, data in files.items():
+        entries.append(
+            {"name": path, "ftype": "file", "chksum_type": "sha256", "chksum_sha256": sha(data), "format": 1}
+        )
+    files_json = json.dumps({"files": entries, "format": 1}).encode()
+    manifest = {
+        "collection_info": {
+            "namespace": ns,
+            "name": name,
+            "version": version,
+            "authors": ["Glodrik tests"],
+            "readme": "README.md",
+            "description": "Tools for tests",
+            "tags": ["tools", "linux"],
+            "license": ["GPL-3.0-or-later"],
+            "dependencies": deps or {},
+            "repository": "https://git.example.com/tools",
+        },
+        "file_manifest_file": {
+            "name": "FILES.json",
+            "ftype": "file",
+            "chksum_type": "sha256",
+            "chksum_sha256": sha(files_json),
+            "format": 1,
+        },
+        "format": 1,
+    }
+    if tamper:
+        files["README.md"] = b"changed after the build\n"
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for path, data in [
+            ("MANIFEST.json", json.dumps(manifest).encode()),
+            ("FILES.json", files_json),
+            *files.items(),
+        ]:
+            info = tarfile.TarInfo(path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+IMPORTED = {
+    "ok": True,
+    "requires_ansible": ">=2.15.0",
+    "readme": "# Tools\n",
+    "contents": [{"content_type": "module", "name": "ping", "description": "Try the connection"}],
+    "docs": {"module": {"ping": {"doc": {"short_description": "Try the connection"}}}},
+}
+
+
+def upload(client, headers, ns_id: str, data: bytes, expect=201, **params):
+    r = client.post(
+        f"/api/namespaces/{ns_id}/upload",
+        params=params,
+        content=data,
+        headers={**headers, "Content-Type": "application/gzip"},
+    )
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+def run_import(client, worker, job_id: str, result: dict | None = None, status: str = "successful", error=None):
+    """As the worker does: the spec, the tarball, start and finish."""
+    spec = client.get(f"/api/internal/jobs/{job_id}/spec", headers=worker)
+    assert spec.status_code == 200, spec.text
+    artifact = client.get(f"/api/internal/jobs/{job_id}/library-artifact", headers=worker)
+    assert artifact.status_code == 200
+    assert client.post(f"/api/internal/jobs/{job_id}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    r = client.post(
+        f"/api/internal/jobs/{job_id}/finish",
+        json={"status": status, "rc": 0 if status == "successful" else 2, "library": result, "error": error},
+        headers=worker,
+    )
+    assert r.status_code == 200, r.text
+    return spec.json(), artifact.content, r.json()
+
+
+def token_for(client, headers) -> str:
+    r = client.post("/api/me/tokens", json={"name": f"galaxy-{uid()}"}, headers=headers)
+    assert r.status_code == 201, r.text
+    return r.json()["token"]
+
+
+def galaxy(client, token: str, path: str, org="Default", expect=200, scheme="Token"):
+    r = client.get(f"/api/library/{org}/{path}", headers={"Authorization": f"{scheme} {token}"})
+    assert r.status_code == expect, r.text
+    return r.json() if r.headers.get("content-type", "").startswith("application/json") else r.content
+
+
+def test_upload_import_install(api, client, admin, worker):
+    ns = namespace(api)
+    data = tarball(ns["name"], "tools", "1.2.0")
+    v = upload(client, admin, ns["id"], data)
+    assert (v["state"], v["source"], v["published_by"], v["sha256"]) == ("importing", "upload", "admin", sha(data))
+    job = api.get(f"/jobs/{v['import_job_id']}")
+    assert (job["kind"], job["template_name"]) == ("library_import", f"{ns['name']}.tools 1.2.0")
+    token = token_for(client, admin)
+    # Not installable while it's imported.
+    galaxy(client, token, f"v3/collections/{ns['name']}/tools/", expect=404)
+    spec, artifact, _ = run_import(client, worker, v["import_job_id"], IMPORTED)
+    assert spec["kind"] == "library_import" and artifact == data
+    assert spec["collection"] == {"namespace": ns["name"], "name": "tools", "version": "1.2.0", "sha256": sha(data)}
+
+    c = api.get(f"/collections/{v['collection_id']}")
+    assert (c["latest_version"], c["description"], c["tags"]) == ("1.2.0", "Tools for tests", ["tools", "linux"])
+    assert c["versions"][0]["state"] == "ok" and c["versions"][0]["requires_ansible"] == ">=2.15.0"
+    detail = api.get(f"/collection-versions/{v['id']}")
+    assert detail["readme"] == "# Tools\n" and detail["contents"][0]["name"] == "ping"
+    assert api.get(f"/collection-versions/{v['id']}/docs/module/ping")["doc"]["short_description"]
+    assert api.get(f"/namespaces/{ns['id']}")["collection_count"] == 1
+    assert any(x["id"] == c["id"] for x in api.get("/collections?q=ping"))  # by a module's name
+    assert not any(x["id"] == c["id"] for x in api.get("/collections?q=nothing-like-it"))
+
+    # ansible-galaxy's view, with a personal API token (Token or Bearer), at the URL with or without api/.
+    assert galaxy(client, token, "")["available_versions"] == {"v3": "v3/"}
+    assert galaxy(client, token, "api/", scheme="Bearer")["available_versions"] == {"v3": "v3/"}
+    listed = galaxy(client, token, f"v3/collections/{ns['name']}/tools/versions/")
+    assert [x["version"] for x in listed["data"]] == ["1.2.0"] and listed["links"]["next"] is None
+    got = galaxy(client, token, f"api/v3/collections/{ns['name']}/tools/versions/1.2.0/")
+    assert got["artifact"]["sha256"] == sha(data) and got["metadata"]["dependencies"] == {}
+    assert got["href"].startswith("/api/library/Default/api/v3/")
+    assert galaxy(client, token, got["download_url"].removeprefix("/api/library/Default/")) == data
+    assert galaxy(client, token, f"v3/collections/?namespace={ns['name']}")["meta"]["count"] == 1
+
+    # The same file again changes nothing; other content under the same version is refused.
+    again = upload(client, admin, ns["id"], data, expect=200)
+    assert again["id"] == v["id"] and again["import_job_id"] == v["import_job_id"]
+    other = upload(client, admin, ns["id"], tarball(ns["name"], "tools", "1.2.0", readme=b"other"), expect=409)
+    assert "Version already exists" in other["detail"]
+    wrong = upload(client, admin, ns["id"], tarball("elsewhere", "tools", "1.0.0"), expect=422)
+    assert "Namespace doesn't match" in wrong["detail"]
+    upload(client, admin, ns["id"], b"not a tarball", expect=422)
+
+    # Deprecated: ansible-galaxy hears of it; the audit log too.
+    assert api.patch(f"/collections/{c['id']}", {"deprecated": True})["deprecated"] is True
+    assert galaxy(client, token, f"v3/collections/{ns['name']}/tools/")["deprecated"] is True
+    history = api.get(f"/namespaces/{ns['id']}/history")
+    actions = [e["action"] for e in history["items"]]
+    assert "collection.deprecated" in actions and "collection.published" in actions
+
+    # Another collection depending on it: its Dependencies resolve, and it's listed as depending on this one.
+    dep = upload(client, admin, ns["id"], tarball(ns["name"], "app", "0.1.0", deps={f"{ns['name']}.tools": ">=1.0.0"}))
+    run_import(client, worker, dep["import_job_id"], IMPORTED)
+    detail = api.get(f"/collection-versions/{dep['id']}")
+    assert detail["dependencies"] == [
+        {"name": f"{ns['name']}.tools", "version": ">=1.0.0", "collection_id": c["id"], "satisfied": True}
+    ]
+    assert api.get(f"/collections/{c['id']}/dependents") == [
+        {"collection_id": dep["collection_id"], "name": f"{ns['name']}.app", "version": "0.1.0", "requires": ">=1.0.0"}
+    ]
+    api.delete(f"/collection-versions/{dep['id']}")
+
+    # Deleting the last version deletes the collection and its file; then the namespace can go.
+    api.delete(f"/collection-versions/{v['id']}")
+    api.get(f"/collections/{c['id']}", expect=404)
+    galaxy(client, token, f"v3/collections/{ns['name']}/tools/", expect=404)
+    api.delete(f"/namespaces/{ns['id']}")
+
+
+def test_publish_with_ansible_galaxy_form(api, client, admin, worker):
+    """ansible-galaxy collection publish: a multipart form, then the import task until it's done."""
+    ns = namespace(api)
+    token = token_for(client, admin)
+    data = tarball(ns["name"], "broken", "0.1.0", tamper=True)
+    boundary = "glodrik-test-boundary"
+    body = (
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="sha256"\r\n\r\n{sha(data)}\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="x.tar.gz"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode()
+        + data
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+    r = client.post(
+        "/api/library/Default/api/v3/artifacts/collections/",
+        content=body,
+        headers={"Authorization": f"Token {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    assert r.status_code == 202, r.text
+    task = r.json()["task"]
+    assert galaxy(client, token, task.removeprefix("/api/library/Default/"))["state"] == "waiting"
+    job_id = task.rstrip("/").rsplit("/", 1)[1]
+    run_import(
+        client,
+        worker,
+        job_id,
+        {"ok": False, "error": "Manifest doesn't match the files: README.md was changed"},
+        status="failed",
+    )
+    done = galaxy(client, token, task.removeprefix("/api/library/Default/"))
+    assert done["state"] == "failed" and done["finished_at"]
+    assert "README.md was changed" in done["error"]["description"]
+    job = api.get(f"/jobs/{job_id}")
+    assert job["status"] == "failed" and "README.md was changed" in job["error"]
+    # As ansible-galaxy sends it: the file first, its Content-Type before the disposition, the sha256 after.
+    good = tarball(ns["name"], "good", "0.1.0")
+    boundary = "----AnsibleFormBoundary0123"
+    form = (
+        (
+            f"--{boundary}\r\nContent-Type: application/octet-stream\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="good.tar.gz"\r\n\r\n'
+        ).encode()
+        + good
+        + (
+            f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="sha256"\r\n\r\n{sha(good)}\r\n'
+            f"--{boundary}--\r\n"
+        ).encode()
+    )
+    r = client.post(
+        "/api/library/Default/api/v3/artifacts/collections/",
+        content=form,
+        headers={"Authorization": f"Token {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    assert r.status_code == 202, r.text  # the sha256 matched: the file was cut out byte for byte
+    # Without the file, or empty: refused.
+    for empty in (f"--{boundary}--\r\n".encode(), b""):
+        r = client.post(
+            "/api/library/Default/api/v3/artifacts/collections/",
+            content=empty,
+            headers={"Authorization": f"Token {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        assert r.status_code == 400, r.text
+    boundary = "glodrik-test-boundary"
+    # A file that doesn't match the sha256 it came with is refused.
+    bad = body.replace(sha(data).encode(), b"0" * 64)
+    r = client.post(
+        "/api/library/Default/v3/artifacts/collections/",
+        content=bad,
+        headers={"Authorization": f"Token {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    assert r.status_code == 400 and r.json()["errors"][0]["status"] == "400"
+
+
+def test_galaxy_tokens(api, client, admin, make_user, settings, db):  # noqa: F811
+    from glodrik_api import jobspec
+    from glodrik_api.galaxy import library_token
+
+    org = api.team["organization_id"]
+    other = api.post("/teams", {"organization_id": org, "name": f"other-{uid()}"})
+    ours, theirs = namespace(api), namespace(api, team_id=other["id"])
+    for ns in (ours, theirs):
+        v = upload(client, admin, ns["id"], tarball(ns["name"], "tools", "1.0.0"))
+    # Without a token, with a wrong one: 401 in Galaxy's format.
+    r = client.get("/api/library/Default/")
+    assert r.status_code == 401 and r.json()["errors"][0]["code"] == "not_authenticated"
+    galaxy(client, "nope", "", expect=401)
+    # A user who sees nothing in the organization: no such Library.
+    user = make_user()
+    headers = sign_in(client, user["username"], PASSWORD)
+    galaxy(client, token_for(client, headers), "", expect=404)
+    # A job's token sees what its team may use, while the job runs.
+    job = db.get(m.Job, uuid.UUID(v["import_job_id"]))  # the import of "theirs": the other team's job
+    token = library_token(settings.secret_key, job.id)
+    galaxy(client, token, f"v3/collections/?namespace={theirs['name']}")
+    team_job = m.Job(
+        id=uuid.uuid4(),
+        kind="project_sync",
+        template_name="x",
+        organization_id=uuid.UUID(org),
+        team_id=uuid.UUID(api.team["id"]),
+        status="running",
+    )
+    db.add(team_job)
+    db.commit()
+    token = library_token(settings.secret_key, team_job.id)
+    assert galaxy(client, token, f"v3/collections/?namespace={theirs['name']}")["meta"]["count"] == 0
+    galaxy(client, token, f"v3/collections/{theirs['name']}/tools/", expect=404)
+    galaxy(client, token, "", org=str(uuid.uuid4()), expect=404)
+    team_job.status = "successful"
+    db.commit()
+    galaxy(client, token, "", expect=401)
+    # The organization's Galaxy servers start with its Library, with the job's token.
+    servers = jobspec.galaxy_servers(db, team_job, settings.secret_key, set(), "https://glodrik.example.com")
+    assert servers[0] == {
+        "url": "https://glodrik.example.com/api/library/Default/",
+        "auth_url": None,
+        "token": token,
+    }
+    assert jobspec.galaxy_servers(db, team_job, settings.secret_key, set(), None) == []
+    db.delete(team_job)
+    db.commit()
+
+
+def test_galaxy_server_list(api, client, admin):
+    """The Library is an entry of the organization's Galaxy servers: first in a new organization, movable."""
+    org = api.post("/organizations", {"name": f"Org {uid()}"})
+    assert org["galaxy_credential_ids"] == ["library"]
+    assert api.patch(f"/organizations/{org['id']}", {"galaxy_credential_ids": []})["galaxy_credential_ids"] == []
+    assert api.patch(f"/organizations/{org['id']}", {"galaxy_credential_ids": ["library"]})["galaxy_credential_ids"]
+    api.patch(f"/organizations/{org['id']}", {"galaxy_credential_ids": ["library", "library"]}, expect=422)
+    api.delete(f"/organizations/{org['id']}")
+
+
+# --- remote sources --------------------------------------------------------------------------------------------
+
+
+def test_remote_sources(api, client, admin, worker):
+    galaxy_cred = api.post(
+        "/credentials", {"name": f"hub-{uid()}", "kind": "galaxy", "url": "https://hub.example.com/", "password": "t0k"}
+    )
+    ssh = api.post("/credentials", {"name": f"ssh-{uid()}", "username": "x", "password": "y"})
+    body = {
+        "name": f"Galaxy {uid()}",
+        "url": "https://galaxy.example.com/",
+        "credential_id": galaxy_cred["id"],
+        "collections": [{"name": "community.general", "version": ">=8.0,<10"}, {"name": "acme"}],
+        "latest_count": 3,
+        "ansible_version": "2.16",
+    }
+    for bad in ({"collections": [{"name": "Not Valid"}]}, {"version_regex": "("}, {"url": "ftp://x"}):
+        api.post("/remote-sources", {**body, **bad}, expect=422)
+    api.post("/remote-sources", {**body, "credential_id": ssh["id"]}, expect=422)
+    src = api.post("/remote-sources", body)
+    assert (src["team_id"], src["dependencies"], src["prereleases"]) == (api.team["id"], True, False)
+    assert api.patch(f"/remote-sources/{src['id']}", {"prereleases": True})["prereleases"] is True
+
+    # A published namespace of the same name refuses synced content.
+    published = namespace(api, name="acme_published_" + uid().replace("-", "_")[:8])
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    assert job["kind"] == "library_sync" and api.get(f"/remote-sources/{src['id']}")["sync_status"] == "pending"
+    api.post(f"/remote-sources/{src['id']}/sync", {}, expect=409)
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["source"]["token"] == "t0k" and spec["source"]["latest_count"] == 3
+    assert spec["source"]["collections"][0] == {"name": "community.general", "version": ">=8.0,<10"}
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    data = tarball("community", "general", "9.0.0")
+    r = client.put(f"/api/internal/jobs/{job['id']}/library-artifacts/{sha(data)}", content=data, headers=worker)
+    assert r.status_code == 204, r.text
+    r = client.put(f"/api/internal/jobs/{job['id']}/library-artifacts/{'0' * 64}", content=data, headers=worker)
+    assert r.status_code == 422
+    other = tarball(published["name"], "x", "1.0.0")
+    client.put(f"/api/internal/jobs/{job['id']}/library-artifacts/{sha(other)}", content=other, headers=worker)
+    result = {
+        "versions": [
+            {
+                "name": "community.general",
+                "version": "9.0.0",
+                "sha256": sha(data),
+                "size": len(data),
+                "manifest": {"description": "General", "dependencies": {}},
+                "import": IMPORTED,
+            },
+            {
+                "name": f"{published['name']}.x",
+                "version": "1.0.0",
+                "sha256": sha(other),
+                "size": len(other),
+                "manifest": {},
+                "import": IMPORTED,
+            },
+            {"name": "community.missing", "version": "1.0.0", "sha256": "1" * 64, "size": 1, "import": IMPORTED},
+        ],
+        "warnings": [],
+    }
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        json={"status": "successful", "rc": 0, "library": result},
+        headers=worker,
+    )
+    assert r.status_code == 200, r.text
+    done = api.get(f"/jobs/{job['id']}")
+    assert done["status"] == "successful" and len(done["warnings"]) == 2
+    src = api.get(f"/remote-sources/{src['id']}")
+    assert src["sync_status"] == "successful" and src["synced_at"]
+    community = next(n for n in api.get("/namespaces") if n["name"] == "community")
+    assert community["synced"] is True and community["team_id"] == api.team["id"]
+    general = next(c for c in api.get(f"/collections?namespace={community['id']}") if c["name"] == "general")
+    v = api.get(f"/collections/{general['id']}")["versions"][0]
+    assert (v["source"], v["state"], v["remote_source_name"]) == ("sync", "ok", src["name"])
+    actions = [e["action"] for e in api.get(f"/remote-sources/{src['id']}/history")["items"]]
+    assert "remote_source.synced" in actions and "remote_source.created" in actions
+    assert api.get(f"/collections/{general['id']}/history")["items"][0]["action"] == "collection.published"
+    # Nothing can be published into a namespace that syncs fill.
+    r = upload(client, admin, community["id"], tarball("community", "general", "9.0.1"), expect=409)
+    assert "filled by syncs" in r["detail"]
+    # A second sync knows what's there.
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert "9.0.0" in spec["have"]["community.general"]
+    api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
+    api.delete(f"/collection-versions/{v['id']}")
+    api.delete(f"/remote-sources/{src['id']}")

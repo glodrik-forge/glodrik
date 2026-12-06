@@ -1,0 +1,647 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The Library (docs: design/library.md): Glodrik's own place for Ansible collections, installed with ansible-galaxy
+(galaxy.py) and filled by publishing, uploading and syncing from remote sources (library_jobs.py).
+
+Namespaces are owned by an organization or a team like credentials, and shared with teams the same way; their
+collections and versions belong to them. Seeing a namespace (view) is installing from it; edit publishes, uploads,
+deprecates and deletes. Names follow Galaxy's rules and are unique per organization, as each organization has a
+Library URL of its own. A namespace's name can't change and it can only be deleted while it holds no collection.
+
+Remote sources are owned the same way, without grants of their own: edit on the owner creates and changes them,
+use on it syncs.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import and_, cast, func, select
+from sqlalchemy.dialects.postgresql import JSONB
+from starlette.concurrency import run_in_threadpool
+
+from . import models as m
+from . import schemas as s
+from .access import EDIT, USE, VIEW
+from .app import AccessDep, CurrentSession, SessionDep, SignedIn, Worker
+from .library_jobs import delete_version, max_bytes, publish, refresh_collection, remove_file, store, sync_job
+from .library_store import meets, semver_key
+
+router = APIRouter(prefix="/api")
+user = APIRouter(dependencies=[SignedIn])
+internal = APIRouter(prefix="/internal", dependencies=[Worker])
+
+KIND = "namespace"
+REMOTE = "remote_source"
+
+
+def _counts(session, namespaces: list[m.LibraryNamespace]) -> None:
+    """collection_count and latest_at (the newest imported version) of each."""
+    C, V = m.LibraryCollection, m.LibraryCollectionVersion
+    ids = [n.id for n in namespaces]
+    counts = dict(
+        session.execute(
+            select(C.namespace_id, func.count()).where(C.namespace_id.in_(ids)).group_by(C.namespace_id)
+        ).all()
+    )
+    latest = dict(
+        session.execute(
+            select(C.namespace_id, func.max(V.imported_at))
+            .join(V, V.collection_id == C.id)
+            .where(C.namespace_id.in_(ids), V.state == "ok")
+            .group_by(C.namespace_id)
+        ).all()
+    )
+    for n in namespaces:
+        n.collection_count, n.latest_at = counts.get(n.id, 0), latest.get(n.id)
+
+
+def _namespace(session, acc, id: uuid.UUID, cap: str) -> m.LibraryNamespace:
+    from .routes import _owned
+
+    ns = _owned(session, acc, KIND, id, cap)
+    _counts(session, [ns])
+    return ns
+
+
+# --- namespaces ----------------------------------------------------------------------------------------------
+
+
+@user.get("/namespaces", response_model=list[s.NamespaceOut])
+def list_namespaces(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
+    from .routes import _list_owned
+
+    namespaces = _list_owned(session, acc, KIND, organization, team)
+    _counts(session, namespaces)
+    return namespaces
+
+
+@user.post("/namespaces", response_model=s.NamespaceOut, status_code=201)
+def create_namespace(body: s.NamespaceIn, session: SessionDep, acc: AccessDep):
+    """Needs edit where it goes."""
+    from .routes import _done, _owner, commit
+
+    ns = m.LibraryNamespace(
+        id=uuid.uuid4(),
+        name=body.name,
+        description=body.description,
+        links=[link.model_dump() for link in body.links],
+        synced=False,
+        **_owner(session, acc, body),
+    )
+    session.add(ns)
+    commit(session, unique="a namespace of this name already exists in the organization")
+    _counts(session, [ns])
+    return _done(acc, KIND, ns)
+
+
+@user.get("/namespaces/{id}", response_model=s.NamespaceOut)
+def get_namespace(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _namespace(session, acc, id, VIEW)
+
+
+@user.patch("/namespaces/{id}", response_model=s.NamespaceOut)
+def update_namespace(id: uuid.UUID, body: s.NamespacePatch, session: SessionDep, acc: AccessDep):
+    """Needs edit; moving it to another owner needs edit there too."""
+    from .routes import _done, _move_owner, _no_nulls, commit
+
+    ns = _namespace(session, acc, id, EDIT)
+    _no_nulls(body, "description", "links")
+    _move_owner(session, acc, ns, body)
+    if "description" in body.model_fields_set:
+        ns.description = body.description or ""
+    if "links" in body.model_fields_set:
+        ns.links = [link.model_dump() for link in body.links or []]
+    commit(session)
+    return _done(acc, KIND, ns)
+
+
+@user.delete("/namespaces/{id}", status_code=204)
+def delete_namespace(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Needs edit, and only while it holds no collection."""
+    from .routes import delete
+
+    return delete(
+        session, _namespace(session, acc, id, EDIT), "it still holds collections: delete their versions first"
+    )
+
+
+@user.get("/namespaces/{id}/history", response_model=s.AuditOut)
+def namespace_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: Literal["access"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The namespace's changes, its collections' and its access (topic: only that), newest first. For everyone who
+    sees it."""
+    from .routes import _history, _own_and_grants
+
+    _namespace(session, acc, id, VIEW)
+    return _history(session, _own_and_grants(KIND, id, topic, parts=("collection",)), limit, offset)
+
+
+@user.post("/namespaces/{id}/upload", response_model=s.CollectionVersionOut, status_code=201)
+async def upload(
+    id: uuid.UUID, request: Request, found: CurrentSession, session: SessionDep, collection: uuid.UUID | None = None
+):
+    """A collection tarball (the body, as ansible-galaxy collection build makes it) into the namespace; with
+    collection, it must be that one. Needs edit on the namespace. The same file again changes nothing (200)."""
+    from .galaxy import receive
+
+    limit = max_bytes(request.app.state.settings)
+    try:
+        tmp, sha, size = await receive(request, limit)
+    except HTTPException as e:
+        raise HTTPException(e.status_code, e.detail) from None
+    return await run_in_threadpool(_upload, request, id, collection, found.user, session, tmp, sha, size)
+
+
+def _upload(request, id, collection, current_user, session, tmp, sha, size):
+    from .access import Access
+    from .routes import _dispatch, commit
+
+    acc = Access(session, current_user)
+    try:
+        ns = _namespace(session, acc, id, EDIT)
+        c = None
+        if collection is not None:
+            c = session.get(m.LibraryCollection, collection)
+            if c is None or c.namespace_id != ns.id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "collection not found")
+    except HTTPException:
+        tmp.unlink(missing_ok=True)
+        raise
+    v, new = publish(
+        session,
+        request.app.state.settings,
+        tmp,
+        sha,
+        size,
+        "upload",
+        current_user,
+        lambda _name: ns,
+        expect_namespace=ns,
+        expect_collection=c,
+    )
+    commit(session)
+    if new:
+        _dispatch(request)
+    session.refresh(v)
+    return (
+        v
+        if new
+        else Response(s.CollectionVersionOut.model_validate(v).model_dump_json(), 200, media_type="application/json")
+    )
+
+
+# --- collections ---------------------------------------------------------------------------------------------
+
+
+def _visible_namespaces(session, acc, organization: uuid.UUID | None, team: uuid.UUID | None):
+    """{namespace id: (namespace, caps)} of those the user sees."""
+    from .routes import _owned_filter
+
+    stmt = _owned_filter(select(m.LibraryNamespace), m.LibraryNamespace, organization, team)
+    out = {}
+    for ns in session.scalars(stmt):
+        caps = acc.owned(KIND, ns)
+        if VIEW in caps:
+            out[ns.id] = (ns, caps)
+    return out
+
+
+def _collection_out(c: m.LibraryCollection, ns: m.LibraryNamespace, caps, count: int = 0) -> dict:
+    return {
+        "id": c.id,
+        "namespace_id": ns.id,
+        "namespace": ns.name,
+        "name": c.name,
+        "latest_version": c.latest_version,
+        "description": c.description,
+        "tags": c.tags or [],
+        "deprecated": c.deprecated,
+        "synced": ns.synced,
+        "version_count": count,
+        "created_at": c.created_at,
+        "updated_at": c.updated_at,
+        "organization_id": ns.organization_id,
+        "team_id": ns.team_id,
+        "shared_team_ids": ns.shared_team_ids,
+        "access": sorted(caps),
+    }
+
+
+def _counts_by_collection(session, ids) -> dict:
+    V = m.LibraryCollectionVersion
+    return dict(
+        session.execute(
+            select(V.collection_id, func.count()).where(V.collection_id.in_(ids)).group_by(V.collection_id)
+        ).all()
+    )
+
+
+@user.get("/collections", response_model=list[s.CollectionOut])
+def list_collections(
+    session: SessionDep,
+    acc: AccessDep,
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+    namespace: uuid.UUID | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+):
+    """The collections of the namespaces one sees. q: in names, the description, tags and the names of the latest
+    version's modules and plugins."""
+    seen = _visible_namespaces(session, acc, organization, team)
+    if namespace is not None:
+        seen = {k: v for k, v in seen.items() if k == namespace}
+    if not seen:
+        return []
+    C, V = m.LibraryCollection, m.LibraryCollectionVersion
+    stmt = select(C).where(C.namespace_id.in_(list(seen)))
+    if q:
+        like = f"%{q.strip().lower()}%"
+        ns_names = [ns.id for ns, _ in seen.values() if q.strip().lower() in ns.name]
+        contents = select(V.collection_id).where(
+            V.collection_id == C.id, V.version == C.latest_version, func.lower(V.contents.cast(m.Text)).like(like)
+        )
+        stmt = stmt.where(
+            func.lower(C.name).like(like)
+            | func.lower(C.description).like(like)
+            | func.lower(C.tags.cast(m.Text)).like(like)
+            | C.namespace_id.in_(ns_names)
+            | contents.exists()
+        )
+    found = session.scalars(stmt).all()
+    counts = _counts_by_collection(session, [c.id for c in found])
+    out = [_collection_out(c, seen[c.namespace_id][0], seen[c.namespace_id][1], counts.get(c.id, 0)) for c in found]
+    return sorted(out, key=lambda x: (x["namespace"], x["name"]))
+
+
+def _collection(session, acc, id: uuid.UUID, cap: str) -> tuple[m.LibraryCollection, m.LibraryNamespace, frozenset]:
+    from .access import need
+
+    c = session.get(m.LibraryCollection, id)
+    ns = session.get(m.LibraryNamespace, c.namespace_id) if c is not None else None
+    caps = acc.owned(KIND, ns) if ns is not None else frozenset()
+    if c is None or ns is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "collection not found")
+    need(caps, cap, "collection")
+    return c, ns, caps
+
+
+def _versions(session, c: m.LibraryCollection) -> list[m.LibraryCollectionVersion]:
+    found = session.scalars(
+        select(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.collection_id == c.id)
+    ).all()
+    return sorted(found, key=lambda v: semver_key(v.version), reverse=True)
+
+
+@user.get("/collections/{id}", response_model=s.CollectionDetailOut)
+def get_collection(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """With every version, newest first."""
+    c, ns, caps = _collection(session, acc, id, VIEW)
+    versions = _versions(session, c)
+    return {**_collection_out(c, ns, caps, len(versions)), "versions": versions}
+
+
+@user.patch("/collections/{id}", response_model=s.CollectionOut)
+def update_collection(id: uuid.UUID, body: s.CollectionPatch, session: SessionDep, acc: AccessDep):
+    """Deprecated or not: ansible-galaxy warns when it installs a deprecated collection. Needs edit."""
+    from .routes import _no_nulls, commit
+
+    c, ns, caps = _collection(session, acc, id, EDIT)
+    _no_nulls(body, "deprecated")
+    if body.deprecated is not None and body.deprecated != c.deprecated:
+        from . import audit
+
+        c.deprecated = body.deprecated
+        audit.record(
+            session,
+            "collection.deprecated" if c.deprecated else "collection.undeprecated",
+            "collection",
+            c.id,
+            f"{ns.name}.{c.name}",
+            organization_id=ns.organization_id,
+            team_id=ns.team_id,
+            parent=("namespace", ns.id),
+        )
+    commit(session)
+    return _collection_out(c, ns, caps, len(_versions(session, c)))
+
+
+@user.get("/collections/{id}/history", response_model=s.AuditOut)
+def collection_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The collection's entries (publications, deprecation, deleted versions), newest first. For everyone who sees
+    it."""
+    from .routes import _history
+
+    _collection(session, acc, id, VIEW)
+    A = m.AuditEntry
+    return _history(session, and_(A.object_type == "collection", A.object_id == str(id)), limit, offset)
+
+
+@user.get("/collections/{id}/used-by", response_model=list[s.UsedByOut])
+def collection_used_by(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """The projects one sees whose last sync installed the collection from requirements, and which version."""
+    c, ns, _caps = _collection(session, acc, id, VIEW)
+    fqcn = f"{ns.name}.{c.name}"
+    out = []
+    projects = session.scalars(
+        select(m.Project).where(m.Project.organization_id == ns.organization_id, m.Project.catalog.is_not(None))
+    )
+    for p in projects:
+        for item in (p.catalog or {}).get("collections") or []:
+            if item.get("name") == fqcn and item.get("source") == "requirements":
+                if VIEW in acc.owned("project", p):
+                    out.append(
+                        {
+                            "project_id": p.id,
+                            "project_name": p.name,
+                            "version": item.get("version"),
+                            "synced_at": p.synced_at,
+                        }
+                    )
+                break
+    return sorted(out, key=lambda x: x["project_name"].lower())
+
+
+@user.get("/collections/{id}/dependents", response_model=list[s.DependentOut])
+def collection_dependents(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """The collections one sees in the organization's Library whose latest version depends on this one."""
+    c, ns, _caps = _collection(session, acc, id, VIEW)
+    fqcn = f"{ns.name}.{c.name}"
+    seen = _visible_namespaces(session, acc, ns.organization_id, None)
+    C, V = m.LibraryCollection, m.LibraryCollectionVersion
+    rows = session.execute(
+        select(C, V)
+        .join(V, (V.collection_id == C.id) & (V.version == C.latest_version))
+        .where(C.namespace_id.in_(list(seen)), cast(V.dependencies, JSONB).has_key(fqcn))
+    ).all()
+    out = [
+        {
+            "collection_id": x.id,
+            "name": f"{seen[x.namespace_id][0].name}.{x.name}",
+            "version": v.version,
+            "requires": str(v.dependencies.get(fqcn)),
+        }
+        for x, v in rows
+    ]
+    return sorted(out, key=lambda x: x["name"])
+
+
+def _version(session, acc, id: uuid.UUID, cap: str):
+    v = session.get(m.LibraryCollectionVersion, id)
+    if v is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "version not found")
+    c, ns, caps = _collection(session, acc, v.collection_id, cap)
+    return v, c, ns, caps
+
+
+@user.get("/collection-versions/{id}", response_model=s.CollectionVersionDetailOut)
+def get_version(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """The version's page: README, contents, dependencies, each linked if it's in the organization's Library."""
+    v, c, ns, _caps = _version(session, acc, id, VIEW)
+    seen = _visible_namespaces(session, acc, ns.organization_id, None)
+    by_name = {ns2.name: ns2 for ns2, _ in seen.values()}
+    deps = []
+    for name, spec in (v.dependencies or {}).items():
+        dep = {"name": name, "version": str(spec), "collection_id": None, "satisfied": False}
+        ns_name, _, coll = name.partition(".")
+        if (dns := by_name.get(ns_name)) is not None:
+            found = session.scalars(
+                select(m.LibraryCollection).where(
+                    m.LibraryCollection.namespace_id == dns.id, m.LibraryCollection.name == coll
+                )
+            ).first()
+            if found is not None:
+                dep["collection_id"] = found.id
+                dep["satisfied"] = any(
+                    x.state == "ok" and meets(x.version, str(spec)) for x in _versions(session, found)
+                )
+        deps.append(dep)
+    out = s.CollectionVersionOut.model_validate(v).model_dump()
+    return {**out, "manifest": v.manifest, "readme": v.readme, "contents": v.contents, "dependencies": deps}
+
+
+@user.get("/collection-versions/{id}/docs/{content_type}/{name}")
+def version_docs(id: uuid.UUID, content_type: str, name: str, session: SessionDep, acc: AccessDep) -> dict:
+    """The documentation ansible-doc gave for one module or plugin of the version (empty if none)."""
+    v, _c, _ns, _caps = _version(session, acc, id, VIEW)
+    return ((v.docs or {}).get(content_type) or {}).get(name) or {}
+
+
+@user.get("/collection-versions/{id}/download")
+def download_version(id: uuid.UUID, request: Request, session: SessionDep, acc: AccessDep):
+    v, c, ns, _caps = _version(session, acc, id, VIEW)
+    st = store(request.app.state.settings)
+    if not st.exists(v.sha256):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "the file isn't in the Library's storage")
+    filename = f"{ns.name}-{c.name}-{v.version}.tar.gz"
+    return StreamingResponse(
+        st.chunks(v.sha256),
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Content-Length": str(v.size)},
+    )
+
+
+@user.delete("/collection-versions/{id}", status_code=204)
+def remove_version(id: uuid.UUID, request: Request, session: SessionDep, acc: AccessDep):
+    """Needs edit. The collection goes with its last version; projects that installed it keep their content
+    commit."""
+    from .routes import commit
+
+    v, _c, _ns, _caps = _version(session, acc, id, EDIT)
+    if v.state == "importing":
+        raise HTTPException(status.HTTP_409_CONFLICT, "the version is still being imported")
+    sha = delete_version(session, request.app.state.settings, v)
+    commit(session)
+    remove_file(request.app.state.settings, sha)
+    return Response(status_code=204)
+
+
+# --- remote sources ------------------------------------------------------------------------------------------
+
+
+def _remote(session, acc, id: uuid.UUID, cap: str) -> m.LibraryRemoteSource:
+    from .routes import _owned
+
+    return _owned(session, acc, REMOTE, id, cap)
+
+
+def _remote_refs(session, acc, src: m.LibraryRemoteSource, body, current: m.LibraryRemoteSource | None = None):
+    """The credentials a source names: of the right kind, in the organization, with use on them."""
+    from .routes import use_ref
+
+    for field, kind in (("credential_id", "galaxy"), ("proxy_credential_id", "proxy"), ("ca_credential_id", "ca")):
+        if field not in body.model_fields_set:
+            continue
+        cid = getattr(body, field)
+        cred = use_ref(
+            session,
+            acc,
+            "credential",
+            cid,
+            field,
+            src.organization_id,
+            current=getattr(current, field) if current is not None else None,
+        )
+        if cred is not None and cred.kind != kind:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not a {kind} credential")
+        setattr(src, field, cid)
+
+
+@user.get("/remote-sources", response_model=list[s.RemoteSourceOut])
+def list_remote_sources(
+    session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
+):
+    from .routes import _list_owned
+
+    return _list_owned(session, acc, REMOTE, organization, team)
+
+
+@user.post("/remote-sources", response_model=s.RemoteSourceOut, status_code=201)
+def create_remote_source(body: s.RemoteSourceIn, session: SessionDep, acc: AccessDep):
+    """Needs edit where it goes."""
+    from .routes import _done, _owner, commit
+
+    fields = body.model_dump(
+        exclude={"organization_id", "team_id", "credential_id", "proxy_credential_id", "ca_credential_id"}
+    )
+    src = m.LibraryRemoteSource(id=uuid.uuid4(), **fields, **_owner(session, acc, body))
+    _remote_refs(session, acc, src, body)
+    session.add(src)
+    commit(session, unique="a remote source of this name already exists here")
+    return _done(acc, REMOTE, src)
+
+
+@user.get("/remote-sources/{id}", response_model=s.RemoteSourceOut)
+def get_remote_source(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    return _remote(session, acc, id, VIEW)
+
+
+@user.patch("/remote-sources/{id}", response_model=s.RemoteSourceOut)
+def update_remote_source(id: uuid.UUID, body: s.RemoteSourcePatch, session: SessionDep, acc: AccessDep):
+    from .routes import _done, _move_owner, _no_nulls, commit
+
+    src = _remote(session, acc, id, EDIT)
+    _no_nulls(
+        body,
+        "name",
+        "description",
+        "url",
+        "skip_tls_verify",
+        "proxy_direct",
+        "collections",
+        "prereleases",
+        "dependencies",
+        "timeout_seconds",
+    )
+    _move_owner(session, acc, src, body)
+    before = m.LibraryRemoteSource(
+        credential_id=src.credential_id,
+        proxy_credential_id=src.proxy_credential_id,
+        ca_credential_id=src.ca_credential_id,
+    )
+    _remote_refs(session, acc, src, body, before)
+    for field in body.model_fields_set - {"team_id", "credential_id", "proxy_credential_id", "ca_credential_id"}:
+        value = getattr(body, field)
+        setattr(src, field, [x.model_dump() for x in value] if field == "collections" else value)
+    commit(session, unique="a remote source of this name already exists here")
+    return _done(acc, REMOTE, src)
+
+
+@user.delete("/remote-sources/{id}", status_code=204)
+def delete_remote_source(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Needs edit. What it synced stays in the Library."""
+    from .routes import delete
+
+    src = _remote(session, acc, id, EDIT)
+    if src.sync_status in ("pending", "running"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "it's syncing: cancel the sync first")
+    return delete(session, src, "it's still in use")
+
+
+@user.get("/remote-sources/{id}/history", response_model=s.AuditOut)
+def remote_source_history(
+    id: uuid.UUID,
+    session: SessionDep,
+    acc: AccessDep,
+    topic: Literal["access"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The remote source's changes and syncs, newest first. For everyone who sees it."""
+    from .routes import _history, _own_and_grants
+
+    _remote(session, acc, id, VIEW)
+    return _history(session, _own_and_grants(REMOTE, id, topic), limit, offset)
+
+
+@user.post("/remote-sources/{id}/sync", response_model=s.JobOut, status_code=201)
+def sync_remote_source(id: uuid.UUID, request: Request, found: CurrentSession, session: SessionDep, acc: AccessDep):
+    """Sync now: a job of kind library_sync. Needs use; one sync of a source at a time."""
+    from .routes import _dispatch, commit
+
+    src = _remote(session, acc, id, USE)
+    session.refresh(src, with_for_update=True)
+    if src.sync_status in ("pending", "running") and src.sync_job_id is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "it's syncing already")
+    if not src.collections:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "name the collections to sync first")
+    job = sync_job(session, src, found.user)
+    commit(session)
+    _dispatch(request, session, job)
+    return job
+
+
+# --- the worker ----------------------------------------------------------------------------------------------
+
+
+@internal.get("/jobs/{id}/library-artifact")
+def worker_artifact(id: uuid.UUID, request: Request, session: SessionDep):
+    """The tarball an import job checks."""
+    v = session.scalars(
+        select(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.import_job_id == id)
+    ).first()
+    st = store(request.app.state.settings)
+    if v is None or not st.exists(v.sha256):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such version (deleted?)")
+    return StreamingResponse(st.chunks(v.sha256), media_type="application/gzip")
+
+
+@internal.put("/jobs/{id}/library-artifacts/{sha256}", status_code=204)
+async def worker_put_artifact(id: uuid.UUID, sha256: str, request: Request, session: SessionDep):
+    """A tarball a sync downloaded, before it reports the version: kept if its SHA-256 matches."""
+    from .galaxy import receive
+
+    job = session.get(m.Job, id)
+    if job is None or job.kind != "library_sync" or job.status != "running":
+        raise HTTPException(status.HTTP_409_CONFLICT, "not a running sync of the Library")
+    if len(sha256) != 64 or any(ch not in "0123456789abcdef" for ch in sha256):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "not a SHA-256")
+    tmp, sha, _size = await receive(request, max_bytes(request.app.state.settings))
+    if sha != sha256:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "the file doesn't match its SHA-256")
+    store(request.app.state.settings).keep(tmp, sha)
+    return Response(status_code=204)
+
+
+router.include_router(user)
+router.include_router(internal)
+
+__all__ = ["refresh_collection", "router"]

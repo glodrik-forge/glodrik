@@ -32,6 +32,7 @@ import {
 import CollapseIcon from "@patternfly/react-icons/dist/esm/icons/angle-double-left-icon";
 import ChevronIcon from "@patternfly/react-icons/dist/esm/icons/angle-down-icon";
 import SettingsIcon from "@patternfly/react-icons/dist/esm/icons/cog-icon";
+import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
 import HistoryIcon from "@patternfly/react-icons/dist/esm/icons/history-icon";
 import HomeIcon from "@patternfly/react-icons/dist/esm/icons/home-icon";
 import MoonIcon from "@patternfly/react-icons/dist/esm/icons/moon-icon";
@@ -67,6 +68,8 @@ import { OrgProvider, useOrg } from "./org";
 import { useOwners } from "./owners";
 import { AboutPage } from "./pages/About";
 import { AuditLogPage } from "./pages/AuditLog";
+import { CollectionPage } from "./pages/Collection";
+import { CollectionsPage } from "./pages/Collections";
 import { ComparePage } from "./pages/Compare";
 import { CredentialPage } from "./pages/Credential";
 import { CredentialFormPage } from "./pages/CredentialForm";
@@ -85,7 +88,11 @@ import { InventoryGroupPage } from "./pages/InventoryGroup";
 import { InventoriesPage } from "./pages/InventoryList";
 import { JobPage } from "./pages/Job";
 import { JobsPage } from "./pages/Jobs";
+import { LibraryInstallPage } from "./pages/LibraryInstall";
 import { Login } from "./pages/Login";
+import { NamespacePage } from "./pages/Namespace";
+import { NamespaceFormPage } from "./pages/NamespaceForm";
+import { NamespacesPage } from "./pages/Namespaces";
 import { NotificationsPage } from "./pages/Notifications";
 import { NotifierPage } from "./pages/Notifier";
 import { NotifierFormPage } from "./pages/NotifierForm";
@@ -100,6 +107,9 @@ import { OverviewPage } from "./pages/Overview";
 import { ProjectPage } from "./pages/ProjectDetail";
 import { ProjectFormPage } from "./pages/ProjectForm";
 import { ProjectsPage } from "./pages/ProjectList";
+import { RemoteSourcePage } from "./pages/RemoteSource";
+import { RemoteSourceFormPage } from "./pages/RemoteSourceForm";
+import { RemoteSourcesPage } from "./pages/RemoteSources";
 import { ScheduleFormPage } from "./pages/ScheduleForm";
 import { SchedulesPage } from "./pages/Schedules";
 import { SettingsPage } from "./pages/Settings";
@@ -508,6 +518,30 @@ function Shell({ me }: { me: User }) {
       ],
     },
     {
+      title: "Library",
+      entries: [
+        {
+          to: "/library/namespaces",
+          label: "Namespaces",
+          icon: <KIND_ICONS.namespace />,
+          tone: "automation",
+        },
+        {
+          to: "/library/collections",
+          label: "Collections",
+          icon: <KIND_ICONS.collection />,
+          tone: "automation",
+        },
+        {
+          to: "/library/remote-sources",
+          label: "Remote sources",
+          icon: <KIND_ICONS.remote_source />,
+          tone: "automation",
+        },
+        { to: "/library/install", label: "Install", icon: <DownloadIcon />, tone: "automation" },
+      ],
+    },
+    {
       title: "Infrastructure",
       entries: [
         { to: "/inventories", label: "Inventories", icon: <KIND_ICONS.inventory />, tone: "infra" },
@@ -803,6 +837,17 @@ function Shell({ me }: { me: User }) {
             <Route path="/environments/new" element={<EnvironmentFormPage />} />
             <Route path="/environments/:id" element={<EnvironmentPage />} />
             <Route path="/environments/:id/edit" element={<EnvironmentFormPage />} />
+            <Route path="/library/namespaces" element={<NamespacesPage />} />
+            <Route path="/library/namespaces/new" element={<NamespaceFormPage />} />
+            <Route path="/library/namespaces/:id" element={<NamespacePage />} />
+            <Route path="/library/namespaces/:id/edit" element={<NamespaceFormPage />} />
+            <Route path="/library/collections" element={<CollectionsPage />} />
+            <Route path="/library/collections/:id" element={<CollectionPage />} />
+            <Route path="/library/remote-sources" element={<RemoteSourcesPage />} />
+            <Route path="/library/remote-sources/new" element={<RemoteSourceFormPage />} />
+            <Route path="/library/remote-sources/:id" element={<RemoteSourcePage />} />
+            <Route path="/library/remote-sources/:id/edit" element={<RemoteSourceFormPage />} />
+            <Route path="/library/install" element={<LibraryInstallPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/notifications/new" element={<NotifierFormPage />} />
             <Route path="/notifications/:id" element={<NotifierPage />} />

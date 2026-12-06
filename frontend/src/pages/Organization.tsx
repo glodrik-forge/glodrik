@@ -45,7 +45,7 @@ import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
 import { DefaultCredentials } from "../components/DefaultCredentials";
 import { Card, Row } from "../components/DetailCard";
-import { GalaxyServers } from "../components/GalaxyServers";
+import { GalaxyServers, LIBRARY_SERVER, LibraryServerLink } from "../components/GalaxyServers";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -338,7 +338,7 @@ function OrganizationDefaults({
           {org.galaxy_credential_ids.length ? (
             <span className="glodrik-card-list">
               {org.galaxy_credential_ids.map((id) => (
-                <span key={id}>{link(id)}</span>
+                <span key={id}>{id === LIBRARY_SERVER ? <LibraryServerLink /> : link(id)}</span>
               ))}
             </span>
           ) : (

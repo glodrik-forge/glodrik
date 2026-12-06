@@ -307,6 +307,53 @@ class InventorySyncSpec:
         return out
 
 
+@dataclass
+class LibraryImportSpec:
+    """The Library's import of a collection version (kind "library_import", docs: design/library.md): the
+    tarball the worker fetches from the API, checked in the management EE without network."""
+
+    job_id: str
+    namespace: str
+    name: str
+    version: str
+    sha256: str
+    timeout: int = 0
+    mask_patterns: list[str] = field(default_factory=list)
+
+    def secrets(self) -> list[str]:
+        return []
+
+
+@dataclass
+class LibrarySyncSpec:
+    """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server, with its filters, and
+    what the Library has already ({"ns.name": [versions]})."""
+
+    job_id: str
+    url: str
+    collections: list[dict]
+    token: str | None = None
+    auth_url: str | None = None
+    proxy: Proxy | None = None
+    ca_certificates: str | None = None
+    skip_tls_verify: bool = False
+    proxy_direct: bool = False
+    version_regex: str | None = None
+    latest_count: int | None = None
+    ansible_version: str | None = None
+    prereleases: bool = False
+    dependencies: bool = True
+    have: dict[str, list[str]] = field(default_factory=dict)
+    timeout: int = 0
+    mask_patterns: list[str] = field(default_factory=list)
+
+    def secrets(self) -> list[str]:
+        out = [self.token] if self.token else []
+        if self.proxy is not None and self.proxy.password:
+            out.append(self.proxy.password)
+        return out
+
+
 # --- parsing -----------------------------------------------------------------
 
 
@@ -363,9 +410,13 @@ PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
 HTTP_URL_RE = re.compile(r"^https?://[^\s]{1,300}$")
 
 
-def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec:
+def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec | LibraryImportSpec | LibrarySyncSpec:
     if isinstance(data, dict) and data.get("kind") == "project_sync":
         return parse_sync(data)
+    if isinstance(data, dict) and data.get("kind") == "library_import":
+        return parse_library_import(data)
+    if isinstance(data, dict) and data.get("kind") == "library_sync":
+        return parse_library_sync(data)
     if isinstance(data, dict) and data.get("kind") == "inventory_sync":
         return parse_inventory_sync(data)
     return parse(data)
@@ -555,6 +606,98 @@ def parse_sync(data: dict) -> SyncSpec:
         mask_patterns=_mask_patterns(data),
         install_requirements=_bool(p, "install_requirements", "project"),
         galaxy=galaxy,
+    )
+
+
+GALAXY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+GALAXY_FQCN_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}(\.[a-z][a-z0-9_]{1,63})?$")
+SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]{1,100})?$")
+RANGE_RE = re.compile(r"^[0-9A-Za-z.,<>=!*+ -]{1,100}$")
+
+
+def parse_library_import(data: dict) -> LibraryImportSpec:
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+    c = data.get("collection")
+    if not isinstance(c, dict):
+        raise SpecError("collection is required")
+    for key in ("namespace", "name"):
+        _name(c.get(key), f"collection {key}", GALAXY_NAME_RE)
+    version, sha = _str(c, "version", "collection"), _str(c, "sha256", "collection")
+    if not SEMVER_RE.match(version):
+        raise SpecError(f"collection: invalid version {version!r}")
+    if not SHA256_RE.match(sha):
+        raise SpecError("collection: invalid sha256")
+    return LibraryImportSpec(
+        job_id=_name(data.get("job_id"), "job_id"),
+        namespace=c["namespace"],
+        name=c["name"],
+        version=version,
+        sha256=sha,
+        timeout=_timeout(data),
+        mask_patterns=_mask_patterns(data),
+    )
+
+
+def parse_library_sync(data: dict) -> LibrarySyncSpec:
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+    src = data.get("source")
+    if not isinstance(src, dict):
+        raise SpecError("source is required")
+    url = _str(src, "url", "source")
+    if not HTTP_URL_RE.match(url):
+        raise SpecError(f"source: invalid URL {url!r}")
+    auth_url = _optional_str(src, "auth_url", "source")
+    if auth_url is not None and not HTTP_URL_RE.match(auth_url):
+        raise SpecError(f"source: invalid auth_url {auth_url!r}")
+    entries = src.get("collections") or []
+    if not isinstance(entries, list) or len(entries) > 500:
+        raise SpecError("source: collections must be a list of at most 500")
+    collections = []
+    for e in entries:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not GALAXY_FQCN_RE.match(e["name"]):
+            raise SpecError(f"source: invalid collection {e!r}")
+        version = e.get("version")
+        if version is not None and (not isinstance(version, str) or not RANGE_RE.match(version)):
+            raise SpecError(f"source: invalid version range {version!r}")
+        collections.append({"name": e["name"], "version": version})
+    regex = _optional_str(src, "version_regex", "source")
+    if regex is not None:
+        try:
+            re.compile(regex)
+        except re.error as e:
+            raise SpecError(f"source: invalid version_regex: {e}") from None
+    latest = src.get("latest_count")
+    if latest is not None and (not isinstance(latest, int) or isinstance(latest, bool) or not 1 <= latest <= 1000):
+        raise SpecError("source: invalid latest_count")
+    ansible = _optional_str(src, "ansible_version", "source")
+    if ansible is not None and not re.match(r"^[0-9]+\.[0-9]+(\.[0-9]+)?$", ansible):
+        raise SpecError("source: invalid ansible_version")
+    have = data.get("have") or {}
+    if not isinstance(have, dict) or not all(
+        isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v) for k, v in have.items()
+    ):
+        raise SpecError("spec: have must map collections to versions")
+    proxy = _proxy(src.get("proxy"), "source proxy")
+    return LibrarySyncSpec(
+        job_id=_name(data.get("job_id"), "job_id"),
+        url=url,
+        collections=collections,
+        token=_optional_str(src, "token", "source"),
+        auth_url=auth_url,
+        proxy=proxy,
+        ca_certificates=_cas(src, "source"),
+        skip_tls_verify=_bool(src, "skip_tls_verify", "source"),
+        proxy_direct=_bool(src, "proxy_direct", "source") and proxy is None,
+        version_regex=regex,
+        latest_count=latest,
+        ansible_version=ansible,
+        prereleases=_bool(src, "prereleases", "source"),
+        dependencies=src.get("dependencies", True) is True,
+        have=have,
+        timeout=_timeout(data),
+        mask_patterns=_mask_patterns(data),
     )
 
 

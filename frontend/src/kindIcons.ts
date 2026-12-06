@@ -3,11 +3,14 @@
 /** One icon and one colour (tone) per kind of object, wherever a kind is shown: the navigation, search and
  * content. A kind's icon and tone are chosen here only, so they can't differ between places. */
 
+import ArchiveIcon from "@patternfly/react-icons/dist/esm/icons/archive-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import BookIcon from "@patternfly/react-icons/dist/esm/icons/book-icon";
 import BoxesIcon from "@patternfly/react-icons/dist/esm/icons/boxes-icon";
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
 import CertificateIcon from "@patternfly/react-icons/dist/esm/icons/certificate-icon";
 import ClipboardListIcon from "@patternfly/react-icons/dist/esm/icons/clipboard-list-icon";
+import CloudDownloadAltIcon from "@patternfly/react-icons/dist/esm/icons/cloud-download-alt-icon";
 import CloudIcon from "@patternfly/react-icons/dist/esm/icons/cloud-icon";
 import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
@@ -43,6 +46,7 @@ export type KindTone = "automation" | "infra" | "admin";
 export type IconKind =
   | SearchKind
   | "schedule"
+  | "remote_source"
   | "notifier"
   | "gateway"
   | "organization"
@@ -55,6 +59,10 @@ export const KIND_TONES: Record<IconKind, KindTone> = {
   project: "automation",
   job: "automation",
   schedule: "automation",
+  // The Library's content runs in jobs: the automation blue.
+  namespace: "automation",
+  collection: "automation",
+  remote_source: "automation",
   inventory: "infra",
   host: "infra",
   credential: "infra",
@@ -82,6 +90,9 @@ export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   execution_environment: CubeIcon,
   job: PlayIcon,
   schedule: CalendarIcon,
+  namespace: BookIcon,
+  collection: ArchiveIcon,
+  remote_source: CloudDownloadAltIcon,
   notifier: BellIcon,
   gateway: RouteIcon,
   organization: BuildingIcon,
@@ -104,6 +115,8 @@ export const notifierIcon = (kind?: string) =>
 /** A run's icon and tone wherever it shows (a jobs list's row, a job's heading, the cancel dialog): a sync has the
  * sync icon (an inventory's in the infrastructure tone), every other run the job's. */
 export function runIcon(j: { kind: string }): { Icon: typeof CubeIcon; tone: KindTone } {
+  if (j.kind === "library_import") return { Icon: ArchiveIcon, tone: KIND_TONES.collection };
+  if (j.kind === "library_sync") return { Icon: SyncAltIcon, tone: KIND_TONES.remote_source };
   if (j.kind === "project_sync" || j.kind === "inventory_sync") {
     return {
       Icon: SyncAltIcon,

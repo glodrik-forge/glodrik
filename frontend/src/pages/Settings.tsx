@@ -167,6 +167,15 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
         help: "The working copy the CLI uploads, compressed; it may unpack to four times that.",
       },
       {
+        key: "library_max_mb",
+        label: "Largest Library upload",
+        kind: "number",
+        unit: "MB",
+        min: 1,
+        max: 10240,
+        help: "A collection tarball published or uploaded to the Library.",
+      },
+      {
         key: "mask_patterns",
         label: "Masking patterns",
         kind: "patterns",
