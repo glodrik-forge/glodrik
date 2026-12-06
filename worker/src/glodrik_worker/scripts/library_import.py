@@ -50,6 +50,8 @@ PLUGIN_TYPES = (
     "vars",
 )
 MAX_README = 512 * 1024
+MAX_ROLE_README = 128 * 1024  # a collection's role's README, in its documentation
+MAX_ROLE_READMES = 4 * 1024 * 1024  # all of them together: the API drops docs past 8 MiB of JSON
 MAX_FILES = 50_000
 MAX_UNPACKED = 2 * 1024 * 1024 * 1024
 DOC_TIMEOUT = 300
@@ -216,12 +218,13 @@ def contents(root: Path, fqcn: str, collections_dir: Path) -> tuple[list[dict], 
         if names:
             log(f"  {kind}: {len(names)}")
     roles = root / "roles"
+    budget = MAX_ROLE_READMES
     for d in sorted(roles.iterdir()) if roles.is_dir() else []:
         if d.is_dir():
             meta, _ = role_meta(d, f"roles/{d.name}/", warnings)
             info = meta.get("galaxy_info")
             description = str(info.get("description") or "") if isinstance(info, dict) else ""
-            role_entry(d, d.name, description, found, docs, f"roles/{d.name}/", warnings)
+            budget -= role_entry(d, d.name, description, found, docs, f"roles/{d.name}/", warnings, budget)
     playbooks = root / "playbooks"
     for p in sorted(playbooks.glob("*.y*ml")) if playbooks.is_dir() else []:
         found.append({"content_type": "playbook", "name": p.stem, "description": ""})
@@ -246,9 +249,14 @@ def role_meta(d: Path, at: str, warnings: list[str]) -> tuple[dict, bool]:
     return {}, False
 
 
-def role_entry(d: Path, name: str, description: str, found: list, docs: dict, at: str, warnings: list) -> None:
-    """The role in a list of contents, with its meta/argument_specs.yml as its documentation."""
+def role_entry(
+    d: Path, name: str, description: str, found: list, docs: dict, at: str, warnings: list, readme_budget: int = 0
+) -> int:
+    """The role in a list of contents, with its meta/argument_specs.yml as its documentation, and its README while
+    readme_budget lasts (a collection's roles; a standalone role's README is the version's). Returns the README's
+    length."""
     found.append({"content_type": "role", "name": name, "description": description[:500]})
+    doc: dict = {}
     for spec_name in ("argument_specs.yml", "argument_specs.yaml"):
         spec = d / "meta" / spec_name
         if not spec.is_file():
@@ -256,10 +264,16 @@ def role_entry(d: Path, name: str, description: str, found: list, docs: dict, at
         try:
             specs = yaml.safe_load(spec.read_text())
             if isinstance(specs, dict):
-                docs.setdefault("role", {})[name] = {"argument_specs": specs.get("argument_specs") or {}}
+                doc["argument_specs"] = specs.get("argument_specs") or {}
         except (OSError, yaml.YAMLError):
             warnings.append(f"{at}meta/{spec_name} doesn't parse")
-        return
+        break
+    text = readme(d, {})[:MAX_ROLE_README] if readme_budget > 0 else ""
+    if text and len(text) <= readme_budget:
+        doc["readme"] = text
+    if doc:
+        docs.setdefault("role", {})[name] = doc
+    return len(doc.get("readme", ""))
 
 
 def role_dependencies(meta: dict) -> dict[str, str]:

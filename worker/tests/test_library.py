@@ -131,6 +131,7 @@ FILES = {
     "plugins/modules/hello.py": MODULE,
     "roles/web/meta/main.yml": "galaxy_info:\n  description: A web role\n",
     "roles/web/tasks/main.yml": "- ansible.builtin.debug: {}\n",
+    "roles/web/README.md": "# web\n\nServes pages.\n",
 }
 
 
@@ -162,6 +163,7 @@ def test_import_script(tmp_path, threads):
         ("role", "web", "A web role"),
     }
     assert first["docs"]["module"]["hello"]["doc"]["options"]["name"]["type"] == "str"
+    assert first["docs"]["role"]["web"] == {"readme": "# web\n\nServes pages.\n"}  # a role's README, no specs
     assert (
         json.loads((out / "1.json").read_text())["error"] == "Manifest doesn't match the files: README.md was changed"
     )
@@ -338,6 +340,7 @@ def test_import_script_roles(tmp_path):
     assert first["dependencies"] == {"acme.common": "*", "acme.tls": "1.0.0", "acme.db": "*"}
     assert first["contents"] == [{"content_type": "role", "name": "nginx", "description": "Web server"}]
     assert first["docs"]["role"]["nginx"]["argument_specs"]["main"]["short_description"] == "Install it"
+    assert "readme" not in first["docs"]["role"]["nginx"]  # a standalone role's README is the version's
     second = json.loads((out / "1.json").read_text())
     assert second["ok"] and second["warnings"][0].startswith("meta/main.yml doesn't parse")
     assert json.loads((out / "2.json").read_text())["error"] == "Not a role: meta/main.yml is missing"

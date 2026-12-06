@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A module's, plugin's or role's documentation as the import read it (ansible-doc's JSON, a role's
+/** A module's, plugin's or role's documentation as the import read it (ansible-doc's JSON, a role's README and
  * meta/argument_specs.yml), beside the Contents tab's list as a playbook opens beside a project's content: what it
  * does, its options, examples and return values. Ansible's markup (I(), C(), B(), U(), L(), M(), O(), V(), RV()) shows
  * as plain text with code where it's code. */
@@ -12,7 +12,7 @@ import { api } from "../api";
 import { KIND_ICONS, toneClass } from "../kindIcons";
 import { CONTENT_TYPES } from "../library";
 import { TILE_ICONS } from "../pages/ProjectContentCard";
-import { inline } from "./Markdown";
+import { inline, Markdown } from "./Markdown";
 import { useLoad } from "./useLoad";
 import "./event-details.css";
 import "../pages/playbook-details.css";
@@ -164,7 +164,7 @@ export function ContentDocs({
     <section className="glodrik-panel glodrik-event glodrik-playbook" aria-label="Documentation">
       <header className="glodrik-event-head">
         <Title headingLevel="h2" size="lg" className="glodrik-playbook-title">
-          <Icon className={toneClass("automation")} aria-hidden />
+          <Icon className={toneClass("library")} aria-hidden />
           <span className="glodrik-mono glodrik-break">
             {standalone ? fqcn : `${fqcn}.${item.name}`}
           </span>
@@ -185,6 +185,7 @@ export function ContentDocs({
         {docs.data && !Object.keys(d).length && (
           <p className="glodrik-muted">{item.description || "No documentation"}</p>
         )}
+        {typeof d.readme === "string" && d.readme && <Markdown text={d.readme} />}
         {doc.short_description !== undefined && (
           <p className="glodrik-strong">{ansibleText(String(doc.short_description))}</p>
         )}
