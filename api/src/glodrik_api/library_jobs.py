@@ -19,7 +19,8 @@ again changes nothing. A namespace takes either publications or syncs (LibraryNa
 A remote source's sync (kind "library_sync") lists and downloads what's new in the management EE with network,
 imports each tarball like a publication (without network), sends the tarballs (PUT
 /api/internal/jobs/{id}/library-artifacts/{sha256}) and reports the versions with their imports; finish_sync()
-files them, creating namespaces as needed, owned by the source's owner. Syncing only adds.
+files them, creating namespaces as needed, owned by the source's owner, and deletes
+what the source brought that its filters no longer pick.
 """
 
 from __future__ import annotations
@@ -333,7 +334,7 @@ def finish_import(session, job: m.Job, result: dict | None) -> None:
         refresh_collection(session, c)
 
 
-def delete_version(session, settings, v: m.LibraryCollectionVersion) -> str | None:
+def delete_version(session, settings, v: m.LibraryCollectionVersion, why: dict | None = None) -> str | None:
     """Deletes the version, and its collection with the last one. Returns the tarball's SHA-256 if nothing
     else holds it, for the caller to remove after the commit (remove_file)."""
     c = session.get(m.LibraryCollection, v.collection_id, with_for_update=True)
@@ -346,7 +347,7 @@ def delete_version(session, settings, v: m.LibraryCollectionVersion) -> str | No
             c.kind,
             c.id,
             f"{ns.name}.{c.name} {v.version}",
-            {"sha256": sha, "state": v.state},
+            {"sha256": sha, "state": v.state, **(why or {})},
             organization_id=ns.organization_id,
             team_id=ns.team_id,
             parent=("namespace", ns.id),
@@ -439,6 +440,65 @@ def have(session, src: m.LibraryRemoteSource, kind: str = "collection") -> dict[
     return out
 
 
+def synced(session, src: m.LibraryRemoteSource, kind: str = "collection") -> dict[str, dict[str, str | None]]:
+    """What the source brought, by collection or role, with each version's requires_ansible: the sync names
+    those its filters no longer pick."""
+    rows = session.execute(
+        select(
+            m.LibraryNamespace.name,
+            m.LibraryCollection.name,
+            m.LibraryCollectionVersion.version,
+            m.LibraryCollectionVersion.requires_ansible,
+        )
+        .join(m.LibraryCollection, m.LibraryCollection.namespace_id == m.LibraryNamespace.id)
+        .join(m.LibraryCollectionVersion, m.LibraryCollectionVersion.collection_id == m.LibraryCollection.id)
+        .where(
+            m.LibraryCollectionVersion.remote_source_id == src.id,
+            m.LibraryCollectionVersion.state != "importing",
+            m.LibraryCollection.kind == kind,
+        )
+    ).all()
+    out: dict[str, dict[str, str | None]] = {}
+    for ns, name, version, requires in rows:
+        out.setdefault(f"{ns}.{name}", {})[version] = requires if kind == "collection" else None
+    return out
+
+
+def _remove_unpicked(session, settings, src: m.LibraryRemoteSource, job: m.Job, entries: list) -> tuple[list[str], int]:
+    """Deletes what the sync names as no longer picked, if this source brought it; returns the files nothing
+    else holds and how many versions went."""
+    shas: list[str] = []
+    removed = 0
+    for e in entries[:10000]:
+        if not isinstance(e, dict):
+            continue
+        fqcn, version = str(e.get("name") or ""), str(e.get("version") or "")
+        kind = "role" if e.get("kind") == "role" else "collection"
+        if fqcn.count(".") != 1:
+            continue
+        ns_name, name = fqcn.split(".")
+        v = session.scalars(
+            select(m.LibraryCollectionVersion)
+            .join(m.LibraryCollection, m.LibraryCollection.id == m.LibraryCollectionVersion.collection_id)
+            .join(m.LibraryNamespace, m.LibraryNamespace.id == m.LibraryCollection.namespace_id)
+            .where(
+                m.LibraryNamespace.organization_id == src.organization_id,
+                m.LibraryNamespace.name == ns_name,
+                m.LibraryCollection.name == name,
+                m.LibraryCollection.kind == kind,
+                m.LibraryCollectionVersion.version == version,
+                m.LibraryCollectionVersion.remote_source_id == src.id,
+                m.LibraryCollectionVersion.state != "importing",
+            )
+        ).first()
+        if v is None:
+            continue
+        removed += 1
+        if sha := delete_version(session, settings, v, {"how": "sync", "source": src.name, "job": str(job.id)}):
+            shas.append(sha)
+    return shas, removed
+
+
 def _sync_namespace(session, src: m.LibraryRemoteSource, name: str) -> m.LibraryNamespace | None:
     """The namespace a synced collection goes in, created for the source's owner if needed; None if it takes
     publications."""
@@ -462,9 +522,11 @@ def _sync_namespace(session, src: m.LibraryRemoteSource, name: str) -> m.Library
     return ns if ns.synced else None
 
 
-def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
-    """Files what the sync brought: each version with its import, in a namespace that takes syncs. The job's
-    library_result counts them; the source shows its last sync."""
+def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]:
+    """Files what the sync brought: each version with its import, in a namespace that takes syncs; after a
+    successful sync, deletes what the source brought that its filters no longer pick. The job's library_result
+    counts them; the source shows its last sync. Returns the files nothing holds any more, for the caller to
+    remove after the commit."""
     src = (
         session.get(m.LibraryRemoteSource, job.library_remote_source_id, with_for_update=True)
         if job.library_remote_source_id
@@ -546,12 +608,17 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
         )
     for c in touched.values():
         refresh_collection(session, c)
+    shas: list[str] = []
+    removed = 0
+    if src is not None and job.status == "successful":
+        shas, removed = _remove_unpicked(session, settings, src, job, (result or {}).get("remove") or [])
     for w in (result or {}).get("warnings") or []:
         warnings.append(str(w)[:2000])
     job.library_result = {
         "imported": imported,
         "failed": failed,
         "refused": refused,
+        "removed": removed,
         "collections": names[:200],
         "roles": roles[:200],
     }
@@ -561,6 +628,7 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> None:
         src.sync_error = None if job.status == "successful" else (job.error or None)
         if job.status == "successful":
             src.synced_at = job.finished_at
+    return shas
 
 
 def _valid_sha(sha: str) -> bool:

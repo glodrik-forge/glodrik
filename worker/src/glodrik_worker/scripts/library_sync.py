@@ -6,15 +6,18 @@ management EE with network by playbooks/library.yml:
     python3 library_sync.py <source.json> <out dir> [threads]
 
 source.json is the spec's source (url, token, auth_url, collections, roles, filters), "have" and "have_roles"
-(what the Library has). It talks to the server's Galaxy API as ansible-galaxy does: for collections v3 (discovery,
-a namespace's collections, a collection's versions, a version's details, the download), for roles v1 (a role by
+(what the Library has), "synced" and "synced_roles" (what this source brought, {name: {version:
+requires_ansible}}). It talks to the server's Galaxy API as ansible-galaxy does: for collections v3 (discovery, a
+namespace's collections, a collection's versions, a version's details, the download), for roles v1 (a role by
 namespace and name, a namespace's roles, a role's versions with their download URL, or GitHub's archive of the
 tag as ansible-galaxy falls back to). What matches the filters and isn't in the Library yet is downloaded into
 <out dir>/files/, threads versions at once (default 4), and checked against its SHA-256 where the server gives
 one; with dependencies, each dependency's highest version that fits its range follows (of a role: its newest).
-<out dir>/sync.json lists the downloads ({kind, name, version, sha256, size, file, manifest}) and warnings. The
-proxy comes from the environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and
-goes only to the server itself.
+<out dir>/sync.json lists the downloads ({kind, name, version, sha256, size, file, manifest}), what this source
+brought that the filters no longer pick ("remove": [{kind, name, version}]; only of the source's own entries the
+server answered for, and only versions the server still lists) and warnings. The proxy comes from the
+environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and goes only to the server
+itself.
 """
 
 from __future__ import annotations
@@ -331,8 +334,12 @@ def fetch_role(server: Server, out: Path, fqrn: str, role: dict, version: dict) 
     }
 
 
-def sync_roles(server: Server, src: dict, out: Path, pool: ThreadPoolExecutor, warnings: list[str]) -> list[dict]:
+def sync_roles(
+    server: Server, src: dict, out: Path, pool: ThreadPoolExecutor, warnings: list[str], remove: list[dict]
+) -> list[dict]:
     have = {k: set(v) for k, v in (src.get("have_roles") or {}).items()}
+    keep: dict[str, set[str]] = {}
+    listed: dict[str, set[str]] = {}
     downloads: list[dict] = []
     queue: list[tuple[str, str | None, bool]] = []  # (ns.role, version, dependency)
     for entry in src.get("roles") or []:
@@ -350,7 +357,10 @@ def sync_roles(server: Server, src: dict, out: Path, pool: ThreadPoolExecutor, w
     done: set[str] = set()
     while queue:
         fqrn, wanted, dependency = queue.pop(0)
-        if f"{fqrn} {wanted}" in done or (dependency and have.get(fqrn)):
+        if dependency and have.get(fqrn):
+            keep.setdefault(fqrn, set()).update(have[fqrn])
+            continue
+        if f"{fqrn} {wanted}" in done:
             continue
         done.add(f"{fqrn} {wanted}")
         try:
@@ -367,6 +377,9 @@ def sync_roles(server: Server, src: dict, out: Path, pool: ThreadPoolExecutor, w
         chosen = select_roles(versions, wanted, src)
         if dependency:
             chosen = chosen[:1]
+        keep.setdefault(fqrn, set()).update(chosen)
+        if not dependency:
+            listed.setdefault(fqrn, set()).update(str(v.get("name")) for v in versions)
         if wanted and not chosen:
             warnings.append(f"role {fqrn} {wanted}: no such version")
         new = [v for v in chosen if v not in have.get(fqrn, set())]
@@ -383,7 +396,22 @@ def sync_roles(server: Server, src: dict, out: Path, pool: ThreadPoolExecutor, w
             log(f"  {version}: downloaded ({got['size'] // 1024} KiB)")
         if new and src.get("dependencies", True):
             queue.extend((dep, None, True) for dep in role_dependencies(role))
+    remove.extend(unpicked("role", src.get("synced_roles"), listed, keep, None))
     return downloads
+
+
+def unpicked(kind: str, synced: dict | None, listed: dict, keep: dict, ansible: str | None) -> list[dict]:
+    """What this source brought that the server still lists but the filters no longer pick, or whose
+    requires_ansible no longer fits."""
+    out = []
+    for name, versions in (synced or {}).items():
+        for version, requires in versions.items():
+            if version not in listed.get(name, ()):
+                continue
+            if version not in keep.get(name, ()) or not fits_ansible(requires, ansible):
+                out.append({"kind": kind, "name": name, "version": version})
+                log(f"{kind} {name} {version}: no longer picked")
+    return out
 
 
 def main() -> int:
@@ -402,6 +430,15 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
     log(f"Galaxy API at {server.url}")
     warnings: list[str] = []
     downloads: list[dict] = []
+    remove: list[dict] = []
+    misfit = {  # what this source brought whose requires_ansible no longer fits
+        (name, v)
+        for name, versions in (src.get("synced") or {}).items()
+        for v, requires in versions.items()
+        if not fits_ansible(requires, src.get("ansible_version"))
+    }
+    keep: dict[str, set[str]] = {}
+    listed: dict[str, set[str]] = {}
     queue: list[tuple[str, str | None, bool]] = []  # (fqcn, range, dependency)
     for entry in src.get("collections") or []:
         name = entry["name"]
@@ -428,12 +465,17 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
             warnings.append(f"{fqcn}: {'not found' if e.code == 404 else f'the server answered {e.code}'}")
             log(f"{fqcn}: {'not found' if e.code == 404 else e.code}")
             continue
+        if not dependency:
+            listed.setdefault(fqcn, set()).update(str(v.get("version")) for v in versions)
         chosen = select(versions, spec, src)
         if dependency:
             # A dependency: its highest fitting version, unless the Library has one that fits already.
-            if any(meets(v, spec) for v in have.get(fqcn, ())):
+            fitting = {v for v in have.get(fqcn, ()) if meets(v, spec) and (fqcn, v) not in misfit}
+            if fitting:
+                keep.setdefault(fqcn, set()).update(fitting)
                 continue
             chosen = chosen[:1]
+        keep.setdefault(fqcn, set()).update(chosen)
         new = [v for v in chosen if v not in have.get(fqcn, set())]
         log(f"{fqcn}: {len(chosen)} versions match, {len(new)} new")
         for version, got in zip(new, pool.map(lambda v, f=fqcn: fetch(server, src, out, f, v), new), strict=True):
@@ -449,10 +491,11 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
                 for dep, dep_range in (got["manifest"].get("dependencies") or {}).items():
                     if isinstance(dep, str) and dep.count(".") == 1:
                         queue.append((dep, str(dep_range), True))
+    remove.extend(unpicked("collection", src.get("synced"), listed, keep, src.get("ansible_version")))
     if src.get("roles"):
-        downloads.extend(sync_roles(server, src, out, pool, warnings))
-    (out / "sync.json").write_text(json.dumps({"versions": downloads, "warnings": warnings[:50]}))
-    log(f"{len(downloads)} new versions downloaded")
+        downloads.extend(sync_roles(server, src, out, pool, warnings, remove))
+    (out / "sync.json").write_text(json.dumps({"versions": downloads, "remove": remove, "warnings": warnings[:50]}))
+    log(f"{len(downloads)} new versions downloaded, {len(remove)} no longer picked")
     return 0
 
 

@@ -30,6 +30,7 @@ import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import { syncResultText } from "../library";
 import { useOwners } from "../owners";
 import { DeleteRemoteSourceModal, LastSync, syncing, syncNow } from "./RemoteSources";
 import "./project-detail.css";
@@ -230,13 +231,7 @@ export function RemoteSourcePage() {
                       none("Never synced")
                     )}
                   </Row>
-                  <Row term="Versions">
-                    {result
-                      ? `${result.imported} new${result.failed ? `, ${result.failed} failed` : ""}${
-                          result.refused ? `, ${result.refused} refused` : ""
-                        }`
-                      : none()}
-                  </Row>
+                  <Row term="Versions">{result ? syncResultText(result) : none()}</Row>
                 </Card>
               </div>
               <div className="glodrik-card-column">

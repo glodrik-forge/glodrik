@@ -40,6 +40,7 @@ class Finished:
     synced: dict | None = None  # {"project_id", "revision", "source"} after a successful sync
     cancel: str | None = None  # a running job whose worker is to stop it
     sync_again: uuid.UUID | None = None  # a project pushed to while it synced: the caller syncs it again
+    files: list[str] = field(default_factory=list)  # Library files nothing holds any more: removed after the commit
 
 
 def finish(
@@ -83,7 +84,7 @@ def finish(
         library_jobs.finish_import(session, job, library)
         return done
     if job.kind == "library_sync":
-        library_jobs.finish_sync(session, settings, job, library)
+        done.files = library_jobs.finish_sync(session, settings, job, library)
         return done
     if job.kind != "project_sync":
         return done

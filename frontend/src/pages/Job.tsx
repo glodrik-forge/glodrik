@@ -61,6 +61,7 @@ import { useLatest } from "../components/useLatest";
 import { useLoad } from "../components/useLoad";
 import { VarsView } from "../components/VarsField";
 import { runIcon } from "../kindIcons";
+import { syncResultText } from "../library";
 import { MeContext } from "../me";
 import { streamEvents } from "../sse";
 import { SECRET } from "../survey";
@@ -1014,12 +1015,8 @@ export function JobPage() {
                 </Card>
               ) : j.kind === "library_sync" ? (
                 <Card title="Sync">
-                  <Row term="Imported">
-                    {j.library_result
-                      ? `${j.library_result.imported} new versions${
-                          j.library_result.failed ? `, ${j.library_result.failed} failed` : ""
-                        }${j.library_result.refused ? `, ${j.library_result.refused} refused` : ""}`
-                      : none("–")}
+                  <Row term="Versions">
+                    {j.library_result ? syncResultText(j.library_result) : none("–")}
                   </Row>
                   {j.library_result && j.library_result.collections.length > 0 && (
                     <Row term="Collections">

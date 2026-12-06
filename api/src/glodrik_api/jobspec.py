@@ -159,7 +159,7 @@ def build_library_import(session, job: m.Job) -> dict:
 def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
     """A remote source's sync (docs: design/library.md#remote-sources-and-syncing): the server with its token,
     the proxy and CAs as for a project sync, what to sync with the filters, and what the Library has already."""
-    from .library_jobs import have
+    from .library_jobs import have, synced
 
     src = session.get(m.LibraryRemoteSource, job.library_remote_source_id) if job.library_remote_source_id else None
     if src is None:
@@ -196,6 +196,8 @@ def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UU
         },
         "have": have(session, src),
         "have_roles": have(session, src, "role"),
+        "synced": synced(session, src),
+        "synced_roles": synced(session, src, "role"),
     }
 
 

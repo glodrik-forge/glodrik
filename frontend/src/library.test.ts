@@ -15,6 +15,7 @@ import {
   parseCollections,
   requirementsYml,
   sourceText,
+  syncResultText,
 } from "./library";
 
 const v = (version: string, state: CollectionVersion["state"] = "ok") =>
@@ -133,5 +134,14 @@ describe("libraryCapacity", () => {
     expect(libraryCapacity(16, null, null)).toEqual({ jobs: 4, threads: 4 });
     expect(libraryCapacity(8, 1, null)).toEqual({ jobs: 1, threads: 8 });
     expect(libraryCapacity(8, 3, 2)).toEqual({ jobs: 3, threads: 2 });
+  });
+});
+
+describe("syncResultText", () => {
+  it("names only what happened", () => {
+    expect(syncResultText({ imported: 0, failed: 0, refused: 0, collections: [] })).toBe("0 new");
+    expect(
+      syncResultText({ imported: 2, failed: 1, refused: 0, removed: 12, collections: [] }),
+    ).toBe("2 new, 1 failed, 12 removed");
   });
 });

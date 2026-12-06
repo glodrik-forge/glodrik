@@ -45,6 +45,7 @@ from . import (
     gateway_checks,
     inventories,
     jobspec,
+    library_jobs,
     lifecycle,
     mail,
     metrics_store,
@@ -6078,6 +6079,8 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)", trigger="webhook")
     commit(session)
+    for sha in done.files:
+        library_jobs.remove_file(request.app.state.settings, sha)
     lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
     if done.released or done.sync_again:
         _dispatch(request)

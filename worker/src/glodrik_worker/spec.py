@@ -328,7 +328,8 @@ class LibraryImportSpec:
 @dataclass
 class LibrarySyncSpec:
     """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server, collections and roles,
-    with its filters, and what the Library has already ({"ns.name": [versions]}, have_roles the same of roles)."""
+    with its filters, what the Library has already ({"ns.name": [versions]}, have_roles the same of roles) and
+    what this source brought ({"ns.name": {version: requires_ansible}}, synced_roles the same of roles)."""
 
     job_id: str
     url: str
@@ -347,6 +348,8 @@ class LibrarySyncSpec:
     dependencies: bool = True
     have: dict[str, list[str]] = field(default_factory=dict)
     have_roles: dict[str, list[str]] = field(default_factory=dict)
+    synced: dict[str, dict[str, str | None]] = field(default_factory=dict)
+    synced_roles: dict[str, dict[str, str | None]] = field(default_factory=dict)
     timeout: int = 0
     mask_patterns: list[str] = field(default_factory=list)
 
@@ -703,6 +706,15 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
             isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v) for k, v in known.items()
         ):
             raise SpecError("spec: have and have_roles must map names to versions")
+    synced, synced_roles = data.get("synced") or {}, data.get("synced_roles") or {}
+    for known in (synced, synced_roles):
+        if not isinstance(known, dict) or not all(
+            isinstance(k, str)
+            and isinstance(v, dict)
+            and all(isinstance(x, str) and (r is None or isinstance(r, str)) for x, r in v.items())
+            for k, v in known.items()
+        ):
+            raise SpecError("spec: synced and synced_roles must map names to versions and their requires_ansible")
     proxy = _proxy(src.get("proxy"), "source proxy")
     return LibrarySyncSpec(
         job_id=_name(data.get("job_id"), "job_id"),
@@ -722,6 +734,8 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
         dependencies=src.get("dependencies", True) is True,
         have=have,
         have_roles=have_roles,
+        synced=synced,
+        synced_roles=synced_roles,
         timeout=_timeout(data),
         mask_patterns=_mask_patterns(data),
     )

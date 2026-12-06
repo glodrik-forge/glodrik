@@ -269,6 +269,72 @@ def test_sync_dependency_loop_ends(tmp_path, monkeypatch):
     assert run(collections=[{"name": "a.a"}], dependencies=False) == [("a.a", "1.0.0"), ("a.a", "2.0.0")]
 
 
+def test_sync_names_what_the_filters_no_longer_pick(tmp_path, monkeypatch):
+    """What this source brought and the server still lists, but the filters no longer pick (requires_ansible,
+    the latest count), is named for removal; versions gone upstream, versions a dependency still needs and
+    collections it only brought as dependencies stay."""
+    sync = _sync_script()
+    listed = {
+        "a.a": [("3.0.0", ">=2.17"), ("2.0.0", ">=2.15"), ("1.0.0", ">=2.15")],
+        "b.b": [("2.0.0", ">=2.17"), ("1.0.0", ">=2.15")],
+        "d.d": [("1.0.0", ">=2.15")],
+    }
+    deps = {("a.a", "2.0.0"): {"b.b": ">=1.0.0"}}
+
+    class Fake:
+        def __init__(self, src):
+            self.src = src
+
+        def discover(self, need=("v3",)):
+            self.url = "https://galaxy.test/api/"
+
+        def versions(self, fqcn):
+            return [{"version": v, "requires_ansible": r} for v, r in listed[fqcn]]
+
+        def version(self, fqcn, version):
+            return {"metadata": {"dependencies": deps.get((fqcn, version), {})}, "download_url": f"{fqcn}-{version}"}
+
+        def role(self, fqrn):
+            return {"id": 1, "summary_fields": {"dependencies": []}}
+
+        def role_versions(self, role):
+            return [{"name": n, "download_url": f"https://galaxy.test/{n}"} for n in ("1.0", "1.1", "1.2")]
+
+    def download(server, detail, dest, elsewhere=False):
+        dest.write_bytes(detail["download_url"].encode())
+        return hashlib.sha256(dest.read_bytes()).hexdigest(), dest.stat().st_size
+
+    monkeypatch.setattr(sync, "Server", Fake)
+    monkeypatch.setattr(sync, "download", download)
+    out = tmp_path / "out"
+    out.mkdir()
+    src = {
+        "url": "https://galaxy.test/",
+        "collections": [{"name": "a.a"}],
+        "roles": [{"name": "acme.web"}],
+        "ansible_version": "2.16",
+        "latest_count": 2,
+        "have": {"a.a": ["3.0.0", "1.0.0", "0.9.0"], "b.b": ["2.0.0"], "d.d": ["1.0.0"]},
+        "synced": {
+            "a.a": {"3.0.0": ">=2.17", "1.0.0": ">=2.15", "0.9.0": None},
+            "b.b": {"2.0.0": ">=2.17"},
+            "d.d": {"1.0.0": ">=2.15"},
+        },
+        "have_roles": {"acme.web": ["1.0", "1.1", "1.2"]},
+        "synced_roles": {"acme.web": {"1.0": None, "1.1": None, "1.2": None}},
+    }
+    (out / "source.json").write_text(json.dumps(src))
+    monkeypatch.setattr(sys, "argv", ["library_sync.py", str(out / "source.json"), str(out)])
+    assert sync.main() == 0
+    done = json.loads((out / "sync.json").read_text())
+    assert sorted((d["name"], d["version"]) for d in done["versions"]) == [("a.a", "2.0.0"), ("b.b", "1.0.0")]
+    # a.a 3.0.0 needs ansible-core 2.17; 0.9.0 is gone upstream; b.b and d.d were only dependencies.
+    assert sorted((r["kind"], r["name"], r["version"]) for r in done["remove"]) == [
+        ("collection", "a.a", "3.0.0"),
+        ("role", "acme.web", "1.0"),
+    ]
+
+
 def test_parse_role_specs():
     s = parse_any(import_spec(kind="role", namespace="linux-system-roles", name="network", version="v1.2"))
     assert isinstance(s, LibraryImportSpec) and (s.content, s.namespace, s.version) == (
@@ -280,16 +346,21 @@ def test_parse_role_specs():
         {
             **sync_spec(roles=[{"name": "geerlingguy.docker", "version": "7.4.1"}, {"name": "linux-system-roles"}]),
             "have_roles": {"geerlingguy.docker": ["7.4.0"]},
+            "synced_roles": {"geerlingguy.docker": {"7.4.0": None}},
         }
     )
     assert isinstance(y, LibrarySyncSpec) and y.roles[1] == {"name": "linux-system-roles", "version": None}
-    assert y.have_roles == {"geerlingguy.docker": ["7.4.0"]}
+    assert y.have_roles == {"geerlingguy.docker": ["7.4.0"]} and y.synced_roles == {
+        "geerlingguy.docker": {"7.4.0": None}
+    }
     for bad in (
         import_spec(kind="playbook"),
         import_spec(kind="role", name="a.b"),
         sync_spec(roles=[{"name": "a.b.c"}]),
         sync_spec(roles=[{"name": "a.b", "version": ">=1"}]),
         {**sync_spec(), "have_roles": {"a.b": "1.0"}},
+        {**sync_spec(), "synced": {"a.b": ["1.0.0"]}},
+        {**sync_spec(), "synced_roles": {"a.b": {"1.0": 2}}},
     ):
         with pytest.raises(SpecError):
             parse_any(bad)

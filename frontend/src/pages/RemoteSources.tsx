@@ -142,7 +142,7 @@ export function RemoteSourcesPage() {
           <div>
             <Title headingLevel="h1">Remote sources</Title>
             <p className="glodrik-muted">
-              Galaxy servers whose collections the Library copies: syncing only adds.
+              Galaxy servers whose collections and roles the Library copies.
             </p>
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>

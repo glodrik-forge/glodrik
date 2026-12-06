@@ -13,6 +13,7 @@ import uuid
 
 from conftest import sign_in
 from glodrik_api import models as m
+from glodrik_api.library_store import Store
 from test_resources import api, uid  # noqa: F401 - fixtures
 from test_users import PASSWORD, db, make_user  # noqa: F401 - fixtures
 
@@ -409,7 +410,7 @@ def test_galaxy_server_list(api, client, admin):
 # --- remote sources --------------------------------------------------------------------------------------------
 
 
-def test_remote_sources(api, client, admin, worker):
+def test_remote_sources(api, client, admin, worker, settings):
     galaxy_cred = api.post(
         "/credentials", {"name": f"hub-{uid()}", "kind": "galaxy", "url": "https://hub.example.com/", "password": "t0k"}
     )
@@ -488,12 +489,41 @@ def test_remote_sources(api, client, admin, worker):
     # Nothing can be published into a namespace that syncs fill.
     r = upload(client, admin, community["id"], tarball("community", "general", "9.0.1"), expect=409)
     assert "filled by syncs" in r["detail"]
-    # A second sync knows what's there.
+    # A second sync knows what's there and what this source brought.
     job = api.post(f"/remote-sources/{src['id']}/sync", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert "9.0.0" in spec["have"]["community.general"]
-    api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
-    api.delete(f"/collection-versions/{v['id']}")
+    assert spec["synced"] == {"community.general": {"9.0.0": ">=2.15.0"}} and spec["synced_roles"] == {}
+    # What it names as no longer picked goes, if this source brought it; a failed sync removes nothing.
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    gone = {
+        "versions": [],
+        "remove": [
+            {"kind": "collection", "name": "community.general", "version": "9.0.0"},
+            {"kind": "collection", "name": f"{published['name']}.xx", "version": "1.0.0"},
+        ],
+        "warnings": [],
+    }
+    mine = upload(client, admin, published["id"], tarball(published["name"], "xx", "1.0.0"))
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish", json={"status": "failed", "rc": 2, "library": gone}, headers=worker
+    )
+    assert r.status_code == 200 and api.get(f"/collections/{general['id']}")["versions"]
+    assert Store(settings.library_dir).exists(sha(data))
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        json={"status": "successful", "rc": 0, "library": gone},
+        headers=worker,
+    )
+    assert r.status_code == 200, r.text
+    assert api.get(f"/jobs/{job['id']}")["library_result"]["removed"] == 1
+    api.get(f"/collections/{general['id']}", expect=404)  # its last version went
+    assert not Store(settings.library_dir).exists(sha(data))
+    assert api.get(f"/collections/{mine['collection_id']}")["versions"]
+    deleted = api.get(f"/namespaces/{community['id']}/history")["items"]
+    assert any(e["action"] == "collection.version_deleted" and e["changes"].get("how") == "sync" for e in deleted)
     api.delete(f"/remote-sources/{src['id']}")
 
 

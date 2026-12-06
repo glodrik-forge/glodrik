@@ -1641,5 +1641,7 @@ export interface LibrarySyncResult {
   imported: number;
   failed: number;
   refused: number;
+  /** Versions the source brought that its filters no longer pick, deleted by the sync. */
+  removed?: number;
   collections: string[];
 }

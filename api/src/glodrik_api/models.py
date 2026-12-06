@@ -485,7 +485,8 @@ class LibraryRemoteSource(Owned, Base):
     """A Galaxy server the Library copies collections from (docs: design/library.md#remote-sources-and-syncing):
     galaxy.ansible.com, an Automation Hub or another Glodrik's Library. What to sync is a list like a
     requirements.yml's, {name, version}: a namespace alone is all of it, version a range; the filters apply to
-    every entry. Syncing only adds."""
+    every entry. A sync deletes the versions it brought that the filters no longer pick, and keeps those the
+    server no longer lists."""
 
     __tablename__ = "library_remote_sources"
     __table_args__ = (Owned._owner_unique(),)

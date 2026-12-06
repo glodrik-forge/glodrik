@@ -259,7 +259,18 @@ def run_sync(
             "skip_tls_verify",
         )
     }
-    _write(down / "secrets" / "source.json", json.dumps({**source, "have": spec.have, "have_roles": spec.have_roles}))
+    _write(
+        down / "secrets" / "source.json",
+        json.dumps(
+            {
+                **source,
+                "have": spec.have,
+                "have_roles": spec.have_roles,
+                "synced": spec.synced,
+                "synced_roles": spec.synced_roles,
+            }
+        ),
+    )
     (down / "secrets" / "environment.json").unlink()
     _write(down / "secrets" / "environment.json", json.dumps(sync_environment(spec)))
     if spec.ca_certificates is not None:
@@ -295,6 +306,7 @@ def run_sync(
         return LibraryResult(1, "failed", digest, None, "The download wrote no result")
     versions = [v for v in listed.get("versions") or [] if isinstance(v, dict)]
     warnings = [str(w) for w in listed.get("warnings") or []]
+    remove = [r for r in listed.get("remove") or [] if isinstance(r, dict)]
     if versions:
         imp = jobdir / "import"
         render(imp, "import", {"glodrik_fail_on_error": False, "glodrik_threads": threads})
@@ -340,7 +352,9 @@ def run_sync(
             list(pool.map(lambda v: send(v["sha256"], imp / "files" / v["file"]), versions))
         for v in versions:
             v.pop("file", None)
-    return LibraryResult(rc, "successful", digest, {"versions": versions, "warnings": warnings}, warnings=warnings[:20])
+    return LibraryResult(
+        rc, "successful", digest, {"versions": versions, "remove": remove, "warnings": warnings}, warnings=warnings[:20]
+    )
 
 
 def run(spec, jobdir: Path, ee_uid: int, api, **kw) -> LibraryResult:

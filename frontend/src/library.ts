@@ -5,6 +5,7 @@
 import type {
   Collection,
   CollectionVersion,
+  LibrarySyncResult,
   RemoteCollection,
   VersionSource,
   VersionState,
@@ -160,6 +161,18 @@ export function parseCollections(
 }
 
 /** "1.2 MB", "340 KB". */
+/** A sync's outcome: "3 new, 1 failed, 12 removed". */
+export function syncResultText(r: LibrarySyncResult): string {
+  return [
+    `${r.imported} new`,
+    r.failed ? `${r.failed} failed` : "",
+    r.refused ? `${r.refused} refused` : "",
+    r.removed ? `${r.removed} removed` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
