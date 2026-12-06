@@ -3,15 +3,15 @@
 """A remote source's sync for the Library (docs: design/library.md#remote-sources-and-syncing), run in the
 management EE with network by playbooks/library.yml:
 
-    python3 library_sync.py <source.json> <out dir>
+    python3 library_sync.py <source.json> <out dir> [threads]
 
 source.json is the spec's source (url, token, auth_url, collections, filters) and "have" (what the Library has).
 It talks to the server's Galaxy v3 API as ansible-galaxy does: discovery, a namespace's collections, a
 collection's versions, a version's details, the download. What matches the filters and isn't in the Library yet
-is downloaded into <out dir>/files/ and checked against its SHA-256; with dependencies, each dependency's highest
-version that fits its range follows. <out dir>/sync.json lists the downloads ({name, version, sha256, size, file,
-manifest}) and warnings. The proxy comes from the environment, the CA bundle from SSL_CERT_FILE; the token never
-appears in the output.
+is downloaded into <out dir>/files/, threads versions at once (default 4), and checked against its SHA-256; with
+dependencies, each dependency's highest version that fits its range follows. <out dir>/sync.json lists the
+downloads ({name, version, sha256, size, file, manifest}) and warnings. The proxy comes from the environment, the
+CA bundle from SSL_CERT_FILE; the token never appears in the output.
 """
 
 from __future__ import annotations
@@ -22,10 +22,12 @@ import os
 import re
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
@@ -106,21 +108,26 @@ class Server:
             self.ctx.check_hostname = False
             self.ctx.verify_mode = ssl.CERT_NONE
         self.bearer: str | None = None
+        self.bearer_lock = threading.Lock()
         self.api = ""
 
     def _auth(self) -> dict:
         if not self.token:
             return {}
         if self.auth_url:
-            if self.bearer is None:
-                body = urllib.parse.urlencode(
-                    {"grant_type": "refresh_token", "client_id": "cloud-services", "refresh_token": self.token}
-                ).encode()
-                req = urllib.request.Request(self.auth_url, data=body, method="POST")  # noqa: S310
-                with urllib.request.urlopen(req, context=self.ctx, timeout=TIMEOUT) as r:  # noqa: S310
-                    self.bearer = json.loads(r.read())["access_token"]
+            with self.bearer_lock:
+                self._refresh()
             return {"Authorization": f"Bearer {self.bearer}"}
         return {"Authorization": f"Token {self.token}"}
+
+    def _refresh(self) -> None:
+        if self.bearer is None:
+            body = urllib.parse.urlencode(
+                {"grant_type": "refresh_token", "client_id": "cloud-services", "refresh_token": self.token}
+            ).encode()
+            req = urllib.request.Request(str(self.auth_url), data=body, method="POST")  # noqa: S310
+            with urllib.request.urlopen(req, context=self.ctx, timeout=TIMEOUT) as r:  # noqa: S310
+                self.bearer = json.loads(r.read())["access_token"]
 
     def get(self, url: str, raw: bool = False):
         url = urllib.parse.urljoin(self.url, url)
@@ -211,9 +218,38 @@ def download(server: Server, detail: dict, dest: Path) -> tuple[str, int]:
     return sha, size
 
 
+def fetch(server: Server, src: dict, out: Path, fqcn: str, version: str) -> dict | str:
+    """A version's details and download: its entry for sync.json, or why not ("" when its requires_ansible
+    doesn't fit, which isn't a warning)."""
+    try:
+        detail = server.version(fqcn, version)
+        if not fits_ansible(detail.get("requires_ansible"), src.get("ansible_version")):
+            log(f"  {version}: requires_ansible {detail.get('requires_ansible')} doesn't fit")
+            return ""
+        dest = out / "files" / f"{fqcn.replace('.', '-')}-{version}.tar.gz"
+        sha, size = download(server, detail, dest)
+    except (urllib.error.URLError, ValueError, KeyError, OSError) as e:
+        return str(e) or type(e).__name__
+    meta = detail.get("metadata") or {}
+    return {
+        "name": fqcn,
+        "version": version,
+        "sha256": sha,
+        "size": size,
+        "file": dest.name,
+        "manifest": {k: meta.get(k) for k in meta if k != "contents"},
+    }
+
+
 def main() -> int:
     src = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
+    threads = max(1, int(sys.argv[3])) if len(sys.argv) > 3 else 4
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        return sync(src, out, pool)
+
+
+def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
     (out / "files").mkdir(exist_ok=True)
     have = {k: set(v) for k, v in (src.get("have") or {}).items()}
     server = Server(src)
@@ -255,33 +291,17 @@ def main() -> int:
             chosen = chosen[:1]
         new = [v for v in chosen if v not in have.get(fqcn, set())]
         log(f"{fqcn}: {len(chosen)} versions match, {len(new)} new")
-        for version in new:
-            try:
-                detail = server.version(fqcn, version)
-                if not fits_ansible(detail.get("requires_ansible"), src.get("ansible_version")):
-                    log(f"  {version}: requires_ansible {detail.get('requires_ansible')} doesn't fit")
-                    continue
-                dest = out / "files" / f"{fqcn.replace('.', '-')}-{version}.tar.gz"
-                sha, size = download(server, detail, dest)
-            except (urllib.error.URLError, ValueError, KeyError, OSError) as e:
-                warnings.append(f"{fqcn} {version}: {e}"[:500])
-                log(f"  {version}: failed ({e})")
+        for version, got in zip(new, pool.map(lambda v, f=fqcn: fetch(server, src, out, f, v), new), strict=True):
+            if isinstance(got, str):
+                if got:
+                    warnings.append(f"{fqcn} {version}: {got}"[:500])
+                    log(f"  {version}: failed ({got})")
                 continue
-            meta = detail.get("metadata") or {}
-            downloads.append(
-                {
-                    "name": fqcn,
-                    "version": version,
-                    "sha256": sha,
-                    "size": size,
-                    "file": dest.name,
-                    "manifest": {k: meta.get(k) for k in meta if k != "contents"},
-                }
-            )
+            downloads.append(got)
             have.setdefault(fqcn, set()).add(version)
-            log(f"  {version}: downloaded ({size // 1024} KiB)")
+            log(f"  {version}: downloaded ({got['size'] // 1024} KiB)")
             if src.get("dependencies", True):
-                for dep, dep_range in (meta.get("dependencies") or {}).items():
+                for dep, dep_range in (got["manifest"].get("dependencies") or {}).items():
                     if isinstance(dep, str) and dep.count(".") == 1:
                         queue.append((dep, str(dep_range), True))
     (out / "sync.json").write_text(json.dumps({"versions": downloads, "warnings": warnings[:50]}))

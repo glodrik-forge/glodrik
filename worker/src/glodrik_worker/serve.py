@@ -13,10 +13,15 @@ For each job:
    events were sent.
 5. Acknowledge the queue entry.
 
+Library jobs (the entry's kind: library_import, library_sync) run beside the others, up to
+GLODRIK_WORKER_LIBRARY_JOBS at a time, each importing GLODRIK_WORKER_LIBRARY_THREADS versions at once; the other
+jobs run one after another, as before. Entries left from before a restart run one after another too.
+
 Settings: GLODRIK_API_URL, GLODRIK_WORKER_TOKEN, GLODRIK_VALKEY_URL,
 GLODRIK_VALKEY_PREFIX (default "glodrik"), GLODRIK_WORKER_NAME (default the
 hostname; set it for several workers on one machine), GLODRIK_WORKER_JOBS
-("all", "syncs" or "playbooks", default "all"), plus the runner's container settings and, for git projects,
+("all", "syncs" or "playbooks", default "all"), GLODRIK_WORKER_LIBRARY_JOBS and GLODRIK_WORKER_LIBRARY_THREADS
+(library_capacity), plus the runner's container settings and, for git projects,
 GLODRIK_MANAGEMENT_EE, GLODRIK_PROJECT_CACHE, GLODRIK_PROJECT_SOURCE,
 GLODRIK_PROJECT_SSH_KEY and GLODRIK_PROJECT_PULL_TIMEOUT (projects.py). Gateway
 certificates come from the API; GLODRIK_DEV_CA is only for `run`.
@@ -47,6 +52,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import metadata
@@ -254,17 +260,50 @@ def version() -> str:
         return "unknown"
 
 
+def library_capacity(env: Mapping[str, str], cpus: int | None = None) -> tuple[int, int]:
+    """(Library jobs at a time, versions each imports at once). Defaults from the CPUs: a job per 4, the CPUs
+    shared among the jobs (an import is an ansible-doc run, one CPU and about 150 MB while it lasts)."""
+    cpus = max(1, cpus or os.process_cpu_count() or 1)
+    jobs = _positive(env, "GLODRIK_WORKER_LIBRARY_JOBS", max(1, cpus // 4))
+    threads = _positive(env, "GLODRIK_WORKER_LIBRARY_THREADS", max(1, cpus // jobs))
+    return jobs, threads
+
+
+def _positive(env: Mapping[str, str], name: str, default: int) -> int:
+    value = env.get(name, "").strip()
+    if not value:
+        return default
+    if not value.isdigit() or int(value) < 1:
+        raise ValueError(f"{name}: a number from 1, not {value!r}")
+    return int(value)
+
+
 class Worker:
     """Runs the jobs the API assigns to it (<prefix>:worker:<name>, see the API's dispatch.py)."""
 
-    def __init__(self, api: Api, v: valkey.Valkey, prefix: str, name: str, role: str = "all") -> None:
+    def __init__(
+        self,
+        api: Api,
+        v: valkey.Valkey,
+        prefix: str,
+        name: str,
+        role: str = "all",
+        library: tuple[int, int] = (1, 1),
+    ) -> None:
         if role not in ROLES:
             raise ValueError(f"GLODRIK_WORKER_JOBS: one of {list(ROLES)}, not {role!r}")
         self.api, self.v, self.prefix, self.name, self.role = api, v, prefix, name, role
         self.queue = f"{prefix}:worker:{name}"
         self.events = f"{prefix}:events"
         self.stopping = False
-        self.busy = False
+        self.library_jobs, self.library_threads = library
+        self.library_slots = threading.BoundedSemaphore(self.library_jobs)
+        self.running_lock = threading.Lock()
+        self.running = 0  # jobs running now, for the heartbeat
+
+    def _count(self, delta: int) -> None:
+        with self.running_lock:
+            self.running += delta
 
     def ensure_group(self) -> None:
         try:
@@ -319,7 +358,9 @@ class Worker:
                 else "playbook"
             )
             if isinstance(spec, LibraryImportSpec | LibrarySyncSpec):
-                done = runner.run_library(spec, self.api, on_event=on_event, canceled=canceled)
+                done = runner.run_library(
+                    spec, self.api, on_event=on_event, canceled=canceled, threads=self.library_threads
+                )
                 status = outcome["status"] = STATUS.get(done.status, "error")
                 self.api.finish(
                     job_id,
@@ -423,12 +464,33 @@ class Worker:
                 cursor = ">"
                 continue
             for entry_id, fields in entries:
-                self.busy = True
+                job_id = fields[b"job_id"].decode()
+                if cursor == ">" and fields.get(b"kind", b"").startswith(b"library_"):
+                    self.library_slots.acquire()  # waits for a free slot, so the queue isn't read ahead
+                    self._count(1)
+                    threading.Thread(
+                        target=self._run_library, args=(entry_id, job_id), name=f"job-{job_id}", daemon=True
+                    ).start()
+                    continue
+                self._count(1)
                 try:
-                    self.run_job(fields[b"job_id"].decode())
+                    self.run_job(job_id)
                 finally:
-                    self.busy = False
+                    self._count(-1)
                 self.v.xack(self.queue, JOB_GROUP, entry_id)
+        # Library jobs still running finish first: wait for all their slots.
+        for _ in range(self.library_jobs):
+            self.library_slots.acquire()
+
+    def _run_library(self, entry_id, job_id: str) -> None:
+        try:
+            self.run_job(job_id)
+            self.v.xack(self.queue, JOB_GROUP, entry_id)
+        except Exception:
+            log.exception("job %s: the library job broke", job_id)
+        finally:
+            self._count(-1)
+            self.library_slots.release()
 
 
 class Heartbeat(threading.Thread):
@@ -460,7 +522,7 @@ class Heartbeat(threading.Thread):
         if checks := self.checker.run():  # none to check: none sent, and the metric forgets them
             fields["gateway_checks"] = checks
         answer = w.api.heartbeat(
-            w.name, role=w.role, source=projects.own_source(), version=version(), running=1 if w.busy else 0, **fields
+            w.name, role=w.role, source=projects.own_source(), version=version(), running=w.running, **fields
         )
         telemetry.follow(answer.get("telemetry"))  # the settings page's OTLP endpoint
         self.checker.targets = answer.get("gateways") or []
@@ -788,6 +850,7 @@ def main() -> None:
         # Stable across restarts: the API knows the worker, its copies and its queue by this name.
         env.get("GLODRIK_WORKER_NAME") or socket.gethostname(),
         env.get("GLODRIK_WORKER_JOBS", "all"),
+        library_capacity(env),
     )
     # The worker's figures for the API's metrics store go through Valkey (metricpoints.py, the API's metrics_store.py).
     metrics_stream = f"{prefix}:metrics"
@@ -826,5 +889,11 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    log.info("worker %s (%s) waiting for jobs", worker.name, worker.role)
+    log.info(
+        "worker %s (%s) waiting for jobs; library jobs: %d at a time, %d versions each at once",
+        worker.name,
+        worker.role,
+        worker.library_jobs,
+        worker.library_threads,
+    )
     worker.serve()

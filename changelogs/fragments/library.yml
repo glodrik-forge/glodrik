@@ -16,4 +16,7 @@ minor_changes:
     project's owner may use.
   - The settings page has the largest Library upload (``GLODRIK_LIBRARY_MAX_MB``, default 100);
     ``GLODRIK_LIBRARY_DIR`` is where the tarballs are kept. The Podman installer adds the volume ``glodrik-library``.
+  - Workers run Library jobs beside their other jobs, several at a time (``GLODRIK_WORKER_LIBRARY_JOBS``), and each
+    downloads and imports several versions at once (``GLODRIK_WORKER_LIBRARY_THREADS``); both default to what the
+    worker's CPUs allow.
 ...

@@ -381,8 +381,9 @@ def run_library(
     stream=None,
     on_event: Callable[[dict], None] | None = None,
     canceled: Callable[[], bool] | None = None,
+    threads: int = 1,
 ):
-    """The Library's import or sync (library.py): no broker, the management EE."""
+    """The Library's import or sync (library.py): no broker, the management EE; threads versions at once."""
     from . import library
 
     root = job_root()
@@ -390,7 +391,9 @@ def run_library(
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
-        return library.run(spec, jobdir, EE_UID, api, stream=stream, on_event=on_event, canceled=canceled)
+        return library.run(
+            spec, jobdir, EE_UID, api, stream=stream, on_event=on_event, canceled=canceled, threads=threads
+        )
     finally:
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)

@@ -122,9 +122,10 @@ def dispatch(
                 and job.no_worker_since is not None
                 and now - job.no_worker_since >= limit
             ]
+            kinds = {str(job.id): job.kind for job in jobs}
             session.commit()
             for name, job_id in assigned:
-                queue.assign(v, keys, name, job_id)
+                queue.assign(v, keys, name, job_id, kinds[str(job_id)])
             for done in ended:
                 lifecycle.publish(v, keys, done)
             total += len(assigned)

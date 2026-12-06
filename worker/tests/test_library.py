@@ -134,7 +134,8 @@ FILES = {
 
 
 @pytest.mark.skipif(not shutil.which("ansible-doc"), reason="needs ansible-doc")
-def test_import_script(tmp_path):
+@pytest.mark.parametrize("threads", ["1", "3"])
+def test_import_script(tmp_path, threads):
     good = tarball(tmp_path / "good.tar.gz", FILES)
     bad = tarball(tmp_path / "bad.tar.gz", FILES, version="1.3.0", tamper=True)
     other = tarball(tmp_path / "other.tar.gz", FILES, namespace="other")
@@ -147,7 +148,7 @@ def test_import_script(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     r = subprocess.run(
-        [sys.executable, str(SCRIPTS / "library_import.py"), str(tmp_path / "jobs.json"), str(out)],
+        [sys.executable, str(SCRIPTS / "library_import.py"), str(tmp_path / "jobs.json"), str(out), threads],
         capture_output=True,
         text=True,
         timeout=300,
@@ -166,6 +167,8 @@ def test_import_script(tmp_path):
     assert json.loads((out / "2.json").read_text())["error"].startswith("Namespace doesn't match")
     assert json.loads((out / "status.json").read_text())["ok"] is False
     assert "Imported acme.tools 1.2.0" in r.stdout
+    # Each import's log in one piece, also with several at once.
+    assert "Importing acme.tools 1.2.0\n  MANIFEST.json matches\n  every file matches FILES.json" in r.stdout
 
 
 def _have_ee() -> bool:

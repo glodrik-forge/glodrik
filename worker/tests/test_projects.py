@@ -711,3 +711,78 @@ def test_queue_survives_valkey_timeouts(monkeypatch):
     worker = serve.Worker(None, V(), "p", "w", "all")
     worker.serve()
     assert V.calls == 2
+
+
+def test_library_capacity():
+    """Library jobs at a time and versions each imports at once: from the CPUs, or as set."""
+    from glodrik_worker.serve import library_capacity
+
+    assert library_capacity({}, cpus=1) == (1, 1)
+    assert library_capacity({}, cpus=2) == (1, 2)
+    assert library_capacity({}, cpus=8) == (2, 4)
+    assert library_capacity({}, cpus=16) == (4, 4)
+    assert library_capacity({"GLODRIK_WORKER_LIBRARY_JOBS": "1"}, cpus=8) == (1, 8)
+    assert library_capacity({"GLODRIK_WORKER_LIBRARY_JOBS": "3", "GLODRIK_WORKER_LIBRARY_THREADS": "2"}, cpus=8) == (
+        3,
+        2,
+    )
+    for bad in ("0", "-1", "two"):
+        with pytest.raises(ValueError, match="GLODRIK_WORKER_LIBRARY_JOBS"):
+            library_capacity({"GLODRIK_WORKER_LIBRARY_JOBS": bad}, cpus=8)
+
+
+def test_library_jobs_run_beside_each_other(monkeypatch):
+    """Library entries run in threads, up to the worker's limit at a time; other jobs run one after another; every
+    entry is acknowledged once its job is done, and the worker waits for running Library jobs before it ends."""
+    import threading
+
+    from glodrik_worker import serve
+
+    entries = [
+        (b"1", {b"job_id": b"lib-a", b"kind": b"library_sync"}),
+        (b"2", {b"job_id": b"lib-b", b"kind": b"library_import"}),
+        (b"3", {b"job_id": b"lib-c", b"kind": b"library_import"}),
+        (b"4", {b"job_id": b"play", b"kind": b"playbook"}),
+    ]
+    acked: list[bytes] = []
+    lock = threading.Lock()
+    running, most = set(), 0
+    release = threading.Event()
+
+    class V:
+        def xgroup_create(self, *a, **k):
+            pass
+
+        def xreadgroup(self, group, name, streams, **k):
+            if next(iter(streams.values())) == "0":
+                return []  # nothing left from before
+            if entries:
+                return [(b"q", [entries.pop(0)])]
+            worker.stopping = True
+            release.set()
+            return []
+
+        def xack(self, queue, group, entry_id):
+            with lock:
+                acked.append(entry_id)
+
+    def run_job(job_id):
+        nonlocal most
+        with lock:
+            running.add(job_id)
+            most = max(most, len(running))
+        if job_id.startswith("lib-"):
+            release.wait(5)
+        with lock:
+            running.discard(job_id)
+
+    worker = serve.Worker(None, V(), "p", "w", "all", library=(2, 1))
+    monkeypatch.setattr(worker, "run_job", run_job)
+    # The third library job waits for a slot; let the first two end once the queue is read.
+    timer = threading.Timer(0.5, release.set)
+    timer.start()
+    worker.serve()
+    timer.cancel()
+    assert sorted(acked) == [b"1", b"2", b"3", b"4"]
+    assert most == 2  # two library jobs at a time; the third waited for a slot
+    assert worker.running == 0

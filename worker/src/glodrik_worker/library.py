@@ -7,7 +7,8 @@ Both run Glodrik's own playbook (playbooks/library.yml) with ansible-runner in t
 gets the tarball from the API (GET /api/internal/jobs/{id}/library-artifact) and runs scripts/library_import.py
 in a container without network: it runs ansible-doc, which reads the collection's code. A sync first runs
 scripts/library_sync.py with network (the source's proxy and CAs as a project sync has them) to download what's
-new, then imports the downloads in a second container without network, sends each tarball to the API (PUT
+new, then imports the downloads in a second container without network (several at once: the worker's
+GLODRIK_WORKER_LIBRARY_THREADS, serve.py), sends each tarball to the API (PUT
 /api/internal/jobs/{id}/library-artifacts/{sha256}) and reports the versions with their imports. The second
 run's events follow the first's in the job's output.
 """
@@ -18,6 +19,7 @@ import json
 import shutil
 import subprocess
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -32,6 +34,7 @@ PLAYBOOK = resources.files(__package__).joinpath("playbooks", "library.yml")
 SCRIPTS = ("library_import.py", "library_sync.py")
 PLAYBOOK_NAME = "glodrik-library.yml"
 MAX_RESULT = 32 * 1024 * 1024
+DOWNLOADS = (4, 8)  # threads for downloads: at least (they wait on the network), at most (kind to the server)
 
 
 @dataclass
@@ -169,6 +172,7 @@ def run_import(
     stream=None,
     on_event=None,
     canceled=None,
+    threads: int = 1,
 ) -> LibraryResult:
     """fetch(path) writes the version's tarball there."""
     from .runner import image_digest
@@ -178,7 +182,7 @@ def run_import(
     entries = [
         {"file": f"{EE_ROOT}/files/{filename}", "namespace": spec.namespace, "name": spec.name, "version": spec.version}
     ]
-    render(eedir, "import", {})
+    render(eedir, "import", {"glodrik_threads": threads})
     fetch(eedir / "files" / filename)
     _write(eedir / "files" / "imports.json", json.dumps(entries))
     name = f"glodrik-job-{spec.job_id}-library"
@@ -222,14 +226,17 @@ def run_sync(
     stream=None,
     on_event=None,
     canceled=None,
+    threads: int = 1,
 ) -> LibraryResult:
-    """send(sha256, path) hands a downloaded tarball to the API."""
+    """send(sha256, path) hands a downloaded tarball to the API. threads: versions imported at once; downloads
+    and sends use at least DOWNLOADS[0] and at most DOWNLOADS[1]."""
     from .runner import image_digest
 
     masker = Masker(spec.secrets(), spec.mask_patterns)
     digest = image_digest(projects.management_ee())
     down = jobdir / "download"
-    render(down, "sync", {"glodrik_ca": spec.ca_certificates is not None})
+    loading = min(max(threads, DOWNLOADS[0]), DOWNLOADS[1])
+    render(down, "sync", {"glodrik_ca": spec.ca_certificates is not None, "glodrik_threads": loading})
     source = {
         k: getattr(spec, k)
         for k in (
@@ -283,7 +290,7 @@ def run_sync(
     warnings = [str(w) for w in listed.get("warnings") or []]
     if versions:
         imp = jobdir / "import"
-        render(imp, "import", {"glodrik_fail_on_error": False})
+        render(imp, "import", {"glodrik_fail_on_error": False, "glodrik_threads": threads})
         entries = []
         for v in versions:
             src = down / "out" / "files" / v["file"]
@@ -316,13 +323,15 @@ def run_sync(
             return LibraryResult(rc, status, digest, None, error or _failed_reason(events) or "The import failed")
         for v, result in zip(versions, _imports(imp, entries), strict=True):
             v["import"] = result
-            send(v["sha256"], imp / "files" / v["file"])
+        with ThreadPoolExecutor(max_workers=loading) as pool:
+            list(pool.map(lambda v: send(v["sha256"], imp / "files" / v["file"]), versions))
+        for v in versions:
             v.pop("file", None)
     return LibraryResult(rc, "successful", digest, {"versions": versions, "warnings": warnings}, warnings=warnings[:20])
 
 
 def run(spec, jobdir: Path, ee_uid: int, api, **kw) -> LibraryResult:
-    """Either job, in jobdir (removed afterwards by the caller)."""
+    """Either job, in jobdir (removed afterwards by the caller); kw: stream, on_event, canceled, threads."""
     if isinstance(spec, LibraryImportSpec):
         return run_import(spec, jobdir, ee_uid, lambda dest: api.library_artifact(spec.job_id, dest), **kw)
     return run_sync(spec, jobdir, ee_uid, lambda sha, path: api.put_library_artifact(spec.job_id, sha, path), **kw)

@@ -4,7 +4,7 @@
 # The Library's jobs (library.py), run in the management EE: a remote source's download (glodrik_stage "sync",
 # with network) and the import of collection tarballs (stage "import", without network). /runner/bin has the
 # scripts, /runner/secrets the source with its token, /runner/out what they write. The source's CAs are added to
-# the EE's, as for project syncs.
+# the EE's, as for project syncs. glodrik_threads: how many versions the scripts download or import at once.
 - name: Library
   hosts: localhost
   connection: local
@@ -28,7 +28,12 @@
 
     - name: Download from the remote source
       ansible.builtin.command:
-        argv: [python3, /runner/bin/library_sync.py, /runner/secrets/source.json, /runner/out]
+        argv:
+          - python3
+          - /runner/bin/library_sync.py
+          - /runner/secrets/source.json
+          - /runner/out
+          - "{{ glodrik_threads | default(4) }}"
       environment: "{{ lookup('ansible.builtin.file', '/runner/secrets/environment.json') | from_json }}"
       register: glodrik_download
       changed_when: "glodrik_download.stdout_lines | select('search', ': downloaded [(]') | list | length > 0"
@@ -36,7 +41,12 @@
 
     - name: Import
       ansible.builtin.command:
-        argv: [python3, /runner/bin/library_import.py, /runner/files/imports.json, /runner/out]
+        argv:
+          - python3
+          - /runner/bin/library_import.py
+          - /runner/files/imports.json
+          - /runner/out
+          - "{{ glodrik_threads | default(1) }}"
       register: glodrik_import
       changed_when: "glodrik_import.stdout_lines | select('match', 'Imported ') | list | length > 0"
       when: glodrik_stage == "import"

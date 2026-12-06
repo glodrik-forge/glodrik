@@ -3,13 +3,14 @@
 """The Library's import of collection tarballs (docs: design/library.md#getting-content-in), run in the management
 EE without network by playbooks/library.yml:
 
-    python3 library_import.py <jobs.json> <out dir>
+    python3 library_import.py <jobs.json> <out dir> [threads]
 
 jobs.json lists the tarballs: [{"file", "namespace", "name", "version"}]. For each, it unpacks the tarball as
 plain data, checks MANIFEST.json against what the version claims to be and FILES.json against the files, reads
-meta/runtime.yml (requires_ansible), the README, and lists the contents with their documentation (ansible-doc,
-which reads the collection's own code, hence the container without network). It prints what it does (the import
-log) and writes <out dir>/<n>.json per tarball: {ok, error, requires_ansible, readme, contents, docs, warnings};
+meta/runtime.yml (requires_ansible), the README, and lists the contents with their documentation (one
+ansible-doc --metadata-dump, which reads the collection's own code, hence the container without network).
+threads tarballs (default 1) are imported at once; each one's log is printed in one piece when it's done. It
+writes <out dir>/<n>.json per tarball: {ok, error, requires_ansible, readme, contents, docs, warnings};
 <out dir>/status.json says whether all were imported, and the first reason if not.
 """
 
@@ -23,6 +24,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -54,8 +57,17 @@ class ImportError_(Exception):
     """A reason the import fails, in a few words."""
 
 
+PRINTING = threading.Lock()
+LOCAL = threading.local()
+
+
 def log(msg: str) -> None:
-    print(msg, flush=True)
+    """Into the current import's log (LOCAL.lines), printed in one piece when the import is done."""
+    lines = getattr(LOCAL, "lines", None)
+    if lines is None:
+        print(msg, flush=True)
+    else:
+        lines.append(msg)
 
 
 def sha256_of(path: Path) -> str:
@@ -163,6 +175,10 @@ def ansible_doc(args: list[str], env: dict) -> tuple[dict, str | None]:
     return (data if isinstance(data, dict) else {}), None
 
 
+def _dict(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
 def contents(root: Path, fqcn: str, collections_dir: Path) -> tuple[list[dict], dict, list[str]]:
     env = {
         **os.environ,
@@ -174,28 +190,28 @@ def contents(root: Path, fqcn: str, collections_dir: Path) -> tuple[list[dict], 
     found: list[dict] = []
     docs: dict[str, dict] = {}
     warnings: list[str] = []
+    dump, error = ansible_doc(["--metadata-dump", "--no-fail-on-errors", fqcn], env)
+    if error:
+        warnings.append(f"ansible-doc couldn't read the plugins' documentation: {error}")
+    every = _dict(dump.get("all"))
     for kind in PLUGIN_TYPES:
-        listed, error = ansible_doc(["-t", kind, "-l", "--json", fqcn], env)
-        if error:
-            warnings.append(f"ansible-doc couldn't list the {kind} plugins: {error}")
-            continue
-        names = sorted(n for n in listed if isinstance(n, str) and n.startswith(f"{fqcn}."))
-        if not names:
-            continue
-        details, error = ansible_doc(["-t", kind, "--json", *names], env)
-        if error:
-            warnings.append(f"ansible-doc couldn't read the {kind} plugins' documentation: {error}")
+        plugins = _dict(every.get(kind))
+        names = sorted(n for n in plugins if isinstance(n, str) and n.startswith(f"{fqcn}."))
         for full in names:
             short = full.removeprefix(f"{fqcn}.")
-            entry = details.get(full) or {}
-            doc = entry.get("doc") or {}
-            description = doc.get("short_description") or listed.get(full) or ""
-            found.append({"content_type": kind, "name": short, "description": str(description)[:500]})
+            entry = _dict(plugins.get(full))
+            doc = _dict(entry.get("doc"))
+            if entry.get("error"):
+                warnings.append(f"{kind} {short}: {str(entry['error'])[:300]}")
+            found.append(
+                {"content_type": kind, "name": short, "description": str(doc.get("short_description") or "")[:500]}
+            )
             if entry:
                 docs.setdefault(kind, {})[short] = {
                     k: entry.get(k) for k in ("doc", "examples", "return", "metadata") if entry.get(k) is not None
                 }
-        log(f"  {kind}: {len(names)}")
+        if names:
+            log(f"  {kind}: {len(names)}")
     roles = root / "roles"
     for d in sorted(roles.iterdir()) if roles.is_dir() else []:
         if not d.is_dir():
@@ -255,21 +271,36 @@ def import_one(job: dict, work: Path) -> dict:
     return result
 
 
+def import_logged(job: dict) -> dict:
+    """import_one with its log collected and printed in one piece; a failure becomes the result."""
+    LOCAL.lines = []
+    work = Path(tempfile.mkdtemp(prefix="import-"))
+    try:
+        result = import_one(job, work)
+    except ImportError_ as e:
+        log(f"Failed: {e}")
+        result = {"ok": False, "error": str(e)[:2000]}
+    except Exception as e:  # noqa: BLE001 - one broken tarball mustn't stop the others
+        log(f"Failed: {type(e).__name__}: {e}")
+        result = {"ok": False, "error": f"The import broke: {type(e).__name__}: {e}"[:2000]}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        lines, LOCAL.lines = LOCAL.lines, None
+        with PRINTING:
+            print("\n".join(lines), flush=True)
+    return result
+
+
 def main() -> int:
     jobs = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
+    threads = max(1, int(sys.argv[3])) if len(sys.argv) > 3 else 1
     failed: str | None = None
-    for i, job in enumerate(jobs):
-        work = Path(tempfile.mkdtemp(prefix="import-"))
-        try:
-            result = import_one(job, work)
-        except ImportError_ as e:
-            log(f"Failed: {e}")
-            result = {"ok": False, "error": str(e)[:2000]}
-            failed = failed or str(e)
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
-        (out / f"{i}.json").write_text(json.dumps(result))
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        for i, result in enumerate(pool.map(import_logged, jobs)):
+            if not result["ok"]:
+                failed = failed or result["error"]
+            (out / f"{i}.json").write_text(json.dumps(result))
     (out / "status.json").write_text(json.dumps({"ok": failed is None, "error": failed, "count": len(jobs)}))
     return 0
 

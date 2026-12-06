@@ -44,7 +44,8 @@ def event(counter, name="runner_on_ok", host="target9", stdout="ok: [target9]"):
 def test_launch_dispatches(job, valkey_client, settings):
     assert job["assigned_worker"] == "w" and job["pending_reason"] is None
     entries = valkey_client.xrange(f"{settings.valkey_prefix}:worker:w")
-    assert job["id"] in {f[b"job_id"].decode() for _, f in entries}
+    # With the job's kind: the worker runs Library jobs beside the others.
+    assert (job["id"], "playbook") in {(f[b"job_id"].decode(), f[b"kind"].decode()) for _, f in entries}
 
 
 def test_start_and_finish(job, client, worker, api):
