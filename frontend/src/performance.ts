@@ -366,8 +366,19 @@ export function shape(graph: PerfGraph, series: MetricSeries[], axisTimes?: numb
   };
 }
 
+/** A share (0 to 1) as percent, as precise as its size needs: a process idling at 0.05 % of the host's CPU
+ * doesn't read 0.0 %. */
+function percent(v: number): string {
+  const p = v * 100;
+  if (p === 0) return "0 %";
+  if (Math.abs(p) >= 10) return `${p.toFixed(0)} %`;
+  if (Math.abs(p) >= 1) return `${p.toFixed(1)} %`;
+  if (Math.abs(p) < 0.001) return "< 0.001 %";
+  return `${Number(p.toPrecision(2))} %`;
+}
+
 export function formatValue(format: PerfFormat, v: number): string {
-  if (format === "percent") return `${(v * 100).toFixed(v < 0.1 ? 1 : 0)} %`;
+  if (format === "percent") return percent(v);
   if (format === "bytes") {
     const units = ["B", "kB", "MB", "GB", "TB"];
     let n = v,

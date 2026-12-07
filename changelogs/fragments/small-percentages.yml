@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - The topology's performance graphs show small percentages as they are (0.05 %) instead of 0.0 %, on the axis
+    and in the tooltip.
+...
