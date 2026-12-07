@@ -80,6 +80,45 @@ def test_vaulted_files(tmp_path):
     (p / ".git/objects").write_text(BLOB)
     (p / "link.yml").symlink_to(p / "vars.yml")
     assert vault.vaulted_files(p) == ["group_vars/all/vault.yml", "vars.yml"]
+    # Installed collections and roles: not their tests and docs, which no playbook loads.
+    coll = p / ".glodrik/collections/ansible_collections/acme/linux"
+    for d in ("roles/web/vars", "tests/integration", "docs", "plugins/modules"):
+        (coll / d).mkdir(parents=True)
+        (coll / d / "x.yml").write_text(BLOB)
+    (p / ".glodrik/roles/db/molecule").mkdir(parents=True)
+    (p / ".glodrik/roles/db/molecule/vault.yml").write_text(BLOB)
+    (p / "tests").mkdir()
+    (p / "tests/vault.yml").write_text(BLOB)  # the project's own: kept
+    # Inline values only in YAML and JSON (and files without an extension); whole encrypted files of any kind.
+    (coll / "plugins/modules/doc.py").write_text(f'EXAMPLES = """\nx: !vault |\n  {BLOB}"""\n')
+    (p / "README.md").write_text(f"Example:\n\n    {BLOB}")
+    (p / "group_vars/all/inline").write_text(f"x: !vault |\n  {BLOB}")
+    (p / "cert.pem").write_text(BLOB)
+    assert vault.vaulted_files(p) == [
+        ".glodrik/collections/ansible_collections/acme/linux/plugins/modules/x.yml",
+        ".glodrik/collections/ansible_collections/acme/linux/roles/web/vars/x.yml",
+        "cert.pem",
+        "group_vars/all/inline",
+        "group_vars/all/vault.yml",
+        "tests/vault.yml",
+        "vars.yml",
+    ]
+
+
+def test_unopened_warning():
+    """The warning names the files of the values no password opens (at most LISTED of them), the inventory as
+    such; nothing without any."""
+    assert vault.unopened_warning(vault.Scan(), "job's") is None
+    found = vault.Scan(failed=3, unopened={"group_vars/old/vault.yml": 2, vault.INVENTORY: 1})
+    assert vault.unopened_warning(found, "job's") == (
+        "3 vaulted value(s) don't open with the job's vault credentials, in the inventory, "
+        "group_vars/old/vault.yml (2): Ansible fails where it needs one of them"
+    )
+    many = vault.Scan(failed=7, unopened={f"f{i}.yml": 1 for i in range(7)})
+    assert vault.unopened_warning(many, "sync's") == (
+        "7 vaulted value(s) don't open with the sync's vault credentials, in f0.yml, f1.yml, f2.yml, f3.yml, "
+        "f4.yml and 2 more files: Ansible fails where it needs one of them"
+    )
 
 
 def fake_scan(monkeypatch, stdout="", rc=0, stderr=""):
@@ -98,10 +137,14 @@ def test_scan(tmp_path, monkeypatch):
     out = tmp_path / "ee"
     jobdir.render_ee(s, out)
     (out / "project/secrets.yml").write_text(BLOB)
-    calls = fake_scan(monkeypatch, 'a warning\n{"values": ["s3cr3t-db-pass", "5432", "tok-abcdef"], "failed": 2}\n')
+    calls = fake_scan(
+        monkeypatch,
+        'a warning\n{"values": ["s3cr3t-db-pass", "5432", "tok-abcdef"], "failed": 2, '
+        '"unopened": {"secrets.yml": 2}}\n',
+    )
     found = vault.scan(s, out, runner._in_ee(s, out, stdin=True))
     assert found.values == ["s3cr3t-db-pass", "tok-abcdef"]  # 5432: too short to mask
-    assert (found.failed, found.files) == (2, 1)
+    assert (found.failed, found.files, found.unopened) == (2, 1, {"secrets.yml": 2})
     cmd, request = calls[0]
     assert cmd[:4] == [runner.podman(), "run", "--rm", "-i"] and "--network" in cmd and cmd[-3:-1] == ["sh", "-c"]
     assert "ansible-playbook" in cmd[-1] and cmd[-1].endswith("/runner/bin/glodrik-vault-scan")
@@ -272,3 +315,54 @@ def test_seal_with_ansible(tmp_path):
     assert group["port"] == 5432 and group["db_password"] == "something-else"  # a number; another value
     assert "s3cr3t" not in json.dumps(got)
     assert run("b.json")[1] == got  # the same ciphertext: a sync changes nothing that didn't change
+
+
+@pytest.mark.skipif(ANSIBLE_PYTHON is None, reason="needs Ansible")
+def test_unopened_by_file_with_ansible(tmp_path):
+    """The script with Ansible's own vault code counts what no password opens by file: a whole encrypted file and
+    inline values; what opens is a value to mask."""
+    other = "print(VaultLib([('other', VaultSecret(b'another'))]).encrypt(sys.argv[1], vault_id='other').decode())"
+    (tmp_path / "pw").write_text("pw-prod-123")
+    (tmp_path / "ours.yml").write_text(in_ansible(ENCRYPT, "db_password: s3cr3t-db-pass\n"))
+    (tmp_path / "old.yml").write_text(in_ansible(other, "x: never-opened\n"))
+    inline = in_ansible(other, "inline-one").replace("\n", "\n  ")
+    inline2 = in_ansible(other, "inline-two").replace("\n", "\n  ")
+    (tmp_path / "vars.yml").write_text(f"a: !vault |\n  {inline}\nb: !vault |\n  {inline2}\n")
+    req = {"ids": [["prod", str(tmp_path / "pw")]], "files": ["ours.yml", "old.yml", "vars.yml"]}
+    r = subprocess.run(
+        [ANSIBLE_PYTHON, str(vault.SCAN)],
+        input=json.dumps(req),
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=True,
+    )
+    out = json.loads(r.stdout)
+    assert out["values"] == ["s3cr3t-db-pass"]
+    assert (out["failed"], out["unopened"]) == (3, {"old.yml": 1, "vars.yml": 2})
+
+
+@pytest.mark.skipif(ANSIBLE_PYTHON is None, reason="needs Ansible")
+def test_inline_values_before_hex_like_keys_with_ansible(tmp_path):
+    """An inline value opens whatever follows it: a key that starts like hex ("db_user:", "add:"), a comment, the end
+    of the file; and in JSON (the inventory) the end of the string."""
+    (tmp_path / "pw").write_text("pw-prod-123")
+    secrets = ["s3cr3t-one", "s3cr3t-two", "s3cr3t-three"]
+    a, b, c = (in_ansible(ENCRYPT, v).strip().replace("\n", "\n  ") for v in secrets)
+    (tmp_path / "defaults.yml").write_text(
+        f"one: !vault |\n  {a}\ndb_user: admin\ntwo: !vault |\n  {b}  # comment\nadd: 1\nthree: !vault |\n  {c}"
+    )
+    (tmp_path / "hosts.json").write_text(
+        json.dumps({"all": {"vars": {"x": {"__ansible_vault": in_ansible(ENCRYPT, "s3cr3t-json")}, "dead": 1}}})
+    )
+    req = {"ids": [["prod", str(tmp_path / "pw")]], "files": ["defaults.yml", "hosts.json"]}
+    r = subprocess.run(
+        [ANSIBLE_PYTHON, str(vault.SCAN)],
+        input=json.dumps(req),
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=True,
+    )
+    out = json.loads(r.stdout)
+    assert (out["failed"], sorted(out["values"])) == (0, sorted([*secrets, "s3cr3t-json"])), out

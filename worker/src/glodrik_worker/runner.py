@@ -455,11 +455,8 @@ def run(
         render_ee(spec, eedir, fill)
         # What the project's vaulted content decrypts to, masked like the credentials' secrets (vault.py).
         vaulted = vault_mod.scan(spec, eedir, _in_ee(spec, eedir, stdin=True))
-        if vaulted.failed and spec.vaults:
-            warnings.append(
-                f"{vaulted.failed} vaulted value(s) in the project or its inventory don't open with the "
-                "job's vault credentials: Ansible can't decrypt them either"
-            )
+        if spec.vaults and (unopened := vault_mod.unopened_warning(vaulted, "job's")):
+            warnings.append(unopened)
         # The planned hosts (matched and declared) are recorded and opened at once; the others in scope
         # connect on demand (every inventory host, unless the template has strict scope).
         planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir), delegates_cmd(spec, eedir), warnings)

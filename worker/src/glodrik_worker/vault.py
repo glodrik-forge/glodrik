@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
-from .jobdir import EE_ROOT
+from .jobdir import CONTENT_DIR, EE_ROOT
 from .spec import InventorySyncSpec, JobSpec
 
 SCAN = resources.files(__package__).joinpath("scripts", "vault_scan.py")
@@ -31,6 +31,14 @@ MARKER = b"$ANSIBLE_VAULT;"
 MIN_VALUE = 6  # shorter decrypted values aren't masked
 MAX_FILE = 10 * 1024 * 1024  # larger files aren't read for vaulted content
 SKIP_DIRS = {".git"}
+# In the collections and roles installed from the requirements files: what no playbook loads (their test data has
+# vaulted values of its own).
+SKIP_INSTALLED = {"tests", "docs", "molecule"}
+# Inline values count only in the files Ansible reads them from: YAML and JSON (vars files may have no extension).
+# Elsewhere ($ANSIBLE_VAULT in a plugin's docs, a README) they're examples Ansible never decrypts.
+INLINE_SUFFIXES = {"", ".yml", ".yaml", ".json"}
+INVENTORY = "../inventory/hosts.json"  # the job's inventory, as a path the scan reads
+LISTED = 5  # files named in the warning
 TIMEOUT = 300
 
 
@@ -43,19 +51,42 @@ class Scan:
     values: list[str] = field(default_factory=list)
     failed: int = 0  # vaulted values no password opened
     files: int = 0  # files with vaulted content
+    unopened: dict[str, int] = field(default_factory=dict)  # those values by file
+
+
+def unopened_warning(found: Scan, whose: str) -> str | None:
+    """The warning for vaulted values no vault password of the job or sync (whose: "job's", "sync's") opens, naming
+    their files; None if there are none."""
+    if not found.failed:
+        return None
+    names = [
+        ("the inventory" if name == INVENTORY else name) + (f" ({n})" if n > 1 else "")
+        for name, n in sorted(found.unopened.items())
+    ]
+    where = ", ".join(names[:LISTED]) + (f" and {len(names) - LISTED} more files" if len(names) > LISTED else "")
+    return (
+        f"{found.failed} vaulted value(s) don't open with the {whose} vault credentials"
+        + (f", in {where}" if where else "")
+        + ": Ansible fails where it needs one of them"
+    )
 
 
 def vaulted_files(project: Path) -> list[str]:
-    """The project's files (relative paths) with vaulted content: whole encrypted files and inline values."""
+    """The project's files (relative paths) with vaulted content: whole encrypted files of any kind, inline values
+    in YAML and JSON files. In the installed collections and roles, not their tests and docs."""
     out = []
+    installed = project / CONTENT_DIR
     for dirpath, dirnames, filenames in os.walk(project):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        skip = SKIP_DIRS | (SKIP_INSTALLED if Path(dirpath).is_relative_to(installed) else set())
+        dirnames[:] = sorted(d for d in dirnames if d not in skip)
         for name in sorted(filenames):
             path = Path(dirpath) / name
             try:
                 if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE:
                     continue
-                if MARKER in path.read_bytes():
+                data = path.read_bytes()
+                whole = data.lstrip().startswith(MARKER)
+                if whole or (path.suffix.lower() in INLINE_SUFFIXES and MARKER in data):
                     out.append(path.relative_to(project).as_posix())
             except OSError:
                 continue
@@ -76,12 +107,20 @@ def scan(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str]) -> Scan:
     files = vaulted_files(eedir / "project")
     inventory = eedir / "inventory" / "hosts.json"
     if inventory.is_file() and MARKER in inventory.read_bytes():
-        files.append("../inventory/hosts.json")
+        files.append(INVENTORY)
     if not files:
         return Scan()
     out = _run(spec, eedir, ee, {"files": files}, "the vaulted content couldn't be read in the EE to mask it")
     values = [v for v in out["values"] if isinstance(v, str) and len(v) >= MIN_VALUE]
-    return Scan(values=values, failed=int(out.get("failed") or 0), files=len(files))
+    unopened = out.get("unopened")
+    if not isinstance(unopened, dict):
+        unopened = {}
+    return Scan(
+        values=values,
+        failed=int(out.get("failed") or 0),
+        files=len(files),
+        unopened={str(k): int(v) for k, v in unopened.items()},
+    )
 
 
 def seal(spec: InventorySyncSpec, eedir: Path, ee: list[str], inventory: str) -> int:
