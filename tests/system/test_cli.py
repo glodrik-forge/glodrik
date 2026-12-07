@@ -205,8 +205,8 @@ def test_requirements_files(cli, api, working_copy, git, tmp_path):  # noqa: F81
     assert job["external"]["install_requirements"] is True
 
     r = cli("run", "reqs.yml", "--no-requirements", cwd=working_copy)
-    assert r.returncode == 2, r.stdout + r.stderr  # the role isn't there
-    assert "test.demo.show" in r.stdout
+    assert r.returncode == 1, r.stdout + r.stderr  # the role isn't there: listing the play's hosts fails
+    assert "The role 'test.demo.show' was not found" in r.stderr
 
     # A requirement that can't be installed fails the run before it starts, saying why.
     (working_copy / "roles/requirements.yml").write_text(f"- src: {files_url}/missing.tar.gz\n  name: missing\n")

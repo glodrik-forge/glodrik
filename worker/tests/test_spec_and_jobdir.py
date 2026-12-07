@@ -182,6 +182,25 @@ def test_delegate_patterns():
     assert cmd[-3:] == ["--list-hosts", "--", "child,b*,~^a$,!c,all:&child"] and "--limit" not in cmd
 
 
+def test_ee_commands_find_installed_content(tmp_path):
+    """The scope's --list-hosts (and the other commands in the EE) resolve roles and collections installed from the
+    requirements files, as the job does: the play's roles are loaded while listing its hosts."""
+    from glodrik_worker.jobdir import CONTENT_DIR, DEFAULT_COLLECTIONS, DEFAULT_ROLES
+    from glodrik_worker.runner import list_hosts_cmd
+
+    eedir = tmp_path / "ee"
+    assert "--env" not in list_hosts_cmd(spec(), eedir)
+    (eedir / "project" / CONTENT_DIR / "collections").mkdir(parents=True)
+    (eedir / "project" / CONTENT_DIR / "roles").mkdir()
+    cmd = list_hosts_cmd(spec(), eedir)
+    envs = [cmd[i + 1] for i, a in enumerate(cmd) if a == "--env"]
+    assert envs == [
+        f"ANSIBLE_COLLECTIONS_PATH=/runner/project/{CONTENT_DIR}/collections:{DEFAULT_COLLECTIONS}",
+        f"ANSIBLE_ROLES_PATH=/runner/project/{CONTENT_DIR}/roles:{DEFAULT_ROLES}",
+    ]
+    assert cmd.index("--env") < cmd.index(spec().ee_image)
+
+
 def test_delegates_resolved_by_ansible(tmp_path):
     from glodrik_worker import scope
 

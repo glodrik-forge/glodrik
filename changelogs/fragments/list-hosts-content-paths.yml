@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - Jobs whose playbooks use roles from collections installed by the project's requirements files no longer fail
+    with "could not list the play's hosts" and "the role ... was not found".
+...
