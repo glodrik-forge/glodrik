@@ -174,11 +174,14 @@ def sign_in(pg, username, password):
 
 
 def test_sign_in(page, api):
+    docs = "https://docs.glodrik.com/"
+    expect(page.get_by_role("link", name="Documentation")).to_have_attribute("href", docs)
     sign_in(page, api.username, "not the password")
     expect(page.get_by_text("Wrong username or password.")).to_be_visible()
     sign_in(page, api.username.upper(), api.password)  # usernames are case-insensitive
     expect(page.get_by_role("heading", name="Overview", level=1)).to_be_visible()  # the start page
     expect(page.get_by_role("button", name="Account")).to_contain_text(api.username)
+    expect(page.locator("footer").get_by_role("link", name="Documentation")).to_have_attribute("href", docs)
     # A new tab shares the session (the HttpOnly cookie): no second sign-in.
     tab = page.context.new_page()
     tab.goto(f"{page.url.split('/overview')[0]}/projects")
