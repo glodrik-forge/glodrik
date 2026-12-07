@@ -7,21 +7,14 @@
 import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import {
-  api,
-  type Credential,
-  can,
-  type Gateway,
-  type Host,
-  type Inventory,
-  usableBy,
-} from "../api";
+import { api, type Credential, type Gateway, type Host, type Inventory } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { useLoad } from "../components/useLoad";
 import { parseVars, plainVars, VarsField, varsText } from "../components/VarsField";
+import { choosableGateways, gatewayOption } from "../gateways";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
@@ -91,9 +84,7 @@ export function ConnectionFields({
   /** The inventory's team (null: the organization's): only what it may use is offered. */
   owner: string | null;
 }) {
-  const gws = (choices.gateways.data ?? []).filter(
-    (g) => (can(g, "use") && usableBy(g, owner)) || g.id === current?.gateway_id,
-  );
+  const gws = choosableGateways(choices.gateways.data ?? [], owner, current?.gateway_id);
   return (
     <div className="glodrik-form-grid">
       <FormGroup
@@ -132,10 +123,7 @@ export function ConnectionFields({
           filter={gws.length > 10}
           options={[
             { value: "", label: "None" },
-            ...gws.map((g) => ({
-              value: g.id,
-              label: `${g.name}: ${g.address} (${owners.ownerLabel(g)})`,
-            })),
+            ...gws.map((g) => gatewayOption(g, owners.ownerLabel)),
           ]}
         />
       </FormGroup>

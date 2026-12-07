@@ -47,6 +47,7 @@ def api(client, admin, default_team):
         def delete(self, path, expect=204):
             r = client.delete(f"/api{path}", headers=admin)
             assert r.status_code == expect, r.text
+            return r.json() if r.content else None
 
     return Api()
 
@@ -240,6 +241,16 @@ def test_group_cycle_rejected(api, setup):
 
 def test_gateway_loop_rejected(api, setup):
     api.patch(f"/gateways/{setup['outer']['id']}", {"via_id": setup["dmz"]["id"]}, expect=422)
+
+
+def test_gateway_in_use_not_deleted(api, setup):
+    """A gateway hosts, groups or other gateways connect through stays, saying why; an unused one goes."""
+    for gw in (setup["outer"], setup["dmz"]):
+        r = api.delete(f"/gateways/{gw['id']}", expect=409)
+        assert r["detail"] == "hosts, groups or other gateways connect through it"
+    spare = api.post("/gateways", {"name": f"spare-{uid()}", "address": "10.9.0.1"})
+    api.delete(f"/gateways/{spare['id']}")
+    api.get(f"/gateways/{spare['id']}", expect=404)
 
 
 def test_duplicate_name_conflicts(api, setup):

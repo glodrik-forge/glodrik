@@ -1999,7 +1999,9 @@ def update_gateway(id: uuid.UUID, body: s.GatewayPatch, session: SessionDep, acc
 
 @admin.delete("/gateways/{id}", status_code=204)
 def delete_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return delete(session, _owned(session, acc, "gateway", id, EDIT))
+    return delete(
+        session, _owned(session, acc, "gateway", id, EDIT), "hosts, groups or other gateways connect through it"
+    )
 
 
 # --- inventories, hosts, groups ------------------------------------------------------

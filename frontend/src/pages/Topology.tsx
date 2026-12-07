@@ -39,12 +39,13 @@ import ExclamationTriangleIcon from "@patternfly/react-icons/dist/esm/icons/excl
 import GlobeIcon from "@patternfly/react-icons/dist/esm/icons/globe-icon";
 import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
 import PlugIcon from "@patternfly/react-icons/dist/esm/icons/plug-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import StreamIcon from "@patternfly/react-icons/dist/esm/icons/stream-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, shortCommit } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { FilterSelect } from "../components/FilterSelect";
@@ -635,7 +636,7 @@ export function TopologyPage() {
             }))}
           />
         )}
-        {t && tab === "gateways" && <GatewaysTab gateways={t.gateways} />}
+        {t && tab === "gateways" && <GatewaysTab gateways={t.gateways} onChange={topo.reload} />}
       </PageSection>
     </>
   );
@@ -1142,7 +1143,9 @@ function BrokersTab({ brokers }: { brokers: Broker[] }) {
   );
 }
 
-function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
+function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: () => void }) {
+  const navigate = useNavigate();
+  const [deleting, setDeleting] = useState<Gateway | null>(null);
   const [search, setSearch] = useState("");
   const [states, setStates] = useState<string[]>([]);
   const q = search.trim().toLowerCase();
@@ -1156,7 +1159,6 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
     {
       name: (g) => g.name,
       address: (g) => `${g.address}:${g.port}`,
-      through: (g) => gateways.find((x) => x.id === g.via_id)?.name,
       hosts: (g) => g.hosts,
       day: (g) => g.reached + g.unreachable,
       last: (g) => (g.last_used_at ? -new Date(g.last_used_at).getTime() : null),
@@ -1194,6 +1196,15 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
                 onChange={setStates}
               />
             </ToolbarGroup>
+            <ToolbarItem align={{ default: "alignEnd" }}>
+              <Button
+                variant="secondary"
+                icon={<PlusIcon />}
+                onClick={() => navigate("/topology/gateways/new")}
+              >
+                New gateway
+              </Button>
+            </ToolbarItem>
           </ToolbarContent>
         </Toolbar>
         <Table aria-label="Gateways" variant="compact">
@@ -1201,8 +1212,7 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
             <Tr>
               <Th sort={th("name")}>Gateway</Th>
               <Th sort={th("address")}>Address</Th>
-              <Th sort={th("through")}>Through</Th>
-              <Th sort={th("hosts")} className="glodrik-number">
+              <Th sort={th("hosts")} className="glodrik-number" modifier="nowrap">
                 Hosts
               </Th>
               <Th sort={th("day")} modifier="nowrap">
@@ -1212,6 +1222,7 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
                 Last used
               </Th>
               <Th sort={th("state")}>State</Th>
+              <Th screenReaderText="Actions" />
             </Tr>
           </Thead>
           <Tbody>
@@ -1220,11 +1231,15 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
                 <Td dataLabel="Gateway">
                   <Identity kind="gateway" name={g.name} sub={g.owner} />
                 </Td>
-                <Td dataLabel="Address" className="glodrik-mono glodrik-break">
-                  {g.address}:{g.port}
-                </Td>
-                <Td dataLabel="Through">
-                  {name(g.via_id) ?? none(g.via_id ? "one you can't see" : "Directly")}
+                <Td dataLabel="Address">
+                  <div className="glodrik-mono glodrik-break">
+                    {g.address}:{g.port}
+                  </div>
+                  {g.via_id && (
+                    <div className="glodrik-muted glodrik-small">
+                      through {name(g.via_id) ?? "one you can't see"}
+                    </div>
+                  )}
                 </Td>
                 <Td dataLabel="Hosts" className="glodrik-number">
                   {g.hosts}
@@ -1260,6 +1275,13 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
                 <Td dataLabel="State">
                   <HealthBadge health={g.status} word={GATEWAY_WORDS[g.status]} />
                 </Td>
+                <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                  <RowActions
+                    name={g.name}
+                    edit={`/topology/gateways/${g.id}/edit`}
+                    remove={() => setDeleting(g)}
+                  />
+                </Td>
               </Tr>
             ))}
           </Tbody>
@@ -1284,6 +1306,60 @@ function GatewaysTab({ gateways }: { gateways: Gateway[] }) {
           notes="From the brokers' connections through them in the last 24 hours; from their hosts' job results where there were none"
         />
       )}
+      {deleting && (
+        <DeleteGatewayModal
+          gateway={deleting}
+          behind={gateways.filter((g) => g.via_id === deleting.id)}
+          onClose={() => setDeleting(null)}
+          onDone={onChange}
+        />
+      )}
     </>
+  );
+}
+
+/** Delete a gateway, on the dialog blueprint: not while hosts or other gateways connect through it. */
+function DeleteGatewayModal({
+  gateway,
+  behind,
+  onClose,
+  onDone,
+}: {
+  gateway: Gateway;
+  behind: Gateway[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const left = [
+    gateway.hosts > 0 && `${gateway.hosts} host${gateway.hosts === 1 ? "" : "s"}`,
+    behind.length > 0 &&
+      `${behind.length === 1 ? "gateway" : "gateways"} ${behind.map((g) => g.name).join(", ")}`,
+  ].filter(Boolean);
+  return (
+    <ConfirmModal
+      title="Delete gateway?"
+      confirm="Delete gateway"
+      icon={<TrashIcon />}
+      disabled={left.length > 0}
+      action={() => api.delete(`/gateways/${gateway.id}`)}
+      onClose={onClose}
+      onDone={() => {
+        onClose();
+        onDone();
+      }}
+    >
+      <DialogObject
+        kind="gateway"
+        label="Gateway"
+        name={gateway.name}
+        detail={`${gateway.address}:${gateway.port}`}
+      />
+      {left.length > 0 && (
+        <p>
+          It can't be deleted while {left.join(" and ")}{" "}
+          {gateway.hosts + behind.length === 1 ? "connects" : "connect"} through it.
+        </p>
+      )}
+    </ConfirmModal>
   );
 }

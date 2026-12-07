@@ -2649,7 +2649,8 @@ def test_the_frontend_forwards(ui, api):
 
 
 def test_topology(page, ui, api, resources):
-    """Every component in the diagram, a box opening its tab; workers, brokers and gateways as lists."""
+    """Every component in the diagram, a box opening its tab; workers, brokers and gateways as lists; a gateway
+    created, edited and deleted there."""
     gw = api.call(
         "POST",
         "/gateways",
@@ -2693,7 +2694,45 @@ def test_topology(page, ui, api, resources):
         page.get_by_label("Find a gateway").fill(f"zone-{resources['n']}")
         expect(row(page, f"zone-{resources['n']}")).to_contain_text("not in use")  # no host uses it
         expect(row(page, f"zone-{resources['n']}")).to_contain_text("192.0.2.77:2222")
+
+        # New gateway, reached through the one above; edited, then deleted. The outer one can't go while the new one
+        # connects through it.
+        inner = f"inner-{resources['n']}"
+        page.get_by_role("button", name="New gateway").click()
+        expect(page).to_have_url(re.compile(r"/topology/gateways/new$"))
+        page.locator("#gw-name").fill(inner)
+        choose(page, "gw-owner", resources["team"])
+        page.locator("#gw-address").fill("bad address")
+        expect(page.get_by_text("A host name or IP address")).to_be_visible()
+        expect(page.get_by_role("button", name="Create gateway")).to_be_disabled()
+        page.locator("#gw-address").fill("192.0.2.78")
+        page.locator("#gw-via").click()
+        page.get_by_role("option", name=re.compile(rf"^zone-{resources['n']}: 192\.0\.2\.77 ")).click()
+        page.get_by_role("button", name="Create gateway").click()
+        expect(page).to_have_url(re.compile(r"/topology\?tab=gateways&component=gateway"))
+        page.get_by_label("Find a gateway").fill(inner)
+        expect(row(page, inner)).to_contain_text("192.0.2.78:2222")
+        expect(row(page, inner)).to_contain_text(f"zone-{resources['n']}")
+        row_action(page, inner, "Edit")
+        expect(page.locator("#gw-name")).to_have_value(inner)
+        page.locator("#gw-port").fill("2200")
+        page.get_by_role("button", name="Save changes").click()
+        page.get_by_label("Find a gateway").fill(inner)
+        expect(row(page, inner)).to_contain_text("192.0.2.78:2200")
+        page.get_by_label("Find a gateway").fill(f"zone-{resources['n']}")
+        row_action(page, f"zone-{resources['n']}", "Delete")
+        dialog = page.get_by_role("dialog", name="Delete gateway?")
+        expect(dialog).to_contain_text(f"gateway {inner} connects through it")
+        expect(dialog.get_by_role("button", name="Delete gateway")).to_be_disabled()
+        dialog.get_by_role("button", name="Cancel").click()
+        page.get_by_label("Find a gateway").fill(inner)
+        row_action(page, inner, "Delete")
+        page.get_by_role("dialog", name="Delete gateway?").get_by_role("button", name="Delete gateway").click()
+        expect(page.get_by_text("No gateway matches")).to_be_visible()
     finally:
+        for g in api.call("GET", "/gateways"):
+            if g["name"] == f"inner-{resources['n']}":
+                api.call("DELETE", f"/gateways/{g['id']}")
         api.call("DELETE", f"/gateways/{gw['id']}")
 
 
