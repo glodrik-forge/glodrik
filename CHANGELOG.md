@@ -3,13 +3,16 @@
 **Topics**
 
 - <a href="#v0-1-0rc1">v0\.1\.0rc1</a>
-    - <a href="#minor-changes">Minor Changes</a>
-- <a href="#v0-1-0a2">v0\.1\.0a2</a>
-- <a href="#v0-1-0a1">v0\.1\.0a1</a>
     - <a href="#release-summary">Release Summary</a>
+    - <a href="#minor-changes">Minor Changes</a>
 
 <a id="v0-1-0rc1"></a>
 ## v0\.1\.0rc1
+
+<a id="release-summary"></a>
+### Release Summary
+
+The first pre-release of Glodrik\.
 
 <a id="minor-changes"></a>
 ### Minor Changes
@@ -19,13 +22,3 @@
 * GitHub now offers issue forms for bug reports\, feature requests\, questions\, and feedback\.
 * The <code>glodrik\.report</code> collection moved to a repository of its own\, github\.com/glodrik\-forge/ansible\-collection\-glodrik\.report\. The API image serves the version it pins\, as before at <code>/api/external/collection</code>\; <code>GLODRIK\_COLLECTION\_DIR</code> has no default anymore\.
 
-<a id="v0-1-0a2"></a>
-## v0\.1\.0a2
-
-<a id="v0-1-0a1"></a>
-## v0\.1\.0a1
-
-<a id="release-summary"></a>
-### Release Summary
-
-The first release of Glodrik\.
