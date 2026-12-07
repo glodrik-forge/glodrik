@@ -74,6 +74,7 @@ import { CredentialsPage } from "./pages/Credentials";
 import { EnvironmentPage } from "./pages/Environment";
 import { EnvironmentFormPage } from "./pages/EnvironmentForm";
 import { EnvironmentsPage } from "./pages/Environments";
+import { GatewayFormPage } from "./pages/GatewayForm";
 import { UserGroupPage } from "./pages/Group";
 import { GroupFormPage } from "./pages/GroupForm";
 import { HostPage } from "./pages/Host";
@@ -821,6 +822,10 @@ function Shell({ me }: { me: User }) {
             {me.is_admin && <Route path="/users/new" element={<UserFormPage />} />}
             {me.is_admin && <Route path="/users/:id/edit" element={<UserFormPage />} />}
             {me.is_admin && <Route path="/topology" element={<TopologyPage />} />}
+            {me.is_admin && <Route path="/topology/gateways/new" element={<GatewayFormPage />} />}
+            {me.is_admin && (
+              <Route path="/topology/gateways/:id/edit" element={<GatewayFormPage />} />
+            )}
             {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>
