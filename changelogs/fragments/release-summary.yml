@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+release_summary:
+  "Glodrik is a self-hosted automation platform for Ansible. It syncs your playbooks from Git, keeps inventories,
+   credentials and execution environments in one place, and runs playbooks as repeatable jobs from templates. You
+   follow every run live and see afterwards what happened on each host. 0.1.0 is the first release. Documentation:
+   https://docs.glodrik.com/\n\
+   \n\
+   **Run Ansible**\n\
+   \n\
+   - Projects sync playbooks, roles and collections from Git: on demand, on a schedule, before a launch or on a push
+   (webhooks from GitHub, GitLab, Gitea and Forgejo). Branches, tags and commits, private repositories, submodules,
+   Git LFS, proxies and private certificate authorities are supported. Requirements files are installed, through your
+   own Galaxy servers if you have them.\n\
+   - Templates save a launch: project, playbook, inventory, execution environment, credentials, limit and extra
+   variables, organized in folders.\n\
+   - Surveys ask for input at launch. Pages, questions and single choices can depend on earlier answers. A map shows
+   which answer leads where, and a survey can be edited visually or as YAML and previewed without starting a job.\n\
+   - Jobs stream their output live. Filter it by host or result, see the summary per host and per task, cancel a
+   running job, and relaunch with the same commit or the latest one.\n\
+   - Compare runs: two runs side by side, with results per host and task and a diff of the output.\n\
+   - Schedules launch templates and sync projects and inventory sources at set times, in your time zone, with a
+   preview of the next runs. Overlapping runs are skipped, and runs that didn't start say why.\n\
+   - Notifications report job and sync results by e-mail, Microsoft Teams or Slack, for a template, project, inventory
+   or the whole organization.\n\
+   \n\
+   **Inventories and credentials**\n\
+   \n\
+   - Inventories with hosts, groups and variables, managed by hand, synced from Git (files, directories or inventory
+   plugins), or from the built-in sources for NetBox, Foreman/Red Hat Satellite, Amazon EC2 and Checkmk. Several
+   sources can feed one inventory, in an order you choose.\n\
+   - Variable views show where each value comes from: per host and group in the inventory, and per template as Ansible
+   will see it, including group_vars, host_vars, play and role variables and extra variables.\n\
+   - Credentials for Git, SSH, Ansible Vault, container registries, Galaxy servers, inventory plugins and cloud
+   playbooks, stored encrypted. Organizations and teams can set default machine and Vault credentials. Menus show
+   credentials you can't use greyed out, with the reason.\n\
+   - The execution environment never sees SSH keys or passwords. A connection broker holds them for the job and opens
+   the SSH connections Ansible uses.\n\
+   - Known secrets are masked in job output, plus built-in and custom patterns for things that look like secrets.\n\
+   - SSH gateways reach hosts in other networks with short-lived certificates per job. Workers check the gateways
+   every 15 seconds; the topology shows which worker reaches which gateway, and a job that can't reach its gateway
+   doesn't start.\n\
+   \n\
+   **Execution environments**\n\
+   \n\
+   - Each template or inventory source runs in the container image it needs, from public or private registries, with a
+   pull policy per environment. Glodrik inspects each image (Ansible, Python, collections, tools) and shows which
+   workers have it. A built-in management environment handles syncs.\n\
+   \n\
+   **Beyond the web UI**\n\
+   \n\
+   - CLI: ``glodrik run`` sends the playbook from your working copy, uncommitted changes included, to a Glodrik
+   worker. It runs against a real inventory and environment, the output appears in your terminal, and the run is kept
+   as a test run.\n\
+   - The glodrik.report collection: a callback for your existing Ansible controllers and CI runners. Runs started
+   there show up in Glodrik next to its own jobs, with tasks, hosts and the recap.\n\
+   - REST API with personal tokens, interactive documentation at ``/api/docs`` and an OpenAPI schema, to launch and
+   follow jobs from other systems.\n\
+   \n\
+   **Overview and insight**\n\
+   \n\
+   - Overview: active and recent jobs, upcoming schedules, success rate, typical run times, and the state of project
+   and inventory sources.\n\
+   - Statistics for templates, projects and inventories.\n\
+   - Search across templates, projects, inventories, hosts, credentials and jobs (Ctrl K).\n\
+   - Topology: API, workers, brokers and gateways, and their state.\n\
+   - OpenTelemetry: metrics, traces and logs over OTLP for your own monitoring.\n\
+   \n\
+   **Access and administration**\n\
+   \n\
+   - Organizations and teams own automation. Roles (Viewer, Use, Operator, Tester, Editor, Admin) are granted to users
+   or groups on organizations, teams, folders or single resources.\n\
+   - Single sign-on with OpenID Connect, with provider groups mapped to Glodrik groups and administrators.\n\
+   - Audit log of changes, sign-ins and automation activity, exportable and tamper-evident: each entry is chained to
+   the previous one.\n\
+   - Settings in the web UI, with retention for job events, metrics and history; settings from the environment take
+   precedence and are locked.\n\
+   - Light and dark theme.\n\
+   \n\
+   **Install**\n\
+   \n\
+   The installer runs Glodrik with rootless Podman on one Linux host: web UI, API, worker, PostgreSQL, Valkey and an
+   HTTPS proxy, as systemd user services. Images are on ghcr.io/glodrik-forge and are rebuilt every week with the base
+   images' security updates. Before upgrading, back up the database together with the configuration directory: it
+   holds the key to the stored credentials. Going back to an older version means restoring that backup.\n"
+...

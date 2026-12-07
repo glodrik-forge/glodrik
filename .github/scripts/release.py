@@ -129,7 +129,7 @@ def notes(version: str) -> str:
         if line.startswith("## "):
             break
         if not line.startswith("<a id="):
-            body.append(re.sub(r"\\([.!#()\-_*+{}\[\]>|])", r"\1", line))
+            body.append(re.sub(r"""\\([.,:;'"%!#()\-_*+{}\[\]>|])""", r"\1", line))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(body)).strip()
 
 
