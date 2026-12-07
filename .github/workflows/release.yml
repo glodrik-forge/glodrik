@@ -81,6 +81,8 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.RELEASE_VERSION }}
         run: |
+          # What the images ship that changed since the latest release (Renovate's updates among it).
+          python3 .github/scripts/release.py dependencies
           python -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes -r requirements-lint.txt
           "$RUNNER_TEMP/lint/bin/antsibull-changelog" release --version="$RELEASE_VERSION"

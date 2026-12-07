@@ -171,7 +171,9 @@ def test_a_reported_run(api, token, collections, repo):
         and x["diff"] is True
         and x["inventories"] == ["localhost,"]
     )
-    assert x["ansible_version"] and x["plugin_version"] == "1.0.1"
+    # The version the API served: the pinned release, or the checkout next to this repository in development.
+    served = json.loads((collections / "ansible_collections/glodrik/report/MANIFEST.json").read_text())
+    assert x["ansible_version"] and x["plugin_version"] == served["collection_info"]["version"]
     assert f"/jobs/{job['id']}" in r.stdout or f"#{job['number']}" in r.stdout
 
 
