@@ -327,9 +327,7 @@ function OrganizationDefaults({
     <div className="glodrik-card-grid glodrik-card-grid-even">
       <Card title="Default credentials" onEdit={onEdit && (() => onEdit("credentials"))}>
         <Row term="Machine credential">
-          {org.default_credential_id
-            ? link(org.default_credential_id)
-            : none("None: hosts without one can't be reached")}
+          {org.default_credential_id ? link(org.default_credential_id) : none("None")}
         </Row>
         <Row term="Vault credentials">
           <VaultCredentialList own={org.default_vault_credential_ids} creds={creds.data} />

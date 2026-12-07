@@ -735,9 +735,7 @@ function UserForm({ user }: { user?: User }) {
                 onPassword={setPassword}
                 onConfirm={setConfirm}
                 required={!user}
-                note={
-                  user ? "Signs them out everywhere." : "Give it to the user; they can change it."
-                }
+                note={user ? "Signs them out everywhere." : "They can change it."}
               />
             </Section>
           )}

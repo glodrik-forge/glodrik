@@ -276,11 +276,7 @@ function NewTokenModal({
       <ModalHeader
         labelId="token-title"
         title={made ? `Reporting token ${made.name}` : "New reporting token"}
-        description={
-          made
-            ? "Copy it now: it isn't shown again. Keep it like a password, out of ansible.cfg and git."
-            : undefined
-        }
+        description={made ? "Copy it now: it isn't shown again." : undefined}
       />
       <ModalBody className="glodrik-dialog-body">
         {error && <Alert variant="danger" isInline title={error} />}

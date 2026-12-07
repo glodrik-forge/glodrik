@@ -308,7 +308,7 @@ function NotifierForm({ notifier, owners }: { notifier?: Notifier; owners: Owner
                       value={credentialId}
                       onChange={setCredentialId}
                       options={[
-                        { value: "", label: "None: the workflow accepts anyone with the URL" },
+                        { value: "", label: "None" },
                         ...entra.map((c) => credentialOption(c)),
                       ]}
                     />

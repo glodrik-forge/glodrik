@@ -231,7 +231,7 @@ function KindRows({ c }: { c: Credential }) {
       {c.kind === "galaxy" && (
         <>
           <Row term="Server URL">{mono(c.url)}</Row>
-          <Row term="Auth URL">{mono(c.auth_url, "None: no single sign-on")}</Row>
+          <Row term="Auth URL">{mono(c.auth_url, "None")}</Row>
         </>
       )}
       {["netbox", "foreman", "checkmk"].includes(c.kind) && <Row term="URL">{mono(c.url)}</Row>}
@@ -248,7 +248,7 @@ function KindRows({ c }: { c: Credential }) {
         c.kind,
       ) && (
         <Row term={usernameLabel(c.kind)}>
-          {c.username || none(c.kind === "scm" ? "None: the URL names it" : "None: no login")}
+          {c.username || none(c.kind === "scm" ? "None: the URL names it" : "None")}
         </Row>
       )}
       {SECRET_FIELDS[c.kind].map((f) => (

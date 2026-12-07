@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - Plainer texts without what every admin knows. An unset machine credential reads "None", and a file that isn't
+    read as an inventory is named without "(the output says why)". Notification mails no longer point to the job's
+    output. The sign-ins card, the reporting token and the new user's password no longer give advice.
+...

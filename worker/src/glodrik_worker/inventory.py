@@ -126,7 +126,7 @@ def skipped_files(events: list[dict]) -> list[str]:
 def skipped_warning(files: list[str]) -> str:
     names = ", ".join(f[:100] for f in files[:MAX_SKIPPED_SHOWN])
     more = f" and {len(files) - MAX_SKIPPED_SHOWN} more" if len(files) > MAX_SKIPPED_SHOWN else ""
-    return f"Not read as an inventory: {names}{more} (the output says why)"
+    return f"Not read as an inventory: {names}{more}"
 
 
 @dataclass

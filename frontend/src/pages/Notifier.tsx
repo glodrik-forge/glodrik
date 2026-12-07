@@ -293,7 +293,7 @@ export function NotifierPage() {
                                   none("One you can't see")
                                 )
                               ) : (
-                                none("None: the workflow accepts anyone with the URL")
+                                none("None")
                               )}
                             </Row>
                           )}
