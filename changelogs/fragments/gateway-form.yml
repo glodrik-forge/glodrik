@@ -1,7 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-minor_changes:
-  - Gateways can be created, edited and deleted on the topology's Gateways tab. The gateway a gateway is reached
-    through shows below its address.
-...

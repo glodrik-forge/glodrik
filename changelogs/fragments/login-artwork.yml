@@ -1,6 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-bugfixes:
-  - The sign-in artwork's connector lines stay aligned with the anvil whatever the window's size.
-...

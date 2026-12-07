@@ -1,7 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-bugfixes:
-  - The Documentation links (sign-in page, footer, help menu, About page) open https://docs.glodrik.com/ instead of
-    the repository's README.
-...

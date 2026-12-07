@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 [project]
 name = "glodrik-worker"
-version = "0.1.0rc1"
+version = "0.1.0"
 license = "AGPL-3.0-or-later"
 authors = [{ name = "René Koch" }]
 description = "Glodrik worker: renders job specs and runs them in execution environments"
