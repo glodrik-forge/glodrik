@@ -393,8 +393,8 @@ body {
 .forge-art {
   color: var(--glodrik-forge-text);
 }
-.forge-art img {
-  mask-image: linear-gradient(transparent, black 15%, black 82%, transparent);
+.forge-art svg {
+  mask-image: linear-gradient(transparent, black 10%, black 84%, transparent);
 }
 .glodrik-login-form h2 {
   color: var(--glodrik-text);

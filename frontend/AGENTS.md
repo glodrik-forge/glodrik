@@ -233,8 +233,11 @@ only layout and padding.
   compare with "Compare". The Output tab's toolbar: the host as a `MenuSelect`, the results' toggles, the task search
   (filtering as typed), Follow at its end. In the Hosts and Tasks tabs a host's or task's name opens its output.
 - **Every option the edit form sets shows on the details page**, none hidden behind a disclosure: cards named like
-  the form's sections, rows with the form's labels in its order, and an unset option says what it means ("None:
-  git connects directly", "0: every launch syncs"), as the form's choice or helper does. Name, description and
+  the form's sections, rows with the form's labels in its order, and an unset option says what it means where
+  that isn't obvious ("None: git connects directly" beside "The worker's settings", "None: the team default,
+  deploy", "0: every launch syncs"), as the form's choice or helper does; otherwise it's just "None". Never
+  what every admin knows (since 2026-12-07): "hosts without one can't be reached", "the output says why",
+  "change your password if you don't recognise it", "keep it like a password". Name, description and
   owner are in the header. What a sync or run found (commit, submodules) follows the options. A new form field
   comes with its row.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's

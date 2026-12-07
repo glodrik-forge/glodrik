@@ -22,7 +22,7 @@ export function SignInsModal({ onClose }: { onClose: () => void }) {
       <ModalHeader
         title="Recent sign-ins"
         labelId="sign-ins-title"
-        description="Your last 20 sign-ins, failed attempts with your username, and sign-outs. One you don't recognise? Change your password."
+        description="Your last 20 sign-ins, failed attempts with your username, and sign-outs."
       />
       <ModalBody>
         {log.error && <Alert variant="danger" isInline isPlain title={log.error} />}

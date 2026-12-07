@@ -90,6 +90,13 @@ describe("performance graphs", () => {
 
   it("formats values", () => {
     expect(formatValue("percent", 0.256)).toBe("26 %");
+    expect(formatValue("percent", 0.05)).toBe("5.0 %");
+    // Small shares keep two significant digits: a process idling at 0.05 % of the host doesn't read 0.0 %.
+    expect(formatValue("percent", 0.0005)).toBe("0.05 %");
+    expect(formatValue("percent", 0.00375)).toBe("0.38 %");
+    expect(formatValue("percent", 0.0001)).toBe("0.01 %");
+    expect(formatValue("percent", 0)).toBe("0 %");
+    expect(formatValue("percent", 1e-8)).toBe("< 0.001 %");
     expect(formatValue("bytes", 3 * 1024 * 1024)).toBe("3.0 MB");
     expect(formatValue("rate", 0.5)).toBe("0.50/s");
     expect(formatValue("seconds", 0.25)).toBe("250 ms");

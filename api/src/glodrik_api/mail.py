@@ -405,7 +405,7 @@ def _job_report(session, n, notifier, job: m.Job, tz, url, settings, why) -> Rep
             r.changes = [(t.task or t.action or "(no name)", t.changed) for t in stats[:MAX_CHANGES]]
             r.more_changes = max(0, len(stats) - MAX_CHANGES)
         elif playbook and job.status == "failed" and not r.failures and not r.reason:
-            r.summary = "The playbook failed before any host ran a task; the job's output says why."
+            r.summary = "The playbook failed before any host ran a task."
         elif not playbook:
             r.tiles = [(duration(_seconds(job)), "Duration")]
             if job.kind == "inventory_sync" and job.inventory_changes and job.status == "successful":
@@ -500,7 +500,7 @@ def text(r: Report) -> str:
         out += [f"  | {x}" for x in f.output]
         out.append("")
     if r.more_failures:
-        out += [f"… and {_plural(r.more_failures, 'more failure')} (see the job).", ""]
+        out += [f"… and {_plural(r.more_failures, 'more failure')}.", ""]
     if r.output_hidden and r.failures:
         out += ["(Task output is left out of this notifier's mails.)", ""]
     if r.hosts:

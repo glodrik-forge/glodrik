@@ -21,10 +21,8 @@ import { useLocation, useNavigate } from "react-router";
 import { exchangeSsoCode, markSignedIn, type SsoInfo, signIn, ssoInfo, ssoLoginUrl } from "../api";
 import { ForgeArt } from "../components/ForgeArt";
 import { Logo } from "../components/Logo";
+import { DOCUMENTATION_URL, SOURCE_URL } from "../links";
 import "./login.css";
-
-const DOCS_URL = "https://github.com/glodrik-forge/glodrik";
-const SOURCE_URL = "https://github.com/glodrik-forge/glodrik";
 
 /** Where to go once signed in: the page asked for, but never back to the login's own addresses. */
 export function afterSignIn(path: string, search = ""): string {
@@ -191,7 +189,7 @@ export function Login() {
         <footer className="glodrik-login-foot">
           <span>Glodrik · Open source automation</span>
           <span className="glodrik-login-links">
-            <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">
+            <a href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">
               Documentation <ExternalLinkAltIcon />
             </a>
             <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">

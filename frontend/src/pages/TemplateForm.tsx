@@ -704,11 +704,7 @@ function TemplateForm({
                   onChange={(v) => setForm((f) => ({ ...f, credential_id: v }))}
                   owners={owners}
                   owner={place?.team_id}
-                  none={
-                    fallback
-                      ? `None: the ${fallback.where} default, ${fallback.name}`
-                      : "None: hosts without one can't be reached"
-                  }
+                  none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None"}
                   isDisabled={!place}
                 />
               </FormGroup>

@@ -110,11 +110,7 @@ export function ConnectionFields({
       <FormGroup
         label="Gateway"
         fieldId={`${prefix}-gateway`}
-        labelHelp={
-          <FieldHelp label="Gateway">
-            The jump host jobs reach it through; without any, they connect directly.
-          </FieldHelp>
-        }
+        labelHelp={<FieldHelp label="Gateway">The jump host jobs reach it through.</FieldHelp>}
       >
         <MenuSelect
           id={`${prefix}-gateway`}
