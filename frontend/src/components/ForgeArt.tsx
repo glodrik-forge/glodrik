@@ -4,10 +4,22 @@
 export function ForgeArt() {
   return (
     <div className="forge-art" aria-hidden="true">
-      <img src="/forge-anvil.webp" alt="" width="1200" height="800" />
-      <svg viewBox="0 0 340 250" aria-hidden="true">
-        <g fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
-          <path d="M0 98h41l34-31h112l25-28h70M42 166h111l33-43h96M153 166l33 37h96" />
+      {/* Keep the connector endpoints in the image's coordinates as the artwork scales and crops. */}
+      <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <image href="/forge-anvil.webp" width="1200" height="800" />
+        <path
+          d="M765 290l40-39h150l29-30h54M710 398h230l39-64h59M940 398l39 44h59"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <g
+          transform="translate(657.3 168) scale(1.35)"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        >
           <rect x="282" y="16" width="49" height="46" rx="8" />
           <rect x="282" y="100" width="49" height="46" rx="8" />
           <rect x="282" y="180" width="49" height="46" rx="8" />
@@ -19,11 +31,11 @@ export function ForgeArt() {
           </g>
         </g>
         <g fill="currentColor">
-          <circle cx="120" cy="67" r="3" />
-          <circle cx="240" cy="39" r="3" />
-          <circle cx="124" cy="166" r="3" />
-          <circle cx="235" cy="123" r="3" />
-          <circle cx="235" cy="203" r="3" />
+          <circle cx="880" cy="251" r="4" />
+          <circle cx="1009" cy="221" r="4" />
+          <circle cx="890" cy="398" r="4" />
+          <circle cx="1009" cy="334" r="4" />
+          <circle cx="1009" cy="442" r="4" />
         </g>
       </svg>
     </div>
