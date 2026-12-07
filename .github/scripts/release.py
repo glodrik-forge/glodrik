@@ -11,6 +11,8 @@
     release.py tags VERSION    the images' tags that move to a new build of VERSION
     release.py kind VERSION    release or prerelease
     release.py notes VERSION   VERSION's section of CHANGELOG.md
+    release.py dependencies    writes changelogs/fragments/dependencies.yml: what the images ship that changed since
+                               the latest release (Python and npm packages, collections), if anything did
 
 A release is the git tag 0.1.0, a pre-release 0.1.0a1, 0.1.0b1 or 0.1.0rc1. Each build of its images is the image tag
 0.1.0-N; git has no tags for builds.
@@ -22,6 +24,7 @@ import json
 import re
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -130,6 +133,87 @@ def notes(version: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(body)).strip()
 
 
+# What the images ship, as the release notes name it: the pinned files, not those of tests, linters and builds.
+SHIPPED = (
+    ("the backend's Python packages", "api/requirements.txt", "pip"),
+    ("the worker's Python packages", "worker/requirements.txt", "pip"),
+    ("the management execution environment's Python packages", "management-ee/requirements.txt", "pip"),
+    ("the management execution environment's collections", "management-ee/requirements.yml", "galaxy"),
+    ("the web UI's packages", "frontend/package.json", "npm"),
+    ("the glodrik.report collection the backend serves", "api/Containerfile", "collection"),
+)
+PIN = re.compile(r"(?m)^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)")
+GALAXY = re.compile(r"(?m)^\s*-\s*name:\s*(\S+)\s*\n\s*version:\s*[\"']?([^\s\"']+)")
+COLLECTION = re.compile(r"(?m)^ARG COLLECTION_VERSION=(\S+)$")
+
+
+def at(ref: str | None, path: str) -> str | None:
+    """A file as of a git ref (None: the working tree); None if it didn't exist."""
+    if ref is None:
+        file = ROOT / path
+        return file.read_text() if file.exists() else None
+    r = subprocess.run(["git", "show", f"{ref}:{path}"], cwd=ROOT, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def pinned(kind: str, path: str, ref: str | None) -> dict[str, str]:
+    """name: version, as of ref."""
+    text = at(ref, path)
+    if text is None:
+        return {}
+    if kind == "pip":
+        return {name.lower().replace("_", "-"): v for name, v in PIN.findall(text)}
+    if kind == "galaxy":
+        return dict(GALAXY.findall(text))
+    if kind == "collection":
+        found = COLLECTION.search(text)
+        return {"glodrik.report": found[1]} if found else {}
+    # npm: the runtime dependencies (bundled into the UI) at the versions the lock file resolved
+    lock = at(ref, "frontend/package-lock.json")
+    packages = json.loads(lock)["packages"] if lock else {}
+    return {
+        name: packages.get(f"node_modules/{name}", {}).get("version", wanted)
+        for name, wanted in json.loads(text).get("dependencies", {}).items()
+    }
+
+
+def changes(old: dict[str, str], new: dict[str, str]) -> list[str]:
+    out = []
+    for name in sorted(old.keys() | new.keys()):
+        before, after = old.get(name), new.get(name)
+        if before == after:
+            continue
+        out.append(
+            f"{name} {after} (new)"
+            if before is None
+            else f"{name} {before} removed"
+            if after is None
+            else f"{name} {before} → {after}"
+        )
+    return out
+
+
+def dependencies() -> str | None:
+    """The fragment's entries since the latest release (pre-releases too), or None without changes or a release."""
+    last = newest(tags(), pre=True)
+    if last is None:
+        return None
+    entries = []
+    for label, path, kind in SHIPPED:
+        if found := changes(pinned(kind, path, last), pinned(kind, path, None)):
+            entries.append(f"Updated {label}: {', '.join(found)}.")
+    if not entries:
+        return None
+    # Double-quoted, wrapped for yamllint: YAML reads each line break in it as a space.
+    wrap = textwrap.TextWrapper(
+        width=118, initial_indent="  - ", subsequent_indent="     ", break_long_words=False, break_on_hyphens=False
+    )
+    lines = ["---", "minor_changes:", *(wrap.fill(json.dumps(e, ensure_ascii=False)) for e in entries), "..."]
+    fragment = ROOT / "changelogs/fragments/dependencies.yml"
+    fragment.write_text("\n".join(lines) + "\n")
+    return fragment.read_text()
+
+
 def main() -> None:
     command, *args = sys.argv[1:] or [""]
     if command == "check" and not args:
@@ -146,6 +230,8 @@ def main() -> None:
         print("prerelease" if prerelease(args[0]) else "release")
     elif command == "notes" and len(args) == 1:
         print(notes(args[0]))
+    elif command == "dependencies" and not args:
+        print(dependencies() or "no dependency changed since the latest release")
     else:
         sys.exit(__doc__)
 

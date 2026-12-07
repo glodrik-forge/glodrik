@@ -14,8 +14,8 @@ FROM ${BASE}-builder AS collection
 USER 0
 ARG COLLECTION_REPOSITORY=https://github.com/glodrik-forge/ansible-collection-glodrik.report.git
 # renovate: datasource=git-tags depName=https://github.com/glodrik-forge/ansible-collection-glodrik.report.git
-ARG COLLECTION_VERSION=1.0.1
-ARG COLLECTION_COMMIT=7ec0b59618e23d36feffdddc6c78dca6cb507c3f
+ARG COLLECTION_VERSION=1.0.2
+ARG COLLECTION_COMMIT=c9eb29fdee28ae0ff3be7360687646e02ffcb97c
 RUN dnf -y -q install git-core \
  && git init -q /collection \
  && git -C /collection fetch -q --depth 1 "$COLLECTION_REPOSITORY" "$COLLECTION_COMMIT" \
