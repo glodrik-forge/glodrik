@@ -46,6 +46,7 @@ from .jobdir import (
     BROKER_ROOT,
     EE_ROOT,
     SHARED_ROOT,
+    content_paths,
     gateway_destinations,
     gateways_in_use,
     render_broker,
@@ -161,6 +162,9 @@ def _label() -> str:
 
 
 def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False) -> list[str]:
+    """podman run in the job's EE without network, with the project's installed collections and roles first on
+    Ansible's paths, as the job itself has them."""
+    paths = content_paths(eedir / "project")
     return [
         podman(),
         "run",
@@ -175,6 +179,7 @@ def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False) -> list[str]:
         f"{eedir}:{EE_ROOT}:Z",
         "-w",
         f"{EE_ROOT}/project",
+        *[a for k in sorted(paths) for a in ("--env", f"{k}={paths[k]}")],
         spec.ee_image,
     ]
 

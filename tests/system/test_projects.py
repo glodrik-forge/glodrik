@@ -934,13 +934,10 @@ REQS_PLAYBOOK = """\
 - name: Use installed content
   hosts: localhost
   gather_facts: false
-  tasks:
-    - name: A role of the installed collection
-      ansible.builtin.include_role:
-        name: test.demo.show
-    - name: An installed role
-      ansible.builtin.include_role:
-        name: myrole
+  # Play-level roles load while the scope's --list-hosts reads the play, so they must be found there already.
+  roles:
+    - test.demo.show
+    - myrole
 """
 
 
@@ -1065,12 +1062,12 @@ def test_requirements_become_a_content_commit(api, git, inventory, tmp_path):
     same = api.wait_finished(api.call("POST", f"/jobs/{job1['id']}/relaunch", {"revision": "same"})["id"])
     assert "collection-v2" in output(api, latest["id"]) and "collection-v1" in output(api, same["id"])
 
-    # Without installing requirements, the content isn't there and the playbook fails.
+    # Without installing requirements, the content isn't there: listing the play's hosts already fails.
     api.call("PATCH", f"/projects/{project['id']}", {"install_requirements": False})
     plain = sync(api, project["id"])
     assert plain["status"] == "successful" and plain["project_content_revision"] is None
     failed = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
-    assert failed["status"] == "failed" and failed["project_content_revision"] is None
+    assert failed["status"] == "error" and failed["project_content_revision"] is None, failed
 
 
 def run_cleanup(api) -> str:
