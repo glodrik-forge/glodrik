@@ -1096,6 +1096,21 @@ class Worker(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class GatewayCheck(Base):
+    """A worker's latest check of a gateway it connects to directly (docs: design/workers.md, "Gateway checks"):
+    the gateway's sshd answered, or why not. Sent with the heartbeat, every 15 s."""
+
+    __tablename__ = "gateway_checks"
+    worker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workers.id", ondelete="CASCADE"), primary_key=True)
+    gateway_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("gateways.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    ok: Mapped[bool]
+    error: Mapped[str | None] = mapped_column(String(255))  # why not: "connection refused", "timed out", ...
+    seconds: Mapped[float | None]  # how long until the sshd answered
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class WorkerCopy(Base):
     """A copying worker's copy of a git project's clone."""
 

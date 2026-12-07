@@ -90,6 +90,7 @@ class Gateway:
     address: str
     port: int
     gateway: str | None  # reached through another gateway
+    label: str | None = None  # its name, for messages (name is its id)
 
 
 @dataclass
@@ -697,6 +698,7 @@ def parse(data: dict) -> JobSpec:
             address=_address(g, where),
             port=_port(g, where),
             gateway=g.get("gateway"),
+            label=g["label"][:127] if isinstance(g.get("label"), str) else None,
         )
 
     def gw_ref(value, where: str) -> str | None:

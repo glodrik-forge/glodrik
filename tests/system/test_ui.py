@@ -2659,8 +2659,9 @@ def test_topology(page, ui, api, resources):
     try:
         page.goto(f"{ui}/topology")
         diagram = page.get_by_role("group", name="Topology diagram")
-        for name in ("Frontend", "Backend", "PostgreSQL", "Valkey", "Brokers", f"zone-{resources['n']}"):
+        for name in ("Frontend", "Backend", "PostgreSQL", "Valkey", f"zone-{resources['n']}"):
             expect(diagram.get_by_role("button", name=re.compile(f"^{re.escape(name)}: "))).not_to_have_count(0)
+        expect(diagram.get_by_role("button", name=re.compile(r"^\d+ brokers?: running on "))).not_to_have_count(0)
         services = page.locator('table[aria-label="Services"] tbody tr')
         expect(services.filter(has_text="PostgreSQL")).to_contain_text("running")
         # The frontend container reports itself (its reporter, through nginx): a row and its graphs.
@@ -2683,7 +2684,7 @@ def test_topology(page, ui, api, resources):
         perf.get_by_label("Component").click()
         page.get_by_role("option", name="Clients").click()
         expect(perf.get_by_role("region", name="API response time")).to_be_visible()
-        diagram.get_by_role("button", name=re.compile(r"^Brokers: ")).first.click()
+        diagram.get_by_role("button", name=re.compile(r"brokers?: running on ")).first.click()
         expect(page.get_by_role("tab", name="Brokers", selected=True)).to_be_visible()
         page.get_by_role("tab", name="Workers").click()
         expect(page.locator('table[aria-label="Workers"] tbody tr').first).to_contain_text("online")
@@ -2691,8 +2692,14 @@ def test_topology(page, ui, api, resources):
             page.get_by_role("region", name="Performance").get_by_role("region", name="CPU").locator("canvas")
         ).to_have_count(1, timeout=30000)
         page.get_by_role("tab", name="Gateways").click()
+        expect(
+            page.get_by_role("region", name="Performance").get_by_role("region", name="Workers reaching it")
+        ).to_be_visible()
         page.get_by_label("Find a gateway").fill(f"zone-{resources['n']}")
-        expect(row(page, f"zone-{resources['n']}")).to_contain_text("not in use")  # no host uses it
+        # The workers check it every 15 s; nothing answers at that address. The badge's tooltip has each worker's check.
+        expect(row(page, f"zone-{resources['n']}")).to_contain_text("unreachable", timeout=60000)
+        row(page, f"zone-{resources['n']}").get_by_text("unreachable").hover()
+        expect(page.get_by_role("tooltip")).to_contain_text("system-test: timed out")
         expect(row(page, f"zone-{resources['n']}")).to_contain_text("192.0.2.77:2222")
 
         # New gateway, reached through the one above; edited, then deleted. The outer one can't go while the new one

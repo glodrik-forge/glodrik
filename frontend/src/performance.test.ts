@@ -51,11 +51,18 @@ describe("performance graphs", () => {
       s("glodrik.broker.connect.duration.p95", { gateway: "b" }, [["t1", 1.5]]),
     ]);
     expect(got.lines[1].data).toEqual([1.5]);
-    const conns = shape(GRAPHS.gateway[0], [
+    const conns = shape(GRAPHS.gateway[2], [
       s("glodrik.broker.connections", { gateway: "a", result: "ok" }, [["t1", 2]]),
       s("glodrik.broker.connections", { gateway: "a", result: "ok" }, [["t1", 3]]),
     ]);
     expect(conns.lines).toEqual([{ label: "Opened", tone: undefined, data: [5] }]);
+    // Each worker's latest check: 1 reached, 0 not; added up, the workers that reach it.
+    const up = shape(GRAPHS.gateway[0], [
+      s("glodrik.gateway.up", { gateway: "a" }, [["t1", 1]]),
+      s("glodrik.gateway.up", { gateway: "a" }, [["t1", 0]]),
+      s("glodrik.gateway.up", { gateway: "a" }, [["t1", 1]]),
+    ]);
+    expect(up.lines[0].data).toEqual([2]);
   });
 
   it("lays lines on the period's axis: rates 0 where nothing was counted, others empty", () => {
@@ -64,7 +71,7 @@ describe("performance graphs", () => {
     expect(grid.length).toBe(240);
     expect(grid[grid.length - 1]).toBe(Date.parse(T(4)));
     const rate = shape(
-      GRAPHS.gateway[0],
+      GRAPHS.gateway[2],
       [s("glodrik.broker.connections", { result: "ok" }, [["t3", 0.4]])],
       grid,
     );

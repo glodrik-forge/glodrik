@@ -73,6 +73,53 @@ def test_job_that_cannot_run(api, template):
     assert done["status"] == "error" and "missing.yml" in done["error"]
 
 
+def test_job_behind_an_unreachable_gateway(api, tmp_path):
+    """A job whose hosts connect through a gateway the worker can't reach doesn't start: an error naming the gateway.
+    The worker's checks of it (every heartbeat) make it unreachable on the topology."""
+    import subprocess
+    import time
+
+    n = uuid.uuid4().hex[:6]
+    key = tmp_path / "id"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    cred = api.call(
+        "POST", "/credentials", {"name": f"gw-down-{n}", "username": "deploy", "ssh_private_key": key.read_text()}
+    )
+    gw = api.call("POST", "/gateways", {"name": f"gw-down-{n}", "address": "127.0.0.1", "port": 1})
+    inv = api.call("POST", "/inventories", {"name": f"gw-down-{n}"})
+    api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": "far", "address": "192.0.2.5"})
+    api.call(
+        "POST",
+        f"/inventories/{inv['id']}/groups",
+        {"name": "targets", "hosts": ["far"], "credential_id": cred["id"], "gateway_id": gw["id"]},
+    )
+    proj = api.call("POST", "/projects", {"name": f"gw-down-{n}", "path": str(HERE / "project")})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"gw-down-{n}",
+            "project_id": proj["id"],
+            "playbook": "reach.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {"extra_vars": {"probe": []}})["id"])
+    assert done["status"] == "error", done
+    assert f"gateway gw-down-{n} (127.0.0.1:1) can't be reached from this worker: connection refused" in done["error"]
+    assert done["certificate_issued_at"] is None
+    deadline = time.monotonic() + 60
+    while (state := next(g for g in api.call("GET", "/topology")["gateways"] if g["id"] == gw["id"]))[
+        "status"
+    ] != "down":
+        assert time.monotonic() < deadline, state
+        time.sleep(2)
+    assert [(c["worker"], c["ok"], c["error"]) for c in state["checks"]] == [
+        ("system-test", False, "connection refused")
+    ]
+
+
 def test_application_credentials(api, template):
     """A template's application credentials reach the playbook's environment, a file by its path; the values
     are masked in the output."""

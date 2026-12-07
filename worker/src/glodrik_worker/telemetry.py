@@ -45,6 +45,11 @@ BROKER_CONNECT = METER.create_histogram(
 IMAGE_PULLS = METER.create_counter(
     "glodrik.worker.image.pulls", unit="{pull}", description="Execution environment images pulled, by result"
 )
+GATEWAY_CHECK = METER.create_histogram(
+    "glodrik.gateway.check.duration",
+    unit="s",
+    description="How long a gateway's sshd took to answer this worker's check, by gateway (its id)",
+)
 SIGNALS = ("traces", "metrics", "logs")
 
 # The worker's process and its host, which it mostly has to itself: CPU, memory and disk (the project cache).
@@ -296,6 +301,22 @@ class ConnectionLog:
             BROKER_CONNECTIONS.add(1, {"gateway": gateway, "result": result})
             if result == "ok":
                 BROKER_CONNECT.record(float(entry.get("seconds") or 0.0), {"gateway": gateway})
+
+
+def observe_gateways(latest) -> None:
+    """glodrik.gateway.up: 1 if this worker's latest check reached the gateway (its id), else 0. latest() gives
+    {gateway id: reached} (gatecheck.Checker)."""
+    from opentelemetry.metrics import Observation
+
+    def observe(_options):
+        return [Observation(1 if ok else 0, {"gateway": gid[:64]}) for gid, ok in latest().items()]
+
+    METER.create_observable_gauge(
+        "glodrik.gateway.up",
+        callbacks=[observe],
+        unit="1",
+        description="Whether this worker's latest check reached the gateway's sshd (1) or not (0), by gateway",
+    )
 
 
 def inject(headers: dict) -> dict:

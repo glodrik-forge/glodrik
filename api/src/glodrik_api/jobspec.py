@@ -42,7 +42,8 @@ def _secrets(secret_key: bytes, c: m.Credential) -> dict:
 def allowed_destinations(session, job: m.Job) -> set[str]:
     """Every address:port a certificate for this job may open.
 
-    That's each host in the job's inventory, and each gateway that is itself
+    That's each host in the job's inventory, at its address and port in effect
+    (a source's, as the job's spec has them), and each gateway that is itself
     reached through another gateway (an outer gateway forwards to the inner
     one). The gateway the broker connects to directly is never a destination.
     The worker asks only for its scope, a subset of this.
@@ -50,7 +51,7 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     inventory_id = plan(session, job).inventory_id
     hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inventory_id)).all()
     groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inventory_id)).all()
-    allowed = {f"{h.address}:{h.port}" for h in hosts}
+    allowed = {f"{e.address}:{e.port}" for e in inventories.effective_hosts(session, list(hosts)).values()}
     for gw in [h.gateway for h in hosts] + [g.gateway for g in groups]:
         while gw is not None and gw.via is not None:
             allowed.add(f"{gw.address}:{gw.port}")
@@ -439,7 +440,7 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         "scope": "strict" if job.strict_scope else "inventory",
         "default_credential_from": default_from,
         "gateways": {
-            name: {"address": g.address, "port": g.port, "gateway": str(g.via.id) if g.via else None}
+            name: {"address": g.address, "port": g.port, "gateway": str(g.via.id) if g.via else None, "label": g.name}
             for name, g in gateways.items()
         },
         "inventory": {"hosts": spec_hosts, "groups": spec_groups, "vars": inventories.inventory_vars(session, inv.id)},

@@ -11,6 +11,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import delete, select
 
 from conftest import sign_in
 from test_projects import C1, C2
@@ -434,45 +435,25 @@ def test_no_worker_timeout_setting(monkeypatch):
     assert Settings.from_env().no_worker_timeout_seconds == 900
 
 
-def test_topology_brokers_and_gateways(api, client, setup):
-    """A running playbook job is a broker on its worker; a gateway's state comes from its hosts in the last day's
-    jobs (set on a group: its members and its children's), and a gateway no host uses is off."""
+def test_topology_brokers_and_gateways(api, client, worker, setup):
+    """A running playbook job is a broker on its worker; a gateway's state comes from the workers' latest checks
+    (gateway_checks.py), its use from the brokers' connections; one reached through another has that one's state."""
     from glodrik_api import models as m
 
     t, now = setup["template"], datetime.now(UTC)
     with client.app.state.sessions() as s:
-        base = dict(
+        running = m.Job(
+            id=uuid.uuid4(),
             kind="playbook",
             template_id=uuid.UUID(t["id"]),
             template_name=t["name"],
             organization_id=uuid.UUID(setup["inv"]["organization_id"]),
             inventory_id=uuid.UUID(t["inventory_id"]),
-        )
-        running = m.Job(id=uuid.uuid4(), status="running", worker="w", started_at=now, **base)
-        done = m.Job(
-            id=uuid.uuid4(),
-            status="failed",
+            status="running",
             worker="w",
-            started_at=now - timedelta(hours=1),
-            finished_at=now - timedelta(minutes=50),
-            **base,
+            started_at=now,
         )
-        old = m.Job(
-            id=uuid.uuid4(),
-            status="failed",
-            started_at=now - timedelta(days=3),
-            finished_at=now - timedelta(days=3),
-            **base,
-        )
-        s.add_all([running, done, old])
-        s.flush()
-        s.add_all(
-            [
-                m.JobHostSummary(job_id=done.id, host="target9", ok=2),
-                m.JobHostSummary(job_id=done.id, host="target8", unreachable=1),
-                m.JobHostSummary(job_id=old.id, host="delegate", unreachable=1),
-            ]
-        )
+        s.add(running)
         s.commit()
         running_id = str(running.id)
     topo = api.get("/topology")
@@ -480,42 +461,130 @@ def test_topology_brokers_and_gateways(api, client, setup):
     assert broker["worker"] == "w" and broker["template_name"] == t["name"]
     gws = {g["id"]: g for g in topo["gateways"]}
     dmz, outer = gws[setup["dmz"]["id"]], gws[setup["outer"]["id"]]
-    assert (dmz["hosts"], dmz["reached"], dmz["unreachable"], dmz["status"]) == (3, 1, 1, "warning")
-    assert dmz["via_id"] == setup["outer"]["id"] and dmz["last_used_at"]
-    assert (outer["hosts"], outer["status"]) == (0, "off")
-    assert dmz["measured"] == "jobs"
-    # Once brokers connected through it (the workers' figures in the metrics store), those judge it: three
-    # connections opened, one refused login (the gateway worked), none failed.
+    # Set on a group: its members and its children's; nothing checked them yet.
+    assert (dmz["hosts"], dmz["status"], dmz["checks"]) == (3, "off", [])
+    assert (outer["hosts"], outer["status"], outer["reached"], outer["last_used_at"]) == (0, "off", 0, None)
+    assert dmz["via_id"] == setup["outer"]["id"]
+    # Once brokers connected through it (the workers' figures in the metrics store): three connections opened,
+    # one refused login (the gateway did its part), none failed.
     from glodrik_api import metrics_store
 
     store = metrics_store.Store(client.app.state.metrics_engine)
     metrics_store.ensure_schema(store.engine)
-    at = (now - timedelta(minutes=5)).timestamp()
+    points = [
+        {
+            "n": "glodrik.broker.connections",
+            "u": "{connection}/s",
+            "l": {"gateway": setup["dmz"]["id"], "result": r},
+            "v": v,
+        }
+        for r, v in (("ok", 3 / 15), ("auth_failed", 1 / 15))
+    ]
     store.write(
-        [
-            {
-                "component": "worker",
-                "instance": "w",
-                "at": at,
-                "points": [
-                    {
-                        "n": "glodrik.broker.connections",
-                        "u": "{connection}/s",
-                        "l": {"gateway": setup["dmz"]["id"], "result": "ok"},
-                        "v": 3 / 15,
-                    },
-                    {
-                        "n": "glodrik.broker.connections",
-                        "u": "{connection}/s",
-                        "l": {"gateway": setup["dmz"]["id"], "result": "auth_failed"},
-                        "v": 1 / 15,
-                    },
-                ],
-            }
-        ]
+        [{"component": "worker", "instance": "w", "at": (now - timedelta(minutes=5)).timestamp(), "points": points}]
     )
     dmz = next(g for g in api.get("/topology")["gateways"] if g["id"] == setup["dmz"]["id"])
-    assert (dmz["measured"], dmz["reached"], dmz["unreachable"], dmz["status"]) == ("connections", 4, 0, "ok")
+    assert (dmz["reached"], dmz["unreachable"], dmz["status"]) == (4, 0, "off") and dmz["last_used_at"]
     with client.app.state.sessions() as s:
         s.get(m.Job, uuid.UUID(running_id)).status = "canceled"
         s.commit()
+
+
+def test_gateway_checks(api, client, worker, copier, setup):
+    """Workers taking playbooks check the gateways they connect to directly: the heartbeat's answer names them, the
+    next one brings the results. ok when every worker reaches it, warning when some do, down when none does, off
+    without fresh checks; a gateway reached through another has that one's state."""
+    from glodrik_api import models as m
+
+    outer, dmz, a, b = setup["outer"]["id"], setup["dmz"]["id"], "w", copier["name"]
+    targets = beat(client, worker, b)["gateways"]
+    assert {"id": outer, "address": "10.0.0.1", "port": 2222} in targets and dmz not in {g["id"] for g in targets}
+    assert beat(client, worker, f"syncer-{uid()}", role="syncs")["gateways"] == []
+
+    def state(**checks):
+        for name, error in checks.items():
+            check = {
+                "gateway_id": outer,
+                "ok": error is None,
+                "error": error,
+                "seconds": 0.01 if error is None else None,
+            }
+            stray = {"gateway_id": str(uuid.uuid4()), "ok": True}  # a gateway deleted meanwhile: dropped
+            beat(
+                client,
+                worker,
+                {"a": a, "b": b}[name],
+                role="all" if name == "a" else "playbooks",
+                gateway_checks=[check, stray],
+            )
+        gws = {g["id"]: g for g in api.get("/topology")["gateways"]}
+        return gws[outer], gws[dmz]["status"]
+
+    try:
+        o, inner = state(a=None, b=None)
+        assert (o["status"], inner) == ("ok", "ok")
+        assert [(c["worker"], c["ok"], c["error"]) for c in o["checks"]] == sorted([(a, True, None), (b, True, None)])
+        o, inner = state(b="connection refused")
+        assert (o["status"], inner) == ("warning", "warning")
+        assert next(c for c in o["checks"] if c["worker"] == b)["error"] == "connection refused"
+        # A worker that's down or disabled gets no jobs, but its checks still count.
+        with client.app.state.sessions() as s:
+            s.get(m.Worker, uuid.UUID(copier["id"])).state = "down"
+            s.commit()
+        o, _ = state()
+        assert o["status"] == "warning" and len(o["checks"]) == 2
+        o, inner = state(a="timed out")
+        assert (o["status"], inner) == ("down", "down")
+        # Only fresh checks of workers online count.
+        with client.app.state.sessions() as s:
+            s.get(m.Worker, uuid.UUID(copier["id"])).last_seen_at = datetime.now(UTC) - timedelta(days=1)
+            s.commit()
+        o, _ = state()
+        assert [c["worker"] for c in o["checks"]] == [a]
+        with client.app.state.sessions() as s:
+            for c in s.scalars(select(m.GatewayCheck).where(m.GatewayCheck.gateway_id == uuid.UUID(outer))):
+                c.checked_at = datetime.now(UTC) - timedelta(minutes=2)
+            s.commit()
+        o, inner = state()
+        assert (o["status"], o["checks"], inner) == ("off", [], "off")
+    finally:
+        with client.app.state.sessions() as s:
+            s.execute(delete(m.GatewayCheck).where(m.GatewayCheck.gateway_id == uuid.UUID(outer)))
+            s.commit()
+
+
+def test_jobs_prefer_workers_reaching_their_gateways(api, client, worker, copier, setup):
+    """A job goes to a worker whose latest check reaches the gateways its inventory uses (dmz, through outer); when
+    none does, it still goes to one (the worker checks again at the start)."""
+    from glodrik_api import dispatch
+    from glodrik_api import models as m
+
+    outer = setup["outer"]["id"]
+
+    def checks(**ok):
+        for name, up in ok.items():
+            check = {"gateway_id": outer, "ok": up, "error": None if up else "connection refused"}
+            beat(client, worker, name, role="all" if name == "w" else "playbooks", gateway_checks=[check])
+
+    def launch() -> str:
+        job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+        st = client.app.state
+        dispatch.dispatch(st.sessions, st.valkey, st.keys, st.settings.worker_offline_seconds)
+        return wait_for(api, job["id"], lambda j: j["assigned_worker"])
+
+    jobs = []
+    try:
+        checks(**{"w": True, copier["name"]: False})
+        jobs.append(launch())
+        checks(**{"w": False, copier["name"]: True})
+        jobs.append(launch())
+        checks(**{"w": False, copier["name"]: False})
+        jobs.append(launch())
+        assert [j["assigned_worker"] for j in jobs[:2]] == ["w", copier["name"]]
+        assert jobs[2]["assigned_worker"] in {"w", copier["name"]}
+    finally:
+        with client.app.state.sessions() as s:
+            for j in jobs:
+                s.get(m.Job, uuid.UUID(j["id"])).status = "canceled"
+            s.execute(delete(m.GatewayCheck).where(m.GatewayCheck.gateway_id == uuid.UUID(outer)))
+            s.commit()

@@ -110,9 +110,18 @@ interface Gateway {
   reached: number;
   unreachable: number;
   last_used_at: string | null;
-  status: Health;
-  /** What reached and unreachable count: the brokers' connections through it, or its hosts in jobs. */
-  measured: "connections" | "jobs";
+  /** From the workers' checks (every 15 s); one reached through another has that one's state. */
+  status: GatewayHealth;
+  /** The latest check of each worker online that takes playbooks; none for one reached through another. Missing
+   * from an API older than the UI (during an upgrade). */
+  checks?: GatewayCheck[];
+}
+interface GatewayCheck {
+  worker: string;
+  ok: boolean;
+  error: string | null;
+  seconds: number | null;
+  checked_at: string;
 }
 export interface Topology {
   /** Missing from an API older than the UI (during an upgrade). */
@@ -125,8 +134,9 @@ export interface Topology {
   gateways: Gateway[];
 }
 
-/** ok, warning, down; off: not in use (or not configured); idle: nothing to tell from (a gateway no job used). */
+/** ok, warning, down; off: not in use, not configured or not checked; idle: nothing running (brokers). */
 type Health = "ok" | "warning" | "down" | "off" | "idle";
+type GatewayHealth = Exclude<Health, "idle">;
 const REFRESH_MS = 5000;
 const TABS = ["services", "workers", "brokers", "gateways"] as const;
 type TabKey = (typeof TABS)[number];
@@ -148,21 +158,28 @@ const LOOK: Record<Health, { tone: string; icon: React.ReactNode }> = {
   off: { tone: "neutral", icon: <CircleIcon /> },
   idle: { tone: "neutral", icon: <CircleIcon /> },
 };
-const GATEWAY_WORDS: Record<Health, string> = {
-  ok: "reaching",
-  warning: "some unreachable",
+const GATEWAY_WORDS: Record<GatewayHealth, string> = {
+  ok: "reachable",
+  warning: "unreachable from some",
   down: "unreachable",
-  idle: "no recent jobs",
-  off: "not in use",
+  off: "not checked",
 };
-const GATEWAY_OPTIONS = (["ok", "warning", "down", "idle", "off"] as Health[]).map((v) => ({
+const GATEWAY_OPTIONS = (["ok", "warning", "down", "off"] as GatewayHealth[]).map((v) => ({
   value: v,
   label: GATEWAY_WORDS[v],
 }));
 const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
 
 /** A component's state as a badge (app.css .glodrik-badge), as everywhere a state shows; `why` as a tooltip. */
-function HealthBadge({ health, word, why }: { health: Health; word: string; why?: string | null }) {
+function HealthBadge({
+  health,
+  word,
+  why,
+}: {
+  health: Health;
+  word: string;
+  why?: React.ReactNode;
+}) {
   const look = LOOK[health];
   const badge = (
     <span
@@ -327,16 +344,22 @@ interface Box {
   x: number;
   y: number;
   tab: TabKey;
+  /** BOX_H unless set: a worker's brokers hang below it, smaller. */
+  h?: number;
 }
 const BOX_W = 160,
   BOX_H = 52,
   GAP_Y = 14,
   COL = 186,
-  MAX_COL = 6;
+  MAX_COL = 6,
+  SUB_H = 32,
+  SUB_GAP = 8;
 
 /** Every component in columns, left to right as a request goes: frontend, API instances, PostgreSQL and Valkey,
- * workers, their brokers, the gateways (inner ones right of the gateway they're reached through). Solid lines:
- * who talks to whom; dashed: workers copying the sync worker's projects. A box opens its tab. */
+ * workers with their brokers below them, the gateways (inner ones right of the gateway they're reached through).
+ * Solid lines: who talks to whom; a worker's line to a gateway has the colour of its latest check of it (the
+ * brokers connect from the worker's host, the same way). Dashed: workers copying the sync worker's projects. A box
+ * opens its tab. */
 function Diagram({
   t,
   svc,
@@ -395,17 +418,6 @@ function Diagram({
             tab: "workers" as TabKey,
           },
     ),
-    players.map((w) => {
-      const n = t.brokers.filter((b) => b.worker === w.name).length;
-      return {
-        id: `broker:${w.name}`,
-        kind: "broker" as Kind,
-        title: "Brokers",
-        sub: `${n} running on ${w.name}`,
-        health: (n ? "ok" : "idle") as Health,
-        tab: "brokers" as TabKey,
-      };
-    }),
     ...gwCols.map((c) =>
       c.map((g) => ({
         id: `gateway:${g.id}`,
@@ -433,29 +445,64 @@ function Diagram({
           },
         ],
   );
-  const colHeight = (n: number) => n * BOX_H + (n - 1) * GAP_Y;
-  const height = Math.max(...capped.map((c) => colHeight(c.length))) + 32;
+  // A worker taking playbooks has its brokers below it.
+  const brokersOf = (id: string): Omit<Box, "x" | "y"> | null => {
+    const w = players.find((p) => `worker:${p.name}` === id);
+    if (!w) return null;
+    const n = t.brokers.filter((b) => b.worker === w.name).length;
+    return {
+      id: `broker:${w.name}`,
+      kind: "broker",
+      title: n === 1 ? "1 broker" : `${n} brokers`,
+      sub: `running on ${w.name}`,
+      health: n ? "ok" : "idle",
+      tab: "brokers",
+      h: SUB_H,
+    };
+  };
+  const slot = (b: Omit<Box, "x" | "y">) => BOX_H + (brokersOf(b.id) ? SUB_GAP + SUB_H : 0);
+  const colHeight = (c: Omit<Box, "x" | "y">[]) =>
+    c.reduce((sum, b) => sum + slot(b), 0) + (c.length - 1) * GAP_Y;
+  const height = Math.max(...capped.map(colHeight)) + 32;
   const width = capped.length * COL - (COL - BOX_W) + 32;
   const boxes: Box[] = capped.flatMap((c, ci) => {
-    const top = (height - colHeight(c.length)) / 2;
-    return c.map((b, i) => ({ ...b, x: 16 + ci * COL, y: top + i * (BOX_H + GAP_Y) }));
+    let y = (height - colHeight(c)) / 2;
+    return c.flatMap((b) => {
+      const x = 16 + ci * COL,
+        top = y,
+        sub = brokersOf(b.id);
+      y += slot(b) + GAP_Y;
+      return sub
+        ? [
+            { ...b, x, y: top },
+            { ...sub, x, y: top + BOX_H + SUB_GAP },
+          ]
+        : [{ ...b, x, y: top }];
+    });
   });
   const byId = Object.fromEntries(boxes.map((b) => [b.id, b]));
   const of = (kind: Kind) => boxes.filter((b) => b.kind === kind);
-  const lines: { from: Box; to: Box; dashed?: boolean }[] = [];
-  const link = (from?: Box, to?: Box, dashed = false) => {
-    if (from && to) lines.push({ from, to, dashed });
+  const lines: { from: Box; to: Box; dashed?: boolean; check?: Health; why?: string }[] = [];
+  const link = (from?: Box, to?: Box, dashed = false, check?: Health, why?: string) => {
+    if (from && to) lines.push({ from, to, dashed, check, why });
   };
   for (const a of of("api")) {
     for (const f of of("frontend")) link(f, a);
     for (const x of [...of("database"), ...of("valkey")]) if (x.health !== "off") link(a, x);
   }
   for (const w of of("worker")) link(of("valkey")[0], w);
-  for (const w of players) {
-    const broker = byId[`broker:${w.name}`];
-    link(byId[`worker:${w.name}`], broker);
-    for (const g of gwCols[0] ?? []) link(broker, byId[`gateway:${g.id}`]);
-  }
+  for (const w of players)
+    for (const g of gwCols[0] ?? []) {
+      const c = g.checks?.find((x) => x.worker === w.name);
+      const why = `${w.name} to ${g.name}: ${!c ? "not checked" : c.ok ? "reachable" : c.error}`;
+      link(
+        byId[`worker:${w.name}`],
+        byId[`gateway:${g.id}`],
+        false,
+        !c ? "off" : c.ok ? "ok" : "down",
+        why,
+      );
+    }
   for (const g of t.gateways)
     if (g.via_id) link(byId[`gateway:${g.via_id}`], byId[`gateway:${g.id}`]);
   const sources = t.workers.filter((w) => w.source);
@@ -491,11 +538,33 @@ function Diagram({
             d={`M ${l.from.x + BOX_W} ${l.from.y + BOX_H / 2} h 14 V ${l.to.y + BOX_H / 2} h -14`}
           />
         ) : (
-          <path key={i} d={curve(l.from, l.to)} className="glodrik-topology-line" />
+          <path
+            key={i}
+            d={curve(l.from, l.to)}
+            className={`glodrik-topology-line${l.check ? ` glodrik-topology-check-${l.check}` : ""}`}
+          >
+            {l.why && <title>{l.why}</title>}
+          </path>
         ),
       )}
+      {players.map((w) => {
+        // A worker's brokers hang below it.
+        const a = byId[`worker:${w.name}`],
+          b = byId[`broker:${w.name}`];
+        return (
+          a &&
+          b && (
+            <path
+              key={`brokers:${w.name}`}
+              d={`M ${a.x + 24} ${a.y + BOX_H} V ${b.y}`}
+              className="glodrik-topology-line"
+            />
+          )
+        );
+      })}
       {boxes.map((b) => {
         const Icon = ICONS[b.kind];
+        const small = b.h !== undefined;
         return (
           <g
             key={b.id}
@@ -511,11 +580,16 @@ function Diagram({
               }
             }}
           >
-            <rect x={b.x} y={b.y} width={BOX_W} height={BOX_H} rx={8} />
-            <circle cx={b.x + BOX_W - 13} cy={b.y + 14} r={4.5} className="glodrik-topology-dot" />
+            <rect x={b.x} y={b.y} width={BOX_W} height={b.h ?? BOX_H} rx={8} />
+            <circle
+              cx={b.x + BOX_W - 13}
+              cy={b.y + (small ? (b.h ?? 0) / 2 : 14)}
+              r={4.5}
+              className="glodrik-topology-dot"
+            />
             <svg
               x={b.x + 11}
-              y={b.y + 9}
+              y={b.y + (small ? ((b.h ?? 0) - 16) / 2 : 9)}
               width={16}
               height={16}
               className="glodrik-topology-icon"
@@ -523,12 +597,18 @@ function Diagram({
             >
               <Icon />
             </svg>
-            <text x={b.x + 33} y={b.y + 22} className="glodrik-topology-title">
+            <text
+              x={b.x + 33}
+              y={b.y + (small ? (b.h ?? 0) / 2 + 5 : 22)}
+              className="glodrik-topology-title"
+            >
               {cut(b.title, 15)}
             </text>
-            <text x={b.x + 11} y={b.y + 41} className="glodrik-topology-sub">
-              {cut(b.sub, 24)}
-            </text>
+            {!small && (
+              <text x={b.x + 11} y={b.y + 41} className="glodrik-topology-sub">
+                {cut(b.sub, 24)}
+              </text>
+            )}
           </g>
         );
       })}
@@ -1143,6 +1223,21 @@ function BrokersTab({ brokers }: { brokers: Broker[] }) {
   );
 }
 
+/** The state badge's tooltip: each worker's latest check, or the gateway it's reached through. */
+function gatewayWhy(g: Gateway, via: string | undefined): React.ReactNode {
+  if (g.via_id) return `Has the state of ${via ?? "the gateway it's reached through"}`;
+  if (!g.checks?.length) return "No worker taking playbooks checked it in the last 45 seconds";
+  return (
+    <ul className="glodrik-plain-list">
+      {g.checks.map((c) => (
+        <li key={c.worker}>
+          {c.worker}: {c.ok ? `reachable (${Math.round((c.seconds ?? 0) * 1000)} ms)` : c.error}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: () => void }) {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState<Gateway | null>(null);
@@ -1246,19 +1341,12 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
                 </Td>
                 <Td dataLabel="Last 24 hours">
                   {!(g.reached + g.unreachable) ? (
-                    none("No jobs")
-                  ) : g.measured === "connections" ? (
+                    none("No connections")
+                  ) : (
                     <>
                       {g.reached} connections
                       {g.unreachable > 0 && (
                         <span className="glodrik-danger-text"> · {g.unreachable} failed</span>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {g.reached} reached
-                      {g.unreachable > 0 && (
-                        <span className="glodrik-danger-text"> · {g.unreachable} unreachable</span>
                       )}
                     </>
                   )}
@@ -1273,7 +1361,11 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
                   )}
                 </Td>
                 <Td dataLabel="State">
-                  <HealthBadge health={g.status} word={GATEWAY_WORDS[g.status]} />
+                  <HealthBadge
+                    health={g.status}
+                    word={GATEWAY_WORDS[g.status]}
+                    why={gatewayWhy(g, name(g.via_id))}
+                  />
                 </Td>
                 <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                   <RowActions
@@ -1303,7 +1395,7 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
       {shown.length > 0 && (
         <TableFooter
           {...paging.footer}
-          notes="From the brokers' connections through them in the last 24 hours; from their hosts' job results where there were none"
+          notes="State: the workers' checks every 15 seconds; Last 24 hours: the brokers' connections through them"
         />
       )}
       {deleting && (

@@ -55,7 +55,7 @@ After a crash, it first looks at the entries it had read but not acknowledged; t
 | `GLODRIK_PROJECT_SSH_KEY` | On workers copying clones: the SSH private key for the source |
 | `GLODRIK_PROJECT_PULL_TIMEOUT` | Seconds one copy may take, default 600 |
 | `GLODRIK_PROJECT_CLEANUP_INTERVAL` | Seconds between cleanups of the project cache, default 3600 (the first five minutes after start); 0 turns it off |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` and the other standard `OTEL_*` variables | OpenTelemetry over OTLP/HTTP (`telemetry.py`), as the API's. The worker sends where the API's settings page says (its heartbeat answer's `telemetry`, followed within 15 s), unless its own `OTEL_EXPORTER_OTLP_ENDPOINT` names another; without an endpoint nothing is sent. Traces: a span per job (`job`, with its kind and status); the calls to the API carry its trace context. Metrics: `glodrik.worker.jobs.running`, `glodrik.worker.job.duration` (by kind and status), `glodrik.worker.image.pulls` (by result), `glodrik.worker.disk.utilization` (the project cache's file system), `glodrik.broker.connections` (by gateway id, `direct` without one, and result: ok, auth_failed, unreachable, failed) and `glodrik.broker.connect.duration` (by gateway), from the broker's `connections.jsonl`, the host's CPU, memory and file systems, the process's CPU and memory. Logs with their job's trace. `service.name` `glodrik-worker`, `service.instance.id` the worker's name. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` and the other standard `OTEL_*` variables | OpenTelemetry over OTLP/HTTP (`telemetry.py`), as the API's. The worker sends where the API's settings page says (its heartbeat answer's `telemetry`, followed within 15 s), unless its own `OTEL_EXPORTER_OTLP_ENDPOINT` names another; without an endpoint nothing is sent. Traces: a span per job (`job`, with its kind and status); the calls to the API carry its trace context. Metrics: `glodrik.worker.jobs.running`, `glodrik.worker.job.duration` (by kind and status), `glodrik.worker.image.pulls` (by result), `glodrik.worker.disk.utilization` (the project cache's file system), `glodrik.broker.connections` (by gateway id, `direct` without one, and result: ok, auth_failed, unreachable, failed) and `glodrik.broker.connect.duration` (by gateway), from the broker's `connections.jsonl`, `glodrik.gateway.up` (1 or 0, by gateway id: the latest check of each gateway this worker connects to directly) and `glodrik.gateway.check.duration` (by gateway, until the sshd's greeting), the host's CPU, memory and file systems, the process's CPU and memory. Logs with their job's trace. `service.name` `glodrik-worker`, `service.instance.id` the worker's name. |
 
 Gateway certificates come from the API (`POST /api/internal/jobs/{id}/certificate`), so the worker never holds the CA. `GLODRIK_DEV_CA` is only for `run`.
 
@@ -110,6 +110,7 @@ Once an hour (`GLODRIK_PROJECT_CLEANUP_INTERVAL`), the worker removes clones of 
 
 1. **EE directory:** project (copied, or a git project's commit), inventory, SSH config and settings. It contains no secrets.
 2. **Scope:** `ansible-playbook --list-hosts` runs in the job's EE without network, with the installed `.glodrik/collections` and `.glodrik/roles` on Ansible's paths as for the job (the play's roles load while its hosts are listed), plus the `delegate_hosts` declared in the spec (resolved with `ansible --list-hosts` there if they are patterns). These hosts' connections open at once; with strict scope only they get one, otherwise every inventory host and hosts added at run time connect on demand.
+2a. **Gateways reachable:** the gateways the hosts in scope connect to directly are checked from the worker (`gatecheck.py`: TCP and the sshd's greeting, 5 s). If one can't be reached, the job ends with an error naming it and nothing else starts.
 3. **Become passwords** of hosts in scope go into the EE's inventory. That's accepted, as in AAP; passwordless sudo is recommended.
 4. **Broker directory:** SSH config, keys and passwords of the hosts in scope, and a new key for the gateways. The worker gets that key's certificate signed. Its key ID lists exactly the addresses of the hosts in scope.
 5. **Broker:** container `glodrik-job-<id>-broker`, rootless, as UID 65532. It opens the masters; the worker waits for `status.json` to report ready.
@@ -137,7 +138,7 @@ The JSON contract between the API and the worker.
     "ops":    {"kind": "ssh", "username": "ops", "password": "...", "become_password": "..."}
   },
   "gateways": {
-    "dmz": {"address": "192.0.2.10", "port": 2222, "gateway": null}
+    "dmz": {"address": "192.0.2.10", "port": 2222, "gateway": null, "label": "DMZ gateway"}
   },
   "inventory": {
     "hosts":  {"app01": {"address": "10.1.2.3", "credential": "ops", "gateway": "dmz", "vars": {}}},
@@ -155,6 +156,7 @@ The JSON contract between the API and the worker.
 - **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`.
 - **Host keys aren't checked,** as in AAP. The spec carries none.
 - **Gateways can chain** through their own `gateway`.
+- **Gateway checks:** a worker taking playbooks checks the gateways the API's heartbeat answer names (`gateways`: those connected to directly) with every heartbeat, and sends the results with the next one (`gateway_checks`: id, ok, error, seconds); the topology's gateway states and dispatch come from them.
 
 ## EE requirements
 
