@@ -738,6 +738,23 @@ class WorkerImage(BaseModel):
     digest: Annotated[str, Field(max_length=100)] | None = None
 
 
+class GatewayCheckIn(BaseModel):
+    """A worker's check of a gateway: its sshd answered (ok), or why not, and how long it took."""
+
+    gateway_id: uuid.UUID
+    ok: bool
+    error: Annotated[str, Field(max_length=255)] | None = None
+    seconds: Annotated[float, Field(ge=0)] | None = None
+
+
+class GatewayTarget(Out):
+    """A gateway a worker checks: one it connects to directly (not reached through another)."""
+
+    id: uuid.UUID
+    address: str
+    port: int
+
+
 # --- inventories ---------------------------------------------------------------
 
 
@@ -1808,6 +1825,8 @@ class HeartbeatIn(In):
     version: str | None = Field(default=None, max_length=63)
     running: int = Field(default=0, ge=0)
     images: list[WorkerImage] | None = Field(default=None, max_length=1000)  # None: not reported
+    # Its checks of the gateways the last answer named (None: not reported).
+    gateway_checks: list[GatewayCheckIn] | None = Field(default=None, max_length=1000)
 
 
 class HeartbeatOut(Out):
@@ -1821,6 +1840,8 @@ class HeartbeatOut(Out):
     # Where to send OpenTelemetry's signals (the settings page's): {endpoint, headers}; the worker's own OTEL_*
     # variables win.
     telemetry: dict[str, str | None] = {}
+    # The gateways to check before the next heartbeat (workers that take playbooks).
+    gateways: list[GatewayTarget] = []
 
 
 class CopyTarget(Out):
@@ -2118,10 +2139,20 @@ class BrokerOut(Out):
     started_at: datetime | None
 
 
+class GatewayCheckOut(Out):
+    """A worker's latest check of a gateway."""
+
+    worker: str
+    ok: bool
+    error: str | None
+    seconds: float | None
+    checked_at: datetime
+
+
 class GatewayStateOut(Out):
-    """A gateway and how it did, from the jobs of the last day: hosts set to it (on the host or a group) that
-    were reached or unreachable. status: ok, warning (some unreachable), down (all), idle (no job reached for
-    them), off (no host uses it)."""
+    """A gateway, its state from the workers' checks (status: ok, warning: some workers can't reach it, down: none
+    can, off: no worker checked it lately; a gateway reached through another is down when that one is, else as it
+    is), and the brokers' connections through it in the last day (reached, unreachable)."""
 
     id: uuid.UUID
     name: str
@@ -2134,9 +2165,8 @@ class GatewayStateOut(Out):
     unreachable: int
     last_used_at: datetime | None
     status: str
-    # What reached and unreachable count: "connections" (the brokers' through it in the last day), or "jobs"
-    # (its hosts' results in the last day's jobs, where no connection went through it).
-    measured: str = "jobs"
+    # The online workers' latest checks, by worker name; none for a gateway reached through another.
+    checks: list[GatewayCheckOut] = []
 
 
 class TopologyOut(Out):

@@ -247,6 +247,23 @@ export const GRAPHS: Record<PerfKind, PerfGraph[]> = {
   ],
   gateway: [
     {
+      title: "Workers reaching it",
+      format: "count",
+      lines: [{ names: ["glodrik.gateway.up"], label: "Workers" }],
+    },
+    {
+      title: "Check time",
+      format: "seconds",
+      lines: [
+        { names: ["glodrik.gateway.check.duration.p50"], label: "Median", combine: "max" },
+        {
+          names: ["glodrik.gateway.check.duration.p95"],
+          label: "95th percentile",
+          combine: "max",
+        },
+      ],
+    },
+    {
       title: "Connections through it",
       format: "rate",
       lines: [{ names: ["glodrik.broker.connections"], by: "result", words: RESULT_WORDS }],

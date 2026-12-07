@@ -42,6 +42,7 @@ from . import (
     dispatch,
     environments,
     frontends,
+    gateway_checks,
     inventories,
     jobspec,
     lifecycle,
@@ -6058,8 +6059,9 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
 
 @internal.post("/workers/{name}/heartbeat", response_model=s.HeartbeatOut)
 def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDep, request: Request):
-    """Registers the worker or updates it. The answer says its state, whether to resync (once per request
-    by an admin) and its self-healing setting."""
+    """Registers the worker or updates it, with its checks of the gateways (gateway_checks.py). The answer says its
+    state, whether to resync (once per request by an admin), its self-healing setting and, for workers taking
+    playbooks, the gateways to check."""
     now = datetime.now(UTC)
     worker = session.scalars(select(m.Worker).where(m.Worker.name == name).with_for_update()).first()
     new = worker is None
@@ -6073,6 +6075,9 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     worker.running, worker.last_seen_at = body.running, now
     if body.images is not None:
         worker.images = [i.model_dump() for i in body.images]
+    if body.gateway_checks:
+        session.flush()  # a new worker's row, for its checks
+        gateway_checks.record(session, worker, body.gateway_checks, now)
     resync = worker.resync_requested_at is not None
     worker.resync_requested_at = None
     inspect = environments.claim(session, worker, now)
@@ -6087,6 +6092,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         self_heal_minutes=worker.self_heal_minutes,
         inspect=inspect,
         telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers},
+        gateways=gateway_checks.targets(session) if body.role in dispatch.PLAYBOOKS else [],
     )
 
 

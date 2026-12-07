@@ -10,6 +10,10 @@ fewest running and assigned jobs, and goes on that worker's queue (<prefix>:work
   the sync that fetched it or its copy from that sync's source is as of a time after the sync finished;
 - a playbook job of a local project: any worker taking playbooks.
 
+Playbook jobs prefer workers whose latest checks reach the gateways their inventory uses (gateway_checks.py); if
+none does, they still get one: their limit may not need that gateway, and the worker checks the gateways the job's
+hosts use when it starts.
+
 Without an eligible worker, the job keeps waiting with a reason; every run looks at all waiting jobs, in
 batches, so jobs no worker can take don't hold up newer ones. dispatch() runs right after launches,
 finished syncs and copy reports, and every few seconds in a thread; several API instances may run it,
@@ -25,7 +29,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select, true, tuple_
 
-from . import lifecycle, queue
+from . import gateway_checks, lifecycle, queue
 from . import models as m
 
 log = logging.getLogger("glodrik.dispatch")
@@ -163,6 +167,10 @@ def _assign(
                     w for w in candidates if has_commit(session, w, job.project_id, job.project_revision, cache)
                 ]
                 reason = f"no online worker has commit {job.project_revision[:12]} of the project yet"
+            if len(candidates) > 1 and job.inventory_id is not None:
+                gws = _inventory_gateways(session, job.inventory_id, cache)
+                reaching = [w for w in candidates if not gateway_checks.unreachable(session, w, gws, now)]
+                candidates = reaching or candidates
         if not candidates:
             job.pending_reason = reason
             job.no_worker_since = job.no_worker_since or now
@@ -173,6 +181,16 @@ def _assign(
         job.no_worker_since = None
         assigned.append((worker.name, str(job.id)))
     return assigned
+
+
+def _inventory_gateways(session, inventory_id, cache: dict) -> set:
+    """The gateways an inventory's hosts and groups are set to (cached per dispatch run)."""
+    key = ("gateways", inventory_id)
+    if key not in cache:
+        hosts = select(m.Host.gateway_id).where(m.Host.inventory_id == inventory_id, m.Host.gateway_id.is_not(None))
+        groups = select(m.Group.gateway_id).where(m.Group.inventory_id == inventory_id, m.Group.gateway_id.is_not(None))
+        cache[key] = set(session.scalars(hosts.union(groups)))
+    return cache[key]
 
 
 def _wait(seconds: float) -> str:

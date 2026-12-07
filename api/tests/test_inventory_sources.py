@@ -464,6 +464,40 @@ def test_launch_gets_the_layers(api, inv, db, client, worker):
     assert rendered["all"]["children"]["site_vienna-dc1"]["vars"]["ansible_group_priority"] == 3
 
 
+def test_certificate_for_sourced_hosts_behind_a_gateway(api, inv, db, client, worker, tmp_path):
+    """A sourced host's address and port are the source's (as the job's spec has them), also for the gateway
+    certificate: the worker asks for those, and the API allows them."""
+    import subprocess
+
+    src = add_source(api, inv, "netbox")
+    sync(db, src["id"], NETBOX)
+    gw = api.post("/gateways", {"name": f"gw-{uid()}", "address": "192.0.2.50"})
+    web = hosts_by_name(api, inv)["web1.example.com"]
+    api.patch(f"/inventories/{inv['id']}/hosts/{web['id']}", {"gateway_id": gw["id"]})
+    template = api.post(
+        "/templates",
+        {
+            "name": f"tmpl-{uid()}",
+            "project_id": inv["project"]["id"],
+            "playbook": "site.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee_for(api, inv["id"]),
+        },
+    )
+    job = api.post(f"/templates/{template['id']}/launch", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    host = spec["inventory"]["hosts"]["web1.example.com"]
+    assert (host["address"], host["port"], host["gateway"]) == ("10.0.0.11", 2222, gw["id"])
+    _start(client, worker, job)
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(tmp_path / "k")], check=True)
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/certificate",
+        headers=worker,
+        json={"public_key": (tmp_path / "k.pub").read_text(), "destinations": ["10.0.0.11:2222"]},
+    )
+    assert r.status_code == 200, r.text
+
+
 def _start(client, worker, job):
     """Acts as the worker "w", which the job was dispatched to."""
     r = client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)

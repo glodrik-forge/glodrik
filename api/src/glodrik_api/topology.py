@@ -4,8 +4,8 @@
 
 Each API instance keeps a heartbeat in Valkey (<prefix>:api:<instance>, expiring), with its version and
 background threads; topology() adds PostgreSQL, Valkey, the workers with their copies, the connection brokers
-(one per running playbook job) and the gateways with how their hosts did in the last day's jobs. Gateways have
-no heartbeat of their own: they only forward SSH, so their jobs are what tells.
+(one per running playbook job) and the gateways with the workers' checks of them (gateway_checks.py) and the brokers'
+connections through them in the last day.
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from importlib import metadata
 
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 
-from . import frontends, queue
+from . import frontends, gateway_checks, queue
 from . import models as m
 from . import schemas as s
 
@@ -148,13 +148,18 @@ def _valkey(v, keys: queue.Keys, workers: list[m.Worker]) -> s.ComponentOut:
     )
 
 
+def _seen(w: m.Worker, offline_seconds: float, now: datetime) -> bool:
+    """A heartbeat within offline_seconds: the worker is online, whatever its state."""
+    return w.last_seen_at >= now - timedelta(seconds=offline_seconds)
+
+
 def workers(session, offline_seconds: float, now: datetime | None = None) -> list[s.WorkerOut]:
     now = now or datetime.now(UTC)
     names = dict(session.execute(select(m.Project.id, m.Project.name)).all())
     out = []
     for w in session.scalars(select(m.Worker).order_by(m.Worker.name)):
         o = s.WorkerOut.model_validate(w)
-        o.online = w.last_seen_at >= now - timedelta(seconds=offline_seconds)
+        o.online = _seen(w, offline_seconds, now)
         copies = session.scalars(select(m.WorkerCopy).where(m.WorkerCopy.worker_id == w.id)).all()
         o.copies = sorted(
             (
@@ -228,10 +233,14 @@ def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tup
 
 
 def gateways(
-    session, now: datetime | None = None, connections: dict[str, dict] | None = None
+    session,
+    checking: list[m.Worker],
+    now: datetime | None = None,
+    connections: dict[str, dict] | None = None,
 ) -> list[s.GatewayStateOut]:
-    """connections: the brokers' connections per gateway in the last day (metrics_store.Store.connections); a
-    gateway they went through is judged by them, the others by their hosts' job results."""
+    """Each gateway's state from the checks of the workers that check it (checking: online, taking playbooks;
+    gateway_checks.py), and the brokers' connections through it in the last day (metrics_store.Store.connections):
+    opened or a refused login count as reached (the gateway did its part), not reached or failed as unreachable."""
     now = now or datetime.now(UTC)
     connections = connections or {}
     gws = session.scalars(select(m.Gateway).order_by(m.Gateway.name)).all()
@@ -240,47 +249,10 @@ def gateways(
     teams = dict(session.execute(select(m.Team.id, m.Team.name)).all())
     orgs = dict(session.execute(select(m.Organization.id, m.Organization.name)).all())
     behind = _hosts_behind(session, gws)
-    wanted = set().union(*behind.values())
-    results: dict[tuple[uuid.UUID, str], tuple[int, int, datetime | None]] = {}
-    if wanted:
-        rows = session.execute(
-            select(
-                m.Job.inventory_id,
-                m.JobHostSummary.host,
-                func.count().filter(m.JobHostSummary.unreachable == 0),
-                func.count().filter(m.JobHostSummary.unreachable > 0),
-                func.max(m.Job.finished_at),
-            )
-            .join(m.Job, m.Job.id == m.JobHostSummary.job_id)
-            .where(m.Job.finished_at >= now - GATEWAY_WINDOW, m.Job.inventory_id.in_({inv for inv, _ in wanted}))
-            .group_by(m.Job.inventory_id, m.JobHostSummary.host)
-        ).all()
-        results = {(inv, host): (ok, bad, last) for inv, host, ok, bad, last in rows}
+    states = gateway_checks.states(session, list(gws), checking, now)
     out = []
     for g in gws:
-        pairs = behind[g.id]
-        found = [results[p] for p in pairs if p in results]
-        reached, unreachable = sum(r[0] for r in found), sum(r[1] for r in found)
-        last = max((r[2] for r in found if r[2]), default=None)
-        measured = "jobs"
-        if (c := connections.get(str(g.id))) is not None:
-            # A refused login still went through the gateway; a host not reached may be the gateway's fault.
-            reached, unreachable = (
-                c.get("ok", 0) + c.get("auth_failed", 0),
-                c.get("unreachable", 0) + c.get("failed", 0),
-            )
-            last, measured = c["last"], "connections"
-        status = (
-            "off"
-            if not pairs and measured == "jobs"
-            else "idle"
-            if not reached + unreachable
-            else "down"
-            if not reached
-            else "warning"
-            if unreachable
-            else "ok"
-        )
+        c = connections.get(str(g.id)) or {}
         owner = teams.get(g.team_id, "?") if g.team_id else orgs.get(g.organization_id, "?")
         out.append(
             s.GatewayStateOut(
@@ -290,12 +262,12 @@ def gateways(
                 port=g.port,
                 via_id=g.via_id,
                 owner=owner,
-                hosts=len(pairs),
-                reached=reached,
-                unreachable=unreachable,
-                last_used_at=last,
-                status=status,
-                measured=measured,
+                hosts=len(behind[g.id]),
+                reached=c.get("ok", 0) + c.get("auth_failed", 0),
+                unreachable=c.get("unreachable", 0) + c.get("failed", 0),
+                last_used_at=c.get("last"),
+                status=states[g.id].status,
+                checks=states[g.id].checks,
             )
         )
     return out
@@ -307,7 +279,10 @@ def topology(session, v, keys: queue.Keys, settings, metrics_engine=None) -> s.T
         api = _api(v, keys)
     except Exception:  # noqa: BLE001 - Valkey down: the Valkey entry says so
         api = []
-    ws = workers(session, settings.worker_offline_seconds)
+    from .dispatch import PLAYBOOKS  # dispatch imports app, which imports this module
+
+    now = datetime.now(UTC)
+    ws = workers(session, settings.worker_offline_seconds, now)
     rows = session.scalars(select(m.Worker)).all()
     try:
         fronts = frontends.listing(v, keys)
@@ -320,7 +295,13 @@ def topology(session, v, keys: queue.Keys, settings, metrics_engine=None) -> s.T
         valkey=_valkey(v, keys, rows),
         workers=ws,
         brokers=brokers(session),
-        gateways=gateways(session, connections=_connections(metrics_engine)),
+        gateways=gateways(
+            session,
+            # Every worker that checks, down or disabled too: they still reach the gateways or not.
+            [w for w in rows if w.role in PLAYBOOKS and _seen(w, settings.worker_offline_seconds, now)],
+            now,
+            _connections(metrics_engine),
+        ),
     )
     log.debug("topology in %.3f s", time.monotonic() - started)
     return out

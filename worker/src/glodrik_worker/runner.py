@@ -35,8 +35,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import gatecheck, projects, telemetry
 from . import images as images_mod
-from . import projects, telemetry
 from . import requirements as requirements_mod
 from . import scope as scope_mod
 from . import upload as upload_mod
@@ -154,6 +154,10 @@ class Stopper:
         if self.reason == "canceled":
             return "canceled", rc or 1
         return status, rc
+
+
+class GatewayDown(RuntimeError):
+    """A gateway the job's hosts use can't be reached from this worker: the job doesn't start."""
 
 
 def _label() -> str:
@@ -463,6 +467,9 @@ def run(
         in_scope = scope_mod.allowed(spec, planned)
         if on_scope:
             on_scope(sorted(planned))
+        # No job through a gateway this worker can't reach (gatecheck.py): checked now, before the broker starts.
+        if why := gatecheck.down([g for g in gateways_in_use(spec, in_scope) if g.gateway is None]):
+            raise GatewayDown(why)
 
         # 2. Broker directory with the credentials of hosts in scope, and the
         #    gateway certificate allowing exactly their addresses.

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 René Koch */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The topology diagram (pages/Topology.tsx): boxes outlined in their state's colour, each opening its tab. */
+/* The topology diagram (pages/Topology.tsx): boxes outlined in their state's colour, each opening its tab; lines to
+   gateways in the colour of the worker's check. */
 .glodrik-topology-panel {
   margin-block-start: 1rem;
   padding: 1rem;
@@ -72,6 +73,17 @@
   fill: none;
   stroke: var(--glodrik-border);
   stroke-width: 1.5;
+}
+/* A worker's line to a gateway: its latest check of it. */
+.glodrik-topology-check-ok {
+  stroke: var(--glodrik-chart-success);
+}
+.glodrik-topology-check-down {
+  stroke: var(--glodrik-chart-failure);
+  stroke-width: 2;
+}
+.glodrik-topology-check-off {
+  stroke-dasharray: 4 3;
 }
 .glodrik-topology-copy {
   fill: none;

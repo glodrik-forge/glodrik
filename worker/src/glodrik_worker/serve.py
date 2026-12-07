@@ -55,7 +55,7 @@ from typing import Any
 
 import valkey
 
-from . import images, metricpoints, preview, projects, runner, telemetry
+from . import gatecheck, images, metricpoints, preview, projects, runner, telemetry
 from .mask import Masker
 from .spec import InventorySyncSpec, JobSpec, Registry, SyncSpec, parse_any
 
@@ -385,9 +385,16 @@ class Heartbeat(threading.Thread):
     """Registers the worker and keeps it online in the API every 15 s. Asks the copier for a full copy when
     an admin requests a resync, and every self_heal_minutes while down if self-healing is on."""
 
-    def __init__(self, worker: Worker, copier: Copier | None, inspector: Inspector | None = None) -> None:
+    def __init__(
+        self,
+        worker: Worker,
+        copier: Copier | None,
+        inspector: Inspector | None = None,
+        checker: gatecheck.Checker | None = None,
+    ) -> None:
         super().__init__(name="glodrik-heartbeat", daemon=True)
         self.worker, self.copier, self.inspector = worker, copier, inspector
+        self.checker = checker if checker is not None else gatecheck.Checker()
         self.stopping = threading.Event()
         self.state: str | None = None
         self.last_heal = time.monotonic()
@@ -400,10 +407,13 @@ class Heartbeat(threading.Thread):
                 fields["images"] = images.local_images()
             except (OSError, subprocess.SubprocessError) as e:
                 log.warning("couldn't list the images: %s", e)
+        if checks := self.checker.run():  # none to check: none sent, and the metric forgets them
+            fields["gateway_checks"] = checks
         answer = w.api.heartbeat(
             w.name, role=w.role, source=projects.own_source(), version=version(), running=1 if w.busy else 0, **fields
         )
         telemetry.follow(answer.get("telemetry"))  # the settings page's OTLP endpoint
+        self.checker.targets = answer.get("gateways") or []
         if self.inspector is not None:
             for ee_id in answer.get("inspect") or []:
                 self.inspector.request(ee_id)
