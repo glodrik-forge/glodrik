@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-minor_changes:
-  - Demo data, to see how Glodrik is set up - ``python -m glodrik_api demo-data`` creates a credential, a project,
-    an inventory and two templates, one of them with a survey whose questions depend on earlier answers;
-    ``--remove`` deletes them again.
-  - API - ``GLODRIK_API_NAME`` sets the API's name in the topology (default the hostname).
-...

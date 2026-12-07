@@ -8,3 +8,22 @@ releases:
     release_date: '2026-12-03'
   0.1.0a2:
     release_date: '2026-12-03'
+  0.1.0rc1:
+    changes:
+      minor_changes:
+      - API - ``GLODRIK_API_NAME`` sets the API's name in the topology (default the
+        hostname).
+      - Demo data, to see how Glodrik is set up - ``python -m glodrik_api demo-data``
+        creates a credential, a project, an inventory and two templates, one of them
+        with a survey whose questions depend on earlier answers; ``--remove`` deletes
+        them again.
+      - GitHub now offers issue forms for bug reports, feature requests, questions,
+        and feedback.
+      - The ``glodrik.report`` collection moved to a repository of its own, github.com/glodrik-forge/ansible-collection-glodrik.report.
+        The API image serves the version it pins, as before at ``/api/external/collection``;
+        ``GLODRIK_COLLECTION_DIR`` has no default anymore.
+    fragments:
+    - collection-repository.yml
+    - demo-data.yml
+    - issue-templates.yml
+    release_date: '2026-12-07'
