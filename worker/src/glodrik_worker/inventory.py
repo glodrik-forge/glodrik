@@ -276,11 +276,8 @@ def run(
     render(spec, eedir, fill_project)
     vaulted = vault_mod.scan(spec, eedir, ee_cmd(spec, eedir, ee_uid))
     warnings = []
-    if vaulted.failed and spec.vaults:
-        warnings.append(
-            f"{vaulted.failed} vaulted value(s) in the project don't open with the sync's vault "
-            "credentials: Ansible can't decrypt them either"
-        )
+    if spec.vaults and (unopened := vault_mod.unopened_warning(vaulted, "sync's")):
+        warnings.append(unopened)
     masker = Masker(spec.secrets() + vaulted.values, spec.mask_patterns)
     follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
     stopper = Stopper(f"glodrik-job-{spec.job_id}-inventory", spec.timeout, canceled, grace=5)

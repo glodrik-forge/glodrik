@@ -109,7 +109,7 @@ def test_vaulted_values_are_masked(cli, api, working_copy, vault_credential):  #
         assert secret not in events
     job = api.call("GET", f"/jobs/{job_id}")
     assert job["status"] == "successful"
-    assert any("1 vaulted value(s)" in w and "don't open" in w for w in job["warnings"]), job["warnings"]
+    assert any("1 vaulted value(s) don't open" in w and "in other.yml:" in w for w in job["warnings"]), job["warnings"]
 
 
 def test_without_the_vault_credential(cli, working_copy):  # noqa: F811

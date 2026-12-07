@@ -4,7 +4,8 @@
 
 stdin: {"ids": [[vault id, password file]], "files": [paths relative to the project, the working directory]},
 and for an inventory sync "seal": the inventory ansible-inventory wrote.
-stdout: {"values": [what the vaulted content decrypts to], "failed": blobs no password opened, "sealed": n}.
+stdout: {"values": [what the vaulted content decrypts to], "failed": blobs no password opened, "unopened":
+{file: how many of them it holds}, "sealed": n}.
 
 It decrypts with Ansible's own vault code, so every format Ansible reads is read the same. Besides the job's
 vault passwords, it uses those the project's ansible.cfg names, as ansible-playbook would: what they decrypt
@@ -30,8 +31,12 @@ import yaml
 from ansible import constants as C
 from ansible.parsing.vault import VaultLib, VaultSecret
 
-# An encrypted value: its header, then lines of hex (indented in YAML; JSON escapes the newlines).
-BLOB = re.compile(r"\$ANSIBLE_VAULT;[^\s;]+;[^\s;]+(?:;[^\s]+)?(?:[ \t]*\n[ \t]*[0-9a-fA-F]+)+")
+# An encrypted value: its header, then lines of hex (indented in YAML; JSON escapes the newlines). A line is hex to
+# its end (or a comment, or the end of a JSON string), so the next YAML key isn't taken for one ("db_user:").
+BLOB = re.compile(
+    r"\$ANSIBLE_VAULT;[^\s;]+;[^\s;]+(?:;[^\s]+)?"
+    r"(?:[ \t]*\n[ \t]*[0-9a-fA-F]+(?=[ \t]*(?:\r?\n|$|#)|[\"'\\,}\]]))+"
+)
 
 
 def vault_secrets(ids):
@@ -136,16 +141,15 @@ def seal(path, found, vault):
 def main():
     req = json.load(sys.stdin)
     vault = VaultLib(vault_secrets(req["ids"]))
-    values, tried, failed, found = set(), set(), 0, {}
+    values, tried, unopened, found = set(), set(), {}, {}
 
-    def decrypt(blob):
+    def decrypt(blob, name):
         """The plaintext, the vault ID and the secret that opened it; None if none did."""
-        nonlocal failed
         try:
             plain, vault_id, secret = vault.decrypt_and_get_vault_id(blob.encode())
             return plain.decode("utf-8", "replace"), vault_id, secret
         except Exception:  # noqa: BLE001 - no password opens it: Ansible can't either
-            failed += 1
+            unopened[name] = unopened.get(name, 0) + 1
             return None
 
     for name in req["files"]:
@@ -155,7 +159,7 @@ def main():
         except OSError:
             continue
         if text.lstrip().startswith("$ANSIBLE_VAULT;"):
-            opened = decrypt(text.strip())
+            opened = decrypt(text.strip(), name)
             if opened is None:
                 continue
             text = opened[0]
@@ -170,11 +174,20 @@ def main():
                 if blob in tried:
                     continue
                 tried.add(blob)
-                opened = decrypt(blob)
+                opened = decrypt(blob, name)
                 if opened is not None:
                     values.add(opened[0])
     sealed_count = seal(req["seal"], found, vault) if req.get("seal") else 0
-    print(json.dumps({"values": sorted({v.strip() for v in values} - {""}), "failed": failed, "sealed": sealed_count}))
+    print(
+        json.dumps(
+            {
+                "values": sorted({v.strip() for v in values} - {""}),
+                "failed": sum(unopened.values()),
+                "unopened": unopened,
+                "sealed": sealed_count,
+            }
+        )
+    )
 
 
 main()
