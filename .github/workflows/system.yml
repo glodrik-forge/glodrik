@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The system and UI tests, for ci.yml and release.yml: in three jobs side by side, each with its own stack (the
-# UI tests build on each other in one browser page, so each file stays whole). About the same time each. The
-# images they run are built all at once before the tests; with `cache` (ci.yml), each comes from GitHub's cache
-# while its files and the week are the same. Releases build them fresh.
+# The system and UI tests, for ci.yml and release.yml: in six jobs side by side, each with its own stack, about
+# the same time each. test_projects.py is split by its tests' names, the UI tests by file (they build on each other
+# in one browser page per file), the other files in two groups. The second of each pair takes what the first doesn't
+# name, so new tests run there. The images they run are built all at once before the tests; with `cache` (ci.yml),
+# each comes from GitHub's cache while its files and the week are the same. Releases build them fresh.
 name: System tests
 
 "on":
@@ -32,15 +33,28 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - name: projects
+          - name: projects 1
             tests: tests/system/test_projects.py
-            ui: false
-          - name: UI
+            select: proxy_ca_submodules_and_lfs or workers_copy or ssh_project or timeouts or links_out
+          - name: projects 2
+            tests: tests/system/test_projects.py
+            select: not (proxy_ca_submodules_and_lfs or workers_copy or ssh_project or timeouts or links_out)
+          - name: UI 1
             tests: tests/system/test_ui.py
             ui: true
-          - name: the rest
-            tests: tests/system --ignore=tests/system/test_projects.py --ignore=tests/system/test_ui.py
-            ui: false
+          - name: UI 2
+            tests: tests/system/test_ui_admin.py
+            ui: true
+            sso: true
+          - name: the rest 1
+            tests: >-
+              tests/system/test_cli.py tests/system/test_environments.py
+              tests/system/test_vault.py tests/system/test_telemetry.py
+          - name: the rest 2
+            tests: >-
+              tests/system --ignore=tests/system/test_projects.py --ignore-glob=tests/system/test_ui*.py
+              --ignore=tests/system/test_cli.py --ignore=tests/system/test_environments.py
+              --ignore=tests/system/test_vault.py --ignore=tests/system/test_telemetry.py
     defaults:
       run:
         shell: bash
@@ -66,12 +80,12 @@ jobs:
       - name: Install the browser
         if: matrix.part.ui
         run: tests/.venv/bin/playwright install --with-deps chromium
-      # Keycloak only for the UI tests: single sign-on is theirs.
+      # Keycloak only for test_ui_admin.py: single sign-on is its.
       - name: Start the development services
         env:
-          UI: ${{ matrix.part.ui }}
+          SSO: ${{ matrix.part.sso }}
         run: |
-          if [[ $UI == true ]]; then python dev/dev.py up; else python dev/dev.py up --no-sso; fi
+          if [[ $SSO == true ]]; then python dev/dev.py up; else python dev/dev.py up --no-sso; fi
       # The cache keys: an image's files, and the week, so the base images don't get old.
       - name: The week
         id: week
@@ -157,8 +171,10 @@ jobs:
       - name: pytest, with the backend and the worker in their images
         env:
           TESTS: ${{ matrix.part.tests }}
+          SELECT: ${{ matrix.part.select }}
         run: |
-          read -ra tests <<< "$TESTS"  # a path and its options
+          read -ra tests <<< "$TESTS"  # paths and their options
+          if [[ -n $SELECT ]]; then tests+=(-k "$SELECT"); fi
           GLODRIK_TEST_IMAGES=1 GLODRIK_TEST_IMAGES_BUILT=1 tests/.venv/bin/pytest "${tests[@]}"
 
 ...

@@ -12,7 +12,7 @@ dev/dev.py up                                   # PostgreSQL, Valkey and Keycloa
 (cd api && python3.15 -m venv .venv && .venv/bin/pip install -e '.[test]')
 (cd worker && python3.15 -m venv .venv && .venv/bin/pip install -e '.[test]')
 python3.15 -m venv tests/.venv && tests/.venv/bin/pip install -r tests/system/requirements.txt
-tests/.venv/bin/playwright install chromium     # for test_ui.py
+tests/.venv/bin/playwright install chromium     # for the UI tests
 tests/.venv/bin/pytest tests/system
 ```
 
@@ -31,7 +31,7 @@ plays a controller elsewhere in `test_external_runs.py`.
 | `GLODRIK_TEST_IMAGES` | Set: the backend and the worker run in their images, built from `api/` and `worker/Containerfile`, as in CI; else as processes from their `.venv` |
 | `GLODRIK_TEST_IMAGES_BUILT` | Set: the images (management EE, broker, backend, worker, frontend) are built from this checkout already, as CI does before the tests; none is built, a missing one stops the run |
 
-`test_ui.py` signs in once at its start: a selection with `-k` must include `sign_in`.
+Each UI test file signs in once at its start: a selection with `-k` must include `sign_in`.
 
 ## :clipboard: What the tests cover
 
@@ -46,6 +46,7 @@ plays a controller elsewhere in `test_external_runs.py`.
 | `test_cli.py` | The CLI downloaded from the backend: tokens, test runs, their requirements files, Ctrl-C |
 | `test_library.py` | The Library with the real ansible-galaxy: publishing, the import job, installing collections and roles (with a role's dependency, through the v1 API and signed downloads), a tampered tarball |
 | `test_telemetry.py` | OpenTelemetry export and the metrics store |
-| `test_ui.py` | The UI in Chromium through the frontend's nginx: every page's main paths, and what nginx forwards |
+| `test_ui.py` | The UI in Chromium through the frontend's nginx, first half: signing in, folders, templates, launching and live output, jobs, projects, the Library, inventories, users and access |
+| `test_ui_admin.py` | The UI's second half: organizations and teams, surveys, schedules, notifications, tokens, credentials, Galaxy servers, topology, execution environments, search, the overview, signing out, single sign-on, and what nginx forwards |
 
 Tests that need real hosts behind a gateway (lab VMs) aren't part of this repository.
