@@ -5,7 +5,7 @@ collection versions, remote sources to sync from, and the jobs that import and s
 namespace. Every organization gets the Library first in its Galaxy servers ("library" in galaxy_credential_ids).
 
 Revision ID: 7a2c5e9d1b40
-Revises: 3f9b1d6c4e82
+Revises: 5d2a8c71e9f4
 """
 
 import sqlalchemy as sa
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB as Json
 
 revision = "7a2c5e9d1b40"
-down_revision = "3f9b1d6c4e82"
+down_revision = "5d2a8c71e9f4"
 branch_labels = None
 depends_on = None
 
