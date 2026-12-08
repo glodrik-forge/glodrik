@@ -16,6 +16,7 @@ use on it syncs.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
@@ -669,9 +670,36 @@ def _remote_refs(session, acc, src: m.LibraryRemoteSource, body, current: m.Libr
 def list_remote_sources(
     session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
 ):
-    from .routes import _list_owned
+    from .routes import _list_owned, _sync_started
 
-    return _list_owned(session, acc, REMOTE, organization, team)
+    return _sync_started(session, _list_owned(session, acc, REMOTE, organization, team))
+
+
+@user.get("/remote-sources/sync-activity", response_model=list[s.DayFigures])
+def remote_sources_sync_activity(
+    session: SessionDep,
+    acc: AccessDep,
+    start: datetime,
+    end: datetime,
+    tz: str = "UTC",
+    organization: uuid.UUID | None = None,
+    team: uuid.UUID | None = None,
+    by_source: bool = False,
+):
+    """The remote sources list's sync activity, as the projects list's: the syncs of the sources the user can see
+    between start and end, per day in tz, by how they ended. by_source: per day and source (object_id)."""
+    from .routes import _list_owned, _sync_activity
+
+    ids = [x.id for x in _list_owned(session, acc, REMOTE, organization, team)]
+    return _sync_activity(
+        session,
+        m.Job.kind == "library_sync",
+        m.Job.library_remote_source_id.in_(ids),
+        start=start,
+        end=end,
+        tz=tz,
+        by=m.Job.library_remote_source_id if by_source else None,
+    )
 
 
 @user.post("/remote-sources", response_model=s.RemoteSourceOut, status_code=201)

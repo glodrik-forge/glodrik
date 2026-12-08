@@ -165,6 +165,19 @@ export function parseCollections(
 
 /** "1.2 MB", "340 KB". */
 /** A sync's outcome: "3 new, 1 failed, 12 removed". */
+/** What a remote source syncs, as counts of its entries: "3 collections, 1 role" (a namespace is one entry). */
+export function syncsText(r: Pick<RemoteSource, "collections" | "roles">): string {
+  const parts = [
+    [r.collections.length, "collection"],
+    [r.roles.length, "role"],
+  ] as const;
+  const text = parts
+    .filter(([n]) => n > 0)
+    .map(([n, word]) => `${n} ${word}${n === 1 ? "" : "s"}`)
+    .join(", ");
+  return text || "Nothing yet";
+}
+
 /** A remote source's state, as a project's: a canceled sync leaves the versions before it, so the state before it. */
 export function remoteSourceState(
   r: Pick<RemoteSource, "sync_status" | "synced_at">,

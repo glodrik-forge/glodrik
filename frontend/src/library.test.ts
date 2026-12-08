@@ -17,6 +17,7 @@ import {
   requirementsYml,
   sourceText,
   syncResultText,
+  syncsText,
 } from "./library";
 
 const v = (version: string, state: CollectionVersion["state"] = "ok") =>
@@ -157,5 +158,17 @@ describe("remoteSourceState", () => {
     expect(remoteSourceState({ sync_status: "error", synced_at: at })).toBe("failed");
     expect(remoteSourceState({ sync_status: "canceled", synced_at: at })).toBe("synced");
     expect(remoteSourceState({ sync_status: "canceled", synced_at: null })).toBe("never");
+  });
+});
+
+describe("syncsText", () => {
+  const entries = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `acme.c${i}` }));
+  it("counts what a remote source syncs", () => {
+    expect(syncsText({ collections: entries(3), roles: entries(1) } as never)).toBe(
+      "3 collections, 1 role",
+    );
+    expect(syncsText({ collections: entries(1), roles: [] } as never)).toBe("1 collection");
+    expect(syncsText({ collections: [], roles: entries(2) } as never)).toBe("2 roles");
+    expect(syncsText({ collections: [], roles: [] })).toBe("Nothing yet");
   });
 });

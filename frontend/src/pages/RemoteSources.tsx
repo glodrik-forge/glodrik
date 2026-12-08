@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Library's remote sources (docs: design/library.md#remote-sources-and-syncing): the Galaxy servers content is
-// synced from, with what they sync and their last sync; each opens its page (RemoteSource.tsx), the form is a
-// page of its own (RemoteSourceForm.tsx).
+// synced from, laid out as the projects list (ProjectList.tsx): their states and sync activity, the list with what
+// they sync and their last sync; each opens its page (RemoteSource.tsx), the form is a page of its own
+// (RemoteSourceForm.tsx).
 
 import {
   Alert,
@@ -15,10 +16,11 @@ import {
   Title,
   Toolbar,
   ToolbarContent,
+  ToolbarGroup,
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -27,10 +29,13 @@ import { Link, useNavigate } from "react-router";
 import { api, can, type Job, type RemoteSource } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CreateFirst } from "../components/CreateFirst";
+import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { SyncStateCell } from "../components/ProjectStatus";
 import { RowActions } from "../components/RowActions";
+import { SyncAllModal } from "../components/SyncAllModal";
+import { SyncCharts } from "../components/SyncCharts";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
@@ -38,21 +43,22 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
-import { remoteSourceState } from "../library";
+import { remoteSourceState, syncsText } from "../library";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
+import { type ProjectState, STATE_LABELS } from "../projects";
+import "./project-list.css";
 
 const SrcIcon = KIND_ICONS.remote_source;
 export const syncing = (r: RemoteSource) =>
   r.sync_status === "pending" || r.sync_status === "waiting" || r.sync_status === "running";
 
-/** What a source syncs, in a few words: "community.general, ansible.posix and 3 more". */
-export function syncsText(r: RemoteSource): string {
-  const names = r.collections.map((c) => c.name);
-  if (!names.length) return "Nothing yet";
-  if (names.length <= 2) return names.join(", ");
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
-}
+/** The status column's order, as the projects list's: what needs a look first. */
+const STATE_ORDER: ProjectState[] = ["failed", "syncing", "never", "synced"];
+
+/** May the user sync it now: theirs to use, something to sync, not syncing. */
+const mayRun = (r: RemoteSource) =>
+  can(r, "use") && !syncing(r) && (r.collections.length > 0 || r.roles.length > 0);
 
 /** Starts a source's sync; the job's page shows it. */
 export async function syncNow(r: RemoteSource): Promise<Job> {
@@ -73,35 +79,96 @@ export function RemoteSourcesPage() {
     ),
     owners,
   );
-  const [search, setSearch] = useUrlSearch();
+  const [live, setLive] = useState(true);
+  const [tick, setTick] = useState(0);
+  const [syncAll, setSyncAll] = useState<{ sources: RemoteSource[]; skipped: number } | null>(null);
   const [deleting, setDeleting] = useState<RemoteSource | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useUrlSearch();
+  const [states, setStates] = useState<string[]>([]);
+  const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
   const all = useMemo(() => list.data ?? [], [list.data]);
-  const [live, setLive] = useState(true);
-  const interval = all.some(syncing) ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
-  useLiveRefresh(live, interval, list.reload);
-  const q = search.trim().toLowerCase();
-  const shown = all.filter(
-    (r) =>
-      !q ||
-      [r.name, r.url, r.description, ...r.collections.map((c) => c.name)].some((v) =>
-        v.toLowerCase().includes(q),
-      ),
+  const busy = all.some(syncing);
+  useLiveRefresh(live, busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS, () => {
+    list.reload();
+    setTick((n) => n + 1);
+  });
+  const ownerOptions = useMemo(
+    () =>
+      [...new Set(all.map((r) => owners.ownerLabel(r)))]
+        .sort()
+        .map((o) => ({ value: o, label: o })),
+    [all, owners],
   );
+
+  const q = search.trim().toLowerCase();
+  // As the projects list: the charts count what all the filters leave, the status filter's choices without it.
+  const matching = all.filter(
+    (r) =>
+      (!q ||
+        [
+          r.name,
+          r.url,
+          r.description,
+          ...r.collections.map((c) => c.name),
+          ...r.roles.map((x) => x.name),
+        ].some((v) => v.toLowerCase().includes(q))) &&
+      (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(r))),
+  );
+  const shown = matching.filter((r) => !states.length || states.includes(remoteSourceState(r)));
+  const countOf = (rows: RemoteSource[]) => {
+    const c: Record<ProjectState, number> = {
+      synced: 0,
+      syncing: 0,
+      failed: 0,
+      never: 0,
+      local: 0,
+    };
+    for (const r of rows) c[remoteSourceState(r)] += 1;
+    return c;
+  };
+  const shownCounts = countOf(shown);
+  const stateOptions = (["synced", "syncing", "failed", "never"] as ProjectState[]).map((s) => ({
+    value: s,
+    label: STATE_LABELS[s],
+  }));
   const { sorted, th } = useSort(
     shown,
     {
       name: (r) => r.name,
-      url: (r) => r.url,
-      synced: (r) => r.synced_at ?? "",
+      syncs: (r) => r.collections.length + r.roles.length,
+      last: (r) => {
+        const at = r.sync_started_at ?? r.synced_at;
+        return at ? -Date.parse(at) : null;
+      },
+      status: (r) => STATE_ORDER.indexOf(remoteSourceState(r)),
     },
     { key: "name", dir: "asc" },
   );
-  const paging = usePaging(sorted, search);
+  const paging = usePaging(sorted, JSON.stringify([search, states, ownerFilter]));
   const rows = paging.shown;
+  const selectable = rows.filter(mayRun);
+  const chosen = all.filter((r) => selected.has(r.id) && mayRun(r));
+  const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.id));
   const mayCreate =
     owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
+  const filtered = !!(q || states.length || ownerFilter.length);
 
+  function toggle(id: string, on: boolean) {
+    setSelected((s) => {
+      const n = new Set(s);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
+  function clearFilters() {
+    setSearch("");
+    setStates([]);
+    setOwnerFilter([]);
+  }
   async function sync(r: RemoteSource) {
     setError(null);
     try {
@@ -119,7 +186,11 @@ export function RemoteSourcesPage() {
     actions: {
       s: (i) => {
         const r = rows[i];
-        if (r && can(r, "use") && !syncing(r)) void sync(r);
+        if (r && mayRun(r)) void sync(r);
+      },
+      x: (i) => {
+        const r = rows[i];
+        if (r && mayRun(r)) toggle(r.id, !selected.has(r.id));
       },
       e: (i) => {
         const r = rows[i];
@@ -128,6 +199,7 @@ export function RemoteSourcesPage() {
     },
     help: [
       { keys: ["s"], label: "Sync the source" },
+      { keys: ["x"], label: "Select or unselect the source" },
       { keys: ["e"], label: "Edit the source" },
       ...(mayCreate ? [{ keys: ["n"], label: "New remote source" }] : []),
     ],
@@ -147,14 +219,46 @@ export function RemoteSourcesPage() {
             </p>
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
-            <LiveUpdates active={live} onToggle={() => setLive((on) => !on)} interval={interval} />
+            <LiveUpdates
+              active={live}
+              onToggle={() => setLive((on) => !on)}
+              interval={busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS}
+            />
+            {all.some(mayRun) && (
+              <Button
+                variant="secondary"
+                icon={<SyncIcon />}
+                onClick={() =>
+                  setSyncAll({
+                    sources: all.filter(mayRun),
+                    skipped: all.filter((r) => !mayRun(r)).length,
+                  })
+                }
+              >
+                Sync all
+              </Button>
+            )}
             {mayCreate && (
-              <Button icon={<PlusIcon />} onClick={() => navigate("/library/remote-sources/new")}>
+              <Button onClick={() => navigate("/library/remote-sources/new")}>
                 New remote source
               </Button>
             )}
           </Flex>
         </Flex>
+        {all.length > 0 && (
+          <SyncCharts
+            title="Remote source status"
+            label="Remote sources"
+            activity="/remote-sources/sync-activity"
+            groupBy="source"
+            counts={shownCounts}
+            only={shown.map((r) => r.id)}
+            states={states}
+            orgId={org?.id}
+            refresh={busy ? "syncing" : tick}
+            onState={(st) => setStates(states.length === 1 && states[0] === st ? [] : [st])}
+          />
+        )}
       </PageSection>
       <PageSection isFilled>
         {(list.error || error) && (
@@ -166,87 +270,174 @@ export function RemoteSourcesPage() {
           </EmptyState>
         ) : (
           <div className="glodrik-panel">
-            <Toolbar>
+            <Toolbar clearAllFilters={clearFilters} collapseListedFiltersBreakpoint="xl">
               <ToolbarContent>
                 <ToolbarItem>
                   <SearchInput
                     aria-label="Find a remote source"
-                    placeholder="Find a remote source…"
+                    placeholder="Find by name, URL or collection"
                     value={search}
                     onChange={(_e, v) => setSearch(v)}
                     onClear={() => setSearch("")}
                     style={{ minWidth: "18rem" }}
                   />
                 </ToolbarItem>
+                <ToolbarGroup variant="filter-group">
+                  <FilterSelect
+                    category="Status"
+                    options={stateOptions}
+                    chosen={states}
+                    onChange={setStates}
+                  />
+                  {ownerOptions.length > 1 && (
+                    <FilterSelect
+                      category="Owner"
+                      options={ownerOptions}
+                      chosen={ownerFilter}
+                      onChange={setOwnerFilter}
+                    />
+                  )}
+                </ToolbarGroup>
+                {chosen.length > 0 && (
+                  <ToolbarItem>
+                    <Button
+                      variant="secondary"
+                      icon={<SyncIcon />}
+                      onClick={() => setSyncAll({ sources: chosen, skipped: 0 })}
+                    >
+                      Sync {chosen.length} selected
+                    </Button>
+                  </ToolbarItem>
+                )}
               </ToolbarContent>
             </Toolbar>
-            <Table aria-label="Remote sources" variant="compact" className="glodrik-remote-sources">
+            <Table
+              aria-label="Remote sources"
+              className="glodrik-remote-sources glodrik-fixed-table glodrik-stacked-actions"
+            >
               <Thead>
                 <Tr>
+                  <Th
+                    screenReaderText="Select"
+                    className="glodrik-col-select"
+                    select={{
+                      isSelected: allSelected,
+                      isHeaderSelectDisabled: !selectable.length,
+                      onSelect: (_e, on) => {
+                        for (const r of selectable) toggle(r.id, on);
+                      },
+                    }}
+                  />
                   <Th sort={th("name")}>Remote source</Th>
-                  <Th sort={th("url")}>URL</Th>
-                  <Th>Syncs</Th>
-                  <Th sort={th("synced")} modifier="nowrap">
+                  <Th sort={th("syncs")} className="glodrik-col-revision">
+                    Syncs
+                  </Th>
+                  <Th sort={th("last")} className="glodrik-col-last-sync">
                     Last sync
                   </Th>
-                  <Th screenReaderText="Actions" />
+                  <Th sort={th("status")} className="glodrik-col-sync-status">
+                    Status
+                  </Th>
+                  <Th screenReaderText="Actions" className="glodrik-col-actions" />
                 </Tr>
               </Thead>
               <Tbody>
-                {rows.map((r) => (
-                  <Tr key={r.id}>
-                    <Td dataLabel="Remote source">
-                      <div className="glodrik-row-identity">
-                        <span className="glodrik-row-icon">
-                          <SrcIcon className={toneClass(KIND_TONES.remote_source)} aria-hidden />
-                        </span>
-                        <div>
-                          <Link
-                            to={`/library/remote-sources/${r.id}`}
-                            className="glodrik-name-link"
+                {rows.map((r, i) => {
+                  const state = remoteSourceState(r);
+                  return (
+                    <Tr
+                      key={r.id}
+                      className={state === "failed" ? "glodrik-row-failed" : undefined}
+                    >
+                      <Td
+                        select={{
+                          rowIndex: i,
+                          isSelected: selected.has(r.id),
+                          isDisabled: !mayRun(r),
+                          onSelect: (_e, on) => toggle(r.id, on),
+                        }}
+                      />
+                      <Td dataLabel="Remote source">
+                        <div className="glodrik-row-identity">
+                          <span
+                            className={`glodrik-row-icon ${toneClass(KIND_TONES.remote_source)}`}
+                            aria-hidden="true"
                           >
-                            {r.name}
-                          </Link>
-                          <div className="glodrik-muted glodrik-ellipsis">
-                            {owners.ownerLabel(r)}
+                            <SrcIcon />
+                          </span>
+                          <div className="glodrik-project-name">
+                            <Link
+                              to={`/library/remote-sources/${r.id}`}
+                              className="glodrik-name-link"
+                            >
+                              {r.name}
+                            </Link>
+                            <div
+                              className="glodrik-muted glodrik-mono glodrik-project-source glodrik-ellipsis"
+                              title={r.url}
+                            >
+                              {r.url}
+                            </div>
+                            {r.description && (
+                              <div className="glodrik-muted glodrik-small glodrik-ellipsis">
+                                {r.description}
+                              </div>
+                            )}
+                            {state === "failed" && r.sync_error && (
+                              <div
+                                className="glodrik-danger-text glodrik-small glodrik-ellipsis"
+                                title={r.sync_error}
+                              >
+                                {r.sync_error}
+                              </div>
+                            )}
                           </div>
                         </div>
-                      </div>
-                    </Td>
-                    <Td dataLabel="URL" className="glodrik-mono glodrik-break">
-                      {r.url}
-                    </Td>
-                    <Td dataLabel="Syncs" className="glodrik-mono">
-                      {syncsText(r)}
-                    </Td>
-                    <Td dataLabel="Last sync" modifier="nowrap">
-                      <LastSync r={r} />
-                    </Td>
-                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                      <RowActions
-                        name={r.name}
-                        main={
-                          can(r, "use") && {
-                            label: "Sync",
-                            icon: <SyncIcon />,
-                            onClick: () => void sync(r),
-                            disabled: syncing(r) || !(r.collections.length || r.roles.length),
+                      </Td>
+                      <Td dataLabel="Syncs" modifier="nowrap">
+                        {syncsText(r)}
+                      </Td>
+                      <Td dataLabel="Last sync" modifier="nowrap">
+                        <LastSyncCell r={r} />
+                      </Td>
+                      <Td dataLabel="Status">
+                        <SyncStateCell state={state} p={r} />
+                      </Td>
+                      <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                        <RowActions
+                          name={r.name}
+                          main={
+                            can(r, "use") &&
+                            (state === "failed"
+                              ? {
+                                  label: "Retry sync",
+                                  icon: <RedoIcon />,
+                                  onClick: () => void sync(r),
+                                }
+                              : {
+                                  label: "Sync",
+                                  icon: <SyncIcon />,
+                                  onClick: () => void sync(r),
+                                  disabled: !mayRun(r),
+                                })
                           }
-                        }
-                        edit={can(r, "edit") && `/library/remote-sources/${r.id}/edit`}
-                        remove={can(r, "edit") && (() => setDeleting(r))}
-                      />
-                    </Td>
-                  </Tr>
-                ))}
+                          edit={can(r, "edit") && `/library/remote-sources/${r.id}/edit`}
+                          remove={can(r, "edit") && (() => setDeleting(r))}
+                        />
+                      </Td>
+                    </Tr>
+                  );
+                })}
               </Tbody>
             </Table>
             {list.data && !shown.length && (
               <EmptyState titleText="No remote source matches" headingLevel="h2" variant="sm">
                 <EmptyStateBody>
-                  <Button variant="link" isInline onClick={() => setSearch("")}>
-                    Clear the search
-                  </Button>
+                  {filtered && (
+                    <Button variant="link" isInline onClick={clearFilters}>
+                      Clear the filters
+                    </Button>
+                  )}
                 </EmptyStateBody>
               </EmptyState>
             )}
@@ -261,7 +452,35 @@ export function RemoteSourcesPage() {
           onDone={list.reload}
         />
       )}
+      {syncAll && (
+        <SyncAllModal
+          title="Remote sources to sync"
+          items={syncAll.sources}
+          skipped={syncAll.skipped}
+          icon={<SrcIcon className={toneClass(KIND_TONES.remote_source)} aria-hidden />}
+          start={syncNow}
+          onClose={() => setSyncAll(null)}
+          onDone={(failed) => {
+            setSyncAll(null);
+            setSelected(new Set());
+            setError(failed.length ? `Not started: ${failed.join("; ")}` : null);
+            list.reload();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/** When the latest sync started, whatever came of it (its result is the status column), as the projects list's. */
+function LastSyncCell({ r }: { r: RemoteSource }) {
+  const time = r.sync_started_at ?? r.synced_at;
+  return time ? (
+    <Tooltip content={`Started ${formatTime(time)}`}>
+      <span tabIndex={0}>{formatAgo(time)}</span>
+    </Tooltip>
+  ) : (
+    <span className="glodrik-muted">–</span>
   );
 }
 
@@ -272,21 +491,6 @@ export function RemoteSyncTime({ at }: { at: string }) {
         {formatAgo(at)}
       </span>
     </Tooltip>
-  );
-}
-
-/** The last sync, as an inventory source's: its state linking to its job, its progress or a canceled note, and
- * when it last synced. */
-export function LastSync({ r }: { r: RemoteSource }) {
-  return (
-    <>
-      <SyncStateCell state={remoteSourceState(r)} p={r} />
-      {r.synced_at && (
-        <div className="glodrik-small">
-          <RemoteSyncTime at={r.synced_at} />
-        </div>
-      )}
-    </>
   );
 }
 

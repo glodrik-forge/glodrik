@@ -1656,6 +1656,8 @@ export interface RemoteSource extends Owned {
   sync_status: JobStatus | null;
   sync_error: string | null;
   synced_at: string | null;
+  /** The list's: when the latest sync started (while it waits: was asked). */
+  sync_started_at?: string | null;
   created_at: string;
 }
 export interface LibrarySyncResult {

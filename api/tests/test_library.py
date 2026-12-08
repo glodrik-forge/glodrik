@@ -10,6 +10,8 @@ import io
 import json
 import tarfile
 import uuid
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
 from conftest import sign_in
 from glodrik_api import models as m
@@ -701,6 +703,30 @@ def test_roles_upload_import_install(api, client, admin, worker, settings):
     run_import(client, worker, coll["import_job_id"], IMPORTED)
     api.delete(f"/collection-versions/{coll['id']}")
     assert api.get(f"/collections?kind=role&namespace={ns['id']}") == []
+
+
+def test_remote_sources_sync_activity(api, client):
+    """The remote sources list's sync activity, as the projects list's, and when each source's latest sync started."""
+    src = api.post(
+        "/remote-sources",
+        {"name": f"Galaxy {uid()}", "url": "https://galaxy.example.com/", "collections": [{"name": "acme"}]},
+    )
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    with client.app.state.sessions() as s:
+        s.get(m.Job, uuid.UUID(job["id"])).status = "failed"
+        s.commit()
+    org = src["organization_id"]
+    listed = next(x for x in api.get(f"/remote-sources?organization={org}") if x["id"] == src["id"])
+    assert listed["sync_started_at"] is not None
+
+    now = datetime.now(UTC)
+    period = {"start": (now - timedelta(days=1)).isoformat(), "end": (now + timedelta(minutes=1)).isoformat()}
+    days = api.get(f"/remote-sources/sync-activity?{urlencode({**period, 'organization': org})}")
+    assert sum(d["failed"] for d in days) >= 1 and all(d["object_id"] is None for d in days)
+    rows = api.get(f"/remote-sources/sync-activity?{urlencode({**period, 'organization': org, 'by_source': 'true'})}")
+    assert [(r["runs"], r["failed"]) for r in rows if r["object_id"] == src["id"]] == [(1, 1)]
+    assert api.get(f"/remote-sources/sync-activity?{urlencode({**period, 'organization': str(uuid.uuid4())})}") == []
+    api.get(f"/remote-sources/sync-activity?{urlencode({**period, 'tz': 'Nowhere/Else'})}", expect=422)
 
 
 def test_remote_source_roles(api, client, admin, worker):

@@ -2852,8 +2852,9 @@ def _project_entries(ids: list[str], topic: HistoryTopic | None = None):
     return parts if topic else or_(own, parts)
 
 
-def _sync_started(session, projects: list[m.Project]) -> list[m.Project]:
-    """Sets sync_started_at: when each project's latest sync started (while it waits: was requested)."""
+def _sync_started[T: (m.Project, m.LibraryRemoteSource)](session, projects: list[T]) -> list[T]:
+    """Sets sync_started_at: when each project's (or remote source's) latest sync started (while it waits: was
+    requested)."""
     ids = [p.sync_job_id for p in projects if p.sync_job_id]
     times = (
         {

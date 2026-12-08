@@ -1181,7 +1181,9 @@ def test_library_versions_and_roles(page, ui, api):
 
 
 def test_remote_source_status(page, ui, api):
-    """A remote source's state links to its last sync; a canceled sync leaves the state before it, with a note."""
+    """The remote sources list is laid out as the projects list: its states filter it, and the sources chosen sync
+    after the dialog that lists them. A source's state links to its last sync; a canceled sync leaves the state
+    before it, with a note."""
     source = api.call(
         "POST",
         "/remote-sources",
@@ -1200,6 +1202,17 @@ def test_remote_source_status(page, ui, api):
         route.fulfill(json={**route.fetch().json(), **canceled})
 
     try:
+        page.goto(f"{ui}/library/remote-sources")
+        page.get_by_role("button", name="Never synced", exact=False).first.click()  # the state bar's legend
+        row = page.get_by_role("row").filter(has_text=source["name"])
+        expect(row).to_contain_text("Never synced")
+        row.get_by_role("checkbox").check()
+        page.get_by_role("button", name="Sync 1 selected").click()
+        dialog = page.get_by_role("dialog", name="Remote sources to sync")
+        expect(dialog.get_by_role("list", name="Remote sources to sync")).to_contain_text(source["name"])
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(dialog).to_have_count(0)
+
         page.goto(f"{ui}/library/remote-sources/{source['id']}")
         expect(page.get_by_text("Never synced").first).to_be_visible()
         expect(page.get_by_text("Not synced yet")).to_be_visible()

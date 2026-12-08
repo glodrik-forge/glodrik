@@ -495,6 +495,9 @@ class LibraryRemoteSource(Owned, Base):
     every entry. A sync deletes the versions it brought that the filters no longer pick, and keeps those the
     server no longer lists."""
 
+    if TYPE_CHECKING:  # set for responses
+        sync_started_at: datetime | None
+
     __tablename__ = "library_remote_sources"
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()

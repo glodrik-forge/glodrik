@@ -584,6 +584,7 @@ class RemoteSourceOut(OwnerOut):
     sync_status: str | None
     sync_error: str | None
     synced_at: datetime | None
+    sync_started_at: datetime | None = None  # the list's: when the latest sync started (while it waits: was asked)
     created_at: datetime
 
 
