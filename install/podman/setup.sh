@@ -44,7 +44,7 @@ if [[ $pull == yes ]]; then
     podman pull -q "$REGISTRY/glodrik-$image:latest" > /dev/null \
       || die "can't pull glodrik-$image; while the images are private: podman login ghcr.io"
   done
-  podman pull -q quay.io/hummingbird/postgresql:18 > /dev/null
+  podman pull -q quay.io/hummingbird/postgresql:19 > /dev/null
   podman pull -q quay.io/hummingbird/valkey:9 > /dev/null
   podman pull -q quay.io/hummingbird/nginx:latest > /dev/null
 fi

@@ -115,6 +115,22 @@ git -C ~/glodrik pull
 
 It pulls the new images, updates the database and restarts everything.
 
+When a release moves to a new PostgreSQL major version (its changelog says so), the old database can't be opened by
+the new one: take the database out with the old version, start with an empty one, and put it back. Before the update:
+
+```sh
+podman exec glodrik-postgres pg_dump -U glodrik -Fc glodrik > glodrik.dump
+systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres
+podman volume rm glodrik-postgres
+git -C ~/glodrik pull
+~/glodrik/install/podman/setup.sh
+systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api
+podman exec glodrik-postgres dropdb -U glodrik glodrik
+podman exec glodrik-postgres createdb -U glodrik glodrik
+podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
+~/glodrik/install/podman/setup.sh
+```
+
 ## :floppy_disk: Backup and restore
 
 A backup is the database, the Library's volume `glodrik-library` (its collection tarballs) and the directory

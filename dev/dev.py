@@ -53,7 +53,7 @@ from pathlib import Path
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "glodrik-dev"
 LAB_STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "glodrik-lab"
 
-POSTGRES_IMAGE = "quay.io/hummingbird/postgresql:18"
+POSTGRES_IMAGE = "quay.io/hummingbird/postgresql:19"
 VALKEY_IMAGE = "quay.io/hummingbird/valkey:9"
 KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8"  # the official image: there's no Hummingbird one
 KEYCLOAK_PORT = 8180
