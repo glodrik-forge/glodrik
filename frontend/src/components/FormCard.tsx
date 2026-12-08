@@ -161,7 +161,8 @@ export function MenuSelect({
                 inputId={id}
                 value={query ?? chosen?.label ?? ""}
                 autoComplete="off"
-                aria-label={ariaLabel}
+                // Empty: the form's label names it (PatternFly's default "Type to filter" would hide it).
+                aria-label={ariaLabel ?? ""}
                 placeholder={chosen ? undefined : placeholder}
                 onClick={() => setOpen(true)}
                 onChange={(_e, v) => {
