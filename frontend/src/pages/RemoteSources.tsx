@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Library's remote sources (docs: design/library.md#remote-sources-and-syncing): the Galaxy servers content is
-// synced from, laid out as the projects list (ProjectList.tsx): their states and sync activity, the list with what
-// they sync and their last sync; each opens its page (RemoteSource.tsx), the form is a page of its own
+// The Library's remote sources (docs: design/library.md#remote-sources-and-syncing): the Galaxy servers and git
+// repositories content is synced from, laid out as the projects list (ProjectList.tsx): their states and sync
+// activity, the list with their type (as the inventories list's), what they sync and their last sync; each opens its page (RemoteSource.tsx), the form is a page of its own
 // (RemoteSourceForm.tsx).
 
 import {
@@ -44,7 +44,7 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
-import { remoteSourceState, remoteWhere, syncsText } from "../library";
+import { REMOTE_KINDS, remoteSourceState, remoteWhere, syncsText } from "../library";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 import { type ProjectState, STATE_LABELS } from "../projects";
@@ -53,6 +53,11 @@ import "./project-list.css";
 const SrcIcon = KIND_ICONS.remote_source;
 export const syncing = (r: RemoteSource) =>
   r.sync_status === "pending" || r.sync_status === "waiting" || r.sync_status === "running";
+
+const TYPE_OPTIONS = (Object.keys(REMOTE_KINDS) as RemoteSource["kind"][]).map((v) => ({
+  value: v,
+  label: REMOTE_KINDS[v],
+}));
 
 /** The status column's order, as the projects list's: what needs a look first. */
 const STATE_ORDER: ProjectState[] = ["failed", "syncing", "never", "synced"];
@@ -88,6 +93,7 @@ export function RemoteSourcesPage() {
   const [search, setSearch] = useUrlSearch();
   const [states, setStates] = useState<string[]>([]);
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const all = useMemo(() => list.data ?? [], [list.data]);
@@ -116,6 +122,7 @@ export function RemoteSourcesPage() {
           ...r.collections.map((c) => c.name),
           ...r.roles.map((x) => x.name),
         ].some((v) => v.toLowerCase().includes(q))) &&
+      (!types.length || types.includes(r.kind)) &&
       (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(r))),
   );
   const shown = matching.filter((r) => !states.length || states.includes(remoteSourceState(r)));
@@ -139,6 +146,7 @@ export function RemoteSourcesPage() {
     shown,
     {
       name: (r) => r.name,
+      type: (r) => REMOTE_KINDS[r.kind],
       syncs: (r) => r.collections.length + r.roles.length,
       last: (r) => {
         const at = r.sync_started_at ?? r.synced_at;
@@ -148,14 +156,14 @@ export function RemoteSourcesPage() {
     },
     { key: "name", dir: "asc" },
   );
-  const paging = usePaging(sorted, JSON.stringify([search, states, ownerFilter]));
+  const paging = usePaging(sorted, JSON.stringify([search, states, types, ownerFilter]));
   const rows = paging.shown;
   const selectable = rows.filter(mayRun);
   const chosen = all.filter((r) => selected.has(r.id) && mayRun(r));
   const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.id));
   const mayCreate =
     owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
-  const filtered = !!(q || states.length || ownerFilter.length);
+  const filtered = !!(q || states.length || types.length || ownerFilter.length);
 
   function toggle(id: string, on: boolean) {
     setSelected((s) => {
@@ -168,6 +176,7 @@ export function RemoteSourcesPage() {
   function clearFilters() {
     setSearch("");
     setStates([]);
+    setTypes([]);
     setOwnerFilter([]);
   }
   async function sync(r: RemoteSource) {
@@ -216,7 +225,7 @@ export function RemoteSourcesPage() {
           <div>
             <Title headingLevel="h1">Remote sources</Title>
             <p className="glodrik-muted">
-              Galaxy servers whose collections and roles the Library copies.
+              Galaxy servers and git repositories the Library copies collections and roles from.
             </p>
           </div>
           <Flex gap={{ default: "gapSm" }} alignItems={{ default: "alignItemsCenter" }}>
@@ -289,6 +298,12 @@ export function RemoteSourcesPage() {
                 </ToolbarItem>
                 <ToolbarGroup variant="filter-group">
                   <FilterSelect
+                    category="Type"
+                    options={TYPE_OPTIONS}
+                    chosen={types}
+                    onChange={setTypes}
+                  />
+                  <FilterSelect
                     category="Status"
                     options={stateOptions}
                     chosen={states}
@@ -334,6 +349,9 @@ export function RemoteSourcesPage() {
                     }}
                   />
                   <Th sort={th("name")}>Remote source</Th>
+                  <Th sort={th("type")} className="glodrik-col-type">
+                    Type
+                  </Th>
                   <Th sort={th("syncs")} className="glodrik-col-revision">
                     Syncs
                   </Th>
@@ -398,6 +416,9 @@ export function RemoteSourcesPage() {
                             )}
                           </div>
                         </div>
+                      </Td>
+                      <Td dataLabel="Type">
+                        <span className="glodrik-tag">{REMOTE_KINDS[r.kind]}</span>
                       </Td>
                       <Td dataLabel="Syncs" modifier="nowrap">
                         {syncsText(r)}

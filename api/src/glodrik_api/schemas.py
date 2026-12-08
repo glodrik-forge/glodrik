@@ -510,12 +510,20 @@ ROLE_FQCN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9][A-Za-z
 ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 
 
+GIT_PATH_RE = re.compile(r"^(?!.*(^|/)\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
+GIT_BRANCH_RE = re.compile(r"^(?!.*\.\.)(?!/)(?!-)[A-Za-z0-9._/-]{1,255}(?<!/)(?<!\.lock)$")
+
+
 class RemoteRole(BaseModel):
-    """A role to sync (namespace.name) or a whole namespace's, and a version: one tag, or all (the filters)."""
+    """A role to sync (namespace.name) or a whole namespace's, and a version: one tag, or all (the filters). A git
+    source's has no version but may have a path: the role's directory, or the directory of a namespace's roles."""
 
     model_config = ConfigDict(extra="forbid")
     name: Annotated[str, AfterValidator(_match(ROLE_FQCN_RE, "role (namespace or namespace.name)"))]
     version: Annotated[str, AfterValidator(_match(ROLE_VERSION_RE, "version"))] | None = None
+    path: (
+        Annotated[str, Field(max_length=255), AfterValidator(_match(GIT_PATH_RE, "path in the repository"))] | None
+    ) = None
 
 
 RemoteRoles = Annotated[list[RemoteRole], Field(max_length=500)]
@@ -526,11 +534,16 @@ GALAXY_URL_RE = re.compile(r"^https?://[^\s]+$")
 # which by the source's kind.
 RemoteUrl = Annotated[str, Field(max_length=2048)]
 RemoteKind = Literal["galaxy", "git"]
+GitMode = Literal["tags", "branch"]
+GitTag = Annotated[str, AfterValidator(_match(ROLE_VERSION_RE, "tag"))]
+GitBranch = Annotated[str, AfterValidator(_match(GIT_BRANCH_RE, "branch"))]
 
 
 class RemoteSourceIn(OwnerIn, In):
-    """kind galaxy: a Galaxy server's url and a galaxy credential; git: a role's repository, through a git project
-    (project_id) or its own url and source control credential, naming its one role. The kind can't change."""
+    """kind galaxy: a Galaxy server's url and a galaxy credential; git: a repository with roles, through a git
+    project (project_id) or its own url and source control credential, its versions the tags (git_mode tags, all
+    the filters pick or git_tag) or a branch's commits (git_mode branch, git_branch or the default branch). The
+    kind can't change."""
 
     name: DisplayName
     description: Description = ""
@@ -544,6 +557,9 @@ class RemoteSourceIn(OwnerIn, In):
     proxy_direct: bool = False
     collections: RemoteCollections = []
     roles: RemoteRoles = []
+    git_mode: GitMode = "tags"
+    git_tag: GitTag | None = None
+    git_branch: GitBranch | None = None
     version_regex: VersionRegex | None = None
     latest_count: Annotated[int, Field(ge=1, le=1000)] | None = None
     ansible_version: AnsibleVersion | None = None
@@ -564,6 +580,9 @@ class RemoteSourcePatch(OwnerPatch, Patch):
     proxy_direct: bool | None = None
     collections: RemoteCollections | None = None
     roles: RemoteRoles | None = None
+    git_mode: GitMode | None = None
+    git_tag: GitTag | None = None
+    git_branch: GitBranch | None = None
     version_regex: VersionRegex | None = None
     latest_count: Annotated[int, Field(ge=1, le=1000)] | None = None
     ansible_version: AnsibleVersion | None = None
@@ -586,6 +605,9 @@ class RemoteSourceOut(OwnerOut):
     proxy_direct: bool
     collections: list[RemoteCollection]
     roles: list[RemoteRole] = []
+    git_mode: str = "tags"
+    git_tag: str | None = None
+    git_branch: str | None = None
     version_regex: str | None
     latest_count: int | None
     ansible_version: str | None

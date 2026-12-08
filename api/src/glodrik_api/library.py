@@ -697,9 +697,15 @@ def _remote_refs(session, acc, src: m.LibraryRemoteSource, body, current: m.Libr
         setattr(src, field, cid)
 
 
+def _role_entries(roles: list[dict]) -> list[dict]:
+    """Roles to sync as stored: {name, version}, and a git source's path where it has one."""
+    return [{k: v for k, v in r.items() if k != "path" or v} for r in roles]
+
+
 def _check_remote(session, acc, src: m.LibraryRemoteSource) -> None:
     """What a source of its kind needs: a Galaxy server's URL; a git repository through a project or its own URL
-    and connection, with its one role, for a namespace that takes publications and the user may publish to."""
+    and connection, with its roles and the namespaces they go in: ones that take publications and the user may
+    publish to."""
     from .schemas import GALAXY_URL_RE, GIT_URL_RE
 
     def bad(text: str):
@@ -710,6 +716,10 @@ def _check_remote(session, acc, src: m.LibraryRemoteSource) -> None:
             bad("url: a Galaxy server's address (http or https)")
         if src.project_id is not None:
             bad("project_id: only for a git repository")
+        if src.git_mode != "tags" or src.git_tag or src.git_branch:
+            bad("git_mode, git_tag and git_branch: only for a git repository")
+        if any(r.get("path") for r in src.roles):
+            bad("roles: a path only for a git repository")
         return
     if src.project_id is not None:
         if src.url or src.credential_id or src.proxy_credential_id or src.ca_credential_id or src.skip_tls_verify:
@@ -717,19 +727,25 @@ def _check_remote(session, acc, src: m.LibraryRemoteSource) -> None:
     elif not GIT_URL_RE.match(src.url):
         bad("url: a git repository's address, or a project")
     if src.collections:
-        bad("collections: a git repository holds one role")
-    if len(src.roles) != 1 or "." not in src.roles[0]["name"]:
-        bad("roles: the repository's one role, as namespace.name")
-    ns = session.scalars(
-        select(m.LibraryNamespace).where(
-            m.LibraryNamespace.organization_id == src.organization_id,
-            m.LibraryNamespace.name == src.roles[0]["name"].split(".")[0],
-        )
-    ).first()
-    if ns is not None and ns.synced:
-        bad(f"roles: the namespace {ns.name} is filled by syncs from Galaxy servers")
-    if ns is not None and EDIT not in acc.owned("namespace", ns):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, f"roles: you may not publish to the namespace {ns.name}")
+        bad("collections: a git repository holds roles")
+    if not src.roles:
+        bad("roles: a role (namespace.name) or a namespace for every role in roles/")
+    if any(r.get("version") for r in src.roles):
+        bad("roles: no version; the tags or the branch's commits are the versions")
+    if src.git_mode == "tags" and src.git_branch:
+        bad("git_branch: only when the versions come from a branch")
+    if src.git_mode == "branch" and (src.git_tag or src.version_regex or src.prereleases):
+        bad("git_tag, version_regex and prereleases: only when the versions come from tags")
+    for name in sorted({r["name"].split(".")[0] for r in src.roles}):
+        ns = session.scalars(
+            select(m.LibraryNamespace).where(
+                m.LibraryNamespace.organization_id == src.organization_id, m.LibraryNamespace.name == name
+            )
+        ).first()
+        if ns is not None and ns.synced:
+            bad(f"roles: the namespace {ns.name} is filled by syncs from Galaxy servers")
+        if ns is not None and EDIT not in acc.owned("namespace", ns):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"roles: you may not publish to the namespace {ns.name}")
 
 
 @user.get("/remote-sources", response_model=list[s.RemoteSourceOut])
@@ -777,6 +793,7 @@ def create_remote_source(body: s.RemoteSourceIn, session: SessionDep, acc: Acces
         exclude={"organization_id", "team_id", "credential_id", "proxy_credential_id", "ca_credential_id"}
     )
     fields.pop("project_id")
+    fields["roles"] = _role_entries(fields["roles"])
     src = m.LibraryRemoteSource(id=uuid.uuid4(), **fields, **_owner(session, acc, body))
     _remote_refs(session, acc, src, body)
     _check_remote(session, acc, src)
@@ -804,11 +821,13 @@ def update_remote_source(id: uuid.UUID, body: s.RemoteSourcePatch, session: Sess
         "proxy_direct",
         "collections",
         "roles",
+        "git_mode",
         "prereleases",
         "dependencies",
         "timeout_seconds",
     )
     _move_owner(session, acc, src, body)
+    where = (src.url, src.project_id, src.roles)
     before = m.LibraryRemoteSource(
         project_id=src.project_id,
         credential_id=src.credential_id,
@@ -819,8 +838,14 @@ def update_remote_source(id: uuid.UUID, body: s.RemoteSourcePatch, session: Sess
     refs = {"team_id", "project_id", "credential_id", "proxy_credential_id", "ca_credential_id"}
     for field in body.model_fields_set - refs:
         value = getattr(body, field)
-        setattr(src, field, [x.model_dump() for x in value] if field in ("collections", "roles") else value)
+        if field == "roles":
+            value = _role_entries([x.model_dump() for x in value])
+        elif field == "collections":
+            value = [x.model_dump() for x in value]
+        setattr(src, field, value)
     _check_remote(session, acc, src)
+    if (src.url, src.project_id, src.roles) != where:
+        src.git_seen = {}  # another repository or other roles: look at every version again
     commit(session, unique="a remote source of this name already exists here")
     return _done(acc, REMOTE, src)
 

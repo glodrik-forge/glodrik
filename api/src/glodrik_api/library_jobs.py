@@ -746,6 +746,9 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
     removed = 0
     if src is not None and job.status == "successful":
         shas, removed = _remove_unpicked(session, settings, src, job, (result or {}).get("remove") or [])
+        seen = (result or {}).get("seen")
+        if src.kind == "git" and isinstance(seen, dict):
+            src.git_seen = _seen(seen)
     if src is not None:
         shas += _file_avatars(session, st, src, (result or {}).get("avatars") or [])
     for w in (result or {}).get("warnings") or []:
@@ -758,13 +761,30 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
         "collections": names[:200],
         "roles": roles[:200],
     }
-    job.warnings = (list(job.warnings or []) + warnings)[:50]
+    # The worker sends the sync's warnings with the job too: each once.
+    job.warnings = list(dict.fromkeys([*(job.warnings or []), *warnings]))[:50]
     if src is not None and src.sync_job_id == job.id:
         src.sync_status = job.status
         src.sync_error = None if job.status == "successful" else (job.error or None)
         if job.status == "successful":
             src.synced_at = job.finished_at
     return shas
+
+
+def _seen(seen: dict) -> dict:
+    """What a git sync found at each version ({version: {commit, roles}}), as far as it's well formed."""
+    out = {}
+    for version, at in list(seen.items())[:5000]:
+        if not (isinstance(version, str) and ROLE_VERSION_RE.match(version) and isinstance(at, dict)):
+            continue
+        roles = at.get("roles")
+        if not isinstance(roles, list):
+            continue
+        out[version] = {
+            "commit": str(at.get("commit") or "")[:64],
+            "roles": [r for r in roles if isinstance(r, str) and r.count(".") == 1][:500],
+        }
+    return out
 
 
 def _valid_sha(sha: str) -> bool:

@@ -23,6 +23,9 @@
   font-size: var(--pf-t--global--font--size--body--default);
 }
 /* Fixed columns (app.css .glodrik-fixed-table): the project takes what the others leave, its path cut to fit. */
+.glodrik-remote-sources .glodrik-col-type {
+  --glodrik-col: 9.5rem; /* "Git repository" */
+}
 :is(.glodrik-projects, .glodrik-remote-sources) .glodrik-col-revision {
   --glodrik-col: 14rem;
 }
@@ -33,7 +36,7 @@
   --glodrik-col: 10rem; /* "Never synced" with its icon */
 }
 :is(.glodrik-projects, .glodrik-remote-sources)
-  :is(.glodrik-col-revision, .glodrik-col-last-sync, .glodrik-col-sync-status) {
+  :is(.glodrik-col-type, .glodrik-col-revision, .glodrik-col-last-sync, .glodrik-col-sync-status) {
   width: var(--glodrik-col);
   --pf-v6-c-table--cell--MinWidth: var(--glodrik-col);
   --pf-v6-c-table--cell--MaxWidth: none;

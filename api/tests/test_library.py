@@ -777,7 +777,8 @@ def test_remote_source_roles(api, client, admin, worker):
         "/remote-sources",
         {**body, "roles": [{"name": "geerlingguy.docker", "version": "7.4.1"}, {"name": "linux-system-roles"}]},
     )
-    assert src["roles"][1] == {"name": "linux-system-roles", "version": None} and src["collections"] == []
+    assert src["roles"][1] == {"name": "linux-system-roles", "version": None, "path": None}
+    assert src["collections"] == []
     job = api.post(f"/remote-sources/{src['id']}/sync", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["source"]["roles"][0] == {"name": "geerlingguy.docker", "version": "7.4.1"}
@@ -826,8 +827,9 @@ def test_remote_source_roles(api, client, admin, worker):
 
 
 def test_git_sources(api, client, worker, db):  # noqa: F811
-    """A git repository's role, its tags the versions: with its own URL and credential, or a project's. The role
-    goes in a namespace that takes publications, as an upload would."""
+    """A git repository's roles, its tags or a branch's commits the versions: with its own URL and credential, or
+    a project's. The roles go in namespaces that take publications, as uploads would. What a sync found at each
+    version is kept for the next, until the repository or the roles change."""
     scm = api.post("/credentials", {"name": f"git-{uid()}", "kind": "scm", "username": "bot", "password": "t0ken"})
     hub = api.post(
         "/credentials", {"name": f"hub-{uid()}", "kind": "galaxy", "url": "https://hub.example.com/", "password": "t"}
@@ -838,24 +840,36 @@ def test_git_sources(api, client, worker, db):  # noqa: F811
         {"url": ""},  # neither a URL nor a project
         {"url": "ftp://git.example.com/x"},
         {"roles": []},
-        {"roles": [*role, {"name": "other.role", "version": None}]},
-        {"roles": [{"name": "firewall", "version": None}]},  # a whole namespace
+        {"roles": [{"name": role[0]["name"], "version": "v1.0"}]},  # the tag is the source's
+        {"roles": [{"name": role[0]["name"], "path": "../x"}]},
         {"collections": [{"name": "community.general", "version": None}]},
         {"credential_id": hub["id"]},  # a Galaxy credential
         {"kind": "svn"},
+        {"git_mode": "head"},
+        {"git_branch": "main"},  # branch: only for git_mode branch
+        {"git_mode": "branch", "git_tag": "v1.0"},
+        {"git_mode": "branch", "version_regex": "^v"},
+        {"git_mode": "branch", "git_branch": "-x"},
     ):
         api.post("/remote-sources", {**body, **bad}, expect=422)
-    api.post(
+    for bad in (
+        {"roles": role, "credential_id": scm["id"]},
+        {"git_tag": "v1.0"},
+        {"roles": [{**role[0], "path": "x"}]},
+    ):
+        api.post("/remote-sources", {**body, "kind": "galaxy", "url": "https://galaxy.example.com/", **bad}, expect=422)
+    own = api.post(
         "/remote-sources",
-        {**body, "kind": "galaxy", "url": "https://galaxy.example.com/", "roles": role, "credential_id": scm["id"]},
-        expect=422,
+        {**body, "credential_id": scm["id"], "version_regex": r"^v\d", "roles": [*role, {"name": f"{name()}"}]},
     )
-    own = api.post("/remote-sources", {**body, "credential_id": scm["id"], "version_regex": r"^v\d"})
-    assert (own["kind"], own["project_id"], own["dependencies"]) == ("git", None, True)
+    assert (own["kind"], own["project_id"], own["dependencies"], own["git_mode"]) == ("git", None, True, "tags")
+    assert own["roles"][1] == {"name": own["roles"][1]["name"], "version": None, "path": None}
     job = api.post(f"/remote-sources/{own['id']}/sync", {})
-    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["source"]
-    assert (spec["kind"], spec["url"], spec["token"]) == ("git", body["url"], None)
+    raw = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    spec = raw["source"]
+    assert (spec["kind"], spec["url"], spec["token"], spec["git_mode"]) == ("git", body["url"], None, "tags")
     assert spec["git_credential"] == {"kind": "scm", "username": "bot", "password": "t0ken"}
+    assert raw["git_seen"] == {}
     assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
     data = role_tarball("firewall")
     put = client.put(f"/api/internal/jobs/{job['id']}/library-artifacts/{sha(data)}", content=data, headers=worker)
@@ -869,14 +883,38 @@ def test_git_sources(api, client, worker, db):  # noqa: F811
         "manifest": {},
         "import": {**ROLE_IMPORTED, "contents": [], "docs": {}},
     }
+    seen = {"v1.0.0": {"commit": "a" * 40, "roles": [role[0]["name"]]}, "../bad": {"roles": []}}
     r = client.post(
         f"/api/internal/jobs/{job['id']}/finish",
-        json={"status": "successful", "rc": 0, "library": {"versions": [entry], "warnings": []}},
+        json={
+            "status": "successful",
+            "rc": 0,
+            "warnings": ["role acme.gone: not in roles/gone"],
+            "library": {"versions": [entry], "warnings": ["role acme.gone: not in roles/gone"], "seen": seen},
+        },
         headers=worker,
     )
     assert r.status_code == 200, r.text
+    assert api.get(f"/jobs/{job['id']}")["warnings"] == ["role acme.gone: not in roles/gone"]  # once
     ns = next(n for n in api.get("/namespaces") if n["name"] == role[0]["name"].split(".")[0])
     assert (ns["synced"], ns["role_count"], ns["team_id"]) == (False, 1, api.team["id"])  # takes uploads too
+    job = api.post(f"/remote-sources/{own['id']}/sync", {})
+    assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["git_seen"] == {
+        "v1.0.0": seen["v1.0.0"]
+    }
+    api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
+    # Other settings keep what it saw; other roles look at every version again.
+    api.patch(f"/remote-sources/{own['id']}", {"git_tag": "v1.0.0"})
+    assert db.get(m.LibraryRemoteSource, uuid.UUID(own["id"])).git_seen != {}
+    db.expire_all()
+    api.patch(f"/remote-sources/{own['id']}", {"roles": [{**role[0], "path": "roles/fw"}]})
+    db.expire_all()
+    assert db.get(m.LibraryRemoteSource, uuid.UUID(own["id"])).git_seen == {}
+    branch = api.patch(
+        f"/remote-sources/{own['id']}",
+        {"git_mode": "branch", "git_tag": None, "version_regex": None, "git_branch": "release/1.x"},
+    )
+    assert (branch["git_mode"], branch["git_branch"]) == ("branch", "release/1.x")
     # A namespace filled by Galaxy syncs takes no git roles.
     galaxy = namespace(api)
     db.get(m.LibraryNamespace, uuid.UUID(galaxy["id"])).synced = True
@@ -909,6 +947,13 @@ def test_git_sources(api, client, worker, db):  # noqa: F811
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["source"]
     assert (spec["url"], spec["skip_tls_verify"]) == (project["url"], True)
     assert spec["git_credential"]["password"] == "t0ken"
+    assert (spec["git_mode"], spec["git_branch"]) == ("tags", None)
+    api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
+    # A branch's commits: the project's branch unless the source names one.
+    api.patch(f"/remote-sources/{src['id']}", {"git_mode": "branch", "version_regex": None})
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["source"]
+    assert (spec["git_mode"], spec["git_branch"]) == ("branch", "main")
     api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
     # Used by the source: on the project's Used by tab, and the project stays while it is.
     uses = api.get(f"/projects/{project['id']}/usage")["uses"]

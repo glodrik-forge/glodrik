@@ -3111,7 +3111,7 @@ def project_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
         .order_by(m.LibraryRemoteSource.name)
     ):
         if VIEW in acc.owned("remote_source", rs):
-            role = rs.roles[0]["name"] if rs.roles else ""
+            role = ", ".join(r["name"] for r in rs.roles[:3]) + (", …" if len(rs.roles) > 3 else "")
             uses.append(s.ProjectUse(id=rs.id, name=rs.name, kind="remote_source", path=role))
         else:
             hidden += 1

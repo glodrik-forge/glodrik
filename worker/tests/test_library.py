@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 import pytest
@@ -388,7 +389,8 @@ def test_parse_role_specs():
             "synced_roles": {"geerlingguy.docker": {"7.4.0": None}},
         }
     )
-    assert isinstance(y, LibrarySyncSpec) and y.roles[1] == {"name": "linux-system-roles", "version": None}
+    assert isinstance(y, LibrarySyncSpec)
+    assert y.roles[1] == {"name": "linux-system-roles", "version": None, "path": None}
     assert y.have_roles == {"geerlingguy.docker": ["7.4.0"]} and y.synced_roles == {
         "geerlingguy.docker": {"7.4.0": None}
     }
@@ -397,6 +399,10 @@ def test_parse_role_specs():
         import_spec(kind="role", name="a.b"),
         sync_spec(roles=[{"name": "a.b.c"}]),
         sync_spec(roles=[{"name": "a.b", "version": ">=1"}]),
+        sync_spec(roles=[{"name": "a.b", "path": "../x"}]),
+        sync_spec(git_mode="head"),
+        sync_spec(git_branch="-x"),
+        {**sync_spec(), "git_seen": {"1.0": {"commit": "x"}}},
         {**sync_spec(), "have_roles": {"a.b": "1.0"}},
         {**sync_spec(), "synced": {"a.b": ["1.0.0"]}},
         {**sync_spec(), "synced_roles": {"a.b": {"1.0": 2}}},
@@ -527,21 +533,37 @@ def test_sync_roles(tmp_path, monkeypatch):
     assert got == [("acme.web", "v1.10.0")]  # the dependency acme.base is there already
 
 
-def test_sync_git_tags(tmp_path, monkeypatch):
-    """A git source's role: its tags are the versions, picked by the filters; each new one is packed alone with the
-    role's name as the top directory, without what isn't committed. Tags the filters drop are named for removal,
-    and a repository git can't read fails the sync with git's reason."""
-    sync = _sync_script()
-    repo = tmp_path / "repo"
-    repo.mkdir()
+def _git_repo(path):
+    path.mkdir()
 
     def git(*args):
-        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+        return subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True, text=True).stdout
 
-    git("init", "--quiet")
+    git("init", "--quiet", "-b", "main")
     git("config", "user.email", "ci@example.com")
     git("config", "user.name", "CI")
-    for i, tag in enumerate(("v1.0.0", "v1.1.0", "v2.0.0")):
+    return git
+
+
+def _git_sync(sync, tmp_path, monkeypatch, url, **src):
+    out = tmp_path / f"out{len(list(tmp_path.iterdir()))}"
+    out.mkdir()
+    (out / "source.json").write_text(json.dumps({"kind": "git", "url": str(url), **src}))
+    monkeypatch.setattr(sys, "argv", ["library_sync.py", str(out / "source.json"), str(out)])
+    rc = sync.main()
+    done = json.loads((out / "sync.json").read_text()) if (out / "sync.json").exists() else None
+    return rc, out, done
+
+
+def test_sync_git_tags(tmp_path, monkeypatch):
+    """A repository with one role at its top: its tags are the versions, picked by the filters (pre-releases only
+    when asked); each new one is packed alone with the role's name as the top directory, without what isn't
+    committed. Tags the filters drop are named for removal, and a repository git can't read fails the sync with
+    git's reason."""
+    sync = _sync_script()
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
+    for i, tag in enumerate(("v1.0.0", "v1.1.0", "v2.0.0", "v3.0.0-rc.1")):
         (repo / "meta").mkdir(exist_ok=True)
         (repo / "meta" / "main.yml").write_text(f"galaxy_info:\n  description: release {i}\n")
         git("add", "meta")
@@ -549,23 +571,22 @@ def test_sync_git_tags(tmp_path, monkeypatch):
         git("tag", "-a", tag, "-m", tag) if i else git("tag", tag)
     (repo / ".ansible").mkdir()
     (repo / ".ansible" / "cache").write_text("local")
+    roles = [{"name": "acme.firewall"}]
 
-    def run(**src):
-        out = tmp_path / f"out{len(list(tmp_path.iterdir()))}"
-        out.mkdir()
-        (out / "source.json").write_text(
-            json.dumps({"kind": "git", "url": str(repo), "roles": [{"name": "acme.firewall"}], **src})
-        )
-        monkeypatch.setattr(sys, "argv", ["library_sync.py", str(out / "source.json"), str(out)])
-        rc = sync.main()
-        return rc, out
-
-    rc, out = run(
-        latest_count=2, have_roles={"acme.firewall": ["v2.0.0"]}, synced_roles={"acme.firewall": {"v1.0.0": None}}
+    rc, out, done = _git_sync(
+        sync,
+        tmp_path,
+        monkeypatch,
+        repo,
+        roles=roles,
+        latest_count=2,
+        have_roles={"acme.firewall": ["v2.0.0"]},
+        synced_roles={"acme.firewall": {"v1.0.0": None}, "other.role": {"v1.0.0": None}},
     )
-    done = json.loads((out / "sync.json").read_text())
     assert rc == 0 and [(d["name"], d["version"]) for d in done["versions"]] == [("acme.firewall", "v1.1.0")]
     assert done["remove"] == [{"kind": "role", "name": "acme.firewall", "version": "v1.0.0"}]
+    assert set(done["seen"]) == {"v2.0.0", "v1.1.0"}
+    assert done["seen"]["v1.1.0"]["roles"] == ["acme.firewall"]
     with tarfile.open(out / "files" / done["versions"][0]["file"]) as tar:
         assert tar.getnames() == ["firewall", "firewall/meta", "firewall/meta/main.yml"]
         assert tar.extractfile("firewall/meta/main.yml").read() == b"galaxy_info:\n  description: release 1\n"
@@ -575,11 +596,114 @@ def test_sync_git_tags(tmp_path, monkeypatch):
     )
     assert not (out / "git").exists() or not any((out / "git").iterdir())
 
-    rc, out = run(roles=[{"name": "acme.firewall", "version": "v9"}])
-    assert rc == 0 and json.loads((out / "sync.json").read_text())["warnings"] == ["role acme.firewall v9: no such tag"]
+    # Seen before and in the Library: not fetched again, still seen.
+    rc, _, again = _git_sync(
+        sync,
+        tmp_path,
+        monkeypatch,
+        repo,
+        roles=roles,
+        latest_count=2,
+        have_roles={"acme.firewall": ["v2.0.0", "v1.1.0"]},
+        git_seen=done["seen"],
+    )
+    assert rc == 0 and again["versions"] == [] and again["seen"] == done["seen"]
 
-    rc, out = run(url=str(tmp_path / "missing"))
-    assert rc == 1 and not (out / "sync.json").exists()
+    rc, _, pre = _git_sync(sync, tmp_path, monkeypatch, repo, roles=roles, prereleases=True, latest_count=1)
+    assert [d["version"] for d in pre["versions"]] == ["v3.0.0-rc.1"]
+
+    rc, _, none = _git_sync(sync, tmp_path, monkeypatch, repo, roles=roles, git_tag="v9")
+    assert rc == 0 and none["warnings"] == ["tag v9: no such tag"]
+
+    rc, out, done = _git_sync(sync, tmp_path, monkeypatch, tmp_path / "missing", roles=roles)
+    assert rc == 1 and done is None
+
+
+def test_sync_git_roles_folder(tmp_path, monkeypatch):
+    """Several roles in roles/: a tag is every role's version. A namespace alone takes each directory that is a
+    role (has meta/main.yml, as ansible-galaxy needs); a role in another directory has its path; a role a tag
+    doesn't have yet is left out of it, and that tag isn't fetched again for it; a role no tag has is a
+    warning."""
+    sync = _sync_script()
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
+    for role in ("nginx", "ssh"):
+        (repo / "roles" / role / "meta").mkdir(parents=True)
+        (repo / "roles" / role / "meta" / "main.yml").write_text(f"galaxy_info: {{description: {role}}}\n")
+    (repo / "roles" / "README.md").write_text("not a role")
+    (repo / "roles" / "tasks-only" / "tasks").mkdir(parents=True)
+    (repo / "roles" / "tasks-only" / "tasks" / "main.yml").write_text("- name: no meta/main.yml\n")
+    git("add", ".")
+    git("commit", "--quiet", "-m", "one")
+    git("tag", "1.0.0")
+    (repo / "extra" / "fw" / "meta").mkdir(parents=True)
+    (repo / "extra" / "fw" / "meta" / "main.yml").write_text("galaxy_info: {}\n")
+    git("add", ".")
+    git("commit", "--quiet", "-m", "two")
+    git("tag", "1.1.0")
+    roles = [{"name": "acme"}, {"name": "infra.firewall", "path": "extra/fw"}, {"name": "infra.gone"}]
+
+    rc, out, done = _git_sync(sync, tmp_path, monkeypatch, repo, roles=roles, have_roles={"acme.ssh": ["1.0.0"]})
+    assert rc == 0
+    assert done["warnings"] == ["role infra.gone: not in roles/gone or the top (a role has meta/main.yml)"]
+    assert sorted((d["name"], d["version"]) for d in done["versions"]) == [
+        ("acme.nginx", "1.0.0"),
+        ("acme.nginx", "1.1.0"),
+        ("acme.ssh", "1.1.0"),
+        ("infra.firewall", "1.1.0"),
+    ]
+    assert done["seen"]["1.0.0"]["roles"] == ["acme.nginx", "acme.ssh"]
+    assert done["seen"]["1.1.0"]["roles"] == ["acme.nginx", "acme.ssh", "infra.firewall"]
+    fw = next(d for d in done["versions"] if d["name"] == "infra.firewall")
+    with tarfile.open(out / "files" / fw["file"]) as tar:
+        assert tar.getnames() == ["firewall", "firewall/meta", "firewall/meta/main.yml"]
+
+    have = {d["name"]: [] for d in done["versions"]}
+    for d in done["versions"]:
+        have[d["name"]].append(d["version"])
+    have["acme.ssh"].append("1.0.0")
+    rc, _, again = _git_sync(sync, tmp_path, monkeypatch, repo, roles=roles, have_roles=have, git_seen=done["seen"])
+    assert rc == 0 and again["versions"] == [] and again["seen"] == done["seen"]
+
+
+def test_sync_git_branch(tmp_path, monkeypatch):
+    """Versions from a branch: its head's commit, 0.0.0+<date>.<time>.<commit>; the same head again fetches
+    nothing; the latest filter removes this source's older branch versions, never its tags'."""
+    sync = _sync_script()
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
+    (repo / "meta").mkdir()
+    (repo / "meta" / "main.yml").write_text("galaxy_info: {}\n")
+    git("add", ".")
+    git("commit", "--quiet", "-m", "one", "--date", "2026-12-08T14:30:12Z")
+    git("checkout", "--quiet", "-b", "dev")
+    roles = [{"name": "acme.web"}]
+    commit = git("rev-parse", "HEAD").strip()
+
+    rc, _, done = _git_sync(sync, tmp_path, monkeypatch, repo, roles=roles, git_mode="branch", git_branch="main")
+    stamp = time.strftime("%Y%m%d.%H%M%S", time.gmtime(int(git("show", "-s", "--format=%ct", "HEAD"))))
+    version = f"0.0.0+{stamp}.{commit[:7]}"
+    assert rc == 0 and [(d["name"], d["version"]) for d in done["versions"]] == [("acme.web", version)]
+    assert done["seen"] == {version: {"commit": commit, "roles": ["acme.web"]}}
+
+    old = "0.0.0+20261201.101010.abcdef0"
+    rc, _, again = _git_sync(
+        sync,
+        tmp_path,
+        monkeypatch,
+        repo,
+        roles=roles,
+        git_mode="branch",
+        latest_count=1,
+        have_roles={"acme.web": [version, old, "1.0.0"]},
+        synced_roles={"acme.web": {version: None, old: None, "1.0.0": None}},
+        git_seen=done["seen"],
+    )
+    assert rc == 0 and again["versions"] == [] and again["seen"] == done["seen"]  # the default branch: main
+    assert again["remove"] == [{"kind": "role", "name": "acme.web", "version": old}]
+
+    rc, _, missing = _git_sync(sync, tmp_path, monkeypatch, repo, roles=roles, git_mode="branch", git_branch="nope")
+    assert rc == 1 and missing is None
 
 
 def test_sync_token_stays_with_the_server(monkeypatch):

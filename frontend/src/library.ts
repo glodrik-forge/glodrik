@@ -8,6 +8,7 @@ import {
   FINISHED,
   type LibrarySyncResult,
   type RemoteCollection,
+  type RemoteRole,
   type RemoteSource,
   type VersionSource,
   type VersionState,
@@ -162,6 +163,49 @@ export function parseCollections(
   }
   return { collections, bad: null };
 }
+
+/** A git source's roles as its form shows them: one per line, a role or a namespace and an optional path. */
+export function gitRolesText(roles: RemoteRole[]): string {
+  return roles.map((r) => (r.path ? `${r.name} ${r.path}` : r.name)).join("\n");
+}
+
+/** A directory in the repository, as the API takes it: relative, without . or .. parts. */
+const GIT_PATH = /^(?!.*(^|\/)\.\.?(\/|$))[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+
+/** A git source's role lines back, with the first line that isn't one (null: all are fine). */
+export function parseGitRoles(text: string): { roles: RemoteRole[]; bad: string | null } {
+  const roles: RemoteRole[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const [name, path = "", ...rest] = line.split(/\s+/);
+    const clean = path.replace(/\/+$/, "");
+    if (!ROLE_NAME.test(name) || rest.length || (path && !GIT_PATH.test(clean))) {
+      return { roles, bad: line };
+    }
+    roles.push({ name, version: null, path: clean || null });
+  }
+  return { roles, bad: null };
+}
+
+/** Where a git source finds a role or a namespace's roles. */
+export function gitRoleWhere(r: RemoteRole): string {
+  if (r.path) return r.name.includes(".") ? r.path : `Each role in ${r.path}/`;
+  return r.name.includes(".") ? `roles/${r.name.split(".")[1]} or the top` : "Each role in roles/";
+}
+
+/** A git source's versions: its tags, one tag, or a branch's commits. */
+export function gitVersionsText(
+  r: Pick<RemoteSource, "git_mode" | "git_tag" | "git_branch">,
+): string {
+  if (r.git_mode === "branch") {
+    return `Commits of ${r.git_branch ?? "the project's or the default branch"}`;
+  }
+  return r.git_tag ? `Tag ${r.git_tag}` : "Tags";
+}
+
+/** A remote source's types, as its form and the list name them. */
+export const REMOTE_KINDS = { galaxy: "Galaxy server", git: "Git repository" } as const;
 
 /** Where a remote source syncs from: its URL, or for a git source on a project, that. */
 export const remoteWhere = (r: { url: string; project_id: string | null }) =>

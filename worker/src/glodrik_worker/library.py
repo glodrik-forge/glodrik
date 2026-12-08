@@ -281,6 +281,9 @@ def run_sync(
             "auth_url",
             "collections",
             "roles",
+            "git_mode",
+            "git_tag",
+            "git_branch",
             "version_regex",
             "latest_count",
             "ansible_version",
@@ -299,6 +302,7 @@ def run_sync(
                 "synced": spec.synced,
                 "synced_roles": spec.synced_roles,
                 "avatars": spec.avatars,
+                "git_seen": spec.git_seen,
             }
         ),
     )
@@ -339,6 +343,7 @@ def run_sync(
     versions = [v for v in listed.get("versions") or [] if isinstance(v, dict)]
     warnings = [str(w) for w in listed.get("warnings") or []]
     remove = [r for r in listed.get("remove") or [] if isinstance(r, dict)]
+    seen = listed.get("seen") if isinstance(listed.get("seen"), dict) else None
     avatars = [
         a
         for a in listed.get("avatars") or []
@@ -395,7 +400,13 @@ def run_sync(
         rc,
         "successful",
         digest,
-        {"versions": versions, "remove": remove, "avatars": avatars, "warnings": warnings},
+        {
+            "versions": versions,
+            "remove": remove,
+            "avatars": avatars,
+            "warnings": warnings,
+            **({"seen": seen} if seen is not None else {}),
+        },
         warnings=warnings[:20],
     )
 

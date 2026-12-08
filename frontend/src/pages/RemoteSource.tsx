@@ -37,7 +37,7 @@ import { CanceledNote, SyncProgress, SyncStatus } from "../components/ProjectSta
 import { SchedulesList } from "../components/SchedulesList";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
-import { remoteSourceState, syncResultText } from "../library";
+import { gitRoleWhere, gitVersionsText, remoteSourceState, syncResultText } from "../library";
 import { useOwners } from "../owners";
 import { DeleteRemoteSourceModal, RemoteSyncTime, syncing, syncNow } from "./RemoteSources";
 import "./project-detail.css";
@@ -357,12 +357,34 @@ export function RemoteSourcePage() {
                           </Tbody>
                         </Table>
                       )}
-                      {r.roles.length > 0 && (
+                      {r.roles.length > 0 && git && (
+                        <Table aria-label="Roles" variant="compact">
+                          <Thead>
+                            <Tr>
+                              <Th>Role or namespace</Th>
+                              <Th>Directory</Th>
+                            </Tr>
+                          </Thead>
+                          <Tbody>
+                            {r.roles.map((c) => (
+                              <Tr key={c.name}>
+                                <Td dataLabel="Role or namespace" className="glodrik-mono">
+                                  {c.name}
+                                </Td>
+                                <Td dataLabel="Directory" className="glodrik-mono">
+                                  {gitRoleWhere(c)}
+                                </Td>
+                              </Tr>
+                            ))}
+                          </Tbody>
+                        </Table>
+                      )}
+                      {r.roles.length > 0 && !git && (
                         <Table aria-label="Roles" variant="compact">
                           <Thead>
                             <Tr>
                               <Th>Role</Th>
-                              <Th>{git ? "Tags" : "Versions"}</Th>
+                              <Th>Versions</Th>
                             </Tr>
                           </Thead>
                           <Tbody>
@@ -371,7 +393,7 @@ export function RemoteSourcePage() {
                                 <Td dataLabel="Role" className="glodrik-mono">
                                   {c.name}
                                 </Td>
-                                <Td dataLabel={git ? "Tags" : "Versions"} className="glodrik-mono">
+                                <Td dataLabel="Versions" className="glodrik-mono">
                                   {c.version ?? "All"}
                                 </Td>
                               </Tr>
@@ -382,12 +404,21 @@ export function RemoteSourcePage() {
                     </>
                   }
                 >
+                  {git && <Row term="Versions">{gitVersionsText(r)}</Row>}
                   <Row term="Filters">
-                    {filters.length ? filters.join(" · ") : "Every stable version"}
+                    {filters.length
+                      ? filters.join(" · ")
+                      : git && r.git_mode === "branch"
+                        ? "Every version"
+                        : git
+                          ? "Every stable tag"
+                          : "Every stable version"}
                   </Row>
-                  <Row term="Download dependencies">
-                    <SettingStatus enabled={r.dependencies} />
-                  </Row>
+                  {!git && (
+                    <Row term="Download dependencies">
+                      <SettingStatus enabled={r.dependencies} />
+                    </Row>
+                  )}
                   {!r.collections.length && !r.roles.length && (
                     <Row term="Collections and roles">{none("None yet")}</Row>
                   )}

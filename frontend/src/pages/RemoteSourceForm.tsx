@@ -3,7 +3,8 @@
 // Creating and editing a remote source (docs: design/library.md#remote-sources-and-syncing), on the project form's
 // blueprint: the Galaxy server or git repository and its credential, what to sync with its filters, and the
 // project's connection settings (proxy, certificate authorities). A git repository can be a project's instead: the
-// project's URL and connection then, set once for both.
+// project's URL and connection then, set once for both. A git repository's roles take their versions from its
+// tags or from a branch's commits.
 
 import {
   Alert,
@@ -34,7 +35,13 @@ import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { KIND_ICONS } from "../kindIcons";
-import { collectionsText, parseCollections } from "../library";
+import {
+  collectionsText,
+  gitRolesText,
+  parseCollections,
+  parseGitRoles,
+  REMOTE_KINDS,
+} from "../library";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
@@ -62,8 +69,7 @@ export function RemoteSourceFormPage() {
 const ANSIBLE_VERSION = /^\d+\.\d+(\.\d+)?$/;
 /** As the project form takes it: https://, ssh:// or user@host:path. */
 const GIT_URL = /^(https?:\/\/|ssh:\/\/|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)\S+$/;
-const KINDS = { galaxy: "Galaxy server", git: "Git repository" } as const;
-type Kind = keyof typeof KINDS;
+type Kind = keyof typeof REMOTE_KINDS;
 
 function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners }) {
   const navigate = useNavigate();
@@ -72,8 +78,9 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
   const git = kind === "git";
   const [form, setForm] = useState({
     project_id: src?.project_id ?? "",
-    role: src?.kind === "git" ? (src.roles[0]?.name ?? "") : "",
-    tag: src?.kind === "git" ? (src.roles[0]?.version ?? "") : "",
+    git_mode: src?.git_mode ?? "tags",
+    git_tag: src?.git_tag ?? "",
+    git_branch: src?.git_branch ?? "",
     name: src?.name ?? "",
     description: src?.description ?? "",
     url: src?.url ?? "",
@@ -81,7 +88,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
     proxy_credential_id: src?.proxy_credential_id ?? "",
     ca_credential_id: src?.ca_credential_id ?? "",
     collections: collectionsText(src?.collections ?? []),
-    roles: collectionsText(src?.roles ?? []),
+    roles: src?.kind === "git" ? gitRolesText(src.roles) : collectionsText(src?.roles ?? []),
     version_regex: src?.version_regex ?? "",
     latest_count: src?.latest_count ? String(src.latest_count) : "",
     ansible_version: src?.ansible_version ?? "",
@@ -142,12 +149,13 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
   const url = ofProject ? "" : form.url.trim();
   const urlOk = ofProject || (git ? GIT_URL : /^https?:\/\/\S+$/).test(url);
   const parsed = parseCollections(git ? "" : form.collections);
-  // A git repository holds one role, its tags the versions.
-  const gitRole = `${form.role.trim()} ${form.tag.trim()}`;
+  const branch = git && form.git_mode === "branch";
   const parsedRoles = git
-    ? parseCollections(form.role.trim() ? gitRole : "", "role")
-    : parseCollections(form.roles, "role");
-  const roleOk = !git || (!parsedRoles.bad && form.role.trim().includes("."));
+    ? parseGitRoles(form.roles)
+    : (({ collections, bad }) => ({ roles: collections, bad }))(
+        parseCollections(form.roles, "role"),
+      );
+  const roleOk = !git || parsedRoles.roles.length > 0;
   let regexOk = true;
   try {
     if (form.version_regex) new RegExp(form.version_regex);
@@ -174,10 +182,10 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
   const proxyName = proxies.find((c) => c.id === form.proxy_credential_id)?.name;
   const caName = cas.find((c) => c.id === form.ca_credential_id)?.name;
   const filters = [
-    form.version_regex && `Versions matching ${form.version_regex}`,
+    !branch && form.version_regex && `Versions matching ${form.version_regex}`,
     latest && `Latest ${latest}`,
     !git && form.ansible_version.trim() && `ansible-core ${form.ansible_version.trim()}`,
-    flags.prereleases && "Pre-releases",
+    !branch && flags.prereleases && "Pre-releases",
     !git && !flags.dependencies && "No dependencies",
   ].filter(Boolean) as string[];
 
@@ -194,14 +202,22 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
       proxy_credential_id: (!ofProject && form.proxy_credential_id) || null,
       ca_credential_id: (!ofProject && form.ca_credential_id) || null,
       collections: parsed.collections,
-      roles: parsedRoles.collections,
-      version_regex: form.version_regex || null,
+      roles: parsedRoles.roles,
+      version_regex: (!branch && form.version_regex) || null,
       latest_count: latest ? Number(latest) : null,
       ansible_version: (!git && form.ansible_version.trim()) || null,
       timeout_seconds: Number(form.timeout),
       ...flags,
       ...(ofProject ? { skip_tls_verify: false, proxy_direct: false } : {}),
-      ...(git ? { dependencies: false } : {}),
+      ...(git
+        ? {
+            dependencies: false,
+            git_mode: form.git_mode,
+            git_tag: (!branch && form.git_tag.trim()) || null,
+            git_branch: (branch && form.git_branch.trim()) || null,
+            ...(branch ? { prereleases: false } : {}),
+          }
+        : {}),
       ...ownerFields(owner),
     };
     setBusy(true);
@@ -291,8 +307,8 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                 fieldId="rs-kind"
                 labelHelp={
                   <FieldHelp label="Type">
-                    A Galaxy server's collections and roles, or one role from a git repository, its
-                    tags the versions.
+                    A Galaxy server's collections and roles, or the roles in a git repository, its
+                    tags or a branch's commits the versions.
                   </FieldHelp>
                 }
               >
@@ -307,10 +323,10 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                   options={[
                     {
                       value: "galaxy",
-                      label: KINDS.galaxy,
+                      label: REMOTE_KINDS.galaxy,
                       icon: <CredentialIcon kind="galaxy" />,
                     },
-                    { value: "git", label: KINDS.git, icon: <KIND_ICONS.project /> },
+                    { value: "git", label: REMOTE_KINDS.git, icon: <KIND_ICONS.project /> },
                   ]}
                 />
               </FormGroup>
@@ -326,7 +342,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
               </FormGroup>
             </div>
           </Section>
-          <Section title={KINDS[kind]}>
+          <Section title={REMOTE_KINDS[kind]}>
             <div className="glodrik-form-grid">
               {git && (
                 <FormGroup
@@ -335,7 +351,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                   className="glodrik-form-wide"
                   labelHelp={
                     <FieldHelp label="Project">
-                      A git project whose repository holds the role: the sync uses its URL,
+                      A git project whose repository holds the roles: the sync uses its URL,
                       credential and connection settings. None: enter them here.
                     </FieldHelp>
                   }
@@ -507,42 +523,88 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
               {git && (
                 <>
                   <FormGroup
-                    label="Role"
+                    label="Roles"
                     isRequired
-                    fieldId="rs-role"
+                    fieldId="rs-roles"
+                    className="glodrik-form-wide"
                     labelHelp={
-                      <FieldHelp label="Role">
-                        The repository's role as the Library names it: namespace.role. The namespace
-                        must be yours or new.
+                      <FieldHelp label="Roles">
+                        One per line, as the Library names them: a role (acme.firewall), found in
+                        roles/firewall or at the repository's top, or a namespace alone (acme) for
+                        every role in roles/. A directory after the name finds it there instead
+                        (acme.firewall extra/fw, acme ansible/roles). The namespaces must be yours
+                        or new.
                       </FieldHelp>
                     }
                   >
-                    <TextInput
-                      id="rs-role"
-                      value={form.role}
-                      onChange={(_e, v) => set("role")(v)}
-                      isRequired
+                    <TextArea
+                      id="rs-roles"
+                      value={form.roles}
+                      onChange={(_e, v) => set("roles")(v)}
+                      resizeOrientation="vertical"
+                      rows={3}
                       className="glodrik-mono"
-                      validated={form.role.trim() && !roleOk ? "error" : "default"}
+                      validated={parsedRoles.bad ? "error" : "default"}
                     />
-                    {form.role.trim() && !roleOk && fieldError("A role like acme.firewall")}
+                    {parsedRoles.bad &&
+                      fieldError(`Not a role or namespace with a directory: ${parsedRoles.bad}`)}
                   </FormGroup>
                   <FormGroup
-                    label="Tag"
-                    fieldId="rs-tag"
+                    label="Versions"
+                    isRequired
+                    fieldId="rs-git-mode"
                     labelHelp={
-                      <FieldHelp label="Tag">
-                        Only this tag. Empty: every tag the filters let through, each a version.
+                      <FieldHelp label="Versions">
+                        Tags: each tag is a version of every role. A branch: each new commit is one,
+                        such as 0.0.0+20261208.143012.a1b2c3d, for repositories without tags.
                       </FieldHelp>
                     }
                   >
-                    <TextInput
-                      id="rs-tag"
-                      value={form.tag}
-                      onChange={(_e, v) => set("tag")(v)}
-                      className="glodrik-mono"
+                    <MenuSelect
+                      id="rs-git-mode"
+                      value={form.git_mode}
+                      onChange={set("git_mode")}
+                      options={[
+                        { value: "tags", label: "Tags" },
+                        { value: "branch", label: "A branch's commits" },
+                      ]}
                     />
                   </FormGroup>
+                  {branch ? (
+                    <FormGroup
+                      label="Branch"
+                      fieldId="rs-branch"
+                      labelHelp={
+                        <FieldHelp label="Branch">
+                          Empty: the project's branch, else the repository's default branch.
+                        </FieldHelp>
+                      }
+                    >
+                      <TextInput
+                        id="rs-branch"
+                        value={form.git_branch}
+                        onChange={(_e, v) => set("git_branch")(v)}
+                        className="glodrik-mono"
+                      />
+                    </FormGroup>
+                  ) : (
+                    <FormGroup
+                      label="Tag"
+                      fieldId="rs-tag"
+                      labelHelp={
+                        <FieldHelp label="Tag">
+                          Only this tag. Empty: every tag the filters let through.
+                        </FieldHelp>
+                      }
+                    >
+                      <TextInput
+                        id="rs-tag"
+                        value={form.git_tag}
+                        onChange={(_e, v) => set("git_tag")(v)}
+                        className="glodrik-mono"
+                      />
+                    </FormGroup>
+                  )}
                 </>
               )}
               {!git && (
@@ -603,40 +665,46 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                   summary={
                     filters.length
                       ? filters.join(" · ")
-                      : git
-                        ? "Every stable tag"
-                        : "Every stable version and its dependencies"
+                      : branch
+                        ? "Every version"
+                        : git
+                          ? "Every stable tag"
+                          : "Every stable version and its dependencies"
                   }
                 >
                   <div className="glodrik-form-grid">
-                    <FormGroup
-                      label="Version pattern"
-                      fieldId="rs-regex"
-                      labelHelp={
-                        <FieldHelp label="Version pattern">
-                          {git
-                            ? "A regular expression the tag must match."
-                            : "A regular expression the version must match, besides its line's range."}
-                        </FieldHelp>
-                      }
-                    >
-                      <TextInput
-                        id="rs-regex"
-                        value={form.version_regex}
-                        onChange={(_e, v) => set("version_regex")(v)}
-                        className="glodrik-mono"
-                        validated={regexOk ? "default" : "error"}
-                      />
-                      {!regexOk && fieldError("Not a regular expression")}
-                    </FormGroup>
+                    {!branch && (
+                      <FormGroup
+                        label="Version pattern"
+                        fieldId="rs-regex"
+                        labelHelp={
+                          <FieldHelp label="Version pattern">
+                            {git
+                              ? "A regular expression the tag must match."
+                              : "A regular expression the version must match, besides its line's range."}
+                          </FieldHelp>
+                        }
+                      >
+                        <TextInput
+                          id="rs-regex"
+                          value={form.version_regex}
+                          onChange={(_e, v) => set("version_regex")(v)}
+                          className="glodrik-mono"
+                          validated={regexOk ? "default" : "error"}
+                        />
+                        {!regexOk && fieldError("Not a regular expression")}
+                      </FormGroup>
+                    )}
                     <FormGroup
                       label="Latest versions"
                       fieldId="rs-latest"
                       labelHelp={
                         <FieldHelp label="Latest versions">
-                          {git
-                            ? "Only the newest this many tags. Empty: all."
-                            : "Only the newest this many versions of each collection. Empty: all."}
+                          {branch
+                            ? "Only the newest this many commits' versions. Empty: all."
+                            : git
+                              ? "Only the newest this many tags. Empty: all."
+                              : "Only the newest this many versions of each collection. Empty: all."}
                         </FieldHelp>
                       }
                     >
@@ -672,13 +740,17 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                       </FormGroup>
                     )}
                     <div className="glodrik-form-stack">
-                      <HelpCheckbox
-                        id="rs-prereleases"
-                        label="Pre-releases"
-                        isChecked={flags.prereleases}
-                        onChange={flag("prereleases")}
-                        help={git ? "Tags like v2.0.0-rc.1 too." : "Versions like 2.0.0-rc.1 too."}
-                      />
+                      {!branch && (
+                        <HelpCheckbox
+                          id="rs-prereleases"
+                          label="Pre-releases"
+                          isChecked={flags.prereleases}
+                          onChange={flag("prereleases")}
+                          help={
+                            git ? "Tags like v2.0.0-rc.1 too." : "Versions like 2.0.0-rc.1 too."
+                          }
+                        />
+                      )}
                       {!git && (
                         <HelpCheckbox
                           id="rs-dependencies"

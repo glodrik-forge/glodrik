@@ -21,9 +21,13 @@ server answered for, and only versions the server still lists), the namespaces' 
 from the environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and goes only to
 the server itself.
 
-A git source (kind "git") holds one role, roles[0]: its versions are the repository's tags (git ls-remote), picked
-by the same filters; each new one is fetched alone and packed with git archive, in a directory named after the
-role. git connects with the environment the worker set up (askpass, ssh, proxy and CAs through GIT_CONFIG_*).
+A git source (kind "git") names roles ({name, path}: a role, or a namespace for each role in a directory). Its
+versions are the repository's tags (git ls-remote; git_mode "tags": those the filters pick, or git_tag alone),
+each one every role's, or a branch's head (git_mode "branch": 0.0.0+<date>.<time>.<commit>, UTC). Each version
+to look at is fetched alone and each role at it packed with git archive, in a directory named after the role.
+"seen" in sync.json is what each version has ({version: {commit, roles}}), handed back as git_seen: a version
+seen whose roles the Library has isn't fetched again. git connects with the environment the worker set up
+(askpass, ssh, proxy and CAs through GIT_CONFIG_*).
 """
 
 from __future__ import annotations
@@ -464,70 +468,221 @@ def git(*args: str, cwd: Path | None = None) -> str:
     return r.stdout
 
 
+ROLE_META = ("main.yml", "main.yaml")  # a directory with meta/main.yml is a role, as ansible-galaxy has it
+ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+BRANCH_VERSION_RE = re.compile(r"^0\.0\.0\+\d{8}\.\d{6}\.[0-9a-f]{7}$")
+
+
+def git_refs(url: str, pattern: str | None = None, tags: bool = False) -> dict[str, str]:
+    """The repository's refs, {name: commit}: tags (without annotated tags' peeled entries), or those matching a
+    pattern (HEAD: the default branch's head)."""
+    opts = ["--tags", "--refs"] if tags else []
+    refs = {}
+    for line in git("ls-remote", *opts, url, *([pattern] if pattern else [])).splitlines():
+        commit, _, ref = line.partition("\t")
+        refs[ref] = commit
+    return refs
+
+
 def git_tags(url: str) -> list[str]:
-    """The repository's tags, without annotated tags' peeled entries."""
-    tags = []
-    for line in git("ls-remote", "--tags", "--refs", url).splitlines():
-        _, _, ref = line.partition("\t")
-        if ref.startswith("refs/tags/"):
-            tags.append(ref.removeprefix("refs/tags/"))
-    return tags
+    return [r.removeprefix("refs/tags/") for r in git_refs(url, tags=True) if r.startswith("refs/tags/")]
 
 
-def fetch_tag(url: str, fqrn: str, tag: str, out: Path) -> dict | str:
-    """The role at tag as a tarball with one top directory, the role's name: its entry for sync.json, or why
-    not."""
-    work = out / "git" / hashlib.sha256(tag.encode()).hexdigest()[:16]
-    dest = out / "files" / f"role-{fqrn}-{tag.replace('/', '_')}.tar.gz"
-    try:
-        work.mkdir(parents=True)
-        git("init", "--quiet", cwd=work)
-        git("fetch", "--quiet", "--depth", "1", "--no-tags", url, f"refs/tags/{tag}:refs/tags/{tag}", cwd=work)
-        commit = git("rev-parse", f"refs/tags/{tag}^{{commit}}", cwd=work).strip()
+def branch_version(when: int, commit: str) -> str:
+    """A branch commit's version: its date and time (UTC) keep the versions in order, the commit tells which."""
+    stamp = time.strftime("%Y%m%d.%H%M%S", time.gmtime(when))
+    return f"0.0.0+{stamp}.{commit[:7]}"
+
+
+class Checkout:
+    """One ref of the repository, fetched alone (depth 1) into a directory of its own."""
+
+    def __init__(self, url: str, ref: str, out: Path) -> None:
+        self.work = out / "git" / hashlib.sha256(ref.encode()).hexdigest()[:16]
+        self.work.mkdir(parents=True)
+        git("init", "--quiet", cwd=self.work)
+        git("fetch", "--quiet", "--depth", "1", "--no-tags", url, f"{ref}:refs/glodrik/at", cwd=self.work)
+        self.commit = git("rev-parse", "refs/glodrik/at^{commit}", cwd=self.work).strip()
+
+    def when(self) -> int:
+        return int(git("show", "-s", "--format=%ct", self.commit, cwd=self.work).strip())
+
+    def _tree(self, path: str) -> str:
+        return f"{self.commit}:{path}" if path else self.commit
+
+    def entries(self, path: str, dirs: bool = False) -> list[str]:
+        try:
+            listed = git("ls-tree", *(["-d"] if dirs else []), "--name-only", self._tree(path), cwd=self.work)
+        except GitError:
+            return []
+        return listed.splitlines()
+
+    def is_role(self, path: str) -> bool:
+        return any(e in ROLE_META for e in self.entries(f"{path}/meta" if path else "meta"))
+
+    def roles(self, wanted: list[dict], warnings: list[str], at: str) -> dict[str, str]:
+        """The roles this ref has of those wanted, {ns.name: path}: a role in its path, else roles/<name> or the
+        repository's top; a namespace's in each directory of its path (else roles/) that is a role."""
+        found: dict[str, str] = {}
+        for e in wanted:
+            name, path = e["name"], e.get("path")
+            if "." in name:
+                role = name.split(".", 1)[1]
+                where = [path] if path else [f"roles/{role}", ""]
+                hit = next((p for p in where if self.is_role(p)), None)
+                if hit is not None:
+                    found.setdefault(name, hit)
+                else:
+                    log(f"  {at}: no role {name} ({path or f'roles/{role} or the top'})")
+                continue
+            base = path or "roles"
+            for d in self.entries(base, dirs=True):
+                if not self.is_role(f"{base}/{d}"):
+                    continue
+                if not ROLE_NAME_RE.match(d):
+                    warnings.append(f"{at}: {base}/{d} isn't a valid role name")
+                    continue
+                found.setdefault(f"{name}.{d}", f"{base}/{d}")
+        return found
+
+    def pack(self, fqrn: str, path: str, version: str, out: Path) -> dict:
+        """The role as a tarball with one top directory, the role's name: its entry for sync.json."""
+        dest = out / "files" / f"role-{fqrn}-{version.replace('/', '_')}.tar.gz"
         role = fqrn.split(".", 1)[1]
-        git("archive", "--format=tar.gz", f"--prefix={role}/", "-o", str(dest), commit, cwd=work)
+        git("archive", "--format=tar.gz", f"--prefix={role}/", "-o", str(dest), self._tree(path), cwd=self.work)
+        digest = hashlib.sha256()
+        with dest.open("rb") as f:
+            while chunk := f.read(1024 * 1024):
+                digest.update(chunk)
+        return {
+            "kind": "role",
+            "name": fqrn,
+            "version": version,
+            "sha256": digest.hexdigest(),
+            "size": dest.stat().st_size,
+            "file": dest.name,
+            "manifest": {"description": ""},
+        }
+
+    def close(self) -> None:
+        shutil.rmtree(self.work, ignore_errors=True)
+
+
+def fetch_ref(src: dict, ref: str, version: str | None, have: dict, out: Path) -> tuple[dict, list[dict], list[str]]:
+    """One tag's or the branch head's roles: what it has ({commit, roles}, its version for a branch) and the
+    tarballs of those the Library lacks. version None: the branch's, from the commit's time."""
+    warnings: list[str] = []
+    try:
+        at = Checkout(src["url"], ref, out)
     except (GitError, OSError, subprocess.TimeoutExpired) as e:
-        return str(e) or type(e).__name__
+        return {}, [], [f"{version or ref}: {e or type(e).__name__}"[:500]]
+    try:
+        version = version or branch_version(at.when(), at.commit)
+        found = at.roles(src["roles"], warnings, version)
+        if not found:
+            log(f"  {version}: none of the roles is there")
+        downloads = []
+        for fqrn, path in sorted(found.items()):
+            if version in have.get(fqrn, ()):
+                continue
+            try:
+                downloads.append(at.pack(fqrn, path, version, out))
+            except (GitError, OSError, subprocess.TimeoutExpired) as e:
+                warnings.append(f"role {fqrn} {version}: {e or type(e).__name__}"[:500])
+        return {"version": version, "commit": at.commit, "roles": sorted(found)}, downloads, warnings
+    except (GitError, OSError, subprocess.TimeoutExpired) as e:
+        return {}, [], [f"{version or ref}: {e or type(e).__name__}"[:500]]
     finally:
-        shutil.rmtree(work, ignore_errors=True)
-    digest = hashlib.sha256()
-    with dest.open("rb") as f:
-        while chunk := f.read(1024 * 1024):
-            digest.update(chunk)
-    return {
-        "kind": "role",
-        "name": fqrn,
-        "version": tag,
-        "commit": commit,
-        "sha256": digest.hexdigest(),
-        "size": dest.stat().st_size,
-        "file": dest.name,
-        "manifest": {"description": ""},
-    }
+        at.close()
 
 
-def sync_git(src: dict, out: Path, pool: ThreadPoolExecutor, warnings: list[str], remove: list[dict]) -> list[dict]:
-    """A git source's role: its tags picked by the filters (or the one named), those the Library lacks fetched."""
-    entry = src["roles"][0]
-    fqrn, wanted = entry["name"], entry.get("version")
+def ours(name: str, wanted: list[dict]) -> bool:
+    """Is a role one the source names: itself, or in a namespace it names."""
+    return any(e["name"] == name or e["name"] == name.split(".")[0] for e in wanted)
+
+
+def sync_git(
+    src: dict, out: Path, pool: ThreadPoolExecutor, warnings: list[str], remove: list[dict]
+) -> tuple[list[dict], dict]:
+    """A git source's roles: each version (a tag the filters pick, or the one named; or the branch's head) whose
+    roles the Library lacks is fetched alone, and each role at it packed. A version the last sync saw, whose
+    roles the Library has, isn't fetched again. Returns the downloads and what each version has (git_seen)."""
+    have = {k: set(v) for k, v in (src.get("have_roles") or {}).items()}
+    seen_before: dict = src.get("git_seen") or {}
+    wanted = src["roles"]
+    synced = {k: v for k, v in (src.get("synced_roles") or {}).items() if ours(k, wanted)}
+
+    def missing(found: list[dict]) -> None:
+        """A role named that none of the versions looked at has: a warning, once."""
+        if not found:
+            return
+        there = {r for f in found for r in f["roles"]}
+        for e in wanted:
+            name = e["name"]
+            if "." in name and name not in there:
+                where = e.get("path") or f"roles/{name.split('.', 1)[1]} or the top"
+                warnings.append(f"role {name}: not in {where} (a role has meta/main.yml)")
+            elif "." not in name and not any(r.startswith(f"{name}.") for r in there):
+                warnings.append(f"{name}: no roles in {e.get('path') or 'roles'}/ (a role has meta/main.yml)")
+
+    def done(version: str) -> bool:
+        at = seen_before.get(version)
+        return at is not None and all(version in have.get(r, ()) for r in at["roles"])
+
+    if src.get("git_mode") == "branch":
+        ref = f"refs/heads/{src['git_branch']}" if src.get("git_branch") else "HEAD"
+        head = git_refs(src["url"], ref).get(ref)
+        if head is None:
+            raise GitError(f"no branch {src['git_branch']}" if src.get("git_branch") else "no default branch")
+        log(f"{src.get('git_branch') or 'the default branch'}: at {head[:12]}")
+        known = next((v for v, at in seen_before.items() if at.get("commit") == head), None)
+        if known is not None and done(known):
+            seen = {known: seen_before[known]}
+            log(f"{known}: nothing new")
+            downloads: list[dict] = []
+        else:
+            got, downloads, errors = fetch_ref(src, ref, None, have, out)
+            warnings.extend(errors)
+            missing([got] if got else [])
+            seen = {got.pop("version"): got} if got else {}
+            for d in downloads:
+                log(f"  role {d['name']} {d['version']}: packed ({d['size'] // 1024} KiB)")
+        # The newest by the latest filter; tags this source brought earlier aren't the branch's.
+        for name, versions in synced.items():
+            mine = sorted((v for v in versions if BRANCH_VERSION_RE.match(v)), key=loose_key, reverse=True)
+            mine = sorted({*mine, *seen}, key=loose_key, reverse=True)
+            keep = set(mine[: src["latest_count"]] if src.get("latest_count") else mine)
+            remove.extend(unpicked("role", {name: versions}, {name: set(mine)}, {name: keep}, None))
+        return downloads, seen
+
     tags = git_tags(src["url"])
-    log(f"{fqrn}: {len(tags)} tags")
-    chosen = select_roles([{"name": t} for t in tags], wanted, src)
-    if wanted and not chosen:
-        warnings.append(f"role {fqrn} {wanted}: no such tag")
-    have = set((src.get("have_roles") or {}).get(fqrn) or ())
-    new = [t for t in chosen if t not in have]
-    log(f"role {fqrn}: {len(chosen)} versions match, {len(new)} new")
+    log(f"{len(tags)} tags")
+    wanted_tag = src.get("git_tag")
+    chosen = select_roles(
+        [{"name": t} for t in tags if wanted_tag or src.get("prereleases") or not prerelease(t.removeprefix("v"))],
+        wanted_tag,
+        src,
+    )
+    if wanted_tag and not chosen:
+        warnings.append(f"tag {wanted_tag}: no such tag")
+    new = [t for t in chosen if not done(t)]
+    log(f"{len(chosen)} tags match, {len(new)} to look at")
+    seen = {t: seen_before[t] for t in chosen if t in seen_before and t not in new}
     downloads = []
-    for tag, got in zip(new, pool.map(lambda t: fetch_tag(src["url"], fqrn, t, out), new), strict=True):
-        if isinstance(got, str):
-            warnings.append(f"role {fqrn} {tag}: {got}"[:500])
-            log(f"  {tag}: failed ({got})")
-            continue
-        downloads.append(got)
-        log(f"  {tag}: downloaded (commit {got.pop('commit')[:12]}, {got['size'] // 1024} KiB)")
-    remove.extend(unpicked("role", src.get("synced_roles"), {fqrn: set(tags)}, {fqrn: set(chosen)}, None))
-    return downloads
+    looked: list[dict] = []
+    for tag, (got, packed, errors) in zip(
+        new, pool.map(lambda t: fetch_ref(src, f"refs/tags/{t}", t, have, out), new), strict=True
+    ):
+        warnings.extend(errors)
+        if got:
+            got.pop("version")
+            seen[tag] = got
+            looked.append(got)
+            log(f"  {tag}: commit {got['commit'][:12]}, {len(got['roles'])} roles, {len(packed)} new")
+        downloads.extend(packed)
+    missing(looked)
+    remove.extend(unpicked("role", synced, {n: set(tags) for n in synced}, {n: set(chosen) for n in synced}, None))
+    return downloads, seen
 
 
 def unpicked(kind: str, synced: dict | None, listed: dict, keep: dict, ansible: str | None) -> list[dict]:
@@ -558,12 +713,16 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
     remove: list[dict] = []
     if src.get("kind") == "git":
         try:
-            downloads = sync_git(src, out, pool, warnings, remove)
+            downloads, seen = sync_git(src, out, pool, warnings, remove)
         except (GitError, subprocess.TimeoutExpired) as e:
             log(f"Failed: {e}")
             return 1
+        for w in warnings:
+            log(f"  {w}")
         (out / "sync.json").write_text(
-            json.dumps({"versions": downloads, "remove": remove, "avatars": [], "warnings": warnings[:50]})
+            json.dumps(
+                {"versions": downloads, "remove": remove, "avatars": [], "warnings": warnings[:50], "seen": seen}
+            )
         )
         log(f"{len(downloads)} new versions downloaded, {len(remove)} no longer picked")
         return 0

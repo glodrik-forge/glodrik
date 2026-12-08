@@ -13,6 +13,7 @@ goes in is added to `used`, which the spec's route records as the job's
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -156,6 +157,14 @@ def build_library_import(session, job: m.Job) -> dict:
     }
 
 
+def _branch_of(project) -> str | None:
+    """A project's branch, if it names one that looks like a branch."""
+    from .schemas import GIT_BRANCH_RE
+
+    b = project.branch
+    return b if b and GIT_BRANCH_RE.match(b) and not re.fullmatch(r"[0-9a-f]{7,40}", b) else None
+
+
 def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
     """A remote source's sync (docs: design/library.md#remote-sources-and-syncing): the server with its token, or
     the git repository with its source control credential (a project's, if the source names one), the proxy and
@@ -202,6 +211,13 @@ def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UU
             "proxy_direct": conn.proxy_direct and conn.proxy_credential is None,
             "collections": src.collections,
             "roles": src.roles,
+            "git_mode": src.git_mode,
+            "git_tag": src.git_tag,
+            # A project's branch when the source names none (a project's may be a tag or commit: then the
+            # repository's default branch).
+            "git_branch": (src.git_branch or (_branch_of(conn) if conn is not src else None))
+            if src.git_mode == "branch"
+            else None,
             "version_regex": src.version_regex,
             "latest_count": src.latest_count,
             "ansible_version": src.ansible_version,
@@ -213,6 +229,7 @@ def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UU
         "synced": synced(session, src),
         "synced_roles": synced(session, src, "role"),
         "avatars": avatars(session, src),
+        "git_seen": src.git_seen if src.kind == "git" else {},
     }
 
 

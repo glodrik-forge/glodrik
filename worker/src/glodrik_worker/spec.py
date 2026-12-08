@@ -328,11 +328,12 @@ class LibraryImportSpec:
 @dataclass
 class LibrarySyncSpec:
     """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server (kind "galaxy"),
-    collections and roles, or the role in a git repository (kind "git", its tags the versions, git_credential
-    the source control credential), with its filters, what the Library has already ({"ns.name": [versions]},
-    have_roles the same of roles) and what this source brought ({"ns.name": {version: requires_ansible}},
-    synced_roles the same of roles) and the icons of the namespaces the sync may set ({namespace: SHA-256 or
-    None})."""
+    collections and roles, or the roles in a git repository (kind "git", git_credential the source control
+    credential; roles {name, path}; the versions its tags, git_mode "tags", all or git_tag, or a branch's commits,
+    git_mode "branch", git_branch or the default branch; git_seen what the last sync found at each version), with
+    its filters, what the Library has already ({"ns.name": [versions]}, have_roles the same of roles) and what this
+    source brought ({"ns.name": {version: requires_ansible}}, synced_roles the same of roles) and the icons of the
+    namespaces the sync may set ({namespace: SHA-256 or None})."""
 
     job_id: str
     url: str
@@ -340,6 +341,10 @@ class LibrarySyncSpec:
     kind: str = "galaxy"
     git_credential: ScmCredential | None = None
     roles: list[dict] = field(default_factory=list)
+    git_mode: str = "tags"
+    git_tag: str | None = None
+    git_branch: str | None = None
+    git_seen: dict[str, dict] = field(default_factory=dict)
     token: str | None = None
     auth_url: str | None = None
     proxy: Proxy | None = None
@@ -619,6 +624,8 @@ RANGE_RE = re.compile(r"^[0-9A-Za-z.,<>=!*+ -]{1,100}$")
 ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 ROLE_FQCN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$")
 ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+GIT_PATH_RE = re.compile(r"^(?!.*(^|/)\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")  # as the API's
+GIT_BRANCH_RE = re.compile(r"^(?!.*\.\.)(?!/)(?!-)[A-Za-z0-9._/-]{1,255}(?<!/)(?<!\.lock)$")
 
 
 def parse_library_import(data: dict) -> LibraryImportSpec:
@@ -703,7 +710,24 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
         version = e.get("version")
         if version is not None and (not isinstance(version, str) or not ROLE_VERSION_RE.match(version)):
             raise SpecError(f"source: invalid role version {version!r}")
-        roles.append({"name": e["name"], "version": version})
+        path = e.get("path")
+        if path is not None and (not isinstance(path, str) or not GIT_PATH_RE.match(path)):
+            raise SpecError(f"source: invalid role path {path!r}")
+        roles.append({"name": e["name"], "version": version, "path": path})
+    git_mode = src.get("git_mode") or "tags"
+    if git_mode not in ("tags", "branch"):
+        raise SpecError(f"source: invalid git_mode {git_mode!r}")
+    git_tag = _optional_str(src, "git_tag", "source")
+    if git_tag is not None and not ROLE_VERSION_RE.match(git_tag):
+        raise SpecError(f"source: invalid git_tag {git_tag!r}")
+    git_branch = _optional_str(src, "git_branch", "source")
+    if git_branch is not None and not GIT_BRANCH_RE.match(git_branch):
+        raise SpecError(f"source: invalid git_branch {git_branch!r}")
+    git_seen = data.get("git_seen") or {}
+    if not isinstance(git_seen, dict) or not all(
+        isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("roles"), list) for k, v in git_seen.items()
+    ):
+        raise SpecError("spec: git_seen must map versions to what a sync found")
     regex = _optional_str(src, "version_regex", "source")
     if regex is not None:
         try:
@@ -744,6 +768,10 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
         url=url,
         collections=collections,
         roles=roles,
+        git_mode=git_mode,
+        git_tag=git_tag,
+        git_branch=git_branch,
+        git_seen=git_seen,
         token=_optional_str(src, "token", "source"),
         auth_url=auth_url,
         proxy=proxy,

@@ -9,11 +9,15 @@ import {
   compareVersions,
   contentPath,
   defaultVersion,
+  gitRolesText,
+  gitRoleWhere,
+  gitVersionsText,
   installCommand,
   largest,
   libraryCapacity,
   libraryUrl,
   parseCollections,
+  parseGitRoles,
   remoteSourceState,
   requirementsYml,
   sourceText,
@@ -75,6 +79,32 @@ describe("library", () => {
       { name: "linux-system-roles", version: null },
     ]);
     expect(parseCollections("acme.web >=1.0", "role").bad).toBe("acme.web >=1.0");
+  });
+
+  it("reads a git source's roles with their paths", () => {
+    const { roles, bad } = parseGitRoles("acme\nacme.firewall roles/fw/\n# a comment\ninfra extra");
+    expect(bad).toBeNull();
+    expect(roles).toEqual([
+      { name: "acme", version: null, path: null },
+      { name: "acme.firewall", version: null, path: "roles/fw" },
+      { name: "infra", version: null, path: "extra" },
+    ]);
+    expect(gitRolesText(roles)).toBe("acme\nacme.firewall roles/fw\ninfra extra");
+    for (const bad of ["acme.fw ../x", "acme.fw /abs", "acme.fw a b", "a.b.c"]) {
+      expect(parseGitRoles(bad).bad).toBe(bad);
+    }
+    expect(roles.map(gitRoleWhere)).toEqual([
+      "Each role in roles/",
+      "roles/fw",
+      "Each role in extra/",
+    ]);
+    expect(gitRoleWhere({ name: "acme.web", version: null })).toBe("roles/web or the top");
+    const mode = { git_mode: "tags", git_tag: null, git_branch: null } as const;
+    expect(gitVersionsText(mode)).toBe("Tags");
+    expect(gitVersionsText({ ...mode, git_tag: "v1.2" })).toBe("Tag v1.2");
+    expect(gitVersionsText({ ...mode, git_mode: "branch", git_branch: "main" })).toBe(
+      "Commits of main",
+    );
   });
 
   it("shows the highest imported version first", () => {

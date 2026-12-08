@@ -491,11 +491,15 @@ class LibraryCollectionVersion(Base):
 class LibraryRemoteSource(Owned, Base):
     """Where the Library copies collections and roles from (docs: design/library.md#remote-sources-and-syncing):
     kind "galaxy", a Galaxy server (galaxy.ansible.com, an Automation Hub or another Glodrik's Library), or kind
-    "git", a role's git repository whose tags are its versions, reached through a git project's settings
-    (project) or its own (url, a source control credential, proxy, CAs). What to sync is a list like a
-    requirements.yml's, {name, version}: a namespace alone is all of it, version a range; a git source names its
-    one role. The filters apply to every entry. A sync deletes the versions it brought that the filters no longer
-    pick, and keeps those the server no longer lists."""
+    "git", a git repository with roles, reached through a git project's settings (project) or its own (url, a
+    source control credential, proxy, CAs). What to sync is a list like a requirements.yml's, {name, version}: a
+    namespace alone is all of it, version a range. A git source's roles are {name, path}: a role (in path, else
+    roles/<name> or the repository's top) or a namespace (every role in path, else roles/); its versions are the
+    tags (git_mode "tags": all the filters pick, or git_tag alone), each one every role's, or the commits of a
+    branch (git_mode "branch": git_branch, else the default branch), 0.0.0+<date>.<time>.<commit>. git_seen is
+    what the last sync found at each version, {version: {commit, roles}}, so the next fetches only what's new. The
+    filters apply to every entry. A sync deletes the versions it brought that the filters no longer pick, and
+    keeps those the server no longer lists."""
 
     if TYPE_CHECKING:  # set for responses
         sync_started_at: datetime | None
@@ -519,7 +523,13 @@ class LibraryRemoteSource(Owned, Base):
     skip_tls_verify: Mapped[bool] = mapped_column(default=False)
     proxy_direct: Mapped[bool] = mapped_column(default=False)
     collections: Mapped[list] = mapped_column(Json, default=list)  # [{name, version}]
-    roles: Mapped[list] = mapped_column(Json, default=list)  # [{name, version}]: ns.role or a namespace
+    roles: Mapped[list] = mapped_column(
+        Json, default=list
+    )  # [{name, version}]: ns.role or a namespace; git: {name, path}
+    git_mode: Mapped[str] = mapped_column(String(10), default="tags")  # tags or branch
+    git_tag: Mapped[str | None] = mapped_column(String(128))  # tags: only this one
+    git_branch: Mapped[str | None] = mapped_column(String(255))  # branch: this one, else the default branch
+    git_seen: Mapped[dict] = mapped_column(Json, default=dict)
     version_regex: Mapped[str | None] = mapped_column(String(255))
     latest_count: Mapped[int | None] = mapped_column(Integer)  # only the newest n versions of each
     ansible_version: Mapped[str | None] = mapped_column(String(32))  # only versions whose requires_ansible fits

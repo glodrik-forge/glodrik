@@ -1635,13 +1635,16 @@ export interface RemoteCollection {
   name: string;
   version: string | null;
 }
-/** A role to sync: ns.role or a whole namespace, and one version (a tag) or all by the filters. */
-export type RemoteRole = RemoteCollection;
+/** A role to sync: ns.role or a whole namespace, and one version (a tag) or all by the filters. A git source's
+ * has no version but may have a path: the role's directory, or the directory of a namespace's roles. */
+export interface RemoteRole extends RemoteCollection {
+  path?: string | null;
+}
 export interface RemoteSource extends Owned {
   id: string;
   name: string;
   description: string;
-  /** galaxy: a Galaxy server; git: one role's repository, its tags the versions. */
+  /** galaxy: a Galaxy server; git: a repository with roles, its tags or a branch's commits the versions. */
   kind: "galaxy" | "git";
   /** A git source's project, whose connection it uses (url empty then). */
   project_id: string | null;
@@ -1653,6 +1656,11 @@ export interface RemoteSource extends Owned {
   proxy_direct: boolean;
   collections: RemoteCollection[];
   roles: RemoteRole[];
+  /** git: the versions are the tags (all the filters pick, or git_tag) or a branch's commits (git_branch, else
+   * the project's branch or the default one). */
+  git_mode: "tags" | "branch";
+  git_tag: string | null;
+  git_branch: string | null;
   version_regex: string | null;
   latest_count: number | null;
   ansible_version: string | null;
