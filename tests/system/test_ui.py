@@ -1019,6 +1019,32 @@ def test_git_project_details(page, ui, api):
         page.goto(f"{ui}/projects")
 
 
+def test_library_install_guide(page, ui):
+    page.goto(f"{ui}/library/install")
+    expect(page.get_by_role("heading", name="Use the Library")).to_be_visible()
+    setup = page.get_by_role("region", name="Connect to Glodrik")
+    expect(setup.get_by_role("button", name="Copy ansible.cfg")).to_be_visible()
+    setup.get_by_role("button", name="Create token", exact=True).click()
+    dialog = page.get_by_role("dialog", name="API tokens")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+
+    publish = page.get_by_role("region", name="Publish a collection")
+    expect(publish.get_by_role("button", name="Copy build command")).to_be_visible()
+    expect(publish.get_by_role("button", name="Copy publish command")).to_be_visible()
+    context = page.get_by_role("button", name="Using this library in Glodrik")
+    expect(context).to_have_attribute("aria-expanded", "false")
+    context.click()
+    expect(context).to_have_attribute("aria-expanded", "true")
+    expect(page.get_by_text("Glodrik’s own syncs and test runs", exact=False)).to_be_visible()
+    page.get_by_role("link", name="Browse collections").click()
+    expect(page).to_have_url(re.compile(r"/library/collections$"))
+    page.go_back()
+    page.get_by_role("link", name="Browse roles").click()
+    expect(page).to_have_url(re.compile(r"/library/roles$"))
+
+
 def test_library_content_link_on_mobile(page, ui, api):
     """A link to a collection's module opens its documentation on the page of the contents list it's on, and on a
     phone scrolls to it; choosing another and closing it updates the link."""

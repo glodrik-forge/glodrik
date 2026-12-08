@@ -14,14 +14,17 @@ import "./detail-card.css";
  * width after them (after: e.g. a table). */
 export function Card({
   title,
+  icon,
   subtitle,
   onEdit,
   action,
   children,
   className = "",
   after,
+  headerDivider = children !== undefined,
 }: {
   title: string;
+  icon?: React.ReactNode;
   subtitle?: React.ReactNode;
   onEdit?: () => void;
   children?: React.ReactNode;
@@ -29,14 +32,18 @@ export function Card({
   action?: React.ReactNode;
   className?: string;
   after?: React.ReactNode;
+  headerDivider?: boolean;
 }) {
   return (
     <section className={`glodrik-panel glodrik-card ${className}`} aria-label={title}>
-      <header
-        className={`glodrik-card-head${children === undefined ? " glodrik-card-head-tall" : ""}`}
-      >
+      <header className={`glodrik-card-head${headerDivider ? "" : " glodrik-card-head-tall"}`}>
         <div>
-          <Title headingLevel="h2" size="lg">
+          <Title
+            headingLevel="h2"
+            size="lg"
+            className={icon ? "glodrik-card-title-icon" : undefined}
+          >
+            {icon}
             {title}
           </Title>
           {subtitle && <div className="glodrik-muted glodrik-small">{subtitle}</div>}

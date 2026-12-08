@@ -272,7 +272,7 @@ export function NamespacePage() {
                         ) : (
                           <>
                             Upload one here, or publish with ansible-galaxy (see{" "}
-                            <Link to="/library/install">Install</Link>).
+                            <Link to="/library/install">Use the Library</Link>).
                           </>
                         )}
                       </EmptyStateBody>

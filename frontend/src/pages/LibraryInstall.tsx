@@ -1,29 +1,82 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// How to install from the Library and publish to it (docs: design/library.md#installing): the organization's
-// URL, an ansible.cfg and a requirements.yml with collections and roles to copy, and the user's API tokens. The token isn't written into the
-// ansible.cfg: ansible-galaxy reads it from the environment.
+// Connect to an organization's Library, then install content or publish a collection (docs: design/library.md#installing).
 
-import { Button, PageSection, Title } from "@patternfly/react-core";
+import { Button, ExpandableSection, PageSection, Title } from "@patternfly/react-core";
+import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
+import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
+import LinkIcon from "@patternfly/react-icons/dist/esm/icons/link-icon";
+import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
+import UploadIcon from "@patternfly/react-icons/dist/esm/icons/upload-icon";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Collection } from "../api";
 import { ApiTokensModal } from "../components/ApiTokens";
 import { CopyButton } from "../components/CopyButton";
-import { Card, Row } from "../components/DetailCard";
+import { Card } from "../components/DetailCard";
 import { useLoad } from "../components/useLoad";
+import { KIND_ICONS, toneClass } from "../kindIcons";
 import { ansibleCfg, libraryUrl, requirementsYml } from "../library";
 import { useOrg } from "../org";
-import "./project-detail.css";
 import "./library.css";
 
-function Snippet({ text, label }: { text: string; label: string }) {
+const libraryTone = toneClass("library");
+const OrganizationIcon = KIND_ICONS.organization;
+
+function Snippet({ text, label, title }: { text: string; label: string; title?: string }) {
   return (
-    <div className="glodrik-copy-line">
-      <pre className="glodrik-docs-code">{text}</pre>
-      <CopyButton text={text} label={label} />
+    <div className={`glodrik-library-snippet${title ? " glodrik-library-snippet-titled" : ""}`}>
+      {title && (
+        <div className={`glodrik-library-snippet-title glodrik-strong ${libraryTone}`}>{title}</div>
+      )}
+      <pre className="glodrik-docs-code">
+        <code>{text}</code>
+      </pre>
+      <div className="glodrik-library-snippet-copy">
+        <CopyButton text={text} label={label} />
+      </div>
     </div>
+  );
+}
+
+function GuideSteps({ steps }: { steps: { title: string; content: React.ReactNode }[] }) {
+  return (
+    <ol className="glodrik-library-steps">
+      {steps.map(({ title, content }, index) => (
+        <li key={title}>
+          <span className={`glodrik-library-step-number ${libraryTone}`} aria-hidden="true">
+            {index + 1}
+          </span>
+          <div className="glodrik-library-step-body">
+            <h3 className="glodrik-strong">{title}</h3>
+            {content}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function GuideDisclosure({
+  title,
+  className,
+  children,
+}: {
+  title: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <ExpandableSection
+      className={className}
+      toggleText={title}
+      isExpanded={expanded}
+      onToggle={(_event, value) => setExpanded(value)}
+    >
+      {children}
+    </ExpandableSection>
   );
 }
 
@@ -44,7 +97,7 @@ export function LibraryInstallPage() {
   );
   if (!org) return null;
   const url = libraryUrl(window.location.origin, org.name);
-  const env = "export ANSIBLE_GALAXY_SERVER_GLODRIK_TOKEN=…";
+  const env = "export ANSIBLE_GALAXY_SERVER_GLODRIK_TOKEN='your-token'";
   // The most recently changed collection and role as the example; ansible-galaxy install takes both sections.
   const newest = (list: Collection[] | undefined) =>
     (list ?? [])
@@ -60,64 +113,136 @@ export function LibraryInstallPage() {
     ? `---\n${sections.map((y) => y.replace(/^---\n/, "")).join("")}`
     : null;
   const install = "ansible-galaxy install -r requirements.yml";
-  const publish =
-    "ansible-galaxy collection build --output-path dist\nansible-galaxy collection publish dist/*.tar.gz";
+
   return (
     <>
       <PageSection>
-        <Title headingLevel="h1">Install</Title>
-        <p className="glodrik-muted">
-          The Library is a Galaxy server: ansible-galaxy installs from it and publishes to it.
-          Glodrik's own syncs and test runs use it through the organization's Galaxy servers.
-        </p>
+        <div className="glodrik-library-guide-head">
+          <Title headingLevel="h1">Use the Library</Title>
+          <p className="glodrik-muted">
+            Install roles and collections, or publish your own collections.
+          </p>
+        </div>
       </PageSection>
       <PageSection isFilled>
-        <div className="glodrik-project-details glodrik-library-install">
-          <div className="glodrik-card-column">
-            <Card title="Server">
-              <Row term="URL">
-                <span className="glodrik-copy-line">
-                  <code className="glodrik-mono glodrik-break">{url}</code>
-                  <CopyButton text={url} label="the URL" />
-                </span>
-              </Row>
-              <Row term="ansible.cfg">
-                <Snippet text={ansibleCfg(url)} label="ansible.cfg" />
-              </Row>
-              <Row term="API tokens">
-                <Button variant="link" isInline icon={<KeyIcon />} onClick={() => setTokens(true)}>
-                  Create a token
-                </Button>
-              </Row>
-              <Row term="Token">
-                <Snippet text={env} label="the token's variable" />
-              </Row>
-            </Card>
-            <Card title="Install">
-              {requirements && (
-                <Row term="requirements.yml">
-                  <Snippet text={requirements} label="requirements.yml" />
-                </Row>
-              )}
-              <Row term="Command">
-                <Snippet text={install} label="the install command" />
-              </Row>
-              <Row term="Content">
-                <span>
-                  <Link to="/library/collections">Collections</Link>,{" "}
-                  <Link to="/library/roles">roles</Link>
-                </span>
-              </Row>
-            </Card>
-            <Card title="Publish">
-              <Row term="Commands">
-                <Snippet text={publish} label="the publish commands" />
-              </Row>
-              <Row term="Who may">
-                Editors of the <Link to="/library/namespaces">namespace</Link>, with their token
-              </Row>
-            </Card>
+        <div className="glodrik-library-guide">
+          <Card
+            title="Connect to Glodrik"
+            headerDivider
+            icon={<LinkIcon className={libraryTone} aria-hidden="true" />}
+            action={
+              <span className="glodrik-chip glodrik-library-organization">
+                <OrganizationIcon aria-hidden="true" /> {org.name}
+              </span>
+            }
+            after={
+              <GuideSteps
+                steps={[
+                  {
+                    title: "Configure the server",
+                    content: (
+                      <>
+                        <p>Galaxy server URL</p>
+                        <Snippet text={url} label="Galaxy server URL" />
+                        <Snippet text={ansibleCfg(url)} label="ansible.cfg" title="ansible.cfg" />
+                      </>
+                    ),
+                  },
+                  {
+                    title: "Create an API token",
+                    content: (
+                      <Button icon={<KeyIcon />} onClick={() => setTokens(true)}>
+                        Create token
+                      </Button>
+                    ),
+                  },
+                  {
+                    title: "Set your token",
+                    content: <Snippet text={env} label="token command" />,
+                  },
+                ]}
+              />
+            }
+          />
+
+          <div className="glodrik-library-tasks">
+            <Card
+              title="Install content"
+              headerDivider
+              icon={<DownloadIcon className={libraryTone} aria-hidden="true" />}
+              after={
+                <div className="glodrik-library-task">
+                  <p className="glodrik-muted">Install from your requirements file.</p>
+                  <Snippet text={install} label="install command" title="Terminal" />
+                  <div className="glodrik-library-browse">
+                    <Link to="/library/collections">
+                      Browse collections <ArrowRightIcon aria-hidden="true" />
+                    </Link>
+                    <Link to="/library/roles">
+                      Browse roles <ArrowRightIcon aria-hidden="true" />
+                    </Link>
+                  </div>
+                  {requirements && (
+                    <GuideDisclosure title="Example requirements.yml">
+                      <Snippet text={requirements} label="requirements.yml" />
+                    </GuideDisclosure>
+                  )}
+                </div>
+              }
+            />
+
+            <Card
+              title="Publish a collection"
+              headerDivider
+              icon={<UploadIcon className={libraryTone} aria-hidden="true" />}
+              after={
+                <div className="glodrik-library-task">
+                  <GuideSteps
+                    steps={[
+                      {
+                        title: "Build",
+                        content: (
+                          <Snippet
+                            text="ansible-galaxy collection build --output-path dist"
+                            label="build command"
+                          />
+                        ),
+                      },
+                      {
+                        title: "Publish",
+                        content: (
+                          <Snippet
+                            text="ansible-galaxy collection publish dist/*.tar.gz"
+                            label="publish command"
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                  <div className="glodrik-library-permission">
+                    <LockIcon aria-hidden="true" />
+                    <div>
+                      <h3 className="glodrik-strong">Required permission</h3>
+                      <p>
+                        <Link to="/library/namespaces">Namespace</Link> Editor access and an API
+                        token
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              }
+            />
           </div>
+
+          <GuideDisclosure
+            className="glodrik-panel glodrik-library-context"
+            title="Using this library in Glodrik"
+          >
+            <p>
+              Glodrik’s own syncs and test runs use this library through the organization’s Galaxy
+              servers.
+            </p>
+          </GuideDisclosure>
         </div>
       </PageSection>
       {tokens && <ApiTokensModal onClose={() => setTokens(false)} />}

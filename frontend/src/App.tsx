@@ -568,7 +568,12 @@ function Shell({ me }: { me: User }) {
           icon: <KIND_ICONS.remote_source />,
           tone: "library",
         },
-        { to: "/library/install", label: "Install", icon: <DownloadIcon />, tone: "library" },
+        {
+          to: "/library/install",
+          label: "Use the Library",
+          icon: <DownloadIcon />,
+          tone: "library",
+        },
       ],
     },
     {
