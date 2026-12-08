@@ -29,7 +29,7 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { KIND_ICONS } from "../kindIcons";
+import { tonedIcon } from "../kindIcons";
 import { contentPath } from "../library";
 import { useOrg } from "../org";
 import { type Owners, useInTeam, useOwners } from "../owners";
@@ -203,7 +203,7 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
                   titleText={role ? "No roles yet" : "No collections yet"}
                   headingLevel="h2"
                   variant="sm"
-                  icon={KIND_ICONS[kind]}
+                  icon={tonedIcon(kind)}
                 >
                   <EmptyStateBody>
                     {role ? "Upload" : "Publish"} one into a{" "}

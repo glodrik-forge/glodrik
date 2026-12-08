@@ -49,7 +49,7 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   hosts, credentials, execution environments, notifiers: since 2026-11-30, silver before), **silver** for
   administration and utilities (organization, teams, groups, users, topology, audit log; a Permissions tab
   takes its object's tone, silver on the organization and teams). They colour a kind's icons (navigation, search, project
-  rows, the Content tiles) and its charts (`t.blue`), never states: badges keep the status colours, and "in
+  rows, the Content tiles, an empty list's icon through `tonedIcon(kind)`, as PatternFly's `EmptyState` would grey it) and its charts (`t.blue`), never states: badges keep the status colours, and "in
   progress" (running, syncing) is orange (`--glodrik-progress`). Playbooks, roles and collections are all blue,
   told apart by their icons. The whole palette with samples:
   `design/colors.md` in the docs repo, written by `scripts/palette.py` from theme.css: run it after changing a colour.

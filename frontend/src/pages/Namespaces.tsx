@@ -38,11 +38,10 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { KIND_ICONS } from "../kindIcons";
+import { tonedIcon } from "../kindIcons";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 
-const NsIcon = KIND_ICONS.namespace;
 const FILLED = [
   { value: "published", label: "Published" },
   { value: "synced", label: "Synced" },
@@ -161,7 +160,7 @@ export function NamespacesPage() {
           <Alert variant="danger" isInline title={list.error} className="pf-v6-u-mb-md" />
         )}
         {list.data && !all.length ? (
-          <EmptyState titleText="No namespaces yet" headingLevel="h2" icon={NsIcon}>
+          <EmptyState titleText="No namespaces yet" headingLevel="h2" icon={tonedIcon("namespace")}>
             {mayCreate && <CreateFirst what="namespace" />}
           </EmptyState>
         ) : (

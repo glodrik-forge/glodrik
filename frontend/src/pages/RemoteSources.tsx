@@ -42,7 +42,7 @@ import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
 import { remoteSourceState, syncsText } from "../library";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
@@ -265,7 +265,11 @@ export function RemoteSourcesPage() {
           <Alert variant="danger" isInline title={list.error ?? error} className="pf-v6-u-mb-md" />
         )}
         {list.data && !all.length ? (
-          <EmptyState titleText="No remote sources yet" headingLevel="h2" icon={SrcIcon}>
+          <EmptyState
+            titleText="No remote sources yet"
+            headingLevel="h2"
+            icon={tonedIcon("remote_source")}
+          >
             {mayCreate && <CreateFirst what="remote source" />}
           </EmptyState>
         ) : (

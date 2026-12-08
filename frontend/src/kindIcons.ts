@@ -36,6 +36,7 @@ import UserFriendsIcon from "@patternfly/react-icons/dist/esm/icons/user-friends
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon";
+import { type ComponentType, createElement } from "react";
 import type { CredentialKind, Notifier, SearchKind } from "./api";
 
 /** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure
@@ -107,6 +108,24 @@ export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
 /** One icon per notifier type, wherever a notifier shows (its page, links, menus, lists, a place's Notifications
  * tab): generic icons, not the services' logos (their brand rules forbid recolouring them). In the infrastructure
  * tone, like the kind; the navigation has the kind's bell. */
+type Toned = ComponentType<{ className?: string }>;
+
+/** A kind's icon in its tone, as the navigation shows it, for what takes an icon component and colours it
+ * itself otherwise (EmptyState's icon). One component per kind, made once. */
+const toned = (kind: IconKind): Toned => {
+  const Icon = KIND_ICONS[kind];
+  const tone = toneClass(KIND_TONES[kind]);
+  return (props) =>
+    createElement(Icon, {
+      ...props,
+      className: props.className ? `${props.className} ${tone}` : tone,
+    });
+};
+const TONED_ICONS = Object.fromEntries(
+  (Object.keys(KIND_ICONS) as IconKind[]).map((kind) => [kind, toned(kind)]),
+) as Record<IconKind, Toned>;
+export const tonedIcon = (kind: IconKind): Toned => TONED_ICONS[kind];
+
 export const NOTIFIER_ICONS: Record<Notifier["kind"], typeof CubeIcon> = {
   email: EnvelopeIcon,
   teams: UsersIcon,

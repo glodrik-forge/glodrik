@@ -55,7 +55,7 @@ import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
 import { VaultCredentialList } from "../components/VaultCredentialsPick";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { countTiles, roleOf } from "../organization";
@@ -108,7 +108,7 @@ export function OrganizationPage() {
   if (!org) {
     return (
       <PageSection isFilled>
-        <EmptyState titleText="No organization" headingLevel="h1" icon={KIND_ICONS.organization}>
+        <EmptyState titleText="No organization" headingLevel="h1" icon={tonedIcon("organization")}>
           {me?.is_admin ? (
             <EmptyStateFooter>
               <Button onClick={() => navigate("/organization/new")}>New organization</Button>

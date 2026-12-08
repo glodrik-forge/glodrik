@@ -37,7 +37,7 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
-import { KIND_ICONS } from "../kindIcons";
+import { tonedIcon } from "../kindIcons";
 import {
   audience,
   DELIVERIES,
@@ -219,7 +219,7 @@ function NotifierList() {
           />
         )}
         {notifiers.data && !all.length ? (
-          <EmptyState titleText="No notifiers yet" headingLevel="h2" icon={KIND_ICONS.notifier}>
+          <EmptyState titleText="No notifiers yet" headingLevel="h2" icon={tonedIcon("notifier")}>
             {mayCreate && <CreateFirst what="notifier" />}
           </EmptyState>
         ) : (

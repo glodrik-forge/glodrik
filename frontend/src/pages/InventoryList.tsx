@@ -54,7 +54,7 @@ import "./inventory-list.css";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useSort } from "../components/useSort";
-import { KIND_ICONS, toneClass } from "../kindIcons";
+import { KIND_ICONS, toneClass, tonedIcon } from "../kindIcons";
 
 /** How many inventories the coverage bar shows by name; the rest together as "Other". */
 const NAMED = 5;
@@ -254,7 +254,11 @@ export function InventoriesPage() {
           />
         )}
         {inventories.data && !all.length ? (
-          <EmptyState titleText="No inventories yet" headingLevel="h2" icon={KIND_ICONS.inventory}>
+          <EmptyState
+            titleText="No inventories yet"
+            headingLevel="h2"
+            icon={tonedIcon("inventory")}
+          >
             {mayCreate && <CreateFirst what="inventory" />}
           </EmptyState>
         ) : (
