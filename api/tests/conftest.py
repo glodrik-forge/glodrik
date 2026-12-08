@@ -43,7 +43,14 @@ def database_url() -> str:
     url = base.set(database=name).render_as_string(hide_password=False)
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.attributes["url"] = url
-    command.upgrade(cfg, "head")
+    # One migration at a time across parallel sessions: migrations create and drop roles, which belong to the
+    # whole server, not the session's database.
+    with admin.connect() as c:
+        c.execute(text("SELECT pg_advisory_lock(hashtext('glodrik.test_migrations'))"))
+        try:
+            command.upgrade(cfg, "head")
+        finally:
+            c.execute(text("SELECT pg_advisory_unlock(hashtext('glodrik.test_migrations'))"))
     yield url
     with admin.connect() as c:
         c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
