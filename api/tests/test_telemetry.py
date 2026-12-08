@@ -21,7 +21,7 @@ SCRIPT = textwrap.dedent("""
     from sqlalchemy import create_engine, text
     from sqlalchemy.pool import QueuePool
     from opentelemetry import metrics, trace
-    from opentelemetry._logs import get_logger_provider
+    from opentelemetry.logs import get_logger_provider
     from glodrik_api import telemetry
 
     print(telemetry.setup("glodrik-api", "9.9", "api-1"), telemetry._State.sending)
@@ -76,8 +76,18 @@ def test_headers_and_signals():
 def run(env: dict) -> subprocess.CompletedProcess:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
     return subprocess.run(
-        [sys.executable, "-c", SCRIPT], env={**clean, **env}, capture_output=True, text=True, timeout=60
+        [sys.executable, "-W", "default::DeprecationWarning", "-c", SCRIPT],  # shown, for no_deprecated_modules
+        env={**clean, **env},
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
+
+
+def no_deprecated_modules(stderr: str) -> bool:
+    """Our code uses none of OpenTelemetry's deprecated modules (opentelemetry._logs, sdk._logs and others since
+    1.46); a warning's line starts with the file that imported it, so libraries' own imports don't count."""
+    return not [line for line in stderr.splitlines() if "DeprecationWarning" in line and "/glodrik_api/" in line]
 
 
 def test_nothing_sent_without_an_endpoint():
@@ -126,6 +136,7 @@ def test_switched_while_running():
     try:
         r = run({"SWITCH_TO": rx.url})
         assert r.returncode == 0, r.stderr
+        assert no_deprecated_modules(r.stderr), r.stderr
         assert r.stdout.splitlines()[1:] == ["['traces', 'metrics', 'logs']", "[]"]
         bodies = {lg["body"] for lg in rx.logs}
         assert "stored 3 events (second)" in bodies

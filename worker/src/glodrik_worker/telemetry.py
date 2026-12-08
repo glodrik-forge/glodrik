@@ -89,7 +89,7 @@ class _State:
 
 def _switches():
     """Exporters that pass on to an OTLP exporter, or drop what they get while there is none."""
-    from opentelemetry.sdk._logs.export import LogRecordExporter, LogRecordExportResult
+    from opentelemetry.sdk.logs.export import LogRecordExporter, LogRecordExportResult
     from opentelemetry.sdk.metrics.export import MetricExporter, MetricExportResult
     from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
@@ -147,7 +147,7 @@ def _exporter(signal: str, endpoint: str | None, headers: str | None):
 
         exporter = OTLPMetricExporter
     else:
-        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+        from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
 
         exporter = OTLPLogExporter
 
@@ -183,10 +183,11 @@ def setup(service: str, version: str, instance: str) -> bool:
     environment's endpoint if it has one (else to the API's, see follow); False with OTEL_SDK_DISABLED."""
     if disabled() or _State.installed:
         return _State.installed
-    from opentelemetry._logs import set_logger_provider
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
     from opentelemetry.instrumentation.system_metrics import SystemMetricsInstrumentor
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+    from opentelemetry.logs import set_logger_provider
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
     from opentelemetry.sdk.metrics import MeterProvider
     from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
     from opentelemetry.sdk.resources import Resource
