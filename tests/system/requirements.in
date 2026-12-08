@@ -3,6 +3,6 @@
 # The system tests' own runner (the backend and the worker run from their own .venv).
 pytest==9.2.0
 playwright==1.65.2
-opentelemetry-proto==1.45.3  # the backend's tests' OTLP receiver (api/tests/otlp.py)
+opentelemetry-proto==1.46.1  # the backend's tests' OTLP receiver (api/tests/otlp.py)
 protobuf==7.36.2
 ansible-core==2.22.1  # a controller elsewhere, for test_external_runs.py

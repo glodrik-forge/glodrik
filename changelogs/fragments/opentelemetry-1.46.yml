@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - The backend and the worker use OpenTelemetry 1.46 (instrumentations 0.67b1). Python's logging goes to OTLP
+    through the new package ``opentelemetry-instrumentation-logging``, and Glodrik no longer uses the modules
+    OpenTelemetry deprecated in 1.46. What is exported doesn't change.
+...

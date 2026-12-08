@@ -11,9 +11,10 @@ dependencies = [
   "valkey>=6.2",
   "pyyaml>=6",
   # OpenTelemetry over OTLP (telemetry.py); the instrumentation is only published as a beta.
-  "opentelemetry-sdk>=1.45",
-  "opentelemetry-exporter-otlp-proto-http>=1.45",
-  "opentelemetry-instrumentation-system-metrics>=0.66b3",
+  "opentelemetry-sdk>=1.46",
+  "opentelemetry-exporter-otlp-proto-http>=1.46",
+  "opentelemetry-instrumentation-logging>=0.67b1",
+  "opentelemetry-instrumentation-system-metrics>=0.67b1",
 ]
 
 [project.optional-dependencies]

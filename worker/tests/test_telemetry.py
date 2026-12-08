@@ -15,7 +15,7 @@ from otlp import Receiver
 SCRIPT = textwrap.dedent("""
     import logging
     from opentelemetry import metrics, trace
-    from opentelemetry._logs import get_logger_provider
+    from opentelemetry.logs import get_logger_provider
     from glodrik_worker import telemetry
 
     import os
@@ -40,8 +40,18 @@ SCRIPT = textwrap.dedent("""
 def run(env: dict) -> subprocess.CompletedProcess:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
     return subprocess.run(
-        [sys.executable, "-c", SCRIPT], env={**clean, **env}, capture_output=True, text=True, timeout=60
+        [sys.executable, "-W", "default::DeprecationWarning", "-c", SCRIPT],  # shown, for no_deprecated_modules
+        env={**clean, **env},
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
+
+
+def no_deprecated_modules(stderr: str) -> bool:
+    """Our code uses none of OpenTelemetry's deprecated modules (opentelemetry._logs, sdk._logs and others since
+    1.46); a warning's line starts with the file that imported it, so libraries' own imports don't count."""
+    return not [line for line in stderr.splitlines() if "DeprecationWarning" in line and "/glodrik_worker/" in line]
 
 
 def test_off_without_an_endpoint():
@@ -66,6 +76,7 @@ def test_sends_over_otlp():
     try:
         r = run({"FROM_API": rx.url})
         assert r.returncode == 0, r.stderr
+        assert no_deprecated_modules(r.stderr), r.stderr
         traceparent = r.stdout.splitlines()[1]
         job = next(s for s in rx.spans if s["name"] == "job")
         assert traceparent.split("-")[1:3] == [job["trace"], job["span"]]  # the API's spans become the job's
