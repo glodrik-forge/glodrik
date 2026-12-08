@@ -620,6 +620,38 @@ def _sync_namespace(session, src: m.LibraryRemoteSource, name: str) -> m.Library
     return ns if ns.synced else None
 
 
+def _git_namespace(session, src: m.LibraryRemoteSource, name: str, job: m.Job) -> tuple[m.LibraryNamespace | None, str]:
+    """A git source's role goes in a namespace that takes publications, as an upload by whoever started the sync
+    (a schedule's owner) would: created for the source's owner if needed. (None, why) if it can't."""
+    from .access import EDIT, Access
+
+    ns = session.scalars(
+        select(m.LibraryNamespace)
+        .where(m.LibraryNamespace.organization_id == src.organization_id, m.LibraryNamespace.name == name)
+        .with_for_update()
+    ).first()
+    if ns is None:
+        ns = m.LibraryNamespace(
+            id=uuid.uuid4(),
+            organization_id=src.organization_id,
+            team_id=src.team_id,
+            name=name,
+            description="",
+            links=[],
+            synced=False,
+        )
+        session.add(ns)
+        session.flush()
+        return ns, ""
+    if ns.synced:
+        return None, f"the namespace {name} is filled by syncs from Galaxy servers: nothing can be published there"
+    user = session.get(m.User, job.launched_by_id) if job.launched_by_id else None
+    if user is None or user.disabled or EDIT not in Access(session, user).owned("namespace", ns):
+        who = user.username if user else job.launched_by or "the sync's starter"
+        return None, f"{who} may not publish to the namespace {name}"
+    return ns, ""
+
+
 def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]:
     """Files what the sync brought: each version with its import, in a namespace that takes syncs; after a
     successful sync, deletes what the source brought that its filters no longer pick. The job's library_result
@@ -660,10 +692,14 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
             continue
         if src is None:
             break
-        ns = _sync_namespace(session, src, ns_name)
+        if src.kind == "git":
+            ns, why = _git_namespace(session, src, ns_name, job)
+        else:
+            ns = _sync_namespace(session, src, ns_name)
+            why = f"the namespace {ns_name} takes publications, not syncs"
         if ns is None:
             refused += 1
-            warnings.append(f"{fqcn} {version}: the namespace {ns_name} takes publications, not syncs")
+            warnings.append(f"{fqcn} {version}: {why}")
             continue
         c = _collection(session, ns, name, kind)
         if _existing(session, c, version) is not None:

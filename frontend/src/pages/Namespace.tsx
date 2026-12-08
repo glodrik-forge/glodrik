@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A namespace's page (docs: design/library.md#namespaces-and-ownership), laid out as an environment's: its
-// collections with Recent changes, and its permissions, which its collections share.
+// collections with Recent changes, its permissions, which its collections share, and the notifiers on its imports.
 
 import {
   Alert,
@@ -30,6 +30,7 @@ import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { UploadModal } from "../components/LibraryUpload";
 import { avatarUrl } from "../components/NamespaceAvatar";
+import { NotificationsTab } from "../components/NotificationsCard";
 import { PermissionsView } from "../components/Permissions";
 import { useLoad } from "../components/useLoad";
 import { KIND_ICONS } from "../kindIcons";
@@ -39,7 +40,7 @@ import { CollectionsTable } from "./Collections";
 import { DeleteNamespaceModal, FilledBy } from "./Namespaces";
 import "./project-detail.css";
 
-const TABS = ["collections", "roles", "permissions"] as const;
+const TABS = ["collections", "roles", "permissions", "notifications"] as const;
 type TabKey = (typeof TABS)[number];
 
 export function NamespacePage() {
@@ -246,6 +247,7 @@ export function NamespacePage() {
             <Tab eventKey="collections" title={<TabTitleText>Collections</TabTitleText>} />
             <Tab eventKey="roles" title={<TabTitleText>Roles</TabTitleText>} />
             <Tab eventKey="permissions" title={<TabTitleText>Permissions</TabTitleText>} />
+            <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />
           </Tabs>
         )}
       </PageSection>
@@ -313,6 +315,15 @@ export function NamespacePage() {
               auditLink={auditLink}
             />
           </>
+        )}
+        {ns && tab === "notifications" && (
+          <NotificationsTab
+            scope={{ type: "namespace", id: ns.id }}
+            organizationId={ns.organization_id}
+            ownerTeam={ns.team_id}
+            canEdit={can(ns, "edit")}
+            history={{ path: `/namespaces/${ns.id}/history`, owner: "namespace", auditLink }}
+          />
         )}
       </PageSection>
       {deleting && ns && (

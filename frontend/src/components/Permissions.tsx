@@ -61,7 +61,10 @@ export const TYPE_ROLES: Partial<Record<ScopeType, { role: Role; help: string }[
   ],
   namespace: [
     { role: "viewer", help: "Sees its collections and installs them." },
-    { role: "editor", help: "Viewer, and publishes, uploads, deprecates and deletes versions." },
+    {
+      role: "editor",
+      help: "Viewer, and publishes, uploads, deprecates and deletes collections, roles and versions.",
+    },
     { role: "admin", help: "Editor, and manages who has access." },
   ],
 };

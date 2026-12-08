@@ -825,6 +825,114 @@ def test_remote_source_roles(api, client, admin, worker):
     api.delete(f"/remote-sources/{src['id']}")
 
 
+def test_git_sources(api, client, worker, db):  # noqa: F811
+    """A git repository's role, its tags the versions: with its own URL and credential, or a project's. The role
+    goes in a namespace that takes publications, as an upload would."""
+    scm = api.post("/credentials", {"name": f"git-{uid()}", "kind": "scm", "username": "bot", "password": "t0ken"})
+    hub = api.post(
+        "/credentials", {"name": f"hub-{uid()}", "kind": "galaxy", "url": "https://hub.example.com/", "password": "t"}
+    )
+    role = [{"name": f"{name()}.firewall", "version": None}]
+    body = {"name": f"Firewall {uid()}", "kind": "git", "url": "git@git.example.com:infra/firewall.git", "roles": role}
+    for bad in (
+        {"url": ""},  # neither a URL nor a project
+        {"url": "ftp://git.example.com/x"},
+        {"roles": []},
+        {"roles": [*role, {"name": "other.role", "version": None}]},
+        {"roles": [{"name": "firewall", "version": None}]},  # a whole namespace
+        {"collections": [{"name": "community.general", "version": None}]},
+        {"credential_id": hub["id"]},  # a Galaxy credential
+        {"kind": "svn"},
+    ):
+        api.post("/remote-sources", {**body, **bad}, expect=422)
+    api.post(
+        "/remote-sources",
+        {**body, "kind": "galaxy", "url": "https://galaxy.example.com/", "roles": role, "credential_id": scm["id"]},
+        expect=422,
+    )
+    own = api.post("/remote-sources", {**body, "credential_id": scm["id"], "version_regex": r"^v\d"})
+    assert (own["kind"], own["project_id"], own["dependencies"]) == ("git", None, True)
+    job = api.post(f"/remote-sources/{own['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["source"]
+    assert (spec["kind"], spec["url"], spec["token"]) == ("git", body["url"], None)
+    assert spec["git_credential"] == {"kind": "scm", "username": "bot", "password": "t0ken"}
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
+    data = role_tarball("firewall")
+    put = client.put(f"/api/internal/jobs/{job['id']}/library-artifacts/{sha(data)}", content=data, headers=worker)
+    assert put.status_code == 204
+    entry = {
+        "kind": "role",
+        "name": role[0]["name"],
+        "version": "v1.0.0",
+        "sha256": sha(data),
+        "size": len(data),
+        "manifest": {},
+        "import": {**ROLE_IMPORTED, "contents": [], "docs": {}},
+    }
+    r = client.post(
+        f"/api/internal/jobs/{job['id']}/finish",
+        json={"status": "successful", "rc": 0, "library": {"versions": [entry], "warnings": []}},
+        headers=worker,
+    )
+    assert r.status_code == 200, r.text
+    ns = next(n for n in api.get("/namespaces") if n["name"] == role[0]["name"].split(".")[0])
+    assert (ns["synced"], ns["role_count"], ns["team_id"]) == (False, 1, api.team["id"])  # takes uploads too
+    # A namespace filled by Galaxy syncs takes no git roles.
+    galaxy = namespace(api)
+    db.get(m.LibraryNamespace, uuid.UUID(galaxy["id"])).synced = True
+    db.commit()
+    api.post(
+        "/remote-sources",
+        {**body, "name": f"x {uid()}", "roles": [{"name": f"{galaxy['name']}.firewall", "version": None}]},
+        expect=422,
+    )
+
+    local = api.post("/projects", {"name": f"local-{uid()}", "path": "/tmp"})
+    project = api.post(
+        "/projects",
+        {
+            "name": f"git-{uid()}",
+            "url": "https://git.example.com/infra/firewall.git",
+            "branch": "main",
+            "credential_id": scm["id"],
+            "skip_tls_verify": True,
+        },
+    )
+    on = {**body, "name": f"Firewall {uid()}", "url": "", "project_id": project["id"]}
+    api.post("/remote-sources", {**on, "project_id": local["id"]}, expect=422)  # not a git project
+    api.post("/remote-sources", {**on, "url": body["url"]}, expect=422)  # the project's URL, not its own
+    api.post("/remote-sources", {**on, "credential_id": scm["id"]}, expect=422)
+    api.post("/remote-sources", {**on, "kind": "galaxy"}, expect=422)
+    src = api.post("/remote-sources", on)
+    assert (src["project_id"], src["url"]) == (project["id"], "")
+    job = api.post(f"/remote-sources/{src['id']}/sync", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["source"]
+    assert (spec["url"], spec["skip_tls_verify"]) == (project["url"], True)
+    assert spec["git_credential"]["password"] == "t0ken"
+    api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
+    # Used by the source: on the project's Used by tab, and the project stays while it is.
+    uses = api.get(f"/projects/{project['id']}/usage")["uses"]
+    assert {
+        "id": src["id"],
+        "name": src["name"],
+        "kind": "remote_source",
+        "path": role[0]["name"],
+        "inventory_id": None,
+    } in uses
+    api.delete(f"/projects/{project['id']}", expect=409)
+    # Switched to its own URL: no project then.
+    moved = api.patch(f"/remote-sources/{src['id']}", {"project_id": None, "url": body["url"]})
+    assert (moved["project_id"], moved["url"]) == (None, body["url"])
+    api.patch(
+        f"/remote-sources/{src['id']}", {"collections": [{"name": "community.general", "version": None}]}, expect=422
+    )
+    api.delete(f"/projects/{project['id']}")
+    for x in (src, own):
+        api.delete(f"/remote-sources/{x['id']}")
+    c = api.get(f"/collections?kind=role&namespace={ns['id']}")[0]
+    api.delete(f"/collections/{c['id']}")
+
+
 def test_collection_roles(api, client, admin, worker):
     """The Roles page lists the roles in collections' latest versions beside the standalone ones."""
     ns = namespace(api)

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # The Library's jobs (library.py), run in the management EE: a remote source's download (glodrik_stage "sync",
-# with network) and the import of collection tarballs (stage "import", without network). /runner/bin has the
-# scripts, /runner/secrets the source with its token, /runner/out what they write. The source's CAs are added to
-# the EE's, as for project syncs. glodrik_threads: how many versions the scripts download or import at once.
+# with network; from a Galaxy server or a git repository) and the import of collection tarballs (stage "import",
+# without network). /runner/bin has the scripts, /runner/secrets the source with its token or git credential,
+# /runner/out what they write. The source's CAs are added to the EE's, as for project syncs. glodrik_threads: how
+# many versions the scripts download or import at once.
 - name: Library
   hosts: localhost
   connection: local
@@ -25,6 +26,16 @@
         dest: /runner/files/ca-bundle.pem
         mode: "0600"
       when: glodrik_ca | default(false)
+
+    # git's ssh runs with BatchMode, so it can't ask for a passphrase: a git source's key is decrypted in the
+    # job's tmpfs directory instead, as for a project sync.
+    - name: Unlock the SSH key
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -p, -N, "", -f, /runner/secrets/key,
+               -P, "{{ lookup('ansible.builtin.file', '/runner/secrets/passphrase') }}"]
+      when: glodrik_key_passphrase | default(false)
+      changed_when: false
+      no_log: true
 
     - name: Download from the remote source
       ansible.builtin.command:

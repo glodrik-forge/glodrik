@@ -17,6 +17,7 @@ from fake_smtp import FakeSMTP
 from glodrik_api.notifications import send_due
 from glodrik_api.schedules import run_due
 from test_access import world  # noqa: F401 - fixture
+from test_library import namespace, tarball, upload
 from test_resources import api, setup  # noqa: F401 - fixtures
 
 LATER = datetime.now(UTC) + timedelta(minutes=5)  # past the wait for host summaries
@@ -225,6 +226,40 @@ def test_a_schedule_that_didnt_start(api, setup, notifier, smtp, state):
     got = mails(smtp, "Schedule Nightly didn't start")
     assert got and "missed the run" in plain(got[-1])
     api.delete(f"/schedules/{sch['id']}")
+
+
+def test_the_librarys_jobs(api, admin, notifier, smtp, client, worker, state):
+    """A namespace's imports and a remote source's syncs, each to its own place's notifiers."""
+    ns = namespace(api)
+    src = api.post(
+        "/remote-sources",
+        {"name": f"Hub {uuid.uuid4().hex[:8]}", "url": "https://galaxy.example.com/", "roles": [{"name": "acme.web"}]},
+    )
+    for kind, place in (("namespace", ns), ("remote_source", src)):
+        sub = api.post(
+            "/notification-subscriptions",
+            {"notifier_id": notifier["id"], "scope_type": kind, "scope_id": place["id"], "events": ["failed"]},
+        )
+        assert sub["scope_name"] == place["name"]
+        rows = api.get(f"/notification-subscriptions?scope_type={kind}&scope_id={place['id']}")
+        assert [r["id"] for r in rows] == [sub["id"]]
+        history = api.get(
+            f"/{'namespaces' if kind == 'namespace' else 'remote-sources'}/{place['id']}/history?topic=notifications"
+        )
+        assert "notification_subscription.created" in {e["action"] for e in history["items"]}
+    imported = upload(client, admin, ns["id"], tarball(ns["name"], "tools", "1.0.0"))
+    imp = api.get(f"/jobs/{imported['import_job_id']}")
+    finish(client, worker, imp, error="not a collection")
+    sync = api.post(f"/remote-sources/{src['id']}/sync", {})
+    finish(client, worker, sync, error="the server said no")
+    other = api.post(f"/remote-sources/{src['id']}/sync", {})  # not attached to this one: only the source's own
+    finish(client, worker, other, status="successful", library={"versions": [], "warnings": []})
+    send_due(state, LATER)
+    assert mails(smtp, f"#{imp['number']}") and mails(smtp, f"#{sync['number']}")
+    assert not mails(smtp, f"#{other['number']}")
+    for s_ in api.get(f"/notification-subscriptions?notifier={notifier['id']}"):
+        api.delete(f"/notification-subscriptions/{s_['id']}")
+    api.delete(f"/remote-sources/{src['id']}")
 
 
 def test_subscribing_needs_edit_on_the_place(world, api, smtp):

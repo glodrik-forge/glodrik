@@ -489,11 +489,13 @@ class LibraryCollectionVersion(Base):
 
 
 class LibraryRemoteSource(Owned, Base):
-    """A Galaxy server the Library copies collections from (docs: design/library.md#remote-sources-and-syncing):
-    galaxy.ansible.com, an Automation Hub or another Glodrik's Library. What to sync is a list like a
-    requirements.yml's, {name, version}: a namespace alone is all of it, version a range; the filters apply to
-    every entry. A sync deletes the versions it brought that the filters no longer pick, and keeps those the
-    server no longer lists."""
+    """Where the Library copies collections and roles from (docs: design/library.md#remote-sources-and-syncing):
+    kind "galaxy", a Galaxy server (galaxy.ansible.com, an Automation Hub or another Glodrik's Library), or kind
+    "git", a role's git repository whose tags are its versions, reached through a git project's settings
+    (project) or its own (url, a source control credential, proxy, CAs). What to sync is a list like a
+    requirements.yml's, {name, version}: a namespace alone is all of it, version a range; a git source names its
+    one role. The filters apply to every entry. A sync deletes the versions it brought that the filters no longer
+    pick, and keeps those the server no longer lists."""
 
     if TYPE_CHECKING:  # set for responses
         sync_started_at: datetime | None
@@ -503,8 +505,12 @@ class LibraryRemoteSource(Owned, Base):
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
-    url: Mapped[str] = mapped_column(Text)
-    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")  # kind galaxy: token and SSO URL
+    kind: Mapped[str] = mapped_column(String(10), default="galaxy")  # galaxy or git
+    project_id: Mapped[uuid.UUID | None] = _fk("projects.id")  # git: the project's URL and connection
+    project: Mapped[Project | None] = relationship()
+    url: Mapped[str] = mapped_column(Text)  # git with a project: ""
+    # galaxy: a galaxy credential (token and SSO URL); git: a source control credential
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     credential: Mapped[Credential | None] = relationship(foreign_keys=[credential_id])
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
@@ -1097,8 +1103,8 @@ class Job(Base):
 
 
 class Schedule(Base):
-    """Launches a template, or syncs a project or an inventory source, by a rule in a time zone
-    (docs: design/schedules.md; recurrence.py). Exactly one of the targets is set; it runs with its
+    """Launches a template, or syncs a project, an inventory source or the Library's remote source, by a rule in a
+    time zone (docs: design/schedules.md; recurrence.py). Exactly one of the targets is set; it runs with its
     owner's rights (the user who created or last changed it), checked at every run."""
 
     __tablename__ = "schedules"
@@ -1109,6 +1115,7 @@ class Schedule(Base):
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="CASCADE")
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="CASCADE")
     inventory_source_id: Mapped[uuid.UUID | None] = _fk("inventory_sources.id", ondelete="CASCADE")
+    remote_source_id: Mapped[uuid.UUID | None] = _fk("library_remote_sources.id", ondelete="CASCADE")
     enabled: Mapped[bool] = mapped_column(default=True)
     timezone: Mapped[str] = mapped_column(String(63))
     rule: Mapped[dict] = mapped_column(Json)  # recurrence.check's normal form
@@ -1161,8 +1168,8 @@ class Notifier(Owned, Base):
 class NotificationSubscription(Base):
     """A notifier attached to one place, for some events: started, succeeded, failed, not_started (a
     scheduled run that didn't start). Exactly one scope is set: an organization or a team (all their jobs),
-    a folder (its templates' jobs, subfolders included), a template, a project (its syncs) or an inventory
-    (its sources' syncs)."""
+    a folder (its templates' jobs, subfolders included), a template, a project (its syncs), an inventory
+    (its sources' syncs), a Library namespace (imports into it) or remote source (its syncs)."""
 
     __tablename__ = "notification_subscriptions"
     __table_args__ = (
@@ -1174,6 +1181,8 @@ class NotificationSubscription(Base):
             "template_id",
             "project_id",
             "inventory_id",
+            "namespace_id",
+            "remote_source_id",
             postgresql_nulls_not_distinct=True,
         ),
     )
@@ -1185,6 +1194,8 @@ class NotificationSubscription(Base):
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="CASCADE")
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id", ondelete="CASCADE")
     inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id", ondelete="CASCADE")
+    namespace_id: Mapped[uuid.UUID | None] = _fk("library_namespaces.id", ondelete="CASCADE")
+    remote_source_id: Mapped[uuid.UUID | None] = _fk("library_remote_sources.id", ondelete="CASCADE")
     events: Mapped[list] = mapped_column(Json, default=list)
     created_at: Mapped[datetime] = _created()
 

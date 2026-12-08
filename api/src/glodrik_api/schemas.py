@@ -521,14 +521,23 @@ class RemoteRole(BaseModel):
 RemoteRoles = Annotated[list[RemoteRole], Field(max_length=500)]
 VersionRegex = Annotated[str, Field(min_length=1, max_length=255), AfterValidator(_regex)]
 AnsibleVersion = Annotated[str, Field(pattern=r"^[0-9]+\.[0-9]+(\.[0-9]+)?$")]
-RemoteUrl = Annotated[str, Field(max_length=300, pattern=r"^https?://[^\s]+$")]
+GALAXY_URL_RE = re.compile(r"^https?://[^\s]+$")
+# A Galaxy server's URL, a git repository's (GIT_URL_RE), or "" for a git source with a project: the route checks
+# which by the source's kind.
+RemoteUrl = Annotated[str, Field(max_length=2048)]
+RemoteKind = Literal["galaxy", "git"]
 
 
 class RemoteSourceIn(OwnerIn, In):
+    """kind galaxy: a Galaxy server's url and a galaxy credential; git: a role's repository, through a git project
+    (project_id) or its own url and source control credential, naming its one role. The kind can't change."""
+
     name: DisplayName
     description: Description = ""
-    url: RemoteUrl
-    credential_id: uuid.UUID | None = None  # kind galaxy
+    kind: RemoteKind = "galaxy"
+    project_id: uuid.UUID | None = None
+    url: RemoteUrl = ""
+    credential_id: uuid.UUID | None = None
     proxy_credential_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None = None
     skip_tls_verify: bool = False
@@ -546,6 +555,7 @@ class RemoteSourceIn(OwnerIn, In):
 class RemoteSourcePatch(OwnerPatch, Patch):
     name: DisplayName | None = None
     description: Description | None = None
+    project_id: uuid.UUID | None = None
     url: RemoteUrl | None = None
     credential_id: uuid.UUID | None = None
     proxy_credential_id: uuid.UUID | None = None
@@ -566,6 +576,8 @@ class RemoteSourceOut(OwnerOut):
     id: uuid.UUID
     name: str
     description: str
+    kind: str
+    project_id: uuid.UUID | None
     url: str
     credential_id: uuid.UUID | None
     proxy_credential_id: uuid.UUID | None
@@ -928,14 +940,14 @@ class EnvironmentWorker(BaseModel):
 class ProjectUse(BaseModel):
     id: uuid.UUID
     name: str
-    kind: str  # template or inventory_source
-    path: str  # a template's playbook, an inventory source's path in the project
+    kind: str  # template, inventory_source or remote_source
+    path: str  # a template's playbook, an inventory source's path in the project, a remote source's role
     inventory_id: uuid.UUID | None = None  # an inventory source's
 
 
 class ProjectUsage(BaseModel):
     uses: list[ProjectUse]
-    hidden: int = 0  # templates and inventory sources the user can't see
+    hidden: int = 0  # templates, inventory sources and remote sources the user can't see
 
 
 class InventoryUse(BaseModel):
@@ -1682,7 +1694,7 @@ def _zone(v: str) -> str:
 TimeZone = Annotated[str, Field(max_length=64), AfterValidator(_zone)]
 Recipients = Annotated[list[MailAddress], Field(max_length=50)]
 NotifyEvent = Literal["started", "succeeded", "failed", "not_started"]
-ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory"]
+ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory", "namespace", "remote_source"]
 
 
 WebhookUrl = Annotated[str, Field(min_length=8, max_length=2000, pattern=r"^https?://\S+$")]
@@ -1799,13 +1811,14 @@ Overlap = Literal["skip", "run"]
 
 class ScheduleIn(In):
     """One target: a template (with limit, extra variables and survey answers, as a launch takes them), a git
-    project's sync or an inventory source's sync. rule: recurrence.py; timezone: an IANA name."""
+    project's sync, an inventory source's or a remote source's sync. rule: recurrence.py; timezone: an IANA name."""
 
     name: DisplayName
     description: Description = ""
     template_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     inventory_source_id: uuid.UUID | None = None
+    remote_source_id: uuid.UUID | None = None
     enabled: bool = True
     timezone: str
     rule: dict[str, Any]
@@ -1830,8 +1843,8 @@ class SchedulePatch(Patch):
 
 
 class ScheduleOut(Out):
-    """target_type: template, project or inventory_source; text: the rule in plain words; owner: whose rights
-    it runs with; last_error: why the last due run started no job, until one starts."""
+    """target_type: template, project, inventory_source or remote_source; text: the rule in plain words; owner: whose
+    rights it runs with; last_error: why the last due run started no job, until one starts."""
 
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -1845,6 +1858,7 @@ class ScheduleOut(Out):
     template_id: uuid.UUID | None
     project_id: uuid.UUID | None
     inventory_source_id: uuid.UUID | None
+    remote_source_id: uuid.UUID | None = None
     enabled: bool
     timezone: str
     rule: dict[str, Any]

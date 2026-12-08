@@ -46,6 +46,7 @@ export const TARGET_LABELS: Record<ScheduleTarget, string> = {
   template: "Launch",
   project: "Project sync",
   inventory_source: "Inventory sync",
+  remote_source: "Remote source sync",
 };
 const TARGET_OPTIONS = (Object.keys(TARGET_LABELS) as ScheduleTarget[]).map((v) => ({
   value: v,
@@ -66,9 +67,10 @@ const STATE_OPTIONS = (Object.keys(STATE_LABELS) as State[]).map((v) => ({
 const state = (x: Schedule): State =>
   !x.enabled ? "paused" : x.last_error ? "problem" : !x.next_run_at ? "done" : "active";
 
-/** What a schedule runs as a kind, for its icon: a template's launch, a project's or an inventory's sync. */
+/** What a schedule runs as a kind, for its icon: a template's launch, a project's, an inventory's or a remote
+ * source's sync. */
 export const targetKind = (x: Schedule): IconKind =>
-  x.target_type === "template" ? "template" : x.target_type === "project" ? "project" : "inventory";
+  x.target_type === "inventory_source" ? "inventory" : x.target_type;
 const ScheduleIcon = KIND_ICONS.schedule;
 
 export function targetLink(x: Schedule): string {
@@ -76,7 +78,9 @@ export function targetLink(x: Schedule): string {
     ? `/templates/${x.target_id}`
     : x.target_type === "project"
       ? `/projects/${x.target_id}`
-      : `/inventories/${x.inventory_id}?tab=sources`;
+      : x.target_type === "remote_source"
+        ? `/library/remote-sources/${x.target_id}`
+        : `/inventories/${x.inventory_id}?tab=sources`;
 }
 
 /** Where a new schedule for the scope starts: its target chosen. */
@@ -87,14 +91,17 @@ export function newScheduleUrl(scope: ScheduleScope): string {
       ? `/schedules/new?project=${scope.id}`
       : scope.kind === "inventory"
         ? `/schedules/new?inventory=${scope.id}`
-        : "/schedules/new";
+        : scope.kind === "remote_source"
+          ? `/schedules/new?remote_source=${scope.id}`
+          : "/schedules/new";
 }
 
 export type ScheduleScope =
   | { kind: "organization"; id: string }
   | { kind: "template"; id: string }
   | { kind: "project"; id: string }
-  | { kind: "inventory"; id: string };
+  | { kind: "inventory"; id: string }
+  | { kind: "remote_source"; id: string };
 
 export function SchedulesList({
   scope,

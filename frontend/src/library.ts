@@ -163,6 +163,10 @@ export function parseCollections(
   return { collections, bad: null };
 }
 
+/** Where a remote source syncs from: its URL, or for a git source on a project, that. */
+export const remoteWhere = (r: { url: string; project_id: string | null }) =>
+  r.url || (r.project_id ? "A project's repository" : "");
+
 /** "1.2 MB", "340 KB". */
 /** A sync's outcome: "3 new, 1 failed, 12 removed". */
 /** The n largest by size, largest first, for a chart of them: those of size 0 left out, equal ones by name. */

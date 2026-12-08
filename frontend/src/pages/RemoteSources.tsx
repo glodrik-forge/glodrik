@@ -44,7 +44,7 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
-import { remoteSourceState, syncsText } from "../library";
+import { remoteSourceState, remoteWhere, syncsText } from "../library";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 import { type ProjectState, STATE_LABELS } from "../projects";
@@ -379,9 +379,9 @@ export function RemoteSourcesPage() {
                             </Link>
                             <div
                               className="glodrik-muted glodrik-mono glodrik-project-source glodrik-ellipsis"
-                              title={r.url}
+                              title={remoteWhere(r)}
                             >
-                              {r.url}
+                              {remoteWhere(r)}
                             </div>
                             {r.description && (
                               <div className="glodrik-muted glodrik-small glodrik-ellipsis">
@@ -524,7 +524,7 @@ export function DeleteRemoteSourceModal({
         kind="remote_source"
         label="Remote source"
         name={source.name}
-        detail={<span className="glodrik-mono">{source.url}</span>}
+        detail={<span className="glodrik-mono">{remoteWhere(source)}</span>}
       />
       <p>What it synced stays in the Library.</p>
     </ConfirmModal>

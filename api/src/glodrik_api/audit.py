@@ -330,6 +330,8 @@ def _subscription_name(session: Session, r: Record) -> None:
             ("template", m.Template),
             ("project", m.Project),
             ("inventory", m.Inventory),
+            ("namespace", m.LibraryNamespace),
+            ("remote_source", m.LibraryRemoteSource),
         ):
             if (oid := getattr(sub, f"{kind}_id", None)) is not None:
                 target = session.get(model, oid)
@@ -341,7 +343,7 @@ def _subscription_name(session: Session, r: Record) -> None:
 def _owner_of(session: Session, obj) -> tuple[str | None, str | None]:
     """The page a schedule or notification subscription belongs to, for its history (its Schedules or
     Notifications tab): a source's schedule its inventory's; the organization's subscriptions have none, as grants."""
-    for kind in ("team", "folder", "template", "project", "inventory"):
+    for kind in ("team", "folder", "template", "project", "inventory", "namespace", "remote_source"):
         if (value := getattr(obj, f"{kind}_id", None)) is not None:
             return kind, str(value)
     if (source_id := getattr(obj, "inventory_source_id", None)) is not None:

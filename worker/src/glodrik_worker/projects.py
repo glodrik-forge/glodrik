@@ -149,7 +149,6 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
     for sub in ("project", "env", "bin", "secrets", "files"):
         (eedir / sub).mkdir(mode=0o700)
     _write(eedir / "project" / SYNC_PLAYBOOK, SYNC_YML.read_text())
-    _write(eedir / "bin" / "askpass", ASKPASS.read_text(), 0o700)
     extra = {
         "glodrik_url": spec.url,
         "glodrik_branch": spec.branch or "",
@@ -167,30 +166,50 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
         # Glodrik's report callback stays quiet inside jobs (jobdir.callbacks_env).
         "GLODRIK_JOB": "1",
     }
-    git_config = {}
-    if spec.proxy is not None:
-        git_config["http.proxy"] = proxy_url(spec.proxy)
     if spec.ca_certificates is not None:
-        _write(eedir / "files" / "project-ca.pem", spec.ca_certificates)
-        git_config["http.sslCAInfo"] = "/runner/files/ca-bundle.pem"  # the EE's CAs and these, see sync.yml
-    if spec.skip_tls_verify:
-        git_config["http.sslVerify"] = "false"  # the project's choice: git and git-lfs don't check the certificate
+        _write(eedir / "files" / "project-ca.pem", spec.ca_certificates)  # sync.yml adds it to ca-bundle.pem
     # ansible-galaxy (requirements files): the organization's servers in order, through the project's proxy,
     # trusting its CAs (see sync.yml for the bundle).
     env.update(galaxy_env(spec.galaxy))
-    if spec.proxy is not None:
-        env["https_proxy"] = env["http_proxy"] = proxy_url(spec.proxy)
-    elif spec.proxy_direct:
+    git_env, git_extra = git_access(
+        eedir, spec.credential, spec.proxy, spec.ca_certificates is not None, spec.skip_tls_verify, spec.proxy_direct
+    )
+    env.update(git_env)
+    extra.update(git_extra)
+    _write(eedir / "env" / "extravars", json.dumps(extra))
+    _write(eedir / "env" / "envvars", json.dumps(env))
+
+
+def git_access(
+    eedir: Path, cred, proxy, ca: bool, skip_tls_verify: bool, proxy_direct: bool
+) -> tuple[dict[str, str], dict]:
+    """How git reaches a repository from the management EE, for a project's sync and a git remote source's
+    (library.py): the environment (the proxy, the CA bundle /runner/files/ca-bundle.pem the playbook makes, git's
+    settings through GIT_CONFIG_*, so nothing lands in a clone's configuration) and the playbook's variables for
+    the SSH key (glodrik_key_file, glodrik_key_passphrase). The credential goes to /runner/secrets, where
+    bin/askpass answers git's questions from."""
+    _write(eedir / "bin" / "askpass", ASKPASS.read_text(), 0o700)
+    env: dict[str, str] = {}
+    extra: dict = {}
+    git_config = {}
+    if proxy is not None:
+        git_config["http.proxy"] = proxy_url(proxy)
+    if ca:
+        git_config["http.sslCAInfo"] = "/runner/files/ca-bundle.pem"  # the EE's CAs and these
+    if skip_tls_verify:
+        git_config["http.sslVerify"] = "false"  # the choice made: git and git-lfs don't check the certificate
+    if proxy is not None:
+        env["https_proxy"] = env["http_proxy"] = proxy_url(proxy)
+    elif proxy_direct:
         # Connect directly: empty, so neither git (curl) nor ansible-galaxy use a proxy the image may set.
         for name in PROXY_VARS:
             env[name] = ""
-    if spec.ca_certificates is not None:
+    if ca:
         env["SSL_CERT_FILE"] = env["REQUESTS_CA_BUNDLE"] = "/runner/files/ca-bundle.pem"
     if git_config:
         env["GIT_CONFIG_COUNT"] = str(len(git_config))
         for i, (k, v) in enumerate(git_config.items()):
             env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = k, v
-    cred = spec.credential
     if cred is not None:
         if cred.username:
             _write(eedir / "secrets" / "username", cred.username)
@@ -203,8 +222,7 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
         if cred.ssh_key_passphrase:
             _write(eedir / "secrets" / "passphrase", cred.ssh_key_passphrase)
             extra["glodrik_key_passphrase"] = True
-    _write(eedir / "env" / "extravars", json.dumps(extra))
-    _write(eedir / "env" / "envvars", json.dumps(env))
+    return env, extra
 
 
 def galaxy_env(servers) -> dict[str, str]:

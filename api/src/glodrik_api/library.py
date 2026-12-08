@@ -199,12 +199,12 @@ def namespace_history(
     id: uuid.UUID,
     session: SessionDep,
     acc: AccessDep,
-    topic: Literal["access"] | None = None,
+    topic: Literal["access", "notifications"] | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 10,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    """The namespace's changes, its collections' and its access (topic: only that), newest first. For everyone who
-    sees it."""
+    """The namespace's changes, its collections' and its access, newest first (topic: only its access or its
+    notifications). For everyone who sees it."""
     from .routes import _history, _own_and_grants
 
     _namespace(session, acc, id, VIEW)
@@ -662,10 +662,24 @@ def _remote(session, acc, id: uuid.UUID, cap: str) -> m.LibraryRemoteSource:
 
 
 def _remote_refs(session, acc, src: m.LibraryRemoteSource, body, current: m.LibraryRemoteSource | None = None):
-    """The credentials a source names: of the right kind, in the organization, with use on them."""
+    """The credentials and project a source names: of the right kind, in the organization, with use on them."""
     from .routes import use_ref
 
-    for field, kind in (("credential_id", "galaxy"), ("proxy_credential_id", "proxy"), ("ca_credential_id", "ca")):
+    if "project_id" in body.model_fields_set:
+        project = use_ref(
+            session,
+            acc,
+            "project",
+            body.project_id,
+            "project_id",
+            src.organization_id,
+            current=current.project_id if current is not None else None,
+        )
+        if project is not None and project.kind != "git":
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "project_id: not a git project")
+        src.project_id = body.project_id
+    login = "scm" if src.kind == "git" else "galaxy"
+    for field, kind in (("credential_id", login), ("proxy_credential_id", "proxy"), ("ca_credential_id", "ca")):
         if field not in body.model_fields_set:
             continue
         cid = getattr(body, field)
@@ -681,6 +695,41 @@ def _remote_refs(session, acc, src: m.LibraryRemoteSource, body, current: m.Libr
         if cred is not None and cred.kind != kind:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not a {kind} credential")
         setattr(src, field, cid)
+
+
+def _check_remote(session, acc, src: m.LibraryRemoteSource) -> None:
+    """What a source of its kind needs: a Galaxy server's URL; a git repository through a project or its own URL
+    and connection, with its one role, for a namespace that takes publications and the user may publish to."""
+    from .schemas import GALAXY_URL_RE, GIT_URL_RE
+
+    def bad(text: str):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, text)
+
+    if src.kind == "galaxy":
+        if not GALAXY_URL_RE.match(src.url):
+            bad("url: a Galaxy server's address (http or https)")
+        if src.project_id is not None:
+            bad("project_id: only for a git repository")
+        return
+    if src.project_id is not None:
+        if src.url or src.credential_id or src.proxy_credential_id or src.ca_credential_id or src.skip_tls_verify:
+            bad("url, credentials and certificate validation: the project's are used")
+    elif not GIT_URL_RE.match(src.url):
+        bad("url: a git repository's address, or a project")
+    if src.collections:
+        bad("collections: a git repository holds one role")
+    if len(src.roles) != 1 or "." not in src.roles[0]["name"]:
+        bad("roles: the repository's one role, as namespace.name")
+    ns = session.scalars(
+        select(m.LibraryNamespace).where(
+            m.LibraryNamespace.organization_id == src.organization_id,
+            m.LibraryNamespace.name == src.roles[0]["name"].split(".")[0],
+        )
+    ).first()
+    if ns is not None and ns.synced:
+        bad(f"roles: the namespace {ns.name} is filled by syncs from Galaxy servers")
+    if ns is not None and EDIT not in acc.owned("namespace", ns):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"roles: you may not publish to the namespace {ns.name}")
 
 
 @user.get("/remote-sources", response_model=list[s.RemoteSourceOut])
@@ -727,8 +776,10 @@ def create_remote_source(body: s.RemoteSourceIn, session: SessionDep, acc: Acces
     fields = body.model_dump(
         exclude={"organization_id", "team_id", "credential_id", "proxy_credential_id", "ca_credential_id"}
     )
+    fields.pop("project_id")
     src = m.LibraryRemoteSource(id=uuid.uuid4(), **fields, **_owner(session, acc, body))
     _remote_refs(session, acc, src, body)
+    _check_remote(session, acc, src)
     session.add(src)
     commit(session, unique="a remote source of this name already exists here")
     return _done(acc, REMOTE, src)
@@ -759,14 +810,17 @@ def update_remote_source(id: uuid.UUID, body: s.RemoteSourcePatch, session: Sess
     )
     _move_owner(session, acc, src, body)
     before = m.LibraryRemoteSource(
+        project_id=src.project_id,
         credential_id=src.credential_id,
         proxy_credential_id=src.proxy_credential_id,
         ca_credential_id=src.ca_credential_id,
     )
     _remote_refs(session, acc, src, body, before)
-    for field in body.model_fields_set - {"team_id", "credential_id", "proxy_credential_id", "ca_credential_id"}:
+    refs = {"team_id", "project_id", "credential_id", "proxy_credential_id", "ca_credential_id"}
+    for field in body.model_fields_set - refs:
         value = getattr(body, field)
         setattr(src, field, [x.model_dump() for x in value] if field in ("collections", "roles") else value)
+    _check_remote(session, acc, src)
     commit(session, unique="a remote source of this name already exists here")
     return _done(acc, REMOTE, src)
 
@@ -787,11 +841,12 @@ def remote_source_history(
     id: uuid.UUID,
     session: SessionDep,
     acc: AccessDep,
-    topic: Literal["access"] | None = None,
+    topic: Literal["access", "schedules", "notifications"] | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 10,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    """The remote source's changes and syncs, newest first. For everyone who sees it."""
+    """The remote source's changes and syncs, newest first (topic: only its schedules or notifications). For
+    everyone who sees it."""
     from .routes import _history, _own_and_grants
 
     _remote(session, acc, id, VIEW)

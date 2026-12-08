@@ -157,35 +157,49 @@ def build_library_import(session, job: m.Job) -> dict:
 
 
 def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
-    """A remote source's sync (docs: design/library.md#remote-sources-and-syncing): the server with its token,
-    the proxy and CAs as for a project sync, what to sync with the filters, and what the Library has already."""
+    """A remote source's sync (docs: design/library.md#remote-sources-and-syncing): the server with its token, or
+    the git repository with its source control credential (a project's, if the source names one), the proxy and
+    CAs as for a project sync, what to sync with the filters, and what the Library has already."""
     from .library_jobs import avatars, have, synced
 
     src = session.get(m.LibraryRemoteSource, job.library_remote_source_id) if job.library_remote_source_id else None
     if src is None:
         raise SpecError("the remote source no longer exists")
-    token = auth_url = None
-    if (c := src.credential) is not None:
+    # A git source with a project connects as the project's syncs do.
+    conn: m.LibraryRemoteSource | m.Project = src
+    if src.kind == "git" and src.project_id is not None:
+        project = session.get(m.Project, src.project_id)
+        if project is None or project.kind != "git":
+            raise SpecError("the remote source's project no longer exists or isn't a git project")
+        conn = project
+    token = auth_url = git = None
+    if (c := conn.credential) is not None:
         _note(used, c)
-        token, auth_url = _secrets(secret_key, c).get("password"), c.auth_url
+        secret = _secrets(secret_key, c)
+        if src.kind == "git":
+            git = {"kind": c.kind, "username": c.username or None, **secret}
+        else:
+            token, auth_url = secret.get("password"), c.auth_url
     proxy = None
-    if (pc := src.proxy_credential) is not None:
+    if (pc := conn.proxy_credential) is not None:
         _note(used, pc)
         proxy = {"url": pc.url, "username": pc.username or None, "password": _secrets(secret_key, pc).get("password")}
-    _note(used, src.ca_credential)
+    _note(used, conn.ca_credential)
     return {
         "version": SPEC_VERSION,
         "kind": "library_sync",
         "job_id": str(job.id),
         "timeout": job.timeout_seconds,
         "source": {
-            "url": src.url,
+            "kind": src.kind,
+            "url": conn.url,
             "token": token,
             "auth_url": auth_url,
+            "git_credential": git,
             "proxy": proxy,
-            "ca_certificates": src.ca_credential.certificates if src.ca_credential is not None else None,
-            "skip_tls_verify": src.skip_tls_verify,
-            "proxy_direct": src.proxy_direct and src.proxy_credential is None,
+            "ca_certificates": conn.ca_credential.certificates if conn.ca_credential is not None else None,
+            "skip_tls_verify": conn.skip_tls_verify,
+            "proxy_direct": conn.proxy_direct and conn.proxy_credential is None,
             "collections": src.collections,
             "roles": src.roles,
             "version_regex": src.version_regex,

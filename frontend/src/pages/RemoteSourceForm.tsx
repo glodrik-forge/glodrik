@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing a remote source (docs: design/library.md#remote-sources-and-syncing), on the project form's
-// blueprint: the server and its credential, what to sync with its filters, and the project's connection settings
-// (proxy, certificate authorities).
+// blueprint: the Galaxy server or git repository and its credential, what to sync with its filters, and the
+// project's connection settings (proxy, certificate authorities). A git repository can be a project's instead: the
+// project's URL and connection then, set once for both.
 
 import {
   Alert,
@@ -18,9 +19,9 @@ import {
 } from "@patternfly/react-core";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { api, type Credential, can, type RemoteSource } from "../api";
+import { api, type Credential, can, type Project, type RemoteSource } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
-import { credentialOption } from "../components/CredentialIcon";
+import { CredentialIcon, credentialOption } from "../components/CredentialIcon";
 import {
   FieldHelp,
   HelpCheckbox,
@@ -32,6 +33,7 @@ import {
 import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
+import { KIND_ICONS } from "../kindIcons";
 import { collectionsText, parseCollections } from "../library";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
@@ -58,11 +60,20 @@ export function RemoteSourceFormPage() {
 }
 
 const ANSIBLE_VERSION = /^\d+\.\d+(\.\d+)?$/;
+/** As the project form takes it: https://, ssh:// or user@host:path. */
+const GIT_URL = /^(https?:\/\/|ssh:\/\/|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)\S+$/;
+const KINDS = { galaxy: "Galaxy server", git: "Git repository" } as const;
+type Kind = keyof typeof KINDS;
 
 function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners }) {
   const navigate = useNavigate();
   const [owner, setOwner] = useOwner(owners, src);
+  const [kind, setKind] = useState<Kind>(src?.kind ?? "galaxy");
+  const git = kind === "git";
   const [form, setForm] = useState({
+    project_id: src?.project_id ?? "",
+    role: src?.kind === "git" ? (src.roles[0]?.name ?? "") : "",
+    tag: src?.kind === "git" ? (src.roles[0]?.version ?? "") : "",
     name: src?.name ?? "",
     description: src?.description ?? "",
     url: src?.url ?? "",
@@ -100,12 +111,23 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
         : Promise.resolve([]),
     [organizationId],
   );
+  const projects = useLoad(
+    (s) =>
+      git && organizationId
+        ? api.get<Project[]>(`/projects?organization=${organizationId}`, s)
+        : Promise.resolve([]),
+    [git, organizationId],
+  );
+  const projectChoices = (projects.data ?? []).filter(
+    (p) => p.kind === "git" && (can(p, "use") || p.id === src?.project_id),
+  );
+  const ofProject = git && Boolean(form.project_id);
   const setNow = [src?.credential_id, src?.proxy_credential_id, src?.ca_credential_id];
   const ofKind = (kind: Credential["kind"], current?: string | null) =>
     (creds.data ?? []).filter((c) => c.kind === kind && (can(c, "use") || c.id === current));
   const whyNot = (c: Credential) =>
     setNow.includes(c.id) ? undefined : owners.whyNot(c, ownerTeam(owner));
-  const galaxies = ofKind("galaxy", src?.credential_id);
+  const logins = ofKind(git ? "scm" : "galaxy", src?.credential_id);
   const proxies = ofKind("proxy", src?.proxy_credential_id);
   const cas = ofKind("ca", src?.ca_credential_id);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -117,10 +139,15 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
     setFlags((f) => ({ ...f, proxy_direct: v === "direct" }));
   };
 
-  const url = form.url.trim();
-  const urlOk = /^https?:\/\/\S+$/.test(url);
-  const parsed = parseCollections(form.collections);
-  const parsedRoles = parseCollections(form.roles, "role");
+  const url = ofProject ? "" : form.url.trim();
+  const urlOk = ofProject || (git ? GIT_URL : /^https?:\/\/\S+$/).test(url);
+  const parsed = parseCollections(git ? "" : form.collections);
+  // A git repository holds one role, its tags the versions.
+  const gitRole = `${form.role.trim()} ${form.tag.trim()}`;
+  const parsedRoles = git
+    ? parseCollections(form.role.trim() ? gitRole : "", "role")
+    : parseCollections(form.roles, "role");
+  const roleOk = !git || (!parsedRoles.bad && form.role.trim().includes("."));
   let regexOk = true;
   try {
     if (form.version_regex) new RegExp(form.version_regex);
@@ -138,6 +165,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
       urlOk &&
       !parsed.bad &&
       !parsedRoles.bad &&
+      roleOk &&
       regexOk &&
       latestOk &&
       ansibleOk &&
@@ -148,28 +176,32 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
   const filters = [
     form.version_regex && `Versions matching ${form.version_regex}`,
     latest && `Latest ${latest}`,
-    form.ansible_version.trim() && `ansible-core ${form.ansible_version.trim()}`,
+    !git && form.ansible_version.trim() && `ansible-core ${form.ansible_version.trim()}`,
     flags.prereleases && "Pre-releases",
-    !flags.dependencies && "No dependencies",
+    !git && !flags.dependencies && "No dependencies",
   ].filter(Boolean) as string[];
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || busy) return;
+    // A project's repository: its connection, none of the source's own.
     const body: Record<string, unknown> = {
       name: form.name.trim(),
       description: form.description.trim(),
       url,
-      credential_id: form.credential_id || null,
-      proxy_credential_id: form.proxy_credential_id || null,
-      ca_credential_id: form.ca_credential_id || null,
+      project_id: ofProject ? form.project_id : null,
+      credential_id: (!ofProject && form.credential_id) || null,
+      proxy_credential_id: (!ofProject && form.proxy_credential_id) || null,
+      ca_credential_id: (!ofProject && form.ca_credential_id) || null,
       collections: parsed.collections,
       roles: parsedRoles.collections,
       version_regex: form.version_regex || null,
       latest_count: latest ? Number(latest) : null,
-      ansible_version: form.ansible_version.trim() || null,
+      ansible_version: (!git && form.ansible_version.trim()) || null,
       timeout_seconds: Number(form.timeout),
       ...flags,
+      ...(ofProject ? { skip_tls_verify: false, proxy_direct: false } : {}),
+      ...(git ? { dependencies: false } : {}),
       ...ownerFields(owner),
     };
     setBusy(true);
@@ -178,7 +210,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
       if (src) delete body.organization_id;
       const saved = src
         ? await api.patch<RemoteSource>(`/remote-sources/${src.id}`, body)
-        : await api.post<RemoteSource>("/remote-sources", body);
+        : await api.post<RemoteSource>("/remote-sources", { ...body, kind });
       navigate(`/library/remote-sources/${saved.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -212,8 +244,8 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
           onSubmit={save}
           className="glodrik-form-main glodrik-form-narrow"
         >
-          {(error || creds.error) && (
-            <Alert variant="danger" isInline title={error ?? creds.error} />
+          {(error || creds.error || projects.error) && (
+            <Alert variant="danger" isInline title={error ?? creds.error ?? projects.error} />
           )}
           <Section title="General">
             <div className="glodrik-form-grid">
@@ -245,11 +277,41 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                     setOwner(v);
                     setForm((f) => ({
                       ...f,
+                      project_id: "",
                       credential_id: "",
                       proxy_credential_id: "",
                       ca_credential_id: "",
                     }));
                   }}
+                />
+              </FormGroup>
+              <FormGroup
+                label="Type"
+                isRequired
+                fieldId="rs-kind"
+                labelHelp={
+                  <FieldHelp label="Type">
+                    A Galaxy server's collections and roles, or one role from a git repository, its
+                    tags the versions.
+                  </FieldHelp>
+                }
+              >
+                <MenuSelect
+                  id="rs-kind"
+                  value={kind}
+                  onChange={(v) => {
+                    setKind(v as Kind);
+                    setForm((f) => ({ ...f, project_id: "", credential_id: "" }));
+                  }}
+                  isDisabled={Boolean(src)}
+                  options={[
+                    {
+                      value: "galaxy",
+                      label: KINDS.galaxy,
+                      icon: <CredentialIcon kind="galaxy" />,
+                    },
+                    { value: "git", label: KINDS.git, icon: <KIND_ICONS.project /> },
+                  ]}
                 />
               </FormGroup>
               <FormGroup label="Description" fieldId="rs-description" className="glodrik-form-wide">
@@ -264,188 +326,276 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
               </FormGroup>
             </div>
           </Section>
-          <Section title="Server">
+          <Section title={KINDS[kind]}>
             <div className="glodrik-form-grid">
-              <FormGroup
-                label="URL"
-                isRequired
-                fieldId="rs-url"
-                className="glodrik-form-wide"
-                labelHelp={
-                  <FieldHelp label="URL">
-                    The Galaxy server as ansible-galaxy takes it: galaxy.ansible.com, an Automation
-                    Hub's content URL, or another Glodrik's Library URL.
-                  </FieldHelp>
-                }
-              >
-                <TextInput
-                  id="rs-url"
-                  value={form.url}
-                  onChange={(_e, v) => set("url")(v)}
-                  isRequired
-                  className="glodrik-mono"
-                  validated={form.url && !urlOk ? "error" : "default"}
-                />
-                {form.url && !urlOk && fieldError("An http(s) URL")}
-              </FormGroup>
-              <FormGroup
-                label="Credential"
-                fieldId="rs-credential"
-                className="glodrik-form-wide"
-                labelHelp={
-                  <FieldHelp label="Credential">
-                    A Galaxy credential with the server's token (and, for Automation Hub, its SSO
-                    URL). None: anonymous, as galaxy.ansible.com allows.
-                  </FieldHelp>
-                }
-              >
-                <MenuSelect
-                  id="rs-credential"
-                  value={form.credential_id}
-                  onChange={set("credential_id")}
-                  isDisabled={!organizationId}
-                  options={[
-                    { value: "", label: "None: anonymous" },
-                    ...galaxies.map((c) =>
-                      credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
-                    ),
-                  ]}
-                />
-              </FormGroup>
-              <div className="glodrik-form-wide glodrik-form-mores">
-                <MoreOptions
-                  title="Connection settings"
-                  set={!!(proxyChoice || form.ca_credential_id || flags.skip_tls_verify)}
-                  summary={[
-                    proxyName
-                      ? `Proxy: ${proxyName}`
-                      : flags.proxy_direct
-                        ? "Proxy: none"
-                        : "Proxy",
-                    caName ? `Certificate authorities: ${caName}` : "Certificate authorities",
-                    flags.skip_tls_verify
-                      ? "Certificate validation: ignored"
-                      : "Certificate validation",
-                  ].join(" · ")}
+              {git && (
+                <FormGroup
+                  label="Project"
+                  fieldId="rs-project"
+                  className="glodrik-form-wide"
+                  labelHelp={
+                    <FieldHelp label="Project">
+                      A git project whose repository holds the role: the sync uses its URL,
+                      credential and connection settings. None: enter them here.
+                    </FieldHelp>
+                  }
                 >
-                  <div className="glodrik-form-grid">
-                    <FormGroup
-                      label="Proxy"
-                      fieldId="rs-proxy"
-                      labelHelp={
-                        <FieldHelp label="Proxy">
-                          The worker's settings: the proxy its host passes into containers, if any.
-                          None: no proxy, even when the host has one.
-                        </FieldHelp>
-                      }
-                    >
-                      <MenuSelect
-                        id="rs-proxy"
-                        value={proxyChoice}
-                        onChange={chooseProxy}
-                        options={[
-                          { value: "", label: "The worker's settings" },
-                          { value: "direct", label: "None: connect directly" },
-                          ...proxies.map((c) =>
-                            credentialOption(
-                              c,
-                              `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
-                              whyNot(c),
-                            ),
-                          ),
-                        ]}
-                      />
-                    </FormGroup>
-                    <div className="glodrik-form-stack">
+                  <MenuSelect
+                    id="rs-project"
+                    value={form.project_id}
+                    onChange={set("project_id")}
+                    isDisabled={!organizationId}
+                    filter={projectChoices.length > 10}
+                    options={[
+                      { value: "", label: "None: enter the repository" },
+                      ...projectChoices.map((p) => ({
+                        value: p.id,
+                        label: `${p.name} (${owners.ownerLabel(p)})`,
+                        icon: <KIND_ICONS.project />,
+                      })),
+                    ]}
+                  />
+                </FormGroup>
+              )}
+              {!ofProject && (
+                <FormGroup
+                  label="URL"
+                  isRequired
+                  fieldId="rs-url"
+                  className="glodrik-form-wide"
+                  labelHelp={
+                    <FieldHelp label="URL">
+                      {git
+                        ? "The repository: https://, ssh:// or git@host:path."
+                        : "The Galaxy server as ansible-galaxy takes it: galaxy.ansible.com, an Automation Hub's content URL, or another Glodrik's Library URL."}
+                    </FieldHelp>
+                  }
+                >
+                  <TextInput
+                    id="rs-url"
+                    value={form.url}
+                    onChange={(_e, v) => set("url")(v)}
+                    isRequired
+                    className="glodrik-mono"
+                    validated={form.url && !urlOk ? "error" : "default"}
+                  />
+                  {form.url &&
+                    !urlOk &&
+                    fieldError(git ? "An https://, ssh:// or git@host:path URL" : "An http(s) URL")}
+                </FormGroup>
+              )}
+              {!ofProject && (
+                <FormGroup
+                  label="Credential"
+                  fieldId="rs-credential"
+                  className="glodrik-form-wide"
+                  labelHelp={
+                    <FieldHelp label="Credential">
+                      {git
+                        ? "A source control credential: a user and password or token, or an SSH key. None: a public repository."
+                        : "A Galaxy credential with the server's token (and, for Automation Hub, its SSO URL). None: anonymous, as galaxy.ansible.com allows."}
+                    </FieldHelp>
+                  }
+                >
+                  <MenuSelect
+                    id="rs-credential"
+                    value={form.credential_id}
+                    onChange={set("credential_id")}
+                    isDisabled={!organizationId}
+                    options={[
+                      { value: "", label: git ? "None: a public repository" : "None: anonymous" },
+                      ...logins.map((c) =>
+                        credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
+                      ),
+                    ]}
+                  />
+                </FormGroup>
+              )}
+              {!ofProject && (
+                <div className="glodrik-form-wide glodrik-form-mores">
+                  <MoreOptions
+                    title="Connection settings"
+                    set={!!(proxyChoice || form.ca_credential_id || flags.skip_tls_verify)}
+                    summary={[
+                      proxyName
+                        ? `Proxy: ${proxyName}`
+                        : flags.proxy_direct
+                          ? "Proxy: none"
+                          : "Proxy",
+                      caName ? `Certificate authorities: ${caName}` : "Certificate authorities",
+                      flags.skip_tls_verify
+                        ? "Certificate validation: ignored"
+                        : "Certificate validation",
+                    ].join(" · ")}
+                  >
+                    <div className="glodrik-form-grid">
                       <FormGroup
-                        label="Certificate authorities"
-                        fieldId="rs-cas"
+                        label="Proxy"
+                        fieldId="rs-proxy"
                         labelHelp={
-                          <FieldHelp label="Certificate authorities">
-                            For servers with a private CA; added to the management EE's.
+                          <FieldHelp label="Proxy">
+                            The worker's settings: the proxy its host passes into containers, if
+                            any. None: no proxy, even when the host has one.
                           </FieldHelp>
                         }
                       >
                         <MenuSelect
-                          id="rs-cas"
-                          value={form.ca_credential_id}
-                          onChange={set("ca_credential_id")}
+                          id="rs-proxy"
+                          value={proxyChoice}
+                          onChange={chooseProxy}
                           options={[
-                            { value: "", label: "None: the management EE's" },
-                            ...cas.map((c) =>
-                              credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
+                            { value: "", label: "The worker's settings" },
+                            { value: "direct", label: "None: connect directly" },
+                            ...proxies.map((c) =>
+                              credentialOption(
+                                c,
+                                `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
+                                whyNot(c),
+                              ),
                             ),
                           ]}
                         />
                       </FormGroup>
-                      <HelpCheckbox
-                        id="rs-skip-tls"
-                        label="Ignore certificate validation"
-                        isChecked={flags.skip_tls_verify}
-                        onChange={flag("skip_tls_verify")}
-                        help={
-                          <>
-                            The sync doesn't check the server's certificate, so it can't tell the
-                            server from an impostor. Prefer adding its CA under Certificate
-                            authorities.
-                          </>
-                        }
-                      />
+                      <div className="glodrik-form-stack">
+                        <FormGroup
+                          label="Certificate authorities"
+                          fieldId="rs-cas"
+                          labelHelp={
+                            <FieldHelp label="Certificate authorities">
+                              For servers with a private CA; added to the management EE's.
+                            </FieldHelp>
+                          }
+                        >
+                          <MenuSelect
+                            id="rs-cas"
+                            value={form.ca_credential_id}
+                            onChange={set("ca_credential_id")}
+                            options={[
+                              { value: "", label: "None: the management EE's" },
+                              ...cas.map((c) =>
+                                credentialOption(
+                                  c,
+                                  `${c.name} (${owners.ownerLabel(c)})`,
+                                  whyNot(c),
+                                ),
+                              ),
+                            ]}
+                          />
+                        </FormGroup>
+                        <HelpCheckbox
+                          id="rs-skip-tls"
+                          label="Ignore certificate validation"
+                          isChecked={flags.skip_tls_verify}
+                          onChange={flag("skip_tls_verify")}
+                          help={
+                            <>
+                              The sync doesn't check the server's certificate, so it can't tell the
+                              server from an impostor. Prefer adding its CA under Certificate
+                              authorities.
+                            </>
+                          }
+                        />
+                      </div>
                     </div>
-                  </div>
-                </MoreOptions>
-              </div>
+                  </MoreOptions>
+                </div>
+              )}
             </div>
           </Section>
           <Section title="What to sync">
             <div className="glodrik-form-grid">
-              <FormGroup
-                label="Collections"
-                fieldId="rs-collections"
-                className="glodrik-form-wide"
-                labelHelp={
-                  <FieldHelp label="Collections">
-                    One per line, as in a requirements.yml: a collection with an optional version
-                    range (community.general &gt;=8.0,&lt;10), or a namespace alone for all of its
-                    collections.
-                  </FieldHelp>
-                }
-              >
-                <TextArea
-                  id="rs-collections"
-                  value={form.collections}
-                  onChange={(_e, v) => set("collections")(v)}
-                  resizeOrientation="vertical"
-                  rows={5}
-                  className="glodrik-mono"
-                  validated={parsed.bad ? "error" : "default"}
-                />
-                {parsed.bad &&
-                  fieldError(`Not a collection or namespace with a range: ${parsed.bad}`)}
-              </FormGroup>
-              <FormGroup
-                label="Roles"
-                fieldId="rs-roles"
-                className="glodrik-form-wide"
-                labelHelp={
-                  <FieldHelp label="Roles">
-                    One per line: a standalone role with an optional exact version
-                    (geerlingguy.docker 7.4.1). Without a version, every version the filters let
-                    through.
-                  </FieldHelp>
-                }
-              >
-                <TextArea
-                  id="rs-roles"
-                  value={form.roles}
-                  onChange={(_e, v) => set("roles")(v)}
-                  resizeOrientation="vertical"
-                  rows={3}
-                  className="glodrik-mono"
-                  validated={parsedRoles.bad ? "error" : "default"}
-                />
-                {parsedRoles.bad && fieldError(`Not a role with a version: ${parsedRoles.bad}`)}
-              </FormGroup>
+              {git && (
+                <>
+                  <FormGroup
+                    label="Role"
+                    isRequired
+                    fieldId="rs-role"
+                    labelHelp={
+                      <FieldHelp label="Role">
+                        The repository's role as the Library names it: namespace.role. The namespace
+                        must be yours or new.
+                      </FieldHelp>
+                    }
+                  >
+                    <TextInput
+                      id="rs-role"
+                      value={form.role}
+                      onChange={(_e, v) => set("role")(v)}
+                      isRequired
+                      className="glodrik-mono"
+                      validated={form.role.trim() && !roleOk ? "error" : "default"}
+                    />
+                    {form.role.trim() && !roleOk && fieldError("A role like acme.firewall")}
+                  </FormGroup>
+                  <FormGroup
+                    label="Tag"
+                    fieldId="rs-tag"
+                    labelHelp={
+                      <FieldHelp label="Tag">
+                        Only this tag. Empty: every tag the filters let through, each a version.
+                      </FieldHelp>
+                    }
+                  >
+                    <TextInput
+                      id="rs-tag"
+                      value={form.tag}
+                      onChange={(_e, v) => set("tag")(v)}
+                      className="glodrik-mono"
+                    />
+                  </FormGroup>
+                </>
+              )}
+              {!git && (
+                <>
+                  <FormGroup
+                    label="Collections"
+                    fieldId="rs-collections"
+                    className="glodrik-form-wide"
+                    labelHelp={
+                      <FieldHelp label="Collections">
+                        One per line, as in a requirements.yml: a collection with an optional
+                        version range (community.general &gt;=8.0,&lt;10), or a namespace alone for
+                        all of its collections.
+                      </FieldHelp>
+                    }
+                  >
+                    <TextArea
+                      id="rs-collections"
+                      value={form.collections}
+                      onChange={(_e, v) => set("collections")(v)}
+                      resizeOrientation="vertical"
+                      rows={5}
+                      className="glodrik-mono"
+                      validated={parsed.bad ? "error" : "default"}
+                    />
+                    {parsed.bad &&
+                      fieldError(`Not a collection or namespace with a range: ${parsed.bad}`)}
+                  </FormGroup>
+                  <FormGroup
+                    label="Roles"
+                    fieldId="rs-roles"
+                    className="glodrik-form-wide"
+                    labelHelp={
+                      <FieldHelp label="Roles">
+                        One per line: a standalone role with an optional exact version
+                        (geerlingguy.docker 7.4.1). Without a version, every version the filters let
+                        through.
+                      </FieldHelp>
+                    }
+                  >
+                    <TextArea
+                      id="rs-roles"
+                      value={form.roles}
+                      onChange={(_e, v) => set("roles")(v)}
+                      resizeOrientation="vertical"
+                      rows={3}
+                      className="glodrik-mono"
+                      validated={parsedRoles.bad ? "error" : "default"}
+                    />
+                    {parsedRoles.bad && fieldError(`Not a role with a version: ${parsedRoles.bad}`)}
+                  </FormGroup>
+                </>
+              )}
               <div className="glodrik-form-wide glodrik-form-mores">
                 <MoreOptions
                   title="Filters"
@@ -453,7 +603,9 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                   summary={
                     filters.length
                       ? filters.join(" · ")
-                      : "Every stable version and its dependencies"
+                      : git
+                        ? "Every stable tag"
+                        : "Every stable version and its dependencies"
                   }
                 >
                   <div className="glodrik-form-grid">
@@ -462,7 +614,9 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                       fieldId="rs-regex"
                       labelHelp={
                         <FieldHelp label="Version pattern">
-                          A regular expression the version must match, besides its line's range.
+                          {git
+                            ? "A regular expression the tag must match."
+                            : "A regular expression the version must match, besides its line's range."}
                         </FieldHelp>
                       }
                     >
@@ -480,7 +634,9 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                       fieldId="rs-latest"
                       labelHelp={
                         <FieldHelp label="Latest versions">
-                          Only the newest this many versions of each collection. Empty: all.
+                          {git
+                            ? "Only the newest this many tags. Empty: all."
+                            : "Only the newest this many versions of each collection. Empty: all."}
                         </FieldHelp>
                       }
                     >
@@ -494,40 +650,44 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                         max={1000}
                       />
                     </FormGroup>
-                    <FormGroup
-                      label="ansible-core"
-                      fieldId="rs-ansible"
-                      labelHelp={
-                        <FieldHelp label="ansible-core">
-                          Only versions whose requires_ansible allows this ansible-core version.
-                          Empty: any.
-                        </FieldHelp>
-                      }
-                    >
-                      <TextInput
-                        id="rs-ansible"
-                        value={form.ansible_version}
-                        onChange={(_e, v) => set("ansible_version")(v)}
-                        className="glodrik-mono"
-                        validated={ansibleOk ? "default" : "error"}
-                      />
-                      {!ansibleOk && fieldError("A version like 2.18 or 2.18.1")}
-                    </FormGroup>
+                    {!git && (
+                      <FormGroup
+                        label="ansible-core"
+                        fieldId="rs-ansible"
+                        labelHelp={
+                          <FieldHelp label="ansible-core">
+                            Only versions whose requires_ansible allows this ansible-core version.
+                            Empty: any.
+                          </FieldHelp>
+                        }
+                      >
+                        <TextInput
+                          id="rs-ansible"
+                          value={form.ansible_version}
+                          onChange={(_e, v) => set("ansible_version")(v)}
+                          className="glodrik-mono"
+                          validated={ansibleOk ? "default" : "error"}
+                        />
+                        {!ansibleOk && fieldError("A version like 2.18 or 2.18.1")}
+                      </FormGroup>
+                    )}
                     <div className="glodrik-form-stack">
                       <HelpCheckbox
                         id="rs-prereleases"
                         label="Pre-releases"
                         isChecked={flags.prereleases}
                         onChange={flag("prereleases")}
-                        help="Versions like 2.0.0-rc.1 too."
+                        help={git ? "Tags like v2.0.0-rc.1 too." : "Versions like 2.0.0-rc.1 too."}
                       />
-                      <HelpCheckbox
-                        id="rs-dependencies"
-                        label="Download dependencies"
-                        isChecked={flags.dependencies}
-                        onChange={flag("dependencies")}
-                        help="What the synced versions require, each in its highest fitting version, unless the Library has a fitting one. Off: only the listed collections, for lists that already name every dependency."
-                      />
+                      {!git && (
+                        <HelpCheckbox
+                          id="rs-dependencies"
+                          label="Download dependencies"
+                          isChecked={flags.dependencies}
+                          onChange={flag("dependencies")}
+                          help="What the synced versions require, each in its highest fitting version, unless the Library has a fitting one. Off: only the listed collections, for lists that already name every dependency."
+                        />
+                      )}
                     </div>
                   </div>
                 </MoreOptions>

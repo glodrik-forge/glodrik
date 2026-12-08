@@ -1287,6 +1287,59 @@ def test_remote_source_status(page, ui, api):
         api.call("DELETE", f"/remote-sources/{source['id']}")
 
 
+def test_git_remote_source(page, ui, api):
+    """A git repository's role as a remote source: on a project, whose connection it uses, so the form asks for
+    no URL; its page shows the project, and its Schedules and Notifications tabs work as a project's. A namespace
+    has a Notifications tab too, for its imports."""
+    tag = uuid.uuid4().hex[:6]
+    project = api.call(
+        "POST", "/projects", {"name": f"ui-roles-{tag}", "url": "https://git.example.com/infra/firewall.git"}
+    )
+    name = f"ui-git-{tag}"
+    source = None
+    try:
+        page.goto(f"{ui}/library/remote-sources/new")
+        page.get_by_label("Name").fill(name)
+        page.get_by_label("Owner").click()
+        page.get_by_role("option").filter(has_text="Default").first.click()
+        page.get_by_label("Type").click()
+        page.get_by_role("option", name="Git repository").click()
+        expect(page.get_by_role("region", name="Git repository")).to_be_visible()
+        expect(page.get_by_label("Collections")).to_have_count(0)
+        page.get_by_label("Project", exact=True).click()
+        page.get_by_role("option", name=re.compile(project["name"])).click()
+        expect(page.get_by_label("URL", exact=True)).to_have_count(0)  # the project's
+        page.get_by_role("textbox", name="Role").fill("firewall")
+        expect(page.get_by_text("A role like acme.firewall")).to_be_visible()
+        page.get_by_role("textbox", name="Role").fill(f"ui{tag}.firewall")
+        page.get_by_role("button", name="Create remote source").click()
+        expect(page.get_by_role("heading", name=name, level=1)).to_be_visible()
+        source = page.url.rsplit("/", 1)[1]
+        card = page.get_by_role("region", name="Git repository")
+        expect(card.get_by_role("link", name=project["name"])).to_be_visible()
+        expect(card).to_contain_text("The project's")
+        page.get_by_role("tab", name="Schedules").click()
+        page.get_by_role("button", name="New schedule").click()
+        expect(page.get_by_role("heading", name="New schedule", level=1)).to_be_visible()
+        expect(page.locator("#s-kind")).to_contain_text("Sync a remote source")
+        expect(page.locator("#s-remote-source")).to_contain_text(name)
+        page.get_by_role("button", name="Cancel").click()
+        expect(page).to_have_url(re.compile(rf"/library/remote-sources/{source}\?tab=schedules"))
+        page.get_by_role("tab", name="Notifications").click()
+        expect(page.locator("main").get_by_text("No notifiers attached")).to_be_visible()
+        page.goto(f"{ui}/projects/{project['id']}?tab=used")
+        expect(page.get_by_role("row").filter(has_text=name)).to_contain_text("Remote source")
+        ns = api.call("POST", "/namespaces", {"name": f"ui{tag}", "team_id": api.team["id"]})
+        page.goto(f"{ui}/library/namespaces/{ns['id']}")
+        page.get_by_role("tab", name="Notifications").click()
+        expect(page.locator("main").get_by_text("No notifiers attached")).to_be_visible()
+        api.call("DELETE", f"/namespaces/{ns['id']}")
+    finally:
+        if source:
+            api.call("DELETE", f"/remote-sources/{source}")
+        api.call("DELETE", f"/projects/{project['id']}")
+
+
 def test_project_form(page, resources):
     """A git project made and edited on its own page; sync after saving is off, so nothing is fetched."""
     name = f"form-{resources['n']}"

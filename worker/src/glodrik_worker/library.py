@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The Library's jobs (docs: design/library.md): importing a collection's or role's version (kind
-"library_import") and a remote source's sync (kind "library_sync").
+"library_import") and a remote source's sync (kind "library_sync"), from a Galaxy server or a role's git
+repository (its tags, packed with git archive; git connects as for a project sync, projects.git_access).
 
 Both run Glodrik's own playbook (playbooks/library.yml) with ansible-runner in the management EE. An import
 gets the tarball from the API (GET /api/internal/jobs/{id}/library-artifact) and runs scripts/library_import.py
@@ -35,6 +36,10 @@ SCRIPTS = ("library_import.py", "library_sync.py")
 PLAYBOOK_NAME = "glodrik-library.yml"
 MAX_RESULT = 32 * 1024 * 1024
 DOWNLOADS = (4, 8)  # threads for downloads: at least (they wait on the network), at most (kind to the server)
+# git's ssh for a git source, as the project sync's (playbooks/sync.yml): no prompts, no host key checks.
+SSH_COMMAND = (
+    "ssh -o BatchMode=yes -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=no"
+)
 
 
 @dataclass
@@ -215,6 +220,30 @@ def run_import(
     return LibraryResult(rc, status, digest, result, warnings=result.get("warnings") or [])
 
 
+def git_environment(spec: LibrarySyncSpec, eedir: Path) -> dict[str, str]:
+    """A git source's: git's settings and credential as a project sync has them (the playbook's variables for the
+    SSH key added to the extra vars), and git's askpass and ssh."""
+    env, extra = projects.git_access(
+        eedir,
+        spec.git_credential,
+        spec.proxy,
+        spec.ca_certificates is not None,
+        spec.skip_tls_verify,
+        spec.proxy_direct,
+    )
+    extravars = eedir / "env" / "extravars"
+    current = json.loads(extravars.read_text())
+    extravars.unlink()
+    _write(extravars, json.dumps({**current, **extra}))
+    key = extra.get("glodrik_key_file")
+    return {
+        **env,
+        "GIT_ASKPASS": f"{EE_ROOT}/bin/askpass",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": f"{SSH_COMMAND} -o IdentitiesOnly=yes -i {key}" if key else SSH_COMMAND,
+    }
+
+
 def sync_environment(spec: LibrarySyncSpec) -> dict[str, str]:
     env: dict[str, str] = {}
     if spec.proxy is not None:
@@ -246,6 +275,7 @@ def run_sync(
     source = {
         k: getattr(spec, k)
         for k in (
+            "kind",
             "url",
             "token",
             "auth_url",
@@ -272,8 +302,9 @@ def run_sync(
             }
         ),
     )
+    env = git_environment(spec, down) if spec.kind == "git" else sync_environment(spec)
     (down / "secrets" / "environment.json").unlink()
-    _write(down / "secrets" / "environment.json", json.dumps(sync_environment(spec)))
+    _write(down / "secrets" / "environment.json", json.dumps(env))
     if spec.ca_certificates is not None:
         _write(down / "files" / "source-ca.pem", spec.ca_certificates)
     name = f"glodrik-job-{spec.job_id}-library"

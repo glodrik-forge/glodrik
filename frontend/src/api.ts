@@ -542,7 +542,7 @@ export interface Rule {
   weekdays_of_month: { nth: number; weekday: Weekday }[];
   end: string | null;
 }
-export type ScheduleTarget = "template" | "project" | "inventory_source";
+export type ScheduleTarget = "template" | "project" | "inventory_source" | "remote_source";
 export interface Schedule {
   id: string;
   organization_id: string;
@@ -557,6 +557,7 @@ export interface Schedule {
   template_id: string | null;
   project_id: string | null;
   inventory_source_id: string | null;
+  remote_source_id: string | null;
   enabled: boolean;
   timezone: string;
   rule: Rule;
@@ -1115,7 +1116,7 @@ export interface EnvironmentWorker {
 export interface ProjectUse {
   id: string;
   name: string;
-  kind: "template" | "inventory_source";
+  kind: "template" | "inventory_source" | "remote_source";
   path: string;
   inventory_id: string | null;
 }
@@ -1386,7 +1387,9 @@ export type SubscriptionScope =
   | "folder"
   | "template"
   | "project"
-  | "inventory";
+  | "inventory"
+  | "namespace"
+  | "remote_source";
 export interface Notifier extends Owned {
   id: string;
   name: string;
@@ -1638,6 +1641,10 @@ export interface RemoteSource extends Owned {
   id: string;
   name: string;
   description: string;
+  /** galaxy: a Galaxy server; git: one role's repository, its tags the versions. */
+  kind: "galaxy" | "git";
+  /** A git source's project, whose connection it uses (url empty then). */
+  project_id: string | null;
   url: string;
   credential_id: string | null;
   proxy_credential_id: string | null;

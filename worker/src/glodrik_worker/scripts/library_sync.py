@@ -20,6 +20,10 @@ server answered for, and only versions the server still lists), the namespaces' 
 [{namespace, sha256, size, file}], by the server's v3 namespaces, at most 512 KB) and warnings. The proxy comes
 from the environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and goes only to
 the server itself.
+
+A git source (kind "git") holds one role, roles[0]: its versions are the repository's tags (git ls-remote), picked
+by the same filters; each new one is fetched alone and packed with git archive, in a directory named after the
+role. git connects with the environment the worker set up (askpass, ssh, proxy and CAs through GIT_CONFIG_*).
 """
 
 from __future__ import annotations
@@ -28,7 +32,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -446,6 +452,84 @@ def sync_roles(
     return downloads
 
 
+class GitError(Exception):
+    """git failed: its last line of error output."""
+
+
+def git(*args: str, cwd: Path | None = None) -> str:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=600, check=False)
+    if r.returncode != 0:
+        lines = [x for x in (r.stderr or r.stdout).strip().splitlines() if x.strip()]
+        raise GitError(lines[-1] if lines else f"git {args[0]} failed")
+    return r.stdout
+
+
+def git_tags(url: str) -> list[str]:
+    """The repository's tags, without annotated tags' peeled entries."""
+    tags = []
+    for line in git("ls-remote", "--tags", "--refs", url).splitlines():
+        _, _, ref = line.partition("\t")
+        if ref.startswith("refs/tags/"):
+            tags.append(ref.removeprefix("refs/tags/"))
+    return tags
+
+
+def fetch_tag(url: str, fqrn: str, tag: str, out: Path) -> dict | str:
+    """The role at tag as a tarball with one top directory, the role's name: its entry for sync.json, or why
+    not."""
+    work = out / "git" / hashlib.sha256(tag.encode()).hexdigest()[:16]
+    dest = out / "files" / f"role-{fqrn}-{tag.replace('/', '_')}.tar.gz"
+    try:
+        work.mkdir(parents=True)
+        git("init", "--quiet", cwd=work)
+        git("fetch", "--quiet", "--depth", "1", "--no-tags", url, f"refs/tags/{tag}:refs/tags/{tag}", cwd=work)
+        commit = git("rev-parse", f"refs/tags/{tag}^{{commit}}", cwd=work).strip()
+        role = fqrn.split(".", 1)[1]
+        git("archive", "--format=tar.gz", f"--prefix={role}/", "-o", str(dest), commit, cwd=work)
+    except (GitError, OSError, subprocess.TimeoutExpired) as e:
+        return str(e) or type(e).__name__
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    digest = hashlib.sha256()
+    with dest.open("rb") as f:
+        while chunk := f.read(1024 * 1024):
+            digest.update(chunk)
+    return {
+        "kind": "role",
+        "name": fqrn,
+        "version": tag,
+        "commit": commit,
+        "sha256": digest.hexdigest(),
+        "size": dest.stat().st_size,
+        "file": dest.name,
+        "manifest": {"description": ""},
+    }
+
+
+def sync_git(src: dict, out: Path, pool: ThreadPoolExecutor, warnings: list[str], remove: list[dict]) -> list[dict]:
+    """A git source's role: its tags picked by the filters (or the one named), those the Library lacks fetched."""
+    entry = src["roles"][0]
+    fqrn, wanted = entry["name"], entry.get("version")
+    tags = git_tags(src["url"])
+    log(f"{fqrn}: {len(tags)} tags")
+    chosen = select_roles([{"name": t} for t in tags], wanted, src)
+    if wanted and not chosen:
+        warnings.append(f"role {fqrn} {wanted}: no such tag")
+    have = set((src.get("have_roles") or {}).get(fqrn) or ())
+    new = [t for t in chosen if t not in have]
+    log(f"role {fqrn}: {len(chosen)} versions match, {len(new)} new")
+    downloads = []
+    for tag, got in zip(new, pool.map(lambda t: fetch_tag(src["url"], fqrn, t, out), new), strict=True):
+        if isinstance(got, str):
+            warnings.append(f"role {fqrn} {tag}: {got}"[:500])
+            log(f"  {tag}: failed ({got})")
+            continue
+        downloads.append(got)
+        log(f"  {tag}: downloaded (commit {got.pop('commit')[:12]}, {got['size'] // 1024} KiB)")
+    remove.extend(unpicked("role", src.get("synced_roles"), {fqrn: set(tags)}, {fqrn: set(chosen)}, None))
+    return downloads
+
+
 def unpicked(kind: str, synced: dict | None, listed: dict, keep: dict, ansible: str | None) -> list[dict]:
     """What this source brought that the server still lists but the filters no longer pick, or whose
     requires_ansible no longer fits."""
@@ -470,13 +554,24 @@ def main() -> int:
 
 def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
     (out / "files").mkdir(exist_ok=True)
+    warnings: list[str] = []
+    remove: list[dict] = []
+    if src.get("kind") == "git":
+        try:
+            downloads = sync_git(src, out, pool, warnings, remove)
+        except (GitError, subprocess.TimeoutExpired) as e:
+            log(f"Failed: {e}")
+            return 1
+        (out / "sync.json").write_text(
+            json.dumps({"versions": downloads, "remove": remove, "avatars": [], "warnings": warnings[:50]})
+        )
+        log(f"{len(downloads)} new versions downloaded, {len(remove)} no longer picked")
+        return 0
     have = {k: set(v) for k, v in (src.get("have") or {}).items()}
     server = Server(src)
     server.discover(tuple(v for v, what in (("v3", "collections"), ("v1", "roles")) if src.get(what)) or ("v3",))
     log(f"Galaxy API at {server.url}")
-    warnings: list[str] = []
-    downloads: list[dict] = []
-    remove: list[dict] = []
+    downloads = []
     misfit = {  # what this source brought whose requires_ansible no longer fits
         (name, v)
         for name, versions in (src.get("synced") or {}).items()

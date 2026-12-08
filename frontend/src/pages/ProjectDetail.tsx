@@ -692,12 +692,23 @@ function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
   );
 }
 
-const USE_KINDS = { template: "Template", inventory_source: "Inventory source" } as const;
-const usageLink = (u: ProjectUsage["uses"][number]) =>
-  u.kind === "template" ? `/templates/${u.id}` : `/inventories/${u.inventory_id}?tab=sources`;
+const USE_KINDS = {
+  template: "Template",
+  inventory_source: "Inventory source",
+  remote_source: "Remote source",
+} as const;
+type Use = ProjectUsage["uses"][number];
+const usageLink = (u: Use) =>
+  u.kind === "template"
+    ? `/templates/${u.id}`
+    : u.kind === "remote_source"
+      ? `/library/remote-sources/${u.id}`
+      : `/inventories/${u.inventory_id}?tab=sources`;
+/** A use's icon kind: an inventory source's inventory. */
+const usageKind = (u: Use) => (u.kind === "inventory_source" ? "inventory" : u.kind);
 
-/** The Used by tab: the templates and inventory sources that run from the project, with the playbook or inventory
- * path each uses; a project may have hundreds, so with a search, a kind filter and paging. */
+/** The Used by tab: the templates, inventory sources and remote sources that run from the project, with the
+ * playbook, inventory path or role each uses; a project may have hundreds, so with a search, a kind filter and paging. */
 function UsedByTab({ usage, error }: { usage?: ProjectUsage; error: string | null }) {
   const [search, setSearch] = useState("");
   const [kinds, setKinds] = useState<string[]>([]);
@@ -764,10 +775,7 @@ function UsedByTab({ usage, error }: { usage?: ProjectUsage; error: string | nul
             {paging.shown.map((u) => (
               <Tr key={`${u.kind}:${u.id}`}>
                 <Td dataLabel="Name">
-                  <KindLink
-                    kind={u.kind === "template" ? "template" : "inventory"}
-                    to={usageLink(u)}
-                  >
+                  <KindLink kind={usageKind(u)} to={usageLink(u)}>
                     {u.name}
                   </KindLink>
                 </Td>
@@ -807,7 +815,7 @@ function UsedByTab({ usage, error }: { usage?: ProjectUsage; error: string | nul
   );
 }
 
-/** Deleting a project: refused while templates or inventory sources use it, so those are listed and Delete waits
+/** Deleting a project: refused while templates, inventory sources or remote sources use it, so those are listed and Delete waits
  * for them to go. Like "Sync all", what it's about is a bordered list: the project, then what's in the way. */
 export function DeleteProjectModal({
   p,
@@ -848,8 +856,8 @@ export function DeleteProjectModal({
         <>
           <p>
             {blocked === 1
-              ? "A template or inventory source uses"
-              : `${blocked} templates and inventory sources use`}{" "}
+              ? "A template, inventory source or remote source uses"
+              : `${blocked} templates, inventory sources and remote sources use`}{" "}
             this project
             {usage.data?.hidden ? `, ${usage.data.hidden} of them ones you can't see` : ""}. Point
             {blocked === 1 ? " it" : " them"} at another project or delete{" "}
@@ -858,7 +866,7 @@ export function DeleteProjectModal({
           {using.length > 0 && (
             <ul className="glodrik-panel glodrik-dialog-list" aria-label="What uses it">
               {using.map((u) => {
-                const kind = u.kind === "template" ? "template" : "inventory";
+                const kind = usageKind(u);
                 const Icon = KIND_ICONS[kind];
                 return (
                   <li key={`${u.kind}:${u.id}`}>

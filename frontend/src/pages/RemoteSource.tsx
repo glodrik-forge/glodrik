@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A remote source's page (docs: design/library.md#remote-sources-and-syncing): the server and its connection, what
-// it syncs with its filters, the last sync with its counts, and Recent changes. Its syncs are jobs; Sync now starts
-// one and the job's page shows it. A source has its owner's permissions, no grants of its own.
+// A remote source's page (docs: design/library.md#remote-sources-and-syncing): the server or git repository and its
+// connection, what it syncs with its filters, the last sync with its counts, and Recent changes; its schedules and
+// notifiers on tabs. Its syncs are jobs; Sync now starts one and the job's page shows it. A source has its owner's
+// permissions, no grants of its own.
 
 import {
   Alert,
@@ -13,14 +14,17 @@ import {
   Flex,
   MenuToggle,
   PageSection,
+  Tab,
+  Tabs,
+  TabTitleText,
 } from "@patternfly/react-core";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { api, type Credential, can, type Job, type RemoteSource } from "../api";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { api, type Credential, can, type Job, type Project, type RemoteSource } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
@@ -28,7 +32,9 @@ import { formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { NotificationsTab } from "../components/NotificationsCard";
 import { CanceledNote, SyncProgress, SyncStatus } from "../components/ProjectStatus";
+import { SchedulesList } from "../components/SchedulesList";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { remoteSourceState, syncResultText } from "../library";
@@ -48,10 +54,26 @@ function CredentialRow({ id, empty }: { id: string | null; empty: string }) {
   return cred.data ? <CredentialLink c={cred.data} /> : none("One you can't see");
 }
 
+const TABS = ["details", "schedules", "notifications"] as const;
+type TabKey = (typeof TABS)[number];
+
+/** A git source's project: a link, or a note when the user can't see it. */
+function ProjectRow({ id }: { id: string }) {
+  const project = useLoad((s) => api.get<Project>(`/projects/${id}`, s).catch(() => null), [id]);
+  if (!project.data) return none(project.data === undefined ? "…" : "One you can't see");
+  return (
+    <KindLink kind="project" to={`/projects/${id}`}>
+      {project.data.name}
+    </KindLink>
+  );
+}
+
 export function RemoteSourcePage() {
   const { id = "" } = useParams();
   const owners = useOwners();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "details";
   const loaded = useLoad((s) => api.get<RemoteSource>(`/remote-sources/${id}`, s), [id]);
   const r = loaded.data;
   useBreadcrumb([{ label: r?.name ?? "…" }]);
@@ -85,6 +107,7 @@ export function RemoteSourcePage() {
     }
   }
   const result = job.data?.library_result;
+  const git = r?.kind === "git";
   const filters = r
     ? [
         r.version_regex && `Versions matching ${r.version_regex}`,
@@ -199,9 +222,46 @@ export function RemoteSourcePage() {
             </div>
           </Flex>
         )}
+        {r && (
+          <Tabs
+            activeKey={tab}
+            onSelect={(_e, k) =>
+              setParams(k === "details" ? {} : { tab: String(k) }, { replace: true })
+            }
+            aria-label="Remote source"
+          >
+            <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
+            <Tab eventKey="schedules" title={<TabTitleText>Schedules</TabTitleText>} />
+            <Tab eventKey="notifications" title={<TabTitleText>Notifications</TabTitleText>} />
+          </Tabs>
+        )}
       </PageSection>
       <PageSection isFilled>
-        {r && (
+        {r && tab === "schedules" && (
+          <SchedulesList
+            scope={{ kind: "remote_source", id: r.id }}
+            mayCreate={can(r, "use")}
+            history={{
+              path: `/remote-sources/${r.id}/history`,
+              owner: "remote_source",
+              auditLink,
+            }}
+          />
+        )}
+        {r && tab === "notifications" && (
+          <NotificationsTab
+            scope={{ type: "remote_source", id: r.id }}
+            organizationId={r.organization_id}
+            ownerTeam={r.team_id}
+            canEdit={can(r, "edit")}
+            history={{
+              path: `/remote-sources/${r.id}/history`,
+              owner: "remote_source",
+              auditLink,
+            }}
+          />
+        )}
+        {r && tab === "details" && (
           <div className="glodrik-project-details">
             {r.sync_status === "failed" || r.sync_status === "error" ? (
               <Alert variant="danger" isInline title="The last sync failed">
@@ -210,28 +270,45 @@ export function RemoteSourcePage() {
             ) : null}
             <div className="glodrik-card-grid glodrik-card-grid-even">
               <div className="glodrik-card-column">
-                <Card title="Server" onEdit={edit}>
-                  <Row term="URL">
-                    <span className="glodrik-mono glodrik-break">{r.url}</span>
-                  </Row>
-                  <Row term="Credential">
-                    <CredentialRow id={r.credential_id} empty="None: anonymous" />
-                  </Row>
-                  <Row term="Proxy">
-                    {r.proxy_direct ? (
-                      "None: connects directly"
-                    ) : (
-                      <CredentialRow id={r.proxy_credential_id} empty="The worker's settings" />
-                    )}
-                  </Row>
-                  <Row term="Certificate authorities">
-                    <CredentialRow id={r.ca_credential_id} empty="The management EE's" />
-                  </Row>
-                  <Row term="Certificate validation">
-                    <SettingStatus enabled={!r.skip_tls_verify}>
-                      {r.skip_tls_verify ? "Ignored" : "Checked"}
-                    </SettingStatus>
-                  </Row>
+                <Card title={git ? "Git repository" : "Server"} onEdit={edit}>
+                  {r.project_id ? (
+                    <Row term="Project">
+                      <ProjectRow id={r.project_id} />
+                    </Row>
+                  ) : (
+                    <Row term="URL">
+                      <span className="glodrik-mono glodrik-break">{r.url}</span>
+                    </Row>
+                  )}
+                  {!r.project_id && (
+                    <Row term="Credential">
+                      <CredentialRow
+                        id={r.credential_id}
+                        empty={git ? "None: a public repository" : "None: anonymous"}
+                      />
+                    </Row>
+                  )}
+                  {r.project_id ? (
+                    <Row term="Connection">The project's</Row>
+                  ) : (
+                    <>
+                      <Row term="Proxy">
+                        {r.proxy_direct ? (
+                          "None: connects directly"
+                        ) : (
+                          <CredentialRow id={r.proxy_credential_id} empty="The worker's settings" />
+                        )}
+                      </Row>
+                      <Row term="Certificate authorities">
+                        <CredentialRow id={r.ca_credential_id} empty="The management EE's" />
+                      </Row>
+                      <Row term="Certificate validation">
+                        <SettingStatus enabled={!r.skip_tls_verify}>
+                          {r.skip_tls_verify ? "Ignored" : "Checked"}
+                        </SettingStatus>
+                      </Row>
+                    </>
+                  )}
                   <Row term="Timeout">
                     {r.timeout_seconds ? `${r.timeout_seconds} seconds` : "No limit"}
                   </Row>
@@ -285,7 +362,7 @@ export function RemoteSourcePage() {
                           <Thead>
                             <Tr>
                               <Th>Role</Th>
-                              <Th>Versions</Th>
+                              <Th>{git ? "Tags" : "Versions"}</Th>
                             </Tr>
                           </Thead>
                           <Tbody>
@@ -294,7 +371,7 @@ export function RemoteSourcePage() {
                                 <Td dataLabel="Role" className="glodrik-mono">
                                   {c.name}
                                 </Td>
-                                <Td dataLabel="Versions" className="glodrik-mono">
+                                <Td dataLabel={git ? "Tags" : "Versions"} className="glodrik-mono">
                                   {c.version ?? "All"}
                                 </Td>
                               </Tr>

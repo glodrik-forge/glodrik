@@ -68,9 +68,48 @@ def test_parse_library_specs():
         sync_spec(collections=[{"name": "../x"}]),
         sync_spec(version_regex="("),
         sync_spec(latest_count=0),
+        sync_spec(kind="svn"),
+        sync_spec(url="git@git.example.com:roles/web.git"),  # a Galaxy server is reached by http(s)
+        sync_spec(kind="git", url="git@git.example.com:roles/web.git", git_credential={"kind": "galaxy"}),
     ):
         with pytest.raises(SpecError):
             parse_any(bad)
+
+
+def test_git_source_environment(tmp_path):
+    """A git source reaches its repository as a project sync does: the credential in the job's secrets with git's
+    askpass, the SSH key for git's ssh (its passphrase for the playbook to remove), the proxy and CAs through
+    GIT_CONFIG_*; the secrets are masked."""
+    spec = parse_any(
+        sync_spec(
+            kind="git",
+            url="git@git.example.com:roles/web.git",
+            token=None,
+            collections=[],
+            roles=[{"name": "acme.web"}],
+            git_credential={
+                "kind": "scm",
+                "username": "git",
+                "ssh_private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----",
+                "ssh_key_passphrase": "s3cret",
+            },
+            proxy={"url": "http://proxy:3128", "username": None, "password": None},
+            ca_certificates="-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----",
+        )
+    )
+    assert isinstance(spec, LibrarySyncSpec) and spec.kind == "git" and "s3cret" in spec.secrets()
+    eedir = tmp_path / "ee"
+    library.render(eedir, "sync", {"glodrik_ca": True})
+    env = library.git_environment(spec, eedir)
+    assert env["GIT_ASKPASS"] == "/runner/bin/askpass" and env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["GIT_SSH_COMMAND"].endswith("-o IdentitiesOnly=yes -i /runner/secrets/key")
+    config = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
+    assert config == {"http.proxy": "http://proxy:3128", "http.sslCAInfo": "/runner/files/ca-bundle.pem"}
+    assert (eedir / "secrets" / "key").read_text().endswith("PRIVATE KEY-----\n")
+    assert (eedir / "secrets" / "passphrase").read_text() == "s3cret"
+    assert (eedir / "bin" / "askpass").stat().st_mode & 0o100
+    extra = json.loads((eedir / "env" / "extravars").read_text())
+    assert extra["glodrik_key_passphrase"] is True and extra["glodrik_ca"] is True
 
 
 def tarball(path: Path, files: dict[str, str], namespace="acme", name="tools", version="1.2.0", tamper=False) -> Path:
@@ -486,6 +525,61 @@ def test_sync_roles(tmp_path, monkeypatch):
     assert "https://galaxy.test/dl/0.1.0" in urls
     got, _ = run(roles=[{"name": "acme.web"}], have_roles={"acme.web": ["1.9.0", "2.0.0-rc1"], "acme.base": ["1.0"]})
     assert got == [("acme.web", "v1.10.0")]  # the dependency acme.base is there already
+
+
+def test_sync_git_tags(tmp_path, monkeypatch):
+    """A git source's role: its tags are the versions, picked by the filters; each new one is packed alone with the
+    role's name as the top directory, without what isn't committed. Tags the filters drop are named for removal,
+    and a repository git can't read fails the sync with git's reason."""
+    sync = _sync_script()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+    git("init", "--quiet")
+    git("config", "user.email", "ci@example.com")
+    git("config", "user.name", "CI")
+    for i, tag in enumerate(("v1.0.0", "v1.1.0", "v2.0.0")):
+        (repo / "meta").mkdir(exist_ok=True)
+        (repo / "meta" / "main.yml").write_text(f"galaxy_info:\n  description: release {i}\n")
+        git("add", "meta")
+        git("commit", "--quiet", "-m", tag)
+        git("tag", "-a", tag, "-m", tag) if i else git("tag", tag)
+    (repo / ".ansible").mkdir()
+    (repo / ".ansible" / "cache").write_text("local")
+
+    def run(**src):
+        out = tmp_path / f"out{len(list(tmp_path.iterdir()))}"
+        out.mkdir()
+        (out / "source.json").write_text(
+            json.dumps({"kind": "git", "url": str(repo), "roles": [{"name": "acme.firewall"}], **src})
+        )
+        monkeypatch.setattr(sys, "argv", ["library_sync.py", str(out / "source.json"), str(out)])
+        rc = sync.main()
+        return rc, out
+
+    rc, out = run(
+        latest_count=2, have_roles={"acme.firewall": ["v2.0.0"]}, synced_roles={"acme.firewall": {"v1.0.0": None}}
+    )
+    done = json.loads((out / "sync.json").read_text())
+    assert rc == 0 and [(d["name"], d["version"]) for d in done["versions"]] == [("acme.firewall", "v1.1.0")]
+    assert done["remove"] == [{"kind": "role", "name": "acme.firewall", "version": "v1.0.0"}]
+    with tarfile.open(out / "files" / done["versions"][0]["file"]) as tar:
+        assert tar.getnames() == ["firewall", "firewall/meta", "firewall/meta/main.yml"]
+        assert tar.extractfile("firewall/meta/main.yml").read() == b"galaxy_info:\n  description: release 1\n"
+    assert (
+        hashlib.sha256((out / "files" / done["versions"][0]["file"]).read_bytes()).hexdigest()
+        == done["versions"][0]["sha256"]
+    )
+    assert not (out / "git").exists() or not any((out / "git").iterdir())
+
+    rc, out = run(roles=[{"name": "acme.firewall", "version": "v9"}])
+    assert rc == 0 and json.loads((out / "sync.json").read_text())["warnings"] == ["role acme.firewall v9: no such tag"]
+
+    rc, out = run(url=str(tmp_path / "missing"))
+    assert rc == 1 and not (out / "sync.json").exists()
 
 
 def test_sync_token_stays_with_the_server(monkeypatch):

@@ -327,14 +327,18 @@ class LibraryImportSpec:
 
 @dataclass
 class LibrarySyncSpec:
-    """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server, collections and roles,
-    with its filters, what the Library has already ({"ns.name": [versions]}, have_roles the same of roles) and
-    what this source brought ({"ns.name": {version: requires_ansible}}, synced_roles the same of roles) and the
-    icons of the namespaces the sync may set ({namespace: SHA-256 or None})."""
+    """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server (kind "galaxy"),
+    collections and roles, or the role in a git repository (kind "git", its tags the versions, git_credential
+    the source control credential), with its filters, what the Library has already ({"ns.name": [versions]},
+    have_roles the same of roles) and what this source brought ({"ns.name": {version: requires_ansible}},
+    synced_roles the same of roles) and the icons of the namespaces the sync may set ({namespace: SHA-256 or
+    None})."""
 
     job_id: str
     url: str
     collections: list[dict]
+    kind: str = "galaxy"
+    git_credential: ScmCredential | None = None
     roles: list[dict] = field(default_factory=list)
     token: str | None = None
     auth_url: str | None = None
@@ -357,6 +361,8 @@ class LibrarySyncSpec:
 
     def secrets(self) -> list[str]:
         out = [self.token] if self.token else []
+        if self.git_credential is not None:
+            out += self.git_credential.secrets()
         if self.proxy is not None and self.proxy.password:
             out.append(self.proxy.password)
         return out
@@ -582,19 +588,7 @@ def parse_sync(data: dict) -> SyncSpec:
     branch = _optional_str(p, "branch", "project")
     if branch is not None and not REF_RE.match(branch):
         raise SpecError(f"project: invalid branch {branch!r}")
-    cred = None
-    if (c := p.get("credential")) is not None:
-        where = "project credential"
-        if not isinstance(c, dict) or c.get("kind") != "scm":
-            raise SpecError(f"{where}: must be a source control credential")
-        cred = ScmCredential(
-            username=_optional_str(c, "username", where),
-            password=_optional_str(c, "password", where),
-            ssh_private_key=_optional_str(c, "ssh_private_key", where),
-            ssh_key_passphrase=_optional_str(c, "ssh_key_passphrase", where),
-        )
-        if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
-            raise SpecError(f"{where}: ssh_private_key is not a private key")
+    cred = _scm_credential(p.get("credential"), "project credential")
     proxy = _proxy(p.get("proxy"), "project proxy")
     cas = _cas(p, "project")
     galaxy = _galaxy(p.get("galaxy"), "project")
@@ -656,14 +650,34 @@ def parse_library_import(data: dict) -> LibraryImportSpec:
     )
 
 
+def _scm_credential(c, where: str) -> ScmCredential | None:
+    """A source control credential: a project's, or a git remote source's."""
+    if c is None:
+        return None
+    if not isinstance(c, dict) or c.get("kind") != "scm":
+        raise SpecError(f"{where}: must be a source control credential")
+    cred = ScmCredential(
+        username=_optional_str(c, "username", where),
+        password=_optional_str(c, "password", where),
+        ssh_private_key=_optional_str(c, "ssh_private_key", where),
+        ssh_key_passphrase=_optional_str(c, "ssh_key_passphrase", where),
+    )
+    if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
+        raise SpecError(f"{where}: ssh_private_key is not a private key")
+    return cred
+
+
 def parse_library_sync(data: dict) -> LibrarySyncSpec:
     if data.get("version") != SPEC_VERSION:
         raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
     src = data.get("source")
     if not isinstance(src, dict):
         raise SpecError("source is required")
+    kind = src.get("kind", "galaxy")
+    if kind not in ("galaxy", "git"):
+        raise SpecError(f"source: invalid kind {kind!r}")
     url = _str(src, "url", "source")
-    if not HTTP_URL_RE.match(url):
+    if not (URL_RE if kind == "git" else HTTP_URL_RE).match(url):
         raise SpecError(f"source: invalid URL {url!r}")
     auth_url = _optional_str(src, "auth_url", "source")
     if auth_url is not None and not HTTP_URL_RE.match(auth_url):
@@ -725,6 +739,8 @@ def parse_library_sync(data: dict) -> LibrarySyncSpec:
     proxy = _proxy(src.get("proxy"), "source proxy")
     return LibrarySyncSpec(
         job_id=_name(data.get("job_id"), "job_id"),
+        kind=kind,
+        git_credential=_scm_credential(src.get("git_credential"), "source credential"),
         url=url,
         collections=collections,
         roles=roles,
