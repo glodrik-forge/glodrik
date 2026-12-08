@@ -30,6 +30,28 @@ describe("Markdown", () => {
     expect(screen.getByText("c").tagName).toBe("CODE");
   });
 
+  it("folds <details> under its summary, closed unless open, nested ones inside", () => {
+    const { container } = render(
+      <Markdown
+        text={
+          "| A |\n|---|\n| 1 |\n<details>\n<summary><b>🧩 Arguments</b></summary>\n\n### main\n" +
+          "<b>name:</b> text\n<details open><summary>Inner</summary>x</details>\n</details>\n\n## After"
+        }
+      />,
+    );
+    const [outer, inner] = [...container.querySelectorAll("details")];
+    expect(outer.open).toBe(false);
+    expect(outer.querySelector("summary")?.textContent).toBe("🧩 Arguments");
+    expect(outer.querySelector("summary strong")).not.toBeNull();
+    expect(outer.querySelector("h4")?.textContent).toBe("main");
+    expect(screen.getByText("name:").tagName).toBe("STRONG");
+    expect(inner.open).toBe(true);
+    expect(inner.parentElement).toBe(outer);
+    expect(container.querySelector("table")?.contains(outer)).toBe(false);
+    expect(container.querySelector(":scope > div > h3")?.textContent).toBe("After");
+    expect(container.querySelector("script")).toBeNull();
+  });
+
   it("renders tables without outer pipes, aligned, with escaped pipes", () => {
     const { container } = render(
       <Markdown

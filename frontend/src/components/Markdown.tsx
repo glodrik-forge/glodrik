@@ -4,7 +4,8 @@
  * headings, paragraphs, nested lists, quotes, fenced and indented code, tables (with or without outer pipes,
  * aligned), rules; inline code, bold, italic, links (http, https and mailto only; others stay text) and
  * :emoji: shortcodes. The text is someone else's: nothing of it becomes HTML, so it can't run anything. HTML tags
- * GitHub would render are dropped and their text kept (<br> breaks the line); others stay text. Images aren't
+ * GitHub would render are dropped and their text kept (<br> breaks the line, <b>/<strong> and <i>/<em> pairs are
+ * bold and italic; <details> with its <summary> folds, closed unless it says open); others stay text. Images aren't
  * loaded (the page's Content-Security-Policy allows none from elsewhere): each shows its alt text as a label,
  * which is what badges say anyway; images in HTML are dropped, they're mostly logos. */
 import { Fragment, type ReactNode, useEffect, useState } from "react";
@@ -18,6 +19,7 @@ type Block =
   | { type: "list"; ordered: boolean; start: number; items: Block[][] }
   | { type: "quote"; blocks: Block[] }
   | { type: "table"; head: string[]; align: Align[]; rows: string[][] }
+  | { type: "details"; summary: string; open: boolean; blocks: Block[] }
   | { type: "rule" };
 
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|$)(.*)$/;
@@ -25,6 +27,8 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+-]*)/;
 const HEADING = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/;
 const RULE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^ {0,3}>/;
+const DETAILS = /^ {0,3}<details(\s[^>]*)?>/i;
+const SUMMARY = /^\s*<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
 const DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 
 /** Tabs as four spaces, so indents compare. */
@@ -40,7 +44,12 @@ function cells(line: string): string[] {
 }
 
 const startsBlock = (line: string) =>
-  FENCE.test(line) || HEADING.test(line) || QUOTE.test(line) || RULE.test(line) || ITEM.test(line);
+  FENCE.test(line) ||
+  HEADING.test(line) ||
+  QUOTE.test(line) ||
+  RULE.test(line) ||
+  ITEM.test(line) ||
+  DETAILS.test(line);
 
 /** The blocks of a Markdown text. */
 export function parseBlocks(text: string): Block[] {
@@ -77,6 +86,39 @@ export function parseBlocks(text: string): Block[] {
     if (line.trim().startsWith("<!--")) {
       while (i < lines.length && !lines[i].includes("-->")) i++;
       i++;
+      continue;
+    }
+    const details = DETAILS.exec(line);
+    if (details) {
+      // Up to its </details>, nested ones counted; the <summary> at its start is the title.
+      const body: string[] = [];
+      let rest = line.slice(details.index + details[0].length);
+      let depth = 1;
+      i++;
+      for (;;) {
+        let end = -1;
+        for (const m of rest.matchAll(/<(\/?)details\b[^>]*>/gi)) {
+          depth += m[1] ? -1 : 1;
+          if (!depth) {
+            end = m.index;
+            break;
+          }
+        }
+        if (end >= 0 || i >= lines.length) {
+          body.push(end >= 0 ? rest.slice(0, end) : rest);
+          break;
+        }
+        body.push(rest);
+        rest = lines[i++];
+      }
+      const inner = body.join("\n");
+      const summary = SUMMARY.exec(inner);
+      blocks.push({
+        type: "details",
+        summary: summary ? summary[1].trim() : "Details",
+        open: /\sopen\b/i.test(details[1] ?? ""),
+        blocks: parseBlocks(summary ? inner.slice(summary[0].length) : inner),
+      });
       continue;
     }
     const heading = HEADING.exec(line);
@@ -193,11 +235,12 @@ const INLINE = new RegExp(
     /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/.source, // 1, 2 code
     /<(https?:\/\/[^>\s]+)>/.source, // 3 autolink
     /<!--[\s\S]*?-->/.source, // comment
-    `<\\/?(${HTML_TAGS})\\b[^>]*>`, // 4 tag
-    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/.source, // 5 !, 6 text, 7 url
-    /\*\*(.+?)\*\*|__(.+?)__/.source, // 8, 9 bold
-    /\*(?!\s)(.+?)\*|\b_(.+?)_\b/.source, // 10, 11 italic
-    /\\([\\`*_{}[\]()#+\-.!|<>~])/.source, // 12 escape
+    "<(b|strong|i|em)>([\\s\\S]+?)<\\/\\4>", // 4 tag, 5 text: bold or italic (\4: in the whole pattern)
+    `<\\/?(${HTML_TAGS})\\b[^>]*>`, // 6 tag
+    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/.source, // 7 !, 8 text, 9 url
+    /\*\*(.+?)\*\*|__(.+?)__/.source, // 10, 11 bold
+    /\*(?!\s)(.+?)\*|\b_(.+?)_\b/.source, // 12, 13 italic
+    /\\([\\`*_{}[\]()#+\-.!|<>~])/.source, // 14 escape
     /\n/.source, // a line break inside a paragraph: a space
   ].join("|"),
   "gi",
@@ -225,28 +268,31 @@ export function inline(text: string, emoji?: Record<string, string>): ReactNode[
         </a>,
       );
     else if (m[4] !== undefined) {
-      if (m[4].toLowerCase() === "br") out.push(<br key={key} />);
+      const Tag = /^(b|strong)$/i.test(m[4]) ? "strong" : "em";
+      out.push(<Tag key={key}>{inline(m[5], emoji)}</Tag>);
     } else if (m[6] !== undefined) {
-      if (m[5])
+      if (m[6].toLowerCase() === "br") out.push(<br key={key} />);
+    } else if (m[8] !== undefined) {
+      if (m[7])
         out.push(
-          m[6].trim() ? (
-            <span key={key} className="glodrik-markdown-image" title={m[7]}>
-              {withEmoji(m[6], emoji)}
+          m[8].trim() ? (
+            <span key={key} className="glodrik-markdown-image" title={m[9]}>
+              {withEmoji(m[8], emoji)}
             </span>
           ) : null,
         );
-      else if (SAFE_URL.test(m[7]))
+      else if (SAFE_URL.test(m[9]))
         out.push(
-          <a key={key} href={m[7]} target="_blank" rel="noopener noreferrer nofollow">
-            {inline(m[6], emoji)}
+          <a key={key} href={m[9]} target="_blank" rel="noopener noreferrer nofollow">
+            {inline(m[8], emoji)}
           </a>,
         );
-      else out.push(<Fragment key={key}>{inline(m[6], emoji)}</Fragment>);
-    } else if (m[8] !== undefined || m[9] !== undefined)
-      out.push(<strong key={key}>{inline(m[8] ?? m[9], emoji)}</strong>);
-    else if (m[10] !== undefined || m[11] !== undefined)
-      out.push(<em key={key}>{inline(m[10] ?? m[11], emoji)}</em>);
-    else if (m[12] !== undefined) out.push(m[12]);
+      else out.push(<Fragment key={key}>{inline(m[8], emoji)}</Fragment>);
+    } else if (m[10] !== undefined || m[11] !== undefined)
+      out.push(<strong key={key}>{inline(m[10] ?? m[11], emoji)}</strong>);
+    else if (m[12] !== undefined || m[13] !== undefined)
+      out.push(<em key={key}>{inline(m[12] ?? m[13], emoji)}</em>);
+    else if (m[14] !== undefined) out.push(m[14]);
     else if (m[0] === "\n") out.push(" ");
   }
   if (last < text.length) out.push(withEmoji(text.slice(last), emoji));
@@ -327,6 +373,13 @@ function Blocks({ blocks, emoji }: { blocks: Block[]; emoji?: Record<string, str
               </tbody>
             </table>
           </div>
+        );
+      case "details":
+        return (
+          <details key={i} open={b.open || undefined}>
+            <summary>{shows(b.summary) ? inline(b.summary, emoji) : "Details"}</summary>
+            <Blocks blocks={b.blocks} emoji={emoji} />
+          </details>
         );
       default:
         return <hr key={i} />;

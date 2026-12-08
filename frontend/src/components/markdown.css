@@ -76,3 +76,11 @@
 .glodrik-markdown li > :is(ul, ol, p, pre) {
   margin-top: var(--pf-t--global--spacer--xs);
 }
+/* A <details> fold, closed until its summary is clicked, as GitHub and GitLab show it. */
+.glodrik-markdown summary {
+  cursor: pointer;
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+}
+.glodrik-markdown details > :not(summary) {
+  margin-top: var(--pf-t--global--spacer--sm);
+}
