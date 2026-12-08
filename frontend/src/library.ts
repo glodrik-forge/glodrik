@@ -165,6 +165,14 @@ export function parseCollections(
 
 /** "1.2 MB", "340 KB". */
 /** A sync's outcome: "3 new, 1 failed, 12 removed". */
+/** The n largest by size, largest first, for a chart of them: those of size 0 left out, equal ones by name. */
+export function largest<T extends { name: string }>(rows: T[], size: (x: T) => number, n = 8): T[] {
+  return rows
+    .filter((x) => size(x) > 0)
+    .sort((a, b) => size(b) - size(a) || a.name.localeCompare(b.name))
+    .slice(0, n);
+}
+
 /** What a remote source syncs, as counts of its entries: "3 collections, 1 role" (a namespace is one entry). */
 export function syncsText(r: Pick<RemoteSource, "collections" | "roles">): string {
   const parts = [

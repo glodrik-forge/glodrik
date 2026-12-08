@@ -10,6 +10,7 @@ import {
   contentPath,
   defaultVersion,
   installCommand,
+  largest,
   libraryCapacity,
   libraryUrl,
   parseCollections,
@@ -170,5 +171,19 @@ describe("syncsText", () => {
     expect(syncsText({ collections: entries(1), roles: [] } as never)).toBe("1 collection");
     expect(syncsText({ collections: [], roles: entries(2) } as never)).toBe("2 roles");
     expect(syncsText({ collections: [], roles: [] })).toBe("Nothing yet");
+  });
+});
+
+describe("largest", () => {
+  it("keeps the n largest, largest first, ties by name, none of size 0", () => {
+    const rows = [
+      { name: "b", n: 2 },
+      { name: "a", n: 2 },
+      { name: "c", n: 5 },
+      { name: "d", n: 0 },
+      { name: "e", n: 1 },
+    ];
+    expect(largest(rows, (x) => x.n, 3).map((x) => x.name)).toEqual(["c", "a", "b"]);
+    expect(largest(rows, (x) => x.n).map((x) => x.name)).toEqual(["c", "a", "b", "e"]);
   });
 });

@@ -20,8 +20,9 @@ import {
 } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api, type Collection, type CollectionRole } from "../api";
+import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { FilterSelect } from "../components/FilterSelect";
 import { NamespaceAvatar } from "../components/NamespaceAvatar";
 import { TableFooter, usePaging } from "../components/TableFooter";
@@ -30,15 +31,11 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { tonedIcon } from "../kindIcons";
-import { contentPath } from "../library";
+import { contentPath, largest } from "../library";
 import { useOrg } from "../org";
 import { type Owners, useInTeam, useOwners } from "../owners";
-import { FilledBy } from "./Namespaces";
+import { FILLED, FilledBy } from "./Namespaces";
 
-const FILLED = [
-  { value: "published", label: "Published" },
-  { value: "synced", label: "Synced" },
-];
 const PACKAGED = [
   { value: "standalone", label: "Standalone" },
   { value: "collection", label: "In a collection" },
@@ -109,12 +106,17 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
     () => [...new Set(all.flatMap((c) => c.tags))].sort().map((t) => ({ value: t, label: t })),
     [all],
   );
-  const shown = all.filter(
+  // As the projects list: the charts count what the filters leave, each share without its own filter.
+  const source = (c: Row) => (c.synced ? "synced" : "published");
+  const packaging = (c: Row) => (c.inCollection ? "collection" : "standalone");
+  const tagged = all.filter((c) => !tags.length || tags.some((t) => c.tags.includes(t)));
+  const shown = tagged.filter(
     (c) =>
-      (!filled.length || filled.includes(c.synced ? "synced" : "published")) &&
-      (!packaged.length || packaged.includes(c.inCollection ? "collection" : "standalone")) &&
-      (!tags.length || tags.some((t) => c.tags.includes(t))),
+      (!filled.length || filled.includes(source(c))) &&
+      (!packaged.length || packaged.includes(packaging(c))),
   );
+  const pick = (chosen: string[], set: (v: string[]) => void) => (k: string) =>
+    set(chosen.length === 1 && chosen[0] === k ? [] : [k]);
   const clearFilters = () => {
     setSearch("");
     setFilled([]);
@@ -135,6 +137,18 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
             ? "Standalone roles for ansible-galaxy role install, uploaded here or synced from remote sources, and the roles in collections."
             : "What the Library has to install: published here or synced from remote sources."}
         </p>
+        {all.length > 0 && (
+          <CollectionCharts
+            kind={kind}
+            bySource={tagged.filter((c) => !packaged.length || packaged.includes(packaging(c)))}
+            byPackaging={tagged.filter((c) => !filled.length || filled.includes(source(c)))}
+            shown={shown}
+            filled={filled}
+            packaged={packaged}
+            onSource={pick(filled, setFilled)}
+            onPackaging={pick(packaged, setPackaged)}
+          />
+        )}
       </PageSection>
       <PageSection isFilled>
         {(list.error || inCollections.error) && (
@@ -321,5 +335,109 @@ export function CollectionsTable({
       {loaded && !collections.length && empty}
       {collections.length > 0 && <TableFooter {...paging.footer} />}
     </>
+  );
+}
+
+/** Above the list, for what the other filters leave: what fills them as one bar whose legend sets the Source
+ * filter; beside it the collections with the most versions (a bar opens one), or the roles standalone or in a
+ * collection as one bar setting the Packaging filter. */
+function CollectionCharts({
+  kind,
+  bySource,
+  byPackaging,
+  shown,
+  filled,
+  packaged,
+  onSource,
+  onPackaging,
+}: {
+  kind: Collection["kind"];
+  bySource: Row[];
+  byPackaging: Row[];
+  shown: Row[];
+  filled: string[];
+  packaged: string[];
+  onSource: (k: string) => void;
+  onPackaging: (k: string) => void;
+}) {
+  const t = useChartTokens();
+  const navigate = useNavigate();
+  const role = kind === "role";
+  const noun = role ? "role" : "collection";
+  const plural = (n: number) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  const shares = (
+    rows: Row[],
+    options: { value: string; label: string }[],
+    of: (c: Row) => string,
+  ) =>
+    options.map((o, i) => ({
+      key: o.value,
+      label: o.label,
+      color: i === 0 ? t.library : t.neutral,
+      value: rows.filter((c) => of(c) === o.value).length,
+    }));
+  const sourceParts = shares(bySource, FILLED, (c) => (c.synced ? "synced" : "published"));
+  const title = `${role ? "Roles" : "Collections"} by source`;
+  const share = (
+    heading: string,
+    rows: Row[],
+    parts: typeof sourceParts,
+    selected: string[],
+    onSelect: (k: string) => void,
+  ) => (
+    <ChartCard title={heading} subtitle={plural(rows.length)}>
+      <div className="glodrik-share">
+        <ShareBar parts={parts} label={heading} onPartClick={onSelect} />
+        <Legend
+          direction="row"
+          label={`${heading}: filter the list`}
+          selected={selected}
+          items={parts}
+          onSelect={onSelect}
+        />
+      </div>
+    </ChartCard>
+  );
+  const top = largest(
+    shown.map((c) => ({ ...c, name: `${c.namespace}.${c.name}` })),
+    (c) => c.version_count,
+  );
+  return (
+    <div className="glodrik-stats-row glodrik-stats-row-two glodrik-page-charts">
+      {share(title, bySource, sourceParts, filled, onSource)}
+      {role ? (
+        share(
+          "Roles by packaging",
+          byPackaging,
+          shares(byPackaging, PACKAGED, (c) => (c.inCollection ? "collection" : "standalone")),
+          packaged,
+          onPackaging,
+        )
+      ) : (
+        <ChartCard title="Most versions" subtitle={plural(shown.length)}>
+          {top.length ? (
+            <HBars
+              label="Collections with the most versions; select one to open it"
+              categories={top.map((c) => c.name)}
+              series={[
+                {
+                  key: "versions",
+                  label: "Versions",
+                  color: t.library,
+                  data: top.map((c) => c.version_count),
+                },
+              ]}
+              height={Math.max(80, top.length * 26)}
+              onBarClick={(i) => {
+                const c = top[i];
+                if (c) navigate(contentPath("collection", c.id));
+              }}
+            />
+          ) : (
+            <p className="glodrik-muted">None imported yet.</p>
+          )}
+        </ChartCard>
+      )}
+    </div>
   );
 }

@@ -1100,7 +1100,8 @@ def test_library_content_link_on_mobile(page, ui, api):
 
 def test_library_versions_and_roles(page, ui, api):
     """A collection's versions sort by every column and page; one being imported can't be deleted. The Roles list
-    tells standalone roles from those in collections."""
+    tells standalone roles from those in collections. The charts' legends above the Roles and Namespaces lists set
+    their filters."""
     org = api.team["organization_id"]
     collection_id = str(uuid.uuid4())
     versions = [
@@ -1145,6 +1146,23 @@ def test_library_versions_and_roles(page, ui, api):
     }
     bundled = {**standalone, "id": str(uuid.uuid4()), "name": "nginx", "description": "nginx in a collection"}
     bundled |= {"namespace": "example", "collection": "deployment", "collection_id": collection_id}
+    namespaces = [
+        {
+            **owned,
+            "id": str(uuid.uuid4()),
+            "name": name,
+            "description": "",
+            "links": [],
+            "synced": synced,
+            "avatar_sha256": None,
+            "avatar_source": None,
+            "access": ["view"],
+            "collection_count": count,
+            "role_count": 0,
+            "latest_at": None,
+        }
+        for name, synced, count in (("community", True, 3), ("acme", False, 1))
+    ]
     routes = {
         f"**/api/collections/{collection_id}": lambda req: req.fulfill(json=collection),
         f"**/api/collection-versions/{versions[23]['id']}": lambda req: req.fulfill(
@@ -1152,6 +1170,7 @@ def test_library_versions_and_roles(page, ui, api):
         ),
         "**/api/collections?*": lambda req: req.fulfill(json=[standalone]),
         "**/api/collection-roles?*": lambda req: req.fulfill(json=[bundled]),
+        "**/api/namespaces?*": lambda req: req.fulfill(json=namespaces),
     }
     for pattern, handler in routes.items():
         page.route(pattern, handler)
@@ -1175,6 +1194,16 @@ def test_library_versions_and_roles(page, ui, api):
         roles = page.get_by_role("grid", name="Roles")
         expect(roles.get_by_role("row").filter(has_text="example.webserver")).to_contain_text("Standalone")
         expect(roles.get_by_role("row").filter(has_text="example.deployment.nginx")).to_contain_text("In a collection")
+        # The charts' legends set the filters: only the roles in collections.
+        page.get_by_role("button", name=re.compile(r"^In a collection")).click()
+        expect(roles.get_by_role("row").filter(has_text="example.deployment.nginx")).to_have_count(1)
+        expect(roles.get_by_role("row").filter(has_text="example.webserver")).to_have_count(0)
+
+        page.goto(f"{ui}/library/namespaces")
+        page.get_by_role("button", name=re.compile(r"^Synced")).click()
+        namespaces = page.get_by_role("grid", name="Namespaces")
+        expect(namespaces.get_by_role("row").filter(has_text="community")).to_have_count(1)
+        expect(namespaces.get_by_role("row").filter(has_text="acme")).to_have_count(0)
     finally:
         for pattern in routes:
             page.unroute(pattern)

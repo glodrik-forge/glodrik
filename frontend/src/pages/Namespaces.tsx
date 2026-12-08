@@ -26,6 +26,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, can, type Namespace } from "../api";
+import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
@@ -39,10 +40,12 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { tonedIcon } from "../kindIcons";
+import { largest } from "../library";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 
-const FILLED = [
+/** What fills a namespace (and so its collections and roles), as the Source filter's choices. */
+export const FILLED = [
   { value: "published", label: "Published" },
   { value: "synced", label: "Synced" },
 ];
@@ -86,11 +89,14 @@ export function NamespacesPage() {
     [all, owners],
   );
   const q = search.trim().toLowerCase();
-  const shown = all.filter(
+  // As the projects list: the charts count what the filters leave, the source chart without its own filter.
+  const matching = all.filter(
     (n) =>
       (!q || [n.name, n.description].some((v) => v.toLowerCase().includes(q))) &&
-      (!filled.length || filled.includes(n.synced ? "synced" : "published")) &&
       (!ownerFilter.length || ownerFilter.includes(owners.ownerLabel(n))),
+  );
+  const shown = matching.filter(
+    (n) => !filled.length || filled.includes(n.synced ? "synced" : "published"),
   );
   const { sorted, th } = useSort(
     shown,
@@ -154,6 +160,15 @@ export function NamespacesPage() {
             </Button>
           )}
         </Flex>
+        {all.length > 0 && (
+          <NamespaceCharts
+            bySource={matching}
+            shown={shown}
+            filled={filled}
+            onSource={(k) => setFilled(filled.length === 1 && filled[0] === k ? [] : [k])}
+            onOpen={(n) => navigate(`/library/namespaces/${n.id}`)}
+          />
+        )}
       </PageSection>
       <PageSection isFilled>
         {list.error && (
@@ -179,7 +194,7 @@ export function NamespacesPage() {
                 </ToolbarItem>
                 <ToolbarGroup variant="filter-group">
                   <FilterSelect
-                    category="Content"
+                    category="Source"
                     options={FILLED}
                     chosen={filled}
                     onChange={setFilled}
@@ -206,7 +221,7 @@ export function NamespacesPage() {
                   <Th sort={th("latest")} modifier="nowrap">
                     Latest version
                   </Th>
-                  <Th>Content</Th>
+                  <Th>Source</Th>
                   <Th screenReaderText="Actions" />
                 </Tr>
               </Thead>
@@ -243,7 +258,7 @@ export function NamespacesPage() {
                         <span className="glodrik-muted">–</span>
                       )}
                     </Td>
-                    <Td dataLabel="Content">
+                    <Td dataLabel="Source">
                       <FilledBy ns={n} />
                     </Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
@@ -326,5 +341,73 @@ export function DeleteNamespaceModal({
     >
       <DialogObject kind="namespace" label="Namespace" name={ns.name} />
     </ConfirmModal>
+  );
+}
+
+/** Above the list: the namespaces by what fills them, as one bar whose legend sets the Source filter, and the
+ * largest by their collections and roles (a bar opens the namespace); both for what the other filters leave. */
+function NamespaceCharts({
+  bySource,
+  shown,
+  filled,
+  onSource,
+  onOpen,
+}: {
+  bySource: Namespace[];
+  shown: Namespace[];
+  filled: string[];
+  onSource: (k: string) => void;
+  onOpen: (n: Namespace) => void;
+}) {
+  const t = useChartTokens();
+  const colors: Record<string, string> = { published: t.library, synced: t.neutral };
+  const parts = FILLED.map((o) => ({
+    key: o.value,
+    label: o.label,
+    color: colors[o.value],
+    value: bySource.filter((n) => (n.synced ? "synced" : "published") === o.value).length,
+  }));
+  const top = largest(shown, (n) => n.collection_count + n.role_count);
+  const series = [
+    {
+      key: "collections",
+      label: "Collections",
+      color: t.library,
+      data: top.map((n) => n.collection_count),
+    },
+    { key: "roles", label: "Roles", color: t.neutral, data: top.map((n) => n.role_count) },
+  ];
+  const plural = (n: number) => `${n} namespace${n === 1 ? "" : "s"}`;
+  return (
+    <div className="glodrik-stats-row glodrik-stats-row-two glodrik-page-charts">
+      <ChartCard title="Namespaces by source" subtitle={plural(bySource.length)}>
+        <div className="glodrik-share">
+          <ShareBar parts={parts} label="Namespaces by source" onPartClick={onSource} />
+          <Legend
+            direction="row"
+            label="Namespaces by source: filter the list"
+            selected={filled}
+            items={parts}
+            onSelect={onSource}
+          />
+        </div>
+      </ChartCard>
+      <ChartCard title="Largest namespaces" legend={top.length ? series : undefined}>
+        {top.length ? (
+          <HBars
+            label="Largest namespaces by collections and roles; select one to open it"
+            categories={top.map((n) => n.name)}
+            series={series}
+            height={Math.max(80, top.length * 26)}
+            onBarClick={(i) => {
+              const n = top[i];
+              if (n) onOpen(n);
+            }}
+          />
+        ) : (
+          <p className="glodrik-muted">Nothing published or synced yet.</p>
+        )}
+      </ChartCard>
+    </div>
   );
 }
