@@ -20,10 +20,10 @@ import "./library.css";
 
 function Snippet({ text, label }: { text: string; label: string }) {
   return (
-    <span className="glodrik-copy-line">
+    <div className="glodrik-copy-line">
       <pre className="glodrik-docs-code">{text}</pre>
       <CopyButton text={text} label={label} />
-    </span>
+    </div>
   );
 }
 
@@ -72,7 +72,7 @@ export function LibraryInstallPage() {
         </p>
       </PageSection>
       <PageSection isFilled>
-        <div className="glodrik-project-details">
+        <div className="glodrik-project-details glodrik-library-install">
           <div className="glodrik-card-column">
             <Card title="Server">
               <Row term="URL">
@@ -84,13 +84,13 @@ export function LibraryInstallPage() {
               <Row term="ansible.cfg">
                 <Snippet text={ansibleCfg(url)} label="ansible.cfg" />
               </Row>
-              <Row term="Token">
-                <Snippet text={env} label="the token's variable" />
-              </Row>
               <Row term="API tokens">
                 <Button variant="link" isInline icon={<KeyIcon />} onClick={() => setTokens(true)}>
                   Create a token
                 </Button>
+              </Row>
+              <Row term="Token">
+                <Snippet text={env} label="the token's variable" />
               </Row>
             </Card>
             <Card title="Install">

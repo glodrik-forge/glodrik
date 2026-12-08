@@ -24,13 +24,14 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
+import AngleRightIcon from "@patternfly/react-icons/dist/esm/icons/angle-right-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import UploadIcon from "@patternfly/react-icons/dist/esm/icons/upload-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
@@ -58,7 +59,10 @@ import { UploadModal } from "../components/LibraryUpload";
 import { Markdown } from "../components/Markdown";
 import { avatarUrl } from "../components/NamespaceAvatar";
 import { PermissionsView } from "../components/Permissions";
+import { RowActions } from "../components/RowActions";
 import { StatusLabel } from "../components/StatusLabel";
+import { TableFooter, usePaging } from "../components/TableFooter";
+import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
@@ -343,11 +347,13 @@ export function CollectionPage() {
         )}
         {c && version && tab === "contents" && (
           <Contents
+            key={version.id}
             kind={kind}
             fqcn={fqcn}
             versionId={version.id}
             contents={detail.data?.contents ?? []}
-            initial={params.get("content")}
+            selected={params.get("content")}
+            onSelect={(content) => go({ content: content ?? (kind === "role" ? "" : null) })}
           />
         )}
         {c && version && tab === "dependencies" && (
@@ -482,7 +488,7 @@ function Details({
             <Row term="Source">
               {sourceText(version)}, {formatTime(version.created_at)}
             </Row>
-            <Row term={role ? "min_ansible_version" : "requires_ansible"}>
+            <Row term={role ? "Minimum Ansible version" : "Requires Ansible"}>
               {role && info.min_ansible_version ? (
                 <span className="glodrik-mono">{String(info.min_ansible_version)}</span>
               ) : !role && version.requires_ansible ? (
@@ -581,29 +587,31 @@ function Details({
   );
 }
 
+const contentKey = (item: LibraryContent) => `${item.content_type}/${item.name}`;
+
 function Contents({
   kind,
   fqcn,
   versionId,
   contents,
-  initial,
+  selected,
+  onSelect,
 }: {
   kind: Collection["kind"];
   fqcn: string;
   versionId: string;
   contents: LibraryContent[];
-  /** The entry open at first, "type/name" (the Roles page links a collection's role so). */
-  initial?: string | null;
+  selected: string | null;
+  onSelect: (content: string | null) => void;
 }) {
   const [search, setSearch] = useState("");
-  // A role's one entry, the role itself, or the entry the link names is open until closed (the details load
-  // after the first render).
-  const [picked, setOpen] = useState<LibraryContent | null | undefined>(undefined);
+  const docsPanel = useRef<HTMLDivElement>(null);
+  useListKeys({ table: 'table[aria-label="Contents"]', search: "#library-content-search" });
   const open =
-    picked === undefined
-      ? (contents.find((x) => `${x.content_type}/${x.name}` === initial) ??
-        (kind === "role" ? (contents[0] ?? null) : null))
-      : picked;
+    selected === null && kind === "role"
+      ? contents[0]
+      : contents.find((item) => contentKey(item) === selected);
+  const openKey = open ? contentKey(open) : null;
   const q = search.trim().toLowerCase();
   const order = Object.keys(CONTENT_TYPES);
   const shown = contents
@@ -615,6 +623,18 @@ function Contents({
         ((order.indexOf(a.content_type) + 100) % 100) -
           ((order.indexOf(b.content_type) + 100) % 100) || a.name.localeCompare(b.name),
     );
+  const { shown: pageRows, footer } = usePaging(shown, q);
+  const selectedIndex = shown.findIndex((item) => contentKey(item) === openKey);
+  const { onPage, perPage } = footer;
+  useEffect(() => {
+    if (selectedIndex >= 0) onPage(Math.floor(selectedIndex / perPage) + 1);
+  }, [selectedIndex, perPage, onPage]);
+  useEffect(() => {
+    if (selected && openKey && window.matchMedia("(max-width: 1150px)").matches) {
+      docsPanel.current?.focus({ preventScroll: true });
+      docsPanel.current?.scrollIntoView({ block: "start" });
+    }
+  }, [selected, openKey]);
   const counts = order
     .map((t) => [t, contents.filter((x) => x.content_type === t).length] as const)
     .filter(([, n]) => n > 0);
@@ -626,12 +646,12 @@ function Contents({
             <ToolbarContent>
               <ToolbarItem>
                 <SearchInput
+                  id="library-content-search"
                   aria-label="Find a module or plugin"
                   placeholder="Find a module, plugin or role…"
                   value={search}
                   onChange={(_e, v) => setSearch(v)}
                   onClear={() => setSearch("")}
-                  style={{ minWidth: "18rem" }}
                 />
               </ToolbarItem>
               <ToolbarItem className="glodrik-muted glodrik-split-hide">
@@ -645,11 +665,14 @@ function Contents({
                 <Th>Name</Th>
                 <Th>Type</Th>
                 <Th className="glodrik-split-hide">Description</Th>
+                <Th screenReaderText="Open documentation" />
               </Tr>
             </Thead>
             <Tbody>
-              {shown.map((x) => {
-                const isOpen = open?.name === x.name && open.content_type === x.content_type;
+              {pageRows.map((x) => {
+                const itemKey = contentKey(x);
+                const isOpen = openKey === itemKey;
+                const toggle = () => onSelect(isOpen ? null : itemKey);
                 const Icon =
                   x.content_type === "role"
                     ? TILE_ICONS.roles
@@ -658,10 +681,10 @@ function Contents({
                       : KIND_ICONS.collection;
                 return (
                   <Tr
-                    key={`${x.content_type}:${x.name}`}
+                    key={itemKey}
                     isClickable
                     isRowSelected={isOpen}
-                    onRowClick={() => setOpen(isOpen ? null : x)}
+                    onRowClick={toggle}
                     className={isOpen ? "glodrik-row-chosen" : undefined}
                   >
                     <Td dataLabel="Name" className="glodrik-mono" modifier="breakWord">
@@ -674,7 +697,7 @@ function Contents({
                           aria-pressed={isOpen}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setOpen(isOpen ? null : x);
+                            toggle();
                           }}
                         >
                           {x.name}
@@ -686,6 +709,9 @@ function Contents({
                     </Td>
                     <Td dataLabel="Description" className="glodrik-split-hide">
                       {x.description || none()}
+                    </Td>
+                    <Td isActionCell>
+                      <AngleRightIcon className="glodrik-row-chevron" aria-hidden />
                     </Td>
                   </Tr>
                 );
@@ -700,16 +726,19 @@ function Contents({
             />
           )}
         </div>
+        {footer.total > 0 && <TableFooter {...footer} />}
       </div>
       {open && (
-        <ContentDocs
-          key={`${open.content_type}:${open.name}`}
-          versionId={versionId}
-          fqcn={fqcn}
-          item={open}
-          standalone={kind === "role"}
-          onClose={() => setOpen(null)}
-        />
+        <div ref={docsPanel} tabIndex={-1} role="group" aria-label="Selected content">
+          <ContentDocs
+            key={openKey}
+            versionId={versionId}
+            fqcn={fqcn}
+            item={open}
+            standalone={kind === "role"}
+            onClose={() => onSelect(null)}
+          />
+        </div>
       )}
     </div>
   );
@@ -831,101 +860,95 @@ function Versions({
   onDownload: (v: CollectionVersion) => void;
   onDelete: (v: CollectionVersion) => void;
 }) {
+  // The caller supplies semantic version order (including prereleases).
+  const rank = new Map(versions.map((v, index) => [v.id, -index]));
   const { sorted, th } = useSort(versions, {
+    version: (v) => rank.get(v.id),
     created: (v) => v.created_at,
-    state: (v) => v.state,
+    source: sourceText,
+    state: (v) => STATE_LABELS[v.state],
+    requiresAnsible: (v) => v.requires_ansible,
+    size: (v) => v.size,
   });
+  const paging = usePaging(sorted);
+  useListKeys({ table: 'table[aria-label="Versions"]' });
   return (
-    <div className="glodrik-panel">
-      <Table aria-label="Versions" variant="compact">
-        <Thead>
-          <Tr>
-            <Th>Version</Th>
-            <Th sort={th("created")}>Added</Th>
-            <Th>Source</Th>
-            <Th sort={th("state")}>State</Th>
-            <Th>requires_ansible</Th>
-            <Th>Size</Th>
-            <Th screenReaderText="Actions" />
-          </Tr>
-        </Thead>
-        <Tbody>
-          {sorted.map((v) => (
-            <Tr key={v.id}>
-              <Td dataLabel="Version" className="glodrik-mono">
-                <Button variant="link" isInline onClick={() => onOpen(v)}>
-                  {v.version}
-                </Button>
-              </Td>
-              <Td dataLabel="Added" modifier="nowrap">
-                <Tooltip content={formatTime(v.created_at)}>
-                  <span tabIndex={0}>{formatAgo(v.created_at)}</span>
-                </Tooltip>
-              </Td>
-              <Td dataLabel="Source">
-                {v.source === "sync" && v.remote_source_id ? (
-                  <>
-                    Synced from{" "}
-                    <KindLink
-                      kind="remote_source"
-                      to={`/library/remote-sources/${v.remote_source_id}`}
-                    >
-                      {v.remote_source_name ?? "?"}
-                    </KindLink>
-                  </>
-                ) : (
-                  sourceText(v)
-                )}
-              </Td>
-              <Td dataLabel="State">
-                <VersionState v={v} />
-              </Td>
-              <Td dataLabel="requires_ansible" className="glodrik-mono">
-                {v.requires_ansible ?? none()}
-              </Td>
-              <Td dataLabel="Size" modifier="nowrap">
-                {formatSize(v.size)}
-              </Td>
-              <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                <Flex
-                  gap={{ default: "gapXs" }}
-                  flexWrap={{ default: "nowrap" }}
-                  justifyContent={{ default: "justifyContentFlexEnd" }}
-                >
-                  {v.state === "ok" && (
-                    <Tooltip content="Download">
-                      <Button
-                        variant="plain"
-                        size="sm"
-                        icon={<DownloadIcon />}
-                        aria-label={`Download ${v.version}`}
-                        onClick={() => onDownload(v)}
-                      />
-                    </Tooltip>
-                  )}
-                  {mayEdit && (
-                    <Tooltip
-                      content={
-                        v.state === "importing" ? "Can't be deleted while it's imported" : "Delete"
-                      }
-                    >
-                      <Button
-                        variant="plain"
-                        size="sm"
-                        icon={<TrashIcon />}
-                        aria-label={`Delete ${v.version}`}
-                        isAriaDisabled={v.state === "importing"}
-                        onClick={() => onDelete(v)}
-                      />
-                    </Tooltip>
-                  )}
-                </Flex>
-              </Td>
+    <>
+      <div className="glodrik-panel">
+        <Table aria-label="Versions" variant="compact">
+          <Thead>
+            <Tr>
+              <Th sort={th("version")}>Version</Th>
+              <Th sort={th("created")}>Added</Th>
+              <Th sort={th("source")}>Source</Th>
+              <Th sort={th("state")}>State</Th>
+              <Th sort={th("requiresAnsible")}>Requires Ansible</Th>
+              <Th sort={th("size")}>Size</Th>
+              <Th screenReaderText="Actions" />
             </Tr>
-          ))}
-        </Tbody>
-      </Table>
-    </div>
+          </Thead>
+          <Tbody>
+            {paging.shown.map((v) => (
+              <Tr key={v.id}>
+                <Td dataLabel="Version" className="glodrik-mono">
+                  <Button variant="link" isInline onClick={() => onOpen(v)}>
+                    {v.version}
+                  </Button>
+                </Td>
+                <Td dataLabel="Added" modifier="nowrap">
+                  <Tooltip content={formatTime(v.created_at)}>
+                    <span tabIndex={0}>{formatAgo(v.created_at)}</span>
+                  </Tooltip>
+                </Td>
+                <Td dataLabel="Source">
+                  {v.source === "sync" && v.remote_source_id ? (
+                    <>
+                      Synced from{" "}
+                      <KindLink
+                        kind="remote_source"
+                        to={`/library/remote-sources/${v.remote_source_id}`}
+                      >
+                        {v.remote_source_name ?? "?"}
+                      </KindLink>
+                    </>
+                  ) : (
+                    sourceText(v)
+                  )}
+                </Td>
+                <Td dataLabel="State">
+                  <VersionState v={v} />
+                </Td>
+                <Td dataLabel="Requires Ansible" className="glodrik-mono">
+                  {v.requires_ansible ?? none()}
+                </Td>
+                <Td dataLabel="Size" modifier="nowrap">
+                  {formatSize(v.size)}
+                </Td>
+                <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                  <RowActions
+                    name={v.version}
+                    main={
+                      v.state === "ok" && {
+                        label: "Download",
+                        icon: <DownloadIcon />,
+                        onClick: () => onDownload(v),
+                      }
+                    }
+                    remove={
+                      mayEdit &&
+                      (v.state === "importing"
+                        ? { disabled: "Can't be deleted while it's being imported" }
+                        : () => onDelete(v))
+                    }
+                  />
+                </Td>
+              </Tr>
+            ))}
+          </Tbody>
+        </Table>
+      </div>
+      <TableFooter {...paging.footer} />
+    </>
   );
 }
 

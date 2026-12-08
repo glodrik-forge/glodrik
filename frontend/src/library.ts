@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** The Library's logic for its pages (docs: design/library.md): versions in order, labels, what to copy to install,
  * and the remote sources' collections and roles as lines. */
-import type {
-  Collection,
-  CollectionVersion,
-  LibrarySyncResult,
-  RemoteCollection,
-  VersionSource,
-  VersionState,
+import {
+  type Collection,
+  type CollectionVersion,
+  FINISHED,
+  type LibrarySyncResult,
+  type RemoteCollection,
+  type RemoteSource,
+  type VersionSource,
+  type VersionState,
 } from "./api";
+import type { ProjectState } from "./projects";
 
 type Kind = Collection["kind"];
 
@@ -162,6 +165,16 @@ export function parseCollections(
 
 /** "1.2 MB", "340 KB". */
 /** A sync's outcome: "3 new, 1 failed, 12 removed". */
+/** A remote source's state, as a project's: a canceled sync leaves the versions before it, so the state before it. */
+export function remoteSourceState(
+  r: Pick<RemoteSource, "sync_status" | "synced_at">,
+): ProjectState {
+  const s = r.sync_status;
+  if (s && !FINISHED.includes(s)) return "syncing";
+  if (s === "failed" || s === "error") return "failed";
+  return r.synced_at ? "synced" : "never";
+}
+
 export function syncResultText(r: LibrarySyncResult): string {
   return [
     `${r.imported} new`,

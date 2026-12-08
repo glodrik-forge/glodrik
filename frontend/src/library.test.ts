@@ -13,6 +13,7 @@ import {
   libraryCapacity,
   libraryUrl,
   parseCollections,
+  remoteSourceState,
   requirementsYml,
   sourceText,
   syncResultText,
@@ -143,5 +144,18 @@ describe("syncResultText", () => {
     expect(
       syncResultText({ imported: 2, failed: 1, refused: 0, removed: 12, collections: [] }),
     ).toBe("2 new, 1 failed, 12 removed");
+  });
+});
+
+describe("remoteSourceState", () => {
+  const at = "2026-12-01T10:00:00Z";
+  it("is the state of the last sync, and a canceled one leaves the state before it", () => {
+    expect(remoteSourceState({ sync_status: null, synced_at: null })).toBe("never");
+    expect(remoteSourceState({ sync_status: "pending", synced_at: at })).toBe("syncing");
+    expect(remoteSourceState({ sync_status: "running", synced_at: null })).toBe("syncing");
+    expect(remoteSourceState({ sync_status: "successful", synced_at: at })).toBe("synced");
+    expect(remoteSourceState({ sync_status: "error", synced_at: at })).toBe("failed");
+    expect(remoteSourceState({ sync_status: "canceled", synced_at: at })).toBe("synced");
+    expect(remoteSourceState({ sync_status: "canceled", synced_at: null })).toBe("never");
   });
 });

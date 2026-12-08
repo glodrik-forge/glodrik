@@ -30,6 +30,12 @@
   flex: 1;
   min-width: 0;
 }
+@media (max-width: 767px) {
+  .glodrik-library-install .glodrik-docs-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
 .glodrik-library-alert {
   margin-bottom: var(--pf-t--global--spacer--md);
 }

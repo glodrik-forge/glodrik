@@ -161,14 +161,14 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
               <ToolbarGroup variant="filter-group">
                 {role && (
                   <FilterSelect
-                    category="Packaged"
+                    category="Packaging"
                     options={PACKAGED}
                     chosen={packaged}
                     onChange={setPackaged}
                   />
                 )}
                 <FilterSelect
-                  category="Content"
+                  category="Source"
                   options={FILLED}
                   chosen={filled}
                   onChange={setFilled}
@@ -245,7 +245,8 @@ export function CollectionsTable({
     { key: "name", dir: "asc" },
   );
   const paging = usePaging(sorted, JSON.stringify(collections.map((c) => c.id)));
-  const label = kind === "role" ? "Role" : "Collection";
+  const role = kind === "role";
+  const label = role ? "Role" : "Collection";
   return (
     <>
       <Table aria-label={`${label}s`} variant="compact" className="glodrik-collections">
@@ -257,7 +258,7 @@ export function CollectionsTable({
             </Th>
             <Th sort={th("versions")}>Versions</Th>
             <Th>Tags</Th>
-            <Th>Content</Th>
+            <Th>Source</Th>
           </Tr>
         </Thead>
         <Tbody>
@@ -307,8 +308,11 @@ export function CollectionsTable({
                   ))}
                 </span>
               </Td>
-              <Td dataLabel="Content">
+              <Td dataLabel="Source">
                 <FilledBy ns={c} />
+                {role && (
+                  <div className="glodrik-muted">{PACKAGED[c.inCollection ? 1 : 0].label}</div>
+                )}
               </Td>
             </Tr>
           ))}

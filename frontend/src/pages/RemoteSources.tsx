@@ -29,8 +29,8 @@ import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CreateFirst } from "../components/CreateFirst";
 import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { SyncStateCell } from "../components/ProjectStatus";
 import { RowActions } from "../components/RowActions";
-import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
@@ -38,6 +38,7 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { remoteSourceState } from "../library";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 
@@ -229,7 +230,7 @@ export function RemoteSourcesPage() {
                             label: "Sync",
                             icon: <SyncIcon />,
                             onClick: () => void sync(r),
-                            disabled: syncing(r) || !r.collections.length,
+                            disabled: syncing(r) || !(r.collections.length || r.roles.length),
                           }
                         }
                         edit={can(r, "edit") && `/library/remote-sources/${r.id}/edit`}
@@ -264,30 +265,28 @@ export function RemoteSourcesPage() {
   );
 }
 
-/** The last sync: its status linking to its job, and when. */
-export function LastSync({ r }: { r: RemoteSource }) {
-  if (!r.sync_status) return <span className="glodrik-muted">Never</span>;
+export function RemoteSyncTime({ at }: { at: string }) {
   return (
-    <Flex
-      gap={{ default: "gapSm" }}
-      alignItems={{ default: "alignItemsCenter" }}
-      flexWrap={{ default: "nowrap" }}
-    >
-      {r.sync_job_id ? (
-        <Link to={`/jobs/${r.sync_job_id}`}>
-          <StatusLabel status={r.sync_status} />
-        </Link>
-      ) : (
-        <StatusLabel status={r.sync_status} />
-      )}
+    <Tooltip content={formatTime(at)}>
+      <span tabIndex={0} className="glodrik-muted">
+        {formatAgo(at)}
+      </span>
+    </Tooltip>
+  );
+}
+
+/** The last sync, as an inventory source's: its state linking to its job, its progress or a canceled note, and
+ * when it last synced. */
+export function LastSync({ r }: { r: RemoteSource }) {
+  return (
+    <>
+      <SyncStateCell state={remoteSourceState(r)} p={r} />
       {r.synced_at && (
-        <Tooltip content={formatTime(r.synced_at)}>
-          <span tabIndex={0} className="glodrik-muted">
-            {formatAgo(r.synced_at)}
-          </span>
-        </Tooltip>
+        <div className="glodrik-small">
+          <RemoteSyncTime at={r.synced_at} />
+        </div>
       )}
-    </Flex>
+    </>
   );
 }
 

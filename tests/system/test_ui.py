@@ -1019,6 +1019,174 @@ def test_git_project_details(page, ui, api):
         page.goto(f"{ui}/projects")
 
 
+def test_library_content_link_on_mobile(page, ui, api):
+    """A link to a collection's module opens its documentation on the page of the contents list it's on, and on a
+    phone scrolls to it; choosing another and closing it updates the link."""
+    collection_id = str(uuid.uuid4())
+    version_id = str(uuid.uuid4())
+    collection_route = f"**/api/collections/{collection_id}"
+    version_route = f"**/api/collection-versions/{version_id}"
+    version = {
+        "id": version_id,
+        "version": "1.0.0",
+        "state": "ok",
+        "source": "upload",
+        "created_at": "2026-12-01T10:00:00Z",
+    }
+    collection = {
+        "id": collection_id,
+        "kind": "collection",
+        "namespace_id": str(uuid.uuid4()),
+        "namespace": "example",
+        "name": "deployment",
+        "organization_id": api.team["organization_id"],
+        "access": ["view"],
+        "versions": [version],
+    }
+    contents = [
+        {"content_type": "module", "name": f"target_{i:02}", "description": "Inspect a deployment target"}
+        for i in range(1, 42)
+    ]
+    docs_route = version_route + "/docs/module/*"
+    page.route(collection_route, lambda req: req.fulfill(json=collection))
+    page.route(version_route, lambda req: req.fulfill(json={**version, "contents": contents}))
+    page.route(docs_route, lambda req: req.fulfill(json={"doc": {"short_description": "Inspect a target"}}))
+    viewport = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 844})
+    try:
+        page.goto(f"{ui}/library/collections/{collection_id}?tab=contents&content=module%2Ftarget_25")
+        docs = page.get_by_role("region", name="Documentation", exact=True)
+        expect(docs.get_by_role("heading", name="example.deployment.target_25")).to_be_in_viewport()
+        expect(page.get_by_role("button", name="target_25")).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_role("button", name="target_01")).to_have_count(0)
+        page.get_by_role("button", name="target_26").click()
+        expect(page).to_have_url(re.compile("content=module%2Ftarget_26"))
+        expect(docs.get_by_role("heading", name="example.deployment.target_26")).to_be_in_viewport()
+        page.get_by_role("button", name="Close the documentation").click()
+        expect(docs).to_have_count(0)
+        expect(page).to_have_url(re.compile(r"\?tab=contents$"))
+    finally:
+        page.unroute(collection_route)
+        page.unroute(version_route)
+        page.unroute(docs_route)
+        page.set_viewport_size(viewport)
+
+
+def test_library_versions_and_roles(page, ui, api):
+    """A collection's versions sort by every column and page; one being imported can't be deleted. The Roles list
+    tells standalone roles from those in collections."""
+    org = api.team["organization_id"]
+    collection_id = str(uuid.uuid4())
+    versions = [
+        {
+            "id": str(uuid.uuid4()),
+            "collection_id": collection_id,
+            "version": f"1.{i}.0",
+            "state": "importing" if i == 24 else "ok",
+            "source": "upload",
+            "size": 1000 * (i + 1),
+            "requires_ansible": ">=2.15",
+            "created_at": f"2026-11-{i + 1:02}T10:00:00Z",
+        }
+        for i in range(25)
+    ]
+    owned = {"organization_id": org, "team_id": None, "tags": [], "deprecated": False, "synced": False}
+    owned |= {"namespace_avatar": None, "created_at": "2026-11-01T10:00:00Z", "updated_at": "2026-11-01T10:00:00Z"}
+    collection = {
+        **owned,
+        "id": collection_id,
+        "kind": "collection",
+        "namespace_id": str(uuid.uuid4()),
+        "namespace": "example",
+        "name": "deployment",
+        "access": ["view", "use", "edit"],
+        "latest_version": "1.23.0",
+        "version_count": 25,
+        "description": "",
+        "versions": versions,
+    }
+    standalone = {
+        **owned,
+        "id": str(uuid.uuid4()),
+        "kind": "role",
+        "namespace_id": str(uuid.uuid4()),
+        "namespace": "example",
+        "name": "webserver",
+        "access": ["view"],
+        "latest_version": "1.0.0",
+        "version_count": 1,
+        "description": "A web server",
+    }
+    bundled = {**standalone, "id": str(uuid.uuid4()), "name": "nginx", "description": "nginx in a collection"}
+    bundled |= {"namespace": "example", "collection": "deployment", "collection_id": collection_id}
+    routes = {
+        f"**/api/collections/{collection_id}": lambda req: req.fulfill(json=collection),
+        f"**/api/collection-versions/{versions[23]['id']}": lambda req: req.fulfill(
+            json={**versions[23], "contents": []}
+        ),
+        "**/api/collections?*": lambda req: req.fulfill(json=[standalone]),
+        "**/api/collection-roles?*": lambda req: req.fulfill(json=[bundled]),
+    }
+    for pattern, handler in routes.items():
+        page.route(pattern, handler)
+    try:
+        page.goto(f"{ui}/library/collections/{collection_id}?tab=versions")
+        table = page.get_by_role("grid", name="Versions")
+        rows = table.locator("tbody tr")
+        expect(rows).to_have_count(20)
+        expect(rows.first).to_contain_text("1.24.0")
+        page.get_by_role("button", name="More actions for 1.24.0").click()
+        expect(page.get_by_role("menuitem", name=re.compile("^Delete"))).to_have_attribute("aria-disabled", "true")
+        page.keyboard.press("Escape")
+        table.get_by_role("button", name="Version", exact=True).click()
+        expect(rows.first).to_contain_text("1.0.0")
+        table.get_by_role("button", name="Size").click()
+        expect(rows.first).to_contain_text("1.0.0")
+        page.get_by_role("button", name="Go to next page").first.click()
+        expect(rows).to_have_count(5)
+
+        page.goto(f"{ui}/library/roles")
+        roles = page.get_by_role("grid", name="Roles")
+        expect(roles.get_by_role("row").filter(has_text="example.webserver")).to_contain_text("Standalone")
+        expect(roles.get_by_role("row").filter(has_text="example.deployment.nginx")).to_contain_text("In a collection")
+    finally:
+        for pattern in routes:
+            page.unroute(pattern)
+
+
+def test_remote_source_status(page, ui, api):
+    """A remote source's state links to its last sync; a canceled sync leaves the state before it, with a note."""
+    source = api.call(
+        "POST",
+        "/remote-sources",
+        {
+            "organization_id": api.team["organization_id"],
+            "name": f"ui-remote-{uuid.uuid4().hex[:6]}",
+            "url": "https://galaxy.example.com/",
+            "collections": [{"name": "example.deployment"}],
+        },
+    )
+    job_id = str(uuid.uuid4())
+    canceled = {"sync_status": "canceled", "sync_job_id": job_id, "synced_at": "2026-12-01T10:00:00Z"}
+    detail = f"**/api/remote-sources/{source['id']}"
+
+    def patched(route):
+        route.fulfill(json={**route.fetch().json(), **canceled})
+
+    try:
+        page.goto(f"{ui}/library/remote-sources/{source['id']}")
+        expect(page.get_by_text("Never synced").first).to_be_visible()
+        expect(page.get_by_text("Not synced yet")).to_be_visible()
+        page.route(detail, patched)
+        page.reload()
+        expect(page.get_by_role("link", name="Synced")).to_have_attribute("href", f"/jobs/{job_id}")
+        expect(page.get_by_text("Last sync canceled")).to_be_visible()
+        expect(page.get_by_role("button", name="Sync now")).to_have_class(re.compile("pf-m-secondary"))
+    finally:
+        page.unroute(detail)
+        api.call("DELETE", f"/remote-sources/{source['id']}")
+
+
 def test_project_form(page, resources):
     """A git project made and edited on its own page; sync after saving is off, so nothing is fetched."""
     name = f"form-{resources['n']}"

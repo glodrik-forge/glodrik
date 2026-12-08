@@ -19,7 +19,7 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api, type Credential, can, type Job, type RemoteSource } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { CredentialLink } from "../components/CredentialIcon";
@@ -28,11 +28,12 @@ import { formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
+import { CanceledNote, SyncProgress, SyncStatus } from "../components/ProjectStatus";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
-import { syncResultText } from "../library";
+import { remoteSourceState, syncResultText } from "../library";
 import { useOwners } from "../owners";
-import { DeleteRemoteSourceModal, LastSync, syncing, syncNow } from "./RemoteSources";
+import { DeleteRemoteSourceModal, RemoteSyncTime, syncing, syncNow } from "./RemoteSources";
 import "./project-detail.css";
 
 const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
@@ -67,6 +68,7 @@ export function RemoteSourcePage() {
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(true);
   const busy = r ? syncing(r) : false;
+  const state = r ? remoteSourceState(r) : "never";
   const interval = busy ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
   useLiveRefresh(Boolean(r) && live, interval, loaded.reload);
   const edit =
@@ -111,7 +113,16 @@ export function RemoteSourcePage() {
             gap={{ default: "gapMd" }}
           >
             <div className="glodrik-project-title">
-              <KindTitle kind="remote_source">{r.name}</KindTitle>
+              <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
+                <KindTitle kind="remote_source">{r.name}</KindTitle>
+                {r.sync_job_id ? (
+                  <Link to={`/jobs/${r.sync_job_id}`} className="glodrik-project-status-link">
+                    <SyncStatus state={state} />
+                  </Link>
+                ) : (
+                  <SyncStatus state={state} />
+                )}
+              </Flex>
               {r.description && <p className="glodrik-project-description">{r.description}</p>}
               <div className="glodrik-muted glodrik-project-path">
                 Owner: {owners.ownerLabel(r)}
@@ -129,6 +140,7 @@ export function RemoteSourcePage() {
                 />
                 {can(r, "use") && (
                   <Button
+                    variant="secondary"
                     icon={<SyncIcon />}
                     onClick={() => void sync()}
                     isDisabled={busy || !(r.collections.length || r.roles.length)}
@@ -137,7 +149,7 @@ export function RemoteSourcePage() {
                   </Button>
                 )}
                 {edit && (
-                  <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
+                  <Button icon={<PencilAltIcon />} onClick={edit}>
                     Edit remote source
                   </Button>
                 )}
@@ -174,8 +186,16 @@ export function RemoteSourcePage() {
                 )}
               </Flex>
               <div className="glodrik-muted glodrik-project-last">
-                <LastSync r={r} />
+                {r.synced_at ? (
+                  <>
+                    Last synced <RemoteSyncTime at={r.synced_at} />
+                  </>
+                ) : (
+                  "Not synced yet"
+                )}
               </div>
+              {state === "syncing" && <SyncProgress p={r} />}
+              <CanceledNote p={r} />
             </div>
           </Flex>
         )}
@@ -217,9 +237,6 @@ export function RemoteSourcePage() {
                   </Row>
                 </Card>
                 <Card title="Last sync">
-                  <Row term="Status">
-                    <LastSync r={r} />
-                  </Row>
                   <Row term="Job">
                     {r.sync_job_id ? (
                       <KindLink kind="job" to={`/jobs/${r.sync_job_id}`}>
