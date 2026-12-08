@@ -82,6 +82,18 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
+def unsafe(e: tarfile.FilterError) -> str:
+    """Why a file of the tarball isn't unpacked (tarfile's data filter), in words about the tarball."""
+    name = e.tarinfo.name
+    if isinstance(e, (tarfile.AbsoluteLinkError, tarfile.LinkOutsideDestinationError)):
+        return f"Links must stay inside the tarball: {name} points to {e.tarinfo.linkname}"
+    if isinstance(e, (tarfile.AbsolutePathError, tarfile.OutsideDestinationError)):
+        return f"Files must stay inside the tarball: {name} is outside"
+    if isinstance(e, tarfile.SpecialFileError):
+        return f"Only files, directories and links are allowed: {name} is a device or pipe"
+    return f"{name} can't be unpacked: {e}"
+
+
 def unpack(tarball: Path, dest: Path) -> None:
     try:
         with tarfile.open(tarball, mode="r:gz") as tar:
@@ -91,6 +103,8 @@ def unpack(tarball: Path, dest: Path) -> None:
             if sum(m.size for m in members) > MAX_UNPACKED:
                 raise ImportError_("Unpacks to more than 2 GB")
             tar.extractall(dest, filter="data")
+    except tarfile.FilterError as e:
+        raise ImportError_(unsafe(e)) from None
     except (tarfile.TarError, OSError, EOFError) as e:
         raise ImportError_(f"Not a valid tar.gz file: {e}") from None
 

@@ -366,13 +366,17 @@ def test_parse_role_specs():
             parse_any(bad)
 
 
-def role_tarball(path: Path, files: dict[str, str], top: str = "") -> Path:
+def role_tarball(path: Path, files: dict[str, str], top: str = "", links: dict[str, str] | None = None) -> Path:
     with tarfile.open(path, "w:gz") as tar:
         for n, text in files.items():
             data = text.encode()
             info = tarfile.TarInfo(f"{top}/{n}" if top else n)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
+        for n, target in (links or {}).items():
+            info = tarfile.TarInfo(f"{top}/{n}" if top else n)
+            info.type, info.linkname = tarfile.SYMTYPE, target
+            tar.addfile(info)
     return path
 
 
@@ -391,9 +395,10 @@ def test_import_script_roles(tmp_path):
     good = role_tarball(tmp_path / "good.tar.gz", ROLE, top="ansible-role-nginx-1.0.0")
     flat = role_tarball(tmp_path / "flat.tar.gz", {**ROLE, "meta/main.yml": "galaxy_info: [broken\n"})
     none = role_tarball(tmp_path / "none.tar.gz", {"tasks/main.yml": "- debug: {}\n"})
+    link = role_tarball(tmp_path / "link.tar.gz", ROLE, top="nginx", links={"files/key": "/etc/ssl/key.pem"})
     jobs = [
         {"file": str(p), "namespace": "acme", "name": "nginx", "version": "1.0.0", "kind": "role"}
-        for p in (good, flat, none)
+        for p in (good, flat, none, link)
     ]
     (tmp_path / "jobs.json").write_text(json.dumps(jobs))
     out = tmp_path / "out"
@@ -415,6 +420,9 @@ def test_import_script_roles(tmp_path):
     second = json.loads((out / "1.json").read_text())
     assert second["ok"] and second["warnings"][0].startswith("meta/main.yml doesn't parse")
     assert json.loads((out / "2.json").read_text())["error"] == "Not a role: meta/main.yml is missing"
+    assert json.loads((out / "3.json").read_text())["error"] == (
+        "Links must stay inside the tarball: nginx/files/key points to /etc/ssl/key.pem"
+    )
     assert "Imported the role acme.nginx 1.0.0" in r.stdout
 
 

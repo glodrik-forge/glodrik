@@ -1099,9 +1099,10 @@ def test_library_content_link_on_mobile(page, ui, api):
 
 
 def test_library_versions_and_roles(page, ui, api):
-    """A collection's versions sort by every column and page; one being imported can't be deleted. The Roles list
-    tells standalone roles from those in collections. The charts' legends above the Roles and Namespaces lists set
-    their filters."""
+    """A collection's versions sort by every column and page; one being imported can't be deleted, nor the
+    collection then. The Roles list tells standalone roles from those in collections; a standalone role is
+    deprecated and deleted from its row. The charts' legends above the Roles and Namespaces lists set their
+    filters."""
     org = api.team["organization_id"]
     collection_id = str(uuid.uuid4())
     versions = [
@@ -1139,12 +1140,20 @@ def test_library_versions_and_roles(page, ui, api):
         "namespace_id": str(uuid.uuid4()),
         "namespace": "example",
         "name": "webserver",
-        "access": ["view"],
+        "access": ["view", "edit"],
         "latest_version": "1.0.0",
         "version_count": 1,
         "description": "A web server",
     }
     bundled = {**standalone, "id": str(uuid.uuid4()), "name": "nginx", "description": "nginx in a collection"}
+    deleted: list[str] = []
+
+    def standalone_role(req):
+        if req.request.method == "DELETE":
+            deleted.append(req.request.url)
+            return req.fulfill(status=204)
+        return req.fulfill(json=standalone)
+
     bundled |= {"namespace": "example", "collection": "deployment", "collection_id": collection_id}
     namespaces = [
         {
@@ -1171,6 +1180,8 @@ def test_library_versions_and_roles(page, ui, api):
         "**/api/collections?*": lambda req: req.fulfill(json=[standalone]),
         "**/api/collection-roles?*": lambda req: req.fulfill(json=[bundled]),
         "**/api/namespaces?*": lambda req: req.fulfill(json=namespaces),
+        f"**/api/collections/{standalone['id']}": standalone_role,
+        f"**/api/collections/{standalone['id']}/used-by": lambda req: req.fulfill(json=[]),
     }
     for pattern, handler in routes.items():
         page.route(pattern, handler)
@@ -1183,6 +1194,11 @@ def test_library_versions_and_roles(page, ui, api):
         page.get_by_role("button", name="More actions for 1.24.0").click()
         expect(page.get_by_role("menuitem", name=re.compile("^Delete"))).to_have_attribute("aria-disabled", "true")
         page.keyboard.press("Escape")
+        page.get_by_role("button", name="More actions", exact=True).click()
+        expect(page.get_by_role("menuitem", name=re.compile("^Delete collection"))).to_have_attribute(
+            "aria-disabled", "true"
+        )
+        page.keyboard.press("Escape")
         table.get_by_role("button", name="Version", exact=True).click()
         expect(rows.first).to_contain_text("1.0.0")
         table.get_by_role("button", name="Size").click()
@@ -1194,6 +1210,16 @@ def test_library_versions_and_roles(page, ui, api):
         roles = page.get_by_role("grid", name="Roles")
         expect(roles.get_by_role("row").filter(has_text="example.webserver")).to_contain_text("Standalone")
         expect(roles.get_by_role("row").filter(has_text="example.deployment.nginx")).to_contain_text("In a collection")
+        # A role in a collection goes with its collection; a standalone one from its row.
+        expect(page.get_by_role("button", name="More actions for example.deployment.nginx")).to_have_count(0)
+        page.get_by_role("button", name="More actions for example.webserver").click()
+        expect(page.get_by_role("menuitem", name="Deprecate role")).to_be_visible()
+        page.get_by_role("menuitem", name="Delete").click()
+        dialog = page.get_by_role("dialog", name="Delete role?")
+        expect(dialog).to_contain_text("example.webserver")
+        dialog.get_by_role("button", name="Delete role").click()
+        expect(dialog).to_be_hidden()
+        assert len(deleted) == 1
         # The charts' legends set the filters: only the roles in collections.
         page.get_by_role("button", name=re.compile(r"^In a collection")).click()
         expect(roles.get_by_role("row").filter(has_text="example.deployment.nginx")).to_have_count(1)

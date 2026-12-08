@@ -232,7 +232,7 @@ def galaxy(client, token: str, path: str, org="Default", expect=200, scheme="Tok
     return r.json() if r.headers.get("content-type", "").startswith("application/json") else r.content
 
 
-def test_upload_import_install(api, client, admin, worker):
+def test_upload_import_install(api, client, admin, worker, settings):
     ns = namespace(api)
     data = tarball(ns["name"], "tools", "1.2.0")
     v = upload(client, admin, ns["id"], data)
@@ -301,10 +301,25 @@ def test_upload_import_install(api, client, admin, worker):
     ]
     api.delete(f"/collection-versions/{dep['id']}")
 
-    # Deleting the last version deletes the collection and its file; then the namespace can go.
+    # Deleting the last version deletes its file, not the collection: ansible-galaxy doesn't find it any more,
+    # and the namespace still holds it.
     api.delete(f"/collection-versions/{v['id']}")
-    api.get(f"/collections/{c['id']}", expect=404)
+    assert not Store(settings.library_dir).exists(v["sha256"])
+    left = api.get(f"/collections/{c['id']}")
+    assert (left["versions"], left["latest_version"], left["version_count"]) == ([], None, 0)
     galaxy(client, token, f"v3/collections/{ns['name']}/tools/", expect=404)
+    api.delete(f"/namespaces/{ns['id']}", expect=409)
+
+    # Deleting a collection deletes it with its versions and their files; not while one is being imported.
+    again = upload(client, admin, ns["id"], tarball(ns["name"], "tools", "1.0.0"))
+    assert again["collection_id"] == c["id"]
+    api.delete(f"/collections/{c['id']}", expect=409)
+    run_import(client, worker, again["import_job_id"], IMPORTED)
+    api.delete(f"/collections/{c['id']}")
+    api.get(f"/collections/{c['id']}", expect=404)
+    assert not Store(settings.library_dir).exists(again["sha256"])
+    assert api.get(f"/namespaces/{ns['id']}/history")["items"][0]["action"] == "collection.deleted"
+    api.delete(f"/collections/{dep['collection_id']}")
     api.delete(f"/namespaces/{ns['id']}")
 
 
@@ -590,14 +605,25 @@ def test_remote_sources(api, client, admin, worker, settings):
 # --- roles ---------------------------------------------------------------------------------------------------
 
 
-def role_tarball(top: str = "nginx-1.0.0", meta: bytes = b"galaxy_info:\n  description: Web\n") -> bytes:
-    """A role as git archive and GitHub make it: everything in one top directory."""
+def role_tarball(
+    top: str = "nginx-1.0.0", meta: bytes = b"galaxy_info:\n  description: Web\n", cache: bool = False
+) -> bytes:
+    """A role as git archive and GitHub make it: everything in one top directory; with cache, ansible's .ansible
+    directory, as a role's directory has it after ansible-lint, with its link to an absolute path."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for path, data in (("meta/main.yml", meta), ("tasks/main.yml", b"- debug: msg=hi\n"), ("README.md", b"# R\n")):
             info = tarfile.TarInfo(f"{top}/{path}" if top else path)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
+        if cache:
+            for path in (".ansible", ".ansible/roles"):
+                info = tarfile.TarInfo(f"{top}/{path}")
+                info.type = tarfile.DIRTYPE
+                tar.addfile(info)
+            info = tarfile.TarInfo(f"{top}/.ansible/roles/acme.nginx")
+            info.type, info.linkname = tarfile.SYMTYPE, "/home/someone/nginx"
+            tar.addfile(info)
     return buf.getvalue()
 
 
@@ -698,10 +724,24 @@ def test_roles_upload_import_install(api, client, admin, worker, settings):
     # A user who doesn't see the namespace doesn't find the role.
     galaxy(client, "nope", f"v1/roles/{v['collection_id']}/", expect=401)
 
+    # ansible's local cache (.ansible) is left out: what's stored and served is the role without it, the same
+    # each time.
+    cached = role_tarball("nginx-2.0.0", cache=True)
+    v3 = upload_role(client, admin, ns["id"], cached, version="2.0.0")
+    assert v3["sha256"] != sha(cached)
+    assert upload_role(client, admin, ns["id"], cached, version="2.0.0", expect=200)["id"] == v3["id"]
+    _, stored, _ = run_import(client, worker, v3["import_job_id"], ROLE_IMPORTED)
+    assert (v3["size"], v3["sha256"]) == (len(stored), sha(stored))
+    with tarfile.open(fileobj=io.BytesIO(stored)) as tar:
+        assert tar.getnames() == ["nginx-2.0.0/meta/main.yml", "nginx-2.0.0/tasks/main.yml", "nginx-2.0.0/README.md"]
+
+    api.delete(f"/collection-versions/{v3['id']}")
     api.delete(f"/collection-versions/{v2['id']}")
     api.delete(f"/collection-versions/{v['id']}")
+    assert [x["version_count"] for x in api.get(f"/collections?kind=role&namespace={ns['id']}")] == [0]
+    api.delete(f"/collections/{v['collection_id']}")
     run_import(client, worker, coll["import_job_id"], IMPORTED)
-    api.delete(f"/collection-versions/{coll['id']}")
+    api.delete(f"/collections/{coll['collection_id']}")
     assert api.get(f"/collections?kind=role&namespace={ns['id']}") == []
 
 

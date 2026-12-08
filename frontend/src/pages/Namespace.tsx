@@ -258,6 +258,10 @@ export function NamespacePage() {
                 collections={(tab === "roles" ? roles.data : collections.data) ?? []}
                 owners={owners}
                 loaded={!!(tab === "roles" ? roles.data : collections.data)}
+                onChange={() => {
+                  loaded.reload();
+                  (tab === "roles" ? roles : collections).reload();
+                }}
                 empty={
                   <EmptyState
                     titleText={tab === "roles" ? "No roles yet" : "No collections yet"}

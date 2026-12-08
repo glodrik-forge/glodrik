@@ -6,8 +6,10 @@ Roles are kept as collections are (LibraryCollection.kind "role"): the endpoints
 
 Namespaces are owned by an organization or a team like credentials, and shared with teams the same way; their
 collections and versions belong to them. Seeing a namespace (view) is installing from it; edit publishes, uploads,
-deprecates and deletes. Names follow Galaxy's rules and are unique per organization, as each organization has a
-Library URL of its own. A namespace's name can't change and it can only be deleted while it holds no collection.
+deprecates (a note: ansible-galaxy warns, installs go on) and deletes. A collection is deleted on its own, also
+when it has no version left. Names follow Galaxy's rules and are unique per organization, as each organization
+has a Library URL of its own. A namespace's name can't change and it can only be deleted while it holds no
+collection.
 
 Remote sources are owned the same way, without grants of their own: edit on the owner creates and changes them,
 use on it syncs.
@@ -32,6 +34,7 @@ from .app import AccessDep, CurrentSession, SessionDep, SignedIn, Worker
 from .library_avatar import MAX_BYTES as AVATAR_MAX
 from .library_avatar import avatar_response, set_avatar, sniff
 from .library_jobs import (
+    delete_collection,
     delete_version,
     max_bytes,
     publish,
@@ -144,7 +147,7 @@ def delete_namespace(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return delete(
         session,
         _namespace(session, acc, id, EDIT),
-        "it still holds collections or roles: delete their versions first",
+        "it still holds collections or roles: delete them first",
     )
 
 
@@ -488,6 +491,20 @@ def update_collection(id: uuid.UUID, body: s.CollectionPatch, session: SessionDe
     return _collection_out(c, ns, caps, len(_versions(session, c)))
 
 
+@user.delete("/collections/{id}", status_code=204)
+def remove_collection(id: uuid.UUID, request: Request, session: SessionDep, acc: AccessDep):
+    """Needs edit: the collection or role with all its versions; 409 while one is being imported. Projects that
+    installed it keep their content commit."""
+    from .routes import commit
+
+    c, ns, _caps = _collection(session, acc, id, EDIT)
+    shas = delete_collection(session, c, ns)
+    commit(session)
+    for sha in shas:
+        remove_file(request.app.state.settings, sha)
+    return Response(status_code=204)
+
+
 @user.get("/collections/{id}/history", response_model=s.AuditOut)
 def collection_history(
     id: uuid.UUID,
@@ -622,7 +639,7 @@ def download_version(id: uuid.UUID, request: Request, session: SessionDep, acc: 
 
 @user.delete("/collection-versions/{id}", status_code=204)
 def remove_version(id: uuid.UUID, request: Request, session: SessionDep, acc: AccessDep):
-    """Needs edit. The collection goes with its last version; projects that installed it keep their content
+    """Needs edit. The collection stays, also without versions; projects that installed it keep their content
     commit."""
     from .routes import commit
 

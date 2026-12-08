@@ -21,19 +21,21 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, type Collection, type CollectionRole } from "../api";
+import { api, type Collection, type CollectionRole, can } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { FilterSelect } from "../components/FilterSelect";
 import { NamespaceAvatar } from "../components/NamespaceAvatar";
+import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { tonedIcon } from "../kindIcons";
-import { contentPath, largest } from "../library";
+import { contentPath, kindNoun, largest } from "../library";
 import { useOrg } from "../org";
 import { type Owners, useInTeam, useOwners } from "../owners";
+import { DeleteCollectionModal } from "./Collection";
 import { FILLED, FilledBy } from "./Namespaces";
 
 const PACKAGED = [
@@ -203,6 +205,7 @@ export function CollectionsPage({ kind = "collection" }: { kind?: Collection["ki
             collections={shown}
             owners={owners}
             loaded={!!list.data && !!inCollections.data}
+            onChange={list.reload}
             empty={
               all.length || q ? (
                 <EmptyState titleText={`No ${kind} matches`} headingLevel="h2" variant="sm">
@@ -241,13 +244,27 @@ export function CollectionsTable({
   owners,
   loaded,
   empty,
+  onChange,
 }: {
   kind?: Collection["kind"];
   collections: Row[];
   owners: Owners;
   loaded: boolean;
   empty: React.ReactNode;
+  /** After a row was deprecated or deleted. */
+  onChange: () => void;
 }) {
+  const [deleting, setDeleting] = useState<Collection | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function deprecate(c: Collection) {
+    setError(null);
+    try {
+      await api.patch(`/collections/${c.id}`, { deprecated: !c.deprecated });
+      onChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
   const { sorted, th } = useSort(
     collections,
     {
@@ -263,6 +280,7 @@ export function CollectionsTable({
   const label = role ? "Role" : "Collection";
   return (
     <>
+      {error && <Alert variant="danger" isInline title={error} className="pf-v6-u-mb-md" />}
       <Table aria-label={`${label}s`} variant="compact" className="glodrik-collections">
         <Thead>
           <Tr>
@@ -273,6 +291,7 @@ export function CollectionsTable({
             <Th sort={th("versions")}>Versions</Th>
             <Th>Tags</Th>
             <Th>Source</Th>
+            <Th screenReaderText="Actions" />
           </Tr>
         </Thead>
         <Tbody>
@@ -328,12 +347,36 @@ export function CollectionsTable({
                   <div className="glodrik-muted">{PACKAGED[c.inCollection ? 1 : 0].label}</div>
                 )}
               </Td>
+              <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                {!c.inCollection && can(c, "edit") && (
+                  <RowActions
+                    name={`${c.namespace}.${c.name}`}
+                    more={[
+                      {
+                        label: `${c.deprecated ? "Undeprecate" : "Deprecate"} ${kindNoun(c.kind)}`,
+                        onClick: () => void deprecate(c),
+                      },
+                    ]}
+                    remove={() => setDeleting(c)}
+                  />
+                )}
+              </Td>
             </Tr>
           ))}
         </Tbody>
       </Table>
       {loaded && !collections.length && empty}
       {collections.length > 0 && <TableFooter {...paging.footer} />}
+      {deleting && (
+        <DeleteCollectionModal
+          c={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null);
+            onChange();
+          }}
+        />
+      )}
     </>
   );
 }

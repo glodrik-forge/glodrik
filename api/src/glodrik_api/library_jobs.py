@@ -11,7 +11,8 @@ plugin's documentation with ansible-doc. finish_import() applies what it found; 
 version, "failed", with its job as the import log.
 
 A role is uploaded with its name and version (meta/main.yml has neither): publish_role() files it the same way,
-and its import reads meta/main.yml's galaxy_info and dependencies and the README.
+without its .ansible directories (a local cache), and its import reads meta/main.yml's galaxy_info and
+dependencies and the README.
 
 A version is immutable: the same namespace, name and version can't come again with other content; the same file
 again changes nothing. A namespace takes either publications or syncs (LibraryNamespace.synced).
@@ -43,9 +44,11 @@ from .library_store import (
     Store,
     StoreError,
     check_role,
+    drop_ansible_dirs,
     highest,
     read_manifest,
     semver_key,
+    version_key,
 )
 
 log = logging.getLogger("glodrik.library")
@@ -237,6 +240,7 @@ def publish_role(
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Invalid version {version!r}")
         try:
             check_role(tmp)
+            sha256, size = drop_ansible_dirs(tmp) or (sha256, size)
         except StoreError as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
         session.refresh(ns, with_for_update=True)
@@ -334,9 +338,12 @@ def finish_import(session, job: m.Job, result: dict | None) -> None:
         refresh_collection(session, c)
 
 
-def delete_version(session, settings, v: m.LibraryCollectionVersion, why: dict | None = None) -> str | None:
-    """Deletes the version, and its collection with the last one. Returns the tarball's SHA-256 if nothing
-    else holds it, for the caller to remove after the commit (remove_file)."""
+def delete_version(
+    session, settings, v: m.LibraryCollectionVersion, why: dict | None = None, drop_empty: bool = False
+) -> str | None:
+    """Deletes the version; its collection stays without versions, unless drop_empty (a sync removing what its
+    filters no longer pick). Returns the tarball's SHA-256 if nothing else holds it, for the caller to remove
+    after the commit (remove_file)."""
     c = session.get(m.LibraryCollection, v.collection_id, with_for_update=True)
     ns = session.get(m.LibraryNamespace, c.namespace_id) if c else None
     sha = v.sha256
@@ -360,14 +367,47 @@ def delete_version(session, settings, v: m.LibraryCollectionVersion, why: dict |
             .select_from(m.LibraryCollectionVersion)
             .where(m.LibraryCollectionVersion.collection_id == c.id)
         )
-        if not left:
+        if not left and drop_empty:
             session.delete(c)
         else:
             refresh_collection(session, c)
-    held = session.scalar(
-        select(func.count()).select_from(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.sha256 == sha)
+    return None if held(session, sha) else sha
+
+
+def held(session, sha: str) -> bool:
+    """Whether a version still holds the tarball."""
+    return bool(
+        session.scalar(
+            select(func.count()).select_from(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.sha256 == sha)
+        )
     )
-    return None if held else sha
+
+
+def delete_collection(session, c: m.LibraryCollection, ns: m.LibraryNamespace) -> list[str]:
+    """Deletes the collection or role with all its versions; returns the tarballs nothing else holds, for the
+    caller to remove after the commit (remove_file)."""
+    versions = session.scalars(
+        select(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.collection_id == c.id).with_for_update()
+    ).all()
+    if any(v.state == "importing" for v in versions):
+        raise HTTPException(status.HTTP_409_CONFLICT, "a version is still being imported")
+    audit.record(
+        session,
+        f"{c.kind}.deleted",
+        c.kind,
+        c.id,
+        f"{ns.name}.{c.name}",
+        {"versions": sorted((v.version for v in versions), key=lambda x: version_key(c.kind, x))},
+        organization_id=ns.organization_id,
+        team_id=ns.team_id,
+        parent=("namespace", ns.id),
+    )
+    shas = {v.sha256 for v in versions}
+    for v in versions:
+        session.delete(v)
+    session.delete(c)
+    session.flush()
+    return [sha for sha in shas if not held(session, sha)]
 
 
 def delete_failed(sessions, days: int, library_dir: Path | None) -> int:
@@ -550,7 +590,9 @@ def _remove_unpicked(session, settings, src: m.LibraryRemoteSource, job: m.Job, 
         if v is None:
             continue
         removed += 1
-        if sha := delete_version(session, settings, v, {"how": "sync", "source": src.name, "job": str(job.id)}):
+        if sha := delete_version(
+            session, settings, v, {"how": "sync", "source": src.name, "job": str(job.id)}, drop_empty=True
+        ):
             shas.append(sha)
     return shas, removed
 

@@ -12,6 +12,7 @@ semver_key orders them. A role's are its tags (1.2.0, v1.2, 2024.01), ordered as
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -137,6 +138,35 @@ def check_role(path: Path) -> None:
     except (tarfile.TarError, OSError, EOFError) as e:
         raise StoreError(f"Not a tar.gz file: {e}") from None
     raise StoreError("Not a role: meta/main.yml is missing")
+
+
+def drop_ansible_dirs(path: Path) -> tuple[str, int] | None:
+    """Takes the .ansible directories (ansible's and ansible-lint's local cache, with links to absolute paths)
+    out of a role's tarball: the file is written again without them, reproducibly (the same upload gives the same
+    file), and its new (SHA-256, size) returned; None if it has none."""
+    try:
+        with tarfile.open(path, mode="r:gz") as tar:
+            members = tar.getmembers()
+            keep = [m for m in members if ".ansible" not in m.name.removeprefix("./").split("/")]
+            if len(keep) == len(members):
+                return None
+            tmp = path.with_name(f"{uuid.uuid4()}.tar.gz")
+            try:
+                with tmp.open("xb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz:
+                    with tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as out:
+                        for m in keep:
+                            out.addfile(m, tar.extractfile(m) if m.isfile() else None)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise StoreError(f"Not a tar.gz file: {e}") from None
+    os.replace(tmp, path)
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest(), path.stat().st_size
 
 
 class Store:

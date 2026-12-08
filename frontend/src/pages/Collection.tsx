@@ -8,6 +8,7 @@
 import {
   Alert,
   Button,
+  Divider,
   Dropdown,
   DropdownItem,
   DropdownList,
@@ -66,7 +67,7 @@ import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
-import { KIND_ICONS, toneClass } from "../kindIcons";
+import { KIND_ICONS, toneClass, tonedIcon } from "../kindIcons";
 import {
   CONTENT_TYPES,
   contentCount,
@@ -138,6 +139,7 @@ export function CollectionPage() {
   const [menu, setMenu] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState<CollectionVersion | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mayEdit = !!c && can(c, "edit");
 
@@ -272,6 +274,22 @@ export function CollectionPage() {
                       <DropdownItem onClick={() => void deprecate(!c.deprecated)}>
                         {c.deprecated ? `Undeprecate ${noun}` : `Deprecate ${noun}`}
                       </DropdownItem>
+                      <Divider component="li" />
+                      <DropdownItem
+                        isDanger
+                        isAriaDisabled={importing}
+                        description={
+                          importing
+                            ? "Can't be deleted while a version is being imported"
+                            : undefined
+                        }
+                        onClick={() => {
+                          setMenu(false);
+                          setRemoving(true);
+                        }}
+                      >
+                        Delete {noun}
+                      </DropdownItem>
                     </DropdownList>
                   </Dropdown>
                 )}
@@ -332,7 +350,12 @@ export function CollectionPage() {
             />
           )}
         {c && !versions.length && tab !== "permissions" && tab !== "used-by" && (
-          <EmptyState titleText="No versions" headingLevel="h2" variant="sm" />
+          <EmptyState
+            titleText="No versions"
+            headingLevel="h2"
+            variant="sm"
+            icon={tonedIcon(kind)}
+          />
         )}
         {c && version && tab === "details" && (
           <Details
@@ -423,9 +446,15 @@ export function CollectionPage() {
           onDone={() => {
             setDeleting(null);
             go({ version: null });
-            if (versions.length === 1) navigate(contentList(kind));
-            else loaded.reload();
+            loaded.reload();
           }}
+        />
+      )}
+      {removing && c && (
+        <DeleteCollectionModal
+          c={c}
+          onClose={() => setRemoving(false)}
+          onDone={() => navigate(contentList(kind))}
         />
       )}
     </>
@@ -1040,6 +1069,55 @@ function UsedBy({ id }: { id: string }) {
         <Row term="Projects">{none("No project you can see has installed it")}</Row>
       ) : undefined}
     </Card>
+  );
+}
+
+/** Deleting a collection or role with all its versions, naming the projects whose last sync installed it: their
+ * next sync fails. */
+export function DeleteCollectionModal({
+  c,
+  onClose,
+  onDone,
+}: {
+  c: Collection;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const uses = useLoad((s) => api.get<CollectionUse[]>(`/collections/${c.id}/used-by`, s), [c.id]);
+  const noun = kindNoun(c.kind);
+  const using = uses.data ?? [];
+  return (
+    <ConfirmModal
+      title={`Delete ${noun}?`}
+      confirm={`Delete ${noun}`}
+      icon={<TrashIcon />}
+      disabled={!uses.data && !uses.error}
+      action={() => api.delete(`/collections/${c.id}`)}
+      onClose={onClose}
+      onDone={onDone}
+    >
+      <DialogObject
+        kind={c.kind}
+        label={c.kind === "role" ? "Role" : "Collection"}
+        name={`${c.namespace}.${c.name}`}
+        chip={`${c.version_count} ${c.version_count === 1 ? "version" : "versions"}`}
+      />
+      {using.length > 0 && (
+        <>
+          <p>
+            {using.length === 1 ? "This project's" : `These ${using.length} projects'`} last sync
+            installed it; their next sync fails:
+          </p>
+          <ul className="glodrik-panel glodrik-dialog-list" aria-label="Installed by">
+            {using.map((u) => (
+              <li key={u.project_id}>
+                <span className="glodrik-strong glodrik-break">{u.project_name}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </ConfirmModal>
   );
 }
 
