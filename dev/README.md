@@ -15,7 +15,8 @@ dev/dev.py up
 dev/dev.py app
 ```
 
-`up` starts the supporting services and creates development secrets on the first run. `app` applies migrations,
+`up` starts the supporting services and creates development secrets on the first run; `up --no-sso` leaves
+Keycloak out, as CI does for jobs that don't sign in through it. `app` applies migrations,
 ensures the administrator account exists, builds the management execution environment, and starts the app.
 
 Open <http://127.0.0.1:5173/> and sign in as `admin` with `GLODRIK_ADMIN_PASSWORD` in

@@ -27,4 +27,6 @@ tests/.venv/bin/pytest tests/system                       # all, once at the end
 
 They take a while and need rootless podman: run the files that cover the change while working. CI runs them in three
 jobs side by side (`.github/workflows/system.yml`): `test_projects.py`, `test_ui.py` and the rest; a new file goes
-with the rest unless that job gets much longer than the others.
+with the rest unless that job gets much longer than the others. CI builds or loads all images before the tests
+(`.github/scripts/images.sh`, GitHub's cache) and sets `GLODRIK_TEST_IMAGES_BUILT`: a new image the tests need gets
+its place there too.

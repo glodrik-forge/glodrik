@@ -44,6 +44,17 @@ PULL_EE = os.environ.get("GLODRIK_PULL_EE")
 
 # Set: the backend and the worker run in their images (api/ and worker/Containerfile) instead of as processes.
 IN_IMAGES = bool(os.environ.get("GLODRIK_TEST_IMAGES"))
+# Set: the images are built already, from this checkout (CI builds or loads them all at once): none is built here.
+IMAGES_BUILT = bool(os.environ.get("GLODRIK_TEST_IMAGES_BUILT"))
+
+
+def build_image(tag: str, *args: str, cwd: Path | None = None) -> None:
+    """podman build -t tag args, unless the images are built already (then it must be there)."""
+    if IMAGES_BUILT:
+        if subprocess.run(["podman", "image", "exists", tag]).returncode != 0:
+            pytest.exit(f"GLODRIK_TEST_IMAGES_BUILT is set, but {tag} isn't there", returncode=2)
+        return
+    subprocess.run(["podman", "build", "-q", "-t", tag, *args], cwd=cwd, check=True, capture_output=True)
 
 
 def dev_env() -> dict[str, str]:
@@ -91,12 +102,7 @@ class Images:
 
     def __init__(self, env: dict[str, str], tmp: Path) -> None:
         for part in ("api", "worker"):
-            subprocess.run(
-                ["podman", "build", "-q", "-t", f"localhost/glodrik-{part}:test", "-f", f"{part}/Containerfile", "."],
-                cwd=REPOS,
-                check=True,
-                capture_output=True,
-            )
+            build_image(f"localhost/glodrik-{part}:test", "-f", f"{part}/Containerfile", ".", cwd=REPOS)
         jobs = Path(os.environ.get("XDG_RUNTIME_DIR") or tmp) / "glodrik" / "jobs"
         jobs.mkdir(parents=True, exist_ok=True)
         socket_dir = tmp / "podman"
@@ -153,12 +159,8 @@ def stack(tmp_path_factory):
         }
     )
     full_env = {**os.environ, **env}
-    subprocess.run(
-        ["podman", "build", "-q", "-t", MANAGEMENT_EE, str(REPOS / "management-ee")], check=True, capture_output=True
-    )
-    subprocess.run(
-        ["podman", "build", "-q", "-t", "localhost/glodrik-broker:latest", str(BROKER)], check=True, capture_output=True
-    )
+    build_image(MANAGEMENT_EE, str(REPOS / "management-ee"))
+    build_image("localhost/glodrik-broker:latest", str(BROKER))
     images = Images(env, tmp_path_factory.mktemp("images")) if IN_IMAGES else None
 
     def command(part: str, *args: str) -> list[str]:

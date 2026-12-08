@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Glodrik development services: PostgreSQL, Valkey and Keycloak as rootless containers.
 
-    dev/dev.py up      start them (creates secrets on first run)
+    dev/dev.py up      start them (creates secrets on first run); --no-sso without Keycloak, for CI jobs
+                       that don't sign in through it
     dev/dev.py app     start the backend (after migrations and ensure-admin), the worker and the UI's
                        dev server (http://127.0.0.1:5173) in the background; --stop stops them
     dev/dev.py down    stop the app and remove the containers; --data also removes the volumes and secrets
@@ -126,7 +127,10 @@ def on_network(name: str) -> bool:
     return r.returncode == 0 and NETWORK in (json.loads(r.stdout or "null") or {})
 
 
-def env(s: dict) -> dict[str, str]:
+SSO_KEYS = ("GLODRIK_OIDC_", "GLODRIK_KEYCLOAK_")
+
+
+def env(s: dict, sso: bool = True) -> dict[str, str]:
     out = {
         "GLODRIK_DATABASE_URL": f"postgresql+psycopg://glodrik:{s['postgres_password']}@127.0.0.1:{PG_PORT}/glodrik",
         "GLODRIK_VALKEY_URL": f"redis://:{s['valkey_password']}@127.0.0.1:{VALKEY_PORT}/0",
@@ -157,7 +161,7 @@ def env(s: dict) -> dict[str, str]:
         out["GLODRIK_CA_KEY"] = str(ca)
     if collection := collection_dir():
         out["GLODRIK_COLLECTION_DIR"] = str(collection)
-    return out
+    return out if sso else {k: v for k, v in out.items() if not k.startswith(SSO_KEYS)}
 
 
 def collection_dir() -> Path | None:
@@ -276,14 +280,14 @@ def start_keycloak(s: dict) -> None:
     )
 
 
-def write_env_file(s: dict) -> Path:
+def write_env_file(s: dict, sso: bool = True) -> Path:
     path = STATE / "env"
-    path.write_text("".join(f"{k}={v}\n" for k, v in env(s).items()))
+    path.write_text("".join(f"{k}={v}\n" for k, v in env(s, sso).items()))
     path.chmod(0o600)
     return path
 
 
-def cmd_up(_args) -> None:
+def cmd_up(args) -> None:
     s = secrets_file()
     if podman("network", "exists", NETWORK, check=False).returncode != 0:
         podman("network", "create", NETWORK)
@@ -327,7 +331,10 @@ def cmd_up(_args) -> None:
             "--appendonly",
             "no",
         )
-    start_keycloak(s)
+    if args.sso:
+        start_keycloak(s)
+    else:  # one from an earlier `up` would keep running with settings the env file no longer has
+        podman("rm", "-f", "-t", "5", "glodrik-dev-keycloak", check=False)
 
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
@@ -337,8 +344,9 @@ def cmd_up(_args) -> None:
         time.sleep(0.5)
     else:
         sys.exit("dev: PostgreSQL did not become ready")
-    wait_for(f"{KEYCLOAK_URL}/realms/{REALM}/.well-known/openid-configuration", "Keycloak", 180)
-    path = write_env_file(s)
+    if args.sso:
+        wait_for(f"{KEYCLOAK_URL}/realms/{REALM}/.well-known/openid-configuration", "Keycloak", 180)
+    path = write_env_file(s, args.sso)
     log(f"up. Settings: {path}  (use: set -a; . {path}; set +a)")
 
 
@@ -473,7 +481,9 @@ def cmd_status(_args) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(required=True)
-    sub.add_parser("up").set_defaults(func=cmd_up)
+    u = sub.add_parser("up")
+    u.add_argument("--no-sso", dest="sso", action="store_false", help="without Keycloak and single sign-on")
+    u.set_defaults(func=cmd_up)
     a = sub.add_parser("app")
     a.add_argument("--stop", action="store_true", help="stop the API, the worker and the UI's dev server")
     a.set_defaults(func=cmd_app)

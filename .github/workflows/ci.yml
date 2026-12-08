@@ -166,7 +166,7 @@ jobs:
           python-version: "3.15"
       - name: Start the development services
         working-directory: .
-        run: python dev/dev.py up
+        run: python dev/dev.py up --no-sso  # the tests have a fake OIDC provider of their own
       - name: mypy and pytest in the image's Python
         run: |
           podman run --rm --network host --user 0 -e HOME=/root \
@@ -417,6 +417,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/system.yml  # zizmor: ignore[self-repository]
+    with:
+      cache: true
 
   ci-ok:
     name: ci-ok

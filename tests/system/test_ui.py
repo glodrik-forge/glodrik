@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 
 import pytest
 
-from conftest import EE, HERE, REPOS, dev_env
+from conftest import EE, HERE, REPOS, build_image, dev_env
 
 sync_api = pytest.importorskip("playwright.sync_api")
 FRONTEND = REPOS / "frontend"
@@ -38,7 +38,7 @@ def ui_port(stack):
 def ui(api, ui_port, tmp_path_factory):
     """The frontend container on the host network, forwarding /api to the test API; its reporter every 2 s, through
     nginx's internal server on a free port."""
-    subprocess.run(["podman", "build", "-q", "-t", IMAGE, str(FRONTEND)], check=True, capture_output=True)
+    build_image(IMAGE, str(FRONTEND))
     port = ui_port
     internal = free_port()
     conf = tmp_path_factory.mktemp("nginx")
