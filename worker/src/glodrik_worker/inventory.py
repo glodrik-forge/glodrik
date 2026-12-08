@@ -37,6 +37,9 @@ from .spec import InventorySyncSpec
 
 PLAYBOOK = resources.files(__package__).joinpath("playbooks", "inventory.yml")
 PLAYBOOK_NAME = "glodrik-inventory.yml"  # in /runner/bin, outside the project
+# Renders the addresses and ports that are templates, after ansible-inventory (the playbook runs it).
+ADDRESSES = resources.files(__package__).joinpath("scripts", "inventory_addresses.py")
+ADDRESSES_NAME = "glodrik-addresses"
 MAX_INVENTORY = 64 * 1024 * 1024  # bytes of JSON
 OUTPUT = f"{EE_ROOT}/out/inventory.json"
 
@@ -176,6 +179,7 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
         where = f"commit {spec.project_revision[:12]}" if spec.project_revision else "the project"
         raise FileNotFoundError(f"{spec.path} isn't in {where}")
     _write(eedir / "bin" / PLAYBOOK_NAME, PLAYBOOK.read_text())
+    _write(eedir / "bin" / ADDRESSES_NAME, ADDRESSES.read_text())
     for name, content in spec.files.items():
         _write(eedir / "secrets" / f"file-{name}", content)
     if spec.ca_certificates is not None:
@@ -188,6 +192,10 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
         json.dumps(
             {
                 "glodrik_inventory_argv": argv,
+                "glodrik_addresses": {
+                    "script": f"{EE_ROOT}/bin/{ADDRESSES_NAME}",
+                    "request": {"inventory": OUTPUT, "source": spec.path, "ids": vault_args(spec.vaults)[1::2]},
+                },
                 "glodrik_ca": spec.ca_certificates is not None,
                 "glodrik_job_id": spec.job_id,
             }

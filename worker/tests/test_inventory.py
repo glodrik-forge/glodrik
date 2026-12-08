@@ -99,6 +99,12 @@ def test_render_keeps_secrets_to_the_task(tmp_path, monkeypatch):
         "-i",
         "inventory/netbox_inventory.yml",
     ]
+    addresses = json.loads((eedir / "env" / "extravars").read_text())["glodrik_addresses"]
+    assert addresses == {
+        "script": f"/runner/bin/{inventory.ADDRESSES_NAME}",
+        "request": {"inventory": inventory.OUTPUT, "source": "inventory/netbox_inventory.yml", "ids": []},
+    }
+    assert (eedir / "bin" / inventory.ADDRESSES_NAME).read_text() == inventory.ADDRESSES.read_text()
     assert oct(os.stat(eedir / "secrets" / "environment.json").st_mode & 0o777) == "0o600"
     cmd = inventory.command(s, eedir, 1000)
     assert "tok3n" not in " ".join(cmd) and cmd[-1] == f"/runner/bin/{inventory.PLAYBOOK_NAME}"
@@ -202,3 +208,37 @@ def test_source_without_a_project(tmp_path):
     ):
         with pytest.raises(SpecError):
             sync(**bad)
+
+
+def test_templated_addresses(tmp_path, monkeypatch, capsys):
+    """scripts/inventory_addresses.py: only addresses and ports that are templates go to Ansible (render, replaced
+    here; the system tests run the real one in an EE); what it renders is written back, the rest stays."""
+    import runpy
+
+    script = runpy.run_path(str(inventory.ADDRESSES))
+    out = tmp_path / "inventory.json"
+    hostvars = {
+        "vm1": {"ansible_host": "{{ qemu_vm_ip }}", "ansible_port": "{{ 2222 }}", "qemu_vm_ip": "192.0.2.10"},
+        "vm2": {"ansible_host": "{{ missing_ip }}"},
+        "plain": {"ansible_host": "192.0.2.30"},
+        "marked": {"ansible_host": {"__ansible_unsafe": "{{ x }}"}},  # what a plugin reported: no template
+    }
+    out.write_text(json.dumps({"_meta": {"hostvars": hostvars}}))
+    asked = []
+
+    def render(request, hv, todo):
+        asked.append(todo)
+        return {"vm1": {"ansible_host": "192.0.2.10", "ansible_port": 2222}}, {"vm2": "ansible_host: undefined"}
+
+    script["main"].__globals__["render"] = render
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({"inventory": str(out), "source": "x"})))
+    assert script["main"]() == {"resolved": 2, "unresolved": {"vm2": "ansible_host: undefined"}}
+    assert asked == [{"vm1": ["ansible_host", "ansible_port"], "vm2": ["ansible_host"]}]
+    written = json.loads(out.read_text())["_meta"]["hostvars"]
+    assert written["vm1"] == {"ansible_host": "192.0.2.10", "ansible_port": 2222, "qemu_vm_ip": "192.0.2.10"}
+    assert written["vm2"] == hostvars["vm2"] and written["plain"] == hostvars["plain"]
+
+    # Without templates nothing is loaded again and the file stays as it is.
+    out.write_text(json.dumps({"_meta": {"hostvars": {"plain": {"ansible_host": "192.0.2.30"}}}}))
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({"inventory": str(out), "source": "x"})))
+    assert script["main"]() == {"resolved": 0, "unresolved": {}} and len(asked) == 1

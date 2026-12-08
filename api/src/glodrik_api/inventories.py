@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from . import models as m
 from . import source_types
-from .schemas import ADDRESS_RE, GROUP_RE, HOST_RE, RESERVED_HOST_PREFIX, RESERVED_VARS
+from .schemas import ADDRESS_RE, GROUP_RE, HOST_RE, RESERVED_HOST_PREFIX, allowed_hint, bare, managed
 
 # Connection settings a source reports that become fields instead of variables.
 ADDRESS_VARS = ("ansible_host", "ansible_ssh_host")
@@ -169,21 +169,17 @@ class _Reported:
     all_vars: dict
 
 
-def _bare(value: Any) -> Any:
-    """A value ansible-inventory marks as no template ({"__ansible_unsafe": …}: ansible-core since 2.19 does that with
-    what plugins report) without the mark. Variables keep it: jobs' inventories must not template them either."""
-    return value["__ansible_unsafe"] if isinstance(value, dict) and set(value) == {"__ansible_unsafe"} else value
-
-
 def _clean_vars(raw: Any, where: str, changes: Changes) -> dict:
     if not isinstance(raw, dict):
         return {}
-    dropped = sorted(RESERVED_VARS & raw.keys() - {*ADDRESS_VARS, *PORT_VARS, PRIORITY_VAR})
+    left_out = set(managed(raw))
+    dropped = sorted(left_out - {*ADDRESS_VARS, *PORT_VARS, PRIORITY_VAR})
     if dropped:
         changes.warn(
-            f"{where}: ignored {', '.join(dropped)}; Glodrik sets connections through credentials and gateways"
+            f"{where}: ignored {', '.join(dropped)}{allowed_hint(dropped)}; Glodrik sets connections through "
+            "credentials and gateways"
         )
-    return {k: v for k, v in raw.items() if k not in RESERVED_VARS}
+    return {k: v for k, v in raw.items() if k not in left_out}
 
 
 def _port(value: Any, where: str, changes: Changes) -> int | None:
@@ -228,11 +224,11 @@ def parse(data: Any, changes: Changes) -> _Reported:
         raw = hostvars.get(name) or {}
         raw = raw if isinstance(raw, dict) else {}
         where = f"host {name}"
-        address = next((_bare(raw[k]) for k in ADDRESS_VARS if k in raw), None)
+        address = next((bare(raw[k]) for k in ADDRESS_VARS if k in raw), None)
         if address is not None and not (isinstance(address, str) and ADDRESS_RE.match(address)):
             changes.warn(f"{where}: ignored address {address!r}")
             address = None
-        port_raw = next((_bare(raw[k]) for k in PORT_VARS if k in raw), None)
+        port_raw = next((bare(raw[k]) for k in PORT_VARS if k in raw), None)
         port = _port(port_raw, where, changes) if port_raw is not None else None
         hosts[name] = (_clean_vars(raw, where, changes), address, port)
 
@@ -250,7 +246,7 @@ def parse(data: Any, changes: Changes) -> _Reported:
         priority = None
         if PRIORITY_VAR in raw:
             try:
-                priority = int(_bare(raw[PRIORITY_VAR]))
+                priority = int(bare(raw[PRIORITY_VAR]))
             except TypeError, ValueError:
                 changes.warn(f"group {name}: ignored {PRIORITY_VAR} {raw[PRIORITY_VAR]!r}")
         groups[name] = (_clean_vars(raw, f"group {name}", changes), priority)

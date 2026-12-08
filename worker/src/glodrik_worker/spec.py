@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from .mask import check_pattern
 
@@ -57,6 +58,21 @@ RESERVED_VARS = frozenset(
         "ansible_group_priority",  # set through the group's "priority" field
     }
 )
+
+# The one value of such a setting user variables keep: a host with ansible_connection: local runs in the EE, which
+# holds no credentials. Same as glodrik-api's schemas.py.
+ALLOWED_VALUES = {"ansible_connection": "local"}
+
+
+def managed(v: dict[str, Any]) -> list[str]:
+    """The variables in v that Glodrik sets itself: RESERVED_VARS, except the allowed values (ALLOWED_VALUES); a value
+    may carry ansible-inventory's no-template mark ({"__ansible_unsafe": …})."""
+
+    def bare(value: Any) -> Any:
+        return value["__ansible_unsafe"] if isinstance(value, dict) and set(value) == {"__ansible_unsafe"} else value
+
+    return sorted(k for k in RESERVED_VARS & v.keys() if k not in ALLOWED_VALUES or bare(v[k]) != ALLOWED_VALUES[k])
+
 
 RESERVED_GATEWAY_PREFIX = "glodrik-gw-"
 
@@ -413,7 +429,7 @@ def _vars(d: dict, where: str) -> dict:
     v = d.get("vars", {})
     if not isinstance(v, dict):
         raise SpecError(f"{where}: vars must be a mapping")
-    reserved = sorted(RESERVED_VARS & v.keys())
+    reserved = managed(v)
     if reserved:
         raise SpecError(f"{where}: variables managed by Glodrik can't be set: {', '.join(reserved)}")
     return v
@@ -1029,12 +1045,12 @@ def parse(data: dict) -> JobSpec:
             raise SpecError(f"delegate_hosts: unknown host or group {h!r}")
 
     extra_vars = data.get("extra_vars") or {}
-    if RESERVED_VARS & extra_vars.keys():
+    if managed(extra_vars):
         raise SpecError("extra_vars can't set variables managed by Glodrik")
     secret_vars = data.get("secret_vars") or {}
     if not isinstance(secret_vars, dict) or not all(isinstance(v, str) for v in secret_vars.values()):
         raise SpecError("secret_vars: a map of strings")
-    if RESERVED_VARS & secret_vars.keys():
+    if managed(secret_vars):
         raise SpecError("secret_vars can't set variables managed by Glodrik")
     vaults = parse_vaults(data.get("vaults") or [])
     environment, files = parse_environment(data)

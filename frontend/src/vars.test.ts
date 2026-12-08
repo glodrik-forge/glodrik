@@ -3,7 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { checkVars, parseVars, plainVars, varsText } from "./components/VarsField";
 
-const reserved = new Set(["ansible_user", "ansible_connection"]);
+const reserved = {
+  names: new Set(["ansible_user", "ansible_connection", "ansible_group_priority"]),
+  allowed: { ansible_connection: "local" },
+};
 
 describe("variables in forms", () => {
   it("take a YAML mapping, empty for none", () => {
@@ -46,9 +49,18 @@ describe("variables in forms", () => {
       message: expect.stringContaining("ansible_user is set by Glodrik"),
     });
     expect(checkVars("nested:\n  ansible_user: x", reserved).vars).not.toBeNull(); // only top-level names
-    expect(
-      checkVars("ansible_group_priority: 10", new Set(["ansible_group_priority"])).error,
-    ).toMatchObject({ message: expect.stringContaining("Priority field") });
+    expect(checkVars("ansible_group_priority: 10", reserved).error).toMatchObject({
+      message: expect.stringContaining("Priority field"),
+    });
+  });
+
+  it("allow a reserved variable's allowed value only", () => {
+    expect(checkVars("ansible_connection: local", reserved).vars).toEqual({
+      ansible_connection: "local",
+    });
+    expect(checkVars("ansible_connection: ssh", reserved).error).toMatchObject({
+      message: expect.stringContaining("ansible_connection can only be local here"),
+    });
   });
 
   it("warn about values that don't mean what Ansible users expect", () => {
@@ -96,6 +108,10 @@ describe("encrypted values", () => {
     expect(text).toBe(
       "pw: !vault |\n  $ANSIBLE_VAULT;1.2;AES256;prod\n  6162\n  6364\nnested:\n  x: 1\n",
     );
-    expect(checkVars(text, new Set())).toEqual({ vars: vaulted, error: null, warnings: [] });
+    expect(checkVars(text, { names: new Set(), allowed: {} })).toEqual({
+      vars: vaulted,
+      error: null,
+      warnings: [],
+    });
   });
 });

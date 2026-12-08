@@ -43,22 +43,30 @@ const HINTS: Record<string, string> = {
   BLOCK_AS_IMPLICIT_KEY: 'A value with ": " in it needs quotes, e.g. url: "http://host:80/x".',
 };
 
-// The variables Glodrik sets itself (GET /api/variables/reserved), loaded once per page load.
-let reserved: Set<string> = new Set();
+/** The variables Glodrik sets itself, and the one value each of some may still have (ansible_connection: local). */
+export interface Reserved {
+  names: Set<string>;
+  allowed: Record<string, string>;
+}
+
+// GET /api/variables/reserved, loaded once per page load.
+let reserved: Reserved = { names: new Set(), allowed: {} };
 let loading: Promise<void> | null = null;
 
 /** Loads the reserved variables once; the field re-checks when they're there. */
-function useReserved(): Set<string> {
+function useReserved(): Reserved {
   const [names, setNames] = useState(reserved);
   useEffect(() => {
-    loading ??= api.get<string[]>("/variables/reserved").then(
-      (xs) => {
-        reserved = new Set(xs);
-      },
-      () => {
-        loading = null;
-      },
-    );
+    loading ??= api
+      .get<{ names: string[]; allowed: Record<string, string> }>("/variables/reserved")
+      .then(
+        (r) => {
+          reserved = { names: new Set(r.names), allowed: r.allowed };
+        },
+        () => {
+          loading = null;
+        },
+      );
     let live = true;
     void loading.then(() => {
       if (live) setNames(reserved);
@@ -115,7 +123,7 @@ function withVaultTags(value: unknown): unknown {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Checks text as the field does. */
-export function checkVars(text: string, names: Set<string> = reserved): VarsCheck {
+export function checkVars(text: string, { names, allowed }: Reserved = reserved): VarsCheck {
   if (!text.trim()) return { vars: {}, error: null, warnings: [] };
   const lines = text.split("\n");
   const at = (line: number, col: number | undefined, message: string): VarsProblem => ({
@@ -151,7 +159,8 @@ export function checkVars(text: string, names: Set<string> = reserved): VarsChec
     offset === undefined ? 1 : counter.linePos(offset).line;
   for (const item of doc.contents.items) {
     const name = isScalar(item.key) ? String(item.key.value) : "";
-    if (names.has(name)) {
+    const value = isScalar(item.value) ? item.value.value : undefined;
+    if (names.has(name) && !(name in allowed && value === allowed[name])) {
       return {
         vars: null,
         warnings: [],
@@ -160,7 +169,9 @@ export function checkVars(text: string, names: Set<string> = reserved): VarsChec
           undefined,
           name === PRIORITY
             ? `${name} is a group's Priority field: set it there, not as a variable.`
-            : `${name} is set by Glodrik through credentials and gateways: remove it.`,
+            : name in allowed
+              ? `${name} can only be ${allowed[name]} here: Glodrik sets the others through credentials and gateways.`
+              : `${name} is set by Glodrik through credentials and gateways: remove it.`,
         ),
       };
     }

@@ -56,7 +56,26 @@ RESERVED_VARS = frozenset(
         "ansible_group_priority",
     }
 )
+# The one value of such a setting hosts, groups and inventories keep: a host with ansible_connection: local runs in
+# the execution environment, which holds no credentials. Same as glodrik-worker's spec.py.
+ALLOWED_VALUES = {"ansible_connection": "local"}
 RESERVED_HOST_PREFIX = "glodrik-gw-"
+
+
+def bare(value: Any) -> Any:
+    """A value ansible-inventory marks as no template ({"__ansible_unsafe": …}: ansible-core since 2.19 does that with
+    what plugins report) without the mark. Variables keep it: jobs' inventories must not template them either."""
+    return value["__ansible_unsafe"] if isinstance(value, dict) and set(value) == {"__ansible_unsafe"} else value
+
+
+def managed(v: dict[str, Any]) -> list[str]:
+    """The variables in v that Glodrik sets itself: RESERVED_VARS, except the allowed values (ALLOWED_VALUES)."""
+    return sorted(k for k in RESERVED_VARS & v.keys() if k not in ALLOWED_VALUES or bare(v[k]) != ALLOWED_VALUES[k])
+
+
+def allowed_hint(names: list[str]) -> str:
+    """What follows a list of the names with an allowed value: "; ansible_connection only as local"."""
+    return "".join(f"; {k} only as {ALLOWED_VALUES[k]}" for k in names if k in ALLOWED_VALUES)
 
 
 def _match(pattern: re.Pattern, what: str):
@@ -105,9 +124,9 @@ def plain_names(patterns: list[str]) -> set[str]:
 
 
 def _vars(v: dict[str, Any]) -> dict[str, Any]:
-    reserved = sorted(RESERVED_VARS & v.keys())
+    reserved = managed(v)
     if reserved:
-        raise ValueError(f"variables managed by Glodrik can't be set: {', '.join(reserved)}")
+        raise ValueError(f"variables managed by Glodrik can't be set: {', '.join(reserved)}{allowed_hint(reserved)}")
     return v
 
 
@@ -173,6 +192,11 @@ class Patch(BaseModel):
 
 class In(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class ReservedVarsOut(Out):
+    names: list[str]  # can't be set
+    allowed: dict[str, str]  # except as this value
 
 
 # --- users ---------------------------------------------------------------------

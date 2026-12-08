@@ -129,6 +129,15 @@ def test_reserved_vars_rejected(var):
         spec(lambda d: d["inventory"]["hosts"]["a"].update(vars={var: "x"}))
 
 
+def test_local_connection_allowed():
+    """ansible_connection: local (the host runs in the EE) is the one value of a reserved variable vars may have."""
+    local = {"ansible_connection": "local"}
+    s = spec(lambda d: (d["inventory"]["hosts"]["a"].update(vars=local), d.update(extra_vars=local)))
+    assert s.hosts["a"].vars == local
+    marked = {"ansible_connection": {"__ansible_unsafe": "local"}}  # as a source's sync stored it
+    assert spec(lambda d: d["inventory"]["hosts"]["a"].update(vars=marked)).hosts["a"].vars == marked
+
+
 @pytest.mark.parametrize("bad", ["a b", "*", "a\nHost *", "-oProxyCommand=x", "!x"])
 def test_bad_host_names_rejected(bad):
     with pytest.raises(SpecError):
